@@ -213,7 +213,7 @@ const TYPED: &str = "z\"y";
 fn typing_client() {
     gtk::init().expect("GTK on the compositor's display");
     let entry = gtk::Entry::builder().vexpand(true).build();
-    let button = gtk::Button::builder().label("OK").vexpand(true).build();
+    let button = gtk::Button::builder().vexpand(true).build();
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .homogeneous(true)

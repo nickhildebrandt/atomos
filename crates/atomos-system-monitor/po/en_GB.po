@@ -144,24 +144,24 @@ msgstr "_Memory Maps"
 msgid "_Open Files"
 msgstr "_Open Files"
 
-msgid "_Pause…"
-msgstr "_Pause…"
+msgid "_Pause"
+msgstr "_Pause"
 
 msgid "_Resume"
 msgstr "_Resume"
 
-msgid "_End…"
-msgstr "_End…"
+msgid "_End"
+msgstr "_End"
 
-msgid "_Force Stop…"
-msgstr "_Force Stop…"
+msgid "_Force Stop"
+msgstr "_Force Stop"
 
 msgid "Search processes and users"
 msgstr "Search processes and users"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_End Process…"
+msgid "_End Process"
+msgstr "_End Process"
 
 msgid "More Actions"
 msgstr "More Actions"
@@ -283,23 +283,14 @@ msgstr[1] "Temporarily Stop %d Selected Processes?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Force stopping processes can result in data loss, crashes, and system failures"
 
-msgid "_Force Stop"
-msgstr "_Force Stop"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Ending processes can result in data loss, crashes, and system failures"
-
-msgid "_End"
-msgstr "_End"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-
-msgid "_Pause"
-msgstr "_Pause"
 
 msgid "Name"
 msgstr "Name"

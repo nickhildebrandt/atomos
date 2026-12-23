@@ -144,24 +144,24 @@ msgstr "_Mapis memorie"
 msgid "_Open Files"
 msgstr "Files _vierts"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr "_Ripie"
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "_Termine"
 
-msgid "_Force Stop…"
-msgstr "S_fuarce interuzion…"
+msgid "_Force Stop"
+msgstr "_Sfuarce interuzion"
 
 msgid "Search processes and users"
 msgstr "Cîr procès e utents"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Termine procès…"
+msgid "_End Process"
+msgstr "_Termine procès"
 
 msgid "More Actions"
 msgstr "Altris azions"
@@ -283,22 +283,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "La interuzion sfuarçade dai procès e pues puartâ a pierditis di dâts, colàs e vuascj al sisteme"
 
-msgid "_Force Stop"
-msgstr "_Sfuarce interuzion"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Terminant i procès come consecuence si podarès vê pierditis di dâts, colàs e vuascj al sisteme"
 
-msgid "_End"
-msgstr "_Termine"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

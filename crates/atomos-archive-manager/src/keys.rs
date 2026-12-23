@@ -15,6 +15,7 @@
 //! out. Escape is the path bar's, ending its search or its location entry,
 //! and work running is cancelled in the operations indicator.
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_gettext::Message;
 
@@ -23,7 +24,7 @@ use crate::messages;
 /// A key an action carries.
 const fn bound(
     section: Message,
-    title: Message,
+    title: Label,
     action: &'static str,
     keys: &'static [&'static str],
 ) -> Shortcut {

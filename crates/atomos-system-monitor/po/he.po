@@ -144,24 +144,24 @@ msgstr "מפות _זיכרון"
 msgid "_Open Files"
 msgstr "קבצים _פתוחים"
 
-msgid "_Pause…"
-msgstr "ה_שהיה…"
+msgid "_Pause"
+msgstr "ה_שהיה"
 
 msgid "_Resume"
 msgstr "_המשך"
 
-msgid "_End…"
-msgstr "_סיום…"
+msgid "_End"
+msgstr "_סיום"
 
-msgid "_Force Stop…"
-msgstr "_לכפות עצירה…"
+msgid "_Force Stop"
+msgstr "ל_כפות עצירה"
 
 msgid "Search processes and users"
 msgstr "חיפוש תהליכים ומשתמשים"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_סיום ההליך…"
+msgid "_End Process"
+msgstr "_סיום ההליך"
 
 msgid "More Actions"
 msgstr "פעולות נוספות"
@@ -289,23 +289,14 @@ msgstr[3] "לעצור זמנית את %d התהליכים הנבחרים?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "כפיית עצירת תהליכים עשויה לגרום לאבדן מידע, לקריסות ולכשלים במערכת"
 
-msgid "_Force Stop"
-msgstr "ל_כפות עצירה"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "סיום תהליכים עשוי לגרום לאבדן מידע, לקריסות ולכשלים במערכת"
-
-msgid "_End"
-msgstr "_סיום"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "עצירת (השהיית) תהליכים עשויה לגרום לאבדן מידע, לקריסות ולכשלים במערכת"
-
-msgid "_Pause"
-msgstr "ה_שהיה"
 
 msgid "Name"
 msgstr "שם"

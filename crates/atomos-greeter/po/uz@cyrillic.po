@@ -42,10 +42,10 @@ msgstr "Катта матн"
 msgid "High Contrast"
 msgstr "Юқори контрастли"
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr ""
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

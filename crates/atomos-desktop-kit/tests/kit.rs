@@ -15,6 +15,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, Source};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
@@ -37,25 +38,25 @@ static KEYS: [Shortcut; 4] = [
         action: Some("app.quit"),
         keys: &["<Control>q"],
         section: GENERAL,
-        title: Message::new("Quit"),
+        title: Label::new("Quit"),
     },
     Shortcut {
         action: None,
         keys: &["<Control>z"],
         section: GENERAL,
-        title: Message::new("Undo"),
+        title: Label::new("Undo"),
     },
     Shortcut {
         action: Some("app.nothing"),
         keys: &[],
         section: NOTHING,
-        title: Message::new("No keys"),
+        title: Label::new("No keys"),
     },
     Shortcut {
         action: None,
         keys: &["<Bogus"],
         section: NOTHING,
-        title: Message::new("Unreadable keys"),
+        title: Label::new("Unreadable keys"),
     },
 ];
 
@@ -64,7 +65,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest",
     name: "Kit Test",
     summary: "Tests the kit",
-    about: "_About Kit Test",
+    about: Label::new("_About Kit Test"),
     domain: "atomos-kit-test",
     stylesheet: ".kit-test { color: rgb(255, 0, 0); }",
     licence: Licence::Apache20,
@@ -151,6 +152,10 @@ fn main() -> ExitCode {
             settings_opened,
         ),
         Test::new("messages_are_translated_in_the_domain", messages),
+        Test::new(
+            "every_command_s_label_is_set_from_a_label_as_translated",
+            labels_set,
+        ),
         Test::new(
             "every_window_s_primary_menu_ends_with_the_standard_group",
             menu_completed,
@@ -594,6 +599,50 @@ fn settings_opened() {
     );
 }
 
+/// Every way the kit sets a command's label takes a [`Label`] and shows
+/// it as the translation it is handed words it (R23.6): a dialog's
+/// responses, a button, a file dialog's accepting button, a toast's and a
+/// banner's button, a menu's entry and a submenu's.
+fn labels_set() {
+    let worded = |message: Message| format!("<{}>", message.identifier);
+    let dialog = adw::AlertDialog::new(None, None);
+    label::add_responses(
+        &dialog,
+        &[("keep", Label::new("_Keep")), ("drop", Label::new("_Drop"))],
+        worded,
+    );
+    label::set_response_label(&dialog, "drop", Label::new("_Discard"), worded);
+    assert_eq!(dialog.response_label("keep"), "<_Keep>");
+    assert_eq!(dialog.response_label("drop"), "<_Discard>");
+    let button = gtk::Button::new();
+    label::set_button(&button, Label::new("_Open"), worded);
+    assert_eq!(button.label().as_deref(), Some("<_Open>"));
+    let chooser = gtk::FileDialog::new();
+    label::set_accept_label(&chooser, Label::new("_Select"), worded);
+    assert_eq!(chooser.accept_label().as_deref(), Some("<_Select>"));
+    let toast = adw::Toast::new("Done");
+    label::set_toast_button(&toast, Label::new("_Undo"), worded);
+    assert_eq!(toast.button_label().as_deref(), Some("<_Undo>"));
+    let banner = adw::Banner::new("Large");
+    label::set_banner_button(&banner, Label::new("_Show"), worded);
+    assert_eq!(banner.button_label().as_deref(), Some("<_Show>"));
+    let menu = gio::Menu::new();
+    label::append_entry(&menu, Label::new("_New"), "app.new", worded);
+    let submenu = gio::Menu::new();
+    label::append_submenu(&menu, Label::new("_Sort"), &submenu, worded);
+    let attribute = |index: i32, name: &str| {
+        menu.item_attribute_value(index, name, None)
+            .and_then(|value| value.get::<String>())
+    };
+    assert_eq!(attribute(0, "label").as_deref(), Some("<_New>"));
+    assert_eq!(attribute(0, "action").as_deref(), Some("app.new"));
+    assert_eq!(attribute(1, "label").as_deref(), Some("<_Sort>"));
+    assert_eq!(
+        menu.item_link(1, "submenu").as_ref(),
+        Some(submenu.upcast_ref::<gio::MenuModel>())
+    );
+}
+
 fn messages() {
     let german = translations::compiled(
         &fixture("translation").join("de.po"),
@@ -619,7 +668,7 @@ fn messages() {
         translation::text(PROGRAM.domain, "Not in the catalogue"),
         translation::plural(PROGRAM.domain, "%d result", "%d results", 1),
         translation::plural(PROGRAM.domain, "%d result", "%d results", 2),
-        translation::message(PROGRAM.domain, &translation::MENU_HELP),
+        translation::message(PROGRAM.domain, &translation::MENU_HELP.message()),
         translation::message(PROGRAM.domain, &Message::in_context("menu", "Open")),
         translation::message(PROGRAM.domain, &Message::counted("%d result", "%d results")),
         translation::counted(PROGRAM.domain, &matches, 1),
@@ -764,7 +813,12 @@ fn menu_completed() {
     let application = registered();
     let menu = gio::Menu::new();
     let first = gio::Menu::new();
-    first.append(Some("_New Window"), Some("app.new-window"));
+    label::append_entry(
+        &first,
+        Label::new("_New Window"),
+        "app.new-window",
+        |message| message.identifier.to_owned(),
+    );
     menu.append_section(None, &first);
     // A window of the application has its menu completed before it is
     // first drawn.
@@ -777,6 +831,18 @@ fn menu_completed() {
     );
     assert_eq!(
         atomos_desktop_testkit::menu::violations(&window),
+        Vec::<String>::new()
+    );
+    // The kit's own commands are labelled as every app's (R23.6): the
+    // standard group's entries here, and what its templates declare.
+    assert_eq!(
+        atomos_desktop_testkit::label::violations(&window),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        atomos_desktop_testkit::label::declared(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("data/ui")
+        ),
         Vec::<String>::new()
     );
     let standard = menu::standard(&PLAIN);
@@ -799,7 +865,12 @@ fn menu_under_overview() {
     let application = registered();
     let menu = gio::Menu::new();
     let first = gio::Menu::new();
-    first.append(Some("_New Window"), Some("app.new-window"));
+    label::append_entry(
+        &first,
+        Label::new("_New Window"),
+        "app.new-window",
+        |message| message.identifier.to_owned(),
+    );
     menu.append_section(None, &first);
     let window = menu_window(&application, &menu);
     let content = window
@@ -862,7 +933,9 @@ fn menu_edges() {
     for last in ["item", "empty group"] {
         let other = gio::Menu::new();
         if last == "item" {
-            other.append(Some("_Loose"), Some("app.loose"));
+            label::append_entry(&other, Label::new("_Loose"), "app.loose", |message| {
+                message.identifier.to_owned()
+            });
         } else {
             other.append_section(None, &gio::Menu::new());
         }

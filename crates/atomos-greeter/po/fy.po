@@ -42,11 +42,11 @@ msgstr "Grutte Tekst"
 msgid "High Contrast"
 msgstr "Heech Kontrast"
 
-msgid "Power Off…"
-msgstr "Útskeakelje…"
+msgid "Power Off"
+msgstr "Útskeakelje"
 
-msgid "Restart…"
-msgstr "Opnij Starte…"
+msgid "Restart"
+msgstr "Opnij Starte"
 
 msgctxt "title"
 msgid "Power Off"

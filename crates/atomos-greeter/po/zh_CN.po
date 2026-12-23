@@ -42,11 +42,11 @@ msgstr "大号文本"
 msgid "High Contrast"
 msgstr "高对比度"
 
-msgid "Power Off…"
-msgstr "关机…"
+msgid "Power Off"
+msgstr "关机"
 
-msgid "Restart…"
-msgstr "重启…"
+msgid "Restart"
+msgstr "重启"
 
 msgctxt "title"
 msgid "Power Off"

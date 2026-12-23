@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The properties of the command classes that hold a label. -->
+<interface>
+  <object class="GtkBox">
+    <child>
+      <object class="GtkCheckButton">
+        <property name="label">Show _Hidden Files…</property>
+      </object>
+    </child>
+    <child>
+      <object class="AdwButtonRow">
+        <property name="title">_Add Alarm…</property>
+      </object>
+    </child>
+    <child>
+      <object class="AdwBanner">
+        <property name="title">Trash is full…</property>
+        <property name="button-label">_Empty…</property>
+      </object>
+    </child>
+    <child>
+      <object class="AtomosKitEmptyState">
+        <property name="title">No Alarms…</property>
+        <property name="label">_Add Alarm…</property>
+      </object>
+    </child>
+  </object>
+</interface>

@@ -42,11 +42,11 @@ msgstr "Test Larc"
 msgid "High Contrast"
 msgstr "Contrast elevât"
 
-msgid "Power Off…"
-msgstr "Distude…"
+msgid "Power Off"
+msgstr "Distude"
 
-msgid "Restart…"
-msgstr "Torne invie…"
+msgid "Restart"
+msgstr "Torne invie"
 
 msgctxt "title"
 msgid "Power Off"

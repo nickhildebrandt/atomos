@@ -14,6 +14,7 @@
 //! [`atomos_gettext::filled`] fills, the desktop's one way; a message with
 //! a placeholder says to its translator what it stands for ([`note`]).
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_files_model::messages::Text;
 use atomos_gettext::Message;
@@ -29,7 +30,7 @@ pub const FILES: Message = Message::new("Files");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("Access and organize files");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("_About Files");
+pub const ABOUT: Label = Label::new("_About Files");
 
 /// The option `--version`.
 pub const OPTION_VERSION: Message = Message::new("Show the version of the program.");
@@ -61,7 +62,7 @@ pub const NEW_FOLDER: Message = Message::new("New Folder");
 /// The New Folder dialog's entry.
 pub const FOLDER_NAME: Message = Message::new("_Folder Name");
 /// The New Folder dialog's button.
-pub const CREATE: Message = Message::new("_Create");
+pub const CREATE: Label = Label::new("_Create");
 /// The rename dialog's title, of a file.
 pub const RENAME_FILE: Message = Message::new("Rename File");
 /// The rename dialog's title, of a folder.
@@ -69,7 +70,7 @@ pub const RENAME_FOLDER: Message = Message::new("Rename Folder");
 /// The rename dialog's entry.
 pub const NEW_FILENAME: Message = Message::new("New Filename");
 /// The rename dialog's button.
-pub const RENAME: Message = Message::new("_Rename");
+pub const RENAME: Label = Label::new("_Rename");
 
 /// An empty folder.
 pub const FOLDER_EMPTY: Message = Message::new("Folder is Empty");
@@ -96,7 +97,7 @@ pub const UNSTARRED: Message = Message::new("“%s” unstarred");
 /// Several files unstarred, their toast.
 pub const UNSTARRED_COUNTED: Message = Message::counted("%d file unstarred", "%d files unstarred");
 /// A toast's button that undoes what it says.
-pub const UNDO: Message = Message::new("Undo");
+pub const UNDO: Label = Label::new("Undo");
 
 /// One file being copied, an operation's title.
 pub const COPYING: Message = Message::new("Copying “%s” to “%s”");
@@ -142,16 +143,16 @@ pub const PERMANENTLY_DELETE_COUNTED: Message = Message::counted(
 pub const CANNOT_BE_RESTORED: Message =
     Message::new("Permanently deleted items can not be restored");
 /// The answer that deletes.
-pub const DELETE: Message = Message::new("_Delete");
+pub const DELETE: Label = Label::new("_Delete");
 /// The answer that declines.
-pub const CANCEL: Message = Message::new("_Cancel");
+pub const CANCEL: Label = Label::new("_Cancel");
 /// The question before the trash is emptied.
 pub const EMPTY_TRASH_HEADING: Message = Message::new("Empty Trash?");
 /// What it says under it.
 pub const EMPTY_TRASH_BODY: Message =
     Message::new("All items in the Trash will be permanently deleted");
 /// The answer that empties the trash.
-pub const EMPTY_TRASH_RESPONSE: Message = Message::new("Empty _Trash");
+pub const EMPTY_TRASH_RESPONSE: Label = Label::new("Empty _Trash");
 /// The title of the operation that empties the trash.
 pub const EMPTYING_TRASH: Message = Message::new("Emptying Trash");
 /// The title of the operation that deletes a file, `%s`, for good.
@@ -176,68 +177,81 @@ pub const SECTION_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
 /// The section of the shortcuts dialog of windows.
 pub const SECTION_WINDOWS: Message = Message::in_context(SHORTCUTS, "Windows & Tabs");
 /// Opening the selection.
-pub const SHORTCUT_OPEN: Message = Message::in_context(SHORTCUTS, "Open");
+pub const SHORTCUT_OPEN: Label = Label::in_context(SHORTCUTS, "Open");
 /// The context menu.
-pub const SHORTCUT_CONTEXT_MENU: Message = Message::in_context(SHORTCUTS, "Open Context Menu");
+pub const SHORTCUT_CONTEXT_MENU: Label = Label::in_context(SHORTCUTS, "Open Context Menu");
 /// A new folder.
-pub const SHORTCUT_NEW_FOLDER: Message = Message::in_context(SHORTCUTS, "Create Folder");
+pub const SHORTCUT_NEW_FOLDER: Label = Label::in_context(SHORTCUTS, "Create Folder");
 /// Cutting.
-pub const SHORTCUT_CUT: Message = Message::in_context(SHORTCUTS, "Cut");
+pub const SHORTCUT_CUT: Label = Label::in_context(SHORTCUTS, "Cut");
 /// Copying.
-pub const SHORTCUT_COPY: Message = Message::in_context(SHORTCUTS, "Copy");
+pub const SHORTCUT_COPY: Label = Label::in_context(SHORTCUTS, "Copy");
 /// Pasting.
-pub const SHORTCUT_PASTE: Message = Message::in_context(SHORTCUTS, "Paste");
+pub const SHORTCUT_PASTE: Label = Label::in_context(SHORTCUTS, "Paste");
 /// Renaming.
-pub const SHORTCUT_RENAME: Message = Message::in_context(SHORTCUTS, "Rename");
+pub const SHORTCUT_RENAME: Label = Label::in_context(SHORTCUTS, "Rename");
 /// Undoing.
-pub const SHORTCUT_UNDO: Message = Message::in_context(SHORTCUTS, "Undo");
+pub const SHORTCUT_UNDO: Label = Label::in_context(SHORTCUTS, "Undo");
 /// Redoing.
-pub const SHORTCUT_REDO: Message = Message::in_context(SHORTCUTS, "Redo");
+pub const SHORTCUT_REDO: Label = Label::in_context(SHORTCUTS, "Redo");
 /// Putting in the trash.
-pub const SHORTCUT_TRASH: Message = Message::in_context(SHORTCUTS, "Move to Trash");
+pub const SHORTCUT_TRASH: Label = Label::in_context(SHORTCUTS, "Move to Trash");
 /// The list view.
-pub const SHORTCUT_LIST: Message = Message::in_context(SHORTCUTS, "List View");
+pub const SHORTCUT_LIST: Label = Label::in_context(SHORTCUTS, "List View");
 /// The grid view.
-pub const SHORTCUT_GRID: Message = Message::in_context(SHORTCUTS, "Grid View");
+pub const SHORTCUT_GRID: Label = Label::in_context(SHORTCUTS, "Grid View");
 /// Reading the folder again.
-pub const SHORTCUT_REFRESH: Message = Message::in_context(SHORTCUTS, "Refresh View");
+pub const SHORTCUT_REFRESH: Label = Label::in_context(SHORTCUTS, "Refresh View");
 /// Hidden files.
-pub const SHORTCUT_HIDDEN: Message = Message::in_context(SHORTCUTS, "Show/Hide Hidden Files");
+pub const SHORTCUT_HIDDEN: Label = Label::in_context(SHORTCUTS, "Show/Hide Hidden Files");
 /// The sidebar.
-pub const SHORTCUT_SIDEBAR: Message = Message::in_context(SHORTCUTS, "Show/Hide Sidebar");
+pub const SHORTCUT_SIDEBAR: Label = Label::in_context(SHORTCUTS, "Show/Hide Sidebar");
 /// Selecting all.
-pub const SHORTCUT_SELECT_ALL: Message = Message::in_context(SHORTCUTS, "Select All");
+pub const SHORTCUT_SELECT_ALL: Label = Label::in_context(SHORTCUTS, "Select All");
 /// Back.
-pub const SHORTCUT_BACK: Message = Message::in_context(SHORTCUTS, "Go Back");
+pub const SHORTCUT_BACK: Label = Label::in_context(SHORTCUTS, "Go Back");
 /// Forward.
-pub const SHORTCUT_FORWARD: Message = Message::in_context(SHORTCUTS, "Go Forward");
+pub const SHORTCUT_FORWARD: Label = Label::in_context(SHORTCUTS, "Go Forward");
 /// Up.
-pub const SHORTCUT_UP: Message = Message::in_context(SHORTCUTS, "Go Up");
+pub const SHORTCUT_UP: Label = Label::in_context(SHORTCUTS, "Go Up");
 /// Home.
-pub const SHORTCUT_HOME: Message = Message::in_context(SHORTCUTS, "Go to Home Folder");
+pub const SHORTCUT_HOME: Label = Label::in_context(SHORTCUTS, "Go to Home Folder");
 /// The location entry.
-pub const SHORTCUT_LOCATION: Message = Message::in_context(SHORTCUTS, "Enter Location");
+pub const SHORTCUT_LOCATION: Label = Label::in_context(SHORTCUTS, "Enter Location");
 /// The location entry at the root.
-pub const SHORTCUT_ROOT: Message =
-    Message::in_context(SHORTCUTS, "Location Bar With Root Location");
+pub const SHORTCUT_ROOT: Label = Label::in_context(SHORTCUTS, "Location Bar With Root Location");
 /// The location entry at home.
-pub const SHORTCUT_TILDE: Message =
-    Message::in_context(SHORTCUTS, "Location Bar With Home Location");
+pub const SHORTCUT_TILDE: Label = Label::in_context(SHORTCUTS, "Location Bar With Home Location");
 /// Searching the folder.
-pub const SHORTCUT_SEARCH: Message = Message::in_context(SHORTCUTS, "Search Current Folder");
+pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search Current Folder");
 /// A new window.
-pub const SHORTCUT_NEW_WINDOW: Message = Message::in_context(SHORTCUTS, "New Window");
+pub const SHORTCUT_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "New Window");
 /// Closing the window.
-pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close Window or Tab");
+pub const SHORTCUT_CLOSE: Label = Label::in_context(SHORTCUTS, "Close Window or Tab");
 /// The shortcuts dialog.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Shortcuts");
+pub const SHORTCUT_SHORTCUTS: Label = Label::in_context(SHORTCUTS, "Shortcuts");
 /// Help.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
+pub const SHORTCUT_HELP: Label = Label::in_context(SHORTCUTS, "Show Help");
 /// Quitting.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
+pub const SHORTCUT_QUIT: Label = Label::in_context(SHORTCUTS, "Quit");
 /// The primary menu, a title the port adds: upstream's dialog lists no
 /// key for it.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Main Menu");
+pub const SHORTCUT_MENU: Label = Label::in_context(SHORTCUTS, "Main Menu");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 7] = [
+    ABOUT,
+    CANCEL,
+    UNDO,
+    CREATE,
+    RENAME,
+    DELETE,
+    EMPTY_TRASH_RESPONSE,
+];
 
 /// Every message of the program's own code, for the template.
 #[must_use]
@@ -250,7 +264,7 @@ fn places() -> Vec<Message> {
     vec![
         FILES,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         OPTION_VERSION,
         OPTION_URIS,
         HOME,
@@ -264,11 +278,11 @@ fn places() -> Vec<Message> {
         COMPUTER,
         NEW_FOLDER,
         FOLDER_NAME,
-        CREATE,
+        CREATE.message(),
         RENAME_FILE,
         RENAME_FOLDER,
         NEW_FILENAME,
-        RENAME,
+        RENAME.message(),
     ]
 }
 
@@ -292,7 +306,7 @@ fn work() -> Vec<Message> {
         MOVED_TO_TRASH_COUNTED,
         UNSTARRED,
         UNSTARRED_COUNTED,
-        UNDO,
+        UNDO.message(),
         COPYING,
         COPYING_COUNTED,
         MOVING,
@@ -311,11 +325,11 @@ fn work() -> Vec<Message> {
         PERMANENTLY_DELETE,
         PERMANENTLY_DELETE_COUNTED,
         CANNOT_BE_RESTORED,
-        DELETE,
-        CANCEL,
+        DELETE.message(),
+        CANCEL.message(),
         EMPTY_TRASH_HEADING,
         EMPTY_TRASH_BODY,
-        EMPTY_TRASH_RESPONSE,
+        EMPTY_TRASH_RESPONSE.message(),
         EMPTYING_TRASH,
         DELETING,
         DELETING_COUNTED,
@@ -332,36 +346,36 @@ fn shortcuts() -> Vec<Message> {
         SECTION_NAVIGATION,
         SECTION_SEARCH,
         SECTION_WINDOWS,
-        SHORTCUT_OPEN,
-        SHORTCUT_CONTEXT_MENU,
-        SHORTCUT_NEW_FOLDER,
-        SHORTCUT_CUT,
-        SHORTCUT_COPY,
-        SHORTCUT_PASTE,
-        SHORTCUT_RENAME,
-        SHORTCUT_UNDO,
-        SHORTCUT_REDO,
-        SHORTCUT_TRASH,
-        SHORTCUT_LIST,
-        SHORTCUT_GRID,
-        SHORTCUT_REFRESH,
-        SHORTCUT_HIDDEN,
-        SHORTCUT_SIDEBAR,
-        SHORTCUT_SELECT_ALL,
-        SHORTCUT_BACK,
-        SHORTCUT_FORWARD,
-        SHORTCUT_UP,
-        SHORTCUT_HOME,
-        SHORTCUT_LOCATION,
-        SHORTCUT_ROOT,
-        SHORTCUT_TILDE,
-        SHORTCUT_SEARCH,
-        SHORTCUT_NEW_WINDOW,
-        SHORTCUT_CLOSE,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_HELP,
-        SHORTCUT_QUIT,
-        SHORTCUT_MENU,
+        SHORTCUT_OPEN.message(),
+        SHORTCUT_CONTEXT_MENU.message(),
+        SHORTCUT_NEW_FOLDER.message(),
+        SHORTCUT_CUT.message(),
+        SHORTCUT_COPY.message(),
+        SHORTCUT_PASTE.message(),
+        SHORTCUT_RENAME.message(),
+        SHORTCUT_UNDO.message(),
+        SHORTCUT_REDO.message(),
+        SHORTCUT_TRASH.message(),
+        SHORTCUT_LIST.message(),
+        SHORTCUT_GRID.message(),
+        SHORTCUT_REFRESH.message(),
+        SHORTCUT_HIDDEN.message(),
+        SHORTCUT_SIDEBAR.message(),
+        SHORTCUT_SELECT_ALL.message(),
+        SHORTCUT_BACK.message(),
+        SHORTCUT_FORWARD.message(),
+        SHORTCUT_UP.message(),
+        SHORTCUT_HOME.message(),
+        SHORTCUT_LOCATION.message(),
+        SHORTCUT_ROOT.message(),
+        SHORTCUT_TILDE.message(),
+        SHORTCUT_SEARCH.message(),
+        SHORTCUT_NEW_WINDOW.message(),
+        SHORTCUT_CLOSE.message(),
+        SHORTCUT_SHORTCUTS.message(),
+        SHORTCUT_HELP.message(),
+        SHORTCUT_QUIT.message(),
+        SHORTCUT_MENU.message(),
     ]
 }
 

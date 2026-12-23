@@ -41,10 +41,10 @@ msgstr "લાંબુ લખાણ"
 msgid "High Contrast"
 msgstr "ઉચ્ચ વિરોધાભાસ"
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr ""
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

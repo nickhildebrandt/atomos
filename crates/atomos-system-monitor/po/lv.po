@@ -143,24 +143,24 @@ msgstr "At_miņas kartes"
 msgid "_Open Files"
 msgstr "_Atvērtās datnes"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr "Tu_rpināt"
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "B_eigt"
 
-msgid "_Force Stop…"
-msgstr "_Piespiedu apturēšana…"
+msgid "_Force Stop"
+msgstr "_Piespiedu apturēšana"
 
 msgid "Search processes and users"
 msgstr "Meklēt procesus un lietotājus"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "B_eigt procesu…"
+msgid "_End Process"
+msgstr "B_eigt procesu"
 
 msgid "More Actions"
 msgstr "Vairāk darbību"
@@ -284,22 +284,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Procesa piespiedu apturēšanas rezultātā var pazust dati, rasties avārijas un sistēmas kļūmes."
 
-msgid "_Force Stop"
-msgstr "_Piespiedu apturēšana"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Procesa beigšanas rezultātā var pazust dati, rasties avārijas un sistēmas kļūmes."
 
-msgid "_End"
-msgstr "B_eigt"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

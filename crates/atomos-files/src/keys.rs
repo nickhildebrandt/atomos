@@ -16,6 +16,7 @@
 //! `/` and `~` open the location entry from a view, and F10 opens the
 //! primary menu, GTK's.
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_gettext::Message;
 
@@ -24,7 +25,7 @@ use crate::messages;
 /// A key an action carries.
 const fn bound(
     section: Message,
-    title: Message,
+    title: Label,
     action: &'static str,
     keys: &'static [&'static str],
 ) -> Shortcut {
@@ -37,7 +38,7 @@ const fn bound(
 }
 
 /// A key the window gives its meaning where the focus is.
-const fn focused(section: Message, title: Message, keys: &'static [&'static str]) -> Shortcut {
+const fn focused(section: Message, title: Label, keys: &'static [&'static str]) -> Shortcut {
     Shortcut {
         action: None,
         keys,

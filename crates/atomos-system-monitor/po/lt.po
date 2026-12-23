@@ -144,24 +144,24 @@ msgstr "_Atminties sritys"
 msgid "_Open Files"
 msgstr "_Atverti failai"
 
-msgid "_Pause…"
-msgstr "_Pristabdyti…"
+msgid "_Pause"
+msgstr "_Pristabdyti"
 
 msgid "_Resume"
 msgstr "_Tęsti"
 
-msgid "_End…"
-msgstr "_Baigti…"
+msgid "_End"
+msgstr "_Baigti"
 
-msgid "_Force Stop…"
-msgstr "_Priverstinai sustabdyti…"
+msgid "_Force Stop"
+msgstr "_Priverstinai stabdyti"
 
 msgid "Search processes and users"
 msgstr "Ieškoti procesų ir naudotojų"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Baigti proc_esą…"
+msgid "_End Process"
+msgstr "Baigti proc_esą"
 
 msgid "More Actions"
 msgstr "Daugiau veiksmų"
@@ -286,23 +286,14 @@ msgstr[2] "Priverstinai pristabdyti %d pasirinktų procesų?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Priverstinis procesų stabdymas gali sukelti duomenų praradimus, lūžimus bei sistemos klaidas"
 
-msgid "_Force Stop"
-msgstr "_Priverstinai stabdyti"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Procesų užbaigimas gali sukelti duomenų praradimus, lūžimus bei sistemos klaidas"
-
-msgid "_End"
-msgstr "_Baigti"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Procesų stabdymas (pauzė) gali sukelti duomenų praradimus, lūžimus bei sistemos klaidas"
-
-msgid "_Pause"
-msgstr "_Pristabdyti"
 
 msgid "Name"
 msgstr "Pavadinimas"

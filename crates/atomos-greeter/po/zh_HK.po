@@ -42,10 +42,10 @@ msgstr "大型文字"
 msgid "High Contrast"
 msgstr "高反差"
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr ""
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

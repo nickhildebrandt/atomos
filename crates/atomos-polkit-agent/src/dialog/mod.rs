@@ -27,10 +27,11 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::label;
 use atomos_polkit_agent_model::accounts::Identity;
 use atomos_polkit_agent_model::text;
 
-use crate::messages::translated;
+use crate::messages::{self, translated};
 
 glib::wrapper! {
     /// The authentication dialog.
@@ -77,8 +78,8 @@ impl Dialog {
         dialog.set_title(&title);
         imp.heading.set_label(&title);
         imp.description.set_label(message);
-        imp.cancel.set_label(&translated(text::CANCEL));
-        imp.authenticate.set_label(&translated(text::AUTHENTICATE));
+        label::set_button(&*imp.cancel, messages::CANCEL, translated);
+        label::set_button(&*imp.authenticate, messages::AUTHENTICATE, translated);
         let names: Vec<String> = identities
             .iter()
             .map(|identity| {

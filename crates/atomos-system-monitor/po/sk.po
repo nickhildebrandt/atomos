@@ -144,24 +144,24 @@ msgstr "_Mapy pamäte"
 msgid "_Open Files"
 msgstr "_Otvorené súbory"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr "_Pokračovať"
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "_Ukončiť"
 
-msgid "_Force Stop…"
-msgstr "Vynú_tiť zastavenie…"
+msgid "_Force Stop"
+msgstr "_Vynútiť zastavenie"
 
 msgid "Search processes and users"
 msgstr "Vyhľadajte procesy a používateľov"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Ukončiť proces…"
+msgid "_End Process"
+msgstr "_Ukončiť proces"
 
 msgid "More Actions"
 msgstr "Ďalšie akcie"
@@ -286,22 +286,13 @@ msgstr[2] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Vynútené zastavenie procesov môže mať za následok stratu údajov, pády a zlyhania systému"
 
-msgid "_Force Stop"
-msgstr "_Vynútiť zastavenie"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Ukončenie procesov môže mať za následok stratu údajov, pády a zlyhania systému"
 
-msgid "_End"
-msgstr "_Ukončiť"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

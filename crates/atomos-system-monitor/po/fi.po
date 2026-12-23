@@ -144,24 +144,24 @@ msgstr "_Muistikartat"
 msgid "_Open Files"
 msgstr "_Avoimet tiedostot"
 
-msgid "_Pause…"
-msgstr "_Keskeytä…"
+msgid "_Pause"
+msgstr "_Keskeytä"
 
 msgid "_Resume"
 msgstr "_Jatka"
 
-msgid "_End…"
-msgstr "_Lopeta…"
+msgid "_End"
+msgstr "_Lopeta"
 
-msgid "_Force Stop…"
-msgstr "_Pysäytä pakottamalla…"
+msgid "_Force Stop"
+msgstr "_Pakota pysäytys"
 
 msgid "Search processes and users"
 msgstr "Etsi prosesseja ja käyttäjiä"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Lopeta prosessi…"
+msgid "_End Process"
+msgstr "_Lopeta prosessi"
 
 msgid "More Actions"
 msgstr "Lisää toimintoja"
@@ -283,23 +283,14 @@ msgstr[1] "Pysäytetäänkö %d valittua prosessia väliaikaisesti?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Prosessien pysäyttäminen pakottamalla saattaa johtaa tietojen menetykseen, kaatumisiin ja järjestelmävikaan"
 
-msgid "_Force Stop"
-msgstr "_Pakota pysäytys"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Prosessien lopettaminen saattaa johtaa tietojen menetykseen, kaatumisiin ja järjestelmävikaan"
-
-msgid "_End"
-msgstr "_Lopeta"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Prosessien pysäyttäminen (keskeyttäminen) saattaa johtaa tietojen menetykseen, kaatumisiin ja järjestelmävikaan"
-
-msgid "_Pause"
-msgstr "_Keskeytä"
 
 msgid "Name"
 msgstr "Nimi"

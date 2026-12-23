@@ -144,24 +144,24 @@ msgstr "_Minneskartor"
 msgid "_Open Files"
 msgstr "Ö_ppna filer"
 
-msgid "_Pause…"
-msgstr "_Pausa…"
+msgid "_Pause"
+msgstr "_Pausa"
 
 msgid "_Resume"
 msgstr "_Fortsätt"
 
-msgid "_End…"
-msgstr "A_vsluta…"
+msgid "_End"
+msgstr "A_vsluta"
 
-msgid "_Force Stop…"
-msgstr "_Påtvinga stopp…"
+msgid "_Force Stop"
+msgstr "_Påtvinga stopp"
 
 msgid "Search processes and users"
 msgstr "Sök processer och användare"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Avsluta process…"
+msgid "_End Process"
+msgstr "_Avsluta process"
 
 msgid "More Actions"
 msgstr "Fler åtgärder"
@@ -283,23 +283,14 @@ msgstr[1] "Stoppa tillfälligt %d valda processer?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Tvångsstopp av processer kan resultera i dataförlust, krascher och systemfel"
 
-msgid "_Force Stop"
-msgstr "_Påtvinga stopp"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Att avsluta processer kan resultera i dataförlust, krascher och systemfel"
-
-msgid "_End"
-msgstr "A_vsluta"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Stopp av processer (paus) kan resultera i dataförlust, krascher och systemfel"
-
-msgid "_Pause"
-msgstr "_Pausa"
 
 msgid "Name"
 msgstr "Namn"

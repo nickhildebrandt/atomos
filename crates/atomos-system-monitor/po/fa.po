@@ -144,24 +144,24 @@ msgstr "نگاشت‌های _حافظه"
 msgid "_Open Files"
 msgstr "پرونده‌های _باز"
 
-msgid "_Pause…"
-msgstr "_مکث…"
+msgid "_Pause"
+msgstr "_مکث"
 
 msgid "_Resume"
 msgstr "از _سر گیری"
 
-msgid "_End…"
-msgstr "_پایان…"
+msgid "_End"
+msgstr "_پایان"
 
-msgid "_Force Stop…"
-msgstr "_توقّف اجباری…"
+msgid "_Force Stop"
+msgstr "_توقّف اجباری"
 
 msgid "Search processes and users"
 msgstr "جست‌وجوی فرایندها و کاربران"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_پایان فرایند…"
+msgid "_End Process"
+msgstr "_پایان فرایند"
 
 msgid "More Actions"
 msgstr "کنش‌های بیش‌تر"
@@ -283,23 +283,14 @@ msgstr[1] "توقّف موقّتی %Id فرایند گزیده؟"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "توقّف اجباری فرایندها می‌تواند منجر به از دست رفتن داده‌، فروپاشی و شکست‌های سامانه‌ای شود"
 
-msgid "_Force Stop"
-msgstr "_توقّف اجباری"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "پایان دادن به فرایندها می‌تواند منجر به از دست رفتن داده‌، فروپاشی و شکست‌های سامانه‌ای شود"
-
-msgid "_End"
-msgstr "_پایان"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "توقّف (مکث) فرایندها می‌تواند منجر به از دست رفتن داده‌، فروپاشی و شکست‌های سامانه‌ای شود"
-
-msgid "_Pause"
-msgstr "_مکث"
 
 msgid "Name"
 msgstr "نام"

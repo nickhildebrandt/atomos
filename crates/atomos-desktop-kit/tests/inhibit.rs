@@ -18,6 +18,7 @@ use std::process::ExitCode;
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Services};
@@ -29,7 +30,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Inhibit",
     name: "Inhibit Test",
     summary: "Tests the inhibitor",
-    about: "_About Inhibit Test",
+    about: Label::new("_About Inhibit Test"),
     domain: "atomos-kit-inhibit-test",
     stylesheet: "",
     licence: Licence::Apache20,

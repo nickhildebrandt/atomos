@@ -64,8 +64,8 @@ msgstr "_Klippa"
 msgid "_Copy"
 msgstr "_Afrita"
 
-msgid "Rena_me…"
-msgstr "Endur_nefna…"
+msgid "Rena_me"
+msgstr "Endur_nefna"
 
 msgid "Mo_ve to Trash"
 msgstr "Fl_ytja í ruslið"
@@ -73,8 +73,8 @@ msgstr "Fl_ytja í ruslið"
 msgid "_Restore From Trash"
 msgstr "_Endurheimta úr rusli"
 
-msgid "_Delete Permanently…"
-msgstr "_Eyða endanlega…"
+msgid "_Delete Permanently"
+msgstr "_Eyða endanlega"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,8 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Ný _mappa…"
+msgid "New _Folder"
+msgstr "Ný _mappa"
 
 msgid "_Paste"
 msgstr "_Líma"
@@ -91,8 +91,8 @@ msgstr "_Líma"
 msgid "Select _All"
 msgstr "Velja _allt"
 
-msgid "Empty _Trash…"
-msgstr "_Tæma rusl…"
+msgid "Empty _Trash"
+msgstr "_Tæma ruslið"
 
 msgid "Files"
 msgstr "Skrár"
@@ -118,8 +118,8 @@ msgstr "Listasýn"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Tæma ruslið…"
+msgid "_Empty Trash"
+msgstr "_Tæma ruslið"
 
 msgid "Content View"
 msgstr "Innihaldssýn"
@@ -434,9 +434,6 @@ msgstr "Tæma ruslið?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Öllum atriðum í ruslinu verður endanlega eytt"
-
-msgid "Empty _Trash"
-msgstr "_Tæma ruslið"
 
 msgid "Emptying Trash"
 msgstr "Tæmi ruslið"

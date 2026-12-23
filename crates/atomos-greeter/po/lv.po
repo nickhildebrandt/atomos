@@ -42,11 +42,11 @@ msgstr "Liels teksts"
 msgid "High Contrast"
 msgstr "Augsts kontrasts"
 
-msgid "Power Off…"
-msgstr "Izslēgt…"
+msgid "Power Off"
+msgstr "Izslēgt"
 
-msgid "Restart…"
-msgstr "Pārstartēt…"
+msgid "Restart"
+msgstr "Pārstartēt"
 
 msgctxt "title"
 msgid "Power Off"

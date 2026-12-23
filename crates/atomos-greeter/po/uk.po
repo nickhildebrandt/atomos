@@ -42,11 +42,11 @@ msgstr "Більший текст"
 msgid "High Contrast"
 msgstr "Висока контрастність"
 
-msgid "Power Off…"
-msgstr "Вимкнути…"
+msgid "Power Off"
+msgstr "Вимкнути"
 
-msgid "Restart…"
-msgstr "Перезапуск…"
+msgid "Restart"
+msgstr "Перезапуск"
 
 msgctxt "title"
 msgid "Power Off"

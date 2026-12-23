@@ -144,24 +144,24 @@ msgstr "_ผังหน่วยความจำ"
 msgid "_Open Files"
 msgstr "ไ_ฟล์ที่เปิด"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr "_ทำงานต่อ"
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "_จบ"
 
-msgid "_Force Stop…"
-msgstr "_บังคับให้หยุด…"
+msgid "_Force Stop"
+msgstr "_บังคับให้หยุด"
 
 msgid "Search processes and users"
 msgstr "ค้นหาโพรเซสและผู้ใช้"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_จบโพรเซส…"
+msgid "_End Process"
+msgstr "_จบโพรเซส"
 
 msgid "More Actions"
 msgstr "การกระทำเพิ่มเติม"
@@ -280,22 +280,13 @@ msgstr[0] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "การบังคับหยุดโพรเซสอาจส่งผลให้เกิดข้อมูลสูญหาย การขัดข้อง และระบบทำงานล้มเหลวได้"
 
-msgid "_Force Stop"
-msgstr "_บังคับให้หยุด"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "การจบโพรเซสอาจส่งผลให้เกิดข้อมูลสูญหาย การขัดข้อง และระบบทำงานล้มเหลวได้"
 
-msgid "_End"
-msgstr "_จบ"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

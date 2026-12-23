@@ -144,24 +144,24 @@ msgstr "_Карти на паметта"
 msgid "_Open Files"
 msgstr "_Отворени файлове"
 
-msgid "_Pause…"
-msgstr "_Пауза…"
+msgid "_Pause"
+msgstr "_Пауза"
 
 msgid "_Resume"
 msgstr "_Продължаване"
 
-msgid "_End…"
-msgstr "_Прекратяване…"
+msgid "_End"
+msgstr "Пре_кратяване на процеса"
 
-msgid "_Force Stop…"
-msgstr "_Принудително спиране…"
+msgid "_Force Stop"
+msgstr "_Принудително спиране"
 
 msgid "Search processes and users"
 msgstr "Търсене на процеси и потребители"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Прекратяване на процес…"
+msgid "_End Process"
+msgstr "_Прекратяване на процес"
 
 msgid "More Actions"
 msgstr "Още действия"
@@ -283,23 +283,14 @@ msgstr[1] "Временно спиране на %d избрани процеси
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Принудителното спиране може да доведе до загуба на данни, забивания или други проблеми със системата"
 
-msgid "_Force Stop"
-msgstr "_Принудително спиране"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Прекратяването може да доведе до загуба на данни, забивания или други проблеми със системата"
-
-msgid "_End"
-msgstr "Пре_кратяване на процеса"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Временното спиране на процеси (пауза) може да доведе до загуба на данни, забивания или други проблеми със системата"
-
-msgid "_Pause"
-msgstr "_Пауза"
 
 msgid "Name"
 msgstr "Име"

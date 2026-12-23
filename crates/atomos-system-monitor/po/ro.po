@@ -143,24 +143,24 @@ msgstr "_Hărți de memorie"
 msgid "_Open Files"
 msgstr "Fișiere _deschise"
 
-msgid "_Pause…"
-msgstr "_Pauză…"
+msgid "_Pause"
+msgstr "_Pauză"
 
 msgid "_Resume"
 msgstr "_Continuă"
 
-msgid "_End…"
-msgstr "_Termină…"
+msgid "_End"
+msgstr "_Termină"
 
-msgid "_Force Stop…"
-msgstr "_Forțează oprirea…"
+msgid "_Force Stop"
+msgstr "_Forțează oprirea"
 
 msgid "Search processes and users"
 msgstr "Caută procesele și utilizatorii"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Termină proc_esul…"
+msgid "_End Process"
+msgstr "Termină proc_esul"
 
 msgid "More Actions"
 msgstr "Alte acțiuni"
@@ -285,23 +285,14 @@ msgstr[2] "Se opresc temporar cele %d de procese alese?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Oprirea forțată a proceselor poate duce la pierderea datelor, blocări și defectări ale sistemului"
 
-msgid "_Force Stop"
-msgstr "_Forțează oprirea"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Terminarea proceselor poate duce la pierderea datelor, blocări și defectări ale sistemului"
-
-msgid "_End"
-msgstr "_Termină"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Oprirea (pauză) proceselor poate duce la pierderea datelor, blocări și defectări ale sistemului"
-
-msgid "_Pause"
-msgstr "_Pauză"
 
 msgid "Name"
 msgstr "Nume"

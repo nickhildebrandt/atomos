@@ -64,8 +64,8 @@ msgstr "_Talhar"
 msgid "_Copy"
 msgstr "_Copiar"
 
-msgid "Rena_me…"
-msgstr "Reno_menar…"
+msgid "Rena_me"
+msgstr "Reno_menar"
 
 msgid "Mo_ve to Trash"
 msgstr "Me_tre dins l'escobilhièr"
@@ -73,8 +73,8 @@ msgstr "Me_tre dins l'escobilhièr"
 msgid "_Restore From Trash"
 msgstr "_Restablir dempuèi l'escobilhièr"
 
-msgid "_Delete Permanently…"
-msgstr "Suprimir _definitivament…"
+msgid "_Delete Permanently"
+msgstr "Suprimir _definitivament"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,8 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_Dorsièr novèl…"
+msgid "New _Folder"
+msgstr "_Dorsièr novèl"
 
 msgid "_Paste"
 msgstr "_Pegar"
@@ -91,8 +91,8 @@ msgstr "_Pegar"
 msgid "Select _All"
 msgstr "Seleccionar _tot"
 
-msgid "Empty _Trash…"
-msgstr "Voidar l'_escobilhièr…"
+msgid "Empty _Trash"
+msgstr "Voidar l'_escobilhièr"
 
 msgid "Files"
 msgstr "Fichièrs"
@@ -118,8 +118,8 @@ msgstr "Vista en lista"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Voidar l'escobilhièr…"
+msgid "_Empty Trash"
+msgstr "_Voidar l'escobilhièr"
 
 msgid "Content View"
 msgstr "Vista del contengut"
@@ -438,9 +438,6 @@ msgstr "Voidar l'escobilhièr ?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Totes los elements dins l'escobilhièr seràn suprimits definitivament"
-
-msgid "Empty _Trash"
-msgstr "Voidar l'_escobilhièr"
 
 msgid "Emptying Trash"
 msgstr "Voidatge de l'escobilhièr"

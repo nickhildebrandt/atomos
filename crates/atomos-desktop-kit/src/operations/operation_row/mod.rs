@@ -78,7 +78,7 @@ impl OperationRow {
     /// Names its Cancel in the words of the app whose window it is in.
     fn named(&self) {
         let imp = self.imp();
-        let cancel = translation::in_app_of(self, &translation::CANCEL);
+        let cancel = translation::in_app_of(self, &translation::CANCEL.message());
         imp.cancel.set_tooltip_text(Some(&cancel));
         imp.cancel.update_property(&[
             gtk::accessible::Property::Label(&cancel),

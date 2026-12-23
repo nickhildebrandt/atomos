@@ -15,9 +15,12 @@
 //! `yes`), and asked without interaction: logind refuses rather than asks.
 //! A confirmation comes first, as gnome-shell's end-session dialog does.
 
+use atomos_desktop_kit::label::Label;
 use atomos_gettext::Message;
 use atomos_greeter_model::text;
 use glib::prelude::ToVariant as _;
+
+use crate::messages;
 
 /// logind's name on the system bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -73,10 +76,10 @@ impl Act {
 
     /// The menu's item.
     #[must_use]
-    pub const fn item(self) -> Message {
+    pub const fn item(self) -> Label {
         match self {
-            Self::PowerOff => text::POWER_OFF_ITEM,
-            Self::Restart => text::RESTART_ITEM,
+            Self::PowerOff => messages::POWER_OFF_ITEM,
+            Self::Restart => messages::RESTART_ITEM,
         }
     }
 
@@ -91,10 +94,10 @@ impl Act {
 
     /// The confirmation's button.
     #[must_use]
-    pub const fn button(self) -> Message {
+    pub const fn button(self) -> Label {
         match self {
-            Self::PowerOff => text::POWER_OFF_BUTTON,
-            Self::Restart => text::RESTART_BUTTON,
+            Self::PowerOff => messages::POWER_OFF_BUTTON,
+            Self::Restart => messages::RESTART_BUTTON,
         }
     }
 }

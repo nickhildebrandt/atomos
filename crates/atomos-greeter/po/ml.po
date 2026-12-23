@@ -42,10 +42,10 @@ msgstr "വലുപ്പത്തിലുളള ടെകസ്റ്റി�
 msgid "High Contrast"
 msgstr "ഹൈ കോണ്ട്രാസ്റ്റ്"
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr ""
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

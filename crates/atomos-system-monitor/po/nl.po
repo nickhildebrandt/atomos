@@ -144,24 +144,24 @@ msgstr "_Geheugenverdeling"
 msgid "_Open Files"
 msgstr "_Open bestanden"
 
-msgid "_Pause…"
-msgstr "_Pauzeren…"
+msgid "_Pause"
+msgstr "_Pauzeren"
 
 msgid "_Resume"
 msgstr "He_rvatten"
 
-msgid "_End…"
-msgstr "B_eëindigen…"
+msgid "_End"
+msgstr "_Beëindigen"
 
-msgid "_Force Stop…"
-msgstr "_Gedwongen stoppen…"
+msgid "_Force Stop"
+msgstr "_Gedwongen stoppen"
 
 msgid "Search processes and users"
 msgstr "Zoek naar processen en gebruikers"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Proces b_eëindigen…"
+msgid "_End Process"
+msgstr "Proces b_eëindigen"
 
 msgid "More Actions"
 msgstr "Meer acties"
@@ -283,23 +283,14 @@ msgstr[1] "De %d geselecteerde processen tijdelijk stoppen?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Een proces gedwongen stoppen kan leiden tot verlies van gegevens, crashes en systeemfouten"
 
-msgid "_Force Stop"
-msgstr "_Gedwongen stoppen"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Een proces beëindigen kan leiden tot verlies van gegevens, crashes en systeemfouten"
-
-msgid "_End"
-msgstr "_Beëindigen"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Een proces stoppen (pauzeren) kan leiden tot verlies van gegevens, crashes en systeemfouten"
-
-msgid "_Pause"
-msgstr "_Pauzeren"
 
 msgid "Name"
 msgstr "Naam"

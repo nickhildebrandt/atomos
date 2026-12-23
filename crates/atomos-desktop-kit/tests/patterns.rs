@@ -19,6 +19,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_kit::colour::{self, PALETTE};
 use atomos_desktop_kit::empty_state::EmptyState;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, layout, picture};
@@ -33,7 +34,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.PatternsTest",
     name: "Patterns Test",
     summary: "Tests the kit's patterns",
-    about: "_About Patterns Test",
+    about: Label::new("_About Patterns Test"),
     domain: "atomos-patterns-test",
     stylesheet: "",
     licence: Licence::Apache20,

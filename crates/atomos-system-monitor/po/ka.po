@@ -144,24 +144,24 @@ msgstr "_მეხსიერების რუკები"
 msgid "_Open Files"
 msgstr "_ღია ფაილები"
 
-msgid "_Pause…"
-msgstr "_შეჩერება…"
+msgid "_Pause"
+msgstr "_შეჩერება"
 
 msgid "_Resume"
 msgstr "_გაგრძელება"
 
-msgid "_End…"
-msgstr "_დასრულება…"
+msgid "_End"
+msgstr "_დასრულება"
 
-msgid "_Force Stop…"
-msgstr "ძალით _გაჩერება…"
+msgid "_Force Stop"
+msgstr "ძალით _გაჩერება"
 
 msgid "Search processes and users"
 msgstr "პროცესების და მომხმარებლების ძებნა"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_პროცესის დასრულება…"
+msgid "_End Process"
+msgstr "_პროცესის დასრულება"
 
 msgid "More Actions"
 msgstr "მეტი ქმედება"
@@ -283,23 +283,14 @@ msgstr[1] "გავაჩერო დროებით %d მონიშნ�
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "ძალით გაჩერებამ, შეიძლება, მონაცემების კარგვა, ავარიები და სისტემური ჩავარდნები გამოიწვიოს"
 
-msgid "_Force Stop"
-msgstr "ძალით _გაჩერება"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "პროცესების დასრულებამ, შეიძლება, მონაცემების კარგვა, ავარიები და სისტემური ჩავარდნები გამოიწვიოს"
-
-msgid "_End"
-msgstr "_დასრულება"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "პროცესების გაჩერებამ (შეჩერებამ), შეიძლება, მონაცემების კარგვა, ავარიები და სისტემური ჩავარდნები გამოიწვიოს"
-
-msgid "_Pause"
-msgstr "_შეჩერება"
 
 msgid "Name"
 msgstr "სახელი"

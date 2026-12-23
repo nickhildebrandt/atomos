@@ -42,11 +42,11 @@ msgstr "Büyük Yazı"
 msgid "High Contrast"
 msgstr "Yüksek Karşıtlık"
 
-msgid "Power Off…"
-msgstr "Gücü Kapat…"
+msgid "Power Off"
+msgstr "Gücü Kapat"
 
-msgid "Restart…"
-msgstr "Yeniden Başlat…"
+msgid "Restart"
+msgstr "Yeniden Başlat"
 
 msgctxt "title"
 msgid "Power Off"

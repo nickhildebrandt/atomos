@@ -42,10 +42,10 @@ msgstr "Téacs Mór"
 msgid "High Contrast"
 msgstr "Ardchodarsnacht"
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr ""
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

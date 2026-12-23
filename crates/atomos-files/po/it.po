@@ -64,8 +64,8 @@ msgstr "_Taglia"
 msgid "_Copy"
 msgstr "_Copia"
 
-msgid "Rena_me…"
-msgstr "Rino_mina…"
+msgid "Rena_me"
+msgstr "Rino_mina"
 
 msgid "Mo_ve to Trash"
 msgstr "Sposta _nel cestino"
@@ -73,8 +73,8 @@ msgstr "Sposta _nel cestino"
 msgid "_Restore From Trash"
 msgstr "_Ripristina dal cestino"
 
-msgid "_Delete Permanently…"
-msgstr "Elimina _definitivamente…"
+msgid "_Delete Permanently"
+msgstr "Elimina _definitivamente"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,8 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Nuova carte_lla…"
+msgid "New _Folder"
+msgstr "Nuova carte_lla"
 
 msgid "_Paste"
 msgstr "_Incolla"
@@ -91,8 +91,8 @@ msgstr "_Incolla"
 msgid "Select _All"
 msgstr "_Seleziona tutto"
 
-msgid "Empty _Trash…"
-msgstr "Sv_uota cestino…"
+msgid "Empty _Trash"
+msgstr "Sv_uota cestino"
 
 msgid "Files"
 msgstr "File"
@@ -118,8 +118,8 @@ msgstr "Vista ad elenco"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Svuota cestino…"
+msgid "_Empty Trash"
+msgstr "_Svuota cestino"
 
 msgid "Content View"
 msgstr "Vista contenuto"
@@ -437,9 +437,6 @@ msgstr "Svuotare il cestino?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Tutti gli oggetti nel cestino verranno eliminati in modo definitivo"
-
-msgid "Empty _Trash"
-msgstr "Sv_uota cestino"
 
 msgid "Emptying Trash"
 msgstr "Svuotamento del cestino"

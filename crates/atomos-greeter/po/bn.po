@@ -39,11 +39,11 @@ msgstr "বড় টেক্সট"
 msgid "High Contrast"
 msgstr "উচ্চ বৈশাদৃশ্য"
 
-msgid "Power Off…"
-msgstr "পাওয়ার অফ..."
+msgid "Power Off"
+msgstr "পাওয়ার অফ"
 
-msgid "Restart…"
-msgstr "রিস্টার্ট..."
+msgid "Restart"
+msgstr "রিস্টার্ট"
 
 msgctxt "title"
 msgid "Power Off"
