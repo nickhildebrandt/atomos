@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use anyhow::Result;
 use atomos_output::{Output, Summary};
+use atomos_test_world::answer::Speaker;
 
+use super::record::Listening;
 use super::report::{Answer, Broken, BrokenClaim};
 use super::telling::{Counting, Telling, asked_once, broken_told, last_said, operators_step};
 use super::{ANSWERING, BREAKING, Carried, PROBING, STANDING, qemu, report};
@@ -28,8 +30,8 @@ pub(super) fn broken_by(
     (display, first): (&str, &str),
     (carried, unbroken): (&Carried, &BTreeMap<String, String>),
     run: &Path,
-    image: &qemu::Machine<'_>,
-    prober: Option<&qemu::Machine<'_>>,
+    (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
+    listening: Option<Listening<'_>>,
 ) -> Result<String> {
     let route = output.route(format!("Break what {display} claims"));
     let standing = prober.map(|_| {
@@ -49,18 +51,7 @@ pub(super) fn broken_by(
     route.plan();
 
     let mut prober_running = match (standing, prober) {
-        (Some(step), Some(prober)) => Some(route.run(step, || {
-            let mut running = prober.start(run, run)?;
-            last_said(
-                &mut running,
-                "the prober",
-                "standing on its wires",
-                STANDING,
-                "TESTD probed ",
-                |said| said.contains("TESTD probing"),
-            )?;
-            Ok::<_, anyhow::Error>(running)
-        })?),
+        (Some(step), Some(prober)) => Some(route.run(step, || standing_on_its_wires(prober, run))?),
         _ => None,
     };
     let mut running = route.run(starting, || image.start(run, run))?;
@@ -91,7 +82,9 @@ pub(super) fn broken_by(
     // it asks, once they were asked as at the first boot.
     let prober_said = match (testing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
-            let asked = route.run(step, || asked_once(output, prober, &image_said, None))?;
+            let asked = route.run(step, || {
+                asked_once(output, prober, &image_said, (None, None))
+            })?;
             prober_said + &asked
         }
         _ => prober_said,
@@ -115,7 +108,9 @@ pub(super) fn broken_by(
     let said = route.run(breaking, || {
         let from = running.said().len();
         running.tell("break")?;
-        let mut telling = Telling::new(output, broken_told).counted(&counting);
+        let mut telling = Telling::new(output, broken_told)
+            .counted(&counting)
+            .listened(listening);
         let said = last_said(
             &mut running,
             display,
@@ -155,6 +150,21 @@ fn each_from_a_network(
     Ok(lines)
 }
 
+/// The prober started from `run` for the breaking boot, and standing on
+/// every wire once it says so.
+fn standing_on_its_wires(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu::Running> {
+    let mut running = prober.start(run, run)?;
+    last_said(
+        &mut running,
+        "the prober",
+        "standing on its wires",
+        STANDING,
+        "TESTD probed ",
+        |said| said.contains("TESTD probing"),
+    )?;
+    Ok(running)
+}
+
 /// What the prober breaks from the networks, where it does: what held as
 /// the first boot's prober asked it -- the round it does not ask again --
 /// and the operator's tests as this boot's asked them, the later answer of
@@ -166,11 +176,11 @@ fn to_break(
     (first, prober_said, image_said): (&str, &str, &str),
 ) -> (BTreeMap<String, String>, Counting) {
     let asked = if from_the_networks {
-        report::held(&format!("{first}{prober_said}"), "TESTD probed ")
+        report::held(&format!("{first}{prober_said}"), Speaker::Prober)
     } else {
         BTreeMap::new()
     };
-    let of = asked.len() + report::held(image_said, "TESTD ").len();
+    let of = asked.len() + report::held(image_said, Speaker::Machine).len();
     (asked, Counting::saying(output, of, "broken"))
 }
 
@@ -255,9 +265,9 @@ fn asked_until(
     let once = if report::operators(id) { A_TEST } else { ONCE };
     loop {
         let line = prober.told(&format!("ask {id}"), once, |line| {
-            report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+            report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
         })?;
-        let why = match report::answered(&line, "TESTD probed ").map(|claim| claim.answer) {
+        let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.answer) {
             Some(Answer::Held) => None,
             Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(why),
             None => Some(format!("the prober said {line:?}")),
@@ -321,4 +331,93 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
         }
     }
     summary
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use atomos_output::{Output, Summary};
+
+    use super::{broken_summary, to_break, unless_unbroken};
+    use crate::testing::report::{Broken, BrokenClaim};
+
+    fn claim(id: &str, broken: Broken) -> BrokenClaim {
+        BrokenClaim {
+            id: id.to_owned(),
+            origin: format!("{id}:1"),
+            broken,
+        }
+    }
+
+    #[test]
+    fn the_breaking_summary_counts_each_outcome_and_lists_what_did_not_fail() {
+        // Technique: partition of the four ways a claim comes out (Q-230,
+        // Q-239). Oracle: the summary's rows as `docs/cli.md` shows them.
+        let claims = [
+            claim("a:failed", Broken::Failed),
+            claim("b:held", Broken::Held("it held".to_owned())),
+            claim("c:unmended", Broken::Unmended("it stayed off".to_owned())),
+            claim("d:none", Broken::None("no breaker".to_owned())),
+        ];
+        let mut expected = Summary::new("Breaking FAILED");
+        expected
+            .row(["Image", "gw.efi"])
+            .row(["Broken", "3"])
+            .row(["Failed and mended", "1"])
+            .row(["Held while broken", "1"])
+            .row(["Not mended", "1"])
+            .row(["Not broken", "1"])
+            .section("Held while broken, or not mended")
+            .row(["b:held", "b:held:1", "it held"])
+            .row(["c:unmended", "c:unmended:1", "it stayed off"])
+            .section("Not broken")
+            .row(["d:none", "d:none:1", "no breaker"]);
+        assert_eq!(broken_summary("gw.efi", &claims), expected);
+        // Every claim failing as it should: passed, and nothing listed.
+        let mut passed = Summary::new("Breaking passed");
+        passed
+            .row(["Image", "gw.efi"])
+            .row(["Broken", "1"])
+            .row(["Failed and mended", "1"])
+            .row(["Held while broken", "0"])
+            .row(["Not mended", "0"])
+            .row(["Not broken", "0"]);
+        assert_eq!(broken_summary("gw.efi", &claims[..1]), passed);
+    }
+
+    #[test]
+    fn a_claim_the_run_leaves_unbroken_is_answered_and_not_broken() {
+        // Technique: partition -- left unbroken or not. Oracle: measurement
+        // 0073's `--unbroken`, said with the selector that chose it.
+        let unbroken = BTreeMap::from([("a:one".to_owned(), "a:*".to_owned())]);
+        let left = unless_unbroken(&unbroken, "a:one", || panic!("not broken"));
+        assert_eq!(
+            left.ok(),
+            Some(Broken::None(
+                "answered, and not broken in this run: --unbroken a:*".to_owned()
+            ))
+        );
+        let broken = unless_unbroken(&unbroken, "a:two", || Ok(Broken::Failed));
+        assert_eq!(broken.ok(), Some(Broken::Failed));
+    }
+
+    #[test]
+    fn what_is_broken_from_the_networks_is_what_the_prober_saw_hold() {
+        // Technique: partition -- broken from the networks or not. Oracle:
+        // Q-239's count, each claim that held once.
+        let output = Output::new(false);
+        let first = "TESTD probed ok a:one [a:1]\nTESTD probed failed a:two [a:2]\tno\n";
+        let prober = "TESTD probed ok tests:three [tests.three:3:5]\n";
+        let image = "TESTD ok b:one [b:1]\nTESTD failed b:two [b:2]\tno\n";
+        let (asked, counting) = to_break(&output, true, (first, prober, image));
+        assert_eq!(
+            asked.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["a:one", "tests:three"]
+        );
+        assert_eq!(counting.next("x"), "x 1 of 3");
+        let (asked, counting) = to_break(&output, false, (first, prober, image));
+        assert!(asked.is_empty());
+        assert_eq!(counting.next("x"), "x 1 of 1");
+    }
 }

@@ -56,6 +56,8 @@
 - [Testing](guides/testing/index.md)
   - [Test an image](guides/testing/test-an-image.md)
   - [Write tests of your own](guides/testing/write-tests-of-your-own.md)
+  - [Test your project](guides/testing/test-your-project.md)
+  - [Work on a project as an agent](guides/testing/work-as-an-agent.md)
 
 # The atomos Desktop
 
@@ -149,6 +151,7 @@
   - [Projects, machines and settings](concepts/projects-machines-and-settings.md)
   - [The configuration language](concepts/the-configuration-language.md)
   - [Expectations and claims](concepts/expectations-and-claims.md)
+  - [The test record and its reports](concepts/the-test-record.md)
   - [Power profiles](concepts/power-profiles.md)
 - [Trust, keys and updates](concepts/trust-keys-and-updates.md)
   - [Trust and keys](concepts/trust-and-keys.md)

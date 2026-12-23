@@ -347,7 +347,7 @@ fn round(
     // `unbuilt` to `ok`, on which no verdict rests (PF-1). It is asked once
     // more as the window kept open for what failed ends, where one is.
     let standing = |answer: &answer::Answer| match answer {
-        answer::Answer::Failed(_) => settling::Standing::Awaited,
+        _ if answer.fails() => settling::Standing::Awaited,
         answer::Answer::Unbuilt(_) => settling::Standing::Provisional,
         _ => settling::Standing::Settled,
     };
@@ -361,16 +361,29 @@ fn round(
     // its project, once the networks they share answer it. Every other claim
     // is asked now, and said at once where nothing would change its answer.
     let mut answers: Vec<Option<answer::Answer>> = vec![None; claims.len()];
+    // How long each claim's last asking took, which its line says.
+    let took = std::cell::RefCell::new(std::collections::BTreeMap::new());
+    let timed = |index: usize, claim: &claim::Claim| {
+        let started = clock.now();
+        let answer = ask(claim);
+        took.borrow_mut()
+            .insert(index, clock.now().saturating_duration_since(started));
+        answer
+    };
+    let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer| {
+        let took = took.borrow().get(&index).copied().unwrap_or_default();
+        tell(claim, answer, took);
+    };
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
         if claim.operators() {
             continue;
         }
-        let answer = ask(claim);
+        let answer = timed(index, claim);
         if unsettled(claim, &answer) {
             unsettled_answers.push(((index, claim), answer));
         } else {
-            tell(claim, &answer);
+            told(index, claim, &answer);
             answers[index] = Some(answer);
         }
     }
@@ -382,8 +395,8 @@ fn round(
         settling::DAEMON_PAUSE,
         clock,
         standing,
-        |(_, claim)| Some(ask(claim)),
-        |(_, claim), answer| tell(claim, answer),
+        |(index, claim)| Some(timed(*index, claim)),
+        |(index, claim), answer| told(*index, claim, answer),
     );
     for ((index, _), answer) in unsettled_answers {
         answers[index] = Some(answer);
@@ -391,11 +404,12 @@ fn round(
     // What is left: the operator's own tests, asked now.
     let answers: Vec<answer::Answer> = claims
         .iter()
+        .enumerate()
         .zip(answers)
-        .map(|(claim, answer)| {
+        .map(|((index, claim), answer)| {
             answer.unwrap_or_else(|| {
-                let answer = ask(claim);
-                tell(claim, &answer);
+                let answer = timed(index, claim);
+                told(index, claim, &answer);
                 answer
             })
         })
@@ -421,22 +435,26 @@ fn round(
 /// The claim `id` asked once and said, or said to be none of the machine's.
 fn asked_once(claims: &[claim::Claim], id: &str) {
     match claim::by_id(claims, id) {
-        Some(claim) => tell(claim, &fixtures::ask(claim)),
+        Some(claim) => {
+            let started = std::time::Instant::now();
+            let answer = fixtures::ask(claim);
+            tell(claim, &answer, started.elapsed());
+        }
         None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
     }
 }
 
-/// One claim's answer, said as the daemon says it. The origin travels with
-/// the answer: a claim that failed is a line somebody wrote, and the first
-/// question is always which one (§6).
-fn tell(claim: &claim::Claim, answer: &answer::Answer) {
-    let detail = answer.detail();
-    let separator = if detail.is_empty() { "" } else { "\t" };
+/// One claim's answer, said as the daemon says it, asking it having taken
+/// `took`. The origin travels with the answer: a claim that failed is a line
+/// somebody wrote, and the first question is always which one (§6).
+fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
     println!(
-        "TESTD {} {} [{}]{separator}{detail}",
-        answer.word(),
-        claim.id,
-        claim.origin
+        "{}",
+        answer.line(
+            atomos_test_world::answer::Speaker::Machine,
+            claim,
+            (None, took)
+        )
     );
 }
 

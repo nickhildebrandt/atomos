@@ -19,6 +19,7 @@ use anyhow::Result;
 use atomos_cli::arguments::LeftOut;
 use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
+use atomos_test_world::answer::Speaker;
 
 use super::failing_over;
 use super::impairment::{Conditions, Impairment};
@@ -268,6 +269,10 @@ pub(crate) struct Disturbed {
     /// took to go out by the next way out, and by the first again; what the
     /// degraded link did to the frames it was handed.
     took: Option<String>,
+    /// What both machines said while it held, where they were asked then,
+    /// and in the round after it: each claim's answer again, which the
+    /// run's record reads.
+    said: String,
 }
 
 impl Disturbed {
@@ -275,6 +280,62 @@ impl Disturbed {
     pub(crate) fn recovered(&self) -> bool {
         self.lost.is_empty() && self.meanwhile.is_empty()
     }
+
+    /// The `--leave-out` word of what was done, which the record names the
+    /// phase after it by.
+    pub(crate) fn word(&self) -> &'static str {
+        self.what.left_out_by().word().unwrap_or_default()
+    }
+
+    /// The ids of the claims that did not hold again, or meanwhile where
+    /// they were asked while it held -- but for those excused by their
+    /// nature.
+    pub(crate) fn lost_ids(&self) -> std::collections::BTreeSet<String> {
+        self.lost
+            .iter()
+            .chain(&self.meanwhile)
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// What both machines said in the round after it, and while it held
+    /// where it was asked then.
+    pub(crate) fn said(&self) -> &str {
+        &self.said
+    }
+}
+
+/// The claims either machine said held in `said`, each with where it was
+/// written.
+fn held_in(said: &str) -> BTreeMap<String, String> {
+    let mut held = report::held(said, Speaker::Machine);
+    held.extend(report::held(said, Speaker::Prober));
+    held
+}
+
+/// The claims of `held` -- each that held before, with where it was
+/// written -- that neither machine said held again in `said`, the round
+/// after a disturbance.
+fn lost(held: &BTreeMap<String, String>, said: &str) -> Vec<(String, String)> {
+    let again = held_in(said);
+    held.iter()
+        .filter(|(id, _)| !again.contains_key(*id))
+        .map(|(id, origin)| (id.clone(), origin.clone()))
+        .collect()
+}
+
+/// The record's entries of the rounds after each of `disturbed`, about
+/// `subject`: each claim that held in the first round, `first`, held again
+/// or not.
+pub(crate) fn after_each(
+    disturbed: &[Disturbed],
+    subject: &super::record::Subject,
+    first: &[super::record::Entry],
+) -> Vec<super::record::Entry> {
+    disturbed
+        .iter()
+        .flat_map(|done| subject.after(done.word(), first, (&done.lost_ids(), done.said())))
+        .collect()
 }
 
 /// The machines as they run, how many cards the image has, and the
@@ -326,7 +387,8 @@ fn lived(image: &mut Running) -> Result<()> {
     image.tell("ask")
 }
 
-/// One disturbance, and the rounds after it.
+/// One disturbance, and the rounds after it -- what both machines said in
+/// them, a degraded link's round first, which the run's record reads.
 fn once(
     what: Disturbance,
     machines: &mut Machines<'_>,
@@ -334,7 +396,7 @@ fn once(
 ) -> Result<Disturbed> {
     // A degraded link holds while every claim is asked; what came of it
     // meanwhile, and what the link did.
-    let (meanwhile, beyond, mut took) = match what.impairment() {
+    let meanwhile = match what.impairment() {
         Some(impairment) => {
             let (links, claims, dialled) = (machines.links, machines.claims, machines.dialled);
             let asking = Asking {
@@ -342,11 +404,11 @@ fn once(
                 prober: probing(&mut machines.prober),
                 dialled,
             };
-            let (meanwhile, beyond, counted) = degraded(impairment, asking, (links, claims), held)?;
-            (meanwhile, beyond, Some(counted))
+            degraded(impairment, asking, (links, claims), held)?
         }
-        None => (Vec::new(), Vec::new(), None),
+        None => Meanwhile::default(),
     };
+    let mut took = meanwhile.counted;
     let image = &mut *machines.image;
     let from = image.said().len();
     // Where each session is now, which one dialled again after the
@@ -425,51 +487,48 @@ fn once(
     if what != Disturbance::Cables {
         image.reboots_in_place(false)?;
     }
-    let round = said.get(from..).unwrap_or_default().to_owned();
-    let again = asked_again(&round, probing(&mut machines.prober), machines.dialled)?;
-    let lost = held
-        .iter()
-        .filter(|(id, _)| !again.contains_key(*id))
-        .map(|(id, origin)| (id.clone(), origin.clone()))
-        .collect();
+    // What both machines said again: the image's round, the prober's, and
+    // the operator's own tests it asks once each again.
+    let round = said.get(from..).unwrap_or_default();
+    let again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
+    let lost = lost(held, &again);
     Ok(Disturbed {
         what,
         lost,
-        meanwhile,
-        beyond,
+        meanwhile: meanwhile.lost,
+        beyond: meanwhile.beyond,
         took,
+        said: meanwhile.said + &again,
     })
 }
 
-/// The claims that held of the image's `round` -- what it said of its
-/// round, to its summary -- and of the prober's round after it, asked now,
+/// What both machines said of a round: the image's `round` -- what it said
+/// of it, to its summary -- and the prober's round after it, asked now,
 /// with the operator's own tests the prober asks, once each again.
 fn asked_again(
     round: &str,
     prober: Option<&mut dyn Asked>,
     dialled: &[(&str, &Concentrator)],
-) -> Result<BTreeMap<String, String>> {
-    let mut again = report::held(round, "TESTD ");
+) -> Result<String> {
+    let mut said = round.to_owned();
     if let Some(prober) = prober {
         told_where(prober, dialled)?;
         let from = prober.said().len();
         prober.tell("ask")?;
-        let said = prober.until("the prober's round again", RECOVERING, &|said| {
+        let its_round = prober.until("the prober's round again", RECOVERING, &|said| {
             said.get(from..)
                 .is_some_and(|since| report::summed_up(since, "TESTD probed "))
         })?;
-        again.extend(report::held(
-            said.get(from..).unwrap_or_default(),
-            "TESTD probed ",
-        ));
-        for id in report::left_to_the_prober(round) {
+        said.push_str(its_round.get(from..).unwrap_or_default());
+        for id in report::left_to_the_prober(&said) {
             let line = prober.told(&format!("ask {id}"), A_TEST, &|line| {
-                report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+                report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
             })?;
-            again.extend(report::held(&line, "TESTD probed "));
+            said.push_str(&line);
+            said.push('\n');
         }
     }
-    Ok(again)
+    Ok(said)
 }
 
 /// The prober, where there is one, as a round asks it.
@@ -486,30 +545,45 @@ struct Asking<'a> {
     dialled: &'a [(&'a str, &'a Concentrator)],
 }
 
+/// What came of a round asked while a degraded link held: the claims that
+/// held before and not meanwhile, those of them excused by their nature
+/// with why, what the links did to the frames they were handed, and what
+/// both machines said.
+#[derive(Debug, Default)]
+struct Meanwhile {
+    lost: Vec<(String, String)>,
+    beyond: Vec<(String, String, String)>,
+    counted: Option<String>,
+    said: String,
+}
+
 /// Every segment the image is on degraded by `impairment`, every claim of
 /// both machines asked meanwhile, and the links cleared -- whether the
 /// round ended or not. The claims of `held` that did not hold meanwhile,
 /// apart from those that cannot on such a link by their nature, which are
-/// said with why; and what the links did to the frames they were handed.
-#[expect(
-    clippy::type_complexity,
-    reason = "the three parts of a disturbance's outcome, each named where it is taken apart"
-)]
+/// said with why; what the links did to the frames they were handed; and
+/// what both machines said.
 fn degraded(
     impairment: Impairment,
     asking: Asking<'_>,
     (links, claims): (&Conditions, &str),
     held: &BTreeMap<String, String>,
-) -> Result<(Vec<(String, String)>, Vec<(String, String, String)>, String)> {
+) -> Result<Meanwhile> {
     links.impose(impairment);
     let asked = asked_meanwhile(asking);
     let counted = links.clear();
+    let said = asked?;
     let (lost, beyond) = judged(
         held,
-        &asked?,
+        &held_in(&said),
         &super::impairment::beyond_the_link(claims, impairment),
     );
-    Ok((lost, beyond, counted.said(impairment)))
+    Ok(Meanwhile {
+        lost,
+        beyond,
+        counted: Some(counted.said(impairment)),
+        said,
+    })
 }
 
 /// The claims of `held` that did not hold `meanwhile`, each with where it
@@ -536,8 +610,8 @@ fn judged(
 
 /// Every claim of both machines asked while the links are degraded: the
 /// image told on its line, which crosses no link, and its round waited for
-/// to its summary, then the prober's.
-fn asked_meanwhile(asking: Asking<'_>) -> Result<BTreeMap<String, String>> {
+/// to its summary, then the prober's -- what both said.
+fn asked_meanwhile(asking: Asking<'_>) -> Result<String> {
     let Asking {
         image,
         prober,
@@ -847,6 +921,94 @@ mod tests {
             .filter(|what| what.impairment().is_some())
             .collect();
         assert_eq!(degrading, [Disturbance::Delay, Disturbance::Loss]);
+        // The record names the round after each by its word, which
+        // `--leave-out` reads back as the same disturbance: none is nameless.
+        for what in Disturbance::ALL {
+            let done = Disturbed {
+                what,
+                lost: vec![("tests:a".to_owned(), "tests.a:1:3".to_owned())],
+                meanwhile: Vec::new(),
+                beyond: Vec::new(),
+                took: None,
+                said: "TESTD ok tests:a [tests.a:1:3]\n".to_owned(),
+            };
+            assert_eq!(done.word().parse::<LeftOut>(), Ok(what.left_out_by()));
+            assert_eq!(done.lost_ids().into_iter().collect::<Vec<_>>(), ["tests:a"]);
+            assert_eq!(done.said(), "TESTD ok tests:a [tests.a:1:3]\n");
+        }
+    }
+
+    #[test]
+    fn a_claim_is_lost_where_neither_machine_said_it_held_again() {
+        // Technique: partition -- held again by the machine, by the prober,
+        // failed, not said at all. Oracle: the disturbing run's rule
+        // (`docs/cli.md`): every claim that held holds again.
+        let held = std::collections::BTreeMap::from(
+            ["a:inside", "a:outside", "a:failed", "a:silent"]
+                .map(|id| (id.to_owned(), format!("{id}:1"))),
+        );
+        let said = "TESTD ok a:inside [a:inside:1]\n\
+                    TESTD probed ok a:outside [a:outside:1]\n\
+                    TESTD failed a:failed [a:failed:1]\tno\n";
+        assert_eq!(
+            super::lost(&held, said),
+            [
+                ("a:failed".to_owned(), "a:failed:1".to_owned()),
+                ("a:silent".to_owned(), "a:silent:1".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn each_round_after_a_disturbance_is_its_entries_by_its_word() {
+        // Technique: partition -- a claim lost again and one that held.
+        // Oracle: decision 0277 §6's phases, `after:<word>`.
+        use crate::testing::record::{Outcome, Phase, Subject};
+        let claims = "a:one\t4\ta.one:1\tfile-equals\t/a\t1\n\
+                      a:two\t4\ta.two:2\tfile-equals\t/b\t2\n";
+        let image = "TESTD ok a:one [a.one:1]\nTESTD ok a:two [a.two:2]\n";
+        let answered = crate::testing::report::answers(
+            claims,
+            (image, ""),
+            (
+                &std::collections::BTreeMap::new(),
+                &std::collections::BTreeMap::new(),
+            ),
+        );
+        let run = std::path::Path::new("/var/tmp/run");
+        let subject = Subject::new("gw", (std::path::Path::new("gw.efi"), None, None), run);
+        let first = subject.first(&answered);
+        let done = [Disturbed {
+            what: Disturbance::Reset,
+            lost: vec![("a:one".to_owned(), "a.one:1".to_owned())],
+            meanwhile: Vec::new(),
+            beyond: Vec::new(),
+            took: None,
+            said: "TESTD failed a:one [a.one:1]\t/a holds \"0\"\nTESTD ok a:two [a.two:2]\n"
+                .to_owned(),
+        }];
+        let after: Vec<(String, Phase, Outcome, String)> =
+            super::after_each(&done, &subject, &first)
+                .into_iter()
+                .map(|entry| (entry.id, entry.phase, entry.outcome, entry.reason))
+                .collect();
+        assert_eq!(
+            after,
+            [
+                (
+                    "a:one".to_owned(),
+                    Phase::After("reset"),
+                    Outcome::Failed,
+                    "/a holds \"0\"".to_owned()
+                ),
+                (
+                    "a:two".to_owned(),
+                    Phase::After("reset"),
+                    Outcome::Held,
+                    String::new()
+                ),
+            ]
+        );
     }
 
     #[test]
@@ -1017,6 +1179,7 @@ mod tests {
                 meanwhile: Vec::new(),
                 beyond: Vec::new(),
                 took: None,
+                said: String::new(),
             },
             Disturbed {
                 what: Disturbance::Reset,
@@ -1027,6 +1190,7 @@ mod tests {
                 meanwhile: Vec::new(),
                 beyond: Vec::new(),
                 took: None,
+                said: String::new(),
             },
             Disturbed {
                 what: Disturbance::Uplink,
@@ -1034,6 +1198,7 @@ mod tests {
                 meanwhile: Vec::new(),
                 beyond: Vec::new(),
                 took: Some("out by lte in 2.1 s, back by fibre in 1.0 s".to_owned()),
+                said: String::new(),
             },
         ];
         let mut expected = Summary::new("Disturbing FAILED");
@@ -1120,6 +1285,7 @@ mod tests {
                     "a connection made within 5 ms".to_owned(),
                 )],
                 took: Some("812 frames held 75 to 124 ms, 100 ms on average".to_owned()),
+                said: String::new(),
             },
             Disturbed {
                 what: Disturbance::Loss,
@@ -1127,6 +1293,7 @@ mod tests {
                 meanwhile: vec![("dns:resolves/lan".to_owned(), "networks.role:7".to_owned())],
                 beyond: Vec::new(),
                 took: Some("9 of 900 frames lost, 1.00 %".to_owned()),
+                said: String::new(),
             },
         ];
         assert!(came[0].recovered(), "what cannot hold fails nothing");
@@ -1270,9 +1437,21 @@ mod tests {
             prober: Some(&mut prober),
             dialled: &[],
         };
-        let (lost, beyond, took) =
-            super::degraded(Impairment::DELAY, asking, (&links, claims), &held)
-                .expect("asked meanwhile");
+        let super::Meanwhile {
+            lost,
+            beyond,
+            counted: took,
+            said,
+        } = super::degraded(Impairment::DELAY, asking, (&links, claims), &held)
+            .expect("asked meanwhile");
+        // What both machines said meanwhile, which the run's record reads:
+        // the image's round, the prober's, and each test it asked again.
+        assert!(
+            said.starts_with("TESTD ok dns:asks/lan [networks.role:4]\n")
+                && said.contains("TESTD probed failed ssh:closed/lan")
+                && said.ends_with("TESTD probed ok tests:page [tests.http:7]\n"),
+            "{said}"
+        );
         assert_eq!(
             lost,
             [("ssh:closed/lan".to_owned(), "networks.role:9".to_owned())]
@@ -1283,7 +1462,10 @@ mod tests {
             beyond[0].2.starts_with("a connection made within 100 ms"),
             "{beyond:?}"
         );
-        assert_eq!(took, "0 frames held 0 to 0 ms, 0 ms on average");
+        assert_eq!(
+            took.as_deref(),
+            Some("0 frames held 0 to 0 ms, 0 ms on average")
+        );
         assert_eq!(image.told, ["ask"]);
         assert_eq!(prober.told, ["ask", "ask tests:quick", "ask tests:page"]);
         // The link is clear again: a frame passes as it comes.
@@ -1311,6 +1493,9 @@ mod tests {
             &[],
         )
         .expect("asked again");
-        assert_eq!(again.keys().collect::<Vec<_>>(), ["dns:asks/lan"]);
+        assert_eq!(
+            super::held_in(&again).keys().collect::<Vec<_>>(),
+            ["dns:asks/lan"]
+        );
     }
 }

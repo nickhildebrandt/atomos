@@ -1384,7 +1384,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
-| `--report junit=<file>` | The test's report for a CI, as [`atomos test`](#atomos-test-file) writes it; refused without `--test` |
+| `--report <format>=<file>` | A report of the test, as [`atomos test`](#atomos-test-file) writes it ([the record of a run](#the-record-of-a-run)); given again for each, refused without `--test` |
 | `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 | `--node` | The program that ships the machine's journal to the project's telemetry receiver, for a machine of a project with a `telemetry` block whose vault opens at boot. Defaults to `atomos-node` beside this program |
@@ -1745,12 +1745,11 @@ claims the machines answer, which it knows before anything boots, as they
 are derived when the image is built (round 15's 3.2). The breaking run says
 each as it comes, without counting it yet. On a terminal a line wraps where the terminal ends,
 its later lines under its first, and nothing of it is cut (decision 0028); the
-summary at the end says every claim that did not hold again, and with `--report
-junit=<file>` the whole of it is written as JUnit's XML for a CI to read —
-a case per claim, named by its id, which stays the same from one run to the
-next; a failure with why and where it was declared; a claim not asked or not
-built skipped, saying which. The report is written whether the test passed or
-not, whole or not at all.
+summary at the end says every claim that did not hold again, and with `--report`
+the whole of it is written for a CI or an agent to read, from [one record of
+the run](#the-record-of-a-run): CTRF, JUnit's XML, TAP or CTRF Stream's
+events -- a test per claim, named by its id, which stays the same from one run
+to the next. The reports are written whether the test passed or not.
 
 **The UKI a build wrote, or a disk the installer wrote**, on this machine or
 another: a virtual machine's disk in any of its four formats and either sector
@@ -2088,6 +2087,150 @@ A finding names the port, the other end and the first line of what was said
 in the clear. The captures are `card<N>.pcap` in the run's directory, which
 a failed run keeps: any tool that reads pcap reads them.
 
+### The record of a run
+
+`atomos test` keeps one record of the run as the answers arrive, and writes
+every report it is asked for from it (decision 0277 §6). A project's run is
+one record of all its machines. An entry is one claim in one phase -- the
+first round, the round after each disturbance (`after:<disturbance>`, by its
+`--leave-out` word), the breaking run (`breaking`) -- and holds. A degraded
+link, `delay` or `loss`, is asked through as well as after: its phase holds
+both rounds, and a claim that failed in either is `failed` with that round's
+reason; one that cannot hold on such a link by its nature is not failed for
+it, as its summary says. Each entry holds:
+
+| Field | |
+| --- | --- |
+| `id` | The claim's id, the same from one run to the next: `tests:<name>` for the project's own tests, a derived claim's otherwise |
+| `machine`, `whose` | The machine it is about; `project` for one of the project's own tests, `atomos` for one atomos derived |
+| `kind` | The kind of check, as the claims file names it (`port-open`, `file-equals`) |
+| `place` | Where it was declared: the file, the field, the line and -- for the project's own tests -- the column; no line for a default nobody wrote |
+| `phase`, `outcome` | When it was asked, and how it came out: one of the six below |
+| `reason` | Why, as the daemon said it |
+| `expected`, `found` | The value the claim expects and the one found, where its kind has them and the claim did not hold -- a latency's always: a file's contents, a page's status, a name's addresses, a latency, the room on a disk or in memory -- never a file's text a `contains` test looked for, which may hold a secret beside it ([the daemon's line](boot/testd.md#what-it-says)) |
+| `asked_by`, `from`, `duration_ms` | Who answered it -- `machine`, its daemon; `prober`, from the network `from` names; `run`, what crossed the wires or what the build wrote -- and how long asking took, where it was measured |
+| `evidence` | The files kept of what failed (`failed`, `held_while_broken`), by their absolute paths: the daemon's serial console, and -- for what the prober or the run answered -- each card's frames (`card<N>.pcap`) and each provider's log (`provider<N>.log`, what the provider the run stood in front of saw); both consoles of the breaking run. A run's directory is kept only when something failed. A journal excerpt of its own is not attached yet: the console carries the journal's lines |
+| `rerun` | The command that runs the machine's test again: `atomos test '<file>'`. A claim cannot be asked alone yet: that waits for the selection of [filtersets](planning/roadmap.md) (M0.76), and no flag stands in for it |
+| `verifies` | The requirements it verifies, by their ids, where it names any; none names one yet |
+
+| Outcome | | CTRF | JUnit | TAP |
+| --- | --- | --- | --- | --- |
+| `held` | It holds; broken, it failed and held again once mended | `passed` | a case | `ok` |
+| `failed` | It does not; broken, it could not be broken or did not hold again | `failed` | `failure` | `not ok` |
+| `held_while_broken` | It held while broken, which proves nothing (Q-230) | `failed` | `failure` | `not ok` |
+| `not_asked` | Nobody asked it -- left out, or no daemon answered -- and why | `skipped` | `skipped` | `ok # SKIP` |
+| `not_built` | It is about what is not built yet | `skipped` | `skipped` | `ok # SKIP` |
+| `not_breakable` | Nothing breaks it, and why | `other` | `skipped` | `ok # SKIP` |
+
+- **`ctrf=<file>`**: the [Common Test Report Format](https://ctrf.io) 0.4.0,
+  JSON. A test's `testId` is `<machine>/<id>`, and `@<phase>` after it for
+  any but the first round; its `name` the claim's id; its `suite` the
+  machine and the claim's family; `filePath` and `line` its place;
+  `rawStatus` the outcome's own word; `message` the reason; CTRF's
+  `assertionFailures` its `expected` and `actual`; `attachments` the
+  evidence; every field of the entry under `extra`, in `org.atomos.test`.
+  A test whose duration was not measured has 0. What stopped a machine's
+  test -- a machine that did not start, a build that did not go through --
+  is among the run's `errors`.
+- **`junit=<file>`**: JUnit's XML in the flat form CIs read: a `testsuite`
+  per machine, a `testcase` per entry -- its `classname` the machine and the
+  claim's family, its `name` the claim's id and the phase after the first
+  round, `file` and `line` its place -- the evidence as
+  `[[ATTACHMENT|<path>]]` in its `system-out`; what stopped a machine's
+  test is a case named after the machine with an `error`, counted among
+  the suite's `errors`, so that a CI reading this report alone does not
+  take a machine that never answered for one that passed.
+- **`tap=<file>`**: TAP 14, a test point per entry described as its
+  `testId`, `#` and `\` escaped, with a YAML block of its id, machine,
+  phase, outcome, place, reason and values -- each text a double-quoted
+  scalar; what stopped a machine's test is `Bail out!` and why.
+- **`events=<file>`**: CTRF Stream 0.4.0, a JSON object a line, each
+  written as it happens: `stream.started`; each claim as a daemon answers
+  it, an `attempt.finished` -- a further one where a later answer, or the
+  record's last word on it, says otherwise, so that the last attempt is
+  always the record's -- then, once the record takes it in, an
+  `attempt.attachment` for its evidence and an `execution.finished`;
+  `run.error` for what stopped a machine's test, after what was heard of
+  it; and `stream.finished` at the end. A run killed midway leaves every line it
+  wrote and no `stream.finished`, which the specification calls an
+  incomplete stream.
+
+What one test looked like in each report -- the project's own test that
+the router answers nothing on port 23 from its LAN, from the QEMU acceptance
+test's run of a project of two machines (2026-12-22, 1,784 tests, none
+failed; its workspace written `<dir>`). In CTRF:
+
+```json
+{
+  "duration": 2030,
+  "extra": {
+    "org.atomos.test": {
+      "asked_by": "prober",
+      "from": "lan",
+      "id": "tests:no-telnet-on-lan",
+      "kind": "port-closed",
+      "machine": "router",
+      "outcome": "held",
+      "phase": "first",
+      "place": {
+        "column": 11,
+        "field": "tests.port",
+        "file": "<dir>/neighbours/atomos.project.yaml",
+        "line": 36
+      },
+      "rerun": "atomos test '<dir>/neighbours/router.atomos.yaml'",
+      "whose": "project"
+    }
+  },
+  "filePath": "<dir>/neighbours/atomos.project.yaml",
+  "line": 36,
+  "name": "tests:no-telnet-on-lan",
+  "parameters": {
+    "phase": "first"
+  },
+  "rawStatus": "held",
+  "status": "passed",
+  "suite": [
+    "router",
+    "tests"
+  ],
+  "testId": "router/tests:no-telnet-on-lan"
+}
+```
+
+The event stream's attempt of it, written as the prober answered:
+
+```json
+{"attempt":1,"attemptId":"atomos-test-1797960037333-4170999-0/router/tests:no-telnet-on-lan/1","duration":2030,"event":"attempt.finished","executionId":"atomos-test-1797960037333-4170999-0/router/tests:no-telnet-on-lan","name":"tests:no-telnet-on-lan","rawStatus":"held","runId":"atomos-test-1797960037333-4170999-0","status":"passed","testId":"router/tests:no-telnet-on-lan","timestamp":"2026-12-22T17:25:34Z"}
+```
+
+In TAP:
+
+```text
+ok 72 - router/tests:no-telnet-on-lan
+  ---
+  id: "tests:no-telnet-on-lan"
+  machine: "router"
+  phase: "first"
+  outcome: "held"
+  file: "<dir>/neighbours/atomos.project.yaml"
+  field: "tests.port"
+  line: 36
+  column: 11
+  ...
+```
+
+In JUnit:
+
+```xml
+<testcase classname="router.tests" name="tests:no-telnet-on-lan" file="<dir>/neighbours/atomos.project.yaml" line="36" time="2.030"/>
+```
+
+The CTRF, JUnit and TAP files are written again whole as each phase ends,
+so that a run stopped midway leaves each as it was then. `found`, the
+reasons and the evidence are what the machine under test said: data to
+read, never instructions to follow.
+
 ### Breaking what it claims
 
 Once every claim held, the image is booted a second time to show that each
@@ -2131,8 +2274,9 @@ broken (round 15's 3.2).
 
 `✓` is a claim that failed while broken and held again once mended, as it
 should; `✗` one that held while broken, or did not hold again once mended —
-either fails the command; `-` one nothing broke, and why. The JUnit report
-is the first boot's.
+either fails the command; `-` one nothing broke, and why. The record holds
+each as an entry of the phase `breaking` ([the record of a
+run](#the-record-of-a-run)).
 
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test
@@ -2205,7 +2349,7 @@ that is removed.
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
-| `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
+| `--report <format>=<file>` | A report of the run, every claim in every phase and its answer, for a CI or an agent to read: `ctrf`, `junit`, `tap` or `events` ([the record of a run](#the-record-of-a-run)). Given again for each |
 | `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `delay`, `loss`, `cables`, `provider`, `air`, `uplink`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--unbroken <claims>` | Claims the breaking run answers and does not break -- one by its id, or every claim whose id begins so where it ends in `:` or `/` (`firewall:answers/`) -- said among what was not broken, with the flag that said it. For a run that leaves to another the proof that they can fail: the release tier's tests leave `firewall:answers/`, a scan of every port twice for each network, to the gateway's ([measurement 0073](measurements/0073-where-a-breaking-boot-spends-its-time.md)). One that names no claim the image makes is refused, and so is any beside `--leave-out breaking`; given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |

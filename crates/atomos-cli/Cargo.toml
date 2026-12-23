@@ -206,6 +206,11 @@ atomos-epoch = { workspace = true }
 # kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }
 atomos-peer = { workspace = true }
+# The reports `atomos test` writes held to their formats' own specifications
+# -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
+# tests of each writer and by the QEMU test of a project's run: a check,
+# a development dependency only (§5d rule 3).
+atomos-report-oracles = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,
@@ -215,6 +220,9 @@ atomos-testkit = { workspace = true }
 # to: the objects a client may hold, how often they are counted, and the
 # window a client's processor time is summed over (roadmap M22.8).
 atomos-wayland = { workspace = true }
+# The YAML blocks of the TAP report `atomos test` writes, read back by the
+# workspace's own YAML reader, which holds them to YAML 1.2.
+atomos-yaml = { workspace = true }
 # A db key and its certificate, made for the test of the firmware that
 # enrols it, as an operator makes them (Q-163).
 openssl = { workspace = true }

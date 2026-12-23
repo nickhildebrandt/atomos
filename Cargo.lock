@@ -344,6 +344,7 @@ dependencies = [
  "atomos-provider-simulator",
  "atomos-qemu",
  "atomos-removal",
+ "atomos-report-oracles",
  "atomos-scan",
  "atomos-secret",
  "atomos-settings",
@@ -356,6 +357,7 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "atomos-wayland",
+ "atomos-yaml",
  "clap",
  "clap_complete",
  "clap_mangen",
@@ -1766,6 +1768,18 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-report-oracles"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-yaml",
+ "hex",
+ "serde_json",
  "thiserror",
 ]
 

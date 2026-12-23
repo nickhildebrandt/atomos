@@ -803,16 +803,14 @@ fn broken(
     let again = asked_until((claim, ask), patience.mending, Answer::holds);
     match (held.holds(), mended, again) {
         (_, Err(why), _) => Broken::Unmended(why),
-        (_, Ok(()), Answer::Failed(why) | Answer::Unbuilt(why)) => {
-            Broken::Unmended(format!("it does not hold again: {why}"))
-        }
         (_, Ok(()), Answer::Elsewhere(whose)) => {
             Broken::Unmended(format!("it is asked elsewhere now: {whose}"))
         }
-        (true, Ok(()), Answer::Ok | Answer::Measured(_)) => {
-            Broken::Held("it held while it was broken".to_owned())
+        (_, Ok(()), again) if !again.holds() => {
+            Broken::Unmended(format!("it does not hold again: {}", again.detail()))
         }
-        (false, Ok(()), Answer::Ok | Answer::Measured(_)) => Broken::Failed,
+        (true, Ok(()), _) => Broken::Held("it held while it was broken".to_owned()),
+        (false, Ok(()), _) => Broken::Failed,
     }
 }
 

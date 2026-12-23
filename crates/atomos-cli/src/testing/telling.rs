@@ -9,8 +9,10 @@ use std::time::Duration;
 
 use anyhow::{Result, bail};
 use atomos_output::{Outcome, Output};
+use atomos_test_world::answer::Speaker;
 
 use super::breaking::A_TEST;
+use super::record::Listening;
 use super::report::{Answer, Broken};
 use super::running::WIRES;
 use super::{Carried, Told, qemu, report};
@@ -35,16 +37,17 @@ pub(super) fn asked_once(
     output: &Output,
     prober: &mut qemu::Running,
     image_said: &str,
-    counting: Option<&Counting>,
+    (counting, listening): (Option<&Counting>, Option<Listening<'_>>),
 ) -> Result<String> {
-    let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "));
+    let mut telling =
+        Telling::new(output, |line: &str| answer_told(line, Speaker::Prober)).listened(listening);
     if let Some(counting) = counting {
         telling = telling.counted(counting);
     }
     let mut said = String::new();
     for id in report::left_to_the_prober(image_said) {
         let line = prober.told(&format!("ask {id}"), A_TEST, |line| {
-            report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+            report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
         })?;
         said.push_str(&line);
         said.push('\n');
@@ -69,6 +72,9 @@ pub(super) struct Telling<'a, F> {
     told: BTreeMap<String, (Outcome, String)>,
     /// How many of how many are told, where they are counted.
     counting: Option<&'a Counting>,
+    /// The run's record, which hears each line told as it is, where a
+    /// report is asked for.
+    listening: Option<Listening<'a>>,
 }
 
 /// How many claims of how many are told, across every telling of one boot
@@ -129,6 +135,7 @@ impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
             read: 0,
             told: BTreeMap::new(),
             counting: None,
+            listening: None,
         }
     }
 
@@ -138,6 +145,12 @@ impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
             counting: Some(counting),
             ..self
         }
+    }
+
+    /// This, each line it tells heard by the run's record too, where
+    /// `listening`.
+    pub(super) fn listened(self, listening: Option<Listening<'a>>) -> Self {
+        Self { listening, ..self }
     }
 
     /// Tell what is new in `said`, all the daemon has said so far.
@@ -151,6 +164,9 @@ impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
             if self.told.get(&told.id) == Some(&now) {
                 continue;
             }
+            if let Some(listening) = &self.listening {
+                listening.heard(line);
+            }
             let what = match self.counting {
                 Some(counting) if !self.told.contains_key(&told.id) => counting.next(&told.what),
                 _ => told.what,
@@ -162,10 +178,22 @@ impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
     }
 }
 
-/// What a line of a daemon's answers tells, where it begins with `prefix`:
-/// a claim not asked there is told by whoever asks it.
-pub(super) fn answer_told(line: &str, prefix: &str) -> Option<Told> {
-    let claim = report::answered(line, prefix)?;
+/// A telling on `output` of `speaker`'s answers, each counted by
+/// `counting` and heard by `listening`, where a report is asked for.
+pub(super) fn answers_of<'a>(
+    output: &'a Output,
+    speaker: Speaker,
+    (counting, listening): (&'a Counting, Option<Listening<'a>>),
+) -> Telling<'a, impl Fn(&str) -> Option<Told>> {
+    Telling::new(output, move |line: &str| answer_told(line, speaker))
+        .counted(counting)
+        .listened(listening)
+}
+
+/// What a line of `speaker`'s answers tells: a claim not asked there is told
+/// by whoever asks it.
+pub(super) fn answer_told(line: &str, speaker: Speaker) -> Option<Told> {
+    let claim = report::answered(line, speaker)?;
     let (outcome, why) = match claim.answer {
         Answer::Held => (Outcome::Held, String::new()),
         Answer::Failed(why) => (Outcome::Failed, why),
@@ -219,6 +247,8 @@ pub(super) fn last_said(
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_world::answer::Speaker;
+
     #[test]
     fn each_claim_is_counted_once_as_it_is_first_told() {
         // Round 15's 3.2: each claim told with how many of how many it is,
@@ -226,9 +256,10 @@ mod tests {
         // answered again, differently, is told again but not counted again.
         let output = atomos_output::Output::new(false);
         let counting = super::Counting::said(&output, 3);
-        let mut telling =
-            super::Telling::new(&output, |line: &str| super::answer_told(line, "TESTD "))
-                .counted(&counting);
+        let mut telling = super::Telling::new(&output, |line: &str| {
+            super::answer_told(line, Speaker::Machine)
+        })
+        .counted(&counting);
         telling.heard("TESTD ok a:one [a:1]\nTESTD ok a:two [a:2]\nTESTD ok a:one [a:1]\n");
         assert_eq!(counting.told.get(), 2);
         telling.heard(
@@ -236,6 +267,45 @@ mod tests {
              a:two [a:2]\tno\nTESTD ok a:three [a:3]\n",
         );
         assert_eq!(counting.told.get(), 3);
+    }
+
+    #[test]
+    fn each_line_told_is_heard_by_the_run_s_record_once() {
+        // Technique: a repeated input. Oracle: decision 0277 §6 -- each
+        // claim streamed as it is answered, a line said again no attempt
+        // more.
+        let output = atomos_output::Output::new(false);
+        let run = tempfile::Builder::new()
+            .prefix("atomos-telling-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let subject = crate::testing::record::Subject::new(
+            "gw",
+            (std::path::Path::new("gw.efi"), None, None),
+            run.path(),
+        );
+        let file = run.path().join("events.jsonl");
+        let recording = crate::testing::record::Recording::new(
+            &[atomos_cli::arguments::Report {
+                format: atomos_cli::arguments::ReportFormat::Events,
+                file: file.clone(),
+            }],
+            std::time::SystemTime::now(),
+        )
+        .expect("begun");
+        let kinds = std::collections::BTreeMap::new();
+        let counting = super::Counting::said(&output, 2);
+        let listening = Some(crate::testing::record::Listening {
+            recording: &recording,
+            subject: &subject,
+            phase: crate::testing::record::Phase::First,
+            kinds: &kinds,
+        });
+        let mut telling = super::answers_of(&output, Speaker::Machine, (&counting, listening));
+        telling.heard("TESTD ok a:one [a:1]\nTESTD ok a:one [a:1]\nTESTD ok a:two [a:2]\n");
+        let stream = std::fs::read_to_string(&file).expect("written");
+        assert_eq!(stream.matches("\"event\":\"attempt.finished\"").count(), 2);
+        assert_eq!(counting.told.get(), 2);
     }
 
     #[test]
