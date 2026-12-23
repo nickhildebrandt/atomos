@@ -460,7 +460,6 @@ fn built(
     laid.map_err(|source| Error::tree(ID, "laying the release down", source))?;
     let (common, object) = header_trees(&environment, &headers_of(packages)?)?;
     facility
-        .environment()
         .run(&mut environment, &commands(&common, &object), &variables())
         .map_err(|refusal| Error::sandboxed(ID, format!("building OpenZFS {VERSION}"), refusal))?;
     results(&environment)
@@ -774,7 +773,7 @@ mod tests {
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Built, Chosen, Packages};
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-    use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
+    use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::written::Written;
     use proptest::prelude::*;
@@ -881,12 +880,9 @@ mod tests {
     }
 
     impl Sandbox for Compiler {
-        fn run(
-            &self,
-            image: &mut Rootfs,
-            commands: &[Vec<String>],
-            environment: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            let commands = grant.commands();
+            let environment = grant.variables();
             let first = commands
                 .first()
                 .and_then(|command| command.first())
@@ -1075,12 +1071,8 @@ mod tests {
     }
 
     impl Sandbox for Machine<'_> {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            commands: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            let commands = grant.commands();
             let said: Vec<String> = commands.iter().map(|command| command.join(" ")).collect();
             if let Some(word) = self.refusing
                 && said.iter().any(|command| command.contains(word))

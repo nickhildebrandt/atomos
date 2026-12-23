@@ -365,6 +365,30 @@ third is the build facility, which runs foreign build systems from verified
 sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
 
+**What a grant of the build sandbox runs is a type, not a list.** A program
+runs in the build sandbox only through `Sandbox::run` or `Sandbox::ask`
+(`atomos_modulekit::sandbox`), and each takes nothing of what to run but a
+`Grant` -- the commands and their variables are the grant's -- which no crate
+but `atomos-modulekit` can make: it makes one at two doors alone. `dpkg`, the
+package module's, runs the image's `/usr/bin/dpkg` with one of a closed set of
+what it is asked (`Dpkg`: an install of packages named by their absolute
+paths, with options it fixes, or an audit) and nothing else (§15.5); the
+facility's `run` and `ask` run the commands they are given in the tree they
+are given, under the build facility's grant (§15.11). So the type holds
+*what* a grant runs: no crate makes a grant of commands of its own (a
+`compile_fail` doc test holds it), and a sandbox that passes on the grant it
+is given passes on its commands and no others -- it may only date them,
+`Grant::dated` -- and the engine's says in the build's log under whose grant
+each program ran. It does not yet hold *who* calls a door: both doors are
+public, so any module could call `dpkg` for any package, or the facility's
+`run` with any commands on any tree, the image's too. Until the doors are
+closed to their two holders by the compiler (roadmap M15.105, the
+grantdoors block), that the package module alone installs packages and that
+a recipe's commands are fixed and run in an environment of its own is held
+by review, and by the facility's check that an environment holds only what
+it named. A module's own work is written in Rust instead, as the trust module
+writes the bundle of roots that `update-ca-certificates` would.
+
 **A helper of the atomos Desktop's is no external command** (the owner's
 decision of 2026-12-20 on the archive reader, Q8; roadmap M12.24, [decision
 0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)). It
