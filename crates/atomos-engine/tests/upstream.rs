@@ -47,7 +47,7 @@ fn three() -> Registry {
                 after: &["installs"],
             }),
         ],
-        |id| atomos_modulekit::registry::Derived::new(1, id == "installs"),
+        |id| atomos_modulekit::registry::Derived::new(1, id.word() == "installs"),
     )
     .expect("registers")
 }
@@ -217,8 +217,8 @@ struct TestArchive {
 }
 
 impl Module for &'static TestArchive {
-    fn id(&self) -> &'static str {
-        "archive"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("archive")
     }
     fn steps(
         &self,

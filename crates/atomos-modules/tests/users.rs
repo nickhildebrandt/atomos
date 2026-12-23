@@ -98,7 +98,7 @@ fn the_step_says_which_kind_it_is_making() {
         let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        let step = plan::steps_of(&plan, "users")
+        let step = plan::steps_of(&plan, atomos_modules::users::ID)
             .first()
             .copied()
             .expect("one step")
@@ -122,7 +122,7 @@ fn an_account_keeps_its_id_when_another_goes() {
         let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, "users")
+        plan::steps_of(&plan, atomos_modules::users::ID)
             .into_iter()
             .find(|step| step.step.summary == "Create user account: grace")
             .expect("grace's step")
@@ -150,7 +150,7 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     let mut image = common::image();
     let Err(error) = atomos_modules::users::Users.run(
         &Step::new(
-            "users",
+            atomos_modules::users::ID,
             "create something",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -208,7 +208,7 @@ ssh:
     );
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let summaries: Vec<&str> = plan::steps_of(&plan, "users")
+    let summaries: Vec<&str> = plan::steps_of(&plan, atomos_modules::users::ID)
         .into_iter()
         .map(|planned| planned.step.summary.as_str())
         .collect();

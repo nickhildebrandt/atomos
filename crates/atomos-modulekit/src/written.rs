@@ -19,21 +19,23 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::module::ModuleId;
+
 /// Which module wrote which path, and which paths may be taken.
 #[derive(Debug, Default)]
 pub struct Written {
     /// Path to the module that wrote it. The last writer wins, which is what
     /// "who would notice if it changed" means.
-    by: BTreeMap<String, &'static str>,
+    by: BTreeMap<String, ModuleId>,
     /// Paths a module said may be replaced, and by which module they were
     /// declared.
-    allowed: BTreeMap<String, &'static str>,
+    allowed: BTreeMap<String, ModuleId>,
 }
 
 impl Written {
     /// Nothing written yet, and these paths declared replaceable.
     #[must_use]
-    pub fn expecting(allowed: impl IntoIterator<Item = (String, &'static str)>) -> Self {
+    pub fn expecting(allowed: impl IntoIterator<Item = (String, ModuleId)>) -> Self {
         Self {
             by: BTreeMap::new(),
             allowed: allowed.into_iter().collect(),
@@ -41,7 +43,7 @@ impl Written {
     }
 
     /// Record that a module wrote these paths.
-    pub fn wrote(&mut self, module: &'static str, paths: &BTreeSet<String>) {
+    pub fn wrote(&mut self, module: ModuleId, paths: &BTreeSet<String>) {
         for path in paths {
             self.by.insert(path.clone(), module);
         }
@@ -52,7 +54,7 @@ impl Written {
     /// A path somebody declared replaceable answers `None`: it is still ours,
     /// and losing it is still expected.
     #[must_use]
-    pub fn guards(&self, path: &str) -> Option<&'static str> {
+    pub fn guards(&self, path: &str) -> Option<ModuleId> {
         if self.allowed.contains_key(path) {
             return None;
         }
@@ -71,7 +73,7 @@ impl Written {
 
     /// Which module said a path may be replaced.
     #[must_use]
-    pub fn permitted_by(&self, path: &str) -> Option<&'static str> {
+    pub fn permitted_by(&self, path: &str) -> Option<ModuleId> {
         self.allowed.get(path).copied()
     }
 }
@@ -81,6 +83,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::Written;
+    use crate::module::ModuleId;
 
     fn paths(of: &[&str]) -> BTreeSet<String> {
         of.iter().map(|path| (*path).to_owned()).collect()
@@ -89,31 +92,47 @@ mod tests {
     #[test]
     fn a_path_answers_with_the_module_that_wrote_it() {
         let mut written = Written::default();
-        written.wrote("hostname", &paths(&["etc/hostname", "etc/hosts"]));
+        written.wrote(
+            ModuleId::new("hostname"),
+            &paths(&["etc/hostname", "etc/hosts"]),
+        );
 
-        assert_eq!(written.guards("etc/hostname"), Some("hostname"));
+        assert_eq!(
+            written.guards("etc/hostname"),
+            Some(ModuleId::new("hostname"))
+        );
         assert_eq!(written.guards("etc/passwd"), None, "nobody wrote that");
     }
 
     #[test]
     fn the_last_writer_is_the_one_who_would_notice() {
         let mut written = Written::default();
-        written.wrote("locale", &paths(&["etc/locale.conf"]));
-        written.wrote("identity", &paths(&["etc/locale.conf"]));
-        assert_eq!(written.guards("etc/locale.conf"), Some("identity"));
+        written.wrote(ModuleId::new("locale"), &paths(&["etc/locale.conf"]));
+        written.wrote(ModuleId::new("identity"), &paths(&["etc/locale.conf"]));
+        assert_eq!(
+            written.guards("etc/locale.conf"),
+            Some(ModuleId::new("identity"))
+        );
     }
 
     #[test]
     fn a_path_somebody_expects_to_lose_is_not_guarded() {
-        let mut written = Written::expecting([("etc/vconsole.conf".to_owned(), "keyboard")]);
+        let mut written =
+            Written::expecting([("etc/vconsole.conf".to_owned(), ModuleId::new("keyboard"))]);
         written.wrote(
-            "keyboard",
+            ModuleId::new("keyboard"),
             &paths(&["etc/vconsole.conf", "etc/default/keyboard"]),
         );
 
         assert_eq!(written.guards("etc/vconsole.conf"), None);
-        assert_eq!(written.permitted_by("etc/vconsole.conf"), Some("keyboard"));
-        assert_eq!(written.guards("etc/default/keyboard"), Some("keyboard"));
+        assert_eq!(
+            written.permitted_by("etc/vconsole.conf"),
+            Some(ModuleId::new("keyboard"))
+        );
+        assert_eq!(
+            written.guards("etc/default/keyboard"),
+            Some(ModuleId::new("keyboard"))
+        );
         assert_eq!(written.guarded(), ["etc/default/keyboard"]);
     }
 }

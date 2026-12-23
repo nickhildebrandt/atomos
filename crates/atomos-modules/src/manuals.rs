@@ -31,13 +31,13 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "manuals";
+pub const ID: ModuleId = ModuleId::new("manuals");
 
 /// What reads a manual page.
 const PACKAGE: &str = "man-db";
@@ -57,11 +57,11 @@ fn readable(build: &mut Build<'_>) -> Result<(), Error> {
 pub struct Manuals;
 
 impl Module for Manuals {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).

@@ -62,7 +62,7 @@ use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
@@ -96,7 +96,7 @@ pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "systemd-unit";
+pub const ID: ModuleId = ModuleId::new("systemd-unit");
 
 /// Where units live. `/etc`, not `/usr`, because these are this machine's
 /// units and not the distribution's.
@@ -2188,11 +2188,11 @@ fn sees_the_machine_s_processes(service: &Service) -> bool {
 pub struct SystemdUnit;
 
 impl Module for SystemdUnit {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID]
     }
 

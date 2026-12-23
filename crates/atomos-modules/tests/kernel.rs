@@ -149,7 +149,7 @@ fn the_step_is_there_whatever_the_configuration_says() {
         let config = common::projects::alone(source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        let steps = plan::steps_of(&plan, "kernel");
+        let steps = plan::steps_of(&plan, atomos_modules::kernel::ID);
         assert_eq!(steps.len(), 1, "{source}");
         assert_eq!(
             steps[0].step.summary,
@@ -205,7 +205,7 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_gets_the_kernel_al
     let config = common::on("proprietary: false\n", "");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let steps = plan::steps_of(&plan, "kernel");
+    let steps = plan::steps_of(&plan, atomos_modules::kernel::ID);
     assert_eq!(steps[0].step.summary, "Install Linux kernel");
     assert_eq!(
         steps[0].step.inputs.get("proprietary").map(String::as_str),

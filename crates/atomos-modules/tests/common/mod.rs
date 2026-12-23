@@ -643,8 +643,8 @@ impl Built {
     pub(crate) fn writers(&self) -> Vec<&'static str> {
         let mut out: Vec<&'static str> = Vec::new();
         for (planned, wrote) in self.plan.steps.iter().zip(&self.report.wrote) {
-            if !wrote.is_empty() && !out.contains(&planned.module) {
-                out.push(planned.module);
+            if !wrote.is_empty() && !out.contains(&planned.module.word()) {
+                out.push(planned.module.word());
             }
         }
         out
@@ -659,7 +659,7 @@ impl Built {
             .steps
             .iter()
             .zip(&self.report.wrote)
-            .filter(|(planned, _)| planned.module == module)
+            .filter(|(planned, _)| planned.module.word() == module)
             .flat_map(|(_, wrote)| wrote.iter().map(String::as_str))
             .collect();
         let mut out = String::new();
