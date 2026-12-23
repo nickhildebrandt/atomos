@@ -41,6 +41,15 @@ pub const TIMEOUT: u32 = 10;
 /// The status a page is to be answered with where its test says nothing.
 pub const STATUS: u16 = 200;
 
+/// The method a page is asked with where its test says nothing.
+pub const METHOD: &str = "GET";
+
+/// The most a request's `body` may hold: a mebibyte. A test sends an
+/// application what it is asked in operation, a document, not an upload;
+/// and the body travels inside the claims, which the daemon and the prober
+/// read whole.
+pub const LONGEST_BODY: u64 = 1024 * 1024;
+
 /// The longest a test may take: ten minutes, past which it is no test but a
 /// run of its own.
 const LONGEST: u32 = 600;
@@ -151,6 +160,11 @@ pub struct Test {
     /// to be made, the middle of five.
     #[serde(default)]
     pub latency: Option<Spanned<String>>,
+    /// A unit whose lines in the journal, since the machine started, are
+    /// asked of: one holding `contains`, of `message_id`, at `severity` or
+    /// more severe -- every one of those written, on one line.
+    #[serde(default)]
+    pub journal: Option<Spanned<String>>,
     /// Refused: a query of the machine's own PostgreSQL, which runs only
     /// through `CloudNativePG` in k3s (Q-362).
     #[serde(default)]
@@ -167,9 +181,37 @@ pub struct Test {
     /// part of one.
     #[serde(default)]
     pub contains: Option<Spanned<String>>,
-    /// What a `sysctl` is set to.
+    /// What a `sysctl` is set to, or what a node `json` selects is.
     #[serde(default)]
     pub value: Option<Spanned<String>>,
+    /// The method a page is asked with (RFC 9110, section 9): `GET` where
+    /// none is written.
+    #[serde(default)]
+    pub method: Option<Spanned<String>>,
+    /// The file a page's request carries as its content: a path on the build
+    /// machine, relative to the file that names it, or absolute. Read by
+    /// `atomos test` when it tests the machine and handed to the prober
+    /// alone, never put into the image (Q-146).
+    #[serde(default)]
+    pub body: Option<Spanned<String>>,
+    /// A JSONPath query (RFC 9535) into a page's answer: it holds where it
+    /// selects a node -- with `value`, a node that is that value.
+    #[serde(default)]
+    pub json: Option<Spanned<String>>,
+    /// How long a `tls` certificate is to stay valid at least, from the
+    /// moment it is asked: a duration in whole seconds, `30d`.
+    #[serde(default)]
+    pub valid_for: Option<Spanned<Duration>>,
+    /// The identifier a `journal` line carries in its `MESSAGE_ID` field:
+    /// 128 bits, as 32 hexadecimal digits in lower case, as systemd's
+    /// catalogue writes them.
+    #[serde(default)]
+    pub message_id: Option<Spanned<String>>,
+    /// The severity a `journal` line is at, or more severe -- RFC 5424's
+    /// word, the journal's `PRIORITY` field: one of syslog's names, `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info`,
+    /// `debug`.
+    #[serde(default)]
+    pub severity: Option<Spanned<String>>,
     /// What a `package`'s version begins with.
     #[serde(default)]
     pub version: Option<Spanned<String>>,
@@ -385,6 +427,8 @@ pub enum Kind<'a> {
     Audit(&'a Spanned<String>),
     /// `latency`, and how long it takes at most -- which the check requires.
     Latency(&'a Spanned<String>, Option<&'a Spanned<Duration>>),
+    /// `journal`.
+    Journal(&'a Spanned<String>),
 }
 
 impl Kind<'_> {
@@ -419,7 +463,43 @@ impl Kind<'_> {
             | Self::Link(..)
             | Self::Listening(_)
             | Self::Memory(_)
-            | Self::Disk(..) => None,
+            | Self::Disk(..)
+            | Self::Journal(_) => None,
+        }
+    }
+
+    /// The key it is written under: `file`, `http`, `journal`.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Command(_) => "command",
+            Self::File(..) => "file",
+            Self::Directory(_) => "directory",
+            Self::Mount(_) => "mount",
+            Self::Unit(_) => "unit",
+            Self::Process(_) => "process",
+            Self::Sysctl(..) => "sysctl",
+            Self::Kernel(_) => "kernel",
+            Self::User(_) => "user",
+            Self::Group(_) => "group",
+            Self::Package(..) => "package",
+            Self::Link(..) => "link",
+            Self::Listening(_) => "listening",
+            Self::Memory(_) => "memory",
+            Self::Disk(..) => "disk",
+            Self::Port(_) => "port",
+            Self::Route(..) => "route",
+            Self::Ping(_) => "ping",
+            Self::Resolves(_) => "resolves",
+            Self::Http(..) => "http",
+            Self::Tls(_) => "tls",
+            Self::Ntp(_) => "ntp",
+            Self::Dhcp(_) => "dhcp",
+            Self::Reachable(_) => "reachable",
+            Self::Encrypted(_) => "encrypted",
+            Self::Audit(_) => "audit",
+            Self::Latency(..) => "latency",
+            Self::Journal(_) => "journal",
         }
     }
 }
@@ -456,9 +536,15 @@ impl Test {
             &self.encrypted,
             &self.audit,
             &self.latency,
+            &self.journal,
             &self.logged_by,
             &self.contains,
             &self.value,
+            &self.method,
+            &self.body,
+            &self.json,
+            &self.message_id,
+            &self.severity,
             &self.from,
             &self.network,
             &self.address,
@@ -472,6 +558,7 @@ impl Test {
         spans.extend(self.memory.as_ref().map(at));
         spans.extend(self.free.as_ref().map(at));
         spans.extend(self.within.as_ref().map(at));
+        spans.extend(self.valid_for.as_ref().map(at));
         spans.extend(self.reachable.as_ref().map(at));
         spans.extend(self.authenticated.as_ref().map(at));
         spans.extend(self.status.as_ref().map(at));
@@ -494,7 +581,7 @@ impl Test {
     }
 
     /// Every kind it writes: a `port` beside a `route` is the route's.
-    fn kinds(&self) -> [Option<Kind<'_>>; 27] {
+    fn kinds(&self) -> [Option<Kind<'_>>; 28] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -542,6 +629,7 @@ impl Test {
             self.latency
                 .as_ref()
                 .map(|port| Kind::Latency(port, self.within.as_ref())),
+            self.journal.as_ref().map(Kind::Journal),
         ]
     }
 
@@ -549,6 +637,15 @@ impl Test {
     #[must_use]
     pub fn status_or_default(&self) -> u16 {
         self.status.as_ref().map_or(STATUS, |status| status.value)
+    }
+
+    /// The method a page is asked with: `GET` where none is written, the
+    /// tool's own behaviour (rules.md, "Defaults and absence").
+    #[must_use]
+    pub fn method_or_default(&self) -> &str {
+        self.method
+            .as_ref()
+            .map_or(METHOD, |method| method.value.as_str())
     }
 
     /// The network it is asked at, where it is asked from outside: `network`, or
@@ -654,6 +751,7 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
             );
         }
     }
+    no_request(path, test, &from)?;
     match test.kind() {
         Some(Kind::Port(port)) => match (&test.on, parse_port(&port.value)) {
             (None, _) => refused(
@@ -694,7 +792,7 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
             )
         }
         Some(kind) => {
-            let (key, location) = kind.from_outside().unwrap_or(("command", at(&test.name)));
+            let (key, location) = kind.from_outside().unwrap_or((kind.key(), at(&test.name)));
             refused(
                 location,
                 "tests.by",
@@ -709,6 +807,34 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
         }
         None => Ok(()),
     }
+}
+
+/// No request of an application's in a test a machine asks: a page a
+/// machine asks is the world's, which `atomos test` serves as the test says
+/// it is to be answered (M1.7) -- what is tested is the machine's way to
+/// it. A request and a node of its answer would be asked of nothing but the
+/// test's own words there.
+fn no_request(path: &str, test: &Test, from: &str) -> Result<(), Error> {
+    for (field, location) in [
+        ("tests.method", test.method.as_ref().map(at)),
+        ("tests.body", test.body.as_ref().map(at)),
+        ("tests.json", test.json.as_ref().map(at)),
+    ] {
+        if let Some(location) = location {
+            return Err(invalid(
+                path,
+                location,
+                field,
+                "a request of an application's, in a test a machine asks",
+                "http with status and contains alone, from a machine: the page it asks is the \
+                 world's",
+                format!("{field} beside by: {from}"),
+                "ask the application's page from a network, with `from`: a page a machine asks \
+                 is the world's, which answers as the test says",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// A kind that names what it asks, with no `on` beside it.
@@ -749,7 +875,7 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
             },
             "one of command, file, directory, mount, unit, process, sysctl, kernel, user, group, \
              package, link, listening, memory, disk, port, route, ping, resolves, http, tls, ntp, \
-             dhcp, reachable, encrypted, audit, latency",
+             dhcp, reachable, encrypted, audit, latency, journal",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -794,8 +920,15 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
         }
         Some(Kind::Ping(to)) => elsewhere(path, test, to, "tests.ping"),
         Some(Kind::Resolves(name)) => a_name(path, name),
-        Some(Kind::Http(url, _)) => a_page(path, url),
-        Some(Kind::Tls(site)) => a_site(path, site),
+        Some(Kind::Http(url, _)) => {
+            a_page(path, url)?;
+            requested(path, test)
+        }
+        Some(Kind::Tls(site)) => {
+            a_site(path, site)?;
+            horizon(path, test)
+        }
+        Some(Kind::Journal(unit)) => journaled(path, test, unit),
         Some(Kind::Dhcp(within)) => a_range(path, within),
         Some(Kind::Reachable(ports)) => reachable(path, test, ports),
         Some(Kind::Encrypted(port)) => encrypted(path, port),
@@ -951,6 +1084,270 @@ fn a_page(path: &str, url: &Spanned<String>) -> Result<(), Error> {
         format!("{value:?}"),
         "write it as a browser's address bar has it: https://wiki.example.org/health",
     ))
+}
+
+/// The methods whose request carries no content (RFC 9110, section 9.3):
+/// `GET`, `HEAD`, `DELETE` and `TRACE`, where content has no defined
+/// meaning or is forbidden, and `CONNECT`, which has none.
+const WITHOUT_CONTENT: [&str; 5] = ["GET", "HEAD", "DELETE", "TRACE", "CONNECT"];
+
+/// The longest method a test may name: 32 letters. The longest IANA's
+/// registry of HTTP methods holds has 17.
+const LONGEST_METHOD: usize = 32;
+
+/// What a page's request is and what its answer is held to beside its
+/// status: a method of RFC 9110's grammar, in capitals as every registered
+/// one is; a body only with a method whose request carries content, and
+/// only as a path on the build machine; a JSONPath query RFC 9535 reads,
+/// never beside `contains` -- one text is never read two ways
+/// (rules.md): `contains` is the page's, and a part of a node's text is
+/// RFC 9535's own `search()` -- and nothing of an answer's content where
+/// the method is `HEAD`, whose answer has none.
+fn requested(path: &str, test: &Test) -> Result<(), Error> {
+    if let Some(method) = &test.method
+        && !a_method(&method.value)
+    {
+        return Err(invalid(
+            path,
+            at(method),
+            "tests.method",
+            "not a method a page is asked with",
+            "an HTTP method as RFC 9110 names it, in capitals: GET, POST, PUT, PATCH, DELETE",
+            format!("{:?}", method.value),
+            "write the method in capitals, as the server reads it: methods are case-sensitive",
+        ));
+    }
+    let method = test.method_or_default();
+    if let Some(body) = &test.body {
+        if WITHOUT_CONTENT.contains(&method) {
+            return Err(invalid(
+                path,
+                at(body),
+                "tests.body",
+                "a body beside a method whose request carries none",
+                "a method that carries content beside body: POST, PUT, PATCH",
+                format!("body beside {method}"),
+                "write the method the application takes the body with; a GET, HEAD, DELETE, \
+                 TRACE or CONNECT carries none (RFC 9110, section 9.3)",
+            ));
+        }
+        built_here(path, body)?;
+    }
+    let content = [
+        ("tests.json", test.json.as_ref()),
+        ("tests.contains", test.contains.as_ref()),
+    ];
+    if method == "HEAD"
+        && let Some((field, written)) = content
+            .into_iter()
+            .find_map(|(field, written)| Some((field, written?)))
+    {
+        return Err(invalid(
+            path,
+            at(written),
+            field,
+            "what an answer to HEAD holds, which has no content",
+            "status alone beside method: HEAD",
+            format!("{} beside method: HEAD", field.trim_start_matches("tests.")),
+            "ask what the page holds with GET; HEAD's answer is its header alone (RFC 9110, \
+             section 9.3.2)",
+        ));
+    }
+    let Some(json) = &test.json else {
+        return Ok(());
+    };
+    if let Some(contains) = &test.contains {
+        return Err(invalid(
+            path,
+            at(contains),
+            "tests.contains",
+            "a text beside a JSONPath query, which would read the answer two ways",
+            "json and, where it says, value: what the node selected is",
+            "contains beside json".to_owned(),
+            "ask a part of a node's text in the query itself, with RFC 9535's search(): \
+             $[?search(@.state, 'ok')]",
+        ));
+    }
+    let query = atomos_jsonpath::Query::read(&json.value).map_err(|refusal| {
+        invalid(
+            path,
+            at(json),
+            "tests.json",
+            "not a JSONPath query",
+            "a query as RFC 9535 writes one, from the root: $.state, $.items[0].name, \
+             $[?@.ready == true]",
+            format!("{:?}: {}", json.value, atomos_error::said(&refusal)),
+            "write the query from $, the answer's root, as RFC 9535 reads it",
+        )
+    })?;
+    // RFC 9535 reads a pattern no text matches, and its test is then false
+    // on every answer: a test that could only answer one way, refused.
+    match query.unmatchable() {
+        None => Ok(()),
+        Some(refusal) => Err(invalid(
+            path,
+            at(json),
+            "tests.json",
+            "a pattern of match() or search() that no text matches, so that the test \
+             answers the same whatever the answer holds",
+            "an I-Regexp (RFC 9485) in quotes, such as 'hall-[0-9]+': no anchors, '.' any \
+             character, '[a-z]' a class, '(a|b)' either",
+            format!("{:?}: {}", json.value, atomos_error::said(refusal)),
+            "write the pattern as an I-Regexp in quotes; match() holds it to the whole text, \
+             search() finds it anywhere",
+        )),
+    }
+}
+
+/// Whether `value` is a method of RFC 9110's grammar (a token) as IANA's
+/// registry writes every method: capital letters and hyphens, a letter
+/// first, [`LONGEST_METHOD`] at most.
+fn a_method(value: &str) -> bool {
+    (1..=LONGEST_METHOD).contains(&value.len())
+        && value.starts_with(|first: char| first.is_ascii_uppercase())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte == b'-')
+}
+
+/// A path on the build machine (rules.md, "Values"): relative to the file
+/// that names it, never climbing out of its directory, or absolute -- no
+/// `~`, no variable of the shell, no character a line would end at.
+fn built_here(path: &str, written: &Spanned<String>) -> Result<(), Error> {
+    let value = &written.value;
+    if !value.is_empty()
+        && !value.starts_with('~')
+        && !value.ends_with('/')
+        && !value.contains('$')
+        && !value.chars().any(char::is_control)
+        && !value.split('/').any(|part| part == "..")
+    {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(written),
+        "tests.body",
+        "not a file on the build machine",
+        "a path relative to the file that names it, with no .. in it, or absolute: \
+         ./tests/calibration.json",
+        format!("{value:?}"),
+        "write the path of the file the request is to carry, from the directory this file is in",
+    ))
+}
+
+/// A certificate's horizon (`valid_for`): whole seconds, at least one --
+/// a certificate's validity is counted in seconds -- and never beside a
+/// certificate turned round, which is one no root trusts, whose horizon
+/// says nothing.
+fn horizon(path: &str, test: &Test) -> Result<(), Error> {
+    let Some(valid_for) = &test.valid_for else {
+        return Ok(());
+    };
+    if let Some(holds) = &test.holds
+        && !holds.value
+    {
+        return Err(invalid(
+            path,
+            at(holds),
+            "tests.holds",
+            "a horizon of a certificate that is not to be trusted",
+            "holds: true, or no holds, beside valid_for",
+            "valid_for beside holds: false".to_owned(),
+            "take valid_for out: turned round, tls asks for a certificate no root trusts, \
+             whose horizon says nothing",
+        ));
+    }
+    let milliseconds = valid_for.value.milliseconds();
+    if milliseconds >= 1_000 && milliseconds.is_multiple_of(1_000) {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(valid_for),
+        "tests.valid_for",
+        "not a horizon a certificate is held to",
+        "a duration of whole seconds, a second at least: 30d, 12h",
+        format!("{:?}", valid_for.value.to_string()),
+        "a certificate's validity ends on a second: write the horizon in s, min, h or d",
+    ))
+}
+
+/// The length of a `MESSAGE_ID`: 128 bits as hexadecimal digits.
+const MESSAGE_ID_DIGITS: usize = 32;
+
+/// A unit's lines asked of: the unit named as `unit` names one, and what
+/// the line is to be -- `contains`, `message_id`, `severity`, one at
+/// least, each of its own form: a part of a line no line need hold, 32
+/// hexadecimal digits in lower case, one of syslog's names.
+fn journaled(path: &str, test: &Test, unit: &Spanned<String>) -> Result<(), Error> {
+    word(
+        path,
+        unit,
+        (
+            "tests.journal",
+            "a unit's name: wiki.service, nginx.service",
+        ),
+        |unit| unit.contains('.') && !unit.starts_with('.'),
+    )?;
+    if test.contains.is_none() && test.message_id.is_none() && test.severity.is_none() {
+        return Err(invalid(
+            path,
+            at(unit),
+            "tests.journal",
+            "a unit's journal with no line to find in it",
+            "contains, message_id or severity beside journal: what the line is",
+            "journal without contains, message_id or severity".to_owned(),
+            "write what the unit's line holds, the identifier it carries, or the severity it \
+             is at",
+        ));
+    }
+    if let Some(contains) = &test.contains
+        && contains.value.trim().is_empty()
+    {
+        return Err(invalid(
+            path,
+            at(contains),
+            "tests.contains",
+            "a line of the journal that every line holds",
+            "what the unit's line holds, and not every line",
+            format!("{:?}", contains.value),
+            "write a part of the line the unit says, which another line would not hold",
+        ));
+    }
+    if let Some(identifier) = &test.message_id
+        && !(identifier.value.len() == MESSAGE_ID_DIGITS
+            && identifier
+                .value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+    {
+        return Err(invalid(
+            path,
+            at(identifier),
+            "tests.message_id",
+            "not a message's identifier",
+            "32 hexadecimal digits in lower case, as systemd's catalogue writes MESSAGE_ID: \
+             39f53479d3a045ac8e11786248231fbf",
+            format!("{:?}", identifier.value),
+            "write the identifier as `journalctl --output=verbose` shows it, without dashes",
+        ));
+    }
+    if let Some(severity) = &test.severity
+        && atomos_journal::Priority::of_word(&severity.value).is_none()
+    {
+        return Err(invalid(
+            path,
+            at(severity),
+            "tests.severity",
+            "not a severity of the journal's",
+            "one of syslog's names: emerg, alert, crit, err, warning, notice, info, debug",
+            format!("{:?}", severity.value),
+            "write the severity as `journalctl --priority` names it: the line is to be at it \
+             or more severe",
+        ));
+    }
+    Ok(())
 }
 
 /// A name a resolver is asked for: labels of letters, digits and hyphens,
@@ -1221,14 +1618,18 @@ fn within(path: &str, directory: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// What a kind takes beside it, and nothing another kind does.
-fn beside(path: &str, test: &Test) -> Result<(), Error> {
-    let unwanted = [
+/// Each field a kind takes: the field, where it is written, whether no
+/// kind beside it takes it, and the kinds that do.
+fn unwanted(test: &Test) -> [(&'static str, Option<Location>, bool, &'static str); 13] {
+    [
         (
             "tests.contains",
             test.contains.as_ref().map(at),
-            test.file.is_none() && test.http.is_none() && test.logged_by.is_none(),
-            "file, http or logged_by",
+            test.file.is_none()
+                && test.http.is_none()
+                && test.logged_by.is_none()
+                && test.journal.is_none(),
+            "file, http, logged_by or journal",
         ),
         (
             "tests.logged_by",
@@ -1239,8 +1640,44 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
         (
             "tests.value",
             test.value.as_ref().map(at),
-            test.sysctl.is_none(),
-            "sysctl",
+            test.sysctl.is_none() && test.json.is_none(),
+            "sysctl or json",
+        ),
+        (
+            "tests.method",
+            test.method.as_ref().map(at),
+            test.http.is_none(),
+            "http",
+        ),
+        (
+            "tests.body",
+            test.body.as_ref().map(at),
+            test.http.is_none(),
+            "http",
+        ),
+        (
+            "tests.json",
+            test.json.as_ref().map(at),
+            test.http.is_none(),
+            "http",
+        ),
+        (
+            "tests.valid_for",
+            test.valid_for.as_ref().map(at),
+            test.tls.is_none(),
+            "tls",
+        ),
+        (
+            "tests.message_id",
+            test.message_id.as_ref().map(at),
+            test.journal.is_none(),
+            "journal",
+        ),
+        (
+            "tests.severity",
+            test.severity.as_ref().map(at),
+            test.journal.is_none(),
+            "journal",
         ),
         (
             "tests.timeout",
@@ -1266,8 +1703,12 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
             test.resolves.is_none(),
             "resolves",
         ),
-    ];
-    for (field, location, alone, kind) in unwanted {
+    ]
+}
+
+/// What a kind takes beside it, and nothing another kind does.
+fn beside(path: &str, test: &Test) -> Result<(), Error> {
+    for (field, location, alone, kind) in unwanted(test) {
         if let (Some(location), true) = (location, alone) {
             return Err(another_kind(path, location, field, kind));
         }

@@ -92,6 +92,10 @@ mod screen;
 // Every topology of the protection matrix booted, by construction (Q-494).
 #[path = "qemu/protection.rs"]
 mod protection;
+// An application asked as its people ask it, by a request, a node of its
+// JSON answer, its certificate's horizon and its journal (roadmap M3.150).
+#[path = "qemu/applied.rs"]
+mod applied;
 
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]

@@ -1786,9 +1786,50 @@ note: 136 claims, each said as it is answered
 
 Where the configuration has [tests of its own](schema/README.md#where-your-own-assertions-fit)
 (Q-186), a fifth step asks the prober those its daemon left to it -- a port, a
-route, an echo, a name, a page, a certificate, the time, an address -- once
-each, after both machines have answered: that is when the machine has come
-up, and a test is asked once.
+route, an echo, a name, a page -- asked with a method and the content of a
+file, or a node of its JSON answer --, a certificate -- held to a horizon
+too --, the time, an address -- once each, after both machines have
+answered: that is when the machine has come up, and a test is asked once.
+What a test asks of a unit's journal its daemon answers from inside. The
+router of a project whose tests ask a service as its people ask it -- the
+QEMU test `an_application_is_asked_as_its_people_ask_it_and_broken`, its run
+directory left out of the paths:
+
+```
+$ atomos test applied
+...
+Test applied/router.atomos.yaml · 5 steps
+note: 321 claims, each said as it is answered
+ ✓ [1/5] Start the prober on 2 wires                                                          57.6 s
+ ✓ [2/5] Start applied/router.atomos.yaml                                                      0.1 s
+     ✓ identity:image_id [atomos.project.yaml: machines.name:28] 1 of 321
+     ...
+     ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:100] 282 of 321
+     ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:104] 283 of 321
+     ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:109] 284 of 321
+     ...
+ ✓ [3/5] Wait for its answers to what is asked from inside                                1 min 21 s
+     ...
+ ✓ [4/5] Wait for the prober's answers from every network                                     20.0 s
+     ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:38] 310 of 321
+     ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:44] 311 of 321
+     ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:50] 312 of 321
+     ✓ tests:a-hall-sensor-is-listed [atomos.project.yaml: tests.http:58] 313 of 321
+     ✓ tests:no-sensor-is-faulty [atomos.project.yaml: tests.http:63] 314 of 321
+     ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:72] 315 of 321
+     ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:79] 316 of 321
+     ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:88] 317 of 321
+ ✓ [5/5] Ask the prober the operator's tests it asks, once each                                2.0 s
+...
+```
+
+The breaking run that follows breaks each of them the prober asks: a page
+by a TCP reset at its port ([its
+breaker](boot/testd.md#how-each-claim-is-broken)), a certificate held to its
+horizon first by the `horizon` verb asked one second past the last instant
+it lasts, where it must fail, and then by its port as a page. A page to be answered otherwise -- a sensor that is not faulty, a
+state that is not deleted -- nothing here can break without serving the page
+itself, and the run says so.
 
 **Each answer as it arrives** is a line of its own, under the step that waits
 for it: `✓` for a claim that holds, `✗` and why for one that does not, `-` and
@@ -1832,6 +1873,18 @@ cache rather than beside the configuration, and tests the first file it wrote
 (Q-185). Every file the build wrote is there, so every claim that it wrote one
 holds. Nothing is placed beside the configuration; the image goes with the
 run's other files when the test passed, and is kept with them when it did not.
+
+**A request's content** -- a test's `body`, a file on the build machine
+(M3.150) -- is read when a configuration is tested, beside the file that
+names it: the machine's own, or the project's for a test the project file
+writes. It is a regular file of a mebibyte at most, refused by its size
+before it is read, a link not followed; one that is not so fails the run
+before anything boots, naming the test and the file. The content is handed
+to the prober with its claims and never put into the image, which carries its
+claims wherever it goes (Q-146). An image tested on its own -- `atomos test
+gw.efi` -- has no configuration to read it from: such a request is not
+asked, and the summary counts it among what nobody asked. `atomos build
+--test` reads it as `atomos test` does.
 
 ### A project
 

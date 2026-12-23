@@ -20,6 +20,11 @@ pub(crate) const APART: &str = "data/machines/apart";
 /// docs/planning/the-project-test-world.md).
 pub(crate) const BEHIND: &str = "data/machines/behind";
 
+/// A sensor's application on a router, asked as its people ask it, and a
+/// desk beside it (roadmap M3.150): a JSON document and a PUT of Debian's
+/// nginx, its journal, and the clock's certificate held to a horizon.
+pub(crate) const APPLIED: &str = "data/machines/applied";
+
 /// Two sites' routers joined by a link between them (round 15, Q-274).
 pub(crate) const LINKED: &str = "data/machines/linked";
 /// Two sites linked, the end that dials going out by two ways (Q-274,
