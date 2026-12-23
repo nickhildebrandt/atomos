@@ -126,8 +126,9 @@ use acceptance::building::{
     shipped, signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::desktop::{
-    SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, dmabuf_line, every_app_draws,
-    her_settings_for_the_pictures, hostile_clients_end_alone, its_hardware, served,
+    a_desktop_built, a_desktop_machine, a_desktop_started, an_alarm_opens_the_clocks, dmabuf_line,
+    every_app_draws, her_settings_for_the_pictures, hostile_clients_end_alone, its_hardware,
+    served, spread,
 };
 use acceptance::help::the_manual_and_its_browser_answered;
 use acceptance::kept::{
@@ -361,15 +362,15 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // A desktop machine as its person finds it (M12.1): under Secure Boot,
     // straight into ada's session -- the session's unit logs her in on the
-    // first console and runs the compositor, which serves on the screen
-    // within a bound -- and every app of the kit draws its window there,
-    // each held alone on the screen to its reference picture, with ada's
-    // settings that make each draw one picture at any moment set first. And
-    // what F1
-    // opens (M12.16): the atomos Manual's HTML at /usr/share/doc/atomos/html,
-    // claimed whole by the machine itself -- every page of its desktop part,
-    // what it loads and links to, its search index -- and a page handed to
-    // the desktop opening in Chromium, as GIO resolves it. And an alarm
+    // first console and runs the compositor, which serves on the screen, the
+    // time it took said and measured apart (measurement 0208) -- and every
+    // app of the kit draws its window there, each held alone on the screen
+    // to its reference picture, with ada's settings that make each draw one
+    // picture at any moment set first. And what F1 opens (M12.16): the
+    // atomos Manual's HTML at /usr/share/doc/atomos/html, claimed whole by
+    // the machine itself -- every page of its desktop part, what it loads
+    // and links to, its search index -- and a page handed to the desktop
+    // opening in Chromium, as GIO resolves it. And an alarm
     // rung with the Clocks closed opens them, as no notification server
     // runs yet (the stand-in for M22.12). The compositor's privileged
     // interfaces on ada's bus (decision 0219): a call from a login refused,
@@ -386,6 +387,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let (mut machine, port, key) = a_desktop_machine(&at);
     let powered_on = std::time::Instant::now();
     acceptance::building::say_what_was_built(&at);
+    // The time is said for the reader of the run, and judged by nothing:
+    // what a person waits is measured on a quiet machine (CONTRIBUTING.md
+    // §5d rule 45), and this test shares its machine.
     let after = served(&machine);
     // From power-on to the first app's window, read from the screen only
     // once the compositor serves, so as not to slow the start measured
@@ -393,12 +397,6 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let first_app = acceptance::desktop::first_app_frame(&machine, powered_on, after);
     println!("the compositor served {after:?} after the kernel started");
     println!("the first app's window: {first_app:?} after power-on");
-    atomos_testkit::timed::within(
-        "the compositor served",
-        &machine.said(),
-        after,
-        SERVED_WITHIN,
-    );
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
@@ -449,6 +447,86 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         its_hardware(&at, Network::User { forwards: vec![] }),
         &at,
     );
+}
+
+/// How many machines the measurement of the desktop's time to serve
+/// starts, each twice: the fewest whose 90th percentile has an upper bound
+/// at 95 % confidence from the order statistics alone -- the largest of n
+/// times lies above the distribution's 90th percentile with probability
+/// 1 - 0.9^n, at least 97.5 % from n = 36 on (0.9775; 0.97497 at 35, the
+/// count measurement 0208's runs started, whose upper bounds come from the
+/// runs taken together).
+const SERVED_MACHINES: usize = 36;
+
+/// The most the host's processors may have been wanted, in per cent of the
+/// ten seconds before a boot's time is read -- the kernel's `some` pressure,
+/// about the boot's own span -- for the boot to count as one on a quiet
+/// machine (CONTRIBUTING.md §5d rule 45). Measurement 0208's first run, on
+/// a build VM other lanes came to: every boot below it served within 6.97
+/// to 9.15 s, those above it within 7.98 to 17.62 s, the time rising with
+/// the pressure (Spearman's rho 0.86 over its 70 boots).
+const QUIET_PRESSURE: f64 = 5.0;
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the desktop's time to serve is in question, on a build VM reserved for it, never the release lane's (measurement 0208)"]
+fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
+    // Measurement 0208 (CONTRIBUTING.md §5d rule 45): what a person waits
+    // from the kernel's start to the desktop -- the compositor serving on
+    // the screen, by the kernel's stamp of its line -- on the desktop test's
+    // image and hardware, started as it starts them. Each of SERVED_MACHINES
+    // machines starts from a copy of the built disk, the first time, as the
+    // desktop test starts it, and again, as its person starts it every day:
+    // the disk and the TPM as the first start left them, the firmware's
+    // variables made anew, as at every start of a test's machine.
+    // Each boot is said with its slowest stretch and the load it met, and
+    // the run ends with each kind's spread, of every boot and of those on a
+    // quiet host (QUIET_PRESSURE): a machine's own time told from the
+    // host's, also where a build VM reserved for it was shared after all. A
+    // compositor that never
+    // serves fails it, at the liveness bound the desktop test waits by.
+    use atomos_testkit::contention::Contention;
+    let at = workspace();
+    a_desktop_built(&at);
+    let (mut first, mut again) = (Vec::new(), Vec::new());
+    for number in 1..=SERVED_MACHINES {
+        let one = at.join(format!("machine-{number}"));
+        std::fs::create_dir(&one).expect("a directory of the machine's own");
+        std::fs::copy(started_from(&at), started_from(&one))
+            .expect("a copy of the disk not yet started from");
+        for (boot, boots) in [("the first time", &mut first), ("again", &mut again)] {
+            let (mut machine, _) = a_desktop_started(&at, &one);
+            let took = served(&machine);
+            let met = Contention::now();
+            let stretch = atomos_testkit::timed::slowest(&plain(&machine.said()), took)
+                .map_or_else(|| "none".to_owned(), |stretch| stretch.to_string());
+            println!(
+                "machine {number}, started {boot}: the compositor served {took:?} after the \
+                 kernel started\n  its slowest stretch: {stretch}\n  the load it met: {met}"
+            );
+            boots.push((took, met));
+            machine
+                .power_off(Timeout::Boot.duration())
+                .unwrap_or_else(|why| panic!("{why}"));
+        }
+        std::fs::remove_dir_all(&one).expect("the machine's directory, removed");
+    }
+    for (kind, boots) in [("the first time", &first), ("again", &again)] {
+        let times: Vec<Duration> = boots.iter().map(|(took, _)| *took).collect();
+        let quiet: Vec<Duration> = boots
+            .iter()
+            .filter(|(_, met)| {
+                met.processors
+                    .is_some_and(|processors| processors.ten < QUIET_PRESSURE)
+            })
+            .map(|(took, _)| *took)
+            .collect();
+        println!(
+            "started {kind}: {}\n  of them on a quiet host, its processors wanted less than \
+             {QUIET_PRESSURE} % of the last 10 s: {}",
+            spread(&times),
+            spread(&quiet)
+        );
+    }
 }
 
 // --- a kiosk ------------------------------------------------------------------
