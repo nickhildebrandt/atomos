@@ -340,7 +340,7 @@ pub(crate) mod tests {
 
     /// What a processor of x86-64-v3 with AES-NI has.
     pub(crate) fn processor() -> BTreeSet<Capability> {
-        [Capability::MicroarchitectureLevel3, Capability::Aes].into()
+        [Capability::MicroarchitectureLevel, Capability::Aes].into()
     }
 
     /// A build at `uki` whose record says `requirements`, and the reasons
@@ -379,7 +379,7 @@ pub(crate) mod tests {
                 boot: GIB / 4,
                 memory,
                 cores: 1,
-                capabilities: [Capability::MicroarchitectureLevel3].into(),
+                capabilities: [Capability::MicroarchitectureLevel].into(),
                 ..Level::default()
             },
             &Level {

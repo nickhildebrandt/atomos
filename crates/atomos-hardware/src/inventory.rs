@@ -601,7 +601,7 @@ mod tests {
 
     /// What the processor of every test machine offers.
     fn processor() -> std::collections::BTreeSet<Capability> {
-        [Capability::MicroarchitectureLevel3, Capability::Aes].into()
+        [Capability::MicroarchitectureLevel, Capability::Aes].into()
     }
 
     /// Writes `contents` at `path` under `root`, its directories made.
@@ -718,7 +718,7 @@ mod tests {
                 memory: 3 * (128 << 20),
                 cores: 2,
                 capabilities: [
-                    Capability::MicroarchitectureLevel3,
+                    Capability::MicroarchitectureLevel,
                     Capability::Aes,
                     Capability::Virtualisation,
                     Capability::Iommu,
@@ -1010,7 +1010,7 @@ mod tests {
         assert!(read.memory > 0 && read.cores > 0, "{read:?}");
         assert!(
             read.capabilities
-                .contains(&Capability::MicroarchitectureLevel3),
+                .contains(&Capability::MicroarchitectureLevel),
             "{read:?}"
         );
         assert_eq!(super::read(&read.lines()), Ok(read));

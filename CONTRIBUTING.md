@@ -1660,7 +1660,10 @@ dependency (§5d rule 3; finding S3 in
 this workspace compiles assumes **x86-64-v3** — AVX2, BMI1/2, FMA, MOVBE:
 `atomos` itself, which runs on build machines and gets every optimisation that
 pays, and what goes into an image. A processor without AVX2 is not one atomos
-supports. Where loading costs more than computing — `atomos-init` — size is
+supports ([decision 0301](docs/decisions/0301-x86-64-v3-the-processor-baseline.md),
+Q-647), and nothing of atomos's chooses between levels at run time. The
+level is one value, `atomos_hardware::level::BASELINE`, which everything
+that needs it reads. Where loading costs more than computing — `atomos-init` — size is
 optimised instead of speed. The settings live in `.cargo/config.toml` and the
 release profile, and each one is measured before it stays.
 
@@ -1683,7 +1686,10 @@ tests; any other builds from source (`cargo build --release`), unsupported.
 
 **Enforcement:** the `contract` stage parses the workspace manifests and fails
 on any forbidden edge, and fails when `.cargo/config.toml` does not name
-`x86-64-v3` for the target, for Rust and for C. The rules live in one table in `ci/legacy.sh`, so adding
+`x86-64-v3` for the target, for Rust and for C; a test holds the file to
+`BASELINE`, and the build of the image programs refuses a
+`.cargo/config.toml` that names another processor or adds an instruction
+set. The rules live in one table in `ci/legacy.sh`, so adding
 a crate means updating the table — a deliberate, reviewable diff.
 
 ## §5a Shared logic is a module, not a copy

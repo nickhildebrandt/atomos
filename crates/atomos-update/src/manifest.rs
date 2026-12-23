@@ -741,7 +741,7 @@ mod tests {
                 boot: 120 << 20,
                 memory: 1280 << 20,
                 cores: 1,
-                capabilities: [Capability::MicroarchitectureLevel3, Capability::Tpm2].into(),
+                capabilities: [Capability::MicroarchitectureLevel, Capability::Tpm2].into(),
                 disks: vec![20_000_000_000],
                 ports: 2,
             },
