@@ -26,11 +26,10 @@ of CONDITIONS a round, in turn:
   hundreds on the machine's 28,232). Nothing beyond the loopback answers
   there, so a test that reaches past the machine fails in that row too,
   as §5d rule 33 asks it never to need. A user namespace is what lets a
-  user make a network namespace, and in it the machine's other users are
-  nobody and its set-user-ID programs are no one's: a test that needs
-  either -- the sandbox's `newuidmap`, a /proc entry root's, an access
-  control list of another user's -- or the machine's own interfaces is
-  named in MACHINE_BOUND's list, and runs that row on the machine's
+  user make a network namespace, and in it the machine's set-user-ID
+  programs are no one's: a test that maps the machine's subordinate IDs
+  through `newuidmap` and `newgidmap` -- the build sandbox's, decision 0055
+  -- is named in MACHINE_BOUND's list, and runs that row on the machine's
   network (a whole binary, `*`) or not at all (a test of libtest's).
 
 Every binary of a round runs beside others, `--jobs` at a time, in an order

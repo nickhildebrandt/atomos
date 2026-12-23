@@ -932,17 +932,69 @@ mod tests {
             libc::PR_SET_DUMPABLE.cast_unsigned(),
             kernel::PR_SET_DUMPABLE
         );
+        let map = std::fs::read_to_string("/proc/self/uid_map").expect("the namespace's user map");
+        let root = root_as_seen(&map, overflow_uid());
+        let user = super::geteuid().as_raw();
+        // Dumpable, the child's entry is its user's; undumpable, root's as
+        // its namespace shows root. Where the user is not that root -- every
+        // run but one as its namespace's root -- the first owner is the
+        // breaker of the second: an entry that is not root's.
+        let owner = || {
+            use std::os::unix::fs::MetadataExt as _;
+            std::fs::metadata("/proc/self/fd").map(|status| status.uid())
+        };
         let status = forked(|| {
-            super::dumpable() == Ok(true)
+            owner().is_ok_and(|uid| uid == user)
+                && super::dumpable() == Ok(true)
                 && super::set_dumpable(false).is_ok()
                 && super::dumpable() == Ok(false)
                 // Its own /proc entry is root's now.
-                && std::fs::metadata("/proc/self/fd").is_ok_and(|status| {
-                    use std::os::unix::fs::MetadataExt as _;
-                    status.uid() == 0
-                })
+                && owner().is_ok_and(|uid| uid == root)
         });
-        assert_eq!(status, 0);
+        assert_eq!(status, 0, "the user {user}, root as seen {root} ({map})");
+    }
+
+    /// Whom the kernel makes the owner of an undumpable process's `/proc`
+    /// entries, as a process of the user namespace whose map is `uid_map`
+    /// sees it, where that is the namespace the process's program was
+    /// started in (proc(5), `PR_SET_DUMPABLE`; `user_namespaces(7)`): the
+    /// namespace's own root, where the map holds it; else the initial
+    /// namespace's root, shown as the overflow ID, `overflow`, as every
+    /// unmapped ID is. A namespace that maps the initial root without its
+    /// own is one only a privileged process makes, and is not modelled.
+    fn root_as_seen(uid_map: &str, overflow: u32) -> u32 {
+        let maps_its_root = uid_map.lines().any(|extent| {
+            let mut fields = extent.split_whitespace();
+            fields.next() == Some("0") && fields.nth(1).is_some_and(|count| count != "0")
+        });
+        if maps_its_root { 0 } else { overflow }
+    }
+
+    /// The ID the kernel shows for one a namespace does not map
+    /// (`/proc/sys/kernel/overflowuid`, `user_namespaces(7)`).
+    fn overflow_uid() -> u32 {
+        std::fs::read_to_string("/proc/sys/kernel/overflowuid")
+            .expect("the overflow ID")
+            .trim()
+            .parse()
+            .expect("a number")
+    }
+
+    #[test]
+    fn root_is_the_namespace_s_own_where_it_maps_one_and_the_overflow_id_elsewhere() {
+        // The initial namespace, and one of a range of subordinate IDs whose
+        // root is its maker: their own root.
+        assert_eq!(root_as_seen("         0          0 4294967295\n", 65534), 0);
+        assert_eq!(root_as_seen("0 1000 1\n1 100000 65536\n", 65534), 0);
+        // One that maps its maker alone, as the flakes stage's network of a
+        // binary's own does: the overflow ID, as the kernel reads it.
+        assert_eq!(
+            root_as_seen("      1000       1000          1\n", 65534),
+            65534
+        );
+        assert_eq!(root_as_seen("1000 1000 1\n", 4242), 4242);
+        // A namespace whose map is not written yet maps nothing.
+        assert_eq!(root_as_seen("", 65534), 65534);
     }
 
     #[test]

@@ -5804,12 +5804,23 @@ in orders drawn from the commit, the run's moment and the round. A round takes t
 The atomos Desktop's harness runs its tests on one thread whatever it is
 given -- GTK's thread is its main thread -- so its tests meet the rows'
 zones, umasks, networks and load, not their threads; so do the harnesses of
-`harness = false`. In a user namespace the machine's other users are nobody
-and its set-user-ID programs no one's, and a network of a test's own has
-none of the machine's interfaces: a test that needs either is listed in
-`ci/flakes-machine-bound.tsv` with why -- a whole binary runs row 6 on the
-machine's network, a test of libtest's is left out of it -- and a test the
-list names that its binary does not list fails the stage.
+`harness = false`. An unprivileged process makes a network namespace only
+in a user namespace of its own (unshare(2), user_namespaces(7)), where the
+machine's set-user-ID programs are no one's: a test that maps the person's
+subordinate IDs through `newuidmap` and `newgidmap` -- the build sandbox's,
+decision 0055 -- is listed in `ci/flakes-machine-bound.tsv` with why -- a
+whole binary runs row 6 on the machine's network, a test of libtest's is
+left out of it -- and a test the list names that its binary does not list
+fails the stage. The list is temporary: such a test runs in a namespace of
+its own once the stage's namespace maps the person's subordinate range,
+each ID to itself, and the test keeps CAP_SETUID and CAP_SETGID there --
+the namespace's own capabilities, no privilege over the machine
+(measurement 0231) -- the change handed to the stage's Rust port (M0.87).
+Every other test must hold in whatever user and network namespace it runs
+in: an owner it reads is the one its namespace shows (the overflow ID for
+one it does not map, user_namespaces(7)), an ID it writes is one its
+namespace maps, and an interface it needs it adds in a network namespace of
+its own; one that does not is mended, never listed.
 
 A binary's run is bounded by three times what it took the first time it
 passed under the same row, `STEP_FLOOR` at the least, and by

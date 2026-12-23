@@ -764,7 +764,7 @@ fn entries(value: &[u8]) -> Option<Vec<String>> {
 }
 
 /// The name an account database gives an id, if it gives one.
-fn name_in(database: Database, id: u32) -> Option<String> {
+pub(crate) fn name_in(database: Database, id: u32) -> Option<String> {
     name_among(database, &read(database.path())?, id)
 }
 

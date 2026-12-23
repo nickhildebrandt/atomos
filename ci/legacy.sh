@@ -9481,9 +9481,10 @@ oracle_groups() {
         "atomos-config:bash cat tr sed:the_sockets_the_receiver_hands_on_to_are_its_account_s_alone"
         # And what the receiver's sandbox is asked in it -- no capability, no
         # network, no socket but a Unix one, of /run its sockets alone --
-        # held in a namespace of the test's own and failed outside it; /run
-        # a directory of the test's own, bound over the machine's.
-        "atomos-config:bash grep find sort tr unshare mount:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
+        # held in a namespace of the test's own and failed where it has an
+        # interface besides, one the test adds (ip); /run a directory of the
+        # test's own, bound over the machine's.
+        "atomos-config:bash grep find sort tr unshare mount /usr/sbin/ip:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
         # And a writer's start, as a claim makes it: chrony asked first, the
         # start bounded, and the claim's drop-in taken away whatever came of
         # it -- under a directory of the test's own, systemctl and chronyc
