@@ -32,24 +32,12 @@ pub(crate) fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
     logged_in_as("ada", port, key, script)
 }
 
-/// [`logged_in`], as `user`.
-pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
-    let out = ssh_as(user, port, key, script)
-        .stdin(Stdio::null())
-        .output()
-        .expect("ssh runs; the effect stage checks that it is installed");
-    (
-        out.status.success(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
-    )
-}
-
-/// SSH, to run `script` in a login of `user`'s through `port` with `key`.
-fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command {
+/// `ssh` as `user` to the machine reached through `port`, by `key`, with
+/// `script` to run: the one set of options every login of the tests takes
+/// -- no host key kept or asked about, the machine's being made anew with
+/// each build, no prompt, and a bound on connecting. Its input and output
+/// are the caller's to set.
+pub(crate) fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command {
     let mut ssh = atomos_testkit::run::command("ssh");
     ssh.args(["-q", "-i"]).arg(key).args([
         "-o",
@@ -66,6 +54,22 @@ fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command {
         script,
     ]);
     ssh
+}
+
+/// [`logged_in`], as `user`.
+pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
+    let out = ssh_as(user, port, key, script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("ssh runs; the effect stage checks that it is installed");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
 }
 
 /// A login of an account's held open over SSH until it is [`ended`]: what
@@ -160,6 +164,23 @@ impl Drop for HeldLogin {
             let _ = self.ssh.wait();
         }
     }
+}
+
+/// `bytes` written as `user`'s file at `path` on the machine reached
+/// through `port`, by `key`.
+pub(crate) fn written_as(user: &str, port: u16, key: &Path, path: &str, bytes: &[u8]) {
+    use std::io::Write as _;
+    let mut ssh = ssh_as(user, port, key, &format!("cat > {path}"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("ssh runs; the effect stage checks that it is installed");
+    ssh.stdin
+        .take()
+        .expect("its input")
+        .write_all(bytes)
+        .expect("written");
+    assert!(ssh.wait().expect("it ends").success(), "{path} not written");
 }
 
 /// The machine of [`BOUNDED_CONFIGURATION`], built with a key of its own and

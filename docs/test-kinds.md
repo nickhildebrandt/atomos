@@ -117,7 +117,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
-| atomos-journal | yes | yes | no -- the reader of the format, the shipper, holds it to any input through it | yes |
+| atomos-journal | yes | yes | yes | yes |
 | atomos-keyring | yes | yes | yes | yes |
 | atomos-ledger | yes | yes | yes | yes |
 | atomos-login | yes | yes | yes | yes |

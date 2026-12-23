@@ -46,6 +46,36 @@ fn in_effect<'a>(claim: &'a Expectation, key: &str) -> &'a str {
     script.rsplit_once(" && ").map_or("", |(_, held)| held)
 }
 
+/// What `journal:keep` holds the value in effect of `MaxRetentionSec` and
+/// the retention's unit to: the script after the value is read.
+fn kept_for(claim: &Expectation) -> &str {
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{} asks no script: {:?}", claim.id, claim.check);
+    };
+    assert!(
+        argv[2].contains("s/^MaxRetentionSec=//p' | tail -n 1) && "),
+        "{}",
+        argv[2]
+    );
+    argv[2]
+        .split_once(" | tail -n 1) && ")
+        .map_or("", |(_, held)| held)
+}
+
+/// What decision 0295 has `journal:keep` hold for `days`: journald removes
+/// nothing by age itself, `atomos-time-retain-journal` is told the days,
+/// its timer runs, and its last run ended well (review 2's second finding:
+/// a unit that fails every hour, or holds what its days would remove, is
+/// no journal kept for its days).
+fn kept_for_days(days: u32) -> String {
+    format!(
+        "test \"$value\" = 0 && systemctl show -P ExecStart atomos-time-retain-journal.service \
+         | grep -qF 'argv[]=/usr/lib/atomos/atomos-time retain-journal {days} ' && systemctl \
+         is-active --quiet atomos-time-retain-journal.timer && test \"$(systemctl show -P Result \
+         atomos-time-retain-journal.service)\" = success"
+    )
+}
+
 fn needle(claim: &Expectation) -> &str {
     match &claim.check {
         Check::CommandOutputContains { needle, .. }
@@ -107,10 +137,7 @@ fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
     }
     // Ninety days, as written: a choice, of its line.
     let keep = claim(&claims, "journal:keep");
-    assert_eq!(
-        in_effect(keep, "MaxRetentionSec"),
-        "test \"$value\" = '90d'"
-    );
+    assert_eq!(kept_for(keep), kept_for_days(90));
     assert_eq!(keep.origin.line, Some(2));
 }
 
@@ -168,10 +195,8 @@ fn what_is_written_is_what_is_asked_and_where_it_was_written() {
     let source = format!("{WITH_A_POOL}journal:\n  keep: 30d\n");
     let claims = journal_claims(&source);
     let keep = claim(&claims, "journal:keep");
-    assert_eq!(
-        in_effect(keep, "MaxRetentionSec"),
-        "test \"$value\" = '30d'"
-    );
+    assert_eq!(kept_for(keep), kept_for_days(30));
+    assert_eq!(keep.level, Level::Three);
     assert_eq!(keep.origin.field, "journal.keep");
     assert_eq!(keep.origin.line, Some(11));
     // How much it keeps is no field: nothing claimed of a size.
@@ -246,13 +271,14 @@ fn an_unknown_field_in_the_block_is_refused() {
 }
 
 #[test]
-fn the_retention_is_broken_to_a_day_or_to_two_where_a_day_is_kept() {
+fn the_retention_is_broken_by_journald_told_to_keep_the_days_itself() {
     use atomos_config::expectations::Breaker;
-    // Broken to another value than the one in effect, or breaking it would
-    // change nothing.
+    // Decision 0295: journald's own limit by age judges an entry by the
+    // clock as it read when the entry came; told the days again, the claim
+    // that it removes nothing by age fails.
     for (written, broken) in [
-        ("", "MaxRetentionSec=1d"),
-        ("journal:\n  keep: 1d\n", "MaxRetentionSec=2d"),
+        ("", "MaxRetentionSec=90d"),
+        ("journal:\n  keep: 1d\n", "MaxRetentionSec=1d"),
     ] {
         let claims = journal_claims(written);
         let keep = claim(&claims, "journal:keep");

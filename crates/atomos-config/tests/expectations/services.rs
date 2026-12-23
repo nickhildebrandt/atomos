@@ -53,6 +53,7 @@ fn every_daemon_is_measured_where_it_runs() {
         [
             "atomos-time-steer.service",
             "atomos-time.service",
+            "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
             "smartmontools.service",
@@ -74,6 +75,7 @@ fn every_daemon_is_measured_where_it_runs() {
         [
             "atomos-time-steer.service",
             "atomos-time.service",
+            "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
             "smartmontools.service",
@@ -110,6 +112,7 @@ fn every_daemon_is_measured_where_it_runs() {
         [
             "atomos-time-steer.service",
             "atomos-time.service",
+            "atomos-time-retain-journal.service",
             "smartmontools.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
@@ -165,7 +168,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     // starts once a boot by its socket: stopped, nothing starts it again,
     // and whether it runs is `time:steerer_alone`'s. The wait for the
     // clock where anything can set it (a virtual machine reads its
-    // hypervisor's): on a real machine that reaches no server, none.
+    // hypervisor's): on a real machine that reaches no server, none. The
+    // journal's retention, which runs once a boot, under its own ceiling.
     let confined = |blocks: &str, source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
@@ -182,6 +186,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
         [
             "atomos-time-steer.service",
             "atomos-time.service",
+            "atomos-time-retain-journal.service",
             "smartmontools.service"
         ]
     );
@@ -190,6 +195,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
         [
             "atomos-time-steer.service",
             "atomos-time.service",
+            "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
             "smartmontools.service"
         ]
