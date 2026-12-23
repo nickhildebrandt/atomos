@@ -139,9 +139,9 @@ use acceptance::atomos_test::{
     zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
-    NOT_BUILT_YET, beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by,
-    it_handed_over, nothing_failed_to_start, pool_disks, pool_listed, reported, tail,
-    the_best_sha256_of, the_host_s_flags_without, the_system_came_up,
+    beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
+    nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_best_sha256_of,
+    the_host_s_flags_without, the_system_came_up,
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, after_staging, around, atomos_build,
