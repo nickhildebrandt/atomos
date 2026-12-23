@@ -401,6 +401,48 @@ pub struct Retained {
 /// bounds what the retention holds: a tenth, at most 4 GiB.
 const JOURNALD_SHARE: &str = "a tenth of its filesystem and at most 4 GiB, or 64 MiB in memory";
 
+/// The wall clock and the monotonic one, read one right after the other,
+/// in microseconds -- the wall clock's since 1970.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reading {
+    /// The wall clock.
+    pub realtime: u64,
+    /// The monotonic clock, which no step moves.
+    pub monotonic: u64,
+}
+
+impl Reading {
+    /// Whether the wall clock was stepped between `earlier` and this
+    /// reading: the two clocks drifted apart by more than a slew can move
+    /// them -- the kernel's at most 500 parts per million, here allowed
+    /// twice that, and a millisecond besides for the two reads.
+    #[must_use]
+    pub fn stepped_since(self, earlier: Self) -> bool {
+        let offset = |reading: Self| i128::from(reading.realtime) - i128::from(reading.monotonic);
+        let elapsed = i128::from(self.monotonic.saturating_sub(earlier.monotonic));
+        (offset(self) - offset(earlier)).abs() > 1_000 + elapsed / 1_000
+    }
+}
+
+/// The clocks the retention asks: the kernel's word on whether the wall
+/// clock is synchronised, and the wall clock beside the monotonic one.
+pub trait Clocks {
+    /// Whether the kernel marks the clock unsynchronised, and its maximum
+    /// error in microseconds.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's, where it would not say.
+    fn synchronisation(&mut self) -> Result<(bool, i64), Errno>;
+
+    /// The two clocks, read now.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's, where it would not say.
+    fn reading(&mut self) -> Result<Reading, Errno>;
+}
+
 /// `atomos-time retain-journal DAYS steered|unsettable
 /// [-]DIRECTORY...`: the journal kept for `retained`'s days by the clock as
 /// the time service set it (decision 0295) -- in each of its directories,
@@ -412,18 +454,22 @@ const JOURNALD_SHARE: &str = "a tenth of its filesystem and at most 4 GiB, or 64
 /// ([`retention::running`]) was recorded set -- the steerer grants no step
 /// after that, so `now` lies on the line every later stamp lies on -- or
 /// else the kernel, asked by `clock`, marks the clock synchronised
-/// ([`waiting::synchronised`]); where chrony keeps it, the kernel's mark
-/// alone. A clock not yet set holds every file: what its stamps would
+/// ([`atomos_syscall::time::synchronised`]). A clock not yet set holds every file: what its stamps would
 /// remove is named, with the room it takes and journald's own bound on it,
 /// and the run ends [`HELD`] -- detected and said, never decided here. So
 /// is a file the records cannot date yet, and an active file of an earlier
 /// boot past its days, which journald alone archives. How the running
 /// boot's clock was set is said; a running boot that cannot be named, and
 /// a directory the journal must be in and is not, are warned of.
+///
+/// The moment judged by is read from `clocks` only after the clock is
+/// known set, and the wall clock read again beside the monotonic one before
+/// every removal: where it was stepped in between, nothing more is removed
+/// in this run, which said so -- the timer comes again, and judges by the
+/// clock as it is then.
 pub fn retain_journal(
     retained: &Retained,
-    clock: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
-    now: u64,
+    clocks: &mut dyn Clocks,
     journal: &mut dyn Write,
 ) -> ExitCode {
     let machine = match std::fs::read_to_string(&retained.machine) {
@@ -446,17 +492,17 @@ pub fn retain_journal(
     };
     // Every directory read before any is judged: the steerer's records in
     // one date the files of the other.
-    let mut clocks = retention::Clocks::default();
-    let journals = read_journals(&retained.directories, &machine, &mut clocks, journal);
+    let mut recorded = retention::Clocks::default();
+    let journals = read_journals(&retained.directories, &machine, &mut recorded, journal);
     let running = retention::running(&journals);
-    let running_set = running.is_some_and(|boot| clocks.set(&boot));
+    let running_set = running.is_some_and(|boot| recorded.set(&boot));
     if retained.keeper == Keeper::Steerer {
-        said_of_the_running_boot(running, &clocks, journal);
+        said_of_the_running_boot(running, &recorded, journal);
     }
     let judged_now = match retained.keeper {
         Keeper::Nothing => true,
         Keeper::Steerer if running_set => true,
-        Keeper::Steerer => match clock() {
+        Keeper::Steerer => match clocks.synchronisation() {
             Ok((unsynchronised, maximum_error)) => {
                 atomos_syscall::time::synchronised(unsynchronised, maximum_error)
             }
@@ -473,6 +519,18 @@ pub fn retain_journal(
             }
         },
     };
+    let judged_at = match clocks.reading() {
+        Ok(reading) => reading,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!("the kernel would not say the time: {}", said(&error)),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let now = judged_at.realtime;
     if !judged_now {
         let keep = u64::from(retained.days).saturating_mul(retention::DAY);
         let held: Vec<retention::Waiting> = journals
@@ -499,47 +557,108 @@ pub fn retain_journal(
         return ExitCode::from(HELD);
     }
     let dating = match retained.keeper {
-        Keeper::Steerer => retention::Dating::Recorded(&clocks),
+        Keeper::Steerer => retention::Dating::Recorded(&recorded),
         Keeper::Nothing => retention::Dating::Stamped,
     };
-    removed_and_held(&journals, dating, now, retained.days, running, journal)
+    removed_and_held(
+        &journals,
+        dating,
+        Judged {
+            at: judged_at,
+            days: retained.days,
+            running,
+        },
+        clocks,
+        journal,
+    )
 }
 
-/// Each of `journals` judged by `dating` at `now` for `days`: what has
-/// passed its days removed and said, and what is kept although it has --
-/// an archive nothing dates yet, an active file journald never archived --
-/// said with what to do; `running` the boot that writes the journal, where
-/// known. Ends with a failure where a file could not be removed, else
-/// [`HELD`] where any is kept so.
+/// What a round judges by: the clocks read `at`, the `days` kept, and the
+/// boot `running` that writes the journal, where known.
+#[derive(Debug, Clone, Copy)]
+struct Judged {
+    /// The clocks, read once the wall clock was known set.
+    at: Reading,
+    /// `journal.keep`.
+    days: u32,
+    /// The boot that writes the journal.
+    running: Option<[u8; 16]>,
+}
+
+/// Each of `journals` judged by `dating` as `judged` says: what has passed
+/// its days removed and said, and what is kept although it has -- an
+/// archive nothing dates yet, a file that could not be read, an active
+/// file journald never archived -- said with what to do. Before each
+/// removal the wall clock is read again from `clocks`: where it was
+/// stepped since the judgement, nothing more is removed, and that is said.
+/// Ends with a failure where a file could not be removed, or the kernel
+/// would not say the time, else [`HELD`] where any is kept so.
 fn removed_and_held(
     journals: &[(PathBuf, Vec<retention::Kept>)],
     dating: retention::Dating<'_>,
-    now: u64,
-    days: u32,
-    running: Option<[u8; 16]>,
+    judged: Judged,
+    clocks: &mut dyn Clocks,
     journal: &mut dyn Write,
 ) -> ExitCode {
-    let keep = u64::from(days).saturating_mul(retention::DAY);
+    let keep = u64::from(judged.days).saturating_mul(retention::DAY);
     let mut failed = false;
+    let mut stepped = false;
     let mut waiting = Vec::new();
     let mut unarchived = Vec::new();
     for (_, kept) in journals {
-        let judgement = retention::judged(kept, dating, now, keep, running);
+        let judgement = retention::judged(kept, dating, judged.at.realtime, keep, judged.running);
         for expired in &judgement.expired {
-            failed |= !removed(expired, days, journal);
+            if stepped {
+                break;
+            }
+            match clocks.reading() {
+                Ok(reading) if reading.stepped_since(judged.at) => {
+                    stepped = true;
+                    say(
+                        journal,
+                        Priority::Notice,
+                        format_args!(
+                            "the clock was stepped by {} milliseconds since the journal was judged: \
+                             nothing more is removed in this run, and the next judges it by \
+                             the clock as it is then",
+                            (i128::from(reading.realtime)
+                                - i128::from(reading.monotonic)
+                                - (i128::from(judged.at.realtime)
+                                    - i128::from(judged.at.monotonic)))
+                                / 1_000
+                        ),
+                    );
+                }
+                Ok(_) => failed |= !removed(expired, judged.days, journal),
+                Err(error) => {
+                    say(
+                        journal,
+                        Priority::Error,
+                        format_args!(
+                            "the kernel would not say the time before a removal: {}",
+                            said(&error)
+                        ),
+                    );
+                    return ExitCode::FAILURE;
+                }
+            }
         }
         waiting.extend(judgement.waiting);
         unarchived.extend(judgement.unarchived);
     }
+    let days = judged.days;
     if !waiting.is_empty() {
         said_held(
             &waiting,
             "archived files",
             days,
             "their boots' clocks were never recorded set and no record of the time service \
-             follows them yet, or a clock that was ahead stamped them",
-            "they are dated once a later boot's clock is set; remove them by hand only knowing \
-             when they were written",
+             follows them yet, a clock that was ahead stamped them, or they could not be read -- \
+             a file not read is never dated by its name, a stamp of the clock journald had then",
+            "they are dated once a later boot's clock is set, a damaged one by a record of the \
+             time service after it; one that could not be opened stays until it can be, or until \
+             journald's own share removes it; remove them by hand only knowing when they were \
+             written",
             journal,
         );
     }
@@ -666,7 +785,11 @@ fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Write) -> 
              the record of a later boot's that follows it",
             stamp / 1_000_000
         ),
-        retention::Dated::Named(_) => "as its name says: it could not be read".to_owned(),
+        retention::Dated::Damaged { named, .. } => format!(
+            "it is damaged, and named {} s since 1970 by the clock journald had then: dated by \
+             the record of the time service that follows it in its sequence",
+            named / 1_000_000
+        ),
     };
     match retention::remove(&expired.path) {
         Ok(retention::Removal::Removed) => say(
@@ -709,12 +832,21 @@ fn said_held(
     let bytes: u64 = held.iter().map(|file| file.size).sum();
     let files: Vec<String> = held
         .iter()
-        .map(|file| {
-            format!(
+        .map(|file| match file.unread {
+            None => format!(
                 "{} (stamped {} s since 1970)",
                 file.path.display(),
                 file.stamped / 1_000_000
-            )
+            ),
+            Some(why) => format!(
+                "{} (named {} s since 1970; {})",
+                file.path.display(),
+                file.stamped / 1_000_000,
+                match why {
+                    retention::Unreadable::Opened => "it could not be opened",
+                    retention::Unreadable::Damaged => "it is damaged",
+                }
+            ),
         })
         .collect();
     say(
@@ -893,6 +1025,8 @@ fn said_of(
 mod tests {
     use std::os::unix::net::UnixDatagram;
 
+    use proptest::prelude::*;
+
     use super::answer;
     use crate::steering::{Bounds, Change, Kernel, Leap, Moment, Request, Steerer};
 
@@ -1043,5 +1177,71 @@ mod tests {
                 path.display()
             )
         );
+    }
+
+    #[test]
+    fn a_damaged_file_dated_by_a_record_after_it_is_said_so_when_it_goes() {
+        // The security review of 2026-12-23: a damaged file is dated only
+        // by the time service's record after the next file of its kind;
+        // its removal says the moment its name gives and that it was not
+        // judged by that, but by the record.
+        let directory = tempfile::TempDir::new().expect("a directory");
+        let path = directory.path().join("system@damaged.journal");
+        std::fs::write(&path, b"no journal at all").expect("written");
+        let expired = crate::retention::Expired {
+            path: path.clone(),
+            dated: crate::retention::Dated::Damaged {
+                named: 1_000_000_000_000,
+                record: 1_700_000_000_000_000,
+            },
+        };
+        let mut journal = Vec::new();
+        assert!(super::removed(&expired, 7, &mut journal));
+        assert!(!path.exists());
+        assert_eq!(
+            String::from_utf8(journal).expect("text"),
+            format!(
+                "<6>atomos-time: removed {}: its newest entry was written 1700000000 s since 1970 \
+                 (it is damaged, and named 1000000 s since 1970 by the clock journald had then: \
+                 dated by the record of the time service that follows it in its sequence), more \
+                 than journal.keep's 7 days ago\n",
+                path.display()
+            )
+        );
+    }
+
+    proptest! {
+        /// Property (the security review of 2026-12-23): the wall clock
+        /// stepped either way by more than a slew moves it -- a millisecond
+        /// and a thousandth of the time between the readings -- is always
+        /// seen, so no file is removed by a clock that moved since the
+        /// judgement; slewed at up to the kernel's 500 parts per million, it
+        /// never is. Technique: boundary values, generated.
+        #[test]
+        fn a_step_either_way_is_seen_and_a_slew_is_not(
+            elapsed in 0u64..3_600_000_000,
+            beyond in 1u64..1_000_000_000_000,
+            back in any::<bool>(),
+            ppm in 0u64..=500,
+        ) {
+            let earlier = super::Reading {
+                realtime: 1_800_000_000_000_000,
+                monotonic: 1_000_000_000,
+            };
+            let slewed = elapsed * ppm / 1_000_000;
+            let later = |by: i128| super::Reading {
+                realtime: u64::try_from(
+                    i128::from(earlier.realtime) + i128::from(elapsed) + by,
+                )
+                .unwrap_or(0),
+                monotonic: earlier.monotonic + elapsed,
+            };
+            for sign in [1_i128, -1] {
+                prop_assert!(!later(sign * i128::from(slewed)).stepped_since(earlier));
+            }
+            let step = i128::from(1_000 + elapsed / 1_000 + beyond);
+            let signed = if back { -step } else { step };
+            prop_assert!(later(signed).stepped_since(earlier));
+        }
     }
 }

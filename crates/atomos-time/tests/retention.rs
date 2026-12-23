@@ -25,8 +25,8 @@ use atomos_testkit::journal_files::{ACTIVE, UNSEALED};
 use atomos_testkit::stepped::{
     EARLY, MIXED, MIXED_NEWEST, RAISED, SET, SET_AT, STEP, STEPPED, STEPPED_AT,
 };
-use atomos_time::program::{self, Directory, HELD, Keeper, Retained};
-use atomos_time::retention::{self, Clocks, DAY, Dated, Newest};
+use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
+use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Unreadable};
 
 use common::directory::workspace;
 
@@ -95,8 +95,8 @@ fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
         })
         .collect();
     // Listed in order of their names; the active one is journald's own, a
-    // file that cannot be read is judged by its name where it says a
-    // moment.
+    // file that cannot be read is kept, known by its name where it says a
+    // moment and never dated by it.
     assert_eq!(
         names,
         [
@@ -108,7 +108,19 @@ fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
             ("user-1000@aside.journal~".to_owned(), true),
         ]
     );
-    assert_eq!(kept[1].newest, Newest::Named(UNSEALED_AT));
+    assert_eq!(
+        kept[1].newest,
+        Newest::Unread {
+            named: UNSEALED_AT,
+            why: Unreadable::Damaged
+        }
+    );
+    assert_eq!(
+        kept[1].began,
+        retention::began_named(UNSEALED_NAME),
+        "an unread archive begins where its name says"
+    );
+    assert!(kept[1].began.is_some());
     assert_eq!(kept[1].size, 17);
     assert_eq!(kept[3].size, u64::try_from(SET.len()).expect("a length"));
     assert_eq!(unread.len(), 2, "{unread:?}");
@@ -116,7 +128,9 @@ fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
         unread[0].starts_with(&format!(
             "{} could not be read: ",
             directory.join(UNSEALED_NAME).display()
-        )) && unread[0].ends_with("; it is dated by its name"),
+        )) && unread[0].ends_with(
+            "; it is kept until a record of the time service after it in its sequence dates it"
+        ),
         "{unread:?}"
     );
     assert!(
@@ -126,7 +140,7 @@ fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
         )) && unread[1].ends_with("; it is kept"),
         "{unread:?}"
     );
-    let dated = |index: usize| kept[index].dated(retention::Dating::Recorded(&clocks));
+    let dated = |index: usize| kept[index].dated(&kept, retention::Dating::Recorded(&clocks));
     // The boot a year behind's beginning, before its step, by the clock
     // the step set -- where another unit's line saying a step back at 9 s
     // had counted, it would have been dated by its stamp.
@@ -228,12 +242,63 @@ fn the_step_said() -> String {
     )
 }
 
+/// The monotonic clock of every reading here: two minutes into the boot.
+const MONOTONIC: u64 = 120 * SECOND;
+
+/// The kernel as a test has it: whether the clock is synchronised, as
+/// `answer` says, and the clocks read as `readings` say, one after the
+/// other, the last again once all are read -- each question noted in turn.
+struct Kernel {
+    /// The answer to whether the clock is synchronised.
+    answer: Result<(bool, i64), Errno>,
+    /// The readings, in turn.
+    readings: Vec<Reading>,
+    /// What was asked, in order: `synchronisation` or `reading`.
+    asked: Vec<&'static str>,
+}
+
+impl Kernel {
+    /// One answering `answer`, its wall clock at `now` throughout.
+    fn at(answer: Result<(bool, i64), Errno>, now: u64) -> Self {
+        Self {
+            answer,
+            readings: vec![Reading {
+                realtime: now,
+                monotonic: MONOTONIC,
+            }],
+            asked: Vec::new(),
+        }
+    }
+}
+
+impl program::Clocks for Kernel {
+    fn synchronisation(&mut self) -> Result<(bool, i64), Errno> {
+        self.asked.push("synchronisation");
+        self.answer
+    }
+
+    fn reading(&mut self) -> Result<Reading, Errno> {
+        let read = self
+            .asked
+            .iter()
+            .filter(|asked| **asked == "reading")
+            .count();
+        self.asked.push("reading");
+        Ok(self.readings[read.min(self.readings.len() - 1)])
+    }
+}
+
+/// The run of `retained` with `kernel`: its exit and what it said.
+fn run_with(retained: &Retained, kernel: &mut Kernel) -> (ExitCode, String) {
+    let mut said = Vec::new();
+    let exit = program::retain_journal(retained, kernel, &mut said);
+    (exit, String::from_utf8(said).expect("text"))
+}
+
 /// The run of `retained` at `now`, the kernel answering `clock`: its exit
 /// and what it said.
 fn run(retained: &Retained, clock: Result<(bool, i64), Errno>, now: u64) -> (ExitCode, String) {
-    let mut said = Vec::new();
-    let exit = program::retain_journal(retained, &mut || clock, now, &mut said);
-    (exit, String::from_utf8(said).expect("text"))
+    run_with(retained, &mut Kernel::at(clock, now))
 }
 
 #[test]
@@ -273,12 +338,15 @@ fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
         format!(
             "<4>atomos-time: 1 archived files of the journal, {} bytes, are past journal.keep's 1 \
              days by their stamps and kept: their boots' clocks were never recorded set and no \
-             record of the time service follows them yet, or a clock that was ahead stamped them. \
-             journald removes the oldest of its \
-             files itself once all of them take its share, a tenth of its filesystem and at \
-             most 4 GiB, or 64 MiB in memory, so they never fill it. What to do: they are dated \
-             once a later boot's clock is set; remove them by hand only knowing when they were \
-             written. Kept: {} (stamped {} s since 1970)",
+             record of the time service follows them yet, a clock that was ahead stamped them, \
+             or they could not be read -- a file not read is never dated by its name, a stamp of \
+             the clock journald had then. journald removes the oldest of its files itself once \
+             all of them take its share, a tenth of its filesystem and at most 4 GiB, or 64 MiB \
+             in memory, so they never fill it. What to do: they are dated once a later boot's \
+             clock is set, a damaged one by a record of the time service after it; one that \
+             could not be opened stays until it can be, or until journald's own share removes \
+             it; remove them by hand only knowing when they were written. Kept: {} (stamped {} \
+             s since 1970)",
             UNSEALED.len(),
             journal.join("system@unset.journal").display(),
             UNSEALED_NEWEST / SECOND
@@ -351,16 +419,14 @@ fn a_boot_recorded_set_is_judged_whatever_the_kernel_says() {
     // and the steerer steps it no more.
     let workspace = workspace();
     let (retained, journal) = machine(workspace.path());
-    let mut asked = 0;
-    let mut clock = || {
-        asked += 1;
-        Ok(UNSET_CLOCK)
-    };
-    let mut said = Vec::new();
-    let exit = program::retain_journal(&retained, &mut clock, STEPPED_AT + 2 * DAY, &mut said);
-    let said = String::from_utf8(said).expect("text");
+    let mut kernel = Kernel::at(Ok(UNSET_CLOCK), STEPPED_AT + 2 * DAY);
+    let (exit, said) = run_with(&retained, &mut kernel);
     assert_eq!(exit, ExitCode::from(HELD), "{said}");
-    assert_eq!(asked, 0);
+    assert!(
+        !kernel.asked.contains(&"synchronisation"),
+        "{:?}",
+        kernel.asked
+    );
     assert_eq!(
         left(&journal),
         ["system.journal", "system@unset.journal"],
@@ -430,16 +496,14 @@ fn a_machine_nothing_can_set_the_clock_of_is_judged_by_the_clock_as_it_runs() {
     let workspace = workspace();
     let (mut retained, journal) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
-    let mut asked = 0;
-    let mut clock = || {
-        asked += 1;
-        Err(Errno::PERM)
-    };
-    let mut said = Vec::new();
-    let exit = program::retain_journal(&retained, &mut clock, STEPPED_AT + 2 * DAY, &mut said);
-    let said = String::from_utf8(said).expect("text");
+    let mut kernel = Kernel::at(Err(Errno::PERM), STEPPED_AT + 2 * DAY);
+    let (exit, said) = run_with(&retained, &mut kernel);
     assert_eq!(exit, ExitCode::SUCCESS, "{said}");
-    assert_eq!(asked, 0);
+    assert!(
+        !kernel.asked.contains(&"synchronisation"),
+        "{:?}",
+        kernel.asked
+    );
     assert_eq!(left(&journal), ["system.journal"]);
     // Three removals, each as stamped; nothing said of a boot's clock.
     assert_eq!(said.lines().count(), 3, "{said}");
@@ -618,32 +682,194 @@ fn a_directory_the_journal_must_be_in_and_is_not_is_warned_of() {
 }
 
 #[test]
-fn a_file_that_cannot_be_read_goes_by_the_moment_its_name_says() {
-    // As journald's own vacuum dates it: a damaged archive is no file kept
-    // for ever.
-    let workspace = workspace();
-    let (mut retained, journal) = machine(workspace.path());
-    retained.keeper = Keeper::Nothing;
-    for name in [
-        "system@set.journal",
-        "system@unset.journal",
-        "system@stepped.journal",
-    ] {
-        std::fs::remove_file(journal.join(name)).expect("removed");
+fn a_file_that_cannot_be_read_is_never_removed_by_the_moment_its_name_says() {
+    // The security review of 2026-12-23: a name says a stamp of the clock
+    // journald had then -- perhaps a wrong one -- and a file may fail to
+    // open for a while only (EMFILE, EIO, a permission). Partition: could
+    // not be opened, damaged; each under the clock as it runs and as the
+    // steerer recorded it. Each is kept, and named past its days with why;
+    // a damaged one no record after it bounds is no other.
+    for keeper in [Keeper::Nothing, Keeper::Steerer] {
+        let workspace = workspace();
+        let (mut retained, journal) = machine(workspace.path());
+        retained.keeper = keeper;
+        for name in [
+            "system@set.journal",
+            "system@unset.journal",
+            "system@stepped.journal",
+        ] {
+            std::fs::remove_file(journal.join(name)).expect("removed");
+        }
+        put(&journal, UNSEALED_NAME, b"no journal at all");
+        let closed = put(&journal, OPENED_NAME, SET);
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
+            .expect("made unreadable");
+        let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 400 * DAY);
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o644))
+            .expect("made readable");
+        assert_eq!(exit, ExitCode::from(HELD), "{keeper:?}: {said}");
+        assert_eq!(
+            left(&journal),
+            ["system.journal", OPENED_NAME, UNSEALED_NAME],
+            "{keeper:?}: {said}"
+        );
+        assert!(
+            said.contains(&format!(
+                "{} could not be read: it could not be opened: ",
+                journal.join(OPENED_NAME).display()
+            )) && said.contains(&format!(
+                "{} (named {} s since 1970; it could not be opened)",
+                journal.join(OPENED_NAME).display(),
+                OPENED_AT / SECOND
+            )) && said.contains(&format!(
+                "{} (named {} s since 1970; it is damaged)",
+                journal.join(UNSEALED_NAME).display(),
+                UNSEALED_AT / SECOND
+            )) && said.contains("or they could not be read"),
+            "{keeper:?}: {said}"
+        );
+        assert!(
+            !said.contains("atomos-time: removed "),
+            "{keeper:?}: {said}"
+        );
     }
-    put(&journal, UNSEALED_NAME, b"no journal at all");
-    let (exit, said) = run(&retained, Err(Errno::PERM), UNSEALED_AT + 2 * DAY);
-    assert_eq!(exit, ExitCode::SUCCESS, "{said}");
-    assert_eq!(left(&journal), ["system.journal"], "{said}");
-    assert!(
-        said.ends_with(&format!(
-            "<6>atomos-time: removed {}: its newest entry was written {} s since 1970 (as its \
-             name says: it could not be read), more than journal.keep's 1 days ago\n",
-            journal.join(UNSEALED_NAME).display(),
-            UNSEALED_AT / SECOND
-        )),
+}
+
+/// An archive's name of the sequence of [`UNSEALED`], begun at
+/// [`OPENED_AT`] (2026-12-16), which a test makes a file that cannot be
+/// opened.
+const OPENED_NAME: &str =
+    "system@245f71371b704b20982b3c559762bc7d-0000000000000001-000662b590ce0000.journal";
+
+/// The moment [`OPENED_NAME`] says.
+const OPENED_AT: u64 = 0x0006_62b5_90ce_0000;
+
+#[test]
+fn a_clock_stepped_after_the_judgement_removes_nothing_in_that_run() {
+    // The security review of 2026-12-23: the moment judged by is read
+    // after the clock is known set, and the wall clock beside the monotonic
+    // one again before each removal -- stepped either way in between,
+    // nothing is removed, and that is said; slewed, the run goes on.
+    // Partition: a step forward and one back of ten seconds; a slew of
+    // half a millisecond over a second.
+    let now = STEPPED_AT + 2 * DAY;
+    let judged = Reading {
+        realtime: now,
+        monotonic: MONOTONIC,
+    };
+    // The monotonic clock moved a millisecond meanwhile: the step said is
+    // what the wall clock moved beyond it.
+    for (by, words) in [(10_i64, "9999"), (-10, "-10001")] {
+        let workspace = workspace();
+        let (retained, journal) = machine(workspace.path());
+        let moved = u64::try_from(i64::try_from(now).expect("a moment") + by * 1_000_000)
+            .expect("a moment");
+        let mut kernel = Kernel {
+            answer: Ok(SET_CLOCK),
+            readings: vec![
+                judged,
+                Reading {
+                    realtime: moved,
+                    monotonic: MONOTONIC + 1_000,
+                },
+            ],
+            asked: Vec::new(),
+        };
+        let (exit, said) = run_with(&retained, &mut kernel);
+        assert_eq!(exit, ExitCode::from(HELD), "{by}: {said}");
+        assert_eq!(left(&journal).len(), 4, "{by}: {said}");
+        assert!(!said.contains("atomos-time: removed "), "{by}: {said}");
+        assert!(
+            said.contains(&format!(
+                "<5>atomos-time: the clock was stepped by {words} milliseconds since the \
+                 journal was judged: nothing more is removed in this run, and the next judges \
+                 it by the clock as it is then\n"
+            )),
+            "{by}: {said}"
+        );
+    }
+    // Slewed: the two clocks drift apart by what a slew moves them.
+    let workspace = workspace();
+    let (retained, journal) = machine(workspace.path());
+    let mut kernel = Kernel {
+        answer: Ok(SET_CLOCK),
+        readings: vec![
+            judged,
+            Reading {
+                realtime: now + SECOND + 500,
+                monotonic: MONOTONIC + SECOND,
+            },
+        ],
+        asked: Vec::new(),
+    };
+    let (exit, said) = run_with(&retained, &mut kernel);
+    assert_eq!(exit, ExitCode::from(HELD), "{said}");
+    assert_eq!(
+        left(&journal),
+        ["system.journal", "system@unset.journal"],
         "{said}"
     );
+}
+
+#[test]
+fn the_moment_judged_by_is_read_only_after_the_clock_is_known_set() {
+    // The security review of 2026-12-23: never a moment read before the
+    // kernel said the clock is set: a machine whose journal records no
+    // setting yet, so that the kernel is asked first.
+    let unrecorded = workspace();
+    let (retained, _) = machine(unrecorded.path());
+    let mut kernel = Kernel::at(Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+    let (exit, said) = run_with(&retained, &mut kernel);
+    assert_eq!(exit, ExitCode::SUCCESS, "{said}");
+    assert_eq!(kernel.asked[..2], ["synchronisation", "reading"], "{said}");
+    // A kernel that will not say the time, at the judgement or before a
+    // removal: nothing more judged or removed, a failure.
+    for (readable, what) in [
+        (0, "the kernel would not say the time: "),
+        (1, "the kernel would not say the time before a removal: "),
+    ] {
+        let workspace = workspace();
+        let (retained, journal) = machine(workspace.path());
+        let mut said = Vec::new();
+        let exit = program::retain_journal(
+            &retained,
+            &mut Silent {
+                readable,
+                now: STEPPED_AT + 2 * DAY,
+            },
+            &mut said,
+        );
+        let said = String::from_utf8(said).expect("text");
+        assert_eq!(exit, ExitCode::FAILURE, "{said}");
+        assert!(said.contains(&format!("<3>atomos-time: {what}")), "{said}");
+        assert_eq!(left(&journal).len(), 4, "{said}");
+    }
+}
+
+/// A kernel that says the clock is set, and the time only `readable`
+/// times, at `now`.
+struct Silent {
+    /// How many readings it answers.
+    readable: usize,
+    /// The wall clock's moment in them.
+    now: u64,
+}
+
+impl program::Clocks for Silent {
+    fn synchronisation(&mut self) -> Result<(bool, i64), Errno> {
+        Ok(SET_CLOCK)
+    }
+
+    fn reading(&mut self) -> Result<Reading, Errno> {
+        let Some(left) = self.readable.checked_sub(1) else {
+            return Err(Errno::PERM);
+        };
+        self.readable = left;
+        Ok(Reading {
+            realtime: self.now,
+            monotonic: MONOTONIC,
+        })
+    }
 }
 
 #[test]

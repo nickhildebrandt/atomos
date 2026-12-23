@@ -114,14 +114,37 @@ only when it next writes to it: the file of a person who no longer logs
 in stays active. Such a file of an earlier boot than the running one, its
 newest entry past its days, is named with what archives it (`journalctl
 --rotate`) and never removed, as journald may still write to it. A file
-that cannot be read is dated as journald dates it, by the moment its name
-says (`<prefix>@<sequence>-<number>-<stamp>.journal`, or
-`<prefix>@<moment>-<random>.journal~`), and said; one whose name says none
-is said and kept. Both of journald's directories, the pool's and memory's,
+that cannot be read is said and never dated by the moment its name says
+-- a stamp of the clock journald had then, perhaps a wrong one, and the
+cause perhaps passing (`EMFILE`, `EIO`, a permission). One that could not
+be opened is kept, under every dating. One that is damaged -- not as
+journald's format says -- is dated only by a bound the time service set:
+journald numbers one sequence across all its files, a person's and the
+system's alike, and begins a file of one kind where the one before it
+ended, so the first record of the steerer's at or after the head of the
+next file of its kind in the same directory -- its archive's name
+`<kind>@<sequence>-<number>-<stamp>.journal`, or an active file's header
+-- was written after every entry of the damaged one, and dates it. Until
+such a record comes, and where journald put the file aside without a
+sequence in its name (`<kind>@<moment>-<random>.journal~`), it is kept,
+and named with why where its name says its days have passed. What bounds
+the room such files take is journald's own share (`SystemMaxUse=`), which
+removes the oldest of its files itself. Both of journald's directories, the pool's and memory's,
 are read before either is judged, so that a record in one dates the files
 of the other; where the journal is kept on a pool, the pool's directory
 missing is warned of. Every removal is said, with the moment its newest
 entry was written and how that moment was known.
+
+**Judged by a clock read once it is set** (the security review of
+2026-12-23). The moment a round judges by is read only after the clock is
+known set -- the running boot recorded set, or the kernel's mark -- never
+before, so that a step between could not leave it judging by a clock that
+was too late. Before every removal the wall clock is read again beside the
+monotonic one: where the two moved apart by more than a slew can move them
+(the kernel's at most 500 parts per million, allowed twice that, and a
+millisecond for the reads), the clock was stepped since the judgement, and
+nothing more is removed in that round, which says so -- the timer comes
+again within the hour and judges by the clock as it is then.
 
 **A file per tenth of the days.** journald begins a new file after
 `MaxFileSec=`, written as the smaller of its own month and a tenth of
