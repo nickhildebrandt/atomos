@@ -96,7 +96,11 @@ fn decimals_are_read_as_the_approximations_they_are() {
     for (answer, value, decimal) in [
         ("7.0", Rational::from(7), "7.0"),
         ("1.5e-07", Rational::fraction(3, 20_000_000), "0.00000015"),
-        ("1e+30", Rational::from(Integer::from(10).power(30)), "1e30"),
+        (
+            "1e+30",
+            Rational::from(Integer::from(10).power(30).unwrap_or_default()),
+            "1e30",
+        ),
         (
             "-1.16730397826",
             Rational::fraction(-116_730_397_826_i64, 100_000_000_000_i64),

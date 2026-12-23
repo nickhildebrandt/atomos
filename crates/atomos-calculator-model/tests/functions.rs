@@ -495,7 +495,7 @@ fn a_stored_infinity_is_refused_wherever_it_is_named() {
     let mut variables = Variables::new();
     variables.set(
         "q",
-        Number::of_real(atomos_multiprecision::Float::infinity(64)),
+        Number::of_real(atomos_multiprecision::Float::from(f64::INFINITY).rounded(64)),
     );
     variables.set("z", Number::integer(64, 2));
     for expression in ["q", "q+1", "zq", "q\u{b2}", "zq\u{b2}", "q\u{2070}"] {

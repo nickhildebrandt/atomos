@@ -102,7 +102,9 @@ fn every_function_the_calculator_has_is_named_as_it_names_it() {
 fn a_real_root_of_a_degree_that_is_no_whole_number_is_not_computed() {
     for degree in [
         exact_fraction(5, 2),
-        Expression::Number(Rational::from(Integer::from(2).power(64))),
+        Expression::Number(Rational::from(
+            Integer::from(2).power(64).unwrap_or_default(),
+        )),
     ] {
         let root = Expression::Call(Function::RealRoot, vec![Expression::integer(8), degree]);
         let refused = tree_value(&root, AngleUnit::Radians);
@@ -265,7 +267,7 @@ fn an_operation_that_fails_says_why() {
         tree_value(&logarithm, AngleUnit::Radians),
         Err(Unevaluable::Failed(_))
     ));
-    let huge = Expression::Number(Rational::from(10).power(30));
+    let huge = Expression::Number(Rational::from(10).power(30).unwrap_or_default());
     let overflowing = Expression::Call(Function::HyperbolicCosine, vec![huge]);
     assert_eq!(
         tree_value(&overflowing, AngleUnit::Radians).map(|_| ()),
@@ -307,7 +309,11 @@ fn a_tree_deeper_than_the_budget_s_depth_is_not_computed() {
 #[test]
 fn a_value_beyond_the_largest_magnitude_is_not_computed() {
     let two_to = |exponent: i32| {
-        let power = Rational::from(Integer::from(2).power(exponent.unsigned_abs()));
+        let power = Rational::from(
+            Integer::from(2)
+                .power(exponent.unsigned_abs())
+                .unwrap_or_default(),
+        );
         Expression::Number(if exponent < 0 {
             Rational::from(1) / power
         } else {

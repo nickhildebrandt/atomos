@@ -118,7 +118,7 @@ impl Calculation {
     pub fn evaluate(self, arguments: &[Number], budget: &mut Budget) -> Result<Number, Error> {
         match (self, arguments) {
             (Self::CompoundingTerm, [interest_rate, future, present]) => {
-                compounding_term(interest_rate, future, present)
+                compounding_term(interest_rate, future, present, budget)
             }
             (Self::DoubleDecliningDepreciation, [cost, life, period]) => {
                 double_declining_depreciation(cost, life, period, budget)
@@ -143,7 +143,7 @@ impl Calculation {
                 sum_of_years_digits_depreciation(cost, salvage, life, period)
             }
             (Self::PaymentPeriod, [payment, future, interest_rate]) => {
-                payment_period(payment, future, interest_rate)
+                payment_period(payment, future, interest_rate, budget)
             }
             _ => {
                 let expected = self.arguments();
@@ -162,20 +162,42 @@ impl Calculation {
 /// `interest_rate` a period (`calc_ctrm`): `ln(future / present) / ln(1 +
 /// interest_rate)`.
 ///
+/// The quotient is [`Number::logarithm`]'s, the growth's logarithm to the
+/// base `1 + interest_rate`, so that an exact power is an exact term;
+/// upstream's errors are kept, a growth factor of one being the division
+/// by zero its quotient of two logarithms made.
+///
 /// # Errors
 ///
 /// A present value or an interest rate that makes a division by zero; a
-/// future value of zero, whose logarithm is undefined.
+/// future value of zero, or an interest rate of -1, whose logarithm is
+/// undefined; the budget spent or cancelled.
 pub fn compounding_term(
     interest_rate: &Number,
     future: &Number,
     present: &Number,
+    budget: &mut Budget,
 ) -> Result<Number, Error> {
     let ratio = future.divide(present)?;
-    let growth = ratio.natural_logarithm()?;
     let factor = interest_rate.add(&one(interest_rate));
-    let rate = factor.natural_logarithm()?;
-    growth.divide(&rate)
+    logarithm_of_growth(&ratio, &factor, budget)
+}
+
+/// `log_factor growth` with upstream's errors: the logarithm of a zero
+/// growth or a zero factor is undefined, in that order, and a factor of
+/// one divides by its logarithm, zero.
+fn logarithm_of_growth(
+    growth: &Number,
+    factor: &Number,
+    budget: &mut Budget,
+) -> Result<Number, Error> {
+    if growth.is_zero() || factor.is_zero() {
+        return Err(Error::mathematical(text::LOGARITHM_OF_ZERO));
+    }
+    if factor.equals(&one(factor)) {
+        return Err(Error::mathematical(text::DIVISION_BY_ZERO));
+    }
+    growth.logarithm(factor, budget)
 }
 
 /// The depreciation of an asset in the period `period` by the
@@ -345,24 +367,27 @@ pub fn sum_of_years_digits_depreciation(
 
 /// The number of payments of `payment` at `interest_rate` a period that
 /// reach the future value `future`, in an ordinary annuity (`calc_term`):
-/// `ln(1 + future interest_rate / payment) / ln(1 + interest_rate)`.
+/// `ln(1 + future interest_rate / payment) / ln(1 + interest_rate)`, as
+/// [`Number::logarithm`] takes it, with upstream's errors.
 ///
 /// # Errors
 ///
 /// A payment or an interest rate of zero, which divide by zero; a
-/// logarithm of zero.
+/// logarithm of zero; the budget spent or cancelled.
 pub fn payment_period(
     payment: &Number,
     future: &Number,
     interest_rate: &Number,
+    budget: &mut Budget,
 ) -> Result<Number, Error> {
     let factor = interest_rate.add(&one(interest_rate));
-    let rate = factor.natural_logarithm()?;
+    if factor.is_zero() {
+        return Err(Error::mathematical(text::LOGARITHM_OF_ZERO));
+    }
     let interest = future.multiply(interest_rate);
     let share = interest.divide(payment)?;
     let growth = share.add(&one(interest_rate));
-    let periods = growth.natural_logarithm()?;
-    periods.divide(&rate)
+    logarithm_of_growth(&growth, &factor, budget)
 }
 
 /// One, at the precision of `like`.

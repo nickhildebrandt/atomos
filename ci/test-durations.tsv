@@ -14,6 +14,7 @@ crates/atomos-cache/src/lease.rs	Duration::from_hours(48)	a lease's age, set as 
 crates/atomos-cache/tests/collection.rs	Duration::from_hours(48)	an entry's age, set as its modification time
 crates/atomos-cache/tests/store.rs	Duration::from_hours(48)	a file's age, set as its modification time
 crates/atomos-cli/src/scan.rs	Duration::from_hours(48)	a feed's age, set as its modification time
+crates/atomos-calculator-model/tests/number_paths.rs	Duration::from_secs(2)	the claim: a million digits are read within it of the test's own time
 crates/atomos-cli/src/testing/building.rs	Duration::from_hours(24)	a day, the age a kept run is set to and the clock is moved by
 crates/atomos-cli/src/testing/record/mod.rs	Duration::from_millis(1500)	a moment after the epoch, which a record's milliseconds say
 crates/atomos-cli/src/testing/record/mod.rs	Duration::from_secs(1)	a moment before the epoch, which a record's milliseconds say as none

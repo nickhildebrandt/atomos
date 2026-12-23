@@ -331,7 +331,9 @@ atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
 # libgiac, which ci/host-setup.sh installs on every machine that fuzzes.
 atomos-giac = { path = "../crates/atomos-giac" }
 # The integers, fractions and floats the Calculator's numbers are read
-# from, before GMP and MPFR read them (`read_multiprecision_numbers`).
+# from, before GMP and MPFR read them (`read_multiprecision_numbers`), and
+# the floats and complex numbers it counts with, combined
+# (`combine_multiprecision_numbers`).
 atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
 # The records of the Clocks' alarms, timers and stopwatches
 # (`check_clocks_records`).
@@ -1056,6 +1058,10 @@ path = "targets/check_giac_input.rs"
 [[bin]]
 name = "read_multiprecision_numbers"
 path = "targets/read_multiprecision_numbers.rs"
+
+[[bin]]
+name = "combine_multiprecision_numbers"
+path = "targets/combine_multiprecision_numbers.rs"
 
 [[bin]]
 name = "check_clocks_records"

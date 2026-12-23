@@ -25,6 +25,7 @@ fn lowest(numerator: i128, denominator: i128) -> String {
     }
 }
 
+/// Verifies: REQ-NUM-2. Technique: boundary. Oracle: specification.
 #[test]
 fn zero_is_the_new_and_the_default_fraction() {
     assert_eq!(Rational::new(), Rational::default());
@@ -33,6 +34,7 @@ fn zero_is_the_new_and_the_default_fraction() {
     assert_eq!(*Rational::new().denominator(), 1);
 }
 
+/// Verifies: REQ-NUM-2. Technique: partition. Oracle: specification.
 #[test]
 fn a_fraction_is_made_and_written_in_its_lowest_terms() {
     assert_eq!(Rational::fraction(10, -4).to_string(), "-5/2");
@@ -50,24 +52,28 @@ fn a_fraction_is_made_and_written_in_its_lowest_terms() {
     assert_eq!(Rational::from(&Integer::from(3)), Rational::from(3));
 }
 
+/// Verifies: REQ-NUM-2. Technique: boundary. Oracle: specification.
 #[test]
 #[should_panic(expected = "a fraction's denominator is not zero")]
 fn a_zero_denominator_panics() {
     let _ = Rational::fraction(1, 0);
 }
 
+/// Verifies: REQ-NUM-2. Technique: boundary. Oracle: specification.
 #[test]
 #[should_panic(expected = "attempt to divide by zero")]
 fn a_quotient_by_zero_panics() {
     let _ = Rational::from(1) / Rational::new();
 }
 
+/// Verifies: REQ-NUM-2. Technique: boundary. Oracle: specification.
 #[test]
 #[should_panic(expected = "zero has no reciprocal")]
 fn the_reciprocal_of_zero_panics() {
     let _ = Rational::new().reciprocal();
 }
 
+/// Verifies: REQ-NUM-3. Technique: syntax. Oracle: specification.
 #[test]
 fn a_text_is_read_as_display_writes_it() {
     assert_eq!(Rational::read("-6/4"), Ok(Rational::fraction(-3, 2)));
@@ -88,14 +94,16 @@ fn a_text_is_read_as_display_writes_it() {
     );
 }
 
+/// Verifies: REQ-NUM-2. Technique: partition. Oracle: specification.
 #[test]
 fn a_power_and_a_reciprocal_stay_in_their_lowest_terms() {
     let fraction = Rational::fraction(-2, 3);
-    assert_eq!(fraction.power(3), Rational::fraction(-8, 27));
-    assert_eq!(fraction.power(0), Rational::from(1));
+    assert_eq!(fraction.power(3), Some(Rational::fraction(-8, 27)));
+    assert_eq!(fraction.power(0), Some(Rational::from(1)));
     assert_eq!(fraction.reciprocal(), Rational::fraction(-3, 2));
 }
 
+/// Verifies: REQ-NUM-2. Technique: partition. Oracle: specification.
 #[test]
 fn every_form_of_an_operator_gives_the_same_value() {
     let (left, right) = (Rational::fraction(1, 2), Rational::fraction(1, 3));
@@ -116,6 +124,7 @@ fn every_form_of_an_operator_gives_the_same_value() {
 
 proptest! {
 
+    /// Verifies: REQ-NUM-2. Technique: property, differential. Oracle: reference.
     #[test]
     fn arithmetic_is_that_of_fractions_of_i128(
         a in -1_000_000i64..1_000_000,
@@ -138,6 +147,7 @@ proptest! {
         prop_assert!(*x.denominator() > 0);
     }
 
+    /// Verifies: REQ-NUM-3. Technique: syntax, property. Oracle: relation.
     #[test]
     fn any_text_is_read_or_refused_without_a_fault(text in "\\PC{0,40}") {
         if let Ok(fraction) = Rational::read(&text) {
@@ -145,6 +155,7 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-NUM-2. Technique: property, differential. Oracle: reference.
     #[test]
     fn a_fraction_of_any_two_integers_is_canonical(numerator in any::<i64>(), denominator in any::<i64>()) {
         if denominator != 0 {

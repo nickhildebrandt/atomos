@@ -1,0 +1,44 @@
+# The crates whose public functions return numbers that may be rounded, and
+# the types whose inherent functions are held to the accuracy statement
+# (CONTRIBUTING.md section 7, "The accuracy statement"). Every `pub fn` of an
+# inherent impl of a listed type, outside the tests, whose return type names
+# `Self` or a type listed for its crate states in the first paragraph of its
+# documentation exactly one line `Accuracy: exact`, `Accuracy: correctly
+# rounded (nearest, ties to even)`, `Accuracy: within <n> ulp` or `Accuracy:
+# no bound: <reason>`, as MPFR states the rounding of every function it
+# offers: a caller reads how far a result may lie from the exact one where it
+# reads the function.
+#
+# Each row: the crate's directory from the repository's root, a tab, the
+# names of its types held, separated by commas, a tab, then why. The list
+# names what exists: a crate without a src/, or a type its crate does not
+# define outside its tests, is a finding. Another crate that returns rounded numbers enters the
+# list with the block that states its contracts; until then it is a debt,
+# written here as a comment naming the crate and the block that will list
+# it, never an exemption by silence. Held by atomos-conformance's rule of the
+# accuracy statement (crates/atomos-conformance/src/accuracy.rs), in the lint
+# stage.
+# kind: data
+# columns:	crate	types	why
+# The debt: every other crate whose public functions return a number that may
+# be rounded, each to be listed, its types named, by roadmap M12.95, which
+# states their contracts (found by their `pub fn ... -> f64/f32`, 2026-12-23).
+# debt: crates/atomos-location	a position's distance, radius and coarsening grid (f64) -- roadmap M12.95
+# debt: crates/atomos-places	the sun's elevation (f64) -- roadmap M12.95
+# debt: crates/atomos-forecasts	a forecast cell's latitude and longitude (f64) -- roadmap M12.95
+# debt: crates/atomos-weather-model	the units' temperature and precipitation conversions (f64) -- roadmap M12.95
+# debt: crates/atomos-weather	the day bars', hourly graph's and pages' fractions and heights (f64) -- roadmap M12.95
+# debt: crates/atomos-image-viewer-model	the colour transfer, luminance, cube root, chroma, hue, curves and edits (f32), the geometry's transform (f64) -- roadmap M12.95
+# debt: crates/atomos-sound-recorder-model	the peaks' amplitude from decibels (f32) and the waveform's lengths and offsets (f64) -- roadmap M12.95
+# debt: crates/atomos-system-monitor-model	the file systems' fraction and the resources' logarithmic scale and ceiling (f64) -- roadmap M12.95
+# debt: crates/atomos-files-model	the search's rank and relevance (f64) -- roadmap M12.95
+# debt: crates/atomos-clocks-alarms	the bell's loudness over its fade (f64) -- roadmap M12.95
+# debt: crates/atomos-console-model	the zoom's factor (f64) -- roadmap M12.95
+# debt: crates/atomos-document-scanner	a page view's placement (f64) -- roadmap M12.95
+# debt: crates/atomos-motion	an animation's value at a time (f64) -- roadmap M12.95
+# debt: crates/atomos-shell-model	the launcher's progress and the workspaces' widths (f64) -- roadmap M12.95
+# debt: crates/atomos-shell	the workspace dots' size (f64) -- roadmap M12.95
+# debt: crates/atomos-compositor	the overview's progress and the pointer's position (f64) -- roadmap M12.95
+# debt: crates/atomos-node	the shipping's random draw (f64) -- roadmap M12.95
+crates/atomos-multiprecision	Float, Complex	the multiprecision numbers, MPFR's and MPC's, which every rounded result of the calculator is computed in
+crates/atomos-calculator-model	Number	the calculator's number, which every key's result is

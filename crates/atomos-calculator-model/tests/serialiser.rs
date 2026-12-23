@@ -233,11 +233,11 @@ fn values_held_as_bits_are_written_as_their_specials() {
 
 #[test]
 fn an_infinity_that_is_no_bit_pattern_is_an_overflow_in_every_format() {
-    let infinity = Number::of_real(Float::infinity(64));
+    let infinity = Number::of_real(Float::from(f64::INFINITY).rounded(64));
     let not_a_number = Number::of_complex(Complex::with_rounded_parts(
         64,
         &Float::from(1),
-        &Float::nan(64),
+        &Float::from(f64::NAN).rounded(64),
     ));
     for format in [
         Format::Automatic,
