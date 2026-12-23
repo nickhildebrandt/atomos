@@ -48,13 +48,13 @@ dgram,local.type=unix,local.path=wire.0-0.card.sock,remote.type=unix,remote.path
 -device
 virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:00:00:01,speed=1000,duplex=full,addr=0x04
 -object
-filter-dump,id=capture0,netdev=card0,maxlen=128,file=<run>/card0.pcap
+filter-dump,id=capture0,netdev=card0,maxlen=594,file=<run>/card0.pcap
 -netdev
 dgram,local.type=unix,local.path=lan-0.card.sock,remote.type=unix,remote.path=lan-0.switch.sock,id=card1
 -device
 virtio-net-pci,netdev=card1,romfile=,mac=52:54:00:a0:00:00,speed=1000,duplex=full,addr=0x10
 -object
-filter-dump,id=capture1,netdev=card1,maxlen=128,file=<run>/card1.pcap
+filter-dump,id=capture1,netdev=card1,maxlen=594,file=<run>/card1.pcap
 -smbios
 type=11,path=<run>/vault.credential
 -smbios

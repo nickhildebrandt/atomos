@@ -1382,9 +1382,17 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
-    // Its guard is WireGuard's own: no sender set, which counts new
-    // connections, and an untracked datagram never is one.
-    assert!(!baseline.contains("@wireguard.vpn"), "{baseline}");
+    // Its guard counts what a datagram carries, a handshake's initiation
+    // (message type 1, three reserved zeros): an untracked datagram is no
+    // new connection, and the tunnel's data is never counted.
+    assert!(
+        baseline.contains(
+            "iifname \"external\" udp dport 51821 @th,64,32 0x1000000 update @wireguard.vpn { ip \
+             saddr limit rate over 60/second burst 256 packets } drop"
+        ),
+        "{baseline}"
+    );
+    assert!(!baseline.contains("dport 51821 ct state new"), "{baseline}");
     assert!(
         baseline
             .lines()
@@ -1495,7 +1503,7 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
 
     assert!(
         baseline.contains(
-            "udp dport 67 update @served.dhcp.private { ether saddr limit rate over 60/minute } drop"
+            "udp dport 67 update @served.dhcp.private { ether saddr limit rate over 60/minute burst 5 packets } drop"
         ),
         "{baseline}"
     );
@@ -2199,4 +2207,111 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
             );
         }
     }
+}
+
+/// What the input chain of `written` accepts on the device `device`: each
+/// rule's port, and whether it accepts one address alone.
+fn accepted_on(written: &str, device: &str) -> Vec<(atomos_config::schema::firewall::Port, bool)> {
+    let input = written
+        .split("chain input {")
+        .nth(1)
+        .and_then(|rest| rest.split("\n\t}").next())
+        .expect("an input chain");
+    let mut out: Vec<_> = input
+        .lines()
+        .filter_map(|line| line.trim_start().split('\t').next())
+        .filter(|rule| {
+            rule.starts_with(&format!("iifname \"{device}\" ")) && rule.ends_with(" accept")
+        })
+        .filter_map(|rule| {
+            let words: Vec<&str> = rule.split(' ').collect();
+            let at = words.iter().position(|word| *word == "dport")?;
+            let port = atomos_config::schema::firewall::parse_port(&format!(
+                "{}/{}",
+                words[at - 1],
+                words[at + 1]
+            ))
+            .unwrap_or_else(|| panic!("{rule}: no port"));
+            Some((port, rule.contains(" ip saddr ")))
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[test]
+fn what_the_internet_reaches_is_what_the_ruleset_accepts_and_the_scan_expects_no_more() {
+    // Verifies: STD-SEC-52
+    // Class: P.
+    // Exactly the listed exposure: on a network the internet reaches into,
+    // the ruleset the image loads accepts what the build's summary lists
+    // as reachable (`openings::internet_reachable`) and nothing else, and
+    // the scan from outside (`firewall:answers/<network>`) expects open no
+    // port the ruleset does not accept from any address. Technique:
+    // property over machines exposed by a service, by SSH and by a
+    // `WireGuard` access (oracle: the input chain's accepts on the exposed
+    // device, as nft reads them).
+    let (release, machine) = common::RELEASE_PAGE;
+    let public = release.replace(
+        "internet: outbound\n    range: 192.168.1.0/24",
+        "internet: exposed",
+    );
+    let tunnelled = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \
+                     name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
+                     name: branch-office\n          address: 10.99.0.2\n          key: \
+                     AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+    let gateway = "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\ndns:\n  \
+                   upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
+    let mut held = 0;
+    let builds: [&dyn Fn() -> common::Built; 3] = [
+        &|| common::built_example("office/gw01.atomos.yaml"),
+        &|| common::built_on(&public, machine),
+        &|| common::built_on(tunnelled, gateway),
+    ];
+    for build in builds {
+        let built = build();
+        let written = rules(&built.image);
+        let claims = atomos_config::expectations::derive(&built.config);
+        for network in &built.config.networks {
+            let network = network.name.value.as_str();
+            if !built.config.is_exposed(network) {
+                continue;
+            }
+            let accepted = accepted_on(&written, network);
+            let mut listed: Vec<_> = atomos_config::openings::internet_reachable(&built.config)
+                .iter()
+                .filter(|opening| opening.network() == network)
+                .map(|opening| atomos_config::schema::firewall::Port {
+                    protocol: opening.protocol(),
+                    number: opening.port(),
+                })
+                .collect();
+            listed.sort();
+            listed.dedup();
+            let mut ports: Vec<_> = accepted.iter().map(|(port, _)| *port).collect();
+            ports.dedup();
+            assert_eq!(ports, listed, "{network}:\n{written}");
+            let id = format!("firewall:answers/{network}");
+            let Some(atomos_config::expectations::Check::Exposed {
+                ports: scanned,
+                answered: true,
+                ..
+            }) = claims
+                .iter()
+                .find(|claim| claim.id == id)
+                .map(|claim| &claim.check)
+            else {
+                panic!("{id} is no scan for what answers");
+            };
+            for port in scanned {
+                assert!(
+                    accepted.contains(&(*port, false)),
+                    "{id} expects {port:?} open, which the ruleset accepts from no address:\n{written}"
+                );
+            }
+            held += 1;
+        }
+    }
+    assert!(held >= 3, "{held} networks the internet reaches into");
 }

@@ -36,9 +36,12 @@ pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool
 /// The UDP ports scanned beside those a test names: the ones a service
 /// answers on that a scanner can tell answering -- the resolver, TFTP, the
 /// clock, `NetBIOS`, SNMP, IKE, syslog, RIP, `OpenVPN`, SSDP, `IPsec` over
-/// NAT, SIP, mDNS, memcached, `WireGuard`'s default.
-const UDP_SCANNED: [u16; 16] = [
-    53, 69, 123, 137, 138, 161, 500, 514, 520, 1194, 1900, 4500, 5060, 5353, 11211, 51820,
+/// NAT, SIP, NAT-PMP and PCP, mDNS, memcached, `WireGuard`'s default. SSDP's
+/// and NAT-PMP's are `UPnP`'s and its kin's (RFC 6886, RFC 6887): a port
+/// mapping service is never offered (STD-SEC-67), so one answering unlisted
+/// fails the scan.
+const UDP_SCANNED: [u16; 17] = [
+    53, 69, 123, 137, 138, 161, 500, 514, 520, 1194, 1900, 4500, 5060, 5351, 5353, 11211, 51820,
 ];
 
 /// DHCP's server port, which no scanner can tell answering: a server answers
@@ -432,8 +435,8 @@ mod tests {
         // port a test names is, once.
         assert_eq!(
             scan_spec(&["tcp/22", "udp/67", "udp/53", "udp/5000"]),
-            "T:1-65535,U:53,69,123,137,138,161,500,514,520,1194,1900,4500,5000,5060,5353,\
-             11211,51820"
+            "T:1-65535,U:53,69,123,137,138,161,500,514,520,1194,1900,4500,5000,5060,5351,\
+             5353,11211,51820"
         );
         assert_eq!(scan_spec(&[]), scan_spec(&["udp/67"]));
     }

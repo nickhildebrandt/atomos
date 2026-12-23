@@ -1237,7 +1237,7 @@ mod tests {
         let mut capturing = card("52:54:00:00:30:01", None, "/run/wire0.sock");
         capturing.capture = Some(Capture {
             file: PathBuf::from("/run/card0.pcap"),
-            length: super::super::traffic::KEPT,
+            length: atomos_config::expectations::traffic::KEPT,
         });
         let machine = Machine {
             cards: vec![
@@ -1334,13 +1334,14 @@ mod tests {
         assert_eq!(slots.disks, [Place::Virtio(0x02), Place::Virtio(0x03)]);
         assert_eq!(slots.cards, [0x04, 0x10]);
         assert_eq!(slots.ports, Some(0x1e));
-        // Every frame of the card the run looks through kept, as far as its
-        // first bytes.
+        // Every frame of the card the run looks through kept, a datagram of
+        // 576 bytes whole behind Ethernet's header and a VLAN's tag (RFC
+        // 2131's least a DHCP client takes, every option of it).
         assert_eq!(
             described.cards[0].capture,
             Some(Capture {
                 file: PathBuf::from("/run/card0.pcap"),
-                length: 128
+                length: 594
             })
         );
     }

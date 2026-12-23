@@ -171,9 +171,9 @@ fn desk_saying(updates: &str) -> Result<Config, Error> {
 fn opened(config: &Config) -> Vec<String> {
     openings(config)
         .into_iter()
-        .filter(|opening| opening.of == Of::Receiver)
-        .inspect(|opening| assert_eq!(opening.port, RECEIVE_PORT))
-        .map(|opening| opening.from)
+        .filter(|opening| *opening.of() == Of::Receiver)
+        .inspect(|opening| assert_eq!(opening.port(), RECEIVE_PORT))
+        .map(|opening| opening.network().to_owned())
         .collect()
 }
 

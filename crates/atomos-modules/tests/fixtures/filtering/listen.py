@@ -21,6 +21,10 @@ if kind in ("tcp", "held"):
 else:
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    # As much of a flood as the kernel lets one socket hold (rmem_max,
+    # doubled), so that what the oracle counts is what the ruleset let
+    # through, not what a full buffer lost.
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 24)
     s.bind((address, port))
 s.settimeout(seconds)
 if told:

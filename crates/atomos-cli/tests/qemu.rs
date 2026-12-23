@@ -89,6 +89,9 @@ mod warmed;
 // A machine something shows on the screen of, tested with a screen (M0.190).
 #[path = "qemu/screen.rs"]
 mod screen;
+// Every topology of the protection matrix booted, by construction (Q-494).
+#[path = "qemu/protection.rs"]
+mod protection;
 
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]
