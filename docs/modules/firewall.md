@@ -27,13 +27,12 @@ reading a running machine's ruleset finds out *why* a port is open rather than
 only that it is. And every opening has a per-client ceiling above it that
 nobody had to switch on, and every client a ceiling on the connections it has
 forwarded, in a connection table the image sizes itself. A client counted by
-its address is counted by its IPv4 address, and over IPv6 by its address on
-every network but the one the internet reaches into: there every client of
-the network shares one /64, and counting by it would let one client use up
-every other's allowance. From the internet a sender is counted by the /64 it
-is in, the least network an IPv6 sender has (RFC 6177): counted by the
-address alone, one sender would be as many clients as the addresses it
-takes. A ceiling's set holds 65535 senders. On a network of one's own an opening
+its address is counted by its IPv4 address, and, on a network IPv6 is on
+([below](#ipv6-where-the-machine-joins-a-network)), over IPv6 by its address:
+every client of a network it joins shares one /64, and counting by it would
+let one client use up every other's allowance. The receiver of pushed
+versions counts an IPv6 sender by its /64, as one host may take any number
+of addresses of it. A ceiling's set holds 65535 senders. On a network of one's own an opening
 is accepted by recording its sender in a plain set of the same size beside
 the ceiling's -- a lookup in the ceiling's own set, whose elements carry a
 limit, matches nothing -- and a full set fails the record, so it refuses the
@@ -42,15 +41,15 @@ minutes, and never lets one through uncounted. From the internet it does
 not: a sender is counted from its first packet, before any handshake, and
 one who forges source addresses fills a set in under a second -- a set that
 refused would then take every public service away for as long as the
-forging went on. There a full set stops counting, and the service goes on. On a network of one's own the
-same is bounded rather than prevented: a client that takes address after
-address in its network's /64 -- or hardware address after hardware address,
-which nothing on the wire verifies -- fills an opening's IPv6 set, and new
-IPv6 senders to that opening are refused for ten minutes. It is one client
-of one's own network, its hardware address is in the machine's neighbour
-table, and the IPv4 sets are its own: keyed by hardware address instead,
-the count would be of devices that do not lie about themselves, and the
-same bound would hold.
+forging went on. There a full set stops counting, and the service goes on. On a network the
+machine joins the same is bounded rather than prevented: a client that takes
+address after address in the network's /64 -- or hardware address after
+hardware address, which nothing on the wire verifies -- fills an opening's
+IPv6 set, and new IPv6 senders to that opening are refused for ten minutes.
+It is one client of the link, its hardware address is in the machine's
+neighbour table, and the IPv4 sets are its own: keyed by hardware address
+instead, the count would be of devices that do not lie about themselves,
+and the same bound would hold.
 
 The ruleset is one file with one writer
 ([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)), so the
@@ -148,7 +147,8 @@ Fields elsewhere in the configuration reach the ruleset too:
 | `networks[].name` | The interface name every rule matches on. A settings file, a `socket:` or the installer binds it to a device ([Q-034](../QUESTIONS.md), Q-119) |
 | `networks[].role: provider` | The resolver and the clock are reachable from that network |
 | `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
-| `networks[].internet` | `outbound` or `exposed`: a route *to* this network masquerades on the way out. `outbound`: every opening on it is accepted from the network's own subnet -- its `range`, or a fixed address's -- and IPv6 link-local alone (Q-330) |
+| `networks[].internet` | `outbound` or `exposed`: a route *to* this network masquerades on the way out. `outbound`: every opening on it is accepted from the network's own subnet -- its `range`, or a fixed address's -- and, where IPv6 is on, IPv6 link-local alone (Q-330). `exposed`: IPv6 is never on there (F06) |
+| `networks[].role: consumer`, no route from or to it, `internet` not `exposed` | IPv6 is taken on it, as IPv4 is (A-6, [below](#ipv6-where-the-machine-joins-a-network)); on every other interface it is dropped |
 | `networks[].range` | The subnet an opening on a network whose `internet` is `outbound` is accepted from, where the machine takes its address by DHCP |
 | `networks[].rate`, `networks[].upload`, `networks[].download` | A named limit each way, `network.<network>.<way>`, on what every route from the network carries taken together, on its provider (roadmap M5.64) |
 | `networks[].connections` | Each of the network's clients' own ceilings, `concurrent` and `new`, in place of everyone's, on its provider (roadmap M5.64) |
@@ -481,7 +481,7 @@ All of it is derived; there is no field.
 | `chain input`, first, a network the internet reaches into | `ct state { new, untracked } ip saddr @bogons ip daddr != @bogons drop` | A new conversation from an address no internet sender has (RFC 6890), to one of this machine's the internet routes to, is a forgery. A reply is never new: an answer from a bridged modem's 192.168.100.1, a provider's private gateway renewing a lease, an ICMP error from a router of private addresses (RFC 6752) all pass. Where this machine's own address there is itself special-purpose -- a provider's access network, a laboratory -- the filter steps aside |
 | `chain input`, a network the internet reaches into | `meta nfproto ipv4 tcp dport <port> fib daddr . iif type local ct state { invalid, untracked } synproxy mss 1380 wscale 7 timestamp sack-perm` on each TCP opening, its reason beside it | The SYN proxy's second half, for the network's own addresses alone: the proxied handshake reaches the service over the loopback, past the check of where a packet arrived, so a SYN for an address of another network is left to be tracked and dropped there, flood or not. The handshake is answered with a cookie, the sender's answer checked, and only then the connection made to the service over the loopback. `mss` is 1,380, what a path through a `WireGuard` tunnel of its default MTU holds: the proxy answers before it knows the path, and a segment too large for it is lost until path MTU discovery finds out, which a firewall in the way may never let it -- 1,380 is below a PPPoE session's 1,452, DS-Lite's 1,420 and a cloud overlay's 1,410, and costs a few per cent, under a flood alone. The scale is the server's own, derived from the `tcp_rmem` and `rmem_max` the image writes (`atomos_config::filtering::WINDOW_SCALE`): the proxy does not rewrite the server's, and a server announcing more would be sent more than it has room for. A service that sets `SO_RCVBUF` announces less; `firewall:window_scale` finds it |
 | `chain input`, a network the internet reaches into | Its ceiling twice: on the wire as on any network the internet reaches into, for what comes below the threshold; and `iif lo tcp dport <port> ct state new fib saddr type != local update @<set> { ip saddr limit rate over <rate> } drop` | Above the threshold, counted where the checked handshake reaches the service: only senders that answered the cookie, so a forged flood neither fills the set nor uses up a real client's allowance |
-| `chain fragments`, `prerouting` at -450, before reassembly | A fragment addressed to this machine on a network where nothing it runs or translates needs one: no UDP service of the operator's, no `WireGuard`, no link's port, no TCP port the internet reaches, nothing translated out of it | Reassembly holds every fragment for half a minute waiting for the rest; the resolver's, the clock's and DHCP's questions each fit a packet many times over. A TCP client whose path clears the don't-fragment bit sends fragments, which a public port has to take |
+| `chain fragments`, `prerouting` at -450, before reassembly | A fragment addressed to this machine on a network where nothing it runs or translates needs one: no UDP service of the operator's, no `WireGuard`, no link's port, no TCP port the internet reaches, nothing translated out of it. Over IPv6 one with a fragment header (`exthdr frag exists`), on the same networks, whether IPv6 is on there or not | Reassembly holds every fragment for half a minute waiting for the rest; the resolver's, the clock's and DHCP's questions each fit a packet many times over. A TCP client whose path clears the don't-fragment bit sends fragments, which a public port has to take. The IPv6 boundary in `early` comes after reassembly; this keeps a served network's IPv6 fragments out of it too, where the network is among these -- one with an operator's UDP service is not, and there the image's `disable_ipv6` drops them first |
 
 **Why not `netdev ingress`.** The research proposed a chain on each
 device's ingress, earlier still. On Debian 13's Linux 6.12 a `netdev` chain
@@ -514,6 +514,62 @@ the SYN proxy holds what a listening socket and the tracker would not
 What these rules cost a packet has not been measured: the namespaces the
 measurement ran in were too loaded to show it, and G7 decides.
 
+## IPv6 where the machine joins a network
+
+atomos serves, switches and routes IPv4 alone, inside and outside (F06,
+[Q-570](../QUESTIONS.md)) -- a router's uplink to its provider among them.
+Where a machine joins, as a client, a network atomos does not manage, IPv6
+is to be supported in full, and the firewall covers it there as it covers
+IPv4 (A-6).
+One derivation says where, [`atomos_config::ipv6`](../../crates/atomos-config/src/ipv6.rs):
+a network somebody else runs (`role: consumer`) and no other machine of
+the project either, which no route of the machine's leads from or to,
+which the internet does not reach into, and which is no PPPoE session.
+Whether IPv6 *is* on there is decided at run time, by whose network the
+link is on: the atomos Network Manager is to turn it on for the link alone
+where the network is foreign (roadmap M21.28, not built yet -- until then
+every profile it writes keeps IPv6 disabled, and these rules wait); the
+image keeps `disable_ipv6` at 1 everywhere else ([hardening](hardening.md)).
+The ruleset holds the boundary on its own, beside that switch, in one set
+of links (below).
+
+| Where | What | Why |
+| --- | --- | --- |
+| `chain early`, first after the loopback; `set ipv6.links` | `meta nfproto ipv6 iifname != @ipv6.links counter drop`; the set's elements those of the networks IPv6 may be on, none on a machine that joins none | IPv6 on any link outside the set -- a network the machine serves or routes, an uplink, a tunnel, one the configuration does not name -- is dropped before the tracker looks at it (a security invariant: the oracle `ipv6_on_a_served_network_s_interface_is_dropped_whatever_its_switch_says` turns IPv6 on for a served network's interface and finds nothing answered) |
+| `chain early` | `ip6 saddr :: ip6 daddr != ff02::/16 counter drop`; `meta nfproto ipv6 fib saddr . mark . iif oif missing counter drop` | The unspecified source but for duplicate address detection and listener reports on the link (RFC 4861 7.1.1, RFC 3810 5.2.13); strict reverse-path filtering, as no tunnel carries IPv6. The loopback's address and multicast as sources need no rule: Linux drops them as it takes a packet in, before any hook (RFC 4291 2.5.3, `ip6_rcv_core`) -- measured by the kernel's own count of such packets, `Ip6InHdrErrors` |
+| `chain input`, first | `ct state new ip6 saddr @bogons.6 ip6 daddr != @bogons.6 counter drop` | A new conversation from an address no internet sender has to one of the machine's the internet routes to: the IANA IPv6 special-purpose registry's blocks that are not globally reachable, and all but the global unicast space `2000::/3` (RFC 6890, RFC 4291 2.4), less the NAT64 prefix, Teredo and the anycast blocks the registry marks reachable -- a table held to a dated copy of the registry, never a feed |
+| `chain input`, after the state check | `icmpv6 type nd-router-advert ip6 hoplimit 255 ip6 saddr fe80::/10 accept`, `icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept`, `icmpv6 type mld-listener-query ip6 hoplimit 1 ip6 saddr fe80::/10 accept`, then `meta l4proto ipv6-icmp counter drop` | What a host needs of ICMPv6 (RFC 4890 4.4.1), each from the link alone, which its hop limit proves (RFC 4861 6.1.2, 7.1.1, 7.1.2; RFC 3810 5). The errors of its own conversations -- Packet Too Big among them, path MTU discovery (RFC 8201) -- are `related`. Everything else is dropped. The connection tracker finds most of it invalid, as no conversation begins with it, and the state check drops it uncounted: a Redirect (4.4.4), an echo reply nobody asked for, and what Linux does not speak. What it does not find invalid the catch-all drops and counts: a Router Solicitation a host discards (RFC 4861 6.2.6), another host's report, a node information query, and **an echo request**: RFC 4890 4.4.1 lists it among what a node should not drop, and atomos answers none on a network it does not serve, over IPv4 (Q-255) as over IPv6 -- A-6's "v4 = v6" decides |
+| `chain input`, an opening | `iifname "<network>" ip6 saddr fe80::/10 <protocol> dport <port> update @<set>.6.seen { ip6 saddr } accept`, beside the IPv4 one | Every opening on a network IPv6 is on is the same opening over IPv6, with the same narrowing: where the IPv4 one is narrowed to the network's range (`internet: outbound`, Q-330), the IPv6 one to the link's neighbours; elsewhere neither is |
+
+**The network's own prefix.** Over IPv4 an opening narrowed to its network
+takes its whole `range`; over IPv6 it takes the link-local addresses alone,
+as the prefix a foreign network hands out is learnt only from its router's
+advertisement, at run time. A neighbour that speaks to the machine's global
+address from its own is refused until the advertisement engine (roadmap
+M21.28) hands the prefix to a set the ruleset narrows by.
+
+**One set, written twice.** The links IPv6 is taken on are the named set
+`ipv6.links` (`atomos_config::ipv6::LINKS`): the image writes its elements
+from the configuration, and a link joined at run time on a network nobody
+named -- a hotel's Wi-Fi a person joins on the move (layer U, decision
+0245) -- is to be added to it while the machine is on it, by the standing
+the Network Manager's switch follows, through the firewall owner's socket
+(roadmap M21.19, M21.31): the tables are the owner's, so nothing else can
+write it. One mechanism from the start, with the same closed floor -- an
+empty set, or a link missing from it, has its IPv6 dropped -- and the rest
+of IPv6's rules (the unspecified source, the reverse path, the bogons, the
+essentials of ICMPv6) written on every machine, so that a link added
+finds them there; where the set is empty they cost nothing, the boundary
+dropping first. The oracle
+`a_link_added_to_the_set_at_run_time_takes_ipv6_and_one_taken_away_drops_it`
+adds a link to a router's empty set and takes it away again. Until the
+owner's element writer exists, a network the configuration does not name
+has its IPv6 dropped, IPv4 alone working there. And an answer of a DHCPv6 server (from port 547 to
+546) is no reply the connection tracker knows, as the client's question
+went to a multicast group: it is dropped, and with it a managed address on
+a network that hands out none by SLAAC; the DHCPv6 client that asks
+(roadmap M21.28, part 2) brings its opening.
+
 ## Threat feeds and countries
 
 A machine one of whose routes crosses it declares an IPv4 interval set for
@@ -527,8 +583,9 @@ before a list named one of its ends is forgotten once the sets are loaded,
 so that it is cut too. A public service with `countries` has a set
 `countries.<codes>` and a rule in the early chain that drops what reaches
 its ports over the network the internet reaches into from outside them,
-counted as `narrowed.<service>` -- and beside it one that drops what
-reaches them over IPv6, of which no country is known. Being before the
+counted as `narrowed.<service>`. Over IPv6, of which no country is known,
+nothing reaches them: a network the internet reaches into is IPv4's alone,
+and the early chain drops IPv6 there first. Being before the
 tracker, the narrowing is asked of answers too: no service is narrowed on
 a port the machine's own WireGuard sends from, which the configuration
 refuses. The sets are declared empty and filled by
@@ -573,11 +630,12 @@ What was decided:
 
 What was left, and why:
 
-- **IPv6 is off, so the ruleset filters IPv4 only**: what is dropped or
-  proxied before the connection tracker is written for IPv4 alone.
-- **`::1` from outside** (CIS's IPv6 half of the loopback rule): IPv6 is off
-  on every machine ([hardening](hardening.md)), so there is nothing for it to
-  arrive on.
+- **The SYN proxy and the untracked `WireGuard` ports over IPv6**: they
+  stand on a network the internet reaches into, which IPv6 never is (F06).
+- **`::1` from outside** (CIS's IPv6 half of the loopback rule): Linux drops
+  it, and a multicast source, as it takes an IPv6 packet in, before any hook
+  of the firewall's (RFC 4291 2.5.3) -- measured in the IPv6 oracle by the
+  kernel's own count of them, `Ip6InHdrErrors`.
 - **A default-deny policy on output** — the Debian 12 benchmark's 4.3.8,
   "Ensure nftables default deny firewall policy", known here by its title:
   what this machine sends is its own business, as this module has said from
@@ -606,7 +664,7 @@ one, and organised by what can go wrong quietly:
 | Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else before the tracker; no `icmp` but an echo on a network the machine serves, counted per client, and through a route that names no port; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; a route names its two networks' interfaces and nothing inside them |
-| Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address, and by the IPv6 address -- from the internet by its /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; a route's rate is one named limit each way, which every rule of its entry shares; a network's rate is one named limit each way over every route from it, its tunnel's peers in it too, beside the route's own; a route with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have the same ceilings, in one table, but a network's that says its own, counted in its own sets by the interfaces it arrives on and left out of everyone's; the connection table is sized at boot |
+| Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address, and where IPv6 is on by the IPv6 address -- the receiver's by its /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; a route's rate is one named limit each way, which every rule of its entry shares; a network's rate is one named limit each way over every route from it, its tunnel's peers in it too, beside the route's own; a route with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have the same ceilings, in one table, but a network's that says its own, counted in its own sets by the interfaces it arrives on and left out of everyone's; the connection table is sized at boot |
 | Translation | A route to a network the internet is behind masquerades on that interface only, reaching in or not; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
 | Refusals | A step missing one of its sixteen template slots is refused by name, and so is one that does not say what brings the networks up, or how the connection table is sized; a directory where the ruleset goes is refused naming the file |
 
@@ -677,7 +735,7 @@ prober asks a pair it stands on both of.
 | `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. A port opened to one peer's address alone -- the backup's endpoint, a router pair's failover -- is closed to the scanner, and a router pair's standby is not asked for DHCP, as it answers nobody while its partner serves (hot standby, [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)). DHCP's `udp/67` is asked as a client asks -- whether the prober was handed an address -- since a server answers at the client's port, never at a scanner's (RFC 2131, 4.1). Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
 | `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) |
 | `firewall:echo/<network>`, `firewall:no_echo/<network>` | L4 | An echo sent from the network to the machine's address on it is answered on a network it serves, and on no other (Q-255) — the claim of one the internet is behind points at its `internet` line. Broken by the echo dropped on its way in, or let in where it is not |
-| `firewall:within/<network>/<protocol>/<port>`, `firewall:within_link/…` | L2 | On a network whose `internet` is `outbound`: `nft list ruleset` holds the opening accepted from the network's IPv4 subnet, `iifname "<network>" ip saddr <subnet> <protocol> dport <port> accept`, and from IPv6 link-local, `… ip6 saddr fe80::/10 …` (Q-330). Broken by flushing the ruleset |
+| `firewall:within/<network>/<protocol>/<port>`, `firewall:within_link/…` | L2 | On a network whose `internet` is `outbound`: `nft list ruleset` holds the opening accepted from the network's IPv4 subnet, `iifname "<network>" ip saddr <subnet> <protocol> dport <port> accept`, and, where IPv6 may be on there, from IPv6 link-local, `… ip6 saddr fe80::/10 …` (Q-330, A-6). Broken by flushing the ruleset |
 | `firewall:not_beyond/<network>/<protocol>/<port>` | L2 | And no rule accepts it from every source on the interface, `iifname "<network>" <protocol> dport <port> accept`. Broken by adding that rule |
 | `firewall:echoes/<from>-><to>`, `firewall:no_echoes/<from>-><to>` | L4 | An echo crosses a route that names no port, sent as a host on the source network pings one on the other; and does not cross one that names its ports |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool; the keys of its clock over NTS on 4460/tcp, where the machine serves NTS, are [`time`](time.md)'s to claim |

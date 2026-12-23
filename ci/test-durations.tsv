@@ -568,3 +568,5 @@ crates/atomos-realtime/src/canary.rs	Duration::from_millis(812)	how long the can
 crates/atomos-realtime/src/canary.rs	Duration::from_secs(300)	RealtimeKit's refusal after a demotion, as the warning says it: the report's subject
 crates/atomos-realtime/tests/service.rs	Duration::from_secs(3600)	a starvation threshold no test reaches, so that the tests not about the canary never find it starved on a loaded machine
 crates/atomos-realtime/tests/service.rs	Duration::from_millis(150)	how long each thread of the review's starving scenario runs before it blocks: the canary's subject
+crates/atomos-modules/tests/ipv6.rs	Duration::from_secs(2)	the window the IPv6 oracle listens in for the machine's answer on a wire: its end, nothing arriving within it, is what each unanswered case expects
+crates/atomos-modules/tests/ipv6.rs	Duration::from_millis(100)	a receive's slice of that window on the oracle's packet socket, after which it looks at the window again; nothing fails at it

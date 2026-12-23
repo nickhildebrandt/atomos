@@ -1358,9 +1358,9 @@ fn echoes(config: &Config) -> Vec<Expectation> {
 
 /// What an inward service on a network the internet is behind, and does not
 /// reach into, is accepted from (Q-330), as the loaded ruleset says: its
-/// network's own IPv4 subnet, and its link's IPv6 neighbours -- three claims
-/// to an opening, the two accepts and the absence of one from any source,
-/// each with a breaker that undoes it.
+/// network's own IPv4 subnet, and, where IPv6 may be on there (A-6), its
+/// link's IPv6 neighbours -- a claim of each accept and one of the absence
+/// of an accept from any source, each with a breaker that undoes it.
 fn within_the_subnet(config: &Config) -> Vec<Expectation> {
     let openings = crate::openings::openings(config);
     let mut out = Vec::new();
@@ -1385,7 +1385,6 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
             // after the port, and the space keeps port 22 from matching 2222.
             let accepted =
                 |source: String| format!("iifname \"{name}\" {source} {protocol} dport {port} ");
-            let link_local = crate::openings::LINK_LOCAL;
             out.push(Expectation {
                 breaker: flushed(),
                 id: format!("firewall:within/{name}/{protocol}/{port}"),
@@ -1396,16 +1395,20 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
                     needle: accepted(format!("ip saddr {subnet}")),
                 },
             });
-            out.push(Expectation {
-                breaker: flushed(),
-                id: format!("firewall:within_link/{name}/{protocol}/{port}"),
-                level: Level::Two,
-                origin: origin.clone(),
-                check: Check::CommandOutputContains {
-                    argv: nft_ruleset(),
-                    needle: accepted(format!("ip6 saddr {link_local}")),
-                },
-            });
+            // Over IPv6 where it may be on there (A-6), from the link's
+            // neighbours.
+            if crate::ipv6::permitted(config, network) {
+                out.push(Expectation {
+                    breaker: flushed(),
+                    id: format!("firewall:within_link/{name}/{protocol}/{port}"),
+                    level: Level::Two,
+                    origin: origin.clone(),
+                    check: Check::CommandOutputContains {
+                        argv: nft_ruleset(),
+                        needle: accepted(format!("ip6 saddr {}", crate::ipv6::LINK_LOCAL)),
+                    },
+                });
+            }
             // From any source at all: what the ruleset would say if the
             // opening were not narrowed -- every opening is accepted by
             // recording its sender, after the port -- added beside it, with
