@@ -104,6 +104,20 @@ pub const COMPOSITOR: Program = Program {
     profile: "release-compositor",
 };
 
+/// `atomos-connection-table`, built by `crates/atomos-connection-table`.
+pub const CONNECTION_TABLE: Program = Program {
+    name: "atomos-connection-table",
+    package: "atomos-connection-table",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-connection-table",
+    identifier: None,
+    data: &[],
+    session: false,
+    needs: &[],
+    carried: true,
+    profile: "release",
+};
+
 /// `atomos-console`, built by `crates/atomos-console`.
 pub const CONSOLE: Program = Program {
     name: "atomos-console",
@@ -622,6 +636,20 @@ pub const TIME: Program = Program {
     profile: "release",
 };
 
+/// `atomos-trial-generator`, built by `crates/atomos-trial-generator`.
+pub const TRIAL_GENERATOR: Program = Program {
+    name: "atomos-trial-generator",
+    package: "atomos-trial-generator",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-trial-generator",
+    identifier: None,
+    data: &[],
+    session: false,
+    needs: &[],
+    carried: true,
+    profile: "release",
+};
+
 /// `atomos-update`, built by `crates/atomos-update`.
 pub const UPDATE: Program = Program {
     name: "atomos-update",
@@ -673,6 +701,7 @@ pub const PROGRAMS: &[Program] = &[
     CLOCKS,
     CLOCKS_ALARMS,
     COMPOSITOR,
+    CONNECTION_TABLE,
     CONSOLE,
     CONSOLE_HOST,
     DOCUMENT_SCANNER,
@@ -710,6 +739,7 @@ pub const PROGRAMS: &[Program] = &[
     TESTD,
     TEXT_EDITOR,
     TIME,
+    TRIAL_GENERATOR,
     UPDATE,
     WAKE,
     WEATHER,

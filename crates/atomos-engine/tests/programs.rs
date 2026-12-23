@@ -476,7 +476,7 @@ fn linked_from_elsewhere(work: &Path) {
     let Err(programs::Error::Unlinked { program, library }) = built else {
         panic!("refused otherwise: {}", outcome(&built));
     };
-    assert_eq!(program, "atomos-dyndns");
+    assert_eq!(program, "atomos-connection-table");
     assert_eq!(library, "/lib64/ld-linux-x86-64.so.2", "its loader, first");
 }
 
