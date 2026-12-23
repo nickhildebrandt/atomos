@@ -51,3 +51,8 @@ postgresql-17
 # front end bound to atomos-wayland's input method and virtual keyboard,
 # and its keyboard engine composing dead keys and compose sequences there.
 fcitx5
+# systemd, for logind's interface as its manual lists it,
+# org.freedesktop.login1(5): the testkit's logind stand-in answers no member
+# that manual does not list with the same signature. Its files are read;
+# none of its programs is started.
+systemd

@@ -9,7 +9,6 @@
 
 mod common;
 
-use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection;
@@ -110,7 +109,7 @@ fn the_panel_s_brightness_is_published_stepped_and_set_through_logind() {
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
     assert_eq!(machine.level("intel_backlight"), 555);
     assert_eq!(
-        machine.logind.calls("SetBrightness"),
+        machine.logind.bodies("SetBrightness"),
         [vec![
             Value::from("backlight"),
             "intel_backlight".into(),
@@ -164,8 +163,8 @@ fn an_absence_dims_locks_darkens_warns_and_suspends_and_the_return_undoes_it() {
     assert_eq!(brightness(&mut machine), 50);
     machine.compositor.order(Compositor::Idle(LOCK));
     awaited("the lock and the idle hint", || {
-        machine.logind.calls("Lock").len() == 1
-            && machine.logind.calls("SetIdleHint") == [vec![Value::from(true)]]
+        machine.logind.bodies("Lock").len() == 1
+            && machine.logind.bodies("SetIdleHint") == [vec![Value::from(true)]]
     });
     machine.compositor.order(Compositor::Idle(BLANK));
     awaited("the dark", || display(&mut machine) == "off");
@@ -175,7 +174,7 @@ fn an_absence_dims_locks_darkens_warns_and_suspends_and_the_return_undoes_it() {
     });
     machine.compositor.order(Compositor::Idle(SUSPEND));
     awaited("the suspend", || {
-        machine.logind.calls("Suspend") == [vec![Value::from(false)]]
+        machine.logind.bodies("Suspend") == [vec![Value::from(false)]]
     });
     machine.compositor.order(Compositor::Resume);
     awaited("the return", || machine.level("intel_backlight") == 505);
@@ -183,9 +182,12 @@ fn an_absence_dims_locks_darkens_warns_and_suspends_and_the_return_undoes_it() {
         machine.notified("CloseNotification") == [vec![Value::from(1_u32)]]
     });
     awaited("the idle hint withdrawn", || {
-        machine.logind.calls("SetIdleHint").len() == 2
+        machine.logind.bodies("SetIdleHint").len() == 2
     });
-    assert_eq!(machine.logind.calls("SetIdleHint")[1], [Value::from(false)]);
+    assert_eq!(
+        machine.logind.bodies("SetIdleHint")[1],
+        [Value::from(false)]
+    );
     assert_eq!(display(&mut machine), "on");
     let said = machine.journal.text();
     for line in [
@@ -220,37 +222,34 @@ fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
     // The lid closed, the machine not docked: the session locked.
     machine
         .logind
-        .emit(manager_changed("LidClosed", true.into()));
+        .send(manager_changed("LidClosed", true.into()));
     machine.journal.awaited("the lid closed");
-    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
+    awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
     // Locked, the blank comes thirty seconds on; inhibited, no suspend.
     machine
         .logind
-        .emit(session_changed("LockedHint", true.into()));
+        .send(session_changed("LockedHint", true.into()));
     awaited("the blank's alone", || {
         machine.compositor.asked() == [30_000]
     });
-    machine.logind.emit(session_changed("Active", false.into()));
+    machine.logind.send(session_changed("Active", false.into()));
     awaited("nothing asked", || machine.compositor.asked().is_empty());
     machine
         .logind
-        .emit(manager_changed("LidClosed", false.into()));
+        .send(manager_changed("LidClosed", false.into()));
     machine.journal.awaited("the lid opened");
     // Unlocked and docked, the lid closing is no absence: nothing locks.
     machine
         .logind
-        .emit(session_changed("LockedHint", false.into()));
-    machine
-        .said
-        .docked
-        .store(true, std::sync::atomic::Ordering::Relaxed);
+        .send(session_changed("LockedHint", false.into()));
+    machine.logind.change(|state| state.docked = true);
     machine
         .logind
-        .emit(manager_changed("LidClosed", true.into()));
+        .send(manager_changed("LidClosed", true.into()));
     // A property the daemon does not follow changes nothing; the session
     // active again asks for what an unlocked, inhibited one has: nothing.
-    machine.logind.emit(manager_changed("Docked", true.into()));
-    machine.logind.emit(session_changed("Active", true.into()));
+    machine.logind.send(manager_changed("Docked", true.into()));
+    machine.logind.send(session_changed("Active", true.into()));
     awaited("the second lid", || {
         machine.journal.text().matches("the lid closed").count() == 2
     });
@@ -258,7 +257,7 @@ fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
     awaited("everything asked again", || {
         machine.compositor.asked().len() == 5
     });
-    assert_eq!(machine.logind.calls("Lock").len(), 1);
+    assert_eq!(machine.logind.bodies("Lock").len(), 1);
 }
 
 #[test]
@@ -266,19 +265,19 @@ fn a_return_after_the_phases_moved_while_away_is_heard() {
     let mut machine = laptop_serving();
     machine.compositor.order(Compositor::Idle(DIM));
     machine.compositor.order(Compositor::Idle(LOCK));
-    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
+    awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
     // The session locked: the dim and the lock, gone idle, are let go of
     // and the blank asked thirty seconds on.
     machine
         .logind
-        .emit(session_changed("LockedHint", true.into()));
+        .send(session_changed("LockedHint", true.into()));
     awaited("the blank thirty seconds on", || {
         machine.compositor.asked().contains(&30_000)
     });
     machine.compositor.order(Compositor::Resume);
     awaited("the return", || machine.level("intel_backlight") == 505);
     awaited("the idle hint withdrawn", || {
-        machine.logind.calls("SetIdleHint").len() == 2
+        machine.logind.bodies("SetIdleHint").len() == 2
     });
     assert_eq!(display(&mut machine), "on");
     // What was kept for the return is let go of once it came.
@@ -291,22 +290,22 @@ fn a_return_after_the_phases_moved_while_away_is_heard() {
 fn waking_reads_the_panel_s_level_anew() {
     let mut machine = laptop_serving();
     // A wake that finds the panel as it was leaves it as it was.
-    machine.logind.emit(prepare_for_sleep(true));
-    machine.logind.emit(prepare_for_sleep(false));
+    machine.logind.send(prepare_for_sleep(true));
+    machine.logind.send(prepare_for_sleep(false));
     machine
         .journal
         .awaited("the machine woke: the count starts again");
     assert_eq!(brightness(&mut machine), 50);
-    machine.logind.emit(prepare_for_sleep(true));
+    machine.logind.send(prepare_for_sleep(true));
     // Firmware set the panel anew while the machine slept.
     common::backlight(
-        &machine.directory.path().join("backlights"),
+        &machine.directory.path().join("classes").join("backlight"),
         "intel_backlight",
         "firmware",
         1000,
         802,
     );
-    machine.logind.emit(prepare_for_sleep(false));
+    machine.logind.send(prepare_for_sleep(false));
     awaited("the level read anew", || brightness(&mut machine) == 80);
 }
 
@@ -316,8 +315,8 @@ fn a_wake_after_a_dim_brings_the_person_s_level_back_and_counts_again() {
     machine.compositor.order(Compositor::Idle(DIM));
     awaited("the dim", || machine.level("intel_backlight") < 505);
     let dimmed = machine.level("intel_backlight");
-    machine.logind.emit(prepare_for_sleep(true));
-    machine.logind.emit(prepare_for_sleep(false));
+    machine.logind.send(prepare_for_sleep(true));
+    machine.logind.send(prepare_for_sleep(false));
     // The dimmed level read at the wake is not the person's.
     awaited("the person's level", || {
         machine.level("intel_backlight") == 505
@@ -402,7 +401,7 @@ fn mains_plugged_in_while_away_shows_the_panel_a_while() {
     let set = |machine: &Machine| -> Vec<Value> {
         machine
             .logind
-            .calls("SetBrightness")
+            .bodies("SetBrightness")
             .into_iter()
             .map(|call| call[2].clone())
             .collect()
@@ -467,13 +466,14 @@ fn the_power_service_absent_gone_or_garbled_is_asked_again() {
 #[test]
 fn a_session_less_person_a_refusing_logind_or_a_name_held_end_the_start() {
     let mut no_session = Setup::laptop();
-    no_session.said.display = "/";
+    no_session.said.logind.users[0].display = None;
     assert!(matches!(
         Machine::start(no_session).ended(),
         Error::NoSession
     ));
+    // The person neither logged in nor lingering: logind's own NoSuchUser.
     let mut no_user = Setup::laptop();
-    no_user.said.refused = vec!["GetUser"];
+    no_user.said.logind.users.clear();
     assert!(matches!(
         Machine::start(no_user).ended(),
         Error::Bus { bus: "system", .. }
@@ -523,7 +523,7 @@ fn a_compositor_without_the_notifier_leaves_the_brightness_served() {
         .awaited("dim, lock, blank, warning and suspend after 150 s, 300 s, 330 s, never, never");
     // A wake has no count to start again, and brings the level back all
     // the same.
-    machine.logind.emit(prepare_for_sleep(false));
+    machine.logind.send(prepare_for_sleep(false));
     machine
         .journal
         .awaited("the machine woke: the count starts again");
@@ -568,7 +568,12 @@ fn logind_s_and_the_notification_server_s_refusals_are_said() {
         notifications: false,
         ..Setup::laptop()
     };
-    setup.said.refused = vec!["SetBrightness", "Lock", "ListInhibitors", "Docked"];
+    // The session another user's, whose lock polkit denies: logind's own
+    // refusals of the panel's level and of the lock. What logind refuses
+    // no caller -- its inhibitors listed, the dock read -- the test does.
+    setup.said.logind.sessions[0].foreign = true;
+    setup.said.logind.denied = vec!["Lock".to_owned()];
+    setup.said.refused = vec!["ListInhibitors", "Docked"];
     let mut machine = Machine::serving(setup);
     machine
         .journal
@@ -599,7 +604,7 @@ fn logind_s_and_the_notification_server_s_refusals_are_said() {
     // Whether docked not said: taken as not, and the lid's lock asked.
     machine
         .logind
-        .emit(manager_changed("LidClosed", true.into()));
+        .send(manager_changed("LidClosed", true.into()));
     machine
         .journal
         .awaited("logind did not say whether the machine is docked, taken as not");
@@ -805,7 +810,7 @@ fn logind_s_state_is_read_again_where_its_signals_were_let_go_during_a_call() {
     awaited("nothing asked", || machine.compositor.asked().is_empty());
     // logind answers the step behind a flood past what the daemon keeps,
     // and its announcement that the inhibitor is gone is lost in it.
-    *machine.said.lost.lock().expect("the loss") = Some(Lost::Inhibitors);
+    machine.lose(Lost::Inhibitors);
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
     machine.journal.awaited(
         "messages on the system bus were let go while a call waited: logind's state read again, and the count starts again",
@@ -814,7 +819,7 @@ fn logind_s_state_is_read_again_where_its_signals_were_let_go_during_a_call() {
     awaited("everything asked again", || {
         machine.compositor.asked().len() == 5
     });
-    assert_eq!(machine.logind.calls("Lock").len(), 0);
+    assert_eq!(machine.logind.bodies("Lock").len(), 0);
 }
 
 #[test]
@@ -822,11 +827,11 @@ fn a_lid_closed_while_its_announcement_was_let_go_locks_the_session_and_counts_a
     let mut machine = laptop_serving();
     machine.compositor.order(Compositor::Idle(DIM));
     awaited("the dim", || display(&mut machine) == "dimmed");
-    *machine.said.lost.lock().expect("the loss") = Some(Lost::Lid);
+    machine.lose(Lost::Lid);
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
     // The lid's announcement never reached the daemon; logind's state read
     // again, the lid closed locks the session all the same.
-    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
+    awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
     machine.journal.awaited("locking the session");
     assert!(
         !machine.journal.text().contains("the lid closed"),
@@ -843,12 +848,12 @@ fn a_lid_closed_while_its_announcement_was_let_go_locks_the_session_and_counts_a
 #[test]
 fn logind_unreadable_after_a_loss_locks_the_session() {
     let mut machine = laptop_serving();
-    *machine.said.lost.lock().expect("the loss") = Some(Lost::Unreadable);
+    machine.lose(Lost::Unreadable);
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
     machine
         .journal
         .awaited("logind's state could not be read, so the session is locked: ");
-    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
+    awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
     // The daemon serves on.
     assert_eq!(percent(machine.call(INTERFACE, "StepDown", Vec::new())), 50);
 }
@@ -910,16 +915,16 @@ fn a_stranger_saying_what_logind_would_is_not_heard() {
     ] {
         assert!(!said.contains(unheard), "{unheard} in {said}");
     }
-    assert_eq!(machine.logind.calls("Lock").len(), 0);
+    assert_eq!(machine.logind.bodies("Lock").len(), 0);
     assert_eq!(display(&mut machine), "on");
 }
 
 #[test]
 fn a_lid_closed_before_the_start_locks_the_session_unless_docked() {
     let closed = |docked: bool| {
-        let said = Said::laptop();
-        said.lid_closed.store(true, Relaxed);
-        said.docked.store(docked, Relaxed);
+        let mut said = Said::laptop();
+        said.logind.lid_closed = true;
+        said.logind.docked = docked;
         Machine::serving(Setup {
             said,
             ..Setup::laptop()
@@ -927,15 +932,15 @@ fn a_lid_closed_before_the_start_locks_the_session_unless_docked() {
     };
     // Closed while no daemon watched: the start locks the session.
     let machine = closed(false);
-    assert_eq!(machine.logind.calls("Lock").len(), 1);
+    assert_eq!(machine.logind.bodies("Lock").len(), 1);
     // Docked, a closed lid is no absence.
     let machine = closed(true);
     let docked: Vec<Value> = vec!["org.freedesktop.login1.Manager".into(), "Docked".into()];
     assert!(
-        machine.logind.calls("Get").contains(&docked),
+        machine.logind.bodies("Get").contains(&docked),
         "the dock read"
     );
-    assert_eq!(machine.logind.calls("Lock").len(), 0);
+    assert_eq!(machine.logind.bodies("Lock").len(), 0);
 }
 
 #[test]
@@ -944,17 +949,20 @@ fn a_daemon_started_again_after_its_end_locks_a_lid_closed_meanwhile() {
     machine.compositor.order(Compositor::End);
     assert!(matches!(machine.ended(), Error::Compositor(_)));
     // The lid closes while no daemon watches: nobody hears it announced.
-    machine.said.lid_closed.store(true, Relaxed);
+    machine.logind.change(|state| state.lid_closed = true);
     machine
         .logind
-        .emit(manager_changed("LidClosed", true.into()));
+        .send(manager_changed("LidClosed", true.into()));
     // systemd starts the daemon again, on the same logind's word.
     let again = Machine::serving(Setup {
-        said: machine.said.clone(),
+        said: Said {
+            logind: machine.logind.state(),
+            ..Said::laptop()
+        },
         ..Setup::laptop()
     });
-    assert_eq!(again.logind.calls("Lock").len(), 1);
-    assert_eq!(machine.logind.calls("Lock").len(), 0);
+    assert_eq!(again.logind.bodies("Lock").len(), 1);
+    assert_eq!(machine.logind.bodies("Lock").len(), 0);
 }
 
 #[test]
@@ -969,7 +977,7 @@ fn a_lid_said_as_no_boolean_locks_the_session() {
     machine.journal.awaited(
         "logind's state could not be read, so the session is locked: logind's LidClosed is no boolean",
     );
-    assert_eq!(machine.logind.calls("Lock").len(), 1);
+    assert_eq!(machine.logind.bodies("Lock").len(), 1);
 }
 
 #[test]
@@ -977,16 +985,20 @@ fn a_restarted_logind_is_followed_and_read_again() {
     let mut machine = laptop_serving();
     machine.logind.stop();
     machine.journal.awaited("logind's name is held by nobody");
-    machine.logind = common::logind::start(&machine.system, machine.said.clone());
+    let said = Said {
+        logind: machine.logind.state(),
+        ..Said::laptop()
+    };
+    machine.logind = common::logind::logind(&machine.system, &said, &machine.losses);
     machine
         .journal
         .awaited("logind came back: logind's state read again, and the count starts again");
     // What the new logind says is heard: its lid closed locks the session.
     machine
         .logind
-        .emit(manager_changed("LidClosed", true.into()));
+        .send(manager_changed("LidClosed", true.into()));
     machine.journal.awaited("the lid closed");
-    awaited("the lock", || machine.logind.calls("Lock").len() == 1);
+    awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
 }
 
 #[test]
@@ -1006,7 +1018,7 @@ fn a_level_the_firmware_moved_is_published_dimmed_from_and_brought_back() {
     awaited("the return", || display(&mut machine) == "on");
     assert_eq!(machine.level("intel_backlight"), 80);
     assert_eq!(
-        machine.logind.calls("SetBrightness"),
+        machine.logind.bodies("SetBrightness"),
         Vec::<Vec<Value>>::new()
     );
 }

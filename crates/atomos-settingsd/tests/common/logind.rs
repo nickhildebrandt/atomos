@@ -1,72 +1,74 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! logind and systemd played on the test's system bus, as systemd 257
-//! answers: the person's user and graphical session, the properties the
-//! daemon reads, the calls it makes -- `SetBrightness` written to the
-//! backlight's file, as logind writes it -- and the signals the test has
-//! them send.
+//! logind and systemd played on the test's system bus: logind by
+//! atomos-testkit's stand-in (`atomos_testkit::logind`), which answers as
+//! systemd 257's does -- `SetBrightness` written to the backlight's file,
+//! as logind writes it -- over the person's user and graphical session;
+//! systemd's `Virtualization` by a service of its own. And the signals the
+//! test has logind send, and the losses it has logind cause.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use atomos_dbus::connection::QUEUED_BYTES;
 use atomos_dbus::message::Message;
-use atomos_dbus::names::ObjectPath;
-use atomos_dbus::signature::Type;
-use atomos_dbus::value::{Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_dbus::value::Value;
+use atomos_testkit::bus::{Service, answer, refusal};
+use atomos_testkit::logind::{
+    self as stand_in, Departure, Inhibitor, Logind, MANAGER as MANAGER_INTERFACE, PATH,
+    SESSION as SESSION_INTERFACE, Session, State,
+};
 
 use super::bus::Bus;
-use super::peer::{Peer, Reply};
-
-/// The person's user, as logind names it.
-pub(crate) const USER: &str = "/org/freedesktop/login1/user/_1000";
 
 /// The person's graphical session, as logind names it.
 pub(crate) const SESSION: &str = "/org/freedesktop/login1/session/c1";
 
-/// logind's manager.
-pub(crate) const MANAGER: &str = "/org/freedesktop/login1";
-
 /// The error a refusal is.
 pub(crate) const DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
-/// What the played logind and systemd say.
+/// What logind and systemd say at the start.
 #[derive(Clone)]
 pub(crate) struct Said {
-    /// The user's `Display`: the session's path, or `/` for none.
-    pub(crate) display: &'static str,
+    /// The machine as logind keeps it.
+    pub(crate) logind: State,
     /// systemd's `Virtualization`; `None` refuses it.
     pub(crate) virtualisation: Option<&'static str>,
-    /// The manager's block inhibitors, as `ListInhibitors` lists them:
-    /// what each holds back, and whose it is.
-    pub(crate) inhibitors: Arc<Mutex<Vec<(String, u32)>>>,
-    /// The manager's `Docked`.
-    pub(crate) docked: Arc<AtomicBool>,
-    /// The manager's `LidClosed`.
-    pub(crate) lid_closed: Arc<AtomicBool>,
     /// Whether `LidClosed` is answered with a string, not a boolean.
     pub(crate) lid_garbled: bool,
-    /// The session's `Active`.
-    pub(crate) active: bool,
-    /// The session's `LockedHint`.
-    pub(crate) locked: bool,
-    /// The members and properties refused.
+    /// logind's methods and properties the test refuses, by name: a
+    /// departure from logind, for what logind refuses no caller --
+    /// `ListInhibitors`, a property read. What logind refuses by itself is
+    /// the state's to say: a user not logged in, another's session, what
+    /// polkit denies.
     pub(crate) refused: Vec<&'static str>,
-    /// Where `SetBrightness` writes, as the kernel lists backlights.
-    pub(crate) backlights: PathBuf,
-    /// What is lost when the next `SetBrightness` is answered behind a
-    /// flood -- a unicast signal to the caller as large as all it keeps
-    /// while its call waits, then the change announced, let go behind it,
-    /// and then the answer --; `None` answers it at once.
-    pub(crate) lost: Arc<Mutex<Option<Lost>>>,
-    /// Whether every property is refused from now on.
-    pub(crate) unreadable: Arc<AtomicBool>,
 }
 
-/// What changes while a flood loses its announcement.
+impl Said {
+    /// A laptop's: its person's session `c1` active and unlocked on
+    /// `seat0`, the person's display, the power key and the lid held back
+    /// by logind's own handling, no virtual machine.
+    pub(crate) fn laptop() -> Self {
+        Self::laptop_of(super::machine::UID)
+    }
+
+    /// [`Said::laptop`], its person `uid`.
+    pub(crate) fn laptop_of(uid: u32) -> Self {
+        let mut logind = State::of(Session::graphical("c1", uid));
+        logind.inhibitors = vec![Inhibitor::block("handle-power-key:handle-lid-switch", 0)];
+        Self {
+            logind,
+            virtualisation: Some(""),
+            lid_garbled: false,
+            refused: Vec::new(),
+        }
+    }
+}
+
+/// What is lost when the next `SetBrightness` is answered behind a flood
+/// -- a unicast signal to the caller as large as all it keeps while its
+/// call waits, then the change announced, let go behind it, and then the
+/// answer.
 #[derive(Clone, Copy)]
 pub(crate) enum Lost {
     /// The inhibitors released: `BlockInhibited`.
@@ -77,190 +79,114 @@ pub(crate) enum Lost {
     Unreadable,
 }
 
-impl Said {
-    /// A laptop's: its person's session active and unlocked, nothing
-    /// inhibited, no virtual machine; its backlights' place set where the
-    /// machine is laid out.
-    pub(crate) fn laptop() -> Self {
-        Self {
-            display: SESSION,
-            virtualisation: Some(""),
-            inhibitors: Arc::new(Mutex::new(vec![(
-                "handle-power-key:handle-lid-switch".to_owned(),
-                0,
-            )])),
-            docked: Arc::new(AtomicBool::new(false)),
-            lid_closed: Arc::new(AtomicBool::new(false)),
-            lid_garbled: false,
-            active: true,
-            locked: false,
-            refused: Vec::new(),
-            backlights: PathBuf::new(),
-            lost: Arc::new(Mutex::new(None)),
-            unreadable: Arc::new(AtomicBool::new(false)),
-        }
-    }
+/// The loss the next `SetBrightness` causes, where one is to come.
+pub(crate) type Losses = Arc<Mutex<Option<Lost>>>;
+
+/// logind played on `bus` as `said` says it, the next loss of `losses`
+/// caused by the next `SetBrightness`.
+pub(crate) fn logind(bus: &Bus, said: &Said, losses: &Losses) -> Logind {
+    let losses = Arc::clone(losses);
+    let (lid_garbled, refused) = (said.lid_garbled, said.refused.clone());
+    let unreadable = AtomicBool::new(false);
+    Logind::faulty(bus, said.logind.clone(), move |call, state| {
+        departed(call, state, lid_garbled, &refused, &losses, &unreadable)
+    })
 }
 
-/// A path as a value.
-pub(crate) fn path(text: &str) -> Value {
-    Value::ObjectPath(ObjectPath::read(text).expect("a path"))
+/// systemd played on `bus`: its `Virtualization` as `said` says it.
+pub(crate) fn systemd(bus: &Bus, said: &Said) -> Service {
+    let virtualisation = said.virtualisation;
+    Service::start(bus, &["org.freedesktop.systemd1"], move |call| {
+        vec![virtualisation.map_or_else(
+            || refusal(call, DENIED, "refused by the test"),
+            |word| answer(call, vec![Value::Variant(Box::new(word.into()))]),
+        )]
+    })
 }
 
-/// logind and systemd, played on `bus`, saying `said`.
-pub(crate) fn start(bus: &Bus, said: Said) -> Peer {
-    Peer::start(
-        bus,
-        &[
-            ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1"),
-            ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1"),
-        ],
-        Box::new(move |call: &Message| answer(&said, call)),
-    )
-}
-
-/// What logind or systemd answers `call`.
-fn answer(said: &Said, call: &Message) -> Reply {
+/// Where logind departs from its answer to `call`: a member or property
+/// the test refuses, a lid said as no boolean, every property refused once
+/// unreadable, and the loss to come at `SetBrightness`.
+fn departed(
+    call: &Message,
+    state: &mut State,
+    lid_garbled: bool,
+    refused: &[&str],
+    losses: &Losses,
+    unreadable: &AtomicBool,
+) -> Option<Departure> {
     let member = call.member().map_or_default(ToString::to_string);
-    let body = call.body().map_or_default(<[Value]>::to_vec);
-    // A property is refused by its name, as a method is.
-    let property = body
-        .get(1)
-        .and_then(Value::string)
-        .filter(|_| member == "Get");
-    if said.refused.contains(&member.as_str())
-        || property.is_some_and(|name| said.refused.contains(&name))
-        || (property.is_some() && said.unreadable.load(Ordering::Relaxed))
-    {
-        return Reply::Refused(DENIED);
-    }
-    let variant = |value: Value| Reply::Values(vec![Value::Variant(Box::new(value))]);
-    match member.as_str() {
-        "GetUser" => Reply::Values(vec![path(USER)]),
-        "Get" => match body.get(1).and_then(Value::string).unwrap_or_default() {
-            "Display" => variant(Value::Struct(vec!["c1".into(), path(said.display)])),
-            "Docked" => variant(said.docked.load(Ordering::Relaxed).into()),
-            "LidClosed" if said.lid_garbled => variant("closed".into()),
-            "LidClosed" => variant(said.lid_closed.load(Ordering::Relaxed).into()),
-            "Active" => variant(said.active.into()),
-            "LockedHint" => variant(said.locked.into()),
-            "Virtualization" => said
-                .virtualisation
-                .map_or(Reply::Refused(DENIED), |word| variant(word.into())),
-            other => panic!("no property {other} is played"),
-        },
-        "ListInhibitors" => {
-            let element = Type::Struct(vec![
-                Type::String,
-                Type::String,
-                Type::String,
-                Type::String,
-                Type::Uint32,
-                Type::Uint32,
-            ]);
-            let listed = said
-                .inhibitors
-                .lock()
-                .expect("the inhibitors")
-                .iter()
-                .map(|(what, uid)| {
-                    Value::Struct(vec![
-                        what.as_str().into(),
-                        "a test".into(),
-                        "held by the test".into(),
-                        "block".into(),
-                        (*uid).into(),
-                        1_u32.into(),
-                    ])
-                })
-                .collect();
-            Reply::Values(vec![Array::new(element, listed).expect("an array").into()])
-        }
-        "SetBrightness" => {
-            let name = body.get(1).and_then(Value::string).expect("a backlight");
-            let level = body.get(2).and_then(Value::uint32).expect("a level");
-            // Written whole at once, as the kernel's attribute is: a test
-            // reading the level never sees it half written.
-            let place = said.backlights.join(name);
-            std::fs::write(place.join("brightness.new"), format!("{level}\n"))
-                .expect("the backlight's level");
-            // Over the level said before.
-            moved(
-                Name::path(&place.join("brightness.new")),
-                Name::path(&place.join("brightness")),
-                Existing::Replaced,
-            )
-            .expect("the backlight's level");
-            if let Some(lost) = said.lost.lock().expect("the loss").take() {
-                let announced = match lost {
-                    Lost::Inhibitors => {
-                        said.inhibitors.lock().expect("the inhibitors").clear();
-                        manager_changed("BlockInhibited", "".into())
-                    }
-                    Lost::Lid | Lost::Unreadable => {
-                        said.lid_closed.store(true, Ordering::Relaxed);
-                        said.unreadable
-                            .store(matches!(lost, Lost::Unreadable), Ordering::Relaxed);
-                        manager_changed("LidClosed", true.into())
-                    }
-                };
-                let caller = call.sender().map(ToString::to_string).expect("a caller");
-                // The first message queued is kept whatever its size;
-                // whatever comes behind it, while the call waits, is let go.
-                let flood = Message::signal(MANAGER, "org.example.Flood", "Flood")
-                    .and_then(|signal| signal.with_destination(&caller))
-                    .and_then(|signal| signal.with_body(vec!["x".repeat(QUEUED_BYTES).into()]))
-                    .expect("a signal");
-                return Reply::After(vec![flood, announced], Vec::new());
-            }
-            Reply::Values(Vec::new())
-        }
-        _ => Reply::Values(Vec::new()),
-    }
-}
-
-/// logind's `PropertiesChanged` of the object at `path`'s `interface`.
-pub(crate) fn changed(path: &str, interface: &str, changed: Vec<(&str, Value)>) -> Message {
-    let entries = changed
-        .into_iter()
-        .map(|(name, value)| (Value::from(name), Value::Variant(Box::new(value))))
-        .collect();
-    Message::signal(path, "org.freedesktop.DBus.Properties", "PropertiesChanged")
-        .and_then(|signal| {
-            signal.with_body(vec![
-                interface.into(),
-                Array::dictionary(Type::String, Type::Variant, entries)
-                    .expect("a dictionary")
-                    .into(),
-                Array::new(Type::String, Vec::new())
-                    .expect("an array")
-                    .into(),
-            ])
+    let property = (member == "Get")
+        .then(|| {
+            call.body()
+                .ok()
+                .and_then(|body| body.get(1)?.string().map(ToOwned::to_owned))
         })
-        .expect("a signal")
+        .flatten();
+    // A property is refused by its name, as a method is.
+    if refused.contains(&member.as_str())
+        || property
+            .as_deref()
+            .is_some_and(|name| refused.contains(&name))
+    {
+        return Some(Departure::Instead(vec![refusal(
+            call,
+            DENIED,
+            "refused by the test",
+        )]));
+    }
+    if member == "Get" {
+        if unreadable.load(Ordering::Relaxed) {
+            return Some(Departure::Instead(vec![refusal(
+                call,
+                DENIED,
+                "refused by the test",
+            )]));
+        }
+        if lid_garbled && property.as_deref() == Some("LidClosed") {
+            return Some(Departure::Instead(vec![answer(
+                call,
+                vec![Value::Variant(Box::new("closed".into()))],
+            )]));
+        }
+        return None;
+    }
+    if member != "SetBrightness" {
+        return None;
+    }
+    let lost = losses.lock().expect("the loss").take()?;
+    let announced = match lost {
+        Lost::Inhibitors => {
+            state.inhibitors.clear();
+            manager_changed("BlockInhibited", "".into())
+        }
+        Lost::Lid | Lost::Unreadable => {
+            state.lid_closed = true;
+            unreadable.store(matches!(lost, Lost::Unreadable), Ordering::Relaxed);
+            manager_changed("LidClosed", true.into())
+        }
+    };
+    let caller = call.sender().map(ToString::to_string).expect("a caller");
+    // The first message queued is kept whatever its size; whatever comes
+    // behind it, while the call waits, is let go.
+    let flood = Message::signal(PATH, "org.example.Flood", "Flood")
+        .and_then(|signal| signal.with_destination(&caller))
+        .and_then(|signal| signal.with_body(vec!["x".repeat(QUEUED_BYTES).into()]))
+        .expect("a signal");
+    Some(Departure::Before(vec![flood, announced]))
 }
 
 /// logind's manager's `PropertiesChanged` of `name` to `value`.
 pub(crate) fn manager_changed(name: &str, value: Value) -> Message {
-    changed(
-        MANAGER,
-        "org.freedesktop.login1.Manager",
-        vec![(name, value)],
-    )
+    stand_in::properties_changed(PATH, MANAGER_INTERFACE, vec![(name, value)], &[])
 }
 
 /// logind's session's `PropertiesChanged` of `name` to `value`.
 pub(crate) fn session_changed(name: &str, value: Value) -> Message {
-    changed(
-        SESSION,
-        "org.freedesktop.login1.Session",
-        vec![(name, value)],
-    )
+    stand_in::properties_changed(SESSION, SESSION_INTERFACE, vec![(name, value)], &[])
 }
 
 /// logind's `PrepareForSleep`: about to sleep, or woken.
 pub(crate) fn prepare_for_sleep(sleeping: bool) -> Message {
-    Message::signal(MANAGER, "org.freedesktop.login1.Manager", "PrepareForSleep")
-        .and_then(|signal| signal.with_body(vec![sleeping.into()]))
-        .expect("a signal")
+    stand_in::prepare_for_sleep(sleeping)
 }

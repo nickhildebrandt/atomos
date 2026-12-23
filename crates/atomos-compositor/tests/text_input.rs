@@ -31,7 +31,7 @@ use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
 
 use common::devices::FakeDevices;
 use common::input_method::{Deactivated, J, JAPANESE, Running, Told, started};
-use common::logind::{FakeLogind, Keeping, Say, said_by_logind, seat_with, system_bus};
+use common::logind::{Keeping, LogindStandIn, Say, said_by_logind, seat_with, system_bus};
 use common::world::{Guest, World, id};
 
 /// The longest a test waits for the input method's thread.
@@ -289,7 +289,7 @@ fn a_key_typed_back_goes_up_for_the_field_once_the_input_method_lets_the_keyboar
 #[test]
 fn keys_the_input_method_took_go_up_for_it_when_the_session_leaves_the_front() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let world = World::on_seat(seat_with(&bus, FakeDevices::none()));
     let mut typing = Typing::on(world, true, Deactivated::KeepsGrab);
     typing.activated();
@@ -298,7 +298,7 @@ fn keys_the_input_method_took_go_up_for_it_when_the_session_leaves_the_front() {
     // The session leaves the front with A held, and its release never
     // comes: the input method, which repeats a key itself, is told it
     // went up.
-    fake.say(Say::Active(false, true));
+    stand_in.say(Say::Active(false, true));
     let _said = said_by_logind(&mut typing.world.session);
     typing.until_told(
         |told| told.contains(&Told::Key(30, false)),

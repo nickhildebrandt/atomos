@@ -200,7 +200,7 @@ fn every_call_the_portal_does_not_serve_is_refused_by_its_name() {
         "org.freedesktop.DBus.Error.UnknownInterface"
     );
     // A call that asks for no answer gets none: tests/program.rs, whose
-    // fake bus sees every byte the portal writes.
+    // scripted bus sees every byte the portal writes.
     bus.stop();
     portal.join().expect("the portal ended");
 }

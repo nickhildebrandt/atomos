@@ -30,7 +30,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
 use atomos_wayland::{clients, quota};
 
-use common::logind::{FakeLogind, Keeping, system_bus};
+use common::logind::{Keeping, LogindStandIn, system_bus};
 use common::manager::{manager, stop_as_the_test};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
@@ -109,7 +109,7 @@ fn a_device_without_a_system_bus_is_said() {
 #[test]
 fn a_device_that_cannot_be_read_is_said() {
     let bus = system_bus();
-    let logind = FakeLogind::start(&bus, Keeping::default());
+    let logind = LogindStandIn::start(&bus, Keeping::default());
     let (code, said) = refused_on(bus.address(), &["--device", "/dev/dri/card9"]);
     assert_eq!(code, Some(1));
     assert!(
@@ -129,7 +129,7 @@ fn a_device_that_cannot_be_read_is_said() {
 fn a_device_that_is_no_drm_device_is_said() {
     // The test's logind hands over /dev/null, which answers no DRM call.
     let bus = system_bus();
-    let logind = FakeLogind::start(&bus, Keeping::default());
+    let logind = LogindStandIn::start(&bus, Keeping::default());
     let (code, said) = refused_on(bus.address(), &["--device", "/dev/null"]);
     assert_eq!(code, Some(1));
     assert!(said.starts_with("<3>the DRM device refused to "), "{said}");
@@ -1247,7 +1247,7 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     // as the desktop's unit tells it, finds: logind keeping her session,
     // and her session's bus with her service manager on it.
     let system = system_bus();
-    let _logind = FakeLogind::start(&system, Keeping::default());
+    let _logind = LogindStandIn::start(&system, Keeping::default());
     let bus = Bus::start("compositor-nested");
     let mut program = started_on(
         &[
