@@ -116,7 +116,8 @@ atomos-composition = { path = "../crates/atomos-composition" }
 # says it (`read_journal_entries`, §5d rule 39).
 atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
-# (`read_hardware`), and what an image needs of it (`read_requirements`).
+# (`read_hardware`), what an image needs of it (`read_requirements`), and
+# the parts it is made of (`read_hardware_parts`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
@@ -1700,3 +1701,7 @@ path = "targets/read_catalogue.rs"
 [[bin]]
 name = "read_effect"
 path = "targets/read_effect.rs"
+
+[[bin]]
+name = "read_hardware_parts"
+path = "targets/read_hardware_parts.rs"
