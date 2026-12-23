@@ -1,0 +1,21 @@
+# The system calls this helper makes once it is confined, from its trace (decision 0139).
+# A call with a reason after it is the margin, allowed though the trace need not show it.
+accept4
+brk
+clock_gettime  # the clock read where the machine's clock source has no vDSO reading
+close
+exit_group  # the broker ends itself once its launcher has ended
+fcntl
+getpid
+getrandom
+getsockopt
+getuid
+mmap
+munmap
+mremap
+ppoll
+recvmsg
+rt_sigprocmask
+sendmsg
+shutdown
+write
