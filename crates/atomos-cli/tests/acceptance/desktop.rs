@@ -1317,10 +1317,6 @@ fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
     arranged
 }
 
-/// The switcher's list, `#2e2e33`, as the shell's switcher draws it
-/// (`atomos-shell`'s `data/style.css`, `$osd_bg_color`).
-const SWITCHER_LIST: [u8; 3] = [0x2e, 0x2e, 0x33];
-
 /// The longest the overview may take from Super to resting wholly open on
 /// a build VM's software rasteriser, its passage of 200 ms drawn at the
 /// two or three frames that rasteriser manages in that time. It bounds the
@@ -1379,9 +1375,9 @@ fn course(taken: &[(Duration, f64)]) -> String {
 /// opens the overview, which comes to rest wholly open with no other input
 /// to drive it (the owner's "nothing happens, then the overview appears",
 /// 2026-12-22); the pointer on a window highlights it with its outline;
-/// Escape leaves; Alt held with Tab shows the switcher's popup, which a
-/// moment later is on the screen, and letting Alt go ends it. Switched back
-/// and the pointer returned, the screen is the one it found.
+/// Escape leaves; Alt held, Tab steps through the applications and letting
+/// Alt go raises and focuses the one chosen ([`the_switcher`]). Switched
+/// back and the pointer returned, the screen is the one it found.
 ///
 /// The monitor's pictures are taken some 40 ms apart and the key's press
 /// is QEMU's `sendkey`, held 100 ms before it is let go, which opens the
@@ -1457,63 +1453,112 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
     );
 }
 
-/// The switcher on the desktop the overview left, `left`: Alt held with
-/// Tab shows its popup a moment later, letting Alt go raises and focuses
-/// the other app, and switched back the screen is `left` to the pixel.
+/// The switcher on the desktop the overview left, `left`, the Calculator
+/// above the Clocks and focused: Alt held, Tab steps through the
+/// applications in the order they were last used, Shift+Tab is a step as
+/// well, and letting Alt go raises and focuses the application chosen --
+/// each switch proven by the screen it leaves: the Calculator's is `left`
+/// to the pixel, the Clocks' is held to its reference picture
+/// ([`SWITCHED`]). With two applications a step back lands where a step
+/// on does: which way Shift+Tab steps is proven by the compositor's own
+/// tests (`the_switcher_goes_back_with_shift_and_the_arrows_and_ends_by_escape_return_or_space`).
+/// No list shows while Alt is held until the image runs the shell's
+/// switcher component (roadmap M22.152): the list is the component's to
+/// draw, and the compositor draws none of its own.
 fn the_switcher(machine: &Machine, left: &Picture) {
-    // Alt held, Tab: the popup shows a moment later, and stays while Alt is.
-    let mut qmp = machine.monitor().expect("QMP");
-    atomos_testkit::screen::hold(&mut qmp, "alt", true)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    drop(qmp);
-    machine
-        .press(&["tab"])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let shown = Instant::now();
-    let (taken, popup) = watched(machine, left, shown, OVERVIEW_WITHIN, |now| {
-        now.share_of(SWITCHER_LIST, 2) > 0.01
-    });
-    println!(
-        "the switcher's popup, Tab pressed to shown, each picture: {}",
-        course(&taken)
+    let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(SWITCHED);
+    // Two steps on from the Calculator: to the Clocks, then round the end
+    // of the two applications back to the Calculator, which stays above
+    // and focused. A switch that did nothing would leave the same screen:
+    // the step to the Clocks below tells the two apart.
+    let round = switched_by(machine, &[Step::On, Step::On], "round the applications");
+    assert_eq!(
+        round.differing(left, 2),
+        Some(0),
+        "two steps on with Alt held did not come round to the Calculator: the screen is not \
+         the one before the switch"
     );
+    // One step: the Clocks, the application used before, raised over the
+    // Calculator's corner and focused, the Calculator behind it.
+    let clocks = switched_by(machine, &[Step::On], "the switch to the Clocks");
+    let changed = clocks.differing(left, 2).unwrap_or(usize::MAX);
+    println!("the switch to the Clocks: {changed} pixels changed");
     assert!(
-        popup,
-        "the switcher's popup never showed while Alt was held"
+        changed > 1000,
+        "letting Alt go raised and focused no other app: {changed} pixels changed"
     );
-    let mut qmp = machine.monitor().expect("QMP");
-    atomos_testkit::screen::hold(&mut qmp, "alt", false)
+    let differing = atomos_testkit::screen::held_to(&clocks, &reference, SLACK)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    drop(qmp);
-    let after = settled(machine, "the switch made");
-    assert!(after.share_of(SWITCHER_LIST, 2) < 0.01, "the popup stayed");
-    // The other app chosen: the Clocks raised over the Calculator's corner
-    // and focused. Switched back, the screen is the one before to the
-    // pixel: the Calculator raised and focused again, nothing else moved.
-    let switched = after.differing(left, 2).unwrap_or(usize::MAX);
-    println!("the switch made: {switched} pixels changed");
-    assert!(
-        switched > 1000,
-        "letting Alt go raised and focused no other app: {switched} pixels changed"
+    println!("the Clocks switched to: {differing:?} pixel(s) differ from the reference");
+    assert_eq!(
+        differing,
+        Some(0),
+        "the switch to the Clocks drew other than {}: look at the screen with ATOMOS_BLESS=1",
+        reference.display()
     );
-    let mut qmp = machine.monitor().expect("QMP");
-    atomos_testkit::screen::hold(&mut qmp, "alt", true)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    drop(qmp);
-    machine
-        .press(&["tab"])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut qmp = machine.monitor().expect("QMP");
-    atomos_testkit::screen::hold(&mut qmp, "alt", false)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    drop(qmp);
-    let back = settled(machine, "the switch back");
+    // The Clocks now used last: a step on chooses the Calculator, a step
+    // back the Clocks again, which stays above and focused.
+    let back_again = switched_by(machine, &[Step::On, Step::Back], "a step on and one back");
+    assert_eq!(
+        back_again.differing(&clocks, 2),
+        Some(0),
+        "a step on and one back with Alt held did not stay on the Clocks: the screen is not \
+         the one the switch to the Clocks left"
+    );
+    // One step: the Calculator raised and focused again, nothing else
+    // moved.
+    let back = switched_by(machine, &[Step::On], "the switch back");
     assert_eq!(
         back.differing(left, 2),
         Some(0),
         "switched back, the screen is not the one before the switch"
     );
 }
+
+/// A step of the switcher while Alt is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// Tab: the next application.
+    On,
+    /// Shift+Tab: the one before.
+    Back,
+}
+
+/// Alt held, each of `steps` pressed and let go in turn, then Alt let go;
+/// answers the screen settled after it, `what` naming it. Every key goes
+/// over one connection to the monitor by QMP's `input-send-event`, which
+/// QEMU hands the guest at once and in order: `send-key` queues each
+/// release behind its hold time, and Alt's release, sent at once, would
+/// overtake the steps still queued.
+fn switched_by(machine: &Machine, steps: &[Step], what: &str) -> Picture {
+    let mut qmp = machine.monitor().expect("QMP");
+    let mut key = |name: &str, down: bool| {
+        atomos_testkit::screen::hold(&mut qmp, name, down)
+            .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
+    };
+    key("alt", true);
+    for &step in steps {
+        let shifted = step == Step::Back;
+        if shifted {
+            key("shift", true);
+        }
+        key("tab", true);
+        key("tab", false);
+        if shifted {
+            key("shift", false);
+        }
+    }
+    key("alt", false);
+    drop(qmp);
+    settled(machine, what)
+}
+
+/// The reference picture of the switch to the Clocks in [`the_switcher`]:
+/// the two apps [`two_apps_arranged`] arranged, the Clocks raised over the
+/// Calculator's corner and focused -- its header bar drawn active, the
+/// Calculator's in its backdrop state, so that the picture holds the focus
+/// as well as the order.
+const SWITCHED: &str = "tests/golden/desktop/switched.ppm.gz";
 
 /// The reference picture of [`two_apps_arranged`], from the crate: the
 /// picture of the atomos Desktop the website shows (`site/site.yaml`).
