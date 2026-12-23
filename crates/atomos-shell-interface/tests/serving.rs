@@ -9,7 +9,6 @@ use std::cell::RefCell;
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::main_loop::until_unsettled as until;

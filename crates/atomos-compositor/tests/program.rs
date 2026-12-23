@@ -960,6 +960,10 @@ fn systemd_was_told(systemd: &UnixDatagram) -> String {
             Ok(read) => return String::from_utf8_lossy(&told[..read]).into_owned(),
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 assert!(asked.elapsed() < Timeout::Answer.duration(), "never told");
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): systemd's socket read every 5 ms; the event it should wait on instead: the socket readable, polled with the remaining bound"
+                )]
                 std::thread::sleep(Duration::from_millis(5));
             }
             Err(error) => panic!("{}", atomos_error::said(&error)),

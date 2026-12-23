@@ -573,6 +573,10 @@ fn callers_gone_before_they_are_asked_about_are_refused_and_said_within_the_boun
         let until = std::time::Instant::now() + Timeout::Answer.duration();
         while asking.name_owner(&left, PATIENCE).expect("asked").is_some() {
             assert!(std::time::Instant::now() < until, "{left} never left");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the bus asked every 10 ms until the caller left; the event it should wait on instead: NameOwnerChanged, matched before the drop"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
     }
@@ -791,6 +795,10 @@ fn a_user_holding_the_most_threads_is_refused_another_until_one_ends() {
             let until = std::time::Instant::now() + Timeout::Answer.duration();
             while atomos_syscall::process::pidfd_ended(&named) != Ok(true) {
                 assert!(std::time::Instant::now() < until, "the thread never ended");
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the thread's pidfd asked every 1 ms; the event it should wait on instead: the pidfd readable, polled with the remaining bound"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
             assert_eq!(asked(second), Ok(Vec::new()));
@@ -939,6 +947,10 @@ fn starving<'scope>(
             let thread = atomos_syscall::thread::gettid().expect("its number");
             told.send(thread.as_raw_nonzero().get()).expect("told");
             while !go.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the go flag read every 1 ms; the event it should wait on instead: a Barrier the threads meet at"
+                )]
                 std::thread::sleep(Duration::from_millis(1));
             }
             sched_setaffinity(thread, &[busy]).expect("held to one processor");
@@ -947,6 +959,10 @@ fn starving<'scope>(
                 while ran.elapsed() < RUNS {
                     std::hint::spin_loop();
                 }
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the starving thread's duty cycle: it runs, then yields its processor a millisecond, the load the test makes"
+                )]
                 std::thread::sleep(Duration::from_millis(1));
             }
         });
@@ -982,6 +998,10 @@ fn demoted_within(kept: &Kept, count: usize) {
     };
     while demoted() < count {
         assert!(Instant::now() < until, "never demoted: {:?}", kept.asked());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the threads' scheduling asked every 10 ms until demoted; the event it should wait on instead: the service's line of the demotion"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
 }

@@ -11,6 +11,7 @@ use std::io::Read as _;
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::Instant;
 
 use atomos_compositor::shell::backoff::{FIRST_DELAY_US, RESTARTS};
@@ -19,7 +20,10 @@ use atomos_compositor::shell::supervisor::{
     WAYLAND_SOCKET_NUMBER,
 };
 use atomos_journal::Priority;
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::process::waitid_pidfd_stopped;
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::run::watched;
 use atomos_testkit::timeout::Timeout;

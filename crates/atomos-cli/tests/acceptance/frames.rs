@@ -61,6 +61,10 @@ fn said(machine: &Machine, matches: impl Fn(&str) -> bool, patience: Duration) -
             "no such line on the console:\n{}",
             tail(&said)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the console read every 500 ms for the line; the event it should wait on instead: the console's output, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
 }
@@ -100,6 +104,10 @@ pub(crate) fn frames_of_a_session(
         );
     }
     // The apps the session started, drawn and still.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the apps the session started given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as said_times waits"
+    )]
     std::thread::sleep(Duration::from_secs(10));
     let started = Instant::now();
     for word in TYPED {
@@ -107,14 +115,26 @@ pub(crate) fn frames_of_a_session(
             machine
                 .press(&[&letter.to_string()])
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "typing's pace: a person's gap between two keys, part of what the frames are measured under"
+            )]
             std::thread::sleep(KEY_GAP);
         }
         machine
             .press(&["spc"])
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "typing's pace: a person's gap between two keys, part of what the frames are measured under"
+        )]
         std::thread::sleep(KEY_GAP);
     }
     println!("{MEASURED}: typed in {:?}", started.elapsed());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the session given three seconds to draw what was typed; the event it should wait on instead: the compositor's line of the frame after the last key, watched on the serial console as said_times waits"
+    )]
     std::thread::sleep(Duration::from_secs(3));
     // The screen as the session left it, kept in the workspace.
     let _ = machine.screen();

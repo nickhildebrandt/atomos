@@ -393,6 +393,10 @@ fn said_until<S: Screen>(world: &mut World<S>, wanted: &str) -> Vec<(Priority, S
             started.elapsed() < Timeout::Answer.duration(),
             "never said {wanted:?}: {said:?}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session pumped every 5 ms until it said the line; the event it should wait on instead: the session's deadline or its display socket readable, polled with the remaining bound"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     }
     said
@@ -443,6 +447,10 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     // Six refreshes' time and more, pumped.
     for _ in 0..20 {
         world.pump();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): twenty turns 5 ms apart, six refreshes and more given for answers nothing waits on; the event it should wait on instead: the frame callback's done, or the session's deadline"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(world.told.done.len(), frames, "no frame while off");
@@ -605,6 +613,10 @@ fn said_until_prefix(world: &mut World, prefix: &str) -> Vec<(Priority, String)>
             started.elapsed() < Timeout::Answer.duration(),
             "never said {prefix:?}: {said:?}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session pumped every 5 ms until it said the line; the event it should wait on instead: the session's deadline or its display socket readable, polled with the remaining bound"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     }
     said

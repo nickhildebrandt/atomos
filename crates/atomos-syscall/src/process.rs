@@ -1235,6 +1235,10 @@ mod tests {
         let ended = (0..6000).any(|_| {
             let ended = pidfd_ended(&descriptor) == Ok(true);
             if !ended {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the thread's pidfd asked every 10 ms; the event it should wait on instead: the pidfd readable, polled with the remaining bound"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             ended

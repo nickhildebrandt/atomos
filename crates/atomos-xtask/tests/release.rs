@@ -858,6 +858,10 @@ fn process_ended(pid: &str) -> bool {
         if std::time::Instant::now() >= deadline {
             return false;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the process's state read every 20 ms; the event it should wait on instead: its pidfd readable, polled with the remaining bound"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
@@ -866,6 +870,10 @@ fn process_ended(pid: &str) -> bool {
 fn awaited(path: &Path) {
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while !path.exists() && std::time::Instant::now() < deadline {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the path looked for every 20 ms; the event it should wait on instead: the path made, watched by inotify as atomos_testkit::run::watched waits"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }

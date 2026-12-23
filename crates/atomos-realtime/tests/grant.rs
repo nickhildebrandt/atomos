@@ -126,6 +126,10 @@ fn a_thread_that_is_not_the_caller_s_or_none_is_refused_and_said() {
     let until = Instant::now() + Timeout::Answer.duration();
     while atomos_syscall::process::pidfd_open(thread, PidfdFlags::THREAD).is_ok() {
         assert!(Instant::now() < until, "the thread was never let go");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the thread's number asked every 1 ms until it is let go; the event it should wait on instead: its pidfd, opened before the join, readable"
+        )]
         std::thread::sleep(Duration::from_millis(1));
     }
     let refused = grant::grant(&proc, &kept, &caller, thread, 1).expect_err("refused");
