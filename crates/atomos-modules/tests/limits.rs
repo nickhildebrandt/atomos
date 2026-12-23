@@ -368,7 +368,7 @@ fn said_of(said: &str, opening: &str, side: &str) -> (u32, f64, u32) {
 
 /// What the oracle says of `floods` against `ruleset`, loaded where the
 /// machine is on `network`.
-fn flooded(ruleset: &str, network: &str, floods: &str) -> String {
+fn asked_of_the_oracle(ruleset: &str, network: &str, floods: &str) -> String {
     let file = tempfile::Builder::new()
         .suffix(".conf")
         .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
@@ -489,7 +489,7 @@ fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answ
                 lines.push('\n');
                 lines
             });
-        let said = flooded(&ruleset, network, &lines);
+        let said = asked_of_the_oracle(&ruleset, network, &lines);
         for (opening, line, limit) in &floods {
             let (sent, took, answered) = said_of(&said, opening, "a");
             assert!(
@@ -525,7 +525,7 @@ fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answ
         // The same floods, the limits taken out: each goes through whole,
         // so that every bound above is seen to be the ruleset's.
         let open = without(&ruleset, "limit rate over");
-        let unlimited = flooded(&open, network, &lines);
+        let unlimited = asked_of_the_oracle(&open, network, &lines);
         for (opening, _, limit) in &floods {
             let (sent, took, answered) = said_of(&unlimited, opening, "a");
             assert!(
