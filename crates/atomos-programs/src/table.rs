@@ -230,6 +230,20 @@ pub const GREETER: Program = Program {
     profile: "release",
 };
 
+/// `atomos-hotplug`, built by `crates/atomos-hotplug`.
+pub const HOTPLUG: Program = Program {
+    name: "atomos-hotplug",
+    package: "atomos-hotplug",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-hotplug",
+    identifier: None,
+    data: &[],
+    session: false,
+    needs: &[],
+    carried: false,
+    profile: "release",
+};
+
 /// `atomos-ingress`, built by `crates/atomos-ingress`.
 pub const INGRESS: Program = Program {
     name: "atomos-ingress",
@@ -640,6 +654,7 @@ pub const PROGRAMS: &[Program] = &[
     FILES_THUMBNAILER,
     FORECASTS,
     GREETER,
+    HOTPLUG,
     INGRESS,
     INIT,
     KEYRING,

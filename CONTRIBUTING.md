@@ -940,7 +940,7 @@ can test.
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
-| `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names |
+| `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
@@ -951,6 +951,7 @@ can test.
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
+| `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
@@ -1111,8 +1112,8 @@ inherited from the workspace, each by the crate it is:
   beside the others without changing the kit (decision 0311).
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
-  `atomos-settingsd`,
+  `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
+  `atomos-portal`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node` and `atomos-forecasts`
@@ -1284,6 +1285,16 @@ inherited from the workspace, each by the crate it is:
   `atomos-modules` reads its writer of the shipper's settings and the name
   of its credential -- pure functions and data -- so that what the build
   writes and what the shipper reads are one format.
+- `atomos-hotplug` depends on `atomos-init`, whose decision of which
+  interface of a USB device gets its driver and whose reading and writing
+  of the kernel's switches PID 1 makes too, so that one decision holds
+  before and after the root is entered (decision 0310) -- as
+  `atomos-pools` and `atomos-update` take its readers; on `atomos-dbus`,
+  over which it hears logind; on `atomos-journal`, `atomos-error` and
+  `atomos-version`; and on `atomos-syscall` and `atomos-syscall-process`,
+  whose netlink socket of the kernel's announcements and `poll(2)` it
+  waits in (decision 0125). It runs on the target, nothing from the build
+  side.
 - `atomos-wake` depends on `atomos-journal`, `atomos-error`,
   `atomos-version`, `atomos-peer`, by which it judges a caller (decision
   0216), and `atomos-syscall` and `atomos-syscall-process`, whose timers
