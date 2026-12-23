@@ -16,7 +16,7 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 
 use common::files::text;
@@ -49,12 +49,8 @@ impl Sandbox for OpensshPackaging {
         Some(&common::sandboxes::Chooses)
     }
 
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        let commands = grant.commands();
         let mut asked = self.asked.lock().expect("nothing else holds it");
         let handed = common::sandboxes::handed(commands);
         let installing_ssh = handed.iter().any(|name| name == "openssh-server");
