@@ -128,6 +128,10 @@
 //!   `ci/polls.tsv`, naming the work's owner, and every row its polls.
 //! - **§8**, every internal link, anchor, reference and reference definition
 //!   of every page resolves ([`documents`]).
+//! - **C-DOCS-1**, every page reached: every page under `docs/` is reached
+//!   by links from `docs/README.md` or `manual/src/SUMMARY.md`, and one
+//!   that is not is said with the index that should link it
+//!   ([`pages`](self)).
 //! - **§6a**, every entry of the warnings' catalogue has its page, listed in
 //!   the index, and is raised; every page is an entry's.
 //! - **Q-355**, the API Standard's table of rules has its form; **§12g**, the
@@ -186,6 +190,7 @@ mod motion;
 mod names;
 pub mod order;
 pub mod owners;
+mod pages;
 mod panics;
 mod pauses;
 mod preconditions;
@@ -491,6 +496,7 @@ pub const RULES: &[Rule] = &[
     testing::GATES,
     pauses::RULE,
     pauses::POLLS_RULE,
+    pages::RULE,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -657,7 +663,8 @@ mod tests {
                 "Q-355",
                 "\u{a7}12g",
                 "\u{a7}8 module pages",
-                "\u{a7}12e"
+                "\u{a7}12e",
+                "C-DOCS-1"
             ]
         );
         assert_eq!(
@@ -865,6 +872,10 @@ mod tests {
             bytes in proptest::collection::vec(any::<u8>(), 0..200),
         ) {
             let mut tree = Tree::new();
+            // The entries the documentation's reach reads, so that what is
+            // found is the arbitrary files' alone.
+            tree.insert("docs/README.md", "# atomos\n");
+            tree.insert("manual/src/SUMMARY.md", "# Summary\n");
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
             tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);
