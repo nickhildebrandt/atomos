@@ -166,6 +166,12 @@ atomos-search-feed = { path = "../crates/atomos-search-feed" }
 # (`read_rfkill_event`); a person's profile (`read_profile`).
 atomos-network-manager = { path = "../crates/atomos-network-manager" }
 atomos-network-plan = { path = "../crates/atomos-network-plan" }
+# Netlink framed and read once, and the route family's objects: the
+# kernel's route netlink answers (`read_route_netlink`), and the answers
+# the connection tracker's, the sockets' diagnostics' and dyndns's readers
+# read through it (`read_conntrack_dump`, `read_socket_diagnostics`,
+# `read_interface_addresses`; decision 0312).
+atomos-netlink = { path = "../crates/atomos-netlink" }
 # A power supply's uevent file (`read_power_supply`) and the calls on the
 # power service's socket (`read_power_call`), as atomos-power reads them.
 atomos-power = { path = "../crates/atomos-power" }
@@ -455,6 +461,10 @@ serde = { version = "1.0.228", features = ["derive"] }
 # (`edit`). The workspace's floor: 1.0.157 fixed the three advisories of
 # 2026-12-06.
 serde_json = "1.0.157"
+# The requests whose answers the netlink targets read: the route family's
+# and the sockets' diagnostics', at the workspace's versions.
+netlink-packet-route = { version = "0.34.0", default-features = false }
+netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032).
 atomos-keyring = { path = "../crates/atomos-keyring" }
@@ -871,6 +881,10 @@ path = "targets/read_model_snapshot.rs"
 [[bin]]
 name = "read_conntrack_dump"
 path = "targets/read_conntrack_dump.rs"
+
+[[bin]]
+name = "read_interface_addresses"
+path = "targets/read_interface_addresses.rs"
 
 [[bin]]
 name = "read_socket_diagnostics"
