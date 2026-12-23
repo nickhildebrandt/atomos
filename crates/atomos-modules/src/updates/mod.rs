@@ -61,6 +61,8 @@ use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
+use atomos_modulekit::migration::names::Name;
+use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::step::Step;
 
@@ -89,6 +91,10 @@ const CHECK: &str = "systemd-boot-check-no-failures.service";
 /// the check, required by `boot-complete.target`; the rest left off.
 const DECIDED: &[&str] = &[CHECK, "systemd-boot-update.service"];
 
+/// The component this module declares: atomos's release, the generation
+/// of every version a machine takes.
+pub const RELEASE: Name = Name::new("atomos-release");
+
 /// The module.
 #[derive(Debug)]
 pub struct Updates;
@@ -109,6 +115,12 @@ impl Module for Updates {
     fn after(&self) -> &'static [&'static str] {
         // The conventions it writes through have to be registered first.
         &[apt::ID, systemfile::ID, systemd::ID]
+    }
+
+    /// atomos's release, the generation of every version a machine takes,
+    /// moved one release at a time ([`crate::generations::ATOMOS_RELEASE`]).
+    fn migrations(&self) -> Migrations {
+        Migrations::new().component(Component::new(RELEASE, crate::generations::ATOMOS_RELEASE))
     }
 
     fn package_units(&self) -> &'static [&'static str] {

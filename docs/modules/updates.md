@@ -673,3 +673,4 @@ finished build instead.
 - [atomos-init](../boot/atomos-init.md) -- the version and the slot the running machine is told
 - [Decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md) -- the push, its receiver, its certificates and its chain of generations
 - [`atomos publish`](../cli.md) -- what an administrator runs
+- [Migrations](../build/migrations.md) -- atomos's release, the component this module declares, moved one release at a time
