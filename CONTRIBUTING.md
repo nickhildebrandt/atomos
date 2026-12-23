@@ -5826,8 +5826,9 @@ breach whose subject the base's list has not -- one added, one swapped for
 another, one written twice -- fails, unless it takes the place of a base row
 gone with every other column the same: a file renamed keeps its day, its
 row, its grant, its reason and its keyed columns. A debt's last day moved
-later or dropped, a breach made data, a list of exceptions declared data,
-and, in a `# whole:` list, a keyed column changed or dropped (a row without
+later or dropped, a debt tied to another roadmap row, a breach made data, a
+list of exceptions declared data, and, in a `# whole:` list, a keyed column
+changed or dropped (a row without
 `lines:` excepts the whole file) fail; and so does a crate's figure of a unit risen, summed over every
 list that counts that unit -- the coverage gaps' and the machines' lines
 together, so that lines moved from one list to the other, or from file to
@@ -5840,6 +5841,15 @@ and that the base's list cites on no row: a grant is given for what it
 comes with, and a figure rises by no more than the granted rows rose by. A list the base has not is new as a whole -- a new
 check lists its breaches as debts (decision 0279 §6) -- and only its grants
 are asked for. A base that declares no list yet compares nothing.
+
+What a list may do is judged by the **base's** declaration, never by the
+change's alone: a list that declares no longer a figure, a keyed column or
+the `# whole:` line its base declares has its rows read by the base's
+declaration all the same -- a figure redeclared as a name still counts to
+its crate's sum, a `# whole:` dropped with its column still holds the rows'
+keyed columns -- and the change fails. A column is renamed or dropped
+openly: the new declaration with the owner's grant on a row of the list,
+as for any widening.
 
 Two lists are outside these rules while the owner decides them:
 `ci/stale-components-allowed.tsv` (standardsgate's question F5) whole, and

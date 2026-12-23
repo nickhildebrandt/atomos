@@ -18,9 +18,12 @@
 //!   too long or whose row is built (90 % or more: a row built and landed
 //!   waits there until stage 3), and a grant that names no settled question.
 //! - `BASE` holds the change against its base: a breach added to a list
-//!   the base has, a debt's last day moved later or dropped, a breach made
-//!   data, a list of exceptions made data, a keyed column changed in a
-//!   list whose rows except a whole, a grant in a new list, and the sum of
+//!   the base has, a debt's last day moved later or dropped, a debt tied
+//!   to another roadmap row, a breach made data, a list of exceptions made
+//!   data, a keyed column changed in a list whose rows except a whole, a
+//!   figure, keyed column or `# whole:` the base declares and the change
+//!   declares no longer (its rows read by the base's declaration all the
+//!   same), a grant in a new list, and the sum of
 //!   a figure over a crate's rows in every list that counts that unit
 //!   risen beyond what its granted rows rose by -- each only by the
 //!   owner's grant: a question settled on the base, never by the change
@@ -39,7 +42,7 @@ mod row;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use self::declaration::{Declaration, Kind, declared};
+use self::declaration::{Column, Declaration, Kind, declared};
 use self::records::{Question, is_question, is_row, questions, roadmap};
 use self::row::{Row, rows};
 use crate::{Change, ChangeRule, Class, Day, Finding, Tree};
@@ -174,10 +177,19 @@ fn lists(tree: &Tree) -> Vec<(&str, String)> {
         .collect()
 }
 
-/// A list read: its declaration and its rows.
+/// A list read: its declaration, its rows and its text.
 struct Read {
     declaration: Declaration,
     rows: Vec<Row>,
+    /// The list as written, read again by its base's declaration where the
+    /// change declares it otherwise ([`by_the_base`]).
+    text: String,
+    /// What of its base's declaration it declares no longer ([`dropped`]):
+    /// its rows are then read by the base's.
+    redeclared: Vec<String>,
+    /// The lines that are no row by the base's declaration, where it is
+    /// read by it ([`read_by`]).
+    misread: Vec<usize>,
 }
 
 /// Every list of `tree` the rules hold and whose declaration reads, by its
@@ -191,7 +203,16 @@ fn read_lists(tree: &Tree) -> BTreeMap<String, Read> {
         }
         if let Ok(declaration) = declared(&text, open.is_some()) {
             let (rows, _) = rows(&text, &declaration);
-            read.insert(path.to_owned(), Read { declaration, rows });
+            read.insert(
+                path.to_owned(),
+                Read {
+                    declaration,
+                    rows,
+                    text,
+                    redeclared: Vec::new(),
+                    misread: Vec::new(),
+                },
+            );
         }
     }
     read
@@ -441,7 +462,7 @@ fn held_against_base(change: &Change) -> Vec<Finding> {
         .map_or_else(BTreeMap::new, |(_, bytes)| {
             questions(&String::from_utf8_lossy(bytes))
         });
-    let now = read_lists(&change.tree);
+    let now = by_the_base(read_lists(&change.tree), &base);
     let mut findings = Vec::new();
     let mut granted: BTreeMap<&str, BTreeMap<usize, u64>> = BTreeMap::new();
     for (path, read) in &now {
@@ -454,6 +475,82 @@ fn held_against_base(change: &Change) -> Vec<Finding> {
     }
     findings.extend(figures_risen(&base, &now, &granted));
     findings
+}
+
+/// The change's lists `now`, each read by its base's declaration, from
+/// `base`, where the change declares no longer what the base declares
+/// ([`dropped`]):
+/// what a list may do is judged by the base's declaration, never by the
+/// change's alone, so that a figure redeclared as a name still counts to
+/// its crate's sum. A list the base has not, or whose figures the change
+/// keeps, stands as the change reads it.
+fn by_the_base(
+    now: BTreeMap<String, Read>,
+    base: &BTreeMap<String, Read>,
+) -> BTreeMap<String, Read> {
+    now.into_iter()
+        .map(|(path, read)| {
+            let redeclared = base.get(&path).map_or_else(Vec::new, |before| {
+                dropped(&before.declaration, &read.declaration)
+            });
+            let read = match base.get(&path) {
+                Some(before) if !redeclared.is_empty() => {
+                    let (rows, misread) = read_by(&read, &before.declaration);
+                    Read {
+                        rows,
+                        redeclared,
+                        misread,
+                        ..read
+                    }
+                }
+                _ => read,
+            };
+            (path, read)
+        })
+        .collect()
+}
+
+/// The rows of `read` by `declaration`, each line that is no row by it
+/// read by the list's own, so that no row of the change leaves the
+/// comparison with its base; and those lines.
+fn read_by(read: &Read, declaration: &Declaration) -> (Vec<Row>, Vec<usize>) {
+    let (by_the_base, misread) = rows(&read.text, declaration);
+    let lines: BTreeSet<usize> = by_the_base.iter().map(|row| row.line).collect();
+    let mut every: Vec<Row> = read
+        .rows
+        .iter()
+        .filter(|row| !lines.contains(&row.line))
+        .cloned()
+        .chain(by_the_base)
+        .collect();
+    every.sort_by_key(|row| row.line);
+    (every, misread.into_iter().map(|(line, _)| line).collect())
+}
+
+/// What of the base's declaration `before` the change's, `now`, declares
+/// no longer, each said as written: a figure `#<unit>`, a keyed column
+/// `[<key>:]` or the `# whole:` line -- each a way the base's rules hold the
+/// list's rows, which the change cannot switch off by declaring otherwise.
+fn dropped(before: &Declaration, now: &Declaration) -> Vec<String> {
+    let mut dropped: Vec<String> = before
+        .columns
+        .iter()
+        .filter_map(|column| {
+            let said = match column {
+                Column::Figure(unit) => format!("the figure `#{unit}`"),
+                Column::Keyed(key) => format!("the column `[{key}:]`"),
+                // A named column renamed changes no rule's hold on the rows.
+                Column::Named(_) => return None,
+            };
+            (!now.columns.contains(column)).then_some(said)
+        })
+        .collect();
+    if let Some(unit) = &before.whole
+        && now.whole.as_ref() != Some(unit)
+    {
+        dropped.push(format!("`# whole: #{unit}`"));
+    }
+    dropped
 }
 
 /// What each row of `read` the owner granted in the change may raise its
@@ -566,7 +663,10 @@ fn against_base(path: &str, read: &Read, before: Option<&Read>, grants: &Grants)
             ),
         ));
     }
-    let whole = read.declaration.whole.is_some();
+    findings.extend(redeclared(path, read, grants));
+    // Whole by the base's declaration as well as the change's: a `# whole:`
+    // dropped together with its keyed column switches no check off.
+    let whole = before.declaration.whole.is_some() || read.declaration.whole.is_some();
     let mut found =
         |row: &Row, message: String| findings.push(finding(BASE_ID, path, row.line, message));
     let mut unmatched: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
@@ -625,6 +725,46 @@ fn against_base(path: &str, read: &Read, before: Option<&Read>, grants: &Grants)
     findings
 }
 
+/// The findings of the list `read` at `path` where it declares no longer
+/// what its base declares ([`dropped`]): unless a row cites the owner's
+/// grant for it in `grants` -- a column is renamed or dropped openly, by a
+/// grant -- and, grant or none, each row the base's declaration cannot
+/// read, so that a grant for a declaration carries no row past the base.
+fn redeclared(path: &str, read: &Read, grants: &Grants) -> Vec<Finding> {
+    let redeclared = &read.redeclared;
+    let mut findings: Vec<Finding> = read
+        .misread
+        .iter()
+        .map(|line| {
+            finding(
+                BASE_ID,
+                path,
+                *line,
+                format!(
+                    "is no row by the base's declaration, which the change declares no longer ({}): \
+                     change the declaration alone, its rows as they read, and the rows after it",
+                    redeclared.join(", ")
+                ),
+            )
+        })
+        .collect();
+    if !redeclared.is_empty() && !read.rows.iter().any(|row| grants.given(row)) {
+        findings.push(finding(
+            BASE_ID,
+            path,
+            0,
+            format!(
+                "declares no longer {}, which the base declares: the base's declaration holds the \
+                 list's rows, and a column renamed or dropped is the owner's to grant -- write the \
+                 new declaration with granted: Q-<n> on a row, a settled question that names \
+                 {path} and that the list cites nowhere else",
+                redeclared.join(", ")
+            ),
+        ));
+    }
+    findings
+}
+
 /// What a row added without the owner's grant is told.
 fn ungranted(row: &Row, name: &str, what: &str) -> String {
     format!(
@@ -635,7 +775,9 @@ fn ungranted(row: &Row, name: &str, what: &str) -> String {
 }
 
 /// How `row` widens `was`, the base's row of its subject, where it does: a
-/// later last day, a last day dropped, a keyed column changed in a list
+/// later last day, a last day dropped, the debt tied to another roadmap
+/// row -- which may end later, and whose order the rule cannot know -- a
+/// keyed column changed in a list
 /// whose rows except a `whole` -- `lines: 3-9` dropped excepts the file --
 /// or a breach made data; `breaches` says whether each is a breach.
 fn widened(row: &Row, was: &Row, breaches: (bool, bool), whole: bool) -> Option<String> {
@@ -660,6 +802,15 @@ fn widened(row: &Row, was: &Row, breaches: (bool, bool), whole: bool) -> Option<
             ));
         }
         _ => {}
+    }
+    if let Some(earlier) = &was.ended_by
+        && row.ended_by.as_ref() != Some(earlier)
+    {
+        return Some(format!(
+            "ties {subject} to {} where the base ends it by {earlier}: another row to end it, \
+             perhaps a later one, is {grant}",
+            row.ended_by.as_deref().unwrap_or("no row")
+        ));
     }
     if whole && row.keyed != was.keyed {
         return Some(format!(
