@@ -14,9 +14,20 @@
 //! cargo does read, its home's `config.toml`, beside atomos's own settings:
 //!
 //! - `[target.x86_64-unknown-linux-gnu] rustflags`, as pairs of `-C` and a
-//!   `target-cpu` or `target-feature` setting;
+//!   `target-cpu` setting;
 //! - `[env] CFLAGS_x86_64_unknown_linux_gnu`, of `-march` and `-mtune`
 //!   flags, which the `cc` crate passes to the C it compiles.
+//!
+//! The processor named is atomos's baseline
+//! ([`atomos_hardware::level::BASELINE`], decision 0301), for both
+//! compilers, and nothing beside it: a `target-cpu` or `-march` of a newer
+//! level, or a `target-feature` that adds an instruction set, would build
+//! programs that stop with an illegal instruction on a machine the
+//! installer admits; an older one, a feature taken away, or no processor
+//! named at all -- the oldest x86-64 -- builds programs other than those
+//! the tests hold. Such a file fails the build, which says why, rather than
+//! the machine. Only the tuning (`-mtune`) is chosen freely: it adds no
+//! instruction and takes none away.
 //!
 //! `[alias]` is read and left out: an alias names a command cargo is run
 //! with, and the compile runs `cargo build`, which no alias can name -- a
@@ -25,6 +36,8 @@
 //!
 //! A setting the workspace needs beyond these is added here, on purpose,
 //! with what it may say -- never passed on unread.
+
+use atomos_hardware::level::BASELINE;
 
 /// The table of the target's settings, as the file heads it.
 const TARGET_TABLE: &str = "[target.x86_64-unknown-linux-gnu]";
@@ -38,7 +51,8 @@ const ALIAS_TABLE: &str = "[alias]";
 /// The variable of the flags the `cc` crate compiles C for the target with.
 const CFLAGS: &str = "CFLAGS_x86_64_unknown_linux_gnu";
 
-/// The codegen settings a `-C` may carry: those that choose the processor.
+/// The codegen settings a `-C` is read with: those that choose the
+/// processor, of which only the baseline's `target-cpu` is passed on.
 const CODEGEN: [&str; 2] = ["target-cpu=", "target-feature="];
 
 /// The C compiler's flags `CFLAGS` may carry: those that choose the
@@ -50,10 +64,15 @@ const C_FLAGS: [&str; 2] = ["-march=", "-mtune="];
 /// machines would build two programs.
 const HOST_DEPENDENT: &str = "native";
 
-/// The target feature no setting may name: a static C library, which makes
-/// the programs static -- not a processor's instructions, and a program
-/// whose libraries are checked against the environment would link none.
-const NOT_A_PROCESSOR: &str = "crt-static";
+/// The settings that name the processor the instructions are chosen for,
+/// which must name the baseline, as both compilers name it
+/// ([`atomos_hardware::level::Level::word`]).
+const PROCESSOR: [&str; 2] = ["target-cpu=", "-march="];
+
+/// The setting that adds or takes away instruction sets, or links the C
+/// library statically: none is passed on, the baseline is the processor
+/// whole.
+const FEATURES: &str = "target-feature=";
 
 /// What the workspace's `.cargo/config.toml` gives the compile.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -83,14 +102,43 @@ pub enum Malformed {
     },
     /// A flag that chooses more than the processor.
     #[error(
-        "line {line}: {flag:?} is no flag that chooses the processor -- -C target-cpu= or -C \
-         target-feature= for rustc, -march= or -mtune= for C"
+        "line {line}: {flag:?} is no flag that chooses the processor -- -C target-cpu= for \
+         rustc, -march= or -mtune= for C"
     )]
     Flag {
         /// The line.
         line: usize,
         /// The flag.
         flag: String,
+    },
+    /// A flag that builds for another processor than the baseline, or adds
+    /// to its instructions.
+    #[error(
+        "line {line}: {flag:?} builds for another processor than atomos's baseline, {level}: a \
+         newer one's instructions stop a program on machines atomos supports, and an older one \
+         or one with features taken away is not what the programs are tested on -- name \
+         target-cpu={level} and -march={level}, and no target feature",
+        level = BASELINE.word()
+    )]
+    NotTheBaseline {
+        /// The line.
+        line: usize,
+        /// The flag.
+        flag: String,
+    },
+    /// A file that does not name the baseline for both compilers, whose
+    /// programs would be built for the oldest x86-64.
+    #[error(
+        "the file names no processor for {compiler}, so its programs would be built for the \
+         oldest x86-64, which is not what they are tested on -- name {flag}{level} (decision \
+         0301)",
+        level = BASELINE.word()
+    )]
+    NoProcessor {
+        /// The compiler that is told none.
+        compiler: &'static str,
+        /// The flag that names it, without its value.
+        flag: &'static str,
     },
     /// A table or a setting said a second time.
     #[error("line {0} says again what an earlier line said")]
@@ -115,8 +163,9 @@ enum Table {
 /// # Errors
 ///
 /// [`Malformed`]: a line that is no comment, no table this reads, and no
-/// setting of it; a flag that chooses more than the processor; a table or a
-/// setting said twice.
+/// setting of it; a flag that chooses more than the processor, or another
+/// one than the baseline; a table or a setting said twice; no processor
+/// named for one of the compilers.
 pub fn read(text: &str) -> Result<Settings, Malformed> {
     let mut settings = Settings::default();
     let mut table = Table::Top;
@@ -167,6 +216,27 @@ pub fn read(text: &str) -> Result<Settings, Malformed> {
             return Err(Malformed::Twice(number));
         }
         seen.push(said);
+    }
+    if !settings
+        .rustflags
+        .iter()
+        .any(|flag| flag.starts_with(PROCESSOR[0]))
+    {
+        return Err(Malformed::NoProcessor {
+            compiler: "rustc, in [target.x86_64-unknown-linux-gnu] rustflags",
+            flag: "-C target-cpu=",
+        });
+    }
+    if !settings
+        .cflags
+        .iter()
+        .flat_map(|flags| flags.split(' '))
+        .any(|flag| flag.starts_with(PROCESSOR[1]))
+    {
+        return Err(Malformed::NoProcessor {
+            compiler: "C, in [env] CFLAGS_x86_64_unknown_linux_gnu",
+            flag: "-march=",
+        });
     }
     Ok(settings)
 }
@@ -223,9 +293,9 @@ fn rustflags(flags: &[String], line: usize) -> Result<(), Malformed> {
 }
 
 /// `flag`, line `line`, if it begins with one of `allowed` and the rest is
-/// a word of lower-case letters, digits and `-_.,+` -- and names a processor
-/// of its own rather than the one that compiles ([`HOST_DEPENDENT`]), and
-/// no feature that changes more than the instructions ([`NOT_A_PROCESSOR`]).
+/// a word of lower-case letters, digits and `-_.,+` that names a processor
+/// of its own rather than the one that compiles ([`HOST_DEPENDENT`]) -- and
+/// that processor is the baseline, and no target feature is set beside it.
 fn held(flag: &str, allowed: &[&str], line: usize) -> Result<(), Malformed> {
     let value = allowed
         .iter()
@@ -236,17 +306,21 @@ fn held(flag: &str, allowed: &[&str], line: usize) -> Result<(), Malformed> {
                     byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_.,+".contains(&byte)
                 })
                 && *value != HOST_DEPENDENT
-                && !value
-                    .split(',')
-                    .any(|feature| feature.trim_start_matches(['+', '-']) == NOT_A_PROCESSOR)
         });
-    match value {
-        Some(_) => Ok(()),
-        None => Err(Malformed::Flag {
+    let Some(value) = value else {
+        return Err(Malformed::Flag {
             line,
             flag: flag.to_owned(),
-        }),
+        });
+    };
+    let names_the_processor = PROCESSOR.iter().any(|prefix| flag.starts_with(prefix));
+    if (names_the_processor && value != BASELINE.word()) || flag.starts_with(FEATURES) {
+        return Err(Malformed::NotTheBaseline {
+            line,
+            flag: flag.to_owned(),
+        });
     }
+    Ok(())
 }
 
 /// The strings `value` is, an array of [`super::basic_string`]s on one line, a comma
@@ -273,7 +347,13 @@ pub(super) fn strings(value: &str) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Malformed, Settings, read};
+    use super::{BASELINE, Malformed, Settings, read};
+
+    /// `text` with each `BASELINE` the baseline's name, so that the tests
+    /// hold whichever level it is.
+    fn on_the_baseline(text: &str) -> String {
+        text.replace("BASELINE", BASELINE.word())
+    }
 
     /// The workspace's own, as it is.
     const OURS: &str = include_str!("../../../../.cargo/config.toml");
@@ -281,37 +361,161 @@ mod tests {
     #[test]
     fn the_workspace_s_own_file_gives_the_processor_and_nothing_else() {
         let settings = read(OURS).expect("ours reads");
-        assert_eq!(settings.rustflags, ["-C", "target-cpu=x86-64-v3"]);
-        assert_eq!(settings.cflags.as_deref(), Some("-march=x86-64-v3"));
+        assert_eq!(
+            settings.rustflags,
+            ["-C".to_owned(), on_the_baseline("target-cpu=BASELINE")]
+        );
+        assert_eq!(settings.cflags, Some(on_the_baseline("-march=BASELINE")));
         assert_eq!(
             settings.written("/cargo/registry/src/index"),
-            "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
+            on_the_baseline(
+                "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
              \"/cargo/registry/src/index\"\n\n[net]\noffline = true\n\n\
-             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
-             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n"
+             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\n\
+             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n"
+            )
         );
     }
 
     #[test]
-    fn a_file_that_says_nothing_gives_cargo_its_sources_alone() {
-        let settings = read("# nothing\n\n").expect("it reads");
-        assert_eq!(settings, Settings::default());
+    fn settings_of_nothing_give_cargo_its_sources_alone() {
         assert_eq!(
-            settings.written("/c"),
+            Settings::default().written("/c"),
             "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
              \"/c\"\n\n[net]\noffline = true\n"
         );
-        let features = read(
-            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-feature=+avx2,-fma\", \
-             \"-C\", \"target-cpu=znver4\"]\n[env]\nCFLAGS_x86_64_unknown_linux_gnu = \
-             \"-march=x86-64-v3 -mtune=generic\"\n",
-        )
+    }
+
+    #[test]
+    fn a_tuning_beside_the_baseline_is_passed_on_as_it_is() {
+        // It adds no instruction and takes none away.
+        let tuned = read(&on_the_baseline(
+            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-mtune=znver4 -march=BASELINE\"\n",
+        ))
         .expect("it reads");
-        assert_eq!(features.rustflags.len(), 4);
         assert_eq!(
-            features.cflags.as_deref(),
-            Some("-march=x86-64-v3 -mtune=generic")
+            tuned.rustflags,
+            ["-C".to_owned(), on_the_baseline("target-cpu=BASELINE")]
         );
+        assert_eq!(
+            tuned.cflags,
+            Some(on_the_baseline("-mtune=znver4 -march=BASELINE"))
+        );
+    }
+
+    #[test]
+    fn a_file_that_names_no_processor_for_a_compiler_fails_the_build_naming_it() {
+        // Without one, the compiler builds for the oldest x86-64: programs
+        // other than those the tests hold.
+        for (text, compiler, flag) in [
+            (
+                "# nothing\n\n",
+                "rustc, in [target.x86_64-unknown-linux-gnu] rustflags",
+                "-C target-cpu=",
+            ),
+            (
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = []\n\
+                 [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n",
+                "rustc, in [target.x86_64-unknown-linux-gnu] rustflags",
+                "-C target-cpu=",
+            ),
+            (
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n",
+                "C, in [env] CFLAGS_x86_64_unknown_linux_gnu",
+                "-march=",
+            ),
+            (
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+                 [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-mtune=generic\"\n",
+                "C, in [env] CFLAGS_x86_64_unknown_linux_gnu",
+                "-march=",
+            ),
+        ] {
+            let text = on_the_baseline(text);
+            let refused = read(&text).expect_err(&text);
+            assert_eq!(refused, Malformed::NoProcessor { compiler, flag }, "{text}");
+            assert!(
+                refused.to_string().contains(&on_the_baseline(&format!(
+                    "names no processor for {compiler}, so its programs would be built for the \
+                     oldest x86-64, which is not what they are tested on -- name {flag}BASELINE"
+                ))),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
+    #[test]
+    fn another_processor_than_the_baseline_fails_the_build_naming_its_line_and_flag() {
+        // An instruction the baseline lacks would stop the program on a
+        // machine the installer admits; the build refuses it instead.
+        for (text, line, flag) in [
+            (
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v4\"]\n",
+                2,
+                "target-cpu=x86-64-v4",
+            ),
+            (
+                "# a newer one\n[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \
+                 \"target-cpu=BASELINE\", \"-C\", \"target-cpu=znver4\"]\n",
+                3,
+                "target-cpu=znver4",
+            ),
+            (
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-feature=-fma,+avx2\"]\n",
+                2,
+                "target-feature=-fma,+avx2",
+            ),
+            (
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-feature=sha\"]\n",
+                2,
+                "target-feature=sha",
+            ),
+            // An older processor in all but its name.
+            (
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\", \
+                 \"-C\", \"target-feature=-avx2,-fma\"]\n",
+                2,
+                "target-feature=-avx2,-fma",
+            ),
+            // A static C library: not a processor's instructions, and a
+            // program whose libraries are checked against the environment
+            // would link none.
+            (
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-feature=+crt-static\"]\n",
+                2,
+                "target-feature=+crt-static",
+            ),
+            (
+                "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-mtune=generic -march=x86-64-v4\"\n",
+                2,
+                "-march=x86-64-v4",
+            ),
+            (
+                "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=haswell\"\n",
+                2,
+                "-march=haswell",
+            ),
+        ] {
+            let text = on_the_baseline(text);
+            let refused = read(&text).expect_err(&text);
+            assert_eq!(
+                refused,
+                Malformed::NotTheBaseline {
+                    line,
+                    flag: flag.to_owned()
+                },
+                "{text}"
+            );
+            assert!(
+                refused.to_string().contains(&on_the_baseline(
+                    "another processor than atomos's baseline, BASELINE"
+                )),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
     }
 
     #[test]
@@ -328,7 +532,7 @@ mod tests {
                 "[env]\nCFLAGS_x86_64_unknown_linux_gnu = { value = \"-O2\" }\n",
                 2,
             ),
-            ("rustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n", 1),
+            ("rustflags = [\"-C\", \"target-cpu=BASELINE\"]\n", 1),
             (
                 "[target.x86_64-unknown-linux-gnu]\nrustflags = \"-C target-cpu=a\"\n",
                 2,
@@ -349,9 +553,13 @@ mod tests {
             ("[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C]\n", 2),
             ("[target.x86_64-unknown-linux-gnu]\nrustflags = [-C]\n", 2),
             ("[target.'cfg(unix)']\nrustflags = []\n", 1),
-            ("[env]\nCFLAGS_x86_64_unknown_linux_gnu=\"-march=a\"\n", 2),
+            (
+                "[env]\nCFLAGS_x86_64_unknown_linux_gnu=\"-march=BASELINE\"\n",
+                2,
+            ),
         ] {
-            let refused = read(text).expect_err(text);
+            let text = on_the_baseline(text);
+            let refused = read(&text).expect_err(&text);
             assert!(
                 matches!(&refused, Malformed::Unpassed { line: at, .. } if *at == line),
                 "{text}: {}",
@@ -389,7 +597,7 @@ mod tests {
                 "target-cpu=A/B",
             ),
             (
-                "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=a -fplugin=/tmp/p.so\"\n",
+                "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE -fplugin=/tmp/p.so\"\n",
                 "-fplugin=/tmp/p.so",
             ),
             (
@@ -400,13 +608,9 @@ mod tests {
                 "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=native\"\n",
                 "-march=native",
             ),
-            (
-                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \
-                 \"target-feature=+avx2,+crt-static\"]\n",
-                "target-feature=+avx2,+crt-static",
-            ),
         ] {
-            let refused = read(text).expect_err(text);
+            let text = on_the_baseline(text);
+            let refused = read(&text).expect_err(&text);
             assert_eq!(
                 refused,
                 Malformed::Flag {
@@ -425,9 +629,19 @@ mod tests {
 
     #[test]
     fn an_alias_is_left_out_and_anything_else_in_its_table_refused() {
-        let settings = read("[alias]\nxtask = \"run --package x --\"\nb-2 = \"build\"\n")
-            .expect("aliases read");
-        assert_eq!(settings, Settings::default(), "nothing of them passed on");
+        let processor = on_the_baseline(
+            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n",
+        );
+        let settings = read(&format!(
+            "{processor}[alias]\nxtask = \"run --package x --\"\nb-2 = \"build\"\n"
+        ))
+        .expect("aliases read");
+        assert_eq!(
+            settings,
+            read(&processor).expect("it reads"),
+            "nothing of them passed on"
+        );
         for (text, line) in [
             ("[alias]\nb = [\"build\"]\n", 2),
             ("[alias]\nB = \"build\"\n", 2),
@@ -436,7 +650,8 @@ mod tests {
             ("[alias]\nrustflags = [\"-C\", \"target-cpu=x\"]\n", 2),
             ("[alias]\n[alias]\n", 2),
         ] {
-            let refused = read(text).expect_err(text);
+            let text = on_the_baseline(text);
+            let refused = read(&text).expect_err(&text);
             assert!(
                 matches!(refused, Malformed::Unpassed { line: at, .. } if at == line)
                     || refused == Malformed::Twice(line),
@@ -455,12 +670,13 @@ mod tests {
                 3,
             ),
             (
-                "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=a\"\n\
-                 CFLAGS_x86_64_unknown_linux_gnu = \"-march=a\"\n",
+                "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n\
+                 CFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n",
                 3,
             ),
         ] {
-            let refused = read(text).expect_err(text);
+            let text = on_the_baseline(text);
+            let refused = read(&text).expect_err(&text);
             assert_eq!(refused, Malformed::Twice(line), "{text}");
             assert_eq!(
                 refused.to_string(),

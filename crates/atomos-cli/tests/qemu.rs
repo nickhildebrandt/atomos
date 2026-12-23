@@ -98,8 +98,9 @@ mod real_world;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_hardware::level::BASELINE;
 use atomos_provider_simulator::Proof;
-use atomos_qemu::machine::{self, Card, Display, Handed, Network};
+use atomos_qemu::machine::{self, Card, Display, Handed, Network, Processor};
 use atomos_testkit::qemu::{
     self, Machine, NETWORK_CARD, booted_from, card, credential, described, enclosing, plain,
     user_network, workspace,
@@ -174,36 +175,54 @@ use common::fixtures::edited;
 
 #[test]
 fn a_configuration_becomes_a_machine_that_starts() {
-    let at = workspace();
+    starts_with_every_claim_held(&workspace(), Processor::Newest);
+}
+
+#[test]
+fn a_configuration_becomes_a_machine_that_starts_on_the_oldest_processor_atomos_supports() {
+    // Decision 0301: the oldest processor of the baseline with AES-NI --
+    // QEMU's Haswell for x86-64-v3, without AVX-512, the SHA extensions or
+    // VAES -- boots the image every program of which atomos compiled, and
+    // every claim holds there: what a library chooses at start for those
+    // takes its fallback, and an AVX-512 instruction outside such a choice
+    // would fault in it.
+    starts_with_every_claim_held(&workspace(), Processor::Model(BASELINE.oldest_model()));
+}
+
+/// The gateway's configuration, built in `at`, installed on its disks and
+/// started on a machine of `processor`: it hands over, creates its pool and
+/// holds every claim it makes about itself.
+fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
     signing_keys(&at.join("keys"));
-    let image = build_the_image(&at);
+    let image = build_the_image(at);
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
 
     // On a disk around it, as an installation's: and Q-370, the gateway's
     // pool `system` is two disks, which the installer marks as its members --
     // stood in for here -- and the machine creates the pool on them at its
     // first start.
-    let members = pool_disks(&at, "system", 2);
+    let members = pool_disks(at, "system", 2);
     let disk = at.join("gateway.qcow2");
     around(
         &disk,
         &image,
         pool_listed("system", 2).as_bytes(),
-        Starting::Built(&output(&at, "efi")),
+        Starting::Built(&output(at, "efi")),
     );
     // Its vault opened by its TPM (decision 0258): handed what the test's
     // stand-in for atomos Setup seals at the first start, which starts the
     // machine again.
     let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
+        &enrolled_firmware(&at.join("keys"), at),
+        at,
         &machine::Machine {
+            processor,
             disks: beside_its_own(&disk, &members),
-            credentials: vec![flagship_staged(&at)],
-            ..described(&at)
+            credentials: vec![flagship_staged(at)],
+            ..described(at)
         },
     );
     // Long enough for firmware to read a hundred and eighty megabytes off an

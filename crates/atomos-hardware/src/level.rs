@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The microarchitecture level of the x86-64 psABI everything atomos
+//! compiles assumes, [`BASELINE`] (decision 0301): the one value the
+//! processor's capability, the image programs' build, the oldest processor
+//! its tests boot and `.cargo/config.toml` follow.
+//!
+//! A level is a set of instruction sets, each level holding the one below
+//! (System V ABI, AMD64 supplement, §3.1.1). Its name is the one rustc's
+//! `-C target-cpu` and GCC's `-march` take for it.
+
+use crate::cpuid::Features;
+
+/// A microarchitecture level of the x86-64 psABI that atomos builds for.
+/// One, by the owner's decision of 2026-12-23 (decision 0301): no older
+/// processor is supported, and nothing chooses between levels at run time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    /// x86-64-v3: AVX, AVX2, BMI1, BMI2, F16C, FMA, LZCNT, MOVBE and XSAVE
+    /// enabled by the operating system, over x86-64-v2's CMPXCHG16B,
+    /// LAHF/SAHF, POPCNT, SSE3, SSSE3, SSE4.1 and SSE4.2 -- Intel's Core
+    /// from Haswell (2013) and its Atom cores from Gracemont (2021), AMD's
+    /// Excavator (2015) and Zen; not AMD's low-power Jaguar and Puma.
+    V3,
+}
+
+/// The level everything atomos compiles assumes (decision 0301): what
+/// `.cargo/config.toml` builds for, what every image's requirements name at
+/// their minimum and the installer holds a machine to, the only processor
+/// the image programs' build passes on, and the level of the oldest
+/// processor the tests boot.
+pub const BASELINE: Level = Level::V3;
+
+/// A processor below the baseline, refused in one sentence that says why:
+/// every program of atomos would stop at its first instruction of the
+/// level, with no word of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "this processor lacks {level} (AVX2, BMI2 and FMA among it), which every program of atomos \
+     is compiled for, so atomos does not run on it: a machine of Intel's Core from Haswell, its \
+     Atom cores from Gracemont, or AMD's Excavator and Zen (decision 0301)",
+    level = .0.word()
+)]
+pub struct Below(pub Level);
+
+/// That a processor of `features` has the baseline's level.
+///
+/// # Errors
+///
+/// [`Below`], where it lacks any instruction set of it.
+pub fn held(features: &Features) -> Result<(), Below> {
+    if BASELINE.of(features) {
+        Ok(())
+    } else {
+        Err(Below(BASELINE))
+    }
+}
+
+impl Level {
+    /// Its name, as the psABI, rustc's `-C target-cpu`, GCC's `-march` and
+    /// a record write it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::V3 => "x86-64-v3",
+        }
+    }
+
+    /// Whether a processor of `features` has every instruction set of the
+    /// level, and of the levels below it.
+    #[must_use]
+    pub fn of(self, features: &Features) -> bool {
+        match self {
+            Self::V3 => {
+                features.cmpxchg16b
+                    && features.lahf_sahf
+                    && features.popcnt
+                    && features.sse3
+                    && features.ssse3
+                    && features.sse4_1
+                    && features.sse4_2
+                    && features.avx
+                    && features.avx2
+                    && features.bmi1
+                    && features.bmi2
+                    && features.f16c
+                    && features.fma
+                    && features.lzcnt
+                    && features.movbe
+                    && features.xsave
+            }
+        }
+    }
+
+    /// QEMU's model of the oldest processor of the level that an image's
+    /// requirements admit -- the level's first with AES-NI and PCLMULQDQ --
+    /// in the version without TSX, which the build VMs' hosts do not give
+    /// and which is no part of the level: Haswell's.
+    #[must_use]
+    pub fn oldest_model(self) -> &'static str {
+        match self {
+            Self::V3 => "Haswell-v2",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BASELINE, Below, Level, held};
+    use crate::cpuid::{Features, haswell};
+
+    /// The setters that take away each flag the level asks for: x86-64-v2's
+    /// seven, then x86-64-v3's own nine.
+    const FLAGS: [fn(&mut Features); 16] = [
+        |f| f.cmpxchg16b = false,
+        |f| f.lahf_sahf = false,
+        |f| f.popcnt = false,
+        |f| f.sse3 = false,
+        |f| f.ssse3 = false,
+        |f| f.sse4_1 = false,
+        |f| f.sse4_2 = false,
+        |f| f.avx = false,
+        |f| f.avx2 = false,
+        |f| f.bmi1 = false,
+        |f| f.bmi2 = false,
+        |f| f.f16c = false,
+        |f| f.fma = false,
+        |f| f.lzcnt = false,
+        |f| f.movbe = false,
+        |f| f.xsave = false,
+    ];
+
+    #[test]
+    fn the_level_is_every_flag_of_its_own_and_of_the_level_below() {
+        assert!(Level::V3.of(&haswell()));
+        assert!(!Level::V3.of(&Features::default()));
+        for (at, take) in FLAGS.iter().enumerate() {
+            let mut short = haswell();
+            take(&mut short);
+            assert!(!Level::V3.of(&short), "flag {at}");
+        }
+        // It asks for no AES-NI: that is a capability of its own.
+        let mut without = haswell();
+        without.aes = false;
+        without.pclmulqdq = false;
+        assert!(Level::V3.of(&without));
+    }
+
+    #[test]
+    fn a_processor_below_the_baseline_is_refused_in_one_sentence_that_says_why() {
+        assert_eq!(held(&haswell()), Ok(()));
+        // x86-64-v2 with MOVBE and XSAVE, as the small Atom-class cores
+        // before Gracemont: nothing of v3's vectors or bit operations.
+        let mut older = haswell();
+        older.avx = false;
+        older.avx2 = false;
+        older.bmi1 = false;
+        older.bmi2 = false;
+        older.f16c = false;
+        older.fma = false;
+        older.lzcnt = false;
+        let refused = held(&older).expect_err("no AVX2");
+        assert_eq!(refused, Below(BASELINE));
+        let said = refused.to_string();
+        assert!(
+            said.starts_with(
+                "this processor lacks x86-64-v3 (AVX2, BMI2 and FMA among it), which every \
+                 program of atomos is compiled for, so atomos does not run on it"
+            ),
+            "{said}"
+        );
+        assert_eq!(said.matches(". ").count(), 0, "one sentence: {said}");
+    }
+
+    #[test]
+    fn the_level_is_named_as_the_compilers_and_qemu_name_it() {
+        assert_eq!(Level::V3.word(), "x86-64-v3");
+        assert_eq!(Level::V3.oldest_model(), "Haswell-v2");
+    }
+
+    #[test]
+    fn the_baseline_is_the_level_the_workspace_compiles_for() {
+        // `.cargo/config.toml`, which every program atomos compiles is
+        // built by, names the baseline for Rust and for C.
+        let config = include_str!("../../../.cargo/config.toml");
+        let word = BASELINE.word();
+        assert!(
+            config.contains(&format!("rustflags = [\"-C\", \"target-cpu={word}\"]")),
+            "{config}"
+        );
+        assert!(
+            config.contains(&format!(
+                "CFLAGS_x86_64_unknown_linux_gnu = \"-march={word}\""
+            )),
+            "{config}"
+        );
+    }
+}

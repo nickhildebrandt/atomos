@@ -6,9 +6,10 @@
 //!
 //! The reader answers or refuses, never panics, and stops; what it answers
 //! chooses the processor and nothing more -- rustc's flags in pairs of `-C`
-//! and `target-cpu=` or `target-feature=`, C's each `-march=` or `-mtune=`
-//! -- and what it writes for cargo's home reads back as the same. A seed is
-//! the workspace's own file.
+//! and `target-cpu=`, C's each `-march=` or `-mtune=` -- the processor
+//! named, for both compilers, and named the baseline, no target feature
+//! beside it (decision 0301), and what it writes for cargo's home reads
+//! back as the same. A seed is the workspace's own file.
 
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
@@ -17,20 +18,31 @@ fn exercise(data: &[u8]) {
     let Ok(settings) = atomos_engine::programs::cargo_config::read(text) else {
         return;
     };
+    let baseline = atomos_hardware::level::BASELINE.word();
     for pair in settings.rustflags.chunks(2) {
         assert!(
-            pair.len() == 2
-                && pair[0] == "-C"
-                && (pair[1].starts_with("target-cpu=") || pair[1].starts_with("target-feature=")),
+            pair.len() == 2 && pair[0] == "-C",
             "a rustc flag that chooses more than the processor"
         );
+        assert_eq!(
+            pair[1].strip_prefix("target-cpu="),
+            Some(baseline),
+            "a rustc setting other than the baseline's processor"
+        );
     }
+    assert!(!settings.rustflags.is_empty(), "no processor for rustc");
+    let mut marches = 0;
     for flag in settings.cflags.iter().flat_map(|flags| flags.split(' ')) {
         assert!(
             flag.starts_with("-march=") || flag.starts_with("-mtune="),
             "a C flag that chooses more than the processor"
         );
+        if let Some(processor) = flag.strip_prefix("-march=") {
+            assert_eq!(processor, baseline, "a processor other than the baseline");
+            marches += 1;
+        }
     }
+    assert!(marches > 0, "no processor for C");
     let written = settings.written("/cargo/registry/src/index");
     let tables: String = written
         .split("\n\n")
