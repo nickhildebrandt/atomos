@@ -802,15 +802,32 @@ fn pages_from_a_feeder_are_asked_for_a_second_after_the_last_arrived_where_the_q
 
 #[test]
 fn a_page_cut_off_is_said_truncated() {
-    for device in [Device::lide_400(), Device::lide_400().chunked()] {
-        let (_simulated, scanner, job) = started(
-            device.with_pages(1, &vec![9; 100_000], "image/jpeg"),
-            Faults {
-                cut_page_after: Some(70_000),
-                ..Faults::default()
-            },
-            Quirks::default(),
-        );
+    // Over HTTP, and over TLS, whose connection the scanner ends without
+    // TLS's closure (decision 0261, amended 2026-12-23).
+    for (device, tls) in [
+        (Device::lide_400(), false),
+        (Device::lide_400().chunked(), false),
+        (Device::lide_400(), true),
+        (Device::lide_400().chunked(), true),
+    ] {
+        let device = device.with_pages(1, &vec![9; 100_000], "image/jpeg");
+        let faults = Faults {
+            cut_page_after: Some(70_000),
+            ..Faults::default()
+        };
+        let (_simulated, scanner, job) = if tls {
+            let simulated = simulator::Scanner::start_tls(device, faults, "localhost");
+            let agent = atomos_https::agent_trusting_only(
+                ureq::Agent::config_builder(),
+                simulated.certificate(),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let scanner = Scanner::new(agent, &simulated.base());
+            let job = said(scanner.start(&settings(Input::Platen), &endless()));
+            (simulated, scanner, job)
+        } else {
+            started(device, faults, Quirks::default())
+        };
         let mut sink = Kept::default();
         let error = scanner
             .next(&job, &mut sink, &endless())
