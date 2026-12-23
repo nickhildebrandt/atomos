@@ -26,14 +26,6 @@ harness = false
 name = "policy"
 
 [[test]]
-# A measurement of the sandbox under a flood of calls (M15.10), run by hand:
-# both halves in one binary, as the apt test.
-harness = false
-name = "flood"
-# Debian's packages come from a mirror, as the apt test's do.
-required-features = ["network"]
-
-[[test]]
 # A whole build with a plain package whose dependency's script makes a key:
 # both halves in one binary, as the apt test.
 harness = false

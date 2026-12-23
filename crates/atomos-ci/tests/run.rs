@@ -108,8 +108,11 @@ fn held(
             key: "builder".to_owned(),
         },
     );
-    // The stages are the script's alone: a job of the driver's own beside
-    // one (the contract stage's cryptography audit) is tested in its module.
+    // The stages are the script's alone: the jobs of the driver's own
+    // beside them are tested where they are written -- the contract
+    // stage's cryptography audit in its module, its job that asks cargo for
+    // the workspace's test targets where it has a workspace (atomos-xtask's
+    // tests/suites.rs) -- and would race these runs' order of ending.
     plan.jobs
         .retain(|job| matches!(job.work, plan::Work::Legacy { .. }));
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
