@@ -24,11 +24,11 @@
 //! machine's own refusal of a manifest for another being the second; the
 //! version systemd-boot started, and whether the manifest beside its UKI
 //! proves it (decision 0078) -- `proven no`, where it does not, and the
-//! version is a name nothing signs; the root hash `atomos-init` verified the
-//! system against; whether that version is on trial -- its UKI's name on the
-//! ESP still counting its boots, while no update is written -- or good; and
-//! the day of the minimum version the TPM holds, `unread` where the floor's
-//! unit left none.
+//! version is a name nothing signs; the root hash the system was verified
+//! against, as the kernel shows the verified root's identifier; whether
+//! that version is on trial -- its UKI's name on the ESP still counting its
+//! boots, while no update is written -- or good; and the day of the minimum
+//! version the TPM holds, `unread` where the floor's unit left none.
 //!
 //! What vouches for it is the connection it is read over: mutual TLS with
 //! the machine's receiver, whose key the administrator's command pins

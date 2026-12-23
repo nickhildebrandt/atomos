@@ -371,11 +371,12 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
 
 #[test]
 fn a_machine_started_with_no_root_hash_writes_nothing() {
-    // No root hash recorded -- an image whose atomos-init records none --
+    // No root hash shown -- a verified root made without the identifier
+    // atomos-init gives it, which the kernel shows as an empty line --
     // whatever the UKI on the ESP names: what it was verified against is
     // not known, and nothing is written.
     let machine = Machine::new(None);
-    std::fs::remove_file(machine.path(atomos_init::slot::ROOT_HASH)).expect("taken away");
+    machine.write(common::IDENTIFIED, "\n");
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
     let error = written::newest(
         &machine.updater(),
@@ -384,7 +385,7 @@ fn a_machine_started_with_no_root_hash_writes_nothing() {
     )
     .expect_err("unrooted");
     assert!(
-        atomos_error::said(&error).contains(atomos_init::slot::ROOT_HASH),
+        atomos_error::said(&error).contains(common::IDENTIFIED),
         "{}",
         atomos_error::said(&error)
     );
