@@ -136,7 +136,7 @@ pub(crate) fn made_with(
         let original = crate::reading::hand_written(project)?;
         let changed = with_block(&original, &record, &admin.name, &signature)?;
         let path = vault::beside(project);
-        let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+        let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
         let mut opened = vault::opened_with(project, own)?;
         same_recipients(project, &opened, &recipients_of(project, &before)?)?;
         readable(project, &changed)?;
@@ -269,7 +269,7 @@ pub(crate) fn rotated_with(
             (&signature, read_uses.len(), &linked),
         )?;
         let path = vault::beside(project);
-        let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+        let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
         let opened = vault::opened_with(project, own)?;
         let listed = recipients_of(project, &before)?;
         same_recipients(project, &opened, &listed)?;
@@ -543,7 +543,7 @@ pub(crate) fn admitted(
     let record = used.signed_with(&recovery_key)?.to_string();
     changed = used_in(&changed, &used, &record)?;
     let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
     let mut opened = vault::opened_with(project, recovery_key.key())?;
     same_recipients(project, &opened, &recipients_of(project, &before)?)?;
     if appointment.rights.is_full() {

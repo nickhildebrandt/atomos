@@ -557,14 +557,19 @@ pub(crate) fn synced(directory: &Path) -> Result<(), Error> {
         .with_context(|| format!("syncing {}", directory.display()))
 }
 
+/// How often a lock another command holds is tried again while it is
+/// waited for ([`locked`]).
+pub(crate) const LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// The lock file at `lock`, made where it is not there, taken: `flock(2)`,
 /// exclusive, on the open file -- held while what it guards is read and
 /// written, `doing` it, so that two commands at once never write over
 /// what the other kept. Let go the moment it is dropped
 /// ([`atomos_syscall_process::locked::Locked`]), whatever process carries a copy of its
 /// descriptor, or when its command ends however it ends. Waited for,
-/// polled, for `wait` at most: a lock held past it is said rather than
-/// waited on for ever.
+/// tried again every [`LOCK_POLL`] on `clock` -- the machine's own,
+/// [`atomos_monotonic::Monotonic`], in a command -- for `wait` at most: a
+/// lock held past it is said rather than waited on for ever.
 ///
 /// # Errors
 ///
@@ -574,6 +579,7 @@ pub(crate) fn locked(
     lock: &Path,
     doing: &str,
     wait: std::time::Duration,
+    clock: &dyn atomos_monotonic::Clock,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -581,13 +587,13 @@ pub(crate) fn locked(
         .write(true)
         .open(lock)
         .with_context(|| format!("opening {}", lock.display()))?;
-    let began = std::time::Instant::now();
+    let began = clock.now();
     loop {
         match atomos_syscall_process::locked::Locked::try_exclusive(file) {
             Ok(held) => return Ok(held),
             Err(atomos_syscall_process::locked::Untaken::Held(again)) => {
                 anyhow::ensure!(
-                    began.elapsed() < wait,
+                    clock.now().duration_since(began) < wait,
                     "{} is held by another command {doing}, and was not let go within {} \
                      seconds: a lock is let go when its command ends, so one is still running \
                      -- let it finish, or stop it, and run this again",
@@ -595,12 +601,7 @@ pub(crate) fn locked(
                     wait.as_secs()
                 );
                 file = again;
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the lock; the event would be flock(2) waiting for it, \
-                              ended at the deadline by a timer's signal"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(100));
+                clock.pause(LOCK_POLL);
             }
             Err(atomos_syscall_process::locked::Untaken::Failed(error)) => {
                 return Err(error).with_context(|| format!("locking {}", lock.display()));
@@ -618,15 +619,90 @@ fn forbidden_writers(group: u32, own: u32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! The directory, and the one thing that must never happen to it.
 
+    use std::cell::{Cell, RefCell};
+    use std::time::{Duration, Instant};
+
     use atomos_engine::material::{Material, Want};
+    use atomos_monotonic::{Clock, Moved};
 
     use super::{
         SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, ready, secure_boot,
         secure_boot_made,
     };
+
+    /// A clock of a lock's test that lets go what holds the lock -- the lock
+    /// itself, or what keeps it -- at the first pause of the wait it counts: the moment the second locker, having
+    /// found the lock held, pauses before it tries again. So the wait is
+    /// seen to happen by its own event -- not assumed of a head start, which
+    /// a loaded machine may spend before the second locker asks -- and how
+    /// often it paused is counted.
+    pub(crate) struct LettingGo<Holding> {
+        /// What holds the lock, until the first pause.
+        held: RefCell<Option<Holding>>,
+        /// The time, moved by the pauses alone.
+        clock: Moved,
+        /// How often the wait paused.
+        paused: Cell<u32>,
+    }
+
+    impl<Holding> LettingGo<Holding> {
+        /// A clock that lets `held` go at the first pause.
+        pub(crate) fn of(held: Holding) -> Self {
+            Self {
+                held: RefCell::new(Some(held)),
+                clock: Moved::new(),
+                paused: Cell::new(0),
+            }
+        }
+
+        /// How often the wait paused, and how long it took on this clock.
+        pub(crate) fn waited(&self) -> (u32, Duration) {
+            (self.paused.get(), self.clock.passed())
+        }
+    }
+
+    impl<Holding> Clock for LettingGo<Holding> {
+        fn now(&self) -> Instant {
+            self.clock.now()
+        }
+
+        fn pause(&self, pause: Duration) {
+            self.paused.set(self.paused.get() + 1);
+            drop(self.held.borrow_mut().take());
+            self.clock.pause(pause);
+        }
+    }
+
+    #[test]
+    fn a_lock_held_past_its_wait_is_tried_again_every_poll_and_said_at_the_wait_s_end() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let lock = temporary.path().join("lock");
+        let clock = Moved::new();
+        let held = super::locked(&lock, "doing it", Duration::ZERO, &clock).expect("taken");
+        // Held for ever: tried again every poll, said once the wait is over,
+        // to the poll -- the wait on a clock only its pauses move.
+        let wait = 20 * super::LOCK_POLL;
+        let said = atomos_error::said(
+            super::locked(&lock, "doing it", wait, &clock)
+                .expect_err("held")
+                .as_ref(),
+        );
+        assert!(
+            said.starts_with(&format!(
+                "{} is held by another command doing it, and was not let go within 2 seconds",
+                lock.display()
+            )),
+            "{said}"
+        );
+        assert_eq!(clock.passed(), wait);
+        // Let go at the first pause: taken on the next try, one poll later.
+        let letting_go = LettingGo::of(held);
+        super::locked(&lock, "doing it", wait, &letting_go).expect("taken once let go");
+        assert_eq!(letting_go.waited(), (1, super::LOCK_POLL));
+    }
 
     /// A directory of its own per test, not made yet: `keys` in a temporary
     /// directory, which is gone again afterwards.
@@ -1190,7 +1266,13 @@ mod tests {
         );
         let lock = missing.join("lock");
         let unopened = said(
-            super::locked(&lock, "doing it", std::time::Duration::ZERO).expect_err("not there"),
+            super::locked(
+                &lock,
+                "doing it",
+                std::time::Duration::ZERO,
+                &atomos_monotonic::Monotonic,
+            )
+            .expect_err("not there"),
         );
         assert!(
             unopened.starts_with(&format!("opening {}: ", lock.display())),

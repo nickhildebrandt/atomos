@@ -193,7 +193,7 @@ pub(crate) fn renew(
         return forgotten(project, &held, &listing, output);
     }
     let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
     match listing {
         Listed::Current if held.in_place()? => {
             taken_away(&renewing)?;

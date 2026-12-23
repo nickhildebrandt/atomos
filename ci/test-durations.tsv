@@ -179,7 +179,6 @@ crates/atomos-scan/tests/scan.rs	Duration::from_secs(1_728_057_204)	the moment t
 crates/atomos-security-documents/tests/measurement.rs	Duration::from_millis(30)	the budget measurement 0238 set for reading a bill of 4 MB, which the measurement asserts the reader took
 crates/atomos-security-documents/tests/measurement.rs	Duration::from_millis(80)	the budget measurement 0238 set for reading a bill of 11 MB, which the measurement asserts the reader took
 crates/atomos-testd/src/settling.rs	Duration::from_secs(37)	the claim's time on a virtual clock: a router's clock synchronising took 36.6 s (measurement 0084)
-crates/atomos-testd/src/settling.rs	Duration::from_millis(5)	a pause handed to the code under test, and the claim: the clock moves by it
 crates/atomos-manual-build/src/oracles.rs	Duration::from_hours(497_625)	a moment, 2026-10-08T09:00:00Z, after the test archive's release file was signed
 crates/atomos-testd/src/probe/forged.rs	Duration::from_micros(95_500)	the least a paced flood takes: its last SYN is due 191 half-milliseconds after its first
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(1)	what a frame cost the stand-in kernel, which the claim says
@@ -203,8 +202,7 @@ crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(50_480)	the ma
 crates/atomos-testd/src/probe/clock.rs	Duration::from_millis(100)	the patience whose end is asked and said in the answer
 crates/atomos-cli/src/testing/timekeeping.rs	Duration::from_hours(500_000)	the host's clock the world's time is computed from, 1,800,000,000 s after the epoch: no wait
 crates/atomos-cli/src/testing/timekeeping.rs	Duration::from_secs(1)	a host's clock a second before the epoch: the time refused
-crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	a publication's patience with a machine of the test's own that does not settle within it, the subject: how long a hop is waited for, which load only ends sooner
-crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(1)	a publication's patience with a machine of the test's own, the subject: how often it is asked
+crates/atomos-cli/src/publish/mod.rs	Duration::from_nanos(1)	the least a clock tells, the step by which a hop's patience is made shorter or longer than the question it would settle on: the subject, where the patience ends
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(3600)	the least the wait for the first lease to end may be, the lease written to end millennia after the round
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(60)	the watchdog's time handed to the writer, whose half it must beat at
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the watchdog's time, which the writer must wait no longer than
@@ -775,3 +773,8 @@ crates/atomos-cli/tests/acceptance/boot_checks.rs	Duration::from_secs(30)	how lo
 crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer's idle time, after which it ends: its end is the test's subject, each test waiting it out once, never a bound that fails it
 crates/atomos-pipewire/tests/connection.rs	Duration::from_millis(200)	the bound under test, which a daemon that never answers outlasts
 crates/atomos-hardware-harness/src/capture/gestures.rs	Duration::from_millis(50)	the time a recording is given and ends at with nothing to read, the test's subject
+crates/atomos-monotonic/src/lib.rs	Duration::from_millis(5)	a pause handed to the machine's own clock, and the claim: the clock moves by at least it
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(15)	a pause handed to a moved clock, the subject: the clock moves by it exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(45)	what a test says its asking took, handed to a moved clock: the subject, the clock moves by it exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_nanos(1)	the least a clock tells, a pause handed to a moved clock: the subject, the clock moves by it exactly
+crates/atomos-monotonic/src/lib.rs	Duration::from_secs(60)	the sum the moved clock is asserted at, the subject: its pauses and advances, exactly

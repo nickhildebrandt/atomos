@@ -589,7 +589,11 @@ fn made_under_lock(
     asking: &crate::vault::Asking,
 ) -> Result<Vec<(Key, PathBuf)>, Error> {
     let vault = crate::vault::beside(project);
-    let _lock = crate::vault::locked(&vault, crate::vault::LOCK_WAIT)?;
+    let _lock = crate::vault::locked(
+        &vault,
+        crate::vault::LOCK_WAIT,
+        &atomos_monotonic::Monotonic,
+    )?;
     let still = missing(&vault, keys, wanted)?;
     if still.is_empty() {
         return Ok(Vec::new());
