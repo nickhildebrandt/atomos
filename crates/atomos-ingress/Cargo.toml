@@ -8,10 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects"
 
+[package.metadata.atomos]
+domain = "network"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 role = "service"
 
 [dependencies]

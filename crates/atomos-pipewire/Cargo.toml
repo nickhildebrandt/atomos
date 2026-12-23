@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, and a synchronous client on one thread that reads the registry and reads and sets a client's permissions (decision 0332)"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dependencies]
 # The connection's socket, the descriptors that come beside its bytes
 # (SCM_RIGHTS), the waits on it and the runtime directory it is reached

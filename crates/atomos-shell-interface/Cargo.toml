@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "What the atomos Desktop's shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run"
 
+[package.metadata.atomos]
+# GPL: what the shell serves its providers -- the Clocks, the Weather --
+# stays with the shell (decision 0103), and they reach it there.
+domain = "desktop/session/shell"
+
 # A list served and asked over the harness's private bus, on the main
 # context's one thread (decision 0104).
 [[test]]

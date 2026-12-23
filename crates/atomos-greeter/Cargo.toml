@@ -8,12 +8,14 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 carried = false
 data = ["catalogue"]
+# The login screen, in the login component beside its daemon.
+domain = "desktop/session/login"
 role = "service"
 
 # The greeter on a headless display, its login daemon the real one on a

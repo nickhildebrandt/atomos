@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read"
 
+[package.metadata.atomos]
+# GPL: the Image Viewer's side of the decode helper (decision 0247), which
+# the image editor will share; a GPL crate stays in a component (decision 0103).
+domain = "desktop/apps/image-viewer"
+
 [dependencies]
 # The helper started with its map of descriptors, waited for and ended
 # (decision 0139).
