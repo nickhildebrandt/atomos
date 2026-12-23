@@ -222,11 +222,10 @@ fn checkout_built(
     assert!(
         manual.join("index.html").is_file()
             && desktop.join("usr/lib/atomos/atomos-compositor").is_file(),
-        "{} and {} are the effect stage's to build; by hand: cargo build --release --workspace \
-         --bins && ci/manual-diagrams.sh && cargo xtask manual build --into target/release/manual \
-         && . ci/release-flags.sh && release_desktop target",
+        "{} and {} are the effect stage's to build; by hand: {}",
         manual.display(),
-        desktop.display()
+        desktop.display(),
+        crate::common::released::LAY
     );
     let run = crate::common::atomos(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
