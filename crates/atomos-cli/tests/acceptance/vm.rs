@@ -183,13 +183,14 @@ pub(crate) fn the_watchdog_is_kept(said: &str) {
 /// What the virtual machine booted from its disk must answer, not only not
 /// fail: its two filesystems somebody else made; its pool, which it created
 /// at this first start (Q-370), imported, and its dataset mounted; what a
-/// machine with a pool is -- its host ID, its ARC, `zed` confined and
-/// saying so (decision 0054) -- on a bench, its disks that answer SMART
+/// machine with a pool is -- its host ID, its ARC, `zed` confined, saying
+/// so and keeping its process ID and state where its build placed them
+/// (decision 0054) -- on a bench, its disks that answer SMART
 /// watched and healthy, smartd under its ceiling, its memory's error
 /// counters checked, its watchdog kept, its sensors watched, a panic's
 /// record written to the firmware's store with room for it and read into
 /// the journal (decision 0250) -- and its kiosk.
-pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 27] = [
+pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 28] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
@@ -201,6 +202,7 @@ pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 27] = [
     "storage:hostid",
     "storage:arc",
     "storage:zed_said",
+    "storage:zed_runtime",
     "hardening:confined/zfs-zed.service",
     "health:disks_watched",
     "health:disks_healthy",
@@ -327,6 +329,7 @@ pub(crate) fn every_pool_claim_holds(round: &str) {
         "storage:hostid",
         "storage:arc",
         "storage:zed_said",
+        "storage:zed_runtime",
         "journal:dataset",
         "journal:noexec",
         "hardening:confined/zfs-zed.service",
