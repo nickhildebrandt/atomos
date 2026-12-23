@@ -20,4 +20,8 @@ pub enum Error {
     /// writes one.
     #[error("the text is no hexadecimal float")]
     Float,
+    /// The text names a finite float other than zero beyond MPFR's
+    /// exponent range, which would read as an infinity or as zero.
+    #[error("the text names a float beyond the exponent range")]
+    FloatRange,
 }

@@ -8,8 +8,8 @@
 // crate's ATTRIBUTION.md; changed for atomos as decision 0131 records.
 
 //! The foreign calls into GNU GMP, MPFR and MPC, Debian's, and the only
-//! module of this crate that may say `unsafe`: CONTRIBUTING §3's third
-//! granted exception (decision 0131).
+//! module of this crate that may say `unsafe`: an exception CONTRIBUTING
+//! §3 grants (decision 0131).
 //!
 //! The four types the crate hands out are the libraries' own structures
 //! (`mpz_t`, `mpq_t`, `mpfr_t`, `mpc_t`), declared here with private fields:
@@ -307,8 +307,6 @@ unsafe extern "C" {
         rounding: c_int,
     ) -> c_int;
     fn mpfr_const_pi(target: *mut Float, rounding: c_int) -> c_int;
-    fn mpfr_set_inf(target: *mut Float, sign: c_int);
-    fn mpfr_set_nan(target: *mut Float);
     fn mpfr_strtofr(
         target: *mut Float,
         text: *const c_char,
@@ -338,6 +336,13 @@ unsafe extern "C" {
     fn mpfr_signbit(float: *const Float) -> c_int;
     fn mpfr_unordered_p(left: *const Float, right: *const Float) -> c_int;
     fn mpfr_cmp(left: *const Float, right: *const Float) -> c_int;
+    fn mpfr_can_round(
+        approximation: *const Float,
+        error: c_long,
+        approximated: c_int,
+        wanted: c_int,
+        precision: c_long,
+    ) -> c_int;
     fn mpfr_abs(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_neg(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_sqrt(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
@@ -350,6 +355,8 @@ unsafe extern "C" {
     fn mpfr_exp(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_log(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_log2(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
+    fn mpfr_log10(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
+    fn mpfr_log1p(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_gamma(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_lgamma(
         target: *mut Float,
@@ -888,12 +895,12 @@ pub(crate) fn rational_set_fraction(
 /// `source^exponent`, the powers of its parts (`mpz_pow_ui`), not
 /// canonicalised again: the powers of two integers without a common factor
 /// have none either, a positive denominator's power is positive, and zero,
-/// 0/1, stays 0/1 (MP-9).
-pub(crate) fn rational_power(source: &Rational, exponent: u32) -> Rational {
-    Rational {
-        numerator: source.numerator.power(exponent),
-        denominator: source.denominator.power(exponent),
-    }
+/// 0/1, stays 0/1 (MP-9). None where a part's power is none.
+pub(crate) fn rational_power(source: &Rational, exponent: u32) -> Option<Rational> {
+    Some(Rational {
+        numerator: source.numerator.power(exponent)?,
+        denominator: source.denominator.power(exponent)?,
+    })
 }
 
 /// The order of two rationals (`mpq_cmp`).
@@ -1105,18 +1112,6 @@ pub(crate) fn float_set(target: &mut Float, value: FloatValue<'_>) {
     };
 }
 
-/// `target` = an infinity of the sign (`mpfr_set_inf`).
-pub(crate) fn float_set_infinity(target: &mut Float, negative: bool) {
-    // SAFETY: MP-2, MP-4.
-    unsafe { mpfr_set_inf(target, if negative { -1 } else { 1 }) }
-}
-
-/// `target` = NaN (`mpfr_set_nan`).
-pub(crate) fn float_set_not_a_number(target: &mut Float) {
-    // SAFETY: MP-2, MP-4.
-    unsafe { mpfr_set_nan(target) }
-}
-
 /// `target` = the number `text` writes in hexadecimal, to the nearest of
 /// its precision; whether MPFR read a number and all of the text
 /// (`mpfr_strtofr`, which leaves `end` at the start where it reads none).
@@ -1211,6 +1206,25 @@ pub(crate) fn float_is(float: &Float, property: FloatProperty) -> bool {
     unsafe { function(float) != 0 }
 }
 
+/// Whether an approximation within `2^(EXP(approximation) - error)` of a
+/// value, its error of either sign, says the value's rounding to the
+/// nearest of `precision` bits, ties to even (`mpfr_can_round` with
+/// `MPFR_RNDN` for both directions): Ziv's test, which MPFR's own
+/// functions loop on. A precision below one is asked as one (MP-3).
+pub(crate) fn float_can_round(approximation: &Float, error: i64, precision: u32) -> bool {
+    // SAFETY: MP-2, MP-3 -- the approximation is only read, and the
+    // precision is within MPFR's range.
+    unsafe {
+        mpfr_can_round(
+            approximation,
+            error,
+            NEAREST,
+            NEAREST,
+            c_long::from(precision.max(1)),
+        ) != 0
+    }
+}
+
 /// The order of two floats; none where either is NaN (`mpfr_unordered_p`,
 /// then `mpfr_cmp`, which would set MPFR's erange flag for a NaN).
 pub(crate) fn float_compare(left: &Float, right: &Float) -> Option<Ordering> {
@@ -1233,6 +1247,10 @@ pub(crate) enum FloatFunction {
     NaturalLogarithm,
     /// `mpfr_log2`.
     BinaryLogarithm,
+    /// `mpfr_log10`.
+    DecimalLogarithm,
+    /// `mpfr_log1p`.
+    LogarithmOfOnePlus,
     /// `mpfr_gamma`.
     Gamma,
     /// `mpfr_rint_floor`.
@@ -1255,6 +1273,8 @@ pub(crate) fn float_apply(target: &mut Float, function: FloatFunction, source: &
         FloatFunction::Exponential => mpfr_exp,
         FloatFunction::NaturalLogarithm => mpfr_log,
         FloatFunction::BinaryLogarithm => mpfr_log2,
+        FloatFunction::DecimalLogarithm => mpfr_log10,
+        FloatFunction::LogarithmOfOnePlus => mpfr_log1p,
         FloatFunction::Gamma => mpfr_gamma,
         FloatFunction::Floor => mpfr_rint_floor,
         FloatFunction::Ceiling => mpfr_rint_ceil,
@@ -1352,12 +1372,14 @@ impl Complex {
     }
 
     /// The real part: `mpc_realref`, the first member.
+    /// Accuracy: exact: the part itself.
     #[must_use]
     pub const fn real(&self) -> &Float {
         &self.real
     }
 
     /// The imaginary part: `mpc_imagref`, the second member.
+    /// Accuracy: exact: the part itself.
     #[must_use]
     pub const fn imaginary(&self) -> &Float {
         &self.imaginary
@@ -1366,12 +1388,14 @@ impl Complex {
     /// `real + imaginary i` of two floats moved in whole, each part of its
     /// own precision, as `mpc_init3` lets them differ; the number's
     /// precision is its real part's.
+    /// Accuracy: exact: both parts moved in whole.
     #[must_use]
     pub const fn from_parts(real: Float, imaginary: Float) -> Self {
         Self { real, imaginary }
     }
 
     /// Its real and its imaginary part, moved out whole.
+    /// Accuracy: exact: both parts moved out whole.
     #[must_use]
     pub fn into_parts(self) -> (Float, Float) {
         (self.real, self.imaginary)
@@ -1685,7 +1709,7 @@ mod tests {
     /// The libraries linked name the major versions whose ABI the
     /// declarations follow.
     ///
-    /// Verifies: MP-1
+    /// Verifies: MP-1, REQ-NUM-6. Technique: partition. Oracle: observation.
     #[test]
     fn the_libraries_are_the_major_versions_whose_abi_is_declared_mp_1() {
         // SAFETY: MP-1 -- a constant GMP sets once.
@@ -1702,7 +1726,7 @@ mod tests {
     /// The structures have the headers' sizes, and their fields read what the
     /// libraries' own functions read.
     ///
-    /// Verifies: MP-1
+    /// Verifies: MP-1, REQ-NUM-6. Technique: partition. Oracle: reference.
     #[test]
     fn the_structures_are_laid_out_as_the_headers_lay_them_mp_1() {
         assert_eq!(size_of::<Integer>(), 16);
@@ -1747,7 +1771,7 @@ mod tests {
     /// Values and their clones are dropped many times over without a second
     /// free, and a clone keeps its value when the original changes.
     ///
-    /// Verifies: MP-2
+    /// Verifies: MP-2, REQ-NUM-6. Technique: state-transition. Oracle: invariant.
     #[test]
     fn every_value_is_cleared_once_and_a_clone_is_its_own_mp_2() {
         // A rational or a complex number cleared by itself and by its
@@ -1776,15 +1800,16 @@ mod tests {
 
     /// A precision of nought bits is taken as MPFR's least, one.
     ///
-    /// Verifies: MP-3
+    /// Verifies: MP-3, REQ-NUM-6. Technique: boundary. Oracle: specification.
     #[test]
     fn a_precision_below_one_bit_is_one_mp_3() {
         assert_eq!(Float::not_a_number(0).precision(), 1);
         assert_eq!(Float::new(0).precision(), 1);
-        assert_eq!(Complex::new(0).precision(), 1);
+        assert_eq!(Complex::from_real(Float::new(0)).precision(), 1);
     }
 
     proptest! {
+        /// Verifies: REQ-NUM-6. Technique: property. Oracle: reference.
         #[test]
         fn a_power_of_a_canonical_fraction_is_canonical_mp_9(
             numerator in prop_oneof![Just(0i64), any::<i64>()],
@@ -1793,17 +1818,20 @@ mod tests {
         ) {
             let fraction = Rational::fraction(numerator, denominator);
             let power = super::rational_power(&fraction, exponent);
+            prop_assert!(power.is_some(), "{} bits at most", 64 * 12);
+            let power = power.unwrap_or_default();
             let mut canonical = Rational::zero();
             super::rational_set_fraction(
                 &mut canonical,
-                &fraction.numerator().power(exponent),
-                &fraction.denominator().power(exponent),
+                &fraction.numerator().power(exponent).unwrap_or_default(),
+                &fraction.denominator().power(exponent).unwrap_or_default(),
             );
             prop_assert_eq!(power.numerator(), canonical.numerator());
             prop_assert_eq!(power.denominator(), canonical.denominator());
         }
     }
 
+    /// Verifies: REQ-NUM-2. Technique: partition. Oracle: specification.
     #[test]
     fn each_operation_is_dispatched_in_one_place_to_its_own_function() {
         use super::{IntegerOperation, RationalOperation};
@@ -1845,7 +1873,7 @@ mod tests {
     /// Each operation with its target as an operand too gives what it gives
     /// into a value apart.
     ///
-    /// Verifies: MP-4
+    /// Verifies: MP-4, REQ-NUM-6. Technique: partition, metamorphic. Oracle: relation.
     #[test]
     fn an_operation_in_place_is_the_one_on_a_copy_mp_4() {
         use super::{IntegerOperation, RationalOperation};
@@ -1892,10 +1920,10 @@ mod tests {
     /// A text written in every radix fits the buffer the manuals ask for and
     /// is read back up to its NUL, at the length `mpz_sizeinbase` says.
     ///
-    /// Verifies: MP-6
+    /// Verifies: MP-6, REQ-NUM-6. Technique: boundary. Oracle: specification.
     #[test]
     fn a_text_is_read_to_its_nul_and_written_within_its_buffer_mp_6() {
-        let huge = Integer::from(1) << 4_000;
+        let huge = Integer::from(1).shifted_left(4_000).unwrap_or_default();
         let negative = -&huge;
         for radix in 2..=36u8 {
             // `mpz_sizeinbase` is exact for a power of two and may be one
@@ -1923,21 +1951,21 @@ mod tests {
     /// The exponent of zero, an infinity and NaN, and the unsigned floor of
     /// NaN, are none, and MPFR is asked only of the others.
     ///
-    /// Verifies: MP-7
+    /// Verifies: MP-7, REQ-NUM-6. Technique: partition. Oracle: specification.
     #[test]
     fn an_exponent_and_an_unsigned_floor_are_asked_only_of_what_has_one_mp_7() {
         assert_eq!(Float::new(8).exponent(), None);
-        assert_eq!(Float::infinity(8).exponent(), None);
-        assert_eq!(Float::nan(8).exponent(), None);
+        assert_eq!(Float::from(f64::INFINITY).rounded(8).exponent(), None);
+        assert_eq!(Float::from(f64::NAN).rounded(8).exponent(), None);
         assert_eq!(Float::from(4).exponent(), Some(3));
-        assert_eq!(Float::nan(8).floor_to_u32(), None);
+        assert_eq!(Float::from(f64::NAN).rounded(8).floor_to_u32(), None);
         assert_eq!(Float::from(-3).floor_to_u32(), Some(0));
     }
 
     /// A value read from eight threads at once gives what one thread reads,
     /// and a value moved to another thread and back keeps its value.
     ///
-    /// Verifies: MP-8
+    /// Verifies: MP-8, REQ-NUM-6. Technique: scenario. Oracle: relation.
     #[test]
     fn values_move_between_threads_and_are_read_from_several_at_once_mp_8() {
         let shared = Complex::with_rounded_parts(256, &Float::pi(256), &Float::from(-1));
@@ -1967,7 +1995,7 @@ mod tests {
     /// A thread that made a float is marked to free MPFR's caches as it
     /// ends.
     ///
-    /// Verifies: MP-8
+    /// Verifies: MP-8, REQ-NUM-6. Technique: scenario. Oracle: specification.
     #[test]
     fn a_thread_that_made_a_float_frees_its_caches_as_it_ends_mp_8() {
         // A thread that panicked gives zeros, which the assertions refuse.
@@ -1986,6 +2014,7 @@ mod tests {
         assert_eq!(at_end, super::free_thread_caches as fn() as usize);
     }
 
+    /// Verifies: REQ-NUM-6. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_mark_calls_its_function_once_as_its_thread_ends() {
         static ENDED: AtomicUsize = AtomicUsize::new(0);
@@ -2009,7 +2038,7 @@ mod tests {
     /// The MPFR linked was built with its flags and caches per thread and no
     /// cache shared.
     ///
-    /// Verifies: MP-8
+    /// Verifies: MP-8, REQ-NUM-6. Technique: decision-table. Oracle: specification.
     #[test]
     fn mpfr_keeps_its_flags_and_caches_per_thread_and_shares_none_mp_8() {
         // SAFETY: MP-1 -- both functions take nothing and say how the
@@ -2030,12 +2059,14 @@ mod tests {
         super::refuse_unless_thread_safe(built.0, built.1);
     }
 
+    /// Verifies: REQ-NUM-6. Technique: decision-table. Oracle: specification.
     #[test]
     #[should_panic(expected = "MPFR keeps its flags and caches per thread and shares none (MP-8)")]
     fn an_mpfr_that_shares_its_caches_between_threads_is_refused_mp_8() {
         super::refuse_unless_thread_safe(1, 1);
     }
 
+    /// Verifies: REQ-NUM-6. Technique: decision-table. Oracle: specification.
     #[test]
     #[should_panic(expected = "MPFR keeps its flags and caches per thread and shares none (MP-8)")]
     fn an_mpfr_without_thread_local_storage_is_refused_mp_8() {
@@ -2044,7 +2075,7 @@ mod tests {
 
     /// Every function GMP divides in refuses a zero divisor before the call.
     ///
-    /// Verifies: MP-5
+    /// Verifies: MP-5, REQ-NUM-6, REQ-NUM-2. Technique: boundary. Oracle: specification.
     #[test]
     fn a_zero_divisor_never_reaches_gmp_mp_5() {
         let attempts: [fn(); 9] = [
@@ -2108,7 +2139,7 @@ mod tests {
     /// A rational made of two integers, and one made by an operation, is in
     /// its lowest terms with a positive denominator.
     ///
-    /// Verifies: MP-9
+    /// Verifies: MP-9, REQ-NUM-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_rational_is_kept_in_its_lowest_terms_with_a_positive_denominator_mp_9() {
         let fraction = Rational::fraction(6, -4);
@@ -2119,6 +2150,7 @@ mod tests {
         assert_eq!(sum.denominator().to_i64(), Some(2));
     }
 
+    /// Verifies: REQ-NUM-1. Technique: differential, boundary. Oracle: reference.
     #[test]
     fn the_quotient_of_one_is_mpc_s_quotient_of_an_unsigned_one_and_of_a_float_one() {
         let samples = [
@@ -2168,6 +2200,7 @@ mod tests {
         bits(ours) == bits(mpfr) || (integer_is_zero && ours.is_zero() && mpfr.is_zero())
     }
 
+    /// Verifies: REQ-NUM-1. Technique: boundary. Oracle: specification.
     #[test]
     fn a_zero_integer_operand_is_unsigned_in_mpfr_and_plus_zero_here() {
         let negative_zero = -Float::new(53);
@@ -2208,6 +2241,7 @@ mod tests {
         // property.
         #![proptest_config(ProptestConfig::with_cases(2_000))]
 
+        /// Verifies: REQ-NUM-1. Technique: property, differential. Oracle: reference.
         #[test]
         fn an_exact_operand_gives_what_mpfr_s_integer_and_double_functions_give(
             value in double(),

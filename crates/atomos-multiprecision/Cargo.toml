@@ -12,8 +12,12 @@ description = "GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact i
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # A float a property test draws from a range, by the testkit's one way
-# (§5d rule 34).
+# (§5d rule 34); and the one way a test starts a program,
+# atomos_testkit::run::command: no bus of the machine's reaches it
+# (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 

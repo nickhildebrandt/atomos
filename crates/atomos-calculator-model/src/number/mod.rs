@@ -30,6 +30,7 @@
 pub mod bits;
 pub mod factor;
 pub mod literal;
+pub mod logarithm;
 pub mod stats;
 pub mod trig;
 
@@ -142,6 +143,8 @@ impl Number {
     /// `\u{221c}(cos \u{3c0} - 1)` were the conjugate of `\u{221c}(-2)` and
     /// `ln(cos \u{3c0})` were `-\u{3c0}i`. A negated or conjugated real
     /// has a negative zero imaginary part too.
+    /// Accuracy: exact: the value taken as it is, a negative zero imaginary part as the
+    /// positive zero, which equals it.
     #[must_use]
     pub fn of_complex(value: Complex) -> Self {
         let value = if value.imaginary().is_zero() && value.imaginary().is_sign_negative() {
@@ -159,6 +162,7 @@ impl Number {
     }
 
     /// A real number of an MPFR value, at that value's precision.
+    /// Accuracy: exact: the value moved in whole.
     #[must_use]
     pub fn of_real(real: Float) -> Self {
         Self::of_complex(Complex::from_real(real))
@@ -166,6 +170,8 @@ impl Number {
 
     /// The real number an exact rational stands for, rounded to the
     /// precision; the rational kept beside it while it is small enough.
+    /// Accuracy: correctly rounded (nearest, ties to even), the rational rounded once by MPFR;
+    /// the rational itself kept while within [`EXACT_BITS`].
     #[must_use]
     pub fn of_rational(precision: u32, rational: Rational) -> Self {
         let precision = bounded_precision(precision);
@@ -182,12 +188,16 @@ impl Number {
     }
 
     /// An integer.
+    /// Accuracy: correctly rounded (nearest, ties to even), as [`Number::of_rational`]; exact
+    /// where the precision holds the integer, as from 64 bits it holds every one.
     #[must_use]
     pub fn integer(precision: u32, value: i64) -> Self {
         Self::of_rational(precision, Rational::from(value))
     }
 
     /// A Gaussian integer, `real + imaginary i`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part rounded once; exact from
+    /// 64 bits of precision.
     #[must_use]
     pub fn gaussian(precision: u32, real: i64, imaginary: i64) -> Self {
         let precision = bounded_precision(precision);
@@ -202,6 +212,8 @@ impl Number {
     }
 
     /// A natural number of 64 bits.
+    /// Accuracy: correctly rounded (nearest, ties to even), as [`Number::of_rational`]; exact
+    /// where the precision holds the number, as from 64 bits it holds every one.
     #[must_use]
     pub fn unsigned(precision: u32, value: u64) -> Self {
         Self::of_rational(precision, Rational::from(value))
@@ -209,6 +221,8 @@ impl Number {
 
     /// The fraction `numerator / denominator`, exact; a denominator of zero
     /// is the float the division makes, without an exact rational.
+    /// Accuracy: correctly rounded (nearest, ties to even), the fraction rounded once and kept
+    /// beside it; a denominator of zero gives an infinity of the numerator's sign, or NaN.
     #[must_use]
     pub fn fraction(precision: u32, numerator: i64, denominator: i64) -> Self {
         let precision = bounded_precision(precision);
@@ -221,6 +235,8 @@ impl Number {
 
     /// The complex number `real + imaginary i` of the real parts of two
     /// numbers; exact where the imaginary part is zero and the real part is.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part rounded once to the real
+    /// part's precision; exact where the imaginary part's precision is not above it.
     #[must_use]
     pub fn complex(real: &Self, imaginary: &Self) -> Self {
         let precision = real.precision();
@@ -236,6 +252,7 @@ impl Number {
     }
 
     /// Euler's number.
+    /// Accuracy: correctly rounded (nearest, ties to even): MPFR's `exp(1)`, rounded once.
     #[must_use]
     pub fn euler(precision: u32) -> Self {
         let precision = bounded_precision(precision);
@@ -243,12 +260,15 @@ impl Number {
     }
 
     /// \u{3c0}.
+    /// Accuracy: correctly rounded (nearest, ties to even): MPFR's constant, rounded once.
     #[must_use]
     pub fn pi(precision: u32) -> Self {
         Self::of_real(Float::pi(bounded_precision(precision)))
     }
 
     /// \u{3c4}, twice \u{3c0}.
+    /// Accuracy: correctly rounded (nearest, ties to even): pi rounded once, then doubled,
+    /// which is exact and commutes with the rounding.
     #[must_use]
     pub fn tau(precision: u32) -> Self {
         let precision = bounded_precision(precision);
@@ -256,6 +276,7 @@ impl Number {
     }
 
     /// The imaginary unit.
+    /// Accuracy: exact.
     #[must_use]
     pub fn imaginary_unit(precision: u32) -> Self {
         let precision = bounded_precision(precision);
@@ -267,6 +288,8 @@ impl Number {
 
     /// A double; a non-finite one is held as its bits, as upstream's bit
     /// panel reads it, and marked not finite.
+    /// Accuracy: correctly rounded (nearest, ties to even), the double rounded once, exact from
+    /// 53 bits of precision; a non-finite one's bits as [`Number::unsigned`] rounds them.
     #[must_use]
     pub fn double(precision: u32, value: f64) -> Self {
         if value.is_finite() {
@@ -278,6 +301,8 @@ impl Number {
     }
 
     /// A single-precision float; a non-finite one is held as its bits.
+    /// Accuracy: correctly rounded (nearest, ties to even), the float rounded once, exact from
+    /// 24 bits of precision; a non-finite one's bits as [`Number::unsigned`] rounds them.
     #[must_use]
     pub fn single(precision: u32, value: f32) -> Self {
         if value.is_finite() {
@@ -289,6 +314,8 @@ impl Number {
     }
 
     /// A uniformly distributed number of `[0, 1)`.
+    /// Accuracy: correctly rounded (nearest, ties to even): a double of 53 random bits rounded
+    /// once, exact from 53 bits of precision.
     #[must_use]
     pub fn random(precision: u32, stream: &mut RandomStream) -> Self {
         Self::double(precision, stream.next_unit())
@@ -296,6 +323,7 @@ impl Number {
 
     /// The same number, marked as written with a radix point, which the
     /// integer-only operations of the programming mode read.
+    /// Accuracy: exact: the value unchanged.
     #[must_use]
     pub fn with_force_float(mut self, force_float: bool) -> Self {
         self.force_float = force_float;
@@ -463,6 +491,7 @@ impl Number {
 
     /// Whether either part has left the exponent range: an infinity or a
     /// NaN, upstream's MPFR overflow flag.
+    /// Accuracy: exact: the number itself, where it is no error.
     ///
     /// # Errors
     ///
@@ -483,6 +512,7 @@ impl Number {
     }
 
     /// `-x` (`invert_sign`).
+    /// Accuracy: exact: the signs flipped, the exact rational negated.
     #[must_use]
     pub fn negate(&self) -> Self {
         let precision = self.precision();
@@ -492,6 +522,7 @@ impl Number {
     }
 
     /// `|x|`.
+    /// Accuracy: correctly rounded (nearest, ties to even), MPC's modulus; exact for a real.
     #[must_use]
     pub fn absolute(&self) -> Self {
         Self::of_real(self.value.absolute(self.precision()))
@@ -500,6 +531,9 @@ impl Number {
     /// The argument of the complex number, in the angle unit; that of a
     /// negative real is +\u{3c0}, its imaginary part being the positive zero
     /// ([`Number::of_complex`]).
+    /// Accuracy: correctly rounded (nearest, ties to even) in radians, by MPC; in degrees and
+    /// gradians within 4.1 ulp from 6 bits of precision: times 180/pi or 200/pi, itself
+    /// rounded twice, and rounded again, three relative errors below 2^-precision each.
     ///
     /// # Errors
     ///
@@ -513,12 +547,14 @@ impl Number {
     }
 
     /// The complex conjugate.
+    /// Accuracy: exact: the imaginary part's sign flipped.
     #[must_use]
     pub fn conjugate(&self) -> Self {
         Self::of_complex(self.value.conjugate(self.precision()))
     }
 
     /// The real part, exact where the number was.
+    /// Accuracy: exact: a copy, the exact rational kept.
     #[must_use]
     pub fn real_component(&self) -> Self {
         let mut number = Self::of_real(self.value.real().clone());
@@ -527,12 +563,14 @@ impl Number {
     }
 
     /// The imaginary part, as a real number.
+    /// Accuracy: exact: a copy.
     #[must_use]
     pub fn imaginary_component(&self) -> Self {
         Self::of_real(self.value.imaginary().clone())
     }
 
     /// The real part truncated towards zero (`int`).
+    /// Accuracy: exact: MPFR's truncation at the part's own precision, which holds it.
     #[must_use]
     pub fn integer_component(&self) -> Self {
         Self::of_real(self.value.real().truncation(self.precision()))
@@ -540,12 +578,15 @@ impl Number {
 
     /// The real part less its integer part, of the real part's sign
     /// (`frac`).
+    /// Accuracy: exact: MPFR's fractional part at the part's own precision, which holds it.
     #[must_use]
     pub fn fractional_component(&self) -> Self {
         Self::of_real(self.value.real().fractional_part(self.precision()))
     }
 
     /// `x - \u{230a}x\u{230b}` (`{x}`).
+    /// Accuracy: correctly rounded (nearest, ties to even): the exact floor subtracted, one
+    /// rounding, exact but for a real in (-1, 0), whose `1 + x` may need more bits.
     ///
     /// # Errors
     ///
@@ -555,6 +596,8 @@ impl Number {
     }
 
     /// `\u{230a}x\u{230b}`.
+    /// Accuracy: exact, of the real part as the float holds it: the precision that holds it
+    /// holds its floor.
     ///
     /// # Errors
     ///
@@ -567,6 +610,8 @@ impl Number {
     }
 
     /// `\u{2308}x\u{2309}`.
+    /// Accuracy: exact, of the real part as the float holds it: the precision that holds it
+    /// holds its ceiling.
     ///
     /// # Errors
     ///
@@ -579,6 +624,8 @@ impl Number {
     }
 
     /// `[x]`: the nearest integer, a half away from zero.
+    /// Accuracy: exact, of the real part as the float holds it: the precision that holds it
+    /// holds its nearest integer.
     ///
     /// # Errors
     ///
@@ -593,12 +640,17 @@ impl Number {
     }
 
     /// `1 \u{f7} x`, through MPC (`mpc_fr_div`); no check for zero.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC's quotient; no
+    /// exact rational is kept.
     #[must_use]
     pub fn reciprocal(&self) -> Self {
         Self::of_complex(self.value.reciprocal(self.precision()))
     }
 
     /// `x^y`.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even), each part by MPC, or the
+    /// exact rational rounded once and kept where both are exact and `y` an integer; a real `y`
+    /// whose reciprocal rounds to an integer `n` is taken as `1/n`, as [`Number::root`] rounds it.
     ///
     /// # Errors
     ///
@@ -655,6 +707,8 @@ impl Number {
     /// `x^n` for an integer `n` of any size: a superscript's or the
     /// rounded value of a power node. One that fits 64 bits is
     /// [`Number::power_integer`]'s, any other [`Number::power`]'s.
+    /// Accuracy: correctly rounded (nearest, ties to even), as those; an exponent beyond 64
+    /// bits enters [`Number::power`] rounded once to the precision, its exact rational kept.
     ///
     /// # Errors
     ///
@@ -684,6 +738,9 @@ impl Number {
     }
 
     /// `x^n` for an integer `n`, as superscripts write it.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC's power by an
+    /// integer; the exact rational rounded once and kept where `x` is exact and the power
+    /// within [`EXACT_BITS`].
     ///
     /// # Errors
     ///
@@ -714,6 +771,9 @@ impl Number {
     /// that is not negative, or of an odd degree, has a real root; a square
     /// root of a negative real is exactly imaginary; any other is the
     /// principal complex root.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even) for a positive degree below
+    /// 2^32 of a real and for every square root; else of the reciprocal, or of the exponent `1/n`,
+    /// first rounded once: two roundings, of which no ulp bound is stated.
     ///
     /// # Errors
     ///
@@ -753,6 +813,8 @@ impl Number {
     }
 
     /// `\u{221a}x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part: MPFR's root of a real or
+    /// of a negative one's magnitude, else MPC's power by the exact one half.
     ///
     /// # Errors
     ///
@@ -764,6 +826,7 @@ impl Number {
     /// `ln x`, the principal branch; that of a negative real has the
     /// imaginary part +\u{3c0}, its imaginary part being the positive zero
     /// ([`Number::of_complex`]).
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC's logarithm.
     ///
     /// # Errors
     ///
@@ -777,22 +840,10 @@ impl Number {
         ))
     }
 
-    /// The logarithm to `base`.
-    ///
-    /// # Errors
-    ///
-    /// The logarithm of zero, and to the base 0 or 1, are undefined.
-    pub fn logarithm(&self, base: &Self) -> Result<Self, Error> {
-        if self.is_zero() {
-            return Err(Error::mathematical(text::LOGARITHM_OF_ZERO));
-        }
-        if base.is_zero() || base.equals(&Self::integer(self.precision(), 1)) {
-            return Err(Error::mathematical(text::LOGARITHM_BASE));
-        }
-        self.natural_logarithm()?.divide(&base.natural_logarithm()?)
-    }
-
     /// `x!`, which is \u{393}(x + 1) for any real but a negative integer.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even): MPFR's gamma of `x + 1`,
+    /// itself rounded once -- exact for an integer the precision holds, but near a pole of gamma
+    /// that rounding may cost any number of digits.
     ///
     /// # Errors
     ///
@@ -838,6 +889,8 @@ impl Number {
     }
 
     /// `x + y`, exact where both are.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC; where both are
+    /// exact, the exact rational is kept and rounded once.
     #[must_use]
     pub fn add(&self, other: &Self) -> Self {
         if let (Some(left), Some(right)) = (&self.exact, &other.exact) {
@@ -847,6 +900,8 @@ impl Number {
     }
 
     /// `x - y`, exact where both are.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC; where both are
+    /// exact, the exact rational is kept and rounded once.
     #[must_use]
     pub fn subtract(&self, other: &Self) -> Self {
         if let (Some(left), Some(right)) = (&self.exact, &other.exact) {
@@ -856,6 +911,8 @@ impl Number {
     }
 
     /// `x \u{d7} y`, exact where both are.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC; where both are
+    /// exact, the exact rational is kept and rounded once.
     #[must_use]
     pub fn multiply(&self, other: &Self) -> Self {
         if let (Some(left), Some(right)) = (&self.exact, &other.exact) {
@@ -865,6 +922,8 @@ impl Number {
     }
 
     /// `x \u{d7} n` for an integer `n`, exact where `x` is.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC; where `x` is
+    /// exact, the exact rational is kept and rounded once.
     #[must_use]
     pub fn multiply_integer(&self, factor: i64) -> Self {
         if let Some(exact) = &self.exact {
@@ -874,6 +933,8 @@ impl Number {
     }
 
     /// `x \u{f7} y`, exact where both are.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC; where both are
+    /// exact, the exact rational is kept and rounded once.
     ///
     /// # Errors
     ///
@@ -905,6 +966,10 @@ impl Number {
     }
 
     /// `x \u{f7} n` for an integer `n`.
+    /// Accuracy: within 4 ulp: as [`Number::divide`], correctly rounded, but where `x` is not exact
+    /// and the precision does not hold `n`, of `n` first rounded once -- two roundings, each by a
+    /// relative error below 2^-precision, which is 4 ulp at one bit of precision and below 2.7 from
+    /// two bits on.
     ///
     /// # Errors
     ///
@@ -914,6 +979,9 @@ impl Number {
     }
 
     /// `x mod y`, the floored modulo: the result has the sign of `y`.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even) in each step -- `q y`, `x - q
+    /// y` and the sign's correction, `q` the floor of the rounded quotient -- exact for integers
+    /// below 2^(precision - 1); beyond, `q` may be off and the remainder wrong in every digit.
     ///
     /// # Errors
     ///
@@ -951,7 +1019,7 @@ fn exact_power(base: &Rational, exponent: &Integer) -> Option<Rational> {
     if size.saturating_mul(u64::from(order)) > u64::from(EXACT_BITS) {
         return None;
     }
-    let power = base.power(order);
+    let power = base.power(order)?;
     if exponent.is_negative() {
         Some(power.reciprocal())
     } else {

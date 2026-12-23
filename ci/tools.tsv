@@ -102,6 +102,7 @@ package	ssh-audit	-	tests	the SSH server's algorithms, held to the policy by an 
 package	bind9-utils	-	tests	dig and delv, the resolver's oracles
 package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
 package	python3-virt-firmware	-	tests	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47)
+package	python3-mpmath	-	mechanism	mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs)
 package	protobuf-compiler	-	tests	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
 package	ovmf	-	tests,effect,measurements,readme,bench	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
 package	chromium	-	tests,docbuild	the kiosk's browser, the kiosk module's oracle (Q-109), and the browser the manual's width, colours and diagrams are checked in (Q-503)

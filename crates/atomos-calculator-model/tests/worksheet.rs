@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_calculator_model::functions::user::Definition;
 use atomos_calculator_model::history::Calculation;
-use atomos_calculator_model::number::{AngleUnit, Number};
+use atomos_calculator_model::number::{AngleUnit, EXACT_BITS, Number};
 use atomos_calculator_model::variables::Variables;
 use atomos_calculator_model::workspace::scope::MOST_FUNCTIONS;
 use atomos_calculator_model::workspace::view::View;
@@ -607,6 +607,55 @@ fn damaged_entries_are_refused_by_their_line() {
         let text = with_entries(&format!("view\tbasic\nangle\tdegrees\n{entry}\n"));
         let found = worksheet::read_windows_text(&text).err();
         assert!(matches!(found, Some(Error::Entry { line: 6 })), "{entry:?}");
+    }
+}
+
+/// Verifies: REQ-NUM-10, REQ-NUM-3. Technique: boundary. Oracle: specification.
+///
+/// An exact fraction of the most bits the writer keeps one at is written
+/// and read back exact; one a bit beyond it, which no writer wrote, is
+/// refused by its line, as is a text longer than any fraction the writer
+/// writes, before GMP reads it, and a float text that names a number the
+/// exponent range cannot hold, which would read as zero or as an infinity.
+#[test]
+fn an_exact_fraction_beyond_the_writer_s_bound_is_refused_by_its_line() {
+    let at_bound = Rational::from(
+        Integer::from(1)
+            .shifted_left(EXACT_BITS - 2)
+            .unwrap_or_default(),
+    );
+    let mut variables = Variables::new();
+    variables.set("x", Number::of_rational(64, at_bound.clone()));
+    let read = round_trip(Worksheet {
+        variables,
+        ..Worksheet::default()
+    });
+    let found = read
+        .variables
+        .get("x")
+        .unwrap_or_else(|| panic!("the fraction at the bound is read back"));
+    assert_eq!(found.exact(), Some(&at_bound));
+    let beyond = Integer::from(1)
+        .shifted_left(EXACT_BITS - 1)
+        .unwrap_or_default();
+    let too_long = format!("1{}", "0".repeat(1_262_617));
+    for fraction in [beyond.to_string(), too_long] {
+        let text = with_entries(&format!(
+            "view\tbasic\nvariable\tx\texact\t64\t{fraction}\n"
+        ));
+        let found = worksheet::read_windows_text(&text).err();
+        assert!(
+            matches!(found, Some(Error::Entry { line: 5 })),
+            "{} digits",
+            fraction.len()
+        );
+    }
+    for float in ["1@268435456", "1@-268435457"] {
+        let text = with_entries(&format!(
+            "view\tbasic\nvariable\tx\tfloat\t64\t{float}\t0\n"
+        ));
+        let found = worksheet::read_windows_text(&text).err();
+        assert!(matches!(found, Some(Error::Entry { line: 5 })), "{float}");
     }
 }
 

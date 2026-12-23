@@ -49,6 +49,7 @@ fn close(found: f64, expected: f64) -> bool {
     (found - expected).abs() <= expected.abs() * 2.0f64.powi(-50)
 }
 
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: specification.
 #[test]
 fn zero_is_positive_and_of_the_precision_asked() {
     let zero = Float::new(100);
@@ -58,11 +59,12 @@ fn zero_is_positive_and_of_the_precision_asked() {
     assert_eq!(format!("{zero:?}"), "0");
 }
 
+/// Verifies: REQ-NUM-1. Technique: partition. Oracle: specification.
 #[test]
 fn the_special_values_are_told_apart() {
-    let infinity = Float::infinity(8);
-    let negative = -Float::infinity(8);
-    let nan = Float::nan(8);
+    let infinity = Float::from(f64::INFINITY).rounded(8);
+    let negative = -Float::from(f64::INFINITY).rounded(8);
+    let nan = Float::from(f64::NAN).rounded(8);
     assert!(!infinity.is_finite() && !infinity.is_nan());
     assert!(negative.is_sign_negative());
     assert_eq!(negative.sign(), Some(Ordering::Less));
@@ -82,6 +84,7 @@ fn the_special_values_are_told_apart() {
     assert_eq!(negative_zero, Float::new(8));
 }
 
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: specification.
 #[test]
 fn the_primitive_numbers_convert_exactly_at_their_own_precision() {
     assert_eq!(Float::from(i64::MIN).precision(), 64);
@@ -110,15 +113,17 @@ fn the_primitive_numbers_convert_exactly_at_their_own_precision() {
     ));
 }
 
+/// Verifies: REQ-NUM-1. Technique: partition. Oracle: reference.
 #[test]
 fn an_integer_and_a_fraction_are_rounded_to_the_nearest() {
     let third = Float::with_rational(DOUBLE, &Rational::fraction(1, 3));
     assert!(same(third.to_f64(), 1.0 / 3.0));
-    let huge = Integer::from(1) << 200;
+    let huge = Integer::from(1).shifted_left(200).unwrap_or_default();
     let rounded = Float::with_integer(8, &(&huge + &Integer::from(1)));
     assert_eq!(rounded.to_integer(), Some(huge));
 }
 
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: specification.
 #[test]
 fn the_nearest_integer_of_a_half_is_the_even_one() {
     assert_eq!(Float::from(2.5).to_integer(), Some(Integer::from(2)));
@@ -128,15 +133,20 @@ fn the_nearest_integer_of_a_half_is_the_even_one() {
     assert_eq!(Float::from(-2.5).nearest_integer(8).to_f64(), -3.0);
 }
 
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: specification.
 #[test]
 fn a_floor_to_u32_saturates_and_refuses_nan() {
     assert_eq!(Float::from(3.7).floor_to_u32(), Some(3));
     assert_eq!(Float::from(-1.0).floor_to_u32(), Some(0));
     assert_eq!(Float::from(1.0e20).floor_to_u32(), Some(u32::MAX));
-    assert_eq!(Float::infinity(8).floor_to_u32(), Some(u32::MAX));
-    assert_eq!(Float::nan(8).floor_to_u32(), None);
+    assert_eq!(
+        Float::from(f64::INFINITY).rounded(8).floor_to_u32(),
+        Some(u32::MAX)
+    );
+    assert_eq!(Float::from(f64::NAN).rounded(8).floor_to_u32(), None);
 }
 
+/// Verifies: REQ-NUM-1. Technique: partition. Oracle: reference.
 #[test]
 fn the_correctly_rounded_functions_give_the_doubles_of_their_constants() {
     assert!(same(Float::pi(DOUBLE).to_f64(), PI));
@@ -170,6 +180,7 @@ fn the_correctly_rounded_functions_give_the_doubles_of_their_constants() {
     assert!(Float::from(-1).natural_logarithm(DOUBLE).is_nan());
 }
 
+/// Verifies: REQ-NUM-1. Technique: partition. Oracle: specification.
 #[test]
 fn a_root_is_real_and_of_the_radicand_s_sign_for_an_odd_degree() {
     assert_eq!(Float::from(27).root(3, DOUBLE).to_f64(), 3.0);
@@ -182,6 +193,7 @@ fn a_root_is_real_and_of_the_radicand_s_sign_for_an_odd_degree() {
     ));
 }
 
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: specification.
 #[test]
 fn a_power_of_two_is_exact_until_the_exponent_range_ends() {
     assert!(same(
@@ -203,17 +215,25 @@ fn a_power_of_two_is_exact_until_the_exponent_range_ends() {
     assert_eq!(Float::from(2).reciprocal(DOUBLE).to_f64(), 0.5);
 }
 
+/// Verifies: REQ-NUM-4. Technique: partition. Oracle: specification.
 #[test]
 fn the_hexadecimal_text_is_mpfr_s_digits_with_the_exponent_of_sixteen() {
     assert_eq!(Float::from(-24).to_hexadecimal(), "-1.80000000@1");
     assert_eq!(Float::from(1u32).rounded(1).to_hexadecimal(), "1@0");
-    assert_eq!(Float::infinity(8).to_hexadecimal(), "@Inf@");
-    assert_eq!((-Float::infinity(8)).to_hexadecimal(), "-@Inf@");
-    assert_eq!(Float::nan(8).to_hexadecimal(), "@NaN@");
+    assert_eq!(
+        Float::from(f64::INFINITY).rounded(8).to_hexadecimal(),
+        "@Inf@"
+    );
+    assert_eq!(
+        (-Float::from(f64::INFINITY).rounded(8)).to_hexadecimal(),
+        "-@Inf@"
+    );
+    assert_eq!(Float::from(f64::NAN).rounded(8).to_hexadecimal(), "@NaN@");
     assert_eq!((-Float::new(8)).to_hexadecimal(), "-0");
     assert_eq!(format!("{:?}", Float::from(0.5)), "8.0000000000000@-1");
 }
 
+/// Verifies: REQ-NUM-3. Technique: syntax. Oracle: specification.
 #[test]
 fn a_hexadecimal_text_of_another_form_is_refused_before_mpfr_reads_it() {
     for malformed in [
@@ -236,11 +256,15 @@ fn a_hexadecimal_text_of_another_form_is_refused_before_mpfr_reads_it() {
     assert_eq!(Float::read("1e", 16).map(|float| float.to_f64()), Ok(30.0));
     assert!(Float::read("@INF@", 8).is_ok_and(|float| !float.is_finite()));
     assert!(Float::read("-@nan@", 8).is_ok_and(|float| float.is_nan()));
-    assert!(Float::read("1@99999999999999999999", 8).is_ok_and(|float| !float.is_finite()));
+    assert_eq!(
+        Float::read("1@99999999999999999999", 8),
+        Err(Error::FloatRange)
+    );
 }
 
 proptest! {
 
+    /// Verifies: REQ-NUM-1. Technique: property, differential. Oracle: reference.
     #[test]
     fn at_53_bits_the_four_operations_and_the_root_are_ieee_754_s(left in normal(), right in normal()) {
         let (x, y) = (Float::from(left), Float::from(right));
@@ -255,6 +279,7 @@ proptest! {
         prop_assert_eq!(x == y, left.partial_cmp(&right) == Some(Ordering::Equal));
     }
 
+    /// Verifies: REQ-NUM-1. Technique: property, differential. Oracle: reference.
     #[test]
     fn the_integer_parts_are_those_of_the_double(value in double(), single in any::<f32>()) {
         let x = Float::from(value);
@@ -276,6 +301,7 @@ proptest! {
         prop_assert_eq!(Float::from(value).is_sign_negative(), value.is_sign_negative());
     }
 
+    /// Verifies: REQ-NUM-4. Technique: property. Oracle: relation.
     #[test]
     fn a_float_s_text_reads_back_to_it_at_its_precision(value in double(), precision in 1u32..3_000, scale in -5_000i64..5_000) {
         let x = Float::from(value)
@@ -290,6 +316,7 @@ proptest! {
         prop_assert_eq!(back.precision(), precision);
     }
 
+    /// Verifies: REQ-NUM-3, REQ-NUM-4. Technique: syntax, property. Oracle: relation.
     #[test]
     fn any_text_is_read_or_refused_without_a_fault(text in "[-+.@0-9a-fA-FinIN ]{0,24}", precision in 1u32..200) {
         if let Ok(float) = Float::read(&text, precision) {
@@ -298,6 +325,7 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-NUM-1. Technique: property. Oracle: invariant.
     #[test]
     fn an_exponent_places_the_value_in_its_binade(value in normal()) {
         let x = Float::from(value);
@@ -310,4 +338,35 @@ proptest! {
             }
         }
     }
+}
+
+/// Verifies: REQ-NUM-3. Technique: boundary. Oracle: specification.
+///
+/// A text names a finite number other than zero and is read only where
+/// MPFR's exponent range, `2^-1073741824` to below `2^1073741823`, holds
+/// it: `16^268435455` and `16^-268435456`, the least float, are read;
+/// a sixteenth beyond either end, which would round to an infinity or to
+/// zero, is refused, as is a zero of a huge exponent read as the zero it
+/// is.
+#[test]
+fn a_text_beyond_the_exponent_range_is_refused_and_one_within_it_read() {
+    let largest = Float::read("1@268435455", 8);
+    assert_eq!(
+        largest.as_ref().map(Float::exponent),
+        Ok(Some(1_073_741_821))
+    );
+    let least = Float::read("1@-268435456", 8);
+    assert_eq!(
+        least.as_ref().map(Float::exponent),
+        Ok(Some(-1_073_741_823))
+    );
+    assert_eq!(Float::read("1@268435456", 8), Err(Error::FloatRange));
+    assert_eq!(Float::read("-1@-268435457", 8), Err(Error::FloatRange));
+    assert_eq!(Float::read("f.f@-268435458", 8), Err(Error::FloatRange));
+    let zero = Float::read("-0@999999999", 8);
+    assert!(
+        zero.as_ref()
+            .is_ok_and(|zero| zero.is_zero() && zero.is_sign_negative())
+    );
+    assert!(Float::read("@inf@", 8).is_ok_and(|infinity| !infinity.is_finite()));
 }

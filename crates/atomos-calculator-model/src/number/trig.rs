@@ -17,6 +17,7 @@ use std::cmp::Ordering;
 
 use atomos_multiprecision::{Complex, Float};
 
+use crate::budget::{TANGENT_PART, exhausted};
 use crate::error::Error;
 use crate::number::{AngleUnit, Number, check_angle};
 use crate::text;
@@ -53,6 +54,21 @@ pub fn from_radians(angle: &Number, unit: AngleUnit) -> Number {
             Number::of_complex(angle.value().product_by_real(&scale, precision))
         }
     }
+}
+
+/// Whether the part a complex tangent cancels in is within
+/// [`TANGENT_PART`], beyond which one call of MPC 1.3.1 outlasts the
+/// budget's moment; an infinite part, which MPC answers at once, is
+/// within it.
+///
+/// # Errors
+///
+/// "Operand is too large", a resource limit.
+fn check_tangent_part(part: &Float) -> Result<(), Error> {
+    if part.is_finite() && part.absolute(part.precision()) > Float::from(TANGENT_PART) {
+        return Err(exhausted(text::OPERAND_TOO_LARGE));
+    }
+    Ok(())
 }
 
 impl Number {
@@ -111,6 +127,9 @@ impl Number {
     }
 
     /// `sin x`.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even), each part by MPC, in radians,
+    /// but zero at a real angle [`Number::is_half_circle_multiple`] takes; in degrees and gradians,
+    /// of the angle first rounded twice into radians, so near a zero its error is unbounded.
     ///
     /// # Errors
     ///
@@ -124,6 +143,10 @@ impl Number {
     }
 
     /// `cos x`.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even), each part by MPC, in radians,
+    /// but zero at a real angle [`Number::is_quarter_circle_odd_multiple`] takes; in degrees and
+    /// gradians, of the angle first rounded twice into radians, so near a zero its error is
+    /// unbounded.
     ///
     /// # Errors
     ///
@@ -137,17 +160,24 @@ impl Number {
     }
 
     /// `tan x`.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even), each part by MPC, in radians,
+    /// but zero at a real angle [`Number::is_half_circle_multiple`] takes; in degrees and gradians,
+    /// of the angle first rounded twice into radians, so near a zero or pole it is unbounded.
     ///
     /// # Errors
     ///
     /// The tangent of a quarter circle beside a multiple of the half circle
-    /// is undefined; a complex angle's real part is beyond the precision.
+    /// is undefined; a complex angle's real part is beyond the precision,
+    /// or its imaginary part beyond [`TANGENT_PART`].
     pub fn tangent(&self, unit: AngleUnit) -> Result<Self, Error> {
         if self.is_half_circle_multiple(unit) {
             return Ok(Self::integer(self.precision(), 0));
         }
         if self.is_quarter_circle_odd_multiple(unit) {
             return Err(Error::mathematical(text::TANGENT_UNDEFINED));
+        }
+        if self.is_complex() {
+            check_tangent_part(self.imaginary())?;
         }
         let radians = self.radians_for(unit)?;
         Ok(Self::of_complex(radians.tangent(radians.precision())))
@@ -180,6 +210,9 @@ impl Number {
     }
 
     /// `sin\u{207b}\u{b9} x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC, in radians and
+    /// for a complex result; a real one in degrees or gradians within 4.1 ulp from 6 bits of
+    /// precision, as [`Number::argument`] turns it.
     ///
     /// # Errors
     ///
@@ -195,6 +228,9 @@ impl Number {
     }
 
     /// `cos\u{207b}\u{b9} x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC, in radians and
+    /// for a complex result; a real one in degrees or gradians within 4.1 ulp from 6 bits of
+    /// precision, as [`Number::argument`] turns it.
     ///
     /// # Errors
     ///
@@ -210,6 +246,9 @@ impl Number {
     }
 
     /// `tan\u{207b}\u{b9} x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC, in radians and
+    /// for a complex result; a real one in degrees or gradians within 4.1 ulp from 6 bits of
+    /// precision, as [`Number::argument`] turns it.
     ///
     /// # Errors
     ///
@@ -228,6 +267,7 @@ impl Number {
     }
 
     /// `sinh x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
     ///
     /// # Errors
     ///
@@ -240,6 +280,7 @@ impl Number {
     }
 
     /// `cosh x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
     ///
     /// # Errors
     ///
@@ -252,24 +293,31 @@ impl Number {
     }
 
     /// `tanh x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
     ///
     /// # Errors
     ///
-    /// The imaginary part, the angle MPC turns by, is beyond the precision.
+    /// The imaginary part, the angle MPC turns by, is beyond the precision;
+    /// the real part of a complex number beyond [`TANGENT_PART`].
     pub fn hyperbolic_tangent(&self) -> Result<Self, Error> {
         check_angle(self.imaginary())?;
+        if self.is_complex() {
+            check_tangent_part(self.real())?;
+        }
         Ok(Self::of_complex(
             self.value().hyperbolic_tangent(self.precision()),
         ))
     }
 
     /// `sinh\u{207b}\u{b9} x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
     #[must_use]
     pub fn inverse_hyperbolic_sine(&self) -> Self {
         Self::of_complex(self.value().inverse_hyperbolic_sine(self.precision()))
     }
 
     /// `cosh\u{207b}\u{b9} x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
     ///
     /// # Errors
     ///
@@ -285,6 +333,7 @@ impl Number {
     }
 
     /// `tanh\u{207b}\u{b9} x`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
     ///
     /// # Errors
     ///

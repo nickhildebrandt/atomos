@@ -30,7 +30,7 @@ pub enum Definition {
     /// A decimal, exact: a significand times ten to an exponent, written
     /// as upstream writes it -- with a radix point where the exponent is
     /// negative.
-    Decimal(i64, i32),
+    Decimal(i64, i8),
 }
 
 /// One constant: its name for a person, its symbol and its value.
@@ -215,15 +215,25 @@ impl Definition {
                 Number::integer(precision, 1).add(&root).quotient_integer(2)
             }
             Self::Decimal(significand, exponent) => {
-                let scale = Rational::from(Integer::from(10).power(exponent.unsigned_abs()));
-                let magnitude = if exponent < 0 {
-                    Rational::from(significand) / scale
-                } else {
-                    Rational::from(significand) * scale
-                };
-                Number::of_rational(precision, magnitude).with_force_float(exponent < 0)
+                Number::of_rational(precision, decimal(significand, exponent))
+                    .with_force_float(exponent < 0)
             }
         }
+    }
+}
+
+/// `significand * 10^exponent`, exact: the value of a decimal constant,
+/// whose exponent of a byte keeps the power of ten within a few hundred
+/// bits, so that it is the product of its factors of ten, made without a
+/// bound to check.
+#[must_use]
+pub fn decimal(significand: i64, exponent: i8) -> Rational {
+    let scale =
+        (0..exponent.unsigned_abs()).fold(Integer::from(1), |power, _| power * Integer::from(10));
+    if exponent < 0 {
+        Rational::fraction(significand, scale)
+    } else {
+        Rational::from(Integer::from(significand) * scale)
     }
 }
 
