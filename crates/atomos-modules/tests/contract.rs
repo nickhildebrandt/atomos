@@ -673,12 +673,11 @@ fn every_source(directory: &Path, found: &mut Vec<(std::path::PathBuf, String)>)
 }
 
 #[test]
-fn only_the_backup_s_endpoint_and_the_diagnostics_principal_log_in_to_a_program_of_their_own() {
+fn only_the_backup_s_endpoint_logs_in_to_a_program_of_its_own() {
     // CONTRIBUTING "The account pattern": an account logged in at by keys
     // alone takes its one program as its shell, and that is the one case of
-    // a shell -- the backup's endpoint (Q-454) and the administrators'
-    // diagnostics principal (decision 0096). Another is a decision, and its
-    // row here with it.
+    // a shell -- the backup's endpoint (Q-454). Another is a decision, and
+    // its row here with it.
     let mut found = Vec::new();
     every_source(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
@@ -692,15 +691,11 @@ fn only_the_backup_s_endpoint_and_the_diagnostics_principal_log_in_to_a_program_
                 .map(move |line| format!("{}: {}", path.display(), line.trim()))
         })
         .collect();
-    assert_eq!(asking.len(), 2, "{asking:#?}");
+    assert_eq!(asking.len(), 1, "{asking:#?}");
     assert!(
-        asking.iter().any(|line| line.contains("backup/mod.rs")
-            && line.contains("Account::service(ENDPOINT_ACCOUNT).restricted_to(ENDPOINT_PROGRAM)")),
-        "{asking:#?}"
-    );
-    assert!(
-        asking.iter().any(|line| line.contains("ssh.rs")
-            && line.contains(".restricted_to(SSH_DIAGNOSTICS_PROGRAM)")),
+        asking[0].contains("backup/mod.rs")
+            && asking[0]
+                .contains("Account::service(ENDPOINT_ACCOUNT).restricted_to(ENDPOINT_PROGRAM)"),
         "{asking:#?}"
     );
 }

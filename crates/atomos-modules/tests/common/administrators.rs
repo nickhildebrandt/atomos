@@ -10,51 +10,128 @@
 //! holds it (§5d rule 30), and the fixtures it admits to are the one list,
 //! atomos-cli's.
 
+use atomos_vault::administrator::rights::{Grant, Grants, Scope};
 use atomos_vault::administrator::{Administrator, Appointment, Day, PrivateKey};
 
 /// The mail of the administrator [`admitting`] admits.
 const MAIL: &str = "tester@example.org";
 
-/// The lines that admit one administrator, `tester`, at [`MAIL`], with a
-/// key of the test's own that admitted itself as the project's owner, from
-/// today for a year -- as `atomos admin init` writes them into a project's
-/// file. Made once for every test of a run.
-fn admitting() -> &'static str {
-    static ADMITTING: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    ADMITTING.get_or_init(|| {
+/// The project's owner [`admitting`] admits: `tester`, at [`MAIL`], with a
+/// key of the test's own that admitted itself, from today for a year --
+/// its key, and its lines as `atomos admin init` writes them into a
+/// project's file. Made once for every test of a run.
+fn owner() -> &'static (PrivateKey, String) {
+    static OWNER: std::sync::OnceLock<(PrivateKey, String)> = std::sync::OnceLock::new();
+    OWNER.get_or_init(|| {
         let key = PrivateKey::generate().expect("a key of the test's own");
-        let created = Day::of(std::time::SystemTime::now());
-        let record = Administrator {
-            name: "tester".to_owned(),
-            key: key.public().expect("its public half"),
-            created,
-            expires: created.years_later(1),
-        };
-        let signature = record
-            .admitted_by(&key, &Appointment::owner(MAIL))
-            .expect("signed")
-            .to_string();
-        let mut lines = format!(
-            "administrators:\n  - name: tester\n    mail: {MAIL}\n    key: {}\n    created: \
-             {created}\n    expires: {}\n    rights:\n      - right: full\n    admitted:\n      \
-             by: tester\n      signature: |\n",
-            record.key, record.expires
-        );
-        for line in signature.lines() {
-            lines.push_str("        ");
-            lines.push_str(line);
-            lines.push('\n');
-        }
-        lines
+        let lines = "administrators:\n".to_owned()
+            + &entry(
+                "tester",
+                &key,
+                &Appointment::owner(MAIL),
+                "      - right: full\n",
+                &key,
+            );
+        (key, lines)
     })
+}
+
+/// The lines that admit one administrator, `tester`, the project's owner
+/// ([`owner`]).
+fn admitting() -> &'static str {
+    &owner().1
+}
+
+/// The list's entry of `name`, whose key is `key`, admitted by `by` to
+/// `appointment` -- its rights written as `rights`, the lines under
+/// `rights:` -- from today for a year, as `atomos admin add` writes it.
+fn entry(
+    name: &str,
+    key: &PrivateKey,
+    appointment: &Appointment,
+    rights: &str,
+    by: &PrivateKey,
+) -> String {
+    let created = Day::of(std::time::SystemTime::now());
+    let record = Administrator {
+        name: name.to_owned(),
+        key: key.public().expect("its public half"),
+        created,
+        expires: created.years_later(1),
+    };
+    let signature = record
+        .admitted_by(by, appointment)
+        .expect("signed")
+        .to_string();
+    let mut lines = format!(
+        "  - name: {name}\n    mail: {}\n{}    key: {}\n    created: {created}\n    expires: \
+         {}\n    rights:\n{rights}    admitted:\n      by: tester\n      signature: |\n",
+        appointment.mail,
+        if appointment.external {
+            "    external: true\n"
+        } else {
+            ""
+        },
+        record.key,
+        record.expires
+    );
+    for line in signature.lines() {
+        lines.push_str("        ");
+        lines.push_str(line);
+        lines.push('\n');
+    }
+    lines
+}
+
+/// The lines under `rights:` that write `grant`, as `atomos admin add
+/// --right` writes it.
+fn written(grant: &Grant) -> String {
+    use std::fmt::Write as _;
+    let listed = |key: &str, members: &std::collections::BTreeSet<String>| {
+        members
+            .iter()
+            .fold(format!("        {key}:\n"), |mut lines, member| {
+                let _ = writeln!(lines, "          - {member}");
+                lines
+            })
+    };
+    let scope = match &grant.scope {
+        Scope::Project => String::new(),
+        Scope::Machines(machines) => listed("machines", machines),
+        Scope::Sites(sites) => listed("sites", sites),
+    };
+    format!("      - right: {}\n{scope}", grant.right.word())
+}
+
+/// The project's file `project`, with [`owner`]'s `tester` admitted and,
+/// after them, each of `others` -- a name and the one right they hold --
+/// admitted by tester, each by a key of its own.
+pub(crate) fn admitting_others(project: &str, others: &[(&str, Grant)]) -> String {
+    let separated = if project.ends_with('\n') { "" } else { "\n" };
+    let mut admitted = format!("{project}{separated}{}", admitting());
+    for (name, grant) in others {
+        let appointment = Appointment {
+            mail: format!("{name}@example.org"),
+            external: false,
+            rights: Grants::new(vec![grant.clone()]).expect("a grant of the catalogue"),
+        };
+        let key = PrivateKey::generate().expect("a key of the test's own");
+        admitted.push_str(&entry(
+            name,
+            &key,
+            &appointment,
+            &written(grant),
+            &owner().0,
+        ));
+    }
+    admitted
 }
 
 /// The project's file `project`, with the administrator [`admitting`]
 /// admits: a test's bench of one owner, which its scale makes appropriate
 /// (decision 0097 as amended 2026-12-23).
 pub(crate) fn admitted(project: &str) -> String {
-    let separated = if project.ends_with('\n') { "" } else { "\n" };
-    format!("{project}{separated}{}", admitting())
+    admitting_others(project, &[])
 }
 
 /// Whether the acceptance tests build the fixture whose project's file is

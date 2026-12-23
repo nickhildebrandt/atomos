@@ -17,10 +17,9 @@
 //! Every place that acts on an administrator's word asks the same two
 //! questions of the same list: what the administrator holds on the machine
 //! at hand ([`Grants::on`], a [`Held`]), and whether that covers the right
-//! the act uses ([`Held::holds`]). The device's SSH principals are derived
-//! from it ([`Principal`]), the vault's recipients are the holders of
-//! `full`, and the velocity brake asks [`Grants::cosigns`] whether a second
-//! administrator is competent to co-sign an act.
+//! the act uses ([`Held::holds`]). The vault's recipients are the holders
+//! of `full`, and the velocity brake asks [`Grants::cosigns`] whether a
+//! second administrator is competent to co-sign an act.
 //!
 //! [decision 0096]: ../../../../docs/decisions/0096-the-administrators-rights.md
 
@@ -39,7 +38,9 @@ pub enum Right {
     Rollout,
     /// Installing devices and admitting them.
     Enrol,
-    /// Reading the machines' state, and changing nothing.
+    /// Reading the machines' state, and changing nothing: what is to admit
+    /// an administrator to a machine's attested report read from afar
+    /// (roadmap M17.17); it gives no login at the machine.
     Diagnostics,
     /// Locking a device, and unlocking it again.
     Lock,
@@ -317,52 +318,13 @@ impl Held {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-
-    /// The principals they reach the machine as.
-    pub fn principals(&self) -> impl Iterator<Item = Principal> + '_ {
-        Principal::ALL
-            .into_iter()
-            .filter(|principal| self.holds(principal.right()))
-    }
-}
-
-/// A way an administrator reaches a machine over SSH: an account of its
-/// own, which a right lets an administrator's key log in to and nothing
-/// else does, whose one command is its service. Each right is served by its
-/// principal where its service exists on the machine: `diagnostics` by its
-/// report today; the others as their services are built.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Principal {
-    /// The machine's state, read and never changed.
-    Diagnostics,
-}
-
-impl Principal {
-    /// Every principal.
-    pub const ALL: [Self; 1] = [Self::Diagnostics];
-
-    /// The right it is held by.
-    #[must_use]
-    pub const fn right(self) -> Right {
-        match self {
-            Self::Diagnostics => Right::Diagnostics,
-        }
-    }
-
-    /// The account an administrator logs in to as it.
-    #[must_use]
-    pub const fn account(self) -> &'static str {
-        match self {
-            Self::Diagnostics => "atomos-diagnostics",
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Grant, Grants, Held, Place, Principal, Refused, Right, Scope};
+    use super::{Grant, Grants, Place, Refused, Right, Scope};
 
     fn names(names: &[&str]) -> BTreeSet<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -511,24 +473,6 @@ mod tests {
         );
         assert_eq!(Grants::full().said(), "right: full\n");
         assert!(Grants::default().is_empty() && Grants::default().said().is_empty());
-    }
-
-    #[test]
-    fn a_principal_is_reached_by_its_right_or_by_full() {
-        assert_eq!(Principal::Diagnostics.right(), Right::Diagnostics);
-        assert_eq!(Principal::Diagnostics.account(), "atomos-diagnostics");
-        let reached = |grants: &Grants, place| grants.on(place).principals().collect::<Vec<_>>();
-        assert_eq!(reached(&Grants::full(), GW), [Principal::Diagnostics]);
-        let lock = Grants::new(vec![grant(Right::Lock, Scope::Project)]).expect("grants");
-        assert_eq!(reached(&lock, GW), []);
-        let diagnostics = Grants::new(vec![grant(
-            Right::Diagnostics,
-            Scope::Sites(names(&["hamburg"])),
-        )])
-        .expect("grants");
-        assert_eq!(reached(&diagnostics, NAS), [Principal::Diagnostics]);
-        assert_eq!(reached(&diagnostics, GW), []);
-        assert_eq!(Held::default().principals().count(), 0);
     }
 
     mod properties {

@@ -28,16 +28,15 @@ use crate::acceptance::kept::{kept_in_its_project, vault_secret};
 use crate::acceptance::prober::gateway_as_it_ships;
 use crate::acceptance::projects::PLACED;
 use crate::acceptance::record::every_file_is_the_one_the_record_names;
-use crate::acceptance::rights::PRINCIPAL_CLAIMS;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted, atomos_typed, its_provider, vaulted_card};
 use crate::acceptance::vm::{assembled, changed_in_its_project};
 use crate::common;
 
-/// The gateway's claims whose breaking is named, beside the diagnostics
-/// principal's: the two whose breakers no boot without a world can bite
-/// (stage 3 at 0ee0371e) -- the world's forged answer refused, which must
-/// first come through with checking disabled, and Kea serving nothing on
-/// the network the gateway only joins, while it serves the others -- and
+/// The gateway's claims whose breaking is named: the two whose breakers no
+/// boot without a world can bite (stage 3 at 0ee0371e) -- the world's
+/// forged answer refused, which must first come through with checking
+/// disabled, and Kea serving nothing on the network the gateway only joins,
+/// while it serves the others -- and
 /// the two layers of a helper's confinement only the kernel lays, each
 /// broken by a drop-in that takes the call from the claim's process
 /// (decision 0139) -- and the reflector's, which the prober asks while
@@ -98,9 +97,8 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     the_prober_held_its_own_claims(&said);
     // And booted again to break each, with the prober as its world (Q-239):
     // every claim that held fails while broken and holds once mended --
-    // among them those [`BITTEN`] names, and the diagnostics principal's,
-    // its administrator's `full` holding the right (decision 0096).
-    broken_and_mended(&said, &[BITTEN, PRINCIPAL_CLAIMS].concat());
+    // among them those [`BITTEN`] names.
+    broken_and_mended(&said, BITTEN);
     assert!(
         said.contains("from inside, by its daemon, and from its 4 networks"),
         "{said}"
