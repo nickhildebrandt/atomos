@@ -251,9 +251,18 @@ under a comment in the unit that says atomos decided them:
   session's processes leave for the scope logind makes for them, so that it
   does not hold for them (Q-154) — and `AF_UNIX AF_NETLINK` added to the socket
   families whatever the network says: a compositor's clients connect locally,
-  and udev reports screens and keyboards over netlink. Refused for a
-  dynamic user, whose session would be nobody's, for a PAM name that is not one,
-  and for a console outside 1 to 63.
+  and udev reports screens and keyboards over netlink. A compositor that takes
+  its devices from logind (`Screen::NodesFromLogind`) has the GPUs' render
+  nodes bound into its `/dev` of its own (`BindPaths=-/dev/dri/renderD128`
+  to `renderD191`), and how Mesa draws in that confinement said after the
+  unit's own environment (`MESA_ENVIRONMENT`, measurement 0237): softpipe
+  where it draws in software (`GALLIUM_DRIVER=softpipe`), since
+  `MemoryDenyWriteExecute` kills llvmpipe, and no shader cache on disk
+  (`MESA_SHADER_CACHE_DISABLE=true`), since `ProtectHome` hides the home
+  Mesa would keep it in and a cache elsewhere gains nothing measurable.
+  Refused for a dynamic user, whose session would be nobody's, for a PAM name
+  that is not one, for a console outside 1 to 63, and for a compositor's unit
+  whose own environment says either of Mesa's variables again.
 
 **Mounts** (`Mount`, `systemd::mount`, Q-061), the second kind of unit it
 writes, because there is no `/etc/fstab` (master prompt D-30): what, where, the
@@ -496,7 +505,8 @@ written there without either breaks it.
 | `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |
 | `a_mount_that_cannot_be_written_says_which` | L1 | Where the unit or the device's drop-in would go is taken, and the refusal names the file |
 | `systemd_verifies_every_mount_under_the_name_it_insists_on` | oracle | Every name is `systemd-escape --path`'s, and `systemd-analyze verify` loads each unit — it refuses one whose `Where=` is not its name's path. A name with a colon is held to the first and not given to the second, which cannot process such a file at all |
-| `a_session_that_cannot_be_said_is_refused` | L1 | A dynamic user, a PAM name with a slash or none at all, console 0 and console 64 are each refused, and nothing is written |
+| `a_compositor_s_confinement_says_how_mesa_draws_in_it` | L1 | A compositor's session says `GALLIUM_DRIVER=softpipe` and `MESA_SHADER_CACHE_DISABLE=true` after its unit's own environment, beside its render nodes; a session that draws in text has its unit's environment alone |
+| `a_session_that_cannot_be_said_is_refused` | L1 | A dynamic user, a PAM name with a slash or none at all, console 0 and console 64, and a compositor's unit whose own environment names `GALLIUM_DRIVER` or `MESA_SHADER_CACHE_DISABLE` are each refused, and nothing is written |
 | `a_session_whose_group_connects_to_its_socket_opens_its_runtime_directory_to_the_group` | L1 | `GroupAccess::Connect` on a session writes `RuntimeDirectoryMode=0750` once, in place of the session's 0700, keeps the baseline's `UMask=0077`, and is refused for a user of the moment |
 | `a_program_in_front_of_a_person_sees_no_process_but_its_own` | L1 | `Pids::Own` writes `PrivatePIDs=yes` for an account's unit, once for root's, and nothing where the machine's is kept; `SupplementaryGroups=` names the group it joins |
 | `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses — a credential from the keyring's socket among it, and the ceiling on open files and the two bounds on swap |

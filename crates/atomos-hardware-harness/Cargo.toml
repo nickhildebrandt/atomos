@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; and captures what the hardware is into an archive written only where no identifier of the machine occurs in it; never shipped"
+description = "The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, the compositor's renderer, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; and captures what the hardware is into an archive written only where no identifier of the machine occurs in it; never shipped"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): a tool of the project's, which
@@ -40,6 +40,12 @@ atomos-journal = { workspace = true }
 # The kernel's mount table, read by its one reader (§5d rule 28): where
 # the ESP the boot loader started from is mounted, for the rollback.
 atomos-mounts = { workspace = true }
+# The journal's files, read by the one reader of their format, the
+# shipper's (decision 0095): the compositor's lines of how it draws, for
+# the `renderer` claim. It links Debian's liblzma and libzstd, which
+# journald's compressed fields need, as every machine running Debian 13
+# has them (decision 0263).
+atomos-node = { workspace = true }
 # uinput's requests, the one place atomos makes them (§3, decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
@@ -47,8 +53,9 @@ atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# A capture's identifiers written as hexadecimal, as programs write them
-# (§5d rule 28).
+# A capture's identifiers written as hexadecimal, as programs write them,
+# and a boot's id read from the hexadecimal the kernel writes it in (§5d
+# rule 28).
 hex = { workspace = true }
 # The privacy check's search of a capture for each of the machine's
 # identifiers.
