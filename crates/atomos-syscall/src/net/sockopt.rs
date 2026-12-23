@@ -682,8 +682,16 @@ mod tests {
         super::set_socket_timeout(&socket, Timeout::Recv, Some(Duration::from_millis(20)))
             .expect("set");
         let mut buffer = [0_u8; 1];
+        // A receive with a timeout that a signal ends first answers `EINTR`,
+        // which the kernel never restarts (signal(7)); a test's process is
+        // sent one by a sibling test's spawn of a program that is not there
+        // (epoll's `whole_waits`), and the receive is then made again.
         assert_eq!(
-            crate::net::recv(&socket, &mut buffer, crate::net::RecvFlags::empty()),
+            crate::io::retry_on_intr(|| crate::net::recv(
+                &socket,
+                &mut buffer,
+                crate::net::RecvFlags::empty()
+            )),
             Err(Errno::AGAIN)
         );
     }
