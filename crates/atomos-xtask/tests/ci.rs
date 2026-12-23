@@ -87,6 +87,11 @@ if [ "$stage" = clippy ] && [ -n "$ATOMOS_FIXTURE_FAIL_AFTER" ]; then
     done
     exit 3
 fi
+case " $ATOMOS_FIXTURE_RUN " in *" $stage "*)
+    # What a job keeps in its run's directory, as a window test keeps the
+    # pictures of a failed comparison there.
+    mkdir -p "$ATOMOS_CI_RUN/atomos-pictures" && echo "$stage" > "$ATOMOS_CI_RUN/atomos-pictures/$stage" ;;
+esac
 case " $ATOMOS_FIXTURE_FAIL " in *" $stage "*) echo "  FAIL  $stage: as the test asked"; exit 1 ;; esac
 case " $ATOMOS_FIXTURE_SKIP " in *" $stage "*) echo "no tool for $stage" >> "$ATOMOS_CI_SKIPS"; exit 2 ;; esac
 exit 0
@@ -774,6 +779,27 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     {
         assert!(ended.contains(r#""processor":"#), "{ended}");
     }
+}
+
+/// A job is given its run's directory, `target/ci/<run>/`, as
+/// `ATOMOS_CI_RUN`: what it keeps there -- a window test's pictures of a
+/// failed comparison, `atomos-pictures/` (CONTRIBUTING §5d rule 32) -- is
+/// kept with the run's plan and logs, which a gate brings home.
+#[test]
+fn a_job_keeps_what_it_leaves_in_its_run_s_directory() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(&["ci", "clippy"], &[("ATOMOS_FIXTURE_RUN", "clippy")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let runs: Vec<PathBuf> = std::fs::read_dir(fixture.directory.path().join("target/ci"))
+        .expect("the runs' directory")
+        .map(|entry| entry.expect("an entry").path())
+        .collect();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert!(runs[0].join("plan.txt").is_file(), "{runs:?}");
+    assert_eq!(
+        std::fs::read_to_string(runs[0].join("atomos-pictures/clippy")).ok(),
+        Some("clippy\n".to_owned())
+    );
 }
 
 #[test]
