@@ -42,13 +42,13 @@ pub(super) const MEASUREMENT_SHELL: &str = "atomos/measurement/busybox";
 
 /// Of [`MODULES`], those an image's initramfs carries for `atomos-init`
 /// (decision 0061, roadmap M15.71): squashfs and the overlay, the system is
-/// mounted with; the disk's driver; and those that read the slot through
+/// mounted with; the disk's driver; those that read the slot through
 /// dm-verity -- the kernel's hash for programs among them, which
 /// `atomos-init` tells the slot by its verity partition's top block with
-/// (decision 0067), and efivarfs, through which it reads the entry
-/// systemd-boot started and so the version, as the build's `deliver`
-/// carries them.
-pub(super) const FOR_THE_INITRAMFS: [&str; 10] = [
+/// (decision 0067); efivarfs, through which it reads the entry
+/// systemd-boot started and so the version; and a USB stick's, from its
+/// xHCI controller to its SCSI disk, as the build's `deliver` carries them.
+pub(super) const FOR_THE_INITRAMFS: [&str; 18] = [
     "fs/squashfs/squashfs.ko.xz",
     "fs/overlayfs/overlay.ko.xz",
     "drivers/block/virtio_blk.ko.xz",
@@ -59,6 +59,14 @@ pub(super) const FOR_THE_INITRAMFS: [&str; 10] = [
     "crypto/af_alg.ko.xz",
     "crypto/algif_hash.ko.xz",
     "fs/efivarfs/efivarfs.ko.xz",
+    "drivers/usb/common/usb-common.ko.xz",
+    "drivers/usb/core/usbcore.ko.xz",
+    "drivers/usb/host/xhci-hcd.ko.xz",
+    "drivers/usb/host/xhci-pci.ko.xz",
+    "drivers/scsi/scsi_common.ko.xz",
+    "drivers/scsi/scsi_mod.ko.xz",
+    "drivers/usb/storage/usb-storage.ko.xz",
+    "drivers/scsi/sd_mod.ko.xz",
 ];
 
 /// The modules the image's root carries for `atomos-init` to mount the ESP
