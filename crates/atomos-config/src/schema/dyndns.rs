@@ -30,7 +30,7 @@ pub const EVERY: u32 = 300;
 
 /// Where the program is on the target: shipped beside `atomos` as the keyring
 /// is, and put into the image by the build (decision 0038).
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-dyndns";
+pub const PROGRAM: &str = atomos_programs::DYNDNS.path;
 
 /// Where the build writes what the program is told: names, never a secret.
 pub const SETTINGS: &str = "/etc/atomos/dyndns";

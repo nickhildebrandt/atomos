@@ -19,6 +19,20 @@ use crate::build::Build;
 use crate::material::Generated;
 use crate::step::Step;
 
+/// A program of atomos's own that a module runs on the machine, and the mode
+/// the image holds it with: the image carries it, where the table of
+/// programs puts it ([`atomos_programs::Program::path`]), because a module
+/// that the configuration turns on runs it -- the one condition, said by the
+/// module that writes the units starting it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Runs {
+    /// The program, a row of the table.
+    pub program: &'static atomos_programs::Program,
+    /// Its mode in the image: `0o755`, or `0o700` for a program root's alone
+    /// runs.
+    pub mode: u32,
+}
+
 /// What went wrong inside a module.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -245,6 +259,25 @@ pub trait Module: Sync {
     /// [`Step::writes`]: crate::step::Step::writes
     fn after(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    /// Every program of atomos's own this module runs for some
+    /// configuration, each with the mode the image holds it with: what a
+    /// release puts beside the command line for it, whatever the
+    /// configuration (decision 0069). Nothing, for most modules.
+    fn programs(&self) -> &'static [Runs] {
+        &[]
+    }
+
+    /// Whether this module runs `program`, one of its [`Module::programs`],
+    /// for `config`: the condition its units are written on, and the image
+    /// carries the program beside the system for it.
+    ///
+    /// A pure function of the configuration, as [`Module::steps`] is: the
+    /// command line reads the programs it runs before anything is built,
+    /// and the engine lays exactly these ([`crate::registry::Registry::runs`]).
+    fn runs(&self, _config: &Config, _program: &atomos_programs::Program) -> bool {
+        false
     }
 
     /// What this configuration asks of this module.

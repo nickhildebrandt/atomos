@@ -88,29 +88,35 @@ use crate::run::{Download, Supplied, Supplies};
 use crate::store::Cache;
 use crate::watchdog::Bound;
 
-/// The programs every image may carry, by the names a release ships them
-/// under -- each its crate's one program.
-pub const PROGRAMS: [&str; 5] = [
-    "atomos-dyndns",
-    "atomos-init",
-    "atomos-keyring",
-    "atomos-pools",
-    "atomos-testd",
-];
+/// The programs built here, by the names a release ships them under --
+/// each its crate's one program: every one a release puts beside the
+/// command line ([`atomos_programs::beside`]), in the table's order, which
+/// an image carries beside its system where its modules run it.
+#[must_use]
+pub fn shipped() -> Vec<&'static str> {
+    atomos_programs::beside()
+        .into_iter()
+        .map(|program| program.name)
+        .collect()
+}
 
 /// What the environment is given besides Debian's root: the compiler and
-/// the linker, `pkg-config`, and the development files of the C libraries
+/// the linker, `pkg-config`, and the development files of the C library
 /// the programs link -- OpenSSL, for the keyring, the vault, HTTPS and the
-/// pools' checksums; libdbus, for the keyring (§3, decisions 0040 and
-/// 0041); and Linux-PAM, whose calls atomos-syscall makes for atomos-init,
-/// atomos-dyndns and the keyring (DQ-12). What a program links is checked
-/// against it after the compile.
-pub const ENVIRONMENT: [&str; 5] = [
+/// pools' checksums (§3, decisions 0040 and 0041), Linux-PAM, which
+/// `atomos-syscall`'s PAM calls name to the linker, and zlib and Zstandard,
+/// which the updater, the feeds' fetcher and the journal's shipper link as
+/// Debian's (decision 0039) rather than compiling copies of their own. No
+/// libdbus: atomos's programs speak D-Bus through `atomos-dbus` and link
+/// none (decision 0150). What a program links is checked against it after
+/// the compile.
+pub const ENVIRONMENT: [&str; 6] = [
     "build-essential",
-    "libdbus-1-dev",
     "libpam0g-dev",
     "libssl-dev",
+    "libzstd-dev",
     "pkgconf",
+    "zlib1g-dev",
 ];
 
 /// The name the environment's lock list pins its packages under, where a
@@ -175,7 +181,8 @@ pub const STAGES: [(&str, Limit); 8] = [
     ("Verify signed Debian archive release", Limit::minutes(5)),
     ("Read package indexes", Limit::minutes(10)),
     (
-        "Lay the build environment: Debian's root, build-essential, libssl-dev, libdbus-1-dev, libpam0g-dev",
+        "Lay the build environment: Debian's root, build-essential, libpam0g-dev, libssl-dev, \
+             libzstd-dev, pkgconf, zlib1g-dev",
         Limit::minutes(40),
     ),
     (
@@ -253,7 +260,7 @@ impl std::fmt::Debug for Means<'_> {
 /// One program, as the build made it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Program {
-    /// Its name, one of [`PROGRAMS`].
+    /// Its name, one of [`shipped`].
     pub name: &'static str,
     /// The program.
     pub bytes: Vec<u8>,
@@ -265,7 +272,7 @@ pub struct Program {
 /// What a build of the programs made, and what it was made of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Built {
-    /// Every program of [`PROGRAMS`], in that order.
+    /// Every program of [`shipped`], in that order.
     pub programs: Vec<Program>,
     /// The toolchain's release, and the SHA-256 of its signed manifest.
     pub toolchain: (String, String),
@@ -643,12 +650,13 @@ fn commands(version: &str) -> Vec<Vec<String>> {
         "--manifest-path",
         &format!("{SOURCE}/Cargo.toml"),
     ]);
-    for program in PROGRAMS {
+    let shipped = shipped();
+    for program in &shipped {
         cargo.extend(owned(&["--package", program]));
     }
     let mut install = owned(&["/usr/bin/install", "-D", "-m", "0755", "-t", OUT]);
     install.extend(
-        PROGRAMS
+        shipped
             .iter()
             .map(|program| format!("{}/release/{program}", target())),
     );
@@ -689,11 +697,11 @@ fn variables(version: &str, revision: Option<&workspace::Revision>) -> BTreeMap<
     .collect()
 }
 
-/// Every program of [`PROGRAMS`] out of [`OUT`], each with what it needs to
+/// Every program of [`shipped`] out of [`OUT`], each with what it needs to
 /// start as the environment holds it.
 fn taken(environment: &Rootfs) -> Result<Vec<Program>, Error> {
-    PROGRAMS
-        .iter()
+    shipped()
+        .into_iter()
         .map(|name| {
             let bytes = environment
                 .read(&format!("{OUT}/{name}"))
@@ -928,9 +936,9 @@ mod tests {
     use atomos_modulekit::sandbox::{Refusal, Sandbox};
 
     use super::{
-        CARGO_HOME, Error, Inputs, Means, OUT, PROGRAMS, RUSTUP_HOME, SOURCE, STAGES, Unheld,
-        Unpacked, build, commands, compiled, held, laid, not_as_root, reaches_root, sha256_like,
-        taken, tarball, target, variables,
+        CARGO_HOME, Error, Inputs, Means, OUT, RUSTUP_HOME, SOURCE, STAGES, Unheld, Unpacked,
+        build, commands, compiled, held, laid, not_as_root, reaches_root, sha256_like, taken,
+        tarball, target, variables,
     };
     use crate::lock::{Lock, Locking, Mode};
     use crate::store::Cache;
@@ -1097,7 +1105,7 @@ mod tests {
             !cargo.iter().any(|part| part.starts_with("--config")),
             "nothing but cargo's home configures it"
         );
-        for program in PROGRAMS {
+        for program in super::shipped() {
             assert!(
                 cargo.windows(2).any(|pair| pair == ["--package", program]),
                 "{program}"
@@ -1669,7 +1677,7 @@ mod tests {
         environment
             .put("/lib64/ld-linux-x86-64.so.2", link)
             .expect("its link");
-        for program in PROGRAMS {
+        for program in super::shipped() {
             environment
                 .write(
                     &format!("{OUT}/{program}"),
@@ -1727,11 +1735,12 @@ mod tests {
     #[test]
     fn a_program_the_compile_did_not_make_or_the_loader_cannot_start_is_refused() {
         let mut environment = Rootfs::new();
+        let first = super::shipped()[0];
         assert!(matches!(
             taken(&environment),
-            Err(Error::Missing("atomos-dyndns"))
+            Err(Error::Missing(missing)) if missing == first
         ));
-        for program in PROGRAMS {
+        for program in super::shipped() {
             environment
                 .write(&format!("{OUT}/{program}"), b"not a program", 0o755)
                 .expect("written");
