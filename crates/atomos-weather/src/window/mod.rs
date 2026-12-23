@@ -255,7 +255,6 @@ impl Window {
             move |style| window.styled(style)
         ));
         self.styled(&style);
-        crate::menu_button::name_toggle(&imp.menu_button);
         self.connect_map(|window| window.tick(true));
         self.connect_unmap(|window| window.tick(false));
         self.paging_shown();

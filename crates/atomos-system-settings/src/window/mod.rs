@@ -81,7 +81,6 @@ impl Window {
             .sync_create()
             .build();
         imp.search_bar.connect_entry(&*imp.search_entry);
-        named_toggle(&imp.menu_button);
         window.sidebar();
         window.connect_power_profile_notify(Window::profile_chosen);
         window
@@ -355,21 +354,4 @@ fn listed(searched: Option<&Searched>, query: &str) -> bool {
             panel::matches(searched, query)
         }
     })
-}
-
-/// Names the toggle button inside `button` by `button` itself, which its
-/// template labels: GTK 4.18 names only the menu button around the toggle
-/// the focus is on, and a screen reader that reaches it hears "toggle
-/// button" and nothing else -- as the Sound Recorder and the Archive
-/// Manager name theirs (a helper the kit is to hold once, roadmap M22.125).
-fn named_toggle(button: &gtk::MenuButton) {
-    let mut child = button.first_child();
-    while let Some(part) = child {
-        if part.is::<gtk::ToggleButton>() {
-            part.update_relation(&[gtk::accessible::Relation::LabelledBy(
-                &[button.upcast_ref()],
-            )]);
-        }
-        child = part.next_sibling();
-    }
 }

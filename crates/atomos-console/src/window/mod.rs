@@ -212,23 +212,10 @@ impl Window {
         remembered(self, &settings);
     }
 
-    /// The primary menu: its zoom row, and its button named.
+    /// The primary menu: its zoom row.
     fn menu(&self) {
         let imp = self.imp();
-        let menu = imp.primary_menu.get();
         imp.primary_popover.add_child(&imp.zoom_row.get(), "zoom");
-        // GTK 4.18 names the menu button and not the toggle button inside
-        // it, which the focus is on (as the Sound Recorder's and the Text
-        // Editor's own helpers do; reported for the kit).
-        let mut child = menu.first_child();
-        while let Some(widget) = child {
-            if widget.is::<gtk::ToggleButton>() {
-                widget.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
-                    menu.upcast_ref::<gtk::Accessible>(),
-                ])]);
-            }
-            child = widget.next_sibling();
-        }
     }
 
     /// The tab view's and the overview's signals.

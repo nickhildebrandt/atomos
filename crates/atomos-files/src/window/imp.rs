@@ -29,13 +29,6 @@ pub struct Window {
     /// Where results and small failures are said.
     #[template_child]
     pub(super) toasts: TemplateChild<adw::ToastOverlay>,
-    /// The primary menu's button above the sidebar.
-    #[template_child]
-    pub(super) menu_button: TemplateChild<gtk::MenuButton>,
-    /// The primary menu's button above the content, while the sidebar is
-    /// not shown.
-    #[template_child]
-    pub(super) content_menu_button: TemplateChild<gtk::MenuButton>,
     /// What sits above the content while the sidebar is not shown: the
     /// primary menu and the operations indicator.
     #[template_child]

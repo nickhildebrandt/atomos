@@ -143,7 +143,7 @@ impl ObjectImpl for SearchBar {
 
     fn constructed(&self) {
         self.parent_constructed();
-        crate::accessible::name_menu_button(&self.options_button);
+        atomos_desktop_kit::accessible::name_toggle(&self.options_button);
         self.obj().wire();
     }
 
