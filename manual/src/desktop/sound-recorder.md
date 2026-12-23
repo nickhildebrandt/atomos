@@ -32,7 +32,12 @@ recording can already be played and deleted.
 Where no microphone is connected, **Record** is greyed out, and a banner
 under the header bar says that no microphone is connected. The same
 reason shows when you point at **Record**. A machine with no sound service
-running cannot find a microphone at all, and the banner says that instead.
+running cannot find a microphone at all, and the banner says that instead;
+once the sound service runs, close the Sound Recorder and open it again.
+The same holds where the sound service was restarted while the Sound
+Recorder was open: its microphones are those of before the restart, and a
+recording can fail, until every Sound Recorder window is closed and the
+Sound Recorder is opened again.
 Plug in a microphone and **Record** is enabled again, with no restart.
 
 A recording that fails says so at the bottom of the window.

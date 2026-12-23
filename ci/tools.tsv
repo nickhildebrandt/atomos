@@ -80,7 +80,7 @@ package	gstreamer1.0-plugins-good	-	tests	FLAC, MP3 and level, which the Sound R
 package	gstreamer1.0-pulseaudio	-	tests	the PulseAudio protocol's source, which records on the image as on the host (decision 0111)
 package	gstreamer1.0-gtk4	-	tests	GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223)
 package	gstreamer1.0-pipewire	-	tests	PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223)
-package	pipewire	-	tests	PipeWire's daemon, pw-link and pw-cli, which the Camera's window test of the PipeWire path and the Settings' Sound tests start on a runtime directory of their own, the latter with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; where the setup brings it, its user units are masked (decision 0223)
+package	pipewire	-	tests	PipeWire's daemon, pw-link and pw-cli, which the Camera's window test of the PipeWire path, the Settings' Sound tests and the Sound Recorder's window test of the socket-started server start on a runtime directory of their own, the latter two with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; where the setup brings it, its user units are masked (decision 0223)
 package	dosfstools	-	tests	mkfs.fat and fsck.fat, the oracles of atomos's own FAT32 (atomos-init)
 package	fdisk	-	tests	sfdisk, the oracle of the partition tables atomos writes (atomos-image)
 package	mtools	-	tests	mdir and mtype, which read back the ESP atomos writes (atomos-image)
