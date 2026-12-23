@@ -61,6 +61,7 @@ pub(crate) fn editing_tests() -> Vec<Test> {
             factory_guarded,
         ),
         Test::new("a_page_view_alone_draws_what_it_holds", view_alone),
+        Test::new("a_page_item_tells_each_change_once", told),
     ]
 }
 
@@ -109,13 +110,58 @@ fn turned() {
     act(&window, "win.rotate-right", None);
     assert_eq!(page_at(&window, 0).rotation(), Rotation::Right);
     assert_eq!(window.items().first().map(PageItem::rotation), Some(90));
+    // The list lays the page out turned, in the next frame: wider than
+    // high, as a page upright is higher than wide.
+    assert_eq!(landscape(&window), [true, false]);
     act(&window, "win.rotate-left", None);
+    assert_eq!(landscape(&window), [false, false]);
     act(&window, "win.rotate-left", None);
     assert_eq!(page_at(&window, 0).rotation(), Rotation::Left);
     assert_eq!(window.items().first().map(PageItem::rotation), Some(270));
+    assert_eq!(landscape(&window), [true, false]);
     assert_eq!(page_at(&window, 1).rotation(), Rotation::Upright);
     assert!(items_follow(&window));
     window.destroy();
+}
+
+/// Whether each page of `window` is laid out wider than it is high, in the
+/// order the list shows them, once the window is drawn.
+fn landscape(window: &Window) -> Vec<bool> {
+    page_views(window)
+        .iter()
+        .map(|view| view.width() > view.height())
+        .collect()
+}
+
+/// A page item tells each property that changes as a page is shown on
+/// it, once, and none that stays: its view measures and draws again on
+/// what it is told.
+fn told() {
+    let scan = page::Scan::new("image/png", paper(Shade::Blue), PAPER_DPI)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut page = Page::new(scan);
+    let item = PageItem::new(page.clone());
+    let names = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    item.connect_notify_local(None, {
+        let names = std::rc::Rc::clone(&names);
+        move |_, property| names.borrow_mut().push(property.name().to_owned())
+    });
+    item.show(page.clone());
+    assert_eq!(names.take(), Vec::<String>::new(), "nothing changed");
+    page.rotate_right();
+    item.show(page.clone());
+    assert_eq!(names.take(), ["rotation"]);
+    page.set_crop(CropChoice::Paper(page::PaperSize::A6));
+    item.show(page.clone());
+    assert_eq!(
+        names.take(),
+        ["has-crop", "crop-x", "crop-y", "crop-width", "crop-height"]
+    );
+    item.show(page.clone());
+    assert_eq!(names.take(), Vec::<String>::new(), "nothing changed");
+    page.set_crop(CropChoice::None);
+    item.show(page);
+    assert_eq!(names.take(), ["has-crop"]);
 }
 
 /// Each crop of the menu crops the page selected as the model crops it,
