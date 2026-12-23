@@ -924,7 +924,16 @@ depends on no PDF crate;
 and [decision
 0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md),
 which made IPP a crate of its own, `atomos-ipp`: one encoding of its
-messages for the print service and its client alike, never a second.
+messages for the print service and its client alike, never a second;
+and [decision 0313](docs/decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md),
+which made Unbound's remote control over its local socket a client of
+atomos's own, `atomos-unbound-control`, in place of Debian's
+`unbound-control` that the threat feeds' loader started for each zone, so
+that every program that tells the resolver writes one protocol with one
+client and starts no program: the loader now, the lease names and
+Unbound's reload once they are Rust (until then the lease names' shell
+program and Unbound's unit still start `unbound-control`, M21.21, ending
+no later than 2027-01-15), and the Network Manager to come.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -963,6 +972,7 @@ can test.
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
+| `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
@@ -1279,7 +1289,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
-  zone's answer (decision 0271); of the libraries, on `flate2`
+  zone's answer (decision 0271), and on `atomos-unbound-control`, over
+  which its loader tells the resolver to read a zone again (decision
+  0313); of the libraries, on `flate2`
   over Debian's zlib, which unpacks DB-IP's database, and on `atomos-syscall`'s
   netlink, which the kernel's connection tracker is asked over (decision
   0092). It
@@ -1421,6 +1433,16 @@ inherited from the workspace, each by the crate it is:
   handed and does no input or output and no cryptography (decision
   0254): an encrypted document is refused by name until the security
   handlers of `atomos-cryptography` exist (M22.189).
+- `atomos-unbound-control` depends on `atomos-dns` alone, whose names a
+  command carries (decision 0313). It speaks Unbound's control protocol
+  over a local socket with the standard library's and does nothing else --
+  no process, no configuration read, no address family but the local one
+  -- so that the threat feeds' loader, and the programs that are to tell
+  the resolver after it (the lease names, the Network Manager), do so with
+  one client and inherit nothing through it.
+  `atomos-modules` reads where the socket is (`SOCKET`) -- a constant, no
+  process -- so that the resolver's configuration names the socket the
+  client tells it over.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, and `atomos-dns`, which
   reads and writes option 119's names. It decides and does
@@ -2539,7 +2561,7 @@ lint level a root sets but §3's.
     only what `lib.rs` defines: accounts, archive, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, modulekit, modules, oci, peer,
-    permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
+    permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, cache's `arriving`, `collection`, `lease`, `roots` and

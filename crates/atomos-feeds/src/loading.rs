@@ -789,6 +789,7 @@ mod tests {
                 transaction: self.directory.path().join("run/sets.nft"),
                 metrics: self.directory.path().join("run/sets.prom"),
                 floor: self.floor(),
+                control: self.directory.path().join("control"),
                 forgetting: Box::new(move |cover| {
                     forgotten.borrow_mut().push(cover.to_vec());
                     if forgets {

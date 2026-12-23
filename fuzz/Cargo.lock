@@ -566,6 +566,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-unbound-control",
  "atomos-version",
  "flate2",
  "serde_json",
@@ -751,6 +752,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-text-editor-model",
  "atomos-toolchain-file",
+ "atomos-unbound-control",
  "atomos-update",
  "atomos-usb",
  "atomos-varlink",
@@ -1755,6 +1757,14 @@ name = "atomos-toolchain-file"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo-configuration",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-unbound-control"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
  "thiserror",
 ]
 
