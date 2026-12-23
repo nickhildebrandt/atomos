@@ -99,8 +99,7 @@ After=unbound.service
 [Service]
 Type=oneshot
 ExecStartPre=/usr/lib/atomos/atomos-feeds take changed
-ExecStartPre=/usr/sbin/unbound-control auth_zone_reload feodo.threats.atomos.ts13.de
-ExecStart=/usr/sbin/unbound-control auth_zone_reload versions.threats.atomos.ts13.de
+ExecStart=/usr/lib/atomos/atomos-feeds reload feodo.threats.atomos.ts13.de versions.threats.atomos.ts13.de
 Restart=on-failure
 DynamicUser=yes
 X-AtomosLeavesNothing=it writes nothing in /run/atomos-feeds but takes the request the fetcher left there
@@ -110,7 +109,7 @@ ReadWritePaths=-/run/atomos-feeds
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
