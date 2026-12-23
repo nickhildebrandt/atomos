@@ -212,6 +212,7 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
     believed_and_nothing_else(root.path(), &modules, &certificate);
     let (status, listed) = installed_by_dpkg(&assembled.rootfs, &kernel);
     every_library_is_depended_on(root.path(), &assembled.rootfs, &status, &listed);
+    run_state_where_zed_s_unit_makes_room(&assembled.rootfs);
 
     // The same again, in a store of its own: the same modules.
     let second = root.path().join("second");
@@ -356,14 +357,18 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
             "{path} is not dpkg's"
         );
     }
+    // By path, as the zfs module's list of what it leaves out names each:
+    // OpenZFS's own test suite, which ships, has scripts named for the
+    // Python diagnostics (`zarcstat_001_pos.ksh`).
     for left_out in [
-        "zarcstat",
+        "/usr/bin/zarcstat",
+        "/usr/share/man/man1/zarcstat.1",
         "/usr/share/pam-configs/zfs_key",
         "/usr/share/initramfs-tools/",
         "/usr/lib/dracut/",
     ] {
         assert!(
-            !listed.contains(left_out),
+            !listed.lines().any(|line| line.starts_with(left_out)),
             "{left_out} is in the package: {listed}"
         );
     }
@@ -383,6 +388,29 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
         );
     }
     (status, listed)
+}
+
+/// What OpenZFS keeps while it runs, where the build placed it
+/// (`--runstatedir`): in `/run/zfs-zed`, the runtime directory systemd
+/// makes for `zed` -- its process ID and its state compiled into `zed`, the
+/// list its script stages, and the paths its manual page names.
+fn run_state_where_zed_s_unit_makes_room(image: &Rootfs) {
+    let holds = |path: &str, needle: &str| {
+        let bytes = image.read(path).unwrap_or_else(|| panic!("{path}"));
+        assert!(
+            bytes
+                .windows(needle.len())
+                .any(|window| window == needle.as_bytes()),
+            "{path} does not name {needle}"
+        );
+    };
+    holds("/usr/sbin/zed", "/run/zfs-zed/zed.pid");
+    holds("/usr/sbin/zed", "/run/zfs-zed/zed.state");
+    holds(
+        "/usr/libexec/zfs/zed.d/history_event-zfs-list-cacher.sh",
+        "FSLIST_TMP=\"/run/zfs-zed/zfs-list.cache@",
+    );
+    holds("/usr/share/man/man8/zed.8", ".It Pa /run/zfs-zed/zed.pid");
 }
 
 /// The packages whose lists of files end in `/<library>`.
