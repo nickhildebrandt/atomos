@@ -47,11 +47,37 @@ pub(crate) fn date_menu_tests() -> Vec<Test> {
     ]
 }
 
-/// The entries `GetItems` answers now, asked from `shell` while the main
-/// context runs the application's side.
-fn items_asked(shell: &gio::DBusConnection) -> Vec<Item> {
-    let answer = Rc::new(RefCell::new(None));
-    let kept = answer.clone();
+/// What the date menu's entries were last said to be: read, or why not.
+type Said = Option<Result<Vec<Item>, String>>;
+
+/// The entries once `done` holds of them: those `GetItems` answers, and
+/// then those each `ItemsChanged` says, the latest kept. Each arrives as a
+/// dispatch of the main context, which wakes the wait; the wait nests no
+/// other, which would take a change's dispatch from it.
+fn served_when(
+    shell: &gio::DBusConnection,
+    what: &str,
+    done: impl Fn(&[Item]) -> bool,
+) -> Vec<Item> {
+    let last: Rc<RefCell<Said>> = Rc::new(RefCell::new(None));
+    // Subscribed before the call: the bus adds the match before it
+    // answers, so that no change after the answer is missed, and both come
+    // from the application in the order it sent them.
+    let kept = last.clone();
+    let subscription = shell.subscribe_to_signal(
+        Some(SCHEMA),
+        Some(DATE_MENU),
+        Some(ITEMS_CHANGED),
+        Some(OBJECT),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            kept.replace(Some(
+                items::read(&signal.parameters.child_value(0)).map_err(|error| said(&error)),
+            ));
+        },
+    );
+    let kept = last.clone();
     shell.call(
         Some(SCHEMA),
         OBJECT,
@@ -62,30 +88,22 @@ fn items_asked(shell: &gio::DBusConnection) -> Vec<Item> {
         gio::DBusCallFlags::NONE,
         5000,
         gio::Cancellable::NONE,
-        move |result| {
-            kept.replace(Some(result));
+        move |answer| {
+            kept.replace(Some(answer.map_err(|error| said(&error)).and_then(
+                |answer| items::read(&answer.child_value(0)).map_err(|error| said(&error)),
+            )));
         },
     );
-    until("the answer to GetItems", || answer.borrow().is_some());
-    let answer = answer
-        .take()
-        .unwrap_or_else(|| panic!("no answer"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    items::read(&answer.child_value(0)).unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
-/// The entries once `done` holds of them.
-fn served_when(
-    shell: &gio::DBusConnection,
-    what: &str,
-    done: impl Fn(&[Item]) -> bool,
-) -> Vec<Item> {
-    let last = RefCell::new(Vec::new());
-    until(what, || {
-        last.replace(items_asked(shell));
-        done(&last.borrow())
+    until(what, || match &*last.borrow() {
+        None => false,
+        Some(Ok(entries)) => done(entries),
+        Some(Err(why)) => panic!("the date menu's entries: {why}"),
     });
-    last.into_inner()
+    drop(subscription);
+    match last.take() {
+        Some(Ok(entries)) => entries,
+        _ => unreachable!("the wait ended on entries"),
+    }
 }
 
 /// Sets the string `key` of `settings`.

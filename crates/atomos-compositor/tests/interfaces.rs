@@ -16,8 +16,8 @@ mod common;
 
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
+use std::os::fd::{AsFd as _, BorrowedFd};
 use std::rc::Rc;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::capture;
@@ -30,12 +30,16 @@ use atomos_compositor::interfaces::{
 use atomos_compositor::session::Session;
 use atomos_compositor::time::now_us;
 use atomos_dbus::connection::Connection;
-use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_event_loop::EventLoop;
+use atomos_event_loop::{EventLoop, Generic, PostAction, RegistrationToken};
 use atomos_journal::Priority;
 use atomos_peer::{Roots, UserUnit, group_of};
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 
@@ -248,7 +252,9 @@ impl Place {
                 return question;
             }
             assert!(start.elapsed() < PATIENCE, "the manager was not asked");
-            thread::sleep(Duration::from_millis(1));
+            let left = PATIENCE.saturating_sub(start.elapsed());
+            let manager = &self.manager.as_ref().expect("a manager").connection;
+            readable(&[self.interfaces.as_fd(), manager.as_fd()], left);
         }
     }
 
@@ -285,7 +291,12 @@ impl Place {
                 return answer;
             }
             assert!(start.elapsed() < PATIENCE, "no answer came");
-            thread::sleep(Duration::from_millis(1));
+            let left = PATIENCE.saturating_sub(start.elapsed());
+            let mut sockets = vec![self.interfaces.as_fd(), self.client.as_fd()];
+            if let Some(manager) = &self.manager {
+                sockets.push(manager.connection.as_fd());
+            }
+            readable(&sockets, left);
         }
     }
 
@@ -304,6 +315,23 @@ fn answered(client: &mut Connection, serial: NonZeroU32) -> Option<Message> {
         }
     }
     None
+}
+
+/// Waits until one of `sockets` is readable -- the bus brought one of them
+/// something -- or `left` passed: the wait of a turn of the test's own,
+/// as the compositor's loop waits on its bus. Each socket's connection
+/// reads everything it holds at its turn, so that none waits unread.
+fn readable(sockets: &[BorrowedFd<'_>], left: Duration) {
+    let mut polled: Vec<PollFd<'_>> = sockets
+        .iter()
+        .map(|socket| PollFd::new(socket, PollFlags::IN))
+        .collect();
+    match atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(left))) {
+        // A signal ends the wait early: the turn after it waits again.
+        Ok(_) => {}
+        Err(error) if error == Errno::INTR => {}
+        Err(error) => panic!("polled: {}", atomos_error::said(&error)),
+    }
 }
 
 /// Waits until the bus has passed on everything `client` sent: it reads a
@@ -599,7 +627,9 @@ fn a_capture_that_fails_is_answered_as_failed() {
             break served;
         }
         assert!(start.elapsed() < PATIENCE, "the call was not judged");
-        thread::sleep(Duration::from_millis(1));
+        let left = PATIENCE.saturating_sub(start.elapsed());
+        let manager = &place.manager.as_ref().expect("a manager").connection;
+        readable(&[place.interfaces.as_fd(), manager.as_fd()], left);
     };
     assert_eq!(served.call.serial(), Some(serial));
     place
@@ -649,15 +679,12 @@ fn one_call_of_a_sender_and_a_bounded_number_in_all_are_judged_at_once() {
     let _served = place.interfaces.read(at_us).expect("read");
     let last = clients.last_mut().expect("a client");
     let start = Instant::now();
-    let answer = loop {
-        if let Some(message) = last.receive(Duration::ZERO).expect("received")
-            && message.reply_serial() == serials.last().copied()
-        {
-            break message;
-        }
-        assert!(start.elapsed() < PATIENCE, "no answer came");
-        thread::sleep(Duration::from_millis(1));
-    };
+    let answer = std::iter::from_fn(|| {
+        last.receive(PATIENCE.saturating_sub(start.elapsed()))
+            .expect("received")
+    })
+    .find(|message| message.reply_serial() == serials.last().copied())
+    .expect("no answer came");
     assert_eq!(
         refusal(&answer),
         (
@@ -772,6 +799,50 @@ fn what_the_object_does_not_have_is_answered_by_the_standard_errors() {
     assert_eq!(place.interfaces.judging(), 0);
 }
 
+/// The answer to `client`'s call of `serial`, served by `event_loop` on
+/// `world`'s session and by `manager`: the manager's socket and the
+/// client's wake the loop too while it waits -- copies of them its sources
+/// until the answer came -- so that what the bus brings either is served
+/// after the turn it ends.
+fn answered_in_the_loop(
+    event_loop: &mut EventLoop<Session<Headless>>,
+    world: &mut World,
+    manager: &mut Manager,
+    client: &mut Connection,
+    serial: NonZeroU32,
+) -> Message {
+    let handle = event_loop.handle();
+    let woken: Vec<RegistrationToken> = [manager.connection.as_fd(), client.as_fd()]
+        .into_iter()
+        .map(|socket| {
+            let copy = socket.try_clone_to_owned().expect("a copy");
+            handle
+                .insert_source(Generic::new(copy), |(), _: &mut Session<Headless>| {
+                    Ok(PostAction::Continue)
+                })
+                .expect("a source")
+        })
+        .collect();
+    let start = Instant::now();
+    let answer = loop {
+        event_loop
+            .dispatch(
+                Some(PATIENCE.saturating_sub(start.elapsed())),
+                &mut world.session,
+            )
+            .expect("a turn");
+        manager.serve();
+        if let Some(message) = answered(client, serial) {
+            break message;
+        }
+        assert!(start.elapsed() < PATIENCE, "no answer came");
+    };
+    for token in woken {
+        handle.disable(token).expect("no longer woken");
+    }
+    answer
+}
+
 #[test]
 fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     let place = Place::in_unit(&ASKING);
@@ -851,11 +922,14 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
         .iter()
         .any(|(priority, _)| *priority == Priority::Error)
     {
-        event_loop
-            .dispatch(Some(Duration::ZERO), &mut world.session)
-            .expect("a turn");
-        thread::sleep(Duration::from_millis(1));
         assert!(start.elapsed() < PATIENCE, "the end was not said");
+        // The loop waits for the bus's end on its socket.
+        event_loop
+            .dispatch(
+                Some(PATIENCE.saturating_sub(start.elapsed())),
+                &mut world.session,
+            )
+            .expect("a turn");
     }
     for _ in 0..3 {
         event_loop
@@ -1337,12 +1411,28 @@ fn ended_the_interfaces_let_go_of_their_name_whoever_holds_their_socket() {
         bus: _bus,
         ..
     } = place;
+    // The bus says when the name's owner changes: to none.
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .sender("org.freedesktop.DBus")
+        .and_then(|rule| rule.member("NameOwnerChanged"))
+        .and_then(|rule| rule.argument(0, NAME))
+        .expect("a rule");
+    client.add_match(&rule, PATIENCE).expect("the rule added");
     interfaces.end();
     let start = Instant::now();
-    while client.name_owner(NAME, PATIENCE).expect("asked").is_some() {
-        assert!(start.elapsed() < PATIENCE, "the name is still held");
-        thread::sleep(Duration::from_millis(1));
-    }
+    let let_go = std::iter::from_fn(|| {
+        client
+            .receive(PATIENCE.saturating_sub(start.elapsed()))
+            .expect("received")
+    })
+    .any(|message| {
+        message.kind() == Kind::Signal
+            && message.argument(0) == Some(Argument::Text(NAME))
+            && message.argument(2) == Some(Argument::Text(""))
+    });
+    assert!(let_go, "the name is still held");
+    assert_eq!(client.name_owner(NAME, PATIENCE).expect("asked"), None);
     drop(kept);
 }
 
@@ -1354,11 +1444,15 @@ fn dispatched_until(
 ) {
     let start = Instant::now();
     while !done() {
-        event_loop
-            .dispatch(Some(Duration::ZERO), &mut world.session)
-            .expect("a turn");
         assert!(start.elapsed() < PATIENCE, "it did not come to pass");
-        thread::sleep(Duration::from_millis(1));
+        // The loop waits for its sources' events: what comes to pass is
+        // dispatched by one.
+        event_loop
+            .dispatch(
+                Some(PATIENCE.saturating_sub(start.elapsed())),
+                &mut world.session,
+            )
+            .expect("a turn");
     }
 }
 

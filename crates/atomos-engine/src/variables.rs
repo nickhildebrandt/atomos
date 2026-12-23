@@ -507,12 +507,36 @@ fn heard_by(
     Some((stdout, stderr))
 }
 
-/// Run one command and take what it printed, given this long -- or, with
-/// `None`, as long as it takes, which only a variable's `timeout: unlimited` asks for.
+/// `program` with `arguments`, to be run in `directory` as a variable's
+/// command runs: in the fixed environment, its input closed, its output
+/// read, in a process group of its own.
 #[expect(
     clippy::disallowed_methods,
     reason = "a variable's command, run by the engine in the sandbox's environment, a product's program and no test's"
 )]
+fn command_in(program: &str, arguments: &[String], directory: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.args(arguments);
+    command.current_dir(directory);
+    // Nothing inherited: not the locale, not a variable somebody exported, not
+    // the terminal. What a build does must not depend on the shell it started in.
+    command.env_clear();
+    for (variable, value) in ENVIRONMENT {
+        command.env(variable, value);
+    }
+    // Closed rather than inherited, so a command that would ask a question reads
+    // end-of-file and stops instead of waiting for somebody who is not there.
+    command.stdin(Stdio::null());
+    command.stdout(Stdio::piped());
+    command.stderr(Stdio::piped());
+    // A process group of its own, so that what it starts -- a helper in the
+    // background, say -- is stopped with it rather than outliving the build.
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    command
+}
+
+/// Run one command and take what it printed, given this long -- or, with
+/// `None`, as long as it takes, which only a variable's `timeout: unlimited` asks for.
 fn ran_within(
     name: &str,
     argv: &[String],
@@ -536,24 +560,7 @@ fn ran_within(
     let (command, place) = (argv.join(" "), directory.display());
     tracing::debug!("the variable {name}: running {command} in {place}");
 
-    let mut command = Command::new(program);
-    command.args(arguments);
-    command.current_dir(directory);
-    // Nothing inherited: not the locale, not a variable somebody exported, not
-    // the terminal. What a build does must not depend on the shell it started in.
-    command.env_clear();
-    for (variable, value) in ENVIRONMENT {
-        command.env(variable, value);
-    }
-    // Closed rather than inherited, so a command that would ask a question reads
-    // end-of-file and stops instead of waiting for somebody who is not there.
-    command.stdin(Stdio::null());
-    command.stdout(Stdio::piped());
-    command.stderr(Stdio::piped());
-    // A process group of its own, so that what it starts -- a helper in the
-    // background, say -- is stopped with it rather than outliving the build.
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-
+    let mut command = command_in(program, arguments, directory);
     let unstartable = |error: std::io::Error| Error::Unstartable {
         name: name.to_owned(),
         argv: argv.join(" "),
@@ -596,6 +603,12 @@ fn ran_within(
             let _ = child.wait();
             return Err(slow());
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the command's end, of its readers' word that it printed too much \
+                      and of the deadline; the events would be its pidfd and a message from the \
+                      readers, waited on together until the deadline"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     };
     // The output against the same bound: a helper the command started can hold
@@ -683,6 +696,8 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
+    use atomos_testkit::timeout::Timeout;
+
     use super::{Error, ran_within};
 
     #[test]
@@ -769,19 +784,32 @@ mod tests {
 
     #[test]
     fn what_a_command_started_does_not_outlive_it() {
+        use atomos_syscall::event::{PollFd, PollFlags, poll};
+        use atomos_syscall::fs::{CWD, FileType, Mode, OFlags};
         let temporary = tempfile::Builder::new()
             .prefix("atomos-helper-")
             .tempdir()
             .expect("a directory of the test's own");
-        let noted = temporary.path().join("pid");
+        // A named pipe whose write end the helper holds for as long as it
+        // lives: its reader, opened before any writer, hears the last one
+        // go as the pipe hanging up.
+        let held = temporary.path().join("held");
+        atomos_syscall::fs::mknodat(CWD, &held, FileType::Fifo, Mode::from_raw_mode(0o600), 0)
+            .expect("a named pipe");
+        let reader = atomos_syscall::fs::open(
+            &held,
+            OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("its reader");
         let said = ran_within(
             "release",
             &[
                 "/usr/bin/sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "/usr/bin/sleep 30 >/dev/null 2>&1 & echo $! > {}; echo 1.0",
-                    noted.display()
+                    "exec 3>{}; /usr/bin/sleep 30 >/dev/null 2>&1 & echo 1.0",
+                    held.display()
                 ),
             ],
             Path::new("/"),
@@ -789,14 +817,15 @@ mod tests {
         )
         .expect("the command itself finished");
         assert_eq!(said.trim(), "1.0");
-        let helper = std::fs::read_to_string(&noted).expect("noted");
-        // Killed, and reaped by whoever adopted it -- give that a moment.
-        let gone = (0..200).any(|_| {
-            std::thread::sleep(Duration::from_millis(10));
-            std::fs::read_to_string(format!("/proc/{}/stat", helper.trim()))
-                .map_or(true, |stat| stat.split_whitespace().nth(2) == Some("Z"))
-        });
-        assert!(gone, "the helper {} is still running", helper.trim());
+        // Ended with the command's group: the helper's end of the pipe gone
+        // with it.
+        let waited = atomos_syscall::time::Timespec::from(Timeout::Answer.duration());
+        let mut polled = [PollFd::new(&reader, PollFlags::IN)];
+        let ready = poll(&mut polled, Some(&waited)).expect("polled");
+        assert!(
+            ready > 0 && polled[0].revents().contains(PollFlags::HUP),
+            "the helper is still running"
+        );
     }
 
     #[test]

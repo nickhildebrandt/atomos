@@ -23,7 +23,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime;
 
 use adw::prelude::*;
 use atomos_archive_manager::application;
@@ -46,9 +46,9 @@ use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::{settled, until};
 use atomos_desktop_testkit::session::Services;
 use atomos_desktop_testkit::{accessibility, picture, translations};
-use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
 
 #[path = "window/application.rs"]
@@ -266,25 +266,6 @@ fn window_with(prepared: impl FnOnce(&gio::Settings)) -> Window {
 /// A window with fresh settings.
 fn window() -> Window {
     window_with(|_| ())
-}
-
-/// Runs the main context until nothing is pending.
-fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-#[track_caller]
-fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    settled();
 }
 
 /// Every widget under `root`, depth first.

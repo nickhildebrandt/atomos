@@ -7,7 +7,7 @@
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
 use std::os::unix::net::UnixStream;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use atomos_scand::keys;
 use atomos_scand::service::{Discovery, Service};
@@ -21,16 +21,35 @@ use serde_json::Value;
 /// its discovery, its journal kept; and the directory.
 pub(crate) struct Served<D> {
     pub(crate) service: Arc<Service<D>>,
-    pub(crate) journal: Arc<Mutex<Vec<u8>>>,
+    pub(crate) journal: Arc<Kept>,
     pub(crate) directory: tempfile::TempDir,
 }
 
+/// What the service said, and the word that it said more.
+#[derive(Default)]
+pub(crate) struct Kept {
+    pub(crate) said: Mutex<Vec<u8>>,
+    grew: Condvar,
+}
+
+impl Kept {
+    /// What was said so far.
+    pub(crate) fn said(&self) -> String {
+        String::from_utf8_lossy(&self.said.lock().expect("the journal")).into_owned()
+    }
+}
+
 /// What a test's journal is written to.
-pub(crate) struct Journal(pub(crate) Arc<Mutex<Vec<u8>>>);
+pub(crate) struct Journal(pub(crate) Arc<Kept>);
 
 impl std::io::Write for Journal {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("the journal").extend_from_slice(bytes);
+        self.0
+            .said
+            .lock()
+            .expect("the journal")
+            .extend_from_slice(bytes);
+        self.0.grew.notify_all();
         Ok(bytes.len())
     }
 
@@ -49,7 +68,7 @@ pub(crate) fn service_with<D: Discovery>(
     let directory = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory");
-    let journal = Arc::new(Mutex::new(Vec::new()));
+    let journal = Arc::new(Kept::default());
     let service = Arc::new(made(Service::new(
         discovery,
         keys::Store::at(&directory.path().join(keys)),
@@ -76,7 +95,21 @@ impl<D: Discovery + 'static> Served<D> {
 
     /// What the service said.
     pub(crate) fn said(&self) -> String {
-        String::from_utf8_lossy(&self.journal.lock().expect("the journal")).into_owned()
+        self.journal.said()
+    }
+
+    /// Whether the service says `text` within `within`: looked for each
+    /// time it says something, never after a pause.
+    pub(crate) fn says(&self, text: &str, within: Timeout) -> bool {
+        let said = self.journal.said.lock().expect("the journal");
+        let (said, _) = self
+            .journal
+            .grew
+            .wait_timeout_while(said, within.duration(), |said| {
+                !String::from_utf8_lossy(said).contains(text)
+            })
+            .expect("the journal");
+        String::from_utf8_lossy(&said).contains(text)
     }
 }
 

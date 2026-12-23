@@ -114,6 +114,10 @@ fn quiet() {
             "the date menu kept asking"
         );
         settled();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the case's subject: the date menu asking nothing more for 200 ms, an absence no event tells; the context settled every 10 ms meanwhile"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
         let now = fake().seen().len();
         if now != seen {

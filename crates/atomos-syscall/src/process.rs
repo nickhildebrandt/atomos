@@ -1022,16 +1022,24 @@ mod tests {
         let process = super::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd");
         assert_eq!(pidfd_ended(&process), Ok(false), "a running process");
         child.kill().expect("killed");
-        // Ended, and not yet reaped: the kernel still has it, as a zombie;
-        // a minute at most.
-        let ended = (0..6000).any(|_| {
-            let ended = pidfd_ended(&process) == Ok(true);
-            if !ended {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            ended
-        });
-        assert!(ended, "the end is seen");
+        // Ended, and not yet reaped: the kernel still has it, as a zombie,
+        // and says so by the pidfd ready to read -- waited for a minute at
+        // most, as this crate cannot reach atomos-testkit's categories,
+        // which depend on it (§5d rule 35).
+        let minute = crate::time::Timespec {
+            tv_sec: 60,
+            tv_nsec: 0,
+        };
+        let ready = crate::event::poll(
+            &mut [crate::event::PollFd::new(
+                &process,
+                crate::event::PollFlags::IN,
+            )],
+            Some(&minute),
+        )
+        .expect("its end waited for");
+        assert_eq!(ready, 1, "the end is seen");
+        assert_eq!(pidfd_ended(&process), Ok(true), "an ended process");
         child.wait().expect("reaped");
         assert_eq!(pidfd_ended(&process), Ok(true), "a reaped process");
     }

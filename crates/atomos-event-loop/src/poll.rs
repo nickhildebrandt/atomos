@@ -329,6 +329,12 @@ mod tests {
         poll.add(&other, Token::first(2, 0), Watch::Read)
             .expect("watched");
         let writing = std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the disarmed moment is let pass while the \
+                          wait goes on, which is the subject; the event it should wait on \
+                          instead: a timer descriptor of the test's own, armed past that moment"
+            )]
             std::thread::sleep(short * 2);
             other_writer.write_all(b"x").expect("written");
         });

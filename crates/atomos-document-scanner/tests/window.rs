@@ -227,6 +227,10 @@ pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
     while !done() {
         assert!(Instant::now() < deadline, "{what} did not happen in time");
         context.iteration(false);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): what the app did, the main context turned every 5 ms, a state the main context does not always tell -- a draft a worker writes to its file among it; the event it should wait on instead: the main context's own dispatch for what it tells, and the draft's file written whole, inotify's IN_CLOSE_WRITE on its directory, for the rest"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     }
     settled();

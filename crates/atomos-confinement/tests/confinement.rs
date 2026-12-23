@@ -316,7 +316,15 @@ fn switches(pid: Option<Pid>) -> Option<u64> {
 fn intrude(breaker: &str, processor: u128) {
     match breaker {
         // A wait that is the breaker's subject: its length does not count.
-        "slept" => std::thread::sleep(std::time::Duration::from_millis(1)),
+        "slept" => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the breaker's subject: a wait on a timer laid into the start's span, which \
+                          the trace is to find by its call, clock_nanosleep; a wait on an event would \
+                          be another call, and no breaker of this mechanism"
+            )]
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         "spun" => {
             while processor_time(None).is_some_and(|now| now < processor + 2 * BUDGET_NANOSECONDS) {
             }

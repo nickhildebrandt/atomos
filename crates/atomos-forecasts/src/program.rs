@@ -330,6 +330,11 @@ fn thread(work: Work) -> Result<(), std::io::Error> {
 /// out.
 pub fn serve(listener: &UnixListener, service: &Arc<Service>, serving: Serving, journal: &Journal) {
     let open = Arc::new(Opened::new());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+                  memory it wanted comes back when something is closed, which no event says"
+    )]
     atomos_journal::accepting::serve(
         std::iter::from_fn(|| next(listener, &open, serving)),
         "its socket",

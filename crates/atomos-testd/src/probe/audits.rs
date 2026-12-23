@@ -161,6 +161,11 @@ pub(super) fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
 /// `value`, once `pause` has passed: what a probe that must not be followed
 /// at once hands on.
 fn after_a_pause<T>(value: T, pause: Duration) -> T {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the client's share of the SSH server's connection limit let refill after an \
+                  audit: the server's limiter says nothing of its state"
+    )]
     std::thread::sleep(pause);
     value
 }

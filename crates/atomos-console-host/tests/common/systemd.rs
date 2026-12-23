@@ -18,14 +18,52 @@ use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_console_host::manager;
 use atomos_dbus::connection::{self, Connection};
-use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{self, Argument, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_testkit::timeout::Timeout;
+
+/// Waits on `client` until the bus says that `name` is owned -- or, where
+/// `owned` is false, that it is no longer -- within `within`: whether it
+/// did. The bus's `NameOwnerChanged` of the name is listened to while it
+/// waits, and the owner asked once besides, for a change before the
+/// listening began; what else comes to `client` meanwhile is passed over.
+pub(crate) fn owner_until(
+    client: &mut Connection,
+    name: &str,
+    owned: bool,
+    within: Duration,
+) -> bool {
+    let started = Instant::now();
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .sender("org.freedesktop.DBus")
+        .and_then(|rule| rule.member("NameOwnerChanged"))
+        .and_then(|rule| rule.argument(0, name))
+        .expect("a rule");
+    client.add_match(&rule, within).expect("listened");
+    let mut now = client.name_owner(name, within).expect("asked").is_some();
+    while now != owned {
+        let Some(message) = client
+            .receive(within.saturating_sub(started.elapsed()))
+            .expect("received")
+        else {
+            break;
+        };
+        if message.kind() == Kind::Signal && message.argument(0) == Some(Argument::Text(name)) {
+            now = message.argument(2) != Some(Argument::Text(""));
+        }
+    }
+    client
+        .remove_match(&rule, within)
+        .expect("no longer listened");
+    now == owned
+}
 
 /// A unit the manager has loaded.
 #[derive(Debug, Clone, Default)]
@@ -300,6 +338,10 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
     let Some((name, result, delay)) = later.filter(|_| !silent) else {
         return;
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the stand-in manager's job, ended the delay a test gives it after its start; the event would be the test's own word that the job ends, a channel the stand-in waits on"
+    )]
     std::thread::sleep(delay);
     // Another job's end comes first, as the manager's other work ends
     // meanwhile.

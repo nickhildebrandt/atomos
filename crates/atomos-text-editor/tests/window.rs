@@ -13,11 +13,12 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::{settled, until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::application::{self, Windows};
@@ -269,38 +270,6 @@ fn page(window: &Window) -> Page {
     window
         .visible_page()
         .unwrap_or_else(|| panic!("the window shows no page"))
-}
-
-/// Runs the main context until nothing is pending.
-fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, within an answer's bound.
-fn until(what: &str, done: impl Fn() -> bool) {
-    until_within(what, Timeout::Answer, done);
-}
-
-/// Runs the main context until `done`, within `bound`: a start's for what
-/// a program the test started does once it is up (§5d rule 35) -- an
-/// answer's half a minute ran out before the editor a test launched showed
-/// its window, six test binaries at once on four processors (the flake
-/// hunt, 2026-12-21).
-fn until_within(what: &str, bound: Timeout, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + bound.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(
-            Instant::now() < deadline,
-            "{what} did not happen within {:?}, {bound:?}'s bound",
-            bound.duration()
-        );
-        if !context.iteration(false) {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-    settled();
 }
 
 /// The widget's picture and accessibility tree held to the goldens of

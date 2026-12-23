@@ -229,6 +229,12 @@ fn listen(shared: &Shared) -> Calls {
     // filter is installed, any call of its waits for this thread. So this
     // one looks, a moment at a time.
     let looked = std::iter::repeat_with(|| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the listener's arrival is looked for: the starting thread, its filter \
+                      installed, cannot wake this one, since the wake is a call that waits for \
+                      this thread"
+        )]
         std::thread::sleep(Duration::from_micros(100));
         (
             shared.listener.get(),
