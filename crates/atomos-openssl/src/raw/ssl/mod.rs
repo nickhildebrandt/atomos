@@ -347,7 +347,9 @@ unsafe fn constant_text(text: *const c_char) -> &'static str {
 pub struct SslContextBuilder(SslContext);
 
 impl SslContextBuilder {
-    /// A context of OpenSSL's defaults for `method` (`SSL_CTX_new`).
+    /// A context of OpenSSL's defaults for `method` (`SSL_CTX_new`), but
+    /// for the end of a stream: the peer's `close_notify` alone, whatever
+    /// the machine's configuration says.
     ///
     /// # Errors
     ///
@@ -359,7 +361,15 @@ impl SslContextBuilder {
         let context = cvt_p(unsafe { ffi::SSL_CTX_new(method.as_ptr()) })?;
         // SAFETY: OS-4: not null, and `SSL_CTX_new` hands its one reference
         // over.
-        Ok(SslContextBuilder(unsafe { SslContext::from_ptr(context) }))
+        let context = SslContextBuilder(unsafe { SslContext::from_ptr(context) });
+        // The machine's configuration may have `SSL_CTX_new` read an end
+        // without the peer's `close_notify` as the close (`Options =
+        // IgnoreUnexpectedEOF` in its `system_default`): taken back, so
+        // that the peer's close alone ends a stream whatever the machine
+        // says (decision 0261, amended 2026-12-23).
+        // SAFETY: OS-3: the context is live and ours; the call clears bits.
+        unsafe { ffi::SSL_CTX_clear_options(context.as_ptr(), ffi::SSL_OP_IGNORE_UNEXPECTED_EOF) };
+        Ok(context)
     }
 
     /// The context's pointer, still the builder's.
@@ -1366,16 +1376,20 @@ fn retried<T>(mut call: impl FnMut() -> Result<T, Error>) -> Result<T, Error> {
 }
 
 impl<S: Read + Write> Read for SslStream<S> {
-    /// The session's data; 0 at its end.
+    /// The session's data; 0 at its end, which is the peer's close
+    /// (`close_notify`) and nothing else.
     ///
-    /// The end is read as rust-openssl 0.10.83 reads it, which atomos's
-    /// clients over HTTPS depend on: the peer's close (`close_notify`), and
-    /// as well a stream that ends without one, or fails with no error of
-    /// its own -- many servers close so.
+    /// A stream that ends without that close is an error of the kind
+    /// `UnexpectedEof` ([`Error::Truncated`]): what was read may be cut
+    /// short, at any byte of a record or between two (RFC 8446 section
+    /// 6.1), so it is never read as complete here. A reader that may take
+    /// such an end, because the protocol above says by itself where its
+    /// message ended, decides so on that error (RFC 9112 section 9.8 for
+    /// HTTP).
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         match retried(|| self.ssl_read(bytes)) {
             Ok(count) => Ok(count),
-            Err(Error::Closed | Error::Stream(None) | Error::System(_)) => Ok(0),
+            Err(Error::Closed) => Ok(0),
             Err(error) => Err(error.into_io_error()),
         }
     }

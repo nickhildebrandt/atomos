@@ -21,6 +21,12 @@
 //! 4 -- ends only when its connection does, which a USB interface never
 //! does, and is refused ([`Unframed::Unbounded`]).
 //!
+//! A connection over TLS that ends without TLS's closure -- RFC 9112
+//! section 9.8's incomplete close -- is followed the same way
+//! (the crate's `closure`, whose error is [`crate::Incomplete`]): whether
+//! the response it cut came whole is told by where its framing says it
+//! ends ([`Framing::complete_by_its_framing`]).
+//!
 //! What a device sends before a status line -- the owner's `LiDE 400` sends
 //! stray bytes on an interface after a response it ended (scan.md section
 //! 9) -- is no part of any response and is passed over, up to
@@ -139,6 +145,18 @@ impl Framing {
         self.state == State::Ended
     }
 
+    /// Whether a connection that ends here, without TLS's closure, ended a
+    /// response that came whole by its own framing, as RFC 9112 section 9.8
+    /// lets a client take it: as much as its `Content-Length` said, or its
+    /// terminal chunk (the trailer after it may be cut), or none after
+    /// `HEAD`, a `204` or a `304` -- its end reached. A response that says
+    /// neither is refused by [`Framing::take`] ([`Unframed::Unbounded`]),
+    /// and is complete only with the closure.
+    #[must_use]
+    pub fn complete_by_its_framing(&self) -> bool {
+        matches!(self.state, State::Ended | State::Chunked(Chunk::Trailer))
+    }
+
     /// The fewest bytes still certain to belong to the response: the rest
     /// of a body of a known length; the rest of a chunk's data, its line's
     /// end and the last chunk's five bytes; one where no more is known;
@@ -163,19 +181,23 @@ impl Framing {
     /// `bytes`, as they came after the bytes before: those of the response
     /// appended to `out` -- its head once whole, then its body -- up to its
     /// end; what comes before its status line, or after its end, passed
-    /// over.
+    /// over. A follower that keeps nothing of the response gives an `out`
+    /// that drops what it is given.
     ///
     /// # Errors
     ///
     /// [`Unframed`], where the response's end cannot be known.
-    pub fn take(&mut self, mut bytes: &[u8], out: &mut Vec<u8>) -> Result<(), Unframed> {
+    pub fn take<O>(&mut self, mut bytes: &[u8], out: &mut O) -> Result<(), Unframed>
+    where
+        O: for<'byte> Extend<&'byte u8>,
+    {
         while !bytes.is_empty() {
             bytes = match self.state.clone() {
                 State::Ended => return Ok(()),
                 State::Head { started } => self.head(bytes, started, out)?,
                 State::Length(left) => {
                     let taken = usize::try_from(left).unwrap_or(usize::MAX).min(bytes.len());
-                    out.extend_from_slice(&bytes[..taken]);
+                    out.extend(&bytes[..taken]);
                     self.state = match left - taken as u64 {
                         0 => State::Ended,
                         left => State::Length(left),
@@ -190,12 +212,15 @@ impl Framing {
 
     /// `bytes` in the head: held until the head is whole, the stray bytes
     /// before it passed over; the rest after it.
-    fn head<'a>(
+    fn head<'a, O>(
         &mut self,
         bytes: &'a [u8],
         started: bool,
-        out: &mut Vec<u8>,
-    ) -> Result<&'a [u8], Unframed> {
+        out: &mut O,
+    ) -> Result<&'a [u8], Unframed>
+    where
+        O: for<'byte> Extend<&'byte u8>,
+    {
         self.held.extend_from_slice(bytes);
         if !started {
             let at = status_line(&self.held).unwrap_or_else(|| {
@@ -227,23 +252,26 @@ impl Framing {
         // A head held before this call was not whole: it ends in these
         // bytes, and what follows it is theirs.
         let rest = self.held.len() - length;
-        out.extend_from_slice(&self.held[..length]);
+        out.extend(&self.held[..length]);
         self.held.clear();
         self.state = body(self.head_request, &response)?;
         Ok(&bytes[bytes.len() - rest..])
     }
 
     /// `bytes` in a chunked body at `chunk`: the rest after its end.
-    fn chunked<'a>(
+    fn chunked<'a, O>(
         &mut self,
         chunk: Chunk,
         bytes: &'a [u8],
-        out: &mut Vec<u8>,
-    ) -> Result<&'a [u8], Unframed> {
+        out: &mut O,
+    ) -> Result<&'a [u8], Unframed>
+    where
+        O: for<'byte> Extend<&'byte u8>,
+    {
         match chunk {
             Chunk::Data(left) => {
                 let taken = usize::try_from(left).unwrap_or(usize::MAX).min(bytes.len());
-                out.extend_from_slice(&bytes[..taken]);
+                out.extend(&bytes[..taken]);
                 self.state = State::Chunked(match left - taken as u64 {
                     0 => Chunk::DataEnd,
                     left => Chunk::Data(left),
@@ -253,12 +281,12 @@ impl Framing {
             Chunk::Size | Chunk::DataEnd | Chunk::Trailer => {
                 let Some(line_end) = bytes.iter().position(|byte| *byte == b'\n') else {
                     self.held.extend_from_slice(bytes);
-                    out.extend_from_slice(bytes);
+                    out.extend(bytes);
                     self.line_within(chunk)?;
                     return Ok(&[]);
                 };
                 self.held.extend_from_slice(&bytes[..=line_end]);
-                out.extend_from_slice(&bytes[..=line_end]);
+                out.extend(&bytes[..=line_end]);
                 self.line_within(chunk)?;
                 let line = std::mem::take(&mut self.held);
                 let line = line.strip_suffix(b"\r\n").ok_or(Unframed::Chunks)?;
