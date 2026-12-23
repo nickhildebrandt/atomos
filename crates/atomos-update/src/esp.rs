@@ -35,6 +35,7 @@ use atomos_brake::ledger::Ledger;
 use atomos_cryptography::digest::Sha256;
 use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
+use atomos_init::esp::trial::{self, Trial};
 
 use crate::manifest::Held;
 
@@ -147,60 +148,10 @@ pub enum Error {
         /// It.
         path: PathBuf,
     },
-    /// The file the boot loader counts this boot's try in carries no count
-    /// in its name, or lies beyond the ESP's own directories
-    /// ([`Esp::assessment`]).
-    #[error(
-        "the boot loader counts this boot's try in {file}, which is no file of the ESP's \
-         under a count systemd-boot reads: the boot's assessment is not known"
-    )]
-    Uncountable {
-        /// The file, as `LoaderBootCountPath` names it.
-        file: String,
-    },
-}
-
-/// The assessment of the boot that runs, as the Boot Loader Interface
-/// leaves it and `systemd-bless-boot status` reads it
-/// ([`Esp::assessment`]): the file systemd-boot counted the boot's try in,
-/// `LoaderBootCountPath`, looked for under the three names its state gives
-/// it, in the order `systemd-bless-boot` looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Assessment {
-    /// The boot counts no try -- no `LoaderBootCountPath` -- as a version
-    /// marked good before it starts: `clean`.
-    Clean,
-    /// Counted, and the file still under the name it was counted in:
-    /// `indeterminate`, on trial.
-    Indeterminate,
-    /// Counted, and the file since renamed to its name without a count:
-    /// `good`.
-    Good,
-    /// Counted, and the file since renamed to its name with no try left,
-    /// the starts done kept: `bad`.
-    Bad,
-    /// Counted, and the file under none of the three names: a rename of
-    /// another's since -- an update ranking the version below a new one --
-    /// which `systemd-bless-boot status` refuses to name ("Couldn't
-    /// determine boot state").
-    Renamed,
-}
-
-/// What a start again does where the boot that runs is counted
-/// ([`Esp::trial`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Trial {
-    /// The boot counts no try: marked good, or never on trial.
-    Uncounted,
-    /// It was counted, and its file renamed since: `systemd-bless-boot`
-    /// marked it, or an update ranked it below a new version.
-    Marked,
-    /// On trial, and a version's UKI keeps a try: a start again starts
-    /// this version's next try, or the version before.
-    Restarted,
-    /// On trial, and no version's UKI keeps a try: a start again starts
-    /// the newest version out of tries -- this one, or one no better.
-    Exhausted,
+    /// The file the boot loader counts this boot's try in is no version's
+    /// UKI under a count ([`Esp::trial`]).
+    #[error(transparent)]
+    Trial(#[from] trial::Error),
 }
 
 /// What tells systemd-boot to start an entry by its name rather than the
@@ -635,84 +586,30 @@ impl Esp {
             .join(format!("{}{count}.efi", name.trim_end_matches(".efi")))
     }
 
-    /// The assessment of the boot that runs, counted in the file `counted`
-    /// names -- systemd-boot's `LoaderBootCountPath`, as
+    /// The state of the boot that runs as a version on trial, counted in the
+    /// file `counted` names -- systemd-boot's `LoaderBootCountPath`, as
     /// [`atomos_init::slot::counted_file`] reads it, none where the boot is
-    /// not counted -- read as the Boot Loader Interface leaves it and
-    /// `systemd-bless-boot status` reads it: the file under the name it was
-    /// counted in, `indeterminate`; under that name without its count,
-    /// `good`; with no try left and its starts kept
-    /// ([`boot_count::Count::failed`]), `bad`; under none of them,
-    /// [`Assessment::Renamed`]. The one reader of a boot's assessment:
-    /// whether it is to be started again ([`Self::trial`]), and whether
-    /// its version is marked good, which the minimum is raised to.
+    /// not counted -- read by the one reader PID 1 asks too ([`Trial::of`])
+    /// over the names of the versions' UKIs here:
+    /// whether `atomos-update trial` starts the machine again (decision
+    /// 0067), and whether `atomos-update marked-good` finds the version
+    /// marked good, which the minimum is raised to (decision 0078). An
+    /// uncounted boot lists nothing.
     ///
     /// # Errors
     ///
-    /// [`Error::Uncountable`] where the file's name carries no count
-    /// systemd-boot reads, which `systemd-bless-boot` refuses too, or its
-    /// directory steps out of or back through the ESP's (`.` or `..`), and
-    /// [`Error::Io`] where whether one of the names is there could not be
-    /// asked.
-    pub fn assessment(
-        &self,
-        counted: Option<&atomos_init::slot::CountedFile>,
-    ) -> Result<Assessment, Error> {
-        let Some(counted) = counted else {
-            return Ok(Assessment::Clean);
-        };
-        let uncountable = || Error::Uncountable {
-            file: counted.to_string(),
-        };
-        if counted
-            .directory
-            .split('/')
-            .any(|step| step == "." || step == "..")
-        {
-            return Err(uncountable());
-        }
-        let named = boot_count::read(&counted.name).map_err(|_| uncountable())?;
-        let count = named.count().ok_or_else(uncountable)?;
-        let directory = self.at.join(counted.directory.trim_start_matches('/'));
-        for (named, assessment) in [
-            (named.clone(), Assessment::Indeterminate),
-            (named.with(None), Assessment::Good),
-            (named.with(Some(count.failed())), Assessment::Bad),
-        ] {
-            let path = directory.join(named.to_string());
-            if path.try_exists().map_err(io("asking for", &path))? {
-                return Ok(assessment);
-            }
-        }
-        Ok(Assessment::Renamed)
-    }
-
-    /// What a start again would do, where the boot that runs is counted in
-    /// the file `counted` names ([`Self::assessment`]): what
-    /// `atomos-update trial` asks for the unit that starts the machine again
-    /// (decision 0067). A file renamed since, whoever renamed it, no longer
-    /// counts the boot's try.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::assessment`], and [`Error::Io`] where the UKIs' directory
-    /// does not list.
+    /// [`Error::Trial`] where the file is no version's UKI under a count,
+    /// and [`Error::Io`] where the UKIs' directory does not list.
     pub fn trial(&self, counted: Option<&atomos_init::slot::CountedFile>) -> Result<Trial, Error> {
-        match self.assessment(counted)? {
-            Assessment::Clean => return Ok(Trial::Uncounted),
-            Assessment::Good | Assessment::Bad | Assessment::Renamed => return Ok(Trial::Marked),
-            Assessment::Indeterminate => {}
-        }
-        let names: Vec<String> = std::fs::read_dir(self.images())
-            .map_err(io("listing", &self.images()))?
-            .filter_map(Result::ok)
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .collect();
-        Ok(if atomos_init::esp::a_try_left(&names) {
-            Trial::Restarted
-        } else {
-            Trial::Exhausted
-        })
+        let names: Vec<String> = match counted {
+            None => Vec::new(),
+            Some(_) => std::fs::read_dir(self.images())
+                .map_err(io("listing", &self.images()))?
+                .filter_map(Result::ok)
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect(),
+        };
+        Ok(Trial::of(counted, &names)?)
     }
 
     /// The UKIs on it of every version, by version: each file of
@@ -1172,6 +1069,8 @@ impl Esp {
 
 #[cfg(test)]
 mod tests {
+    use atomos_init::esp::trial::{self, Trial};
+
     use super::{Error, Esp, Unheld, streamed};
     use crate::manifest::Held;
 
@@ -1553,37 +1452,53 @@ mod tests {
         );
     }
 
+    /// Requirement: decisions 0067 and 0078 -- the updater reads the
+    /// boot's state as a version on trial by the one reader PID 1 asks,
+    /// over the UKIs the mounted ESP lists.
+    /// Technique: state transition through the filesystem -- never counted,
+    /// on trial with a try left, on trial with none, marked good, marked
+    /// bad, renamed by another -- and the two it cannot be read in. Oracle:
+    /// `atomos_init::esp::trial`'s decision table, one row of each state.
     #[test]
-    fn a_counted_boot_restarts_only_where_a_version_keeps_a_try() {
-        use super::Trial;
+    fn a_boot_s_state_on_trial_is_read_from_the_uki_s_the_esp_lists() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
-        assert_eq!(esp.trial(None).expect("asked"), Trial::Uncounted);
-        // Marked since: the file it was counted in renamed.
-        assert_eq!(
-            esp.trial(Some(&counted_in("atomos_2+2-1.efi")))
-                .expect("asked"),
-            Trial::Marked
-        );
+        let laid = |names: &[&str]| {
+            for entry in std::fs::read_dir(&linux).expect("listed") {
+                std::fs::remove_file(entry.expect("an entry").path()).expect("taken away");
+            }
+            for name in names {
+                std::fs::write(linux.join(name), b"MZ").expect("written");
+            }
+        };
+        let read = |name: &str| esp.trial(Some(&counted_in(name)));
+        assert_eq!(esp.trial(None).expect("read"), Trial::Uncounted);
         // The new version's last try, the version before ranked below it:
         // the machine starts again into the version before.
-        for name in ["atomos_2+0-3.efi", "atomos_1+1.efi"] {
-            std::fs::write(linux.join(name), b"MZ").expect("written");
-        }
-        assert_eq!(
-            esp.trial(Some(&counted_in("atomos_2+0-3.efi")))
-                .expect("asked"),
-            Trial::Restarted
-        );
+        laid(&["atomos_2+0-3.efi", "atomos_1+1.efi"]);
+        assert_eq!(read("atomos_2+0-3.efi").expect("read"), Trial::Restarted);
         // Its fallback boot, its one try counted: none left anywhere.
-        std::fs::rename(linux.join("atomos_1+1.efi"), linux.join("atomos_1+0-1.efi"))
-            .expect("counted");
+        laid(&["atomos_2+0-3.efi", "atomos_1+0-1.efi"]);
+        assert_eq!(read("atomos_1+0-1.efi").expect("read"), Trial::Exhausted);
+        laid(&["atomos_2.efi", "atomos_1+1.efi"]);
+        assert_eq!(read("atomos_2+2-1.efi").expect("read"), Trial::Good);
+        laid(&["atomos_2+0-1.efi"]);
+        assert_eq!(read("atomos_2+2-1.efi").expect("read"), Trial::Bad);
+        laid(&["atomos_3+3-0.efi", "atomos_2+1.efi"]);
+        assert_eq!(read("atomos_2+2-1.efi").expect("read"), Trial::Renamed);
+        // A name that carries no count: refused, the reader's reason said.
+        let refused = read("atomos_2.efi").expect_err("no count");
+        assert!(matches!(
+            refused,
+            Error::Trial(trial::Error::Countless { .. })
+        ));
         assert_eq!(
-            esp.trial(Some(&counted_in("atomos_1+0-1.efi")))
-                .expect("asked"),
-            Trial::Exhausted
+            refused.to_string(),
+            "the boot loader counts this boot's try in /EFI/Linux/atomos_2.efi, whose name \
+             carries no count systemd-boot reads: the boot's state as a version on trial is not \
+             known"
         );
         // A directory that does not list.
         let mode = |mode| {
@@ -1591,7 +1506,7 @@ mod tests {
                 .expect("set");
         };
         mode(0o300);
-        let unlisted = esp.trial(Some(&counted_in("atomos_1+0-1.efi")));
+        let unlisted = read("atomos_2+0-1.efi");
         mode(0o755);
         assert!(
             unlisted.is_err_and(|error| error.to_string().starts_with("listing")),
@@ -1607,92 +1522,6 @@ mod tests {
             variable.extend_from_slice(&unit.to_le_bytes());
         }
         atomos_init::slot::counted_file(&variable).expect("a file")
-    }
-
-    /// Requirement: decision 0078 -- the minimum is raised for a version
-    /// marked good, which the Boot Loader Interface's assessment says.
-    /// Technique: state transition over the assessment's states -- never
-    /// counted, counted with tries, counted at its last try, marked good,
-    /// marked bad, renamed by another -- and the two it cannot be read in.
-    /// Oracle: systemd-bless-boot.service(8) and the Boot Loader
-    /// Specification's boot counting, whose `status` says `clean`,
-    /// `indeterminate`, `good` and `bad`, and refuses a name with no count
-    /// and a file under none of the names.
-    #[test]
-    fn a_boot_s_assessment_is_read_as_systemd_bless_boot_reads_it() {
-        use super::Assessment;
-        let directory = tempfile::tempdir().expect("a directory");
-        let esp = Esp::at(directory.path());
-        let linux = directory.path().join("EFI/Linux");
-        std::fs::create_dir_all(&linux).expect("made");
-        let assessed = |name: &str| esp.assessment(Some(&counted_in(name)));
-        assert_eq!(esp.assessment(None).expect("read"), Assessment::Clean);
-        // Counted with tries left, and at its last try: on trial.
-        for name in ["atomos_2+2-1.efi", "atomos_2+0-3.efi"] {
-            std::fs::write(linux.join(name), b"MZ").expect("written");
-            assert_eq!(assessed(name).expect("read"), Assessment::Indeterminate);
-            std::fs::remove_file(linux.join(name)).expect("taken away");
-        }
-        // Marked good: renamed to the name without a count.
-        std::fs::write(linux.join("atomos_2.efi"), b"MZ").expect("written");
-        assert_eq!(
-            assessed("atomos_2+2-1.efi").expect("read"),
-            Assessment::Good
-        );
-        std::fs::remove_file(linux.join("atomos_2.efi")).expect("taken away");
-        // Marked bad: no try left, the starts done kept -- and none done.
-        for (counted, bad) in [
-            ("atomos_2+2-1.efi", "atomos_2+0-1.efi"),
-            ("atomos_2+3.efi", "atomos_2+0.efi"),
-        ] {
-            std::fs::write(linux.join(bad), b"MZ").expect("written");
-            assert_eq!(assessed(counted).expect("read"), Assessment::Bad);
-            std::fs::remove_file(linux.join(bad)).expect("taken away");
-        }
-        // Ranked below a new version since: under none of the three names.
-        std::fs::write(linux.join("atomos_2+1.efi"), b"MZ").expect("written");
-        assert_eq!(
-            assessed("atomos_2+2-1.efi").expect("read"),
-            Assessment::Renamed
-        );
-        // A name that carries no count, and one that is no UKI's.
-        for name in ["atomos_2.efi", "entry.conf"] {
-            let refused = assessed(name).expect_err("no count");
-            assert_eq!(
-                refused.to_string(),
-                format!(
-                    "the boot loader counts this boot's try in /EFI/Linux/{name}, which is no \
-                     file of the ESP's under a count systemd-boot reads: the boot's assessment \
-                     is not known"
-                )
-            );
-        }
-        // A directory that steps out of the ESP's, or back through it.
-        for directory in ["/EFI/../../Linux", "/EFI/./Linux"] {
-            let stepped = atomos_init::slot::CountedFile {
-                directory: directory.to_owned(),
-                name: "atomos_2+2-1.efi".to_owned(),
-            };
-            assert!(
-                matches!(
-                    esp.assessment(Some(&stepped)),
-                    Err(super::Error::Uncountable { .. })
-                ),
-                "{directory}"
-            );
-        }
-        // A directory whose names cannot be asked for.
-        let mode = |mode| {
-            std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
-                .expect("set");
-        };
-        mode(0o000);
-        let unasked = assessed("atomos_2+2-1.efi");
-        mode(0o755);
-        assert!(
-            unasked.is_err_and(|error| error.to_string().starts_with("asking for")),
-            "unasked"
-        );
     }
 
     #[test]

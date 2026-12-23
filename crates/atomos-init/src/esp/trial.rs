@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The state of the boot that runs as a version on trial (decision 0067):
+//! the one type and the one reader every party acts on -- PID 1, which
+//! starts the machine again a minute after a failed start and lays the
+//! drop-ins that make a unit that would stop the machine start it again;
+//! and `atomos-update`, whose `trial` starts it again where the boot did not
+//! complete and whose `marked-good` is the condition the minimum is raised
+//! on (decision 0078).
+//!
+//! The reader is pure: it takes the file systemd-boot counted this boot's
+//! try in (`LoaderBootCountPath`, [`crate::slot::counted_file`]) and the
+//! names in [`super::BOOT_IMAGES`], however each party lists them -- PID 1
+//! by atomos's own FAT reader before the ESP is mounted, the updater
+//! through the mount -- so that one listing gives one answer everywhere.
+//!
+//! The Boot Loader Interface leaves the assessment in the file's name, and
+//! `systemd-bless-boot status` reads it by looking for the file under three
+//! names in turn. [`Trial::of`] looks in the same order, and splits the
+//! first state by what starting the machine again would start:
+//!
+//! | The file | `systemd-bless-boot status` | [`Trial`] |
+//! | --- | --- | --- |
+//! | no `LoaderBootCountPath` | `clean` | [`Trial::Uncounted`] |
+//! | under the name it was counted in, a version's UKI with a try left | `indeterminate` | [`Trial::Restarted`] |
+//! | under the name it was counted in, no version's UKI with a try left | `indeterminate` | [`Trial::Exhausted`] |
+//! | under that name without its count | `good` | [`Trial::Good`] |
+//! | under that name with no try left, its starts kept | `bad` | [`Trial::Bad`] |
+//! | under none of the three | refused ("Couldn't determine boot state") | [`Trial::Renamed`] |
+//!
+//! FAT finds a name in any case, and so does the reader; the order the
+//! names are listed in changes nothing.
+
+use super::boot_count::{self, Count};
+use super::{BOOT_IMAGES, a_try_left};
+use crate::slot::CountedFile;
+
+/// The state of the boot that runs as a version on trial: what the Boot
+/// Loader Interface's assessment says of it, and, while it is on trial,
+/// what starting the machine again would start ([`Trial::of`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trial {
+    /// systemd-boot counts no try of this start: a version marked good
+    /// before it started, or never on trial (`clean`).
+    Uncounted,
+    /// On trial (`indeterminate`), and a version's UKI keeps a try: a start
+    /// again starts this version's next try, or the version before.
+    Restarted,
+    /// On trial (`indeterminate`), and no version's UKI keeps a try: a start
+    /// again starts the newest version out of tries -- this one, or one no
+    /// better -- for ever, so the machine stays where it is and a person
+    /// decides.
+    Exhausted,
+    /// Counted, and `systemd-bless-boot good` has marked it since: the file
+    /// renamed to its name without a count (`good`).
+    Good,
+    /// Counted, and the file renamed since to its name with no try left,
+    /// its starts kept (`bad`), as `systemd-bless-boot bad` names it --
+    /// which atomos never runs.
+    Bad,
+    /// Counted, and the file under none of the three names since: another
+    /// rename -- an update that ranked the version below a new one -- which
+    /// `systemd-bless-boot status` refuses to name.
+    Renamed,
+}
+
+/// Why a boot's state is not known: the file systemd-boot counts the try in
+/// is no version's UKI under a count.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// The file lies outside [`BOOT_IMAGES`], where the versions' UKIs are:
+    /// an entry of no version atomos wrote.
+    #[error(
+        "the boot loader counts this boot's try in {file}, which is not in /{BOOT_IMAGES} where \
+         the versions' UKIs are: the boot's state as a version on trial is not known"
+    )]
+    Elsewhere {
+        /// The file, as `LoaderBootCountPath` names it.
+        file: String,
+    },
+    /// The file's name carries no count systemd-boot reads, which
+    /// `systemd-bless-boot` refuses too.
+    #[error(
+        "the boot loader counts this boot's try in {file}, whose name carries no count \
+         systemd-boot reads: the boot's state as a version on trial is not known"
+    )]
+    Countless {
+        /// The file, as `LoaderBootCountPath` names it.
+        file: String,
+    },
+}
+
+impl Trial {
+    /// The state of the boot systemd-boot counted in the file `counted` --
+    /// none where it counts nothing -- on the ESP whose [`BOOT_IMAGES`] hold
+    /// `images`: [`Trial::Uncounted`] with no file; the file under the name
+    /// it was counted in, on trial -- [`Trial::Restarted`] where a version's
+    /// UKI keeps a try ([`a_try_left`]), [`Trial::Exhausted`] where none
+    /// does; under its name without a count, [`Trial::Good`]; under its name
+    /// with no try left, [`Trial::Bad`]; under none of them,
+    /// [`Trial::Renamed`]. The one reader of the state every party acts on
+    /// (the module's table). The file is looked for under the very name the
+    /// boot loader gave, as `systemd-bless-boot` looks for it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Elsewhere`] for a file outside [`BOOT_IMAGES`], and
+    /// [`Error::Countless`] for one whose name carries no count: a state
+    /// PID 1 takes as [`Self::counted`], and `atomos-update` refuses to
+    /// decide by.
+    pub fn of(counted: Option<&CountedFile>, images: &[String]) -> Result<Self, Error> {
+        let Some(counted) = counted else {
+            return Ok(Self::Uncounted);
+        };
+        if !counted.is_a_boot_image() {
+            return Err(Error::Elsewhere {
+                file: counted.to_string(),
+            });
+        }
+        let countless = || Error::Countless {
+            file: counted.to_string(),
+        };
+        let named = boot_count::read(&counted.name).map_err(|_| countless())?;
+        let count: Count = named.count().ok_or_else(countless)?;
+        let there = |name: &str| images.iter().any(|image| image.eq_ignore_ascii_case(name));
+        Ok(if there(&counted.name) {
+            Self::counted(images)
+        } else if there(&named.with(None).to_string()) {
+            Self::Good
+        } else if there(&named.with(Some(count.failed())).to_string()) {
+            Self::Bad
+        } else {
+            Self::Renamed
+        })
+    }
+
+    /// The state of a boot that is counted and not marked, on the ESP whose
+    /// [`BOOT_IMAGES`] hold `images`: [`Trial::Restarted`] where a version's
+    /// UKI keeps a try ([`a_try_left`]), [`Trial::Exhausted`] where none
+    /// does, so that a start again never starts what has no try left for
+    /// ever. Also what PID 1 takes a counted boot for whose file
+    /// [`Self::of`] refuses: counted all the same, as systemd-boot counts
+    /// it.
+    #[must_use]
+    pub fn counted(images: &[String]) -> Self {
+        if a_try_left(images) {
+            Self::Restarted
+        } else {
+            Self::Exhausted
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{Error, Trial};
+    use crate::slot::CountedFile;
+
+    /// The file systemd-boot counts the try in, `name` in `EFI/Linux` as
+    /// its variable names it.
+    fn counted(name: &str) -> CountedFile {
+        CountedFile {
+            directory: "/EFI/Linux".to_owned(),
+            name: name.to_owned(),
+        }
+    }
+
+    /// `names` as the directory lists them.
+    fn listed(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    /// One row of the trial's decision table: the step of the trial, the
+    /// file the boot that reads it was counted in, the names `EFI/Linux`
+    /// holds then, and the state.
+    struct Row {
+        step: &'static str,
+        counted: Option<&'static str>,
+        images: &'static [&'static str],
+        state: Trial,
+    }
+
+    /// The trial of a new version, `2`, over the version that ran, `1`,
+    /// step by step as the update, systemd-boot and `systemd-bless-boot`
+    /// rename the UKIs (`boot_count`'s table); and the boot after a power
+    /// cut at each rename. A rename on FAT writes the new name's entries
+    /// before it deletes the old ones, so a cut leaves both names, or -- the
+    /// long name's pieces lost -- the new one's alias, which systemd-boot
+    /// starts counting none and ranks above every entry that counts; a cut
+    /// ends the boot, so only the next one, counted as systemd-boot then
+    /// starts it, reads what the cut left.
+    const TABLE: &[Row] = &[
+        Row {
+            step: "before the update: the version that runs, marked good long ago",
+            counted: None,
+            images: &["atomos_1.efi"],
+            state: Trial::Uncounted,
+        },
+        Row {
+            step: "the update put the new version in place and ranked the one that runs below it",
+            counted: None,
+            images: &["atomos_2+3-0.efi", "atomos_1+1.efi"],
+            state: Trial::Uncounted,
+        },
+        Row {
+            step: "new: its first try",
+            counted: Some("atomos_2+2-1.efi"),
+            images: &["atomos_2+2-1.efi", "atomos_1+1.efi"],
+            state: Trial::Restarted,
+        },
+        Row {
+            step: "restarted: its second try",
+            counted: Some("atomos_2+1-2.efi"),
+            images: &["atomos_2+1-2.efi", "atomos_1+1.efi"],
+            state: Trial::Restarted,
+        },
+        Row {
+            step: "restarted: its last try, the version before keeping its one",
+            counted: Some("atomos_2+0-3.efi"),
+            images: &["atomos_2+0-3.efi", "atomos_1+1.efi"],
+            state: Trial::Restarted,
+        },
+        Row {
+            step: "restarted: its last try, the version before kept only as its alias, counting none",
+            counted: Some("atomos_2+0-3.efi"),
+            images: &["atomos_2+0-3.efi", "ATOMOS~1.EFI"],
+            state: Trial::Restarted,
+        },
+        Row {
+            step: "restarted: a count written with a nought before it, found under its very name",
+            counted: Some("atomos_2+02-1.efi"),
+            images: &["atomos_2+02-1.efi", "atomos_1+1.efi"],
+            state: Trial::Restarted,
+        },
+        Row {
+            step: "exhausted: the version before's fallback boot, its one try taken",
+            counted: Some("atomos_1+0-1.efi"),
+            images: &["atomos_2+0-3.efi", "atomos_1+0-1.efi"],
+            state: Trial::Exhausted,
+        },
+        Row {
+            step: "exhausted: a staged and a doubled UKI beside keep no try",
+            counted: Some("atomos_2+0-4.efi"),
+            images: &["atomos_2+0-4.efi", "atomos_1+0-1.efi", "2.new", "1.doubled"],
+            state: Trial::Exhausted,
+        },
+        Row {
+            step: "blessed on its first try",
+            counted: Some("atomos_2+2-1.efi"),
+            images: &["atomos_2.efi", "atomos_1+1.efi"],
+            state: Trial::Good,
+        },
+        Row {
+            step: "the version before blessed on its fallback boot",
+            counted: Some("atomos_1+0-1.efi"),
+            images: &["atomos_2+0-3.efi", "atomos_1.efi"],
+            state: Trial::Good,
+        },
+        Row {
+            step: "marked bad, as systemd-bless-boot may and atomos never does",
+            counted: Some("atomos_2+1-2.efi"),
+            images: &["atomos_2+0-2.efi", "atomos_1+1.efi"],
+            state: Trial::Bad,
+        },
+        Row {
+            step: "marked bad before a start was counted, its count written without one",
+            counted: Some("atomos_2+3.efi"),
+            images: &["atomos_2+0.efi", "atomos_1+1.efi"],
+            state: Trial::Bad,
+        },
+        Row {
+            step: "blessed, and ranked below a newer version since",
+            counted: Some("atomos_2+2-1.efi"),
+            images: &["atomos_3+3-0.efi", "atomos_2+1.efi"],
+            state: Trial::Renamed,
+        },
+        Row {
+            step: "cut in the update's ranking, both names left: the next boot the new one's",
+            counted: Some("atomos_2+2-1.efi"),
+            images: &["atomos_2+2-1.efi", "atomos_1.efi", "atomos_1+1.efi"],
+            state: Trial::Restarted,
+        },
+        Row {
+            step: "cut in the update's ranking, the alias left: the next boot the alias's",
+            counted: None,
+            images: &["atomos_2+3-0.efi", "ATOMOS~1.EFI"],
+            state: Trial::Uncounted,
+        },
+        Row {
+            step: "both names a cut in systemd-boot's count left, the boot counted in the later",
+            counted: Some("atomos_2+1-2.efi"),
+            images: &["atomos_2+3-0.efi", "atomos_2+1-2.efi", "atomos_1+1.efi"],
+            state: Trial::Restarted,
+        },
+        Row {
+            step: "cut in systemd-boot's count of the first try, the alias left",
+            counted: None,
+            images: &["ATOMOS~1.EFI", "atomos_1+1.efi"],
+            state: Trial::Uncounted,
+        },
+        Row {
+            step: "cut in the blessing, both names left: the next boot the blessed name's",
+            counted: None,
+            images: &["atomos_2+2-1.efi", "atomos_2.efi", "atomos_1+1.efi"],
+            state: Trial::Uncounted,
+        },
+        Row {
+            step: "cut in the blessing, both names left: were the counted one started, on trial",
+            counted: Some("atomos_2+1-2.efi"),
+            images: &["atomos_2+1-2.efi", "atomos_2.efi", "atomos_1+1.efi"],
+            state: Trial::Restarted,
+        },
+        Row {
+            step: "cut in the blessing, the alias left: the next boot the alias's",
+            counted: None,
+            images: &["ATOMOS~1.EFI", "atomos_1+1.efi"],
+            state: Trial::Uncounted,
+        },
+    ];
+
+    #[test]
+    fn every_step_of_a_trial_and_every_cut_between_them_has_its_one_state() {
+        // Requirement: decision 0067 -- one state of the trial for PID 1
+        // and the updater's `trial` and `marked-good`, at every step and
+        // after a power cut at each.
+        // Technique: decision table over the one reader, a row per step
+        // and per name a cut can leave. Oracle: the Boot Loader Interface's
+        // assessment as `systemd-bless-boot status` reads it, split by
+        // `a_try_left`, and systemd-boot's renames (`boot_count`).
+        for row in TABLE {
+            let counted = row.counted.map(counted);
+            assert_eq!(
+                Trial::of(counted.as_ref(), &listed(row.images)),
+                Ok(row.state),
+                "{}",
+                row.step
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_counted_outside_the_versions_directory_or_without_a_count_is_refused() {
+        let elsewhere = CountedFile {
+            directory: "/loader/entries".to_owned(),
+            name: "atomos_2+2-1.conf".to_owned(),
+        };
+        let error = Trial::of(Some(&elsewhere), &[]).expect_err("refused");
+        assert_eq!(
+            error,
+            Error::Elsewhere {
+                file: "/loader/entries/atomos_2+2-1.conf".to_owned()
+            }
+        );
+        assert_eq!(
+            error.to_string(),
+            "the boot loader counts this boot's try in /loader/entries/atomos_2+2-1.conf, which \
+             is not in /EFI/Linux where the versions' UKIs are: the boot's state as a version on \
+             trial is not known"
+        );
+        let above = CountedFile {
+            directory: "/EFI/Linux/..".to_owned(),
+            name: "atomos_2+2-1.efi".to_owned(),
+        };
+        assert!(matches!(
+            Trial::of(Some(&above), &listed(&["atomos_2+2-1.efi"])),
+            Err(Error::Elsewhere { .. })
+        ));
+        for name in ["atomos_2.efi", "atomos_2+x.efi", "atomos_2+2-1.conf"] {
+            let error = Trial::of(Some(&counted(name)), &listed(&[name])).expect_err(name);
+            assert_eq!(
+                error,
+                Error::Countless {
+                    file: format!("/EFI/Linux/{name}")
+                }
+            );
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "the boot loader counts this boot's try in /EFI/Linux/{name}, whose name \
+                     carries no count systemd-boot reads: the boot's state as a version on trial \
+                     is not known"
+                )
+            );
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn the_state_is_the_same_in_any_case_and_any_order_the_names_are_listed_in(
+            row in 0..TABLE.len(),
+            upper in proptest::collection::vec(any::<bool>(), 8),
+            turned in 0usize..8,
+            counted_upper in any::<bool>(),
+        ) {
+            // Requirement: decision 0067 -- one answer for every listing:
+            // PID 1's FAT reader, and the kernel's driver through the
+            // mount, give names in their own case and order. Technique:
+            // metamorphic property over the decision table's rows. Oracle:
+            // the row's own state, the counted file's name in either case
+            // too.
+            let row = &TABLE[row];
+            let mut images: Vec<String> = row
+                .images
+                .iter()
+                .zip(upper.iter().cycle())
+                .map(|(name, upper)| {
+                    if *upper { name.to_ascii_uppercase() } else { (*name).to_owned() }
+                })
+                .collect();
+            let length = images.len();
+            images.rotate_left(turned % length.max(1));
+            images.reverse();
+            let counted = row.counted.map(counted).map(|file| {
+                if counted_upper {
+                    CountedFile {
+                        directory: file.directory.to_ascii_uppercase(),
+                        name: file.name.to_ascii_uppercase(),
+                    }
+                } else {
+                    file
+                }
+            });
+            prop_assert_eq!(Trial::of(counted.as_ref(), &images), Ok(row.state), "{}", row.step);
+        }
+    }
+}
