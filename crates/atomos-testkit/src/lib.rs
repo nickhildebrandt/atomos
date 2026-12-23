@@ -61,6 +61,8 @@
 //! And the deterministic [`simulation`] of atomos's own distributed parts:
 //! a tick clock, faults on a schedule a seed draws, and every failure
 //! replayed from its seed.
+//! And the lines a program a test started says, searched for the first
+//! that matches within one deadline for the whole search: [`said_lines`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -95,6 +97,7 @@ pub mod published;
 pub mod qemu;
 pub mod received;
 pub mod run;
+pub mod said_lines;
 pub mod screen;
 pub mod served;
 pub mod shallow;
