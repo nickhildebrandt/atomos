@@ -241,7 +241,8 @@ is slow for a reason nobody can see.
 `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos` — each only when it is an
 absolute path; with neither, the build refuses and asks for `--cache`, rather
 than guessing a directory the machine may clear. In it, the places that hold
-entries: `steps` for what steps produced, `blobs` for what a registry served,
+entries: `steps` for what steps produced, `blobs` for every download of a known
+digest ([below](#a-download-is-held-on-every-read)),
 `recipes` for what the build facility built, `scan` for the feeds a scan
 fetched, `packages/pool` for Debian's packages, and `tests` for the images
 made from an image for a test -- and `sources`, the recipes' pinned
@@ -258,9 +259,12 @@ expects one, because that is what makes "the system may clear it" true rather
 than a claim.
 
 `atomos build --cache <dir>` puts it somewhere else; `--fresh` does every step
-again. Neither changes what the build produces: a build from a full cache and a
-build from an empty one produce the same image, and that is the property the
-tests are about.
+again, and nothing more: what the build made -- a step's or a recipe's result,
+a table read from an index, a compressed block, a remembered answer -- is not
+taken from the cache, and its downloads are, each held to its checksum
+([below](#a-download-is-held-on-every-read)). Neither changes what the build
+produces: a build from a full cache and a build from an empty one produce the
+same image, and that is the property the tests are about.
 
 And a build done again is its cache's (round 16): the `effect` stage's
 `the_same_configuration_built_twice_is_the_same_image` builds the office
@@ -271,8 +275,9 @@ merge does not pass, not a slowness somebody notices weeks later.
 
 ## Two stores, not one
 
-`steps/` holds what steps produced. `blobs/` holds what the registry served,
-under the digest it was served under. They are separate directories because a
+`steps/` holds what steps produced. `blobs/` holds what was downloaded --
+what the registry served, a package index, a pinned file -- under the digest
+that names it. They are separate directories because a
 step's key and a blob's digest are both sixty-four hexadecimal characters and
 mean entirely different things; one answering for the other would put a
 compressed tar where an image's changes should be.
@@ -286,6 +291,60 @@ registry, and still does not download the image.
 What comes back out is checked against the digest that asked for it. Hashing a
 few hundred megabytes costs a fraction of fetching them again, and an
 unverified layer is arbitrary code in the image.
+
+## A download is held on every read
+
+**Every download comes from the one content-addressed cache, held to its
+checksum on every read** (the owner, Q-307). A file of a known digest comes
+into a build one way, `Cache::download`: from `blobs/` under the SHA-256 that
+names it, where it is there and holds, or fetched, held to that SHA-256 and
+the size named with it, and kept. What names it is a signed list or a pin:
+
+| Download | Named by |
+| --- | --- |
+| A package index, `Packages.xz` | The release file, verified against Debian's key |
+| The rescue shell's package | The index, by the same chain |
+| A pinned download | The project's lock list |
+| A recipe's source | Its module's pin, which the publisher's signed list of checksums names |
+| A toolchain's part, a crate | The toolchain's signed manifest; the crate's lock file |
+| A registry's blob | The manifest that names it, by its digest |
+
+Debian's packages are kept in `packages/pool`, as `<sha256>.deb` -- each its
+own file, which a step is handed as a copy -- and are held to the SHA-256 the
+verified index names on every hand-over in the same way
+([the packages](packages.md#4-kept-by-what-they-are-for-every-project)).
+
+**A broken download is thrown away and fetched again.** A kept file that does
+not hold -- a byte changed on the disk, a file cut short -- is never served,
+nor marked used: it is taken away with one `unlink(2)`, of the file read and
+not one a writer has renamed into its place since, and fetched again into an
+empty place. One fetched that does not hold is refused, naming the address,
+and not kept.
+
+**Fresh or not.** A download is checked against the list that names it, not
+trusted as what atomos made; so `--fresh`, which distrusts what atomos made
+and runs every step again, takes its downloads from the cache all the same,
+and a fresh build fetches nothing a kept file holds. What a build reads of a
+download -- an index's table, the rescue shell taken out of its package -- is
+atomos's own output, kept under a seal of atomos's own: a fresh build reads it
+again from the download. Such a reading kept and served notes the download it
+was read from as used, so that the build's root reaches it.
+
+What is not a download of a known digest is asked every build: a release
+file, which says what the archive's state is now (Q-079); what a registry's
+tag names; a download that no lock list pins yet, which is fetched, pinned by
+its SHA-256 and kept, the next build taking it as every other download
+([a pinned download](packages.md#2-which-packages-resolved-once-into-a-lock-list)).
+The scan's feeds are a place of their own, `scan/`, each kept by the SHA-256
+of its document and held to it on every read ([the scan](scan.md)).
+
+The download path is tested on its own, from an empty cache of its own: the
+offline whole build fetches every package, index and the rescue shell's
+package from the test archive into an empty cache, builds again from what it
+kept, builds fresh fetching nothing, and builds again after a kept package,
+each kept index and the rescue shell's kept package were each damaged on the
+disk -- each detected, thrown away and fetched again, the image byte for byte
+the same.
 
 ## It does not grow without bound
 

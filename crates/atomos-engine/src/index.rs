@@ -25,8 +25,9 @@ use atomos_debian::paragraph;
 use atomos_debian::provides::{self, Provided};
 use atomos_debian::relation::{self, Relation};
 use atomos_modulekit::step::Step;
+use atomos_oci::digest::Digest;
 
-use crate::store::{Cache, Unstored};
+use crate::store::{Cache, Downloaded, Retention, Undownloaded, Unstored};
 use crate::upstream::{Fetch, Unfetched};
 
 /// Why an index could not be had.
@@ -481,9 +482,9 @@ impl std::fmt::Display for Unknown {
 /// megabytes.
 const LARGEST: u64 = 512 << 20;
 
-/// An index's table, unpacked, and the entry the cache could not keep of
-/// it, where one.
-type Table = (Vec<u8>, Option<Unstored>);
+/// An index's table, unpacked, and what the cache could not keep of it --
+/// the table, the index as it was fetched -- where anything.
+type Table = (Vec<u8>, Vec<Unstored>);
 
 /// Read every index into one catalogue, fetching an index only when the store
 /// does not hold what was read of it before -- and say which the store could
@@ -551,32 +552,47 @@ pub fn read(
 /// and, where the store could not keep it, why, for the build to say.
 fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Table, Error> {
     if let Some(table) = cache.index_table(&index.sha256) {
-        return Ok((table, None));
+        // The index it was read from is what the build is made of too,
+        // and stays while the build's record does: a fresh build reads it
+        // again from there rather than from the archive (Q-307).
+        if let Ok(digest) = xz_digest(index) {
+            cache.marks_used(&digest);
+        }
+        return Ok((table, Vec::new()));
     }
-    let table = derived(&unpacked(index, fetch)?).map_err(|why| Error::NotAnIndex {
+    let (unpacked, mut unkept) = unpacked(index, cache, fetch)?;
+    let table = derived(&unpacked).map_err(|why| Error::NotAnIndex {
         dists: index.dists.clone(),
         path: index.path.clone(),
         why,
     })?;
     // A store that cannot keep it costs the next build a download; this one
     // has what it needs.
-    let unkept = cache
-        .keep_index_table(&index.sha256, &table)
-        .err()
-        .map(|error| Unstored {
-            summary: format!("{}/{}", index.dists, index.path),
-            why: error.to_string(),
-        });
+    unkept.extend(
+        cache
+            .keep_index_table(&index.sha256, &table)
+            .err()
+            .map(|error| Unstored {
+                summary: format!("{}/{}", index.dists, index.path),
+                why: error.to_string(),
+            }),
+    );
     Ok((table, unkept))
 }
 
-/// An index in its xz form, fetched by its hash and held to it: the bytes the
-/// verified release file names.
+/// An index in its xz form, by the hash the verified release file names:
+/// from the cache where it is kept and holds, or fetched by that hash, held
+/// to it and to its size, and kept ([`Cache::download`]) -- and, where it
+/// was not kept, why.
 ///
 /// # Errors
 ///
 /// Why it could not be had: not fetched, or not those bytes.
-pub fn compressed(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
+fn compressed(
+    index: &Index,
+    cache: &Cache,
+    fetch: Fetch<'_>,
+) -> Result<(Vec<u8>, Option<Unstored>), Error> {
     let directory = index
         .path
         .rsplit_once('/')
@@ -585,26 +601,37 @@ pub fn compressed(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
         "{}/{directory}/by-hash/SHA256/{}",
         index.dists, index.xz_sha256
     );
-    let compressed = fetch(&url)?;
-    if !index.is_compressed(&compressed) {
-        return Err(Error::NotNamed { url });
+    let digest = xz_digest(index).map_err(|_| Error::NotNamed { url: url.clone() })?;
+    match cache.download(Retention::Collected, &digest, Some(index.xz_size), || {
+        fetch(&url)
+    }) {
+        Ok(Downloaded { bytes, unkept }) => Ok((
+            bytes,
+            unkept.map(|error| Unstored {
+                summary: format!("{}/{}.xz", index.dists, index.path),
+                why: error.to_string(),
+            }),
+        )),
+        Err(Undownloaded::Unfetched(error)) => Err(error.into()),
+        Err(Undownloaded::Mismatched { .. }) => Err(Error::NotNamed { url }),
     }
-    Ok(compressed)
 }
 
-impl Index {
-    /// Whether `bytes` are this index in its xz form, as the release file
-    /// names it.
-    #[must_use]
-    pub fn is_compressed(&self, bytes: &[u8]) -> bool {
-        bytes.len() as u64 == self.xz_size && crate::manifest::digest(bytes) == self.xz_sha256
-    }
+/// The digest an index's xz form is kept under: the SHA-256 its verified
+/// release file names.
+fn xz_digest(index: &Index) -> Result<Digest, atomos_oci::digest::Error> {
+    Digest::read(&format!("sha256:{}", index.xz_sha256))
 }
 
-/// An index, fetched by its hash and held to it before and after unpacking.
-fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
-    let compressed = compressed(index, fetch)?;
-    let url = format!("{}/{}.xz", index.dists, index.path);
+/// An index no larger than an index is, had by its hash and held to it
+/// before and after unpacking --
+/// and, where its xz form was fetched and not kept, why.
+fn unpacked(
+    index: &Index,
+    cache: &Cache,
+    fetch: Fetch<'_>,
+) -> Result<(Vec<u8>, Vec<Unstored>), Error> {
+    // Refused for its size before anything is fetched or kept of it.
     if index.size > LARGEST {
         return Err(Error::TooLarge {
             dists: index.dists.clone(),
@@ -612,6 +639,8 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
             size: index.size,
         });
     }
+    let (compressed, unkept) = compressed(index, cache, fetch)?;
+    let url = format!("{}/{}.xz", index.dists, index.path);
     let mut unpacked = Vec::new();
     if let Err(error) = liblzma::read::XzDecoder::new(compressed.as_slice())
         .take(index.size + 1)
@@ -622,7 +651,7 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
     if unpacked.len() as u64 != index.size || crate::manifest::digest(&unpacked) != index.sha256 {
         return Err(Error::UnpacksOtherwise { url });
     }
-    Ok(unpacked)
+    Ok((unpacked, unkept.into_iter().collect()))
 }
 
 /// What is kept of an index: a line a package, its name, version,
@@ -1238,6 +1267,47 @@ mod tests {
         assert!(large.is_err_and(|error| error.to_string().contains("past what an index is")));
         let not_xz = read(&[index_of(&named, 10)], &Cache::none(), &fetch);
         assert!(not_xz.is_err_and(|error| error.to_string().contains("does not unpack")));
+        // Named by an xz hash that is no SHA-256: refused before anything
+        // is asked, since nothing could be held to it.
+        let unhashed = Index {
+            xz_sha256: "no-sha256".to_owned(),
+            ..index_of(&named, 10)
+        };
+        let refused = read(&[unhashed], &Cache::none(), &|url: &str| {
+            panic!("{url} asked for")
+        });
+        assert!(
+            refused.as_ref().is_err_and(|error| error
+                .to_string()
+                .ends_with("by-hash/SHA256/no-sha256 is not the file its release file names")),
+            "{refused:?}"
+        );
+        // Its table kept, it is read from there all the same, and there is
+        // no download to mark used under a hash that is none.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-index-unhashed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let kept = Cache::at(directory.path()).expect("a cache");
+        let unhashed = Index {
+            xz_sha256: "no-sha256".to_owned(),
+            ..index_of(&named, 10)
+        };
+        kept.keep_index_table(
+            &unhashed.sha256,
+            b"a\t1\tall\t00\ta.deb\t100\t10\t\t\t\tno\t\t\t\t\n",
+        )
+        .expect("kept");
+        let (catalogue, _) = read(&[unhashed], &kept, &|url: &str| panic!("{url} asked for"))
+            .expect("from its kept table");
+        assert!(catalogue.names("a"));
+        assert!(
+            kept.used()
+                .iter()
+                .all(|reference| reference.place != "blobs"),
+            "{:?}",
+            kept.used()
+        );
         // The largest an index may be is not refused for its size.
         let largest = read(&[index_of(&named, LARGEST)], &Cache::none(), &fetch);
         assert!(largest.is_err_and(|error| error.to_string().contains("does not unpack")));

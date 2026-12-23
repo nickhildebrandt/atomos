@@ -67,13 +67,14 @@ pub(crate) fn built(
     Ok(())
 }
 
-/// What opens the build sandbox in a cache: its root, and whether the build
-/// is fresh.
-type Opening<'a> = &'a dyn Fn(&Path, bool) -> Result<Box<dyn Sandbox>, Error>;
+/// What opens the build sandbox in a cache, by its root: the same for a
+/// fresh build, whose packages are held to their pins as every build's are
+/// (Q-307).
+type Opening<'a> = &'a dyn Fn(&Path) -> Result<Box<dyn Sandbox>, Error>;
 
 /// The build sandbox in the cache at `root`, as a build opens it.
-fn opened(root: &Path, fresh: bool) -> Result<Box<dyn Sandbox>, Error> {
-    Ok(Box::new(crate::build::sandbox_for(root, fresh)?))
+fn opened(root: &Path) -> Result<Box<dyn Sandbox>, Error> {
+    Ok(Box::new(crate::build::sandbox_for(root)?))
 }
 
 /// [`built`], by the modules of `registry` in the sandbox `opening` opens,
@@ -102,7 +103,7 @@ fn made(
     let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
         let store = atomos_engine::store::Cache::at(&root).context("opening the cache")?;
         let store = if fresh { store.fresh() } else { store };
-        Ok::<_, anyhow::Error>((store, opening(&root, fresh)?))
+        Ok::<_, anyhow::Error>((store, opening(&root)?))
     })?;
     let prepared = route.step("Derive build plan", || {
         let wanted = atomos_engine::material::Material::wanted(config);
@@ -337,9 +338,7 @@ mod tests {
         let place = Place::File(file);
         let ran = |modules: Vec<Box<dyn Module>>, fresh| {
             let registry = atomos_modulekit::registry::Registry::new(modules).expect("registers");
-            let opening = |_: &std::path::Path,
-                           _: bool|
-             -> Result<
+            let opening = |_: &std::path::Path| -> Result<
                 Box<dyn atomos_modulekit::sandbox::Sandbox>,
                 anyhow::Error,
             > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
