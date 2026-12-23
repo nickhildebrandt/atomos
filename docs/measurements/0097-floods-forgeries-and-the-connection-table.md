@@ -183,7 +183,8 @@ The spread within each ruleset is larger than the difference between them.
   SACK from a client that sends no timestamp. The threshold is a sixteenth
   of the table over 120 s over the proxied ports -- 68 SYNs a second for one
   port on the least table, 349 on a router of 4 GiB -- which atomos-init
-  writes at every start for the table it sizes. The oracle repeated with
+  writes at every start for the table it sizes (**amended 2026-12-23:**
+  `atomos-connection-table` does since, with the same arithmetic). The oracle repeated with
   the threshold: 30,000 forged SYNs left 39 entries, what passed below it,
   and a client without timestamps agreed both options under no flood and
   neither under the flood. The proxy announces a segment size of 1,380, as
@@ -197,7 +198,9 @@ The spread within each ruleset is larger than the difference between them.
 - A WireGuard port on a network the internet reaches into is kept from the
   tracker both ways: a forged datagram would be an entry each, unreplied.
 - An entry costs at most 384 bytes on this kernel, translated and
-  forwarded. atomos-init sizes the table to 6 % of the memory at that cost,
+  forwarded. atomos-init sizes the table to 6 % of the memory at that cost
+  (**amended 2026-12-23:** `atomos-connection-table`, a unit's program,
+  does since; the numbers are unchanged),
   between 131,072 and 4,194,304 entries, unrounded -- the kernel spreads
   entries over its buckets by `reciprocal_scale`, so no power of two is
   needed, and rounding down would have halved the share on a machine of
@@ -207,9 +210,9 @@ The spread within each ruleset is larger than the difference between them.
   nobody else's connections keeps 131,072. The buckets are not
   unrounded: `nf_ct_alloc_hashtable` rounds the number asked for up to a
   whole page of 8-byte bucket heads, 512 on `x86_64`, so atomos-init writes
-  them rounded so (671,232 for 671,088) and the claim expects that. The
-  first boot of the unrounded size failed `firewall:connection_table` on
-  exactly this.
+  them rounded so (671,232 for 671,088; `atomos-connection-table` since
+  2026-12-23) and the claim expects that. The first boot of the unrounded
+  size failed `firewall:connection_table` on exactly this.
 - What the filters before the tracker cost a packet was not measured: the
   host's load of 11 to 28 spread the throughput runs over 88 to 239 kpps,
   which would hide any difference the filters make. G7 decides it on the
