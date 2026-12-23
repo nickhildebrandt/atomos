@@ -643,3 +643,4 @@ crates/atomos-cli/tests/acceptance/bluetooth.rs	Duration::from_secs(2)	the invit
 crates/atomos-cli/tests/acceptance/bluetooth.rs	Duration::from_secs(3)	the quiet after the phone's script ended with which the events of its pairing are taken as all said: its end is what the test expects
 crates/atomos-cli/tests/acceptance/bluetooth.rs	Duration::from_secs(60)	the invitation's time handed to the client, which BlueZ is told as DiscoverableTimeout
 crates/atomos-bluetooth/tests/service.rs	Duration::from_millis(20)	the most one round of the test's host waits in poll(2) before it looks again, as the settings daemon waits: its end fails nothing, and a round that came to nothing is followed by the next
+crates/atomos-sound-recorder/tests/recorder.rs	Duration::from_millis(3500)	how long a refused start of the microphones is watched for a second one: past the 2 s after which the session starts one of its programs again

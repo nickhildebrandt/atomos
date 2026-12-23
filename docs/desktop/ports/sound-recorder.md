@@ -267,12 +267,20 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
    `recorder.start`, and an `AdwBanner` under the header bar and both
    Record buttons' tooltips say which of the two it is ("No microphone is
    connected"; "No sound service is running, so no microphone can be
-   found"); a microphone plugged in enables it at once, and a sound
-   service that refused is asked again every two seconds
-   (`atomos_microphones::RETRY`, the session's `RestartSec`), so one that starts
-   late -- after the app, or restarted -- enables Record as soon as it
-   answers; a provider that is not installed is not asked again. Before the
-   provider has listed, Record stays enabled, as nothing says there is no
+   found"); a microphone plugged in enables it at once. The provider is
+   started once: the sound server's socket listens from the person's
+   `sockets.target`, which every app's unit is ordered after, and the
+   first connection starts the server (systemd.socket(5)), so the
+   provider's start waits for it and lists the microphones on its first
+   answer (20.6 ms from the start, the server started by that
+   connection: measurement 0232); a start that fails all the same is the
+   server's own failure, said once in the journal, and the microphones
+   stay unlistable until the window opens again (M22.300). A server that
+   ends after the start leaves the list as it was: `pulsedeviceprovider`
+   posts nothing on its bus then, and a later start in the same process
+   is handed the same list until every follower has stopped (measurement
+   0232; open in M22.300). Before the provider has
+   listed, Record stays enabled, as nothing says there is no
    microphone (`atomos_microphones::choice::unavailable`). A visible change, made on the
    coordinator's brief of 2026-12-21 (the live demonstration's defect 6).
 4. **F** The directories are made once at start-up, and the error
