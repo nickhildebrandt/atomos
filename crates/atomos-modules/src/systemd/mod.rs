@@ -309,7 +309,7 @@ pub struct Service {
     /// are mounted from has to be -- a pool imported: none of systemd's
     /// default dependencies, which would order it after them, so that it is
     /// ordered by [`Service::after`] and [`Service::before`] -- but the two
-    /// of them that end it at a shutdown ([`SHUTDOWN`]), which it keeps.
+    /// of them that end it at a shutdown (`Conflicts=` and `Before=shutdown.target`), which it keeps.
     pub early: bool,
     /// What its failing does to the machine.
     pub failing: Failing,
