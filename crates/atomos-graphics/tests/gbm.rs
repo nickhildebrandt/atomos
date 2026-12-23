@@ -6,10 +6,12 @@
 //! (swap and lock) takes, and that a surface runs out of buffers while
 //! every one is held for scanout.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::time::Instant;
 
-use atomos_graphics::{Colour, Display, Error, GbmTarget, Rect, Renderer, ScanoutBuffer, Size};
+use atomos_graphics::{
+    Colour, Display, Error, Format, GbmTarget, Rect, Renderer, ScanoutBuffer, Size,
+};
 
 /// The first render node, where the kernel makes it.
 const RENDER_NODE: &str = "/dev/dri/renderD128";
@@ -36,7 +38,6 @@ fn frames_on_a_gbm_surface_are_presented_until_every_buffer_is_held() {
     let Some(display) = gbm_display() else {
         return;
     };
-    assert!(display.gbm_device().is_some());
     let mut renderer = Renderer::new(&display).expect("a renderer");
     let size = Size {
         width: 1920,
@@ -132,7 +133,19 @@ fn a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13
     drop(target);
     assert_eq!((buffer.width(), buffer.height()), (64, 32));
     assert!(buffer.stride() >= 64 * 4);
-    assert_eq!(buffer.format() as u32, u32::from_le_bytes(*b"XR24"));
+    assert_eq!(buffer.format(), Format::Xrgb8888);
+    assert_eq!(buffer.format().fourcc(), u32::from_le_bytes(*b"XR24"));
+    // The buffer shared as a dma-buf: a descriptor of its own each time,
+    // each a file of the kernel's, both closed when dropped.
+    let first = buffer.share().expect("the buffer shared");
+    let second = buffer.share().expect("the buffer shared again");
+    assert_ne!(first.as_raw_fd(), second.as_raw_fd());
+    for shared in [&first, &second] {
+        std::fs::File::from(shared.try_clone().expect("a copy of the descriptor"))
+            .metadata()
+            .expect("the shared buffer is a file");
+    }
+    drop((first, second));
     // GR-13: GBM's GEM handle of the buffer, the same each time it is
     // asked, while the buffer lives.
     let handle = buffer.handle();

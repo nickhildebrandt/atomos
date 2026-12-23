@@ -24,31 +24,33 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `coreutils` | Debian 13's | secrets | the secrets stage's digest of every finding, one sha256sum over them all: the driver chooses no cryptography of its own (CONTRIBUTING section 4) |
 | `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
 | `libssl-dev` | Debian 13's | compile | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links |
-| `libgtk-4-dev` | Debian 13's | workspace | GTK 4, which the atomos Desktop is built on (decision 0104) |
-| `libadwaita-1-dev` | Debian 13's | workspace | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
-| `libgtksourceview-5-dev` | Debian 13's | workspace | GtkSourceView, the Calculator's display (decision 0104) |
-| `libvte-2.91-gtk4-dev` | Debian 13's | workspace | VTE, the Console's terminal (roadmap M22.24) |
-| `libpam0g-dev` | Debian 13's | workspace | Linux-PAM, which the login daemon authenticates through (DQ-12) |
-| `libmpfr-dev` | Debian 13's | workspace | MPFR, the Calculator's floating-point numbers (decision 0131) |
-| `libmpc-dev` | Debian 13's | workspace | MPC, the Calculator's complex numbers (decision 0131) |
-| `libgmp-dev` | Debian 13's | workspace | GMP, the Calculator's integers and fractions (decision 0131) |
+| `libgtk-4-dev` | Debian 13's | workspace, effect, package | GTK 4, which the atomos Desktop is built on (decision 0104) |
+| `libadwaita-1-dev` | Debian 13's | workspace, effect, package | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
+| `libgtksourceview-5-dev` | Debian 13's | workspace, effect, package | GtkSourceView, the Calculator's display (decision 0104) |
+| `libvte-2.91-gtk4-dev` | Debian 13's | workspace, effect, package | VTE, the Console's terminal (roadmap M22.24) |
+| `libpam0g-dev` | Debian 13's | compile | Linux-PAM, which atomos-syscall's pam module links, so every program's link asks for it; the login daemon authenticates through it (DQ-12) |
+| `libmpfr-dev` | Debian 13's | workspace, effect, package | MPFR, the Calculator's floating-point numbers (decision 0131) |
+| `libmpc-dev` | Debian 13's | workspace, effect, package | MPC, the Calculator's complex numbers (decision 0131) |
+| `libgmp-dev` | Debian 13's | workspace, effect, package | GMP, the Calculator's integers and fractions (decision 0131) |
 | `libgiac-dev` | Debian 13's | workspace | Giac, the computer algebra the Calculator's algebra is computed by in a helper process, which atomos-giac links and its tests ask (decision 0204) |
-| `libegl-dev` | Debian 13's | workspace | EGL, which the compositor draws through (decision 0113) |
-| `libgles-dev` | Debian 13's | workspace | GLES, which the compositor draws with (decision 0113) |
-| `libgbm-dev` | Debian 13's | workspace | GBM, the compositor's scanout buffers (decision 0113) |
-| `libinput-dev` | Debian 13's | workspace | libinput, the compositor's keyboards, mice and touchpads (block D-3) |
-| `libudev-dev` | Debian 13's | workspace | libudev, the seat's devices the compositor reads through libinput (block D-3) |
-| `libxkbcommon-dev` | Debian 13's | workspace | xkbcommon, the compositor's keymaps (block D-3) |
+| `libegl-dev` | Debian 13's | workspace, effect, package | EGL, which the compositor draws through (decision 0113) |
+| `libgles-dev` | Debian 13's | workspace, effect, package | GLES, which the compositor draws with (decision 0113) |
+| `libgbm-dev` | Debian 13's | workspace, effect, package | GBM, the compositor's scanout buffers (decision 0113) |
+| `libinput-dev` | Debian 13's | workspace, effect, package | libinput, the compositor's keyboards, mice and touchpads (block D-3) |
+| `libudev-dev` | Debian 13's | workspace, effect, package | libudev, the seat's devices the compositor reads through libinput (block D-3) |
+| `libxkbcommon-dev` | Debian 13's | workspace, effect, package | xkbcommon, the compositor's keymaps (block D-3) |
 | `liblzma-dev` | Debian 13's | compile | liblzma, the one LZMA (decision 0039) |
 | `libzstd-dev` | Debian 13's | compile | libzstd, which images and the cache are compressed with (decision 0039) |
 | `zlib1g-dev` | Debian 13's | compile | zlib, deflate for DB-IP's database and the Archive Manager (decision 0039) |
-| `libbz2-dev` | Debian 13's | workspace | libbz2, the Archive Manager's .bz2 (decision 0114) |
+| `libbz2-dev` | Debian 13's | workspace, effect, package | libbz2, the Archive Manager's .bz2 (decision 0114) |
 | `libjemalloc-dev` | Debian 13's | compile | jemalloc, the allocator atomos links (decision 0039) |
-| `libgstreamer1.0-dev` | Debian 13's | workspace | GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111) |
-| `libgstreamer-plugins-base1.0-dev` | Debian 13's | workspace | GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111) |
+| `libgstreamer1.0-dev` | Debian 13's | workspace, effect, package | GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111) |
+| `libgstreamer-plugins-base1.0-dev` | Debian 13's | workspace, effect, package | GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111) |
 | `uidmap` | Debian 13's | tests, effect, measurements | newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4) |
 | `libegl-mesa0` | Debian 13's | tests | Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113) |
 | `libgl1-mesa-dri` | Debian 13's | tests | Mesa's drivers, llvmpipe among them (decision 0113) |
+| `libclang1-19` | Debian 13's | tests | libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113) |
+| `libclang-common-19-dev` | Debian 13's | tests | clang's own headers, stddef.h and stdint.h among them, which gbm.h includes when bindgen reads it (decision 0113) |
 | `valgrind` | Debian 13's | tests | memcheck, which the graphics crate's foreign calls run under (decision 0113) |
 | `xkb-data` | Debian 13's | tests | XKB's data, which the compositor's keymaps are compiled from (block D-3) |
 | `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
@@ -117,6 +119,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `cargo-audit` | 0.22.2 | deps | known vulnerabilities (CONTRIBUTING section 4) |
 | `cargo-machete` | 0.9.2 | deps | unused dependencies (CONTRIBUTING section 4) |
 | `cargo-llvm-cov` | 0.9.1 | coverage | every line's coverage (CONTRIBUTING section 7) |
+| `bindgen-cli` | 0.73.2 | tests | bindgen, the version decision 0261 pins, which atomos-graphics' declarations of libgbm are held to, generated from gbm.h in its test (decision 0113) |
 | `cargo-afl` | 0.18.2 | fuzz | the fuzz targets, built with AFL's instrumentation (decision 0059) |
 | `cargo-mutants` | 27.1.0 | mutation | the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059) |
 | `cargo-deb` | 3.8.0 | package | the release's Debian package (decision 0069) |

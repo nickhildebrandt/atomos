@@ -22,18 +22,20 @@ use std::env;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
 use std::rc::Rc;
 
 use crate::age;
 use crate::display::{self, Display, Inner};
 use crate::error::Error;
+use crate::format::Format;
 use crate::geometry::Size;
 use crate::raw;
 use crate::renderer::{Context, Frame, Renderer, made_here};
 
-/// `GBM_FORMAT_XRGB8888`, the format every scanout plane takes.
-const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
+/// The format of every surface's buffers: XRGB8888, which every scanout
+/// plane takes.
+const SCANOUT: Format = Format::Xrgb8888;
 
 /// The device major number of DRM nodes.
 const DRM_MAJOR: u64 = 226;
@@ -42,29 +44,34 @@ const DRM_MAJOR: u64 = 226;
 /// primary nodes are numbered from 0.
 const RENDER_MINOR: u64 = 128;
 
-/// Whether the device number `device` is a DRM render node's, decoded as
-/// glibc's `major` and `minor` do.
-fn is_render_number(device: u64) -> bool {
+/// The major and minor of the device number `device`, decoded as glibc's
+/// `major` and `minor` do.
+fn major_minor(device: u64) -> (u64, u64) {
     let major = ((device >> 8) & 0xfff) | ((device >> 32) & !0xfff);
     let minor = (device & 0xff) | ((device >> 12) & !0xff);
+    (major, minor)
+}
+
+/// Whether the device number `device` is a DRM node's.
+fn is_drm_number(device: u64) -> bool {
+    major_minor(device).0 == DRM_MAJOR
+}
+
+/// Whether the device number `device` is a DRM render node's.
+fn is_render_number(device: u64) -> bool {
+    let (major, minor) = major_minor(device);
     major == DRM_MAJOR && minor >= RENDER_MINOR
 }
 
-/// `node`'s device number (`st_rdev`), where it can be asked: what a
-/// display's clients are told its device is (`zwp_linux_dmabuf_v1`'s main
-/// device).
-fn device_number(node: &OwnedFd) -> Option<u64> {
+/// The device number of `node` where it is a DRM node -- a character device
+/// of DRM's major number, the only file GBM may be handed (GR-16) -- and
+/// none where it is any other file or cannot be asked.
+pub(crate) fn drm_number(node: &OwnedFd) -> Option<u64> {
     node.try_clone()
         .and_then(|node| File::from(node).metadata())
         .ok()
+        .filter(|metadata| metadata.file_type().is_char_device() && is_drm_number(metadata.rdev()))
         .map(|metadata| metadata.rdev())
-}
-
-/// Whether the node of device number `number` is a DRM render node; a node
-/// that could not be asked counts as one, so the software rasteriser is
-/// never paired with it.
-fn is_render_node(number: Option<u64>) -> bool {
-    number.is_none_or(is_render_number)
 }
 
 /// Whether Mesa reads a variable's value as true, as its
@@ -93,9 +100,12 @@ pub(crate) fn is_software(name: &str) -> bool {
 #[derive(Debug)]
 pub(crate) struct Device {
     display: raw::DisplayHandle,
-    gbm: gbm::Device<OwnedFd>,
-    /// The node's device number, where it could be asked.
-    pub(crate) number: Option<u64>,
+    // Declared after the display, so destroyed after it is terminated.
+    gbm: raw::GbmDevice,
+    /// The DRM node's device number: what a display's clients are told
+    /// its device is (`zwp_linux_dmabuf_v1`'s main device), and whether it
+    /// is a render node.
+    pub(crate) number: u64,
     /// Whether the display says how old a surface's back buffer is
     /// (`EGL_EXT_buffer_age`).
     buffer_age: bool,
@@ -120,37 +130,26 @@ impl Display {
     ///
     /// # Errors
     ///
-    /// When the software rasteriser is forced on EGL alone, GBM cannot be
-    /// had on the node, the display as for
+    /// When the node is no DRM node, the software rasteriser is forced on
+    /// EGL alone, GBM cannot be had on the node, the display as for
     /// [`Display::surfaceless`], or no config draws into XRGB8888.
     pub fn gbm(node: OwnedFd) -> Result<Self, Error> {
         display(node)
-    }
-
-    /// The GBM device of a display made with [`Display::gbm`]: what its
-    /// surfaces, and the buffers a KMS backend allocates, are made on.
-    #[must_use]
-    pub fn gbm_device(&self) -> Option<&gbm::Device<OwnedFd>> {
-        self.inner.device.as_ref().map(|device| &device.gbm)
     }
 }
 
 /// The display on `node`'s GBM device.
 fn display(node: OwnedFd) -> Result<Display, Error> {
-    use gbm::AsRaw as _;
+    let node = raw::DrmNode::new(node).ok_or(Error::NoDrmNode)?;
     if is_software_for_egl_only(
         env::var_os("LIBGL_ALWAYS_SOFTWARE").as_deref(),
         env::var_os("GBM_ALWAYS_SOFTWARE").as_deref(),
     ) {
         return Err(Error::SoftwareForEglOnly);
     }
-    let number = device_number(&node);
-    let device = gbm::Device::new(node).map_err(Error::Device)?;
-    let native = raw::NativeDisplay {
-        platform: raw::EGL_PLATFORM_GBM_KHR,
-        pointer: device.as_raw_mut().cast(),
-    };
-    let (handle, version) = raw::display(native)?;
+    let number = node.number();
+    let device = raw::create_device(node)?;
+    let (handle, version) = raw::display(device.native())?;
     let mut device = Device {
         display: handle.clone(),
         gbm: device,
@@ -178,7 +177,7 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
         .into_iter()
         .find(|config| {
             raw::config_attribute(&handle, *config, raw::EGL_NATIVE_VISUAL_ID)
-                .is_ok_and(|visual| visual == XRGB8888.cast_signed())
+                .is_ok_and(|visual| visual == SCANOUT.fourcc().cast_signed())
         })
         .ok_or(Error::NoConfig)?;
     Ok(Display {
@@ -203,7 +202,7 @@ pub(crate) struct Window {
     context: Rc<Context>,
     surface: raw::SurfaceHandle,
     // Declared after the EGL surface, so dropped after it (GR-10).
-    gbm: gbm::Surface<()>,
+    gbm: raw::GbmSurface,
 }
 
 impl Window {
@@ -252,17 +251,10 @@ impl GbmTarget {
             });
         };
         let buffer_age = device.buffer_age;
-        if is_render_node(device.number) && is_software(renderer.name()) {
+        if is_render_number(device.number) && is_software(renderer.name()) {
             return Err(Error::SoftwareOnRenderNode);
         }
-        let gbm = device
-            .gbm
-            .create_surface::<()>(
-                size.width,
-                size.height,
-                gbm::Format::Xrgb8888,
-                gbm::BufferObjectFlags::SCANOUT | gbm::BufferObjectFlags::RENDERING,
-            )
+        let gbm = raw::create_surface(&device.gbm, size.width, size.height, SCANOUT.fourcc())
             .map_err(|source| Error::GbmSurface { size, source })?;
         let surface = raw::create_window_surface(&display.handle, config, &gbm)?;
         let window = Rc::new(Window {
@@ -287,7 +279,7 @@ impl GbmTarget {
             .display()
             .device
             .as_ref()
-            .is_some_and(|device| is_render_node(device.number))
+            .is_some_and(|device| is_render_number(device.number))
     }
 
     /// The surface's size.
@@ -305,7 +297,7 @@ impl GbmTarget {
     /// the surface.
     pub fn frame<'r>(&mut self, renderer: &'r mut Renderer) -> Result<Frame<'r>, Error> {
         made_here(&renderer.context, &self.window.context, "GBM target")?;
-        if !self.window.gbm.has_free_buffers() {
+        if !raw::has_free_buffers(&self.window.gbm) {
             return Err(Error::NoFreeBuffer);
         }
         let window = Some(Rc::clone(&self.window));
@@ -329,7 +321,7 @@ impl GbmTarget {
     pub fn buffer_age(&mut self, renderer: &mut Renderer) -> Result<u32, Error> {
         made_here(&renderer.context, &self.window.context, "GBM target")?;
         let window = &self.window;
-        age::decided(window.gbm.has_free_buffers(), self.buffer_age, || {
+        age::decided(raw::has_free_buffers(&window.gbm), self.buffer_age, || {
             window.context.current(Some(&window.surface))?;
             raw::query_surface(
                 &window.context.display().handle,
@@ -374,7 +366,9 @@ impl GbmTarget {
 pub struct ScanoutBuffer {
     // Declared before the window, so given back to its surface before the
     // surface may go.
-    buffer: gbm::BufferObject<()>,
+    buffer: raw::GbmBuffer,
+    // Held only to keep the EGL window surface alive while the buffer is
+    // (GR-10): its release calls back into it.
     _window: Rc<Window>,
 }
 
@@ -382,25 +376,25 @@ impl ScanoutBuffer {
     /// Its width in pixels.
     #[must_use]
     pub fn width(&self) -> u32 {
-        self.buffer.width()
+        raw::buffer_width(&self.buffer)
     }
 
     /// Its height in pixels.
     #[must_use]
     pub fn height(&self) -> u32 {
-        self.buffer.height()
+        raw::buffer_height(&self.buffer)
     }
 
     /// The bytes from one row to the next.
     #[must_use]
     pub fn stride(&self) -> u32 {
-        self.buffer.stride()
+        raw::buffer_stride(&self.buffer)
     }
 
-    /// Its DRM format: XRGB8888.
+    /// Its pixel format: XRGB8888, the one its surface is made of.
     #[must_use]
-    pub fn format(&self) -> gbm::Format {
-        self.buffer.format()
+    pub fn format(&self) -> Format {
+        SCANOUT
     }
 
     /// The buffer as a DMA-BUF, which another open of the same GPU imports
@@ -412,7 +406,7 @@ impl ScanoutBuffer {
     ///
     /// When GBM cannot export it.
     pub fn share(&self) -> Result<OwnedFd, Error> {
-        self.buffer.fd().map_err(|_| Error::Share)
+        raw::buffer_fd(&self.buffer)
     }
 
     /// Its GEM handle on the DRM device the GBM display was made on, which
@@ -431,9 +425,9 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use super::{
-        device_number, is_render_node, is_render_number, is_software, is_software_for_egl_only,
-        is_true,
+        drm_number, is_drm_number, is_render_number, is_software, is_software_for_egl_only, is_true,
     };
+    use crate::{Display, Error};
 
     #[test]
     fn only_a_drm_minor_from_128_up_is_a_render_node() {
@@ -445,14 +439,58 @@ mod tests {
         assert!(is_render_number((226 << 8) | (0x100 << 12)));
     }
 
+    /// Technique: equivalence partitioning of device numbers by major.
+    /// Oracle: DRM's major, 226, as `<linux/major.h>` gives it, decoded as
+    /// glibc decodes a device number, a major past 8 bits included.
     #[test]
-    fn a_file_that_is_no_drm_node_is_no_render_node() {
-        // /dev/null is makedev(1, 3), as devices.txt numbers it.
-        let null = OwnedFd::from(File::open("/dev/null").expect("/dev/null"));
-        assert_eq!(device_number(&null), Some((1 << 8) | 3));
-        assert!(!is_render_node(device_number(&null)));
-        // A node that could not be asked is taken as a render node.
-        assert!(is_render_node(None));
+    fn only_drm_s_major_is_a_drm_node() {
+        // makedev(226, 0), makedev(226, 128), makedev(1, 3), makedev(4, 226),
+        // and makedev(226 + 0x1000, 0), a major past the old 12 bits; 0xe2 is 226.
+        assert!(is_drm_number(226 << 8));
+        assert!(is_drm_number((226 << 8) | 128));
+        assert!(!is_drm_number((1 << 8) | 3));
+        assert!(!is_drm_number((4 << 8) | 0xe2));
+        assert!(!is_drm_number((226 << 8) | (1 << 44)));
+    }
+
+    /// Technique: equivalence partitioning of the files a display may be
+    /// handed: a character device of another major, a regular file, a
+    /// directory. Oracle: none is a DRM node (GR-16).
+    #[test]
+    fn a_file_that_is_no_drm_node_has_no_drm_number() {
+        for path in ["/dev/null", "/proc/self/stat", "/"] {
+            let file = OwnedFd::from(File::open(path).expect(path));
+            assert_eq!(drm_number(&file), None, "{path}");
+        }
+    }
+
+    /// Technique: equivalence partitioning, the partition of a file that is
+    /// no DRM node. Oracle: GR-16 as a type -- `raw::create_device` takes
+    /// only a `DrmNode`, and none is made of a character device of another
+    /// major number, a regular file or a directory.
+    #[test]
+    fn a_drm_node_is_made_of_no_other_file_gr_16() {
+        for path in ["/dev/null", "/proc/self/stat", "/"] {
+            let file = OwnedFd::from(File::open(path).expect(path));
+            assert!(crate::raw::DrmNode::new(file).is_none(), "{path}");
+        }
+    }
+
+    /// Technique: equivalence partitioning, the partition of a file that is
+    /// no DRM node. Oracle: GR-16, the display refused before GBM is
+    /// handed the descriptor -- GBM makes a device of `/dev/null` whose
+    /// first surface crashes -- with the refusal that names it.
+    #[test]
+    fn a_file_that_is_no_drm_node_gives_no_gbm_display_gr_16() {
+        let null = OwnedFd::from(
+            File::options()
+                .read(true)
+                .write(true)
+                .open("/dev/null")
+                .expect("/dev/null"),
+        );
+        let refused = Display::gbm(null).map(|_| ());
+        assert!(matches!(refused, Err(Error::NoDrmNode)), "{refused:?}");
     }
 
     #[test]
