@@ -73,8 +73,8 @@ use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
     CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key,
-    POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, create_unit, dataset, import_unit,
-    key_unit, reserve_unit,
+    POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset,
+    import_unit, key_unit, reserve_unit,
 };
 use atomos_config::schema::vault::{
     CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE, RUNTIME_DATASET, RUNTIME_DIRECTORY,
@@ -247,10 +247,6 @@ const KEY_LIMIT: &str = "1min";
 /// disk measured; three minutes leave a slow disk its room, as the import's
 /// do.
 const CREATE_LIMIT: &str = "3min";
-
-/// The runtime directory systemd makes for `zed`: its process ID and its
-/// state, which the baseline holds `/run` read-only around.
-const ZED_RUNTIME: &str = "zfs-zed";
 
 /// The module.
 #[derive(Debug)]
@@ -1393,22 +1389,24 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
 /// `zed`, ZFS's event daemon, started with the machine and confined: what
 /// the pools go through -- a disk lost, a scrub's end, a checksum error --
 /// said in the journal, under its own name, by the scripts OpenZFS ships.
+///
+/// Started by the command OpenZFS's unit carries: its process ID and its
+/// state are where the build placed them ([`ZED_RUNTIME`]), in the runtime
+/// directory its hardening has systemd make.
 fn zed(image: &mut Rootfs) -> Result<(), Error> {
-    let pid = format!("/run/{ZED_RUNTIME}/zed.pid");
-    let state = format!("/run/{ZED_RUNTIME}/zed.state");
     systemd::change(
         image,
         &Changed {
             unit: ZED,
             name: "20-atomos",
             because: &[
-                "zed keeps its process ID and its state in a directory systemd makes for",
-                "it: the rest of /run is not its to write.",
+                "zed reads the pools' events from the module this image loads: it starts",
+                "once the module is loaded, or its unit's condition finds no ZFS.",
             ],
             description: None,
             requires: &[],
             after: &["systemd-modules-load.service"],
-            start: &["/usr/sbin/zed", "-F", "-p", &pid, "-s", &state],
+            start: &[],
             then: &[],
             credentials: &[],
             environment: &[],
