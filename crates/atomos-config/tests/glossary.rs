@@ -483,7 +483,7 @@ fn the_rulebook_s_glossary_is_the_one_its_data_generates() {
         .split_once(END)
         .expect("rules.md holds the line its generated glossary ends before");
     let expected = format!("\n\n{}\n", glossary_tables(&glossary));
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(&page, format!("{before}{BEGIN}{expected}{END}{after}"))
             .expect("rules.md written");
         return;

@@ -25,7 +25,7 @@ fn path(id: &str, name: &str) -> PathBuf {
 /// `ATOMOS_BLESS=1`.
 pub(crate) fn compare(id: &str, name: &str, picture: &Picture) {
     let path = path(id, name);
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("a golden directory");
         std::fs::write(&path, png::written(picture)).expect("a golden written");
         return;
