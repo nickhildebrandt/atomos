@@ -176,25 +176,7 @@ impl Window {
             .bind_property("modifiable", &*imp.add_button, "sensitive")
             .sync_create()
             .build();
-        // A menu button names itself, not the toggle inside it that takes
-        // the focus and that a screen reader reads: the toggle is labelled
-        // by its menu button.
-        for button in [
-            &*imp.add_button,
-            &*imp.menu_button,
-            &*imp.empty_menu_button,
-            &*imp.content_menu_button,
-        ] {
-            let mut child = button.first_child();
-            while let Some(part) = child {
-                if part.is::<gtk::ToggleButton>() {
-                    part.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
-                        button.upcast_ref()
-                    ])]);
-                }
-                child = part.next_sibling();
-            }
-        }
+        atomos_desktop_kit::accessible::name_toggle(&imp.add_button);
         self.update_actions();
     }
 

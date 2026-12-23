@@ -18,7 +18,6 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod accessible;
 pub mod application;
 pub mod document;
 pub mod encoding_dialog;

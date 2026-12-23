@@ -151,7 +151,7 @@ fn main() -> ExitCode {
         ),
         Test::new("messages_are_translated_in_the_domain", messages),
         Test::new(
-            "every_window_s_primary_menu_ends_with_the_standard_group",
+            "every_window_s_primary_menu_ends_with_the_standard_group_and_each_toggle_is_named",
             menu_completed,
         ),
         Test::new(
@@ -770,7 +770,35 @@ fn menu_completed() {
     // first drawn.
     let window = menu_window(&application, &menu);
     assert_eq!(menu.n_items(), 1);
+    // A view not shown yet has its own header and primary button, with the
+    // one menu.
+    let other = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .primary(true)
+        .menu_model(&menu)
+        .build();
+    other.update_property(&[gtk::accessible::Property::Label("Main Menu")]);
+    let footer = adw::HeaderBar::builder().visible(false).build();
+    footer.pack_end(&other);
+    window
+        .content()
+        .and_downcast::<adw::ToastOverlay>()
+        .and_then(|overlay| overlay.child())
+        .and_downcast::<adw::ToolbarView>()
+        .unwrap_or_else(|| panic!("no toolbar view"))
+        .add_bottom_bar(&footer);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Every primary button's toggle is labelled by its button: the one
+    // shown, which the window's check holds, and the other's.
+    assert_eq!(accessibility::unnamed(&window), Vec::<String>::new());
+    let toggle = other
+        .first_child()
+        .and_downcast::<gtk::ToggleButton>()
+        .unwrap_or_else(|| panic!("the menu button holds no toggle first"));
+    assert!(gtk::test_accessible_has_relation(
+        &toggle,
+        gtk::AccessibleRelation::LabelledBy
+    ));
     assert_eq!(
         last_group(&menu),
         ["app.preferences", "app.shortcuts", "app.help", "app.about"]
@@ -826,7 +854,41 @@ fn menu_under_overview() {
         ["app.preferences", "app.shortcuts", "app.help", "app.about"]
     );
     assert_eq!(own.n_items(), 0, "the overview's menu was completed");
+    // Its button, which libadwaita gives no words, and the button's toggle
+    // are labelled by the window's primary menu button: the check, run on
+    // the button the open overview shows, finds each labelled (GTK tells a
+    // test that a relation is set, not to what). An overview opens on a
+    // view with a page.
+    tabs.append(&adw::Bin::new());
+    overview.set_open(true);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let buttons = overview_buttons(window.upcast_ref());
+    assert!(!buttons.is_empty(), "the overview holds no primary button");
+    for button in buttons {
+        assert!(
+            button.is_mapped(),
+            "the open overview does not show its primary button"
+        );
+        assert_eq!(accessibility::unnamed(&button), Vec::<String>::new());
+    }
     window.destroy();
+}
+
+/// The tab overviews' own primary buttons under `root`.
+fn overview_buttons(root: &gtk::Widget) -> Vec<gtk::MenuButton> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        found.extend(
+            widget
+                .downcast_ref::<gtk::MenuButton>()
+                .filter(|button| button.is_primary() && menu::in_tab_overview(button))
+                .cloned(),
+        );
+        found.extend(overview_buttons(&widget));
+        child = widget.next_sibling();
+    }
+    found
 }
 
 fn menu_in_popover() {

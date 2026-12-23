@@ -188,9 +188,7 @@ impl Window {
             ),
         );
         imp.open_button.set_popover(Some(popover));
-        for button in [&*imp.open_button, &*imp.primary_menu] {
-            crate::accessible::name_menu_button(button);
-        }
+        atomos_desktop_kit::accessible::name_toggle(&imp.open_button);
 
         let zoom = self.zoom_box();
         imp.primary_popover.add_child(&zoom, "zoom");

@@ -566,6 +566,24 @@ reader integration.)*
   - or, for an icon-only control, an accessible `Label` property, in
     the interface definition's `<accessibility>` element or by
     `update_property`. A tooltip alone does not name it.
+  - The part of a composite control the focus is on -- a `GtkMenuButton`'s
+    toggle, a `GtkColorDialogButton`'s button -- which GTK 4.18 leaves
+    unnamed: it is labelled by its control, which is named, through the
+    kit's module `atomos_desktop_kit::accessible` (`name_toggle`,
+    `name_colour_button`) and no code of the app's own; the kit names
+    every primary menu button's toggle itself as a window of the app is
+    realized, and one added later is named by `name_toggle`. Only a part
+    that shows text of its own, whose control has no accessible label, is
+    named by that text.
+  - The menu buttons libadwaita 1.7 holds, which the interface definition
+    cannot reach, are named by the kit too: an `AdwSplitButton`'s arrow,
+    which libadwaita gives a tooltip and no name, by `name_split_button`
+    -- by the split button's `dropdown-tooltip`, the arrow's one text in
+    the template, called again after the app changes it -- and its toggle
+    by the arrow; an `AdwTabOverview`'s primary menu button, which has no
+    words at all and is shown where an app gives the overview a menu, and
+    its toggle by the window's primary menu button, whose menu it opens, as
+    the window is realized.
   - A key hint goes into the `Description` property, not into the name.
 - **R11.2** A custom widget sets its role in `class_init`, keeps its states
   current (`Checked`, `Expanded`, `Invalid`), is focusable, is activated by
@@ -576,7 +594,9 @@ reader integration.)*
 - **R11.4** Everything is reachable by keyboard: rows of lists and popovers,
   completion, panels of toggles.
 - **R11.5** Tests, through `atomos_desktop_testkit::accessibility`:
-  - `unnamed(&window)` is empty for every window and dialog;
+  - `unnamed(&window)` is empty for every window and dialog: it finds a
+    control without a name, and a composite control's part its control
+    does not label;
   - `tree(&window)` is held to a golden for each;
   - the keyboard path is walked with `child_focus`.
 - **R11.6 Contrast.** Text and controls use Adwaita's named colours and
