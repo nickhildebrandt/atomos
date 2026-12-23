@@ -1,0 +1,5 @@
+# int the machine in front of it.
+pools:
+  - name: system
+    disks: 2
+  

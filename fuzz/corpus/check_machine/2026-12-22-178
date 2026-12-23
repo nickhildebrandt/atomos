@@ -1,0 +1,6 @@
+
+bonds:
+  - name:  active-backup
+    sockets: [pci-0000:06>11-1ll:. a4:bb:6d:00:1f:02]
+dns:
+  

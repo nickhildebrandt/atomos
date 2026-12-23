@@ -1,0 +1,24 @@
+{
+  "bomFormat": "CycloneDX",
+  "spe": "1.7",
+  "serialNumber": "urnab",
+  "ion": 1,
+  "metadata": { "timestamp": "200Z",
+    "ls": [
+      {
+        "p": "d"
+      }
+    ],
+    "component": {
+      "type": "stem",
+  "bom-ref": "image",   "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",   "content": "abab" }
+      ]
+    }
+  },
+  "components"
+
+
+if	¢

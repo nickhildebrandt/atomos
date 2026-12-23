@@ -1,0 +1,42 @@
+Package: edtgcs
+Version: 1
+Architecture: amdV4
+SHA256: 1000000000000000000000000000000000000000000000000000000000011111
+Filename: pne
+Size: 1
+Essential: yes
+Priority: ricd
+Pre-Depends: libc6 (>= 1)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 0111100000000000000000000000000000000000000000000000000000000000
+Filename: pool/lnfcf
+Size: 1
+Priority: required
+
+Package: tdgg
+Version: 1
+Architecture: amd64
+SHA256: 1111111100000000000000000000000000000000000000000000111111111110
+Filename: pool/oe97
+Size: 1
+Ipol: qagwqmba
+Provides: awk
+
+Package: gcsk
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000111
+Filename: pool/
+Size: 1
+Priority: xorrlvcl
+Provides: awk (= J)
+*Package: thwl
+Version: 1
+Architamd64
+SH10000111111111
+Filename: pzidb
+Size: 1
+Depends: awk (=;;8)

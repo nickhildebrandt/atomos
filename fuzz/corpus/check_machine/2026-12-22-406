@@ -1,0 +1,47 @@
+
+bonds:
+  - name: trunk
+    mode: active-backup
+    sockets: [pci-0000:03:01-1. a4:bb:6d:00:1f:02]
+  - name: trunk
+
+    sockets: [pci-0000:03:01-1. a4:bb:6V:00:1f:0:1f:02]
+  - name: trunk
+
+    sockets: [pci-0000:03:01-1. a4:bba4:bb:6d:00:1f:02]
+  - name: trunk
+
+    sockets: [pci-0000:03:01-1. a4:bb:6V:00:1f:0:1f:02]
+  - name: tive-backup
+    sockets: [pci-0000:03:01-1. a4:bb:6d:00:1f:02]
+  - name: trunk
+
+    sockets: [pci-0000:03:01-1. a4:bb:6V:00:1f:0:1f:02]
+  - name: trunk
+
+    sockets: [pci-0000:03:01-1. a4:bba4:bb:6d:00:1f:02]
+  - name: trunk
+
+    sockets: [pci-0000:03:01-1. a4:bb:6V:00:1f:0:1f:02]
+  - name: trunk
+
+    sockets: [pci-0000:03:01-1. a4:bb:6V:00:1f:02 a4:bb:6d:00:1f:02]
+  - narunk
+
+    sockets: [pci-0000:03:01-1. a4:bb:6V:00:1f:02 a4:bb:6d:00:1f:02]
+  - namrunk
+
+    sockets: []
+    mode: active-backup-    sockets: [pc
+dns:
+ :6V:00:1f:02 a4:bb:6d:00:1f:02]
+  -vvv
+  - vvvvv name: trunk
+
+    sockets: []
+    mode: active-backup
+    sockets: [pc
+dns:
+  2 a4:bb:6d:00kets: []
+    mode: active-backup sockets: [pc
+dns

@@ -1,0 +1,12 @@
+atomos-proof 1
+project kedkec
+machine xv
+version 21920708T0310Z
+requires none
+root-hash 4a59b170632a5f494d3cabc1a67de107b7fc5d0d4f1e974fc02a8f04e1a11f14
+system 92811 7e95a65c97def73dd42c765b0b91306308598c815374dbd1c24f3b477635b9dd
+verity 5884706 dfed4e8cfde67ea519710df560bf6d8a883e01cb986bd13cbb9800e56caa6ec7
+uki 30534121 cbc2d1436a6941dae1f9c598051336e2806ff47dc9ea1958145312e773574139
+hardware-minimum boot 198393315 memory 1928038441 cores 111 ffifavtsa.fvwx
+rmi
+cktwqfr	9198.10.03

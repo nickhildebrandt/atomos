@@ -1,0 +1,63 @@
+name: office
+sites:
+  - name: berlin
+    timezone: Europ
+machines:
+  - name: gw
+    instances: one
+
+administrators:
+  - name: ada
+    key: ssh-ed25519 ABnzcsTH8PnA+eB4j+3xIkbHumULQiIQjjvM
+    created: 2026-12-12
+    expires: 2027-12-12
+    admitted:
+      by: ada
+      signature: |
+        -----H SIGNATURE-----
+        U1NIU0lkMjU1MTkAAAAgn3NVZriqU5m50/fIidTWVY6WTS
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+UYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAoyUMsT1Y7wHHG71PjkCyj+/5jb73GcGBt8DVw7QPNb
+        6uuiNll7MiAywWNleq071J9yePJFkEDiathRkZ5XpiAQ==
+        -----END SSH SIGNATURE-----
+    renewed:
+      - key: ssh-eJ9zVWa4qlOZudP3yInU1lWOlk0lvbLX2-12
+        signa   created: 2026-12-12
+        expires: 2027-1Ro79CsV1Iwpa
+     ture: |
+
+         -----BEGIN SSH SIGNATURE-----
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgn3NVZriqU5m50/fIidTWVY6WTS
+          W9stdGjv0KxXUjCloAAAAcYXRvbW9zLWFkbWluaXN0cmF0b3ItcmiuZXdhbAAAAAAAAAAG
+          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAECAciZ7/BvFe3igFaZrzHMkVAfAB1uxx3
+          agMCsteT3nlkIKzEHJsufdkIzMu0jtkTB+z+KBSFYHX/Su4i6XVYIC
+          -----END SSH SIGNATURE-----

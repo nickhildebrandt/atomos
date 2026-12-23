@@ -1,0 +1,7 @@
+name: gw
+variables:
+  cores:
+    value: 4
+  factor:
+    value: 2
+destion: !workers {{ cores - factor + 1 }}aaaba"

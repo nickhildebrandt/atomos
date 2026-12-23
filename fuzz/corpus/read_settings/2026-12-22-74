@@ -1,0 +1,11 @@
+hostname: gw01
+bonds:
+  - s:
+  -nk
+    mode: actbackup
+    portslse
+  - name: guests
+    port: uplink
+    tagged: true
+vault:
+  unlock: tpm

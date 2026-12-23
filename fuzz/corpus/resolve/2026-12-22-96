@@ -1,0 +1,41 @@
+Package: basles
+Version: ^:W1Size:
+Architecture: amd64
+SHA256: 1111111111111111111111100000000000000000000000000001111111100000
+Filename: pob
+Syuf@tial: yes
+Prhs<	nakp=	libc6 (>= 1)
+l
+Provides: awk (= 1)
+Package 1
+Architecture: amd64
+SHA256: 0111111111111111
+Filename: poodeb
+Size: 1
+priority: required
+
+Package: mawk
+Version: 1
+Architecture: amd64
+SHA256: 1111111111111111111000000000000000000000000000011111000000000000
+Filename: 4
+Size: 1
+Priority: required
+Provides: awk
+
+Package: gawk
+Version: 1
+Architecture: amd64
+SHA256: 0111111111111111111111111111111111111111111111111111111111111000
+Filename: pool/[0]4.deb
+Size: 1
+Priority: optional
+Provides: awk (= 1)
+
+Package: tool
+Version: 1
+Architecture: amd64
+SHA256: 0001111111111116110000000000000000000000000000111111111000000000
+Filename: pool/toeb
+Size: 1
+Depends: awk, missing | libc6 (<< 2)

@@ -1,0 +1,42 @@
+Package: ffhual
+Version: 0
+Architecture: amd64
+SHA256: 0011111111111111111111111111111111111111111111111111111111100000
+Filename: mpe
+Size: 0
+essential: yes
+Priority: mjfc
+Pre-Depends: libc6 (>= 1)
+
+Package: libc6
+Version: :
+Architecture: amd64
+SHA256: 1000011111111111111111111111111111111111111111111111111111111110
+Filename: ponkce
+Size: 0
+Priority: required*
+P
+Ver: 0
+Architecture: amd64
+SHA2000000000001
+Filename: pqsm/
+Size: 0
+Priority: required
+Provides: awk
+
+Package: talu
+Version: 0
+Architecture: amd64
+SHA256: 1011111111111111111111111111111111111111111111111111111111111000
+Filename: p-efc
+Size: 0
+Priority: standard
+Provides: awk (= 0)
+
+Package: trpn
+Version: 0
+Architecture: amd64
+SHA256: 1001111111111111111111111111111111111111111111111111111000000001
+Filename: wpnce
+Size: 0
+Depends: awk, kwtpouw {	y (<< 5)

@@ -1,0 +1,104 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuiababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-:00:00Z",
+    "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operatinge",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",   "content": "abababababababab" }
+      ]
+    }
+  },
+  "components":
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ },
+ss†s

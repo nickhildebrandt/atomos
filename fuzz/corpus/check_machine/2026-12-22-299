@@ -1,0 +1,14 @@
+target: vm
+mounts:
+  - path: /srv/cache
+    uuid: -2e5f6a7b
+  - path: /vs
+    label: scr
+    subvolume: lds
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  command: [/usr/bin/top, -b]
+  display: text

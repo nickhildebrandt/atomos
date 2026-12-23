@@ -1,0 +1,3 @@
+Aist:
+{% for x in l %}le: {{ m }}
+{% endfor %}table: {{ m.k }}

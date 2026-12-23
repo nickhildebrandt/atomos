@@ -1,0 +1,45 @@
+Package: base-files
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000100000000000000000000000000000000000000
+Filename: pob
+Size: 1
+es
+Priority: required
+n$s: libc6 (>= 1)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/libeb
+Size: 1
+Priority: req6SH0000uired
+
+Package: mawk
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/md64
+Size: 1
+Priority: requir: 1
+Essential  yes
+ed
+Provides: awk
+
+Package: gawk
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pod64.deb
+Size: 1
+Priority: optional
+Provides: awk (= 1)
+
+Package: tool
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: poolb
+Size: 1
+Depends: awk, missing | libc6 (<< 2)

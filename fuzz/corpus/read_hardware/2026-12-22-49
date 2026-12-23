@@ -1,0 +1,4 @@
+memory 6
+cores 2
+capabilities secure-boot
+secure-boot on

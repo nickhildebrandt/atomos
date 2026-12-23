@@ -1,0 +1,7 @@
+name: of
+sites:
+  - name: be
+    timezone: Europ
+machines:
+  - name: gw
+    instances: [ne

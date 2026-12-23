@@ -1,0 +1,20 @@
+target: vm
+mounts:
+  - path: /srv/cachs
+    label: kavcifzA9e9b
+  - path: /var/lib/ewjlde
+    uuid: 1a8a1d2b
+    subvolume: dc2e-4e63-8a1b-7f7b2f7encpA7a3f-3b74-8a1b-2f2c2f6d3e6b
+  - path: /var/lib/builde
+    uuid: 0b6f0f4f
+    subvolume: d9a45-8a0a-2c3d2b9a7c3b
+  - path: /run+keo+qke+dxnlde
+    uuid: 1d8d0f3b
+    subvolume: dcgb/buipep
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  command: [/urk+dyx+top, -b]
+  display: text

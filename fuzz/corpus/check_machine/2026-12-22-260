@@ -1,0 +1,10 @@
+files:
+  - from: a
+    to: /aL dns, f
+  - from: a
+    to: /a, dns, f
+   #  ie:s:
+  - from: a
+    to: /a*   "s  #  ie:s:
+  - from: a
+    to: /a*   "swsr-xr-x"

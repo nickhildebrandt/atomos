@@ -1,0 +1,8 @@
+files:
+  - from: a
+    to: /b
+   #  ie:s:
+  - from: a /b*   #
+    to: /a*   "sw  #  ie:s:
+  - from: a /b*   #
+    to: /a*   "swsr-xr-sr-xr-x"

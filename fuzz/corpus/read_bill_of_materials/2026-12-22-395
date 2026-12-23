@@ -1,0 +1,34 @@
+{
+  "bomFormat": "CycloneDX",
+  "spe": "1.7nab",
+  "ion": 1,
+  "metadata": { "timestamp": "200Z",
+    "ls": [
+      {
+        "p": "d"
+      }
+    ],
+    "component": {
+      "type": "stem",
+  "bom-ref": "image",   "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",   "content": "abab" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "ouw2",
+      "name": "ow2"
+    },
+    {
+      "type": "lib",
+      "bom-ref": "pacver",
+      "supplier": {
+        "name": "Dn"
+      },
+      "name": "osh-sr",
+      "version": "1:1-2",
+      "purl"																																								                                      4@en

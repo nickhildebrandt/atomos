@@ -1,0 +1,7 @@
+files:
+  - from: a
+    to: /a
+   #  ie:s:
+  - from: a
+    to: /a*and NTP.
+dns:   "swsr-xr-x"

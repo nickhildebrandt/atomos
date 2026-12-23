@@ -1,0 +1,9 @@
+memory 9968372755
+cores 6
+capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+secure-boot on
+disk |cd 1
+disk td 1
+disk tea 2
+pea 2
+1v3

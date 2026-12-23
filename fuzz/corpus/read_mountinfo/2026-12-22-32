@@ -1,0 +1,5 @@
+22 1 259:2 / / rw,reme sd:1 - btrfs 3
+23 22 0:21 / /proc rw,nosuid,n,noexe rree  - b 3
+ 1 259:2 / / red:12 - proc rw
+rw,rime 23 22 la shared:12 - pro12 - proc rw
+30 22 8:17 / /media/a\040stick rw,nosuid,nodev mas2 - vfat /de

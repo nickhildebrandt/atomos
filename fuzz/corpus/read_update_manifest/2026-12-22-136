@@ -1,0 +1,12 @@
+atomos-proof 1
+project mbbwcf
+machine gr
+version 31350205T0800Z
+requires none
+root-hash 2f46e170458c5f282b6ccff1a22fb107b9cb2a0e8f1e949cf05f9c06c1a11c08
+system 62611 9a79b95e66bdd62de93d997e0b51803508273e818326dbf1b79d9c268389e3fc
+verity 7233807 fdda3e9fcbc98af215310ad490ce5f4e262c01da534af16dff7500a79aac9dd2
+uki 90765191 eee7f1692b6971acb1e2f779041793f7606ed38cb7db1768186512b836758137
+hardware-minimum boot 124553312 memory 1352077570 cores 1 disks 8111100 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 149423808 memory 1724096470 cores 1 disks 611111111,1 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+expires 0187-04-02

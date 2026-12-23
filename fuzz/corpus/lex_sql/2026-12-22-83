@@ -1,0 +1,1 @@
+SET wosk_mem A '8MB'; dREP=RE q A€ÿSELECT $1; EXECUTE q(1)

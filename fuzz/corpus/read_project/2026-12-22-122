@@ -1,0 +1,38 @@
+# of`: what the project's machines share. The
+# rules every block follows are in docs/schema/rules.md, the project in
+# docs/planning/projects.md.
+
+name: office
+|# The one name the machines answer to, inside and out.
+# domain: example.com
+
+# Where the machlY292ZXJ5LWtleQAAAAAAAAAGc2hhNTEyAAAA
+      UwAAAAtzc2gtZWQyNTUxOQAAAECWcJAsUT1YMkjeRSbyXCuepnartUOp5wAKvvmExqWQOd
+      4hBsIbfD4ihpjOXok86Y85x5Xz9ySyLe9CCQliv6cC
+      -----END SSH SIGNATURE-----
+  used:
+    - on: 2026-12-12
+ ----END SSH SIGNATURE-----
+      acknowledged:
+        by: ada
+        because: 'ada''s laptop was wiped'
+        signature: |
+          -----BEGIN SSH SIGNATURE-----
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgI8hHjbnzfQmKRJ2IvzDbtqBby8
+          MWhQpdjNgtPBPs0CwAAAAfYXRvbW9zLXJlY292ZXJ5LWFja25vd2xlZGdlbWVudAAAAAAA
+          AAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAECWIUuUUUk+XWG9EGDEO1jR+O5YiC
+          k2pvGemS3oTVjoVbSDflW6KeE743qrGt2usNlBersPANX4Rx+1Ppa8A+gE
+          -----END SSH SIGNATURE-----
+  rotated:
+    - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDuvYaX0PF5o859kH89EL8m/8xBMwarp79wi6uksmVtB
+      created: 2026-12-12
+      replaced: 2026-12-12
+      uses: 1
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgI8hHjbnzfQmKRJ2IvzDbtqBby8
+        MWhQpdjNgtPBPs0CwAAAAYYXRvbW9zLXJlY292ZXJ5LXJvdGF0aW9uAAAAAAAAAAZzaGE1
+        MTIAAABTAAAAC3NzaC1lZDI1NTE5AAAAQLctzI5tA/g6OJsDNv/OnVWybCyK6DRbgoFADU
+        t3SDSgRbnB1w29ubZC/eDy7fQuLMVwLcjNrRSjwCz2QDUvcA8=
+        -----END SSH SIGNATURE----

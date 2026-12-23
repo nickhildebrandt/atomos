@@ -1,0 +1,3 @@
+/* o /* r6*/ü*/ SELECT 1 -- line
+; SELECT 'a'
+'b'

@@ -1,0 +1,12 @@
+atomos-proof 1
+project qecmdd
+machine qg
+version 71750304T0311Z
+requires none
+root-hash 6e73f160745b2c948f9eddc1b47ea103d4ec9b0a5d1a475ef08c9a04f1b11f16
+system 64311 3b73f93d97abd75ca32d268e0e61607806979a618867aef1e64f7d373425f8db
+verity 9483603 baec8f6bbdc69ae916810aa360ab2d9a877f01fd238bd16abd8800a53bde4be3
+uki 60389131 ecd3c1343a4691bcf1a8e788071732a5908fb95dd9bb1328198417f592524142
+hardware-minimum boot 127657916 memory 1896066431 cores 1 disks 711,111 ports 1 capabilities
+y2
+pbvamaaf	fs3.10,06

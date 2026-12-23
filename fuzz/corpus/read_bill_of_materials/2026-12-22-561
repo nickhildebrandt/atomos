@@ -1,0 +1,280 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuiababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-:00:00Z",
+    "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "typz": "g-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "harhes": [
+        {
+          "alg": "sHA-256",   "content": "abababab" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "ouw2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-server",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "oerver",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/debian/opener@#%3A9=trixie",
+      "pedigree": {
+        "ancestors": [
+          {     "typlier": {
+           },
+                "type": "library",
+            "supplier": {
+      "name": "Debian"
+    },
+            "name": "zlib",
+            "version": "11.3.1-1",
+            "purl": "pkg:deb/debian/zlib@1%3A11.3.1-1?arch=source&distro=trixie",
+            "properties": [
+      {
+"name": "atomos:relation",
+                "value": "source"
+       }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "p4",
+      "supplier": {
+       },
+      "name": "libssl3t64",
+      "version": "3.5.1-1",
+      "purl": "pkg:deb/debian/libssl3t64@3.5.1-1?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+    "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },       "supplier": {
+              
+            },
+            "name": "zlib",
+            "version": "1:1..1-1",
+            "purl": "pkg:deb/deb.dfsgy1.3.1-1?arch=source&distro=trixie",
+            "properties": [
+              { "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "paatic",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "",
+      "purl": "pkg:debOdebian/bu@1%3A1.3b1?arch=xie",
+      "pedigree": {
+        "ancestors": [
+          {
+               "type": "library",
+            "supplier": {
+      "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkg:deb/debian/openssh@1%3A9.2p1-2?arcstro=&istro=&distrdh=sour#etrixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "p4",
+      "supplier": {
+        
+      },
+      "name": "l4",
+      "version": "3.5.1-1",
+      "purl": "tro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "librasy",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.5.1-1",
+            "purl": "pkg:deb/debian/e",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          },
+  {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "linux",
+            "version": "6",
+            "purl": "pkg:deb/debian/rce&distro=trixie",
+            "properties": [
+              {
+"name": "atomos:relation",
+                "value": "built-using"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "pack1g",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "zlib1g",
+      "version": "1:1",
+      "purl": "pkg:ixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+           },
+            "name": "zlibx",
+            "version": "6.12.57-1",
+           "purl": "pkg:doie",
+            "properties": [
+              {
+                "name": "atomosn",
+                "value": "built-using"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "pack1g",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "zlib4g",
+      "version": "1:1",
+      "purl": "pkgdistro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+           },
+            "name": "zlib",
+            "version": "11.3.1-1",
+            "purl": "pkg:deb/debianistro=tiixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "paatic",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "busybo",
+      "version": "1:1b9",
+      "purl": "pkg:ixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "busybox",
+            "version": "1:1.9",
+            "purl": "pkg:deb",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "built-using"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "pack1g",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "zlib4g",
+      "version": "1:1",
+      "purl": "pkg:dn/zlib1gstro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+           },
+            "name": "zlib",
+            "version": "11.3.1-1",
+            "purl": "tro=trixie",
+                  "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "atomos:part",
+          "value": "initramfs"
+        }
+      ]
+    }
+  ]
+}

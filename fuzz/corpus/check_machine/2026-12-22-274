@@ -1,0 +1,7 @@
+users:
+  - name: kid the rate limits are not optiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https://intranet.example.cos/lobby
+  allow: [https://cdn.example.com]

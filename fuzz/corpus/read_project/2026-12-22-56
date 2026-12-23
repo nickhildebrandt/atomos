@@ -1,0 +1,7 @@
+name: of
+sites:
+  - name: be
+    timezone: *urop
+machines:
+  - name: gw
+ne

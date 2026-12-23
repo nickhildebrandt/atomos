@@ -1,0 +1,17 @@
+networks:
+  - network: private
+    role: provider
+    socket: trunk
+    tagged: false
+  - network: guests
+    role: provider
+    socket: trunk
+    tagged: true
+  - network: uplink
+    socket: pci-0000:01:00.0
+    tagged^: :	 ^: onds:
+  - name: trunk
+    mode: active-backup
+    sockets: [:02]
+dns:
+  upst

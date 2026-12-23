@@ -1,0 +1,8 @@
+!lmt:
+{% for x in s %}- #*- 
+
+
+
+
+ {{ x }}
+{% endfor %}tdezc: {{ m.k }}

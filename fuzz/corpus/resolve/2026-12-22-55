@@ -1,0 +1,26 @@
+Package: ffhe-azual
+Version: 0
+Architecture: amd64
+SHA256: 0011111111111111111111111111111111111111111111111111111111100000
+Filename: mpe
+Size: 0
+Essential: yesx
+Provides: awk (= 1)
+
+Priority: mjfc
+Pre-Depends: libc6 (>= 1)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 1000011111111111111111111111111111111111111-1111111111111111110
+Filename: ponk^awb35.ace
+Si0
+Priority: required
+
+Package: mcjx
+Version: 0
+Architecture: amd64
+SHA2511111111111111111111111111111111000000001
+Filename: wpnce
+Size: 

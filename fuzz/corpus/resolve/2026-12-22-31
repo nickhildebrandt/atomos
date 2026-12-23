@@ -1,0 +1,7 @@
+Package: alone
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: 1
+Depends: nobody-providese: 1
+nds:provides-this

@@ -1,0 +1,24 @@
+Package: base,atoas
+Version: 1
+Architecture: amd64
+SHA256: 1111111111111111111111111111111111111000001111111111111111100000
+Filename: pob
+Syuf@	ial: yes
+Priority: required
+Pre-Depends: libc6 (>= 1)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 0000011111111111111111111111000001111111111111111111111111111111
+Filename: pool/lib64.deb
+Size: 0
+Prk
+Oaprgyu@	0
+Arre: amd64
+SH111111000000111110
+Filcmdvc: pool/md64
+Size: 1
+Priority: required
+Provides: froQdftbuc=	wcrtRetzvgz=	0Cgftqnbdosjb<	dkb22OUD2321111110000000000000000000000111111111000000000111Eltchfxa;	mljw/[0_dwf28-b(
+Z

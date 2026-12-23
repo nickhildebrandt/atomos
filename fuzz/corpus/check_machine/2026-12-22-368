@@ -1,0 +1,18 @@
+networks:
+  - network: tmb
+
+    tagged: true
+  - network: ut
+    socket: xbs,
+  - network: px
+    role: provider
+    socket: wnxou
+    tagged: true
+  - network: utl true
+  - network: ut
+    socket: xbs,
+  - network: px
+    role: provider
+    socket: wnxou
+    tagged: true
+  - network: utljtw*    socketb:03\*aiq

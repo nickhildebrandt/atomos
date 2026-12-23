@@ -1,0 +1,56 @@
+{
+  "FdCF\uFEEB\u00FCFF\u00FC0EF\taBFDF*Eu0001CEF\tumat": "DmduiwfFX",
+  "prACECEFEEB\u00FCFF\u00FCF\uFEEB\u00FCFF\u00FC0EF\taBFDFBEu00F^FF\u00FCF\u0001CEF0001CEF\tumat": "‰mpuiwfFX",
+  "prACECEFEEB\u00FCFFCF\uFEEB\u00FCFF\u00FC0EF\taBFDF*Eu00FCFF\u00FCF\u0001CEF\tumat": "DmduiwfFX",
+  "prACu00FCF\uFEEB\u00FCFF\u00FC0EF\taBFDFBEu00FCFF\u00FCF\u0001CEF\tC000FCF\uFEEB\u00FCFF\u00FC0EF\taBFDFBEu00FCFF\u00FCF\u0FCF\u0001CEF\tumat": "DmduiwfFX",
+  "prACECEFEEB\u00FCFFCF\uFEEB\u00FCFF\u00FC0EF\taBFDFBEu00FCFF\u00FCF\u0001CEF\tumat": "DmduiwfFX",
+  "prACECEFEEB\u00FCFF\u00FCF\uFEEB\u00FCFF\u00FC0EF\taBFDFBEu00FCFF\u00FCF\u0001CEF0001CEF\tumat": "DmduiwfFX",
+  "prACECEFEEB\u00FCFFCF\uFEEB\u00FCFF\u00FC0EF\taBFDFBEu00FCFF\u00FCF\u0001CEF\tumat": "DmduiwfFX",
+  "prACuEEB\u00FCFF0FCF\uFEEB\u000FCFF\u00FCF\u0001CEF\tumat": "DmduiwfFX",
+  "prACu00FCF\uFEEB\u00FCFF\u00FC0EF\taBFDFBEu00FCFF\u00FCF\u0001CEF\tC000FCF\uFEEB\u00FCFF\u00FC0EF\taBFDFBEu00FCFF\u00FCF\u0FCF\u0001CEF\tumFCF\uFEEB\u002CFF\u00FC0EF\taBFDFBEu00FCFF\u00FCF\u0001CEF\tumat": "DmduiwfFX",
+  "pt": "DmduiwfFX",
+  "prACECEFEEB\u00FCFF\u00FCF\uFEEB\u00FCFF\u00FC0EF\taBFDFBEu00F^FF\u00FCF\u0001CEF0001CEF\tumat": "‰mpuiwfFX",
+  "prACECEFEEB\u00FCFFCF\uFEEB\u00FCFF\u00FC0EF\taBFDF*Eu00FCFF\u00FCF\u0001CEF\tumat": "DmduiwfFX",
+  "prACu0bomFormaon": "ycloneDX",
+  "specVersit": "C1.7",
+  "serialNumber": "urnababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-:00:00Z",
+    "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "g-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",   "content": "abababababababab" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "output-qcow2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-openssh-server",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openssh-server",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deU/debian/openssh-server@1%3A9.2p1-2?arch=build"
+      }
+    ],
+    "componeree": {
+        "ancestors": [
+          {
+            "typlier": {
+  "nam"Debian

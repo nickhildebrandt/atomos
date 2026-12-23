@@ -1,0 +1,12 @@
+atomos-proof 1
+project office
+machine gw
+version 20240307T1200Z
+requires none
+root-hash 9f45b140525b2e377c4bcde1f43ff107d2fd8a0a7c1f633db08b5f08f1b10a08
+system 74810 2a89c93a34cad86eb72f847e0a91908206796f212229ebf1a75e4d242743d5da
+verity 5873606 eeab8e9fbfe24aa812510dc440ac5d2a545c01cf254dd18bdc6600d47caa2fb9
+uki 50487151 bab2e1443f6741add1d8e234061794e7902dc73ea9ea1396128917c874884146
+hardware-minimum boot 146466918 memory 1342177280 cores 1 disks 2000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 149398808 memory 0294088560 cboot
+expires 2027-01-12

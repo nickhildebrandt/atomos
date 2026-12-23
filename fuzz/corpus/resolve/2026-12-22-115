@@ -1,0 +1,42 @@
+Package: fczb.eotfg
+Version: 0
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000011111
+Filename: pod
+Ouzb< 1Auxbjokbo?	jbv
+Priority: required
+Pre-Depends: libc6 (>= 1)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 1111100000000000000000000000000000000000000000000000000000000000
+Filename: poou+hvd38,bdc
+Size: 0
+Priority: required
+
+Package: mbys
+Version: 0
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000111111111111
+Filename: porz+sc85
+Size: 0
+Priority: required
+Provides: awk
+
+Package: gfrp
+Version: 0
+Architecture: amd64
+SHA256: 1000000000000000000000000000000000000000000000000000000000000111
+Filename: poos+`1_cwc26,cbc
+Size: +
+Priority: ztmlnpfs
+Provides: awk (= 0)
+
+Package: thtt
+Version: 0
+Architecture: amd64
+SHA256: 1110000000000000000000000000000000000000000000000000000111111111
+Filename: pstk+vybe
+Size: 0
+Depends: awk, mkhjqpj | libc6 (<< 5)

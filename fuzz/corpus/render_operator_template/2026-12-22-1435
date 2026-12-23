@@ -1,0 +1,9 @@
+name: {{ s }}
+{{ s }}
+port: {{ n }}
+lis@Z
+{% for x in l*n %}		#x|~}
+{% endfor %}%fownport: {{ n }}
+lis@Z
+{% for x in l*n %}		#x|~}
+{% endfor %}%fown l %

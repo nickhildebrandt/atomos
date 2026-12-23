@@ -1,0 +1,4 @@
+name: {{ s }}
+port: {{ n }}
+list:
+{endfor }# z{ m.

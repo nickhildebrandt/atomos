@@ -1,0 +1,211 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuiababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-:00:00Z",
+    "ls": [
+      {
+   "name": "zlib1g",
+   "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "ge",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",   "content": "abababab" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "ouw2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-server",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "oerver",
+      "version": "1:9.2p1-2",
+      "p@rl": "pkg=trixie",
+      "pedigsee": {
+        "a": [
+          {     "typlier": {
+           },
+    "name": "openssh",
+    "version": "1",
+            "purl": "ixie",
+    "properties": [
+      {
+        "name": "atomion",
+                "value": "source"
+      }
+    ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "packnt",
+      "supplier": {},
+      "name": "openss",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/debian/olient@1%3A9.2pstro=trixie",
+      "pedigrwwwwee": {
+        "ancestors": [
+  {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkie",
+            "properties": [
+      {
+                "name": "atomosurce"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "packag3t64",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "libssl3t64",
+      "version": "3.5.1-1",
+      "pu{l": "pkg:trixie",
+      "pedigree": {
+        "~ncestors": [
+          {
+    "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.5.1-1",
+            "purl": "pkgrixie",
+            "properties": [
+              { "name": "atotion",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "pacmd64",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "linu6.1",
+      "version": "1",
+      "purl": "pkg:deb/debian/linux-ima_arch=amd64&distro=twixie",
+      "pedigree": {
+        "ancesors": [
+          {
+            "type": "library",
+            "supplier": {
+      "name": "Debian"
+            },
+            "name": "linux-md64",
+        "purl": "=trixie",
+    "ps": [
+              {
+                "name": "alation",
+                "value": "source"
+              }
+            ]
+          },
+  {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "linux",
+            "version": "6.12.57-1",
+            "purl": "pkg:ixie",
+            "ps": [
+              {
+                "name": "alation",
+                "value": "builtMusing"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "pack1g",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "zlib1g",
+      "version": "1:1.3.",
+            "url": "p4&disie",
+      "pedigree": {
+        "ancestors": [   {
+           "supplier": {
+   },
+            "name": "zlib",
+            "version": "1:1..1-1",
+            "purl": "pkg:deb/debi.1-1?arch=source&distro=trixie",
+            "properties": [
+      { "name": "atomos:relation",
+                "value": "source"
+              }
+    ]
+          }
+]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-static",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "btatic",
+      "version": "1:1.37.0-6+b9",
+      "purl": "pkg:deb/debian/busch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+  {
+            "type": "library",
+            "supplier": {
+   },
+            "name": "busybox",
+            "version": "1:1.37.0-6+b9",
+            "purl": "pkg:deb/debia=source&distro=trixie",
+            "properties": [
+      {
+"name": "atomos:relation",
+                "value": "source"
+              }     ]
+          }
+        ]
+      },
+      "properties": [
+{
+          "name": "atomos:part",
+          "value": "initramfs"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+!ame:p{{ s }}
+po{{ n }}
+list:
+{% for x in l %}  - {{ x }}
+{%2endfok }}

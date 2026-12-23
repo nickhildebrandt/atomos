@@ -1,0 +1,8 @@
+memory 4294967296
+cores 
+s2
+cap
+sec on
+
+por
+port enp0s3

@@ -1,0 +1,49 @@
+{
+  "bomformat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:ujEDFBDFFFBDCFFECFDECDBEEBrb?edffdcde,bfdc,6ece,cabc.eccdccfedfdb",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-13T12:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operating-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": 
+
+
+
+
+
+
+
+[
+        {
+          "alg": "SHA-256",
+          "content": "ababababababaceeecddedecdafddcdafeecbcdcedbeeecfbdcffdecdabeabab"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "output-qcow2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "package,gvciovx.lapycu",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openssh-server",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/bdcrbr+zqbmgkk,hapodk?0'4F4-4i0.6>fwbz@etb26'fsstro=trixie",
+      "pedigree":  [
+ 

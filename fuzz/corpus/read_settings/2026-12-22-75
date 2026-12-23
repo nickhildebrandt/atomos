@@ -1,0 +1,12 @@
+hostname: gw01
+bonds:
+  - }ame: nk
+    mode: actbackup
+    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]
+netk
+  lse
+
+   k
+  : true
+vault:
+  

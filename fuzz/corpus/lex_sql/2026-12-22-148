@@ -1,0 +1,3 @@
+/* o <* r */ */ SELECT 1 -- line
+; SELECT 'a'
+ 'b'rk_mem = '8MB'; PREPARE q AS 

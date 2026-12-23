@@ -1,0 +1,3 @@
+!ame:p{{ s }}t {{-n }}
+llst:
+{% for x in  in l %}  

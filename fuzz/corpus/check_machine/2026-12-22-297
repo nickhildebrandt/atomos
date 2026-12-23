@@ -1,0 +1,13 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: http{:/s on an unt.
+ssh:
+  reachable_from: [private]
+  users:
+    - user: nick
+      keys:
+        - sptions
+# 7	FBECF4https:[]//cdn.example.0xm]

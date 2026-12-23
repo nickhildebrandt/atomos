@@ -1,0 +1,12 @@
+atomos-proof 1
+project office
+machine gw
+version 20261213T1200Z
+requires none
+root-hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1a7c1f633db08b5f08f1b10a08
+system 73400 2c26c93a34cad86eb72f847e0a91908206796f212229eba0f98a5e886266e7ae
+verity 6332416 fcde2b2edfe24aa812510dc440ac5d2a545c01cf254dd18bdc6511b68fbf8fb9
+uki 41943040 baa5a0964d3320fbd1d8e234061794e7902dc73ea9ea1396128917c874248096
+hardware-minimum boot 146468808 memory 1342177280 cores 1 disks 2000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 146468808 memory 1342177280 cores 1 disks 20000000000 ports 1 capabilities x86-64-v3,aes,tux,.raesqf.fgot
+expires 2027-01-12

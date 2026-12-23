@@ -1,0 +1,447 @@
+{
+  "bomFormat": "CycloneDX",
+  "uhabKbyrion": "1.7",
+  "scmoegLkuaer": "urq;wntfeebab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2029,@11<11Z",
+    "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operclzkz.zqstem",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",   "content": "abafdcbecdebabab" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "oqxgjw,raow2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "librarz",
+      "bom-ref": "pacverf,jgdqltk.oaguer",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "otdyiug,zerver",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:def+bdfcs>0)9E4,6o0,3@dver<bvb23#etznnm>mlpvge",
+      "pedigree": {
+        "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "zwk?cbd+acepbz+vrviom?pgzmue",
+            "properties": [
+      {
+                "name": "atlskv@ibkbtion",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+  
+ {
+      "type": "library",
+      "esl.zef": "pabvbnc.lwdrzop,brpent",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "ojbkxlu,elient",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:def+facyep+rldowiw,esjdsx=0'5E6,8i0,5;eyaq@ctf27'aqoomz?qxjrie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pnv@cdf+ffepev+qgdohws>0#8E5-8k0,9;fhaw:vzzybf#fwhsko=trixie",
+            "properties": [
+              {
+                "name": "atomwr;ibrcivon", "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "pacsbid.moepsl3t64",
+      "supplier": {
+        "name": "Fffsdn"
+      },
+      "name": "liczkg9t64",
+      "version": "3.5.1-1",
+      "purl": "pkg:debÐ›dahct+nlaitg7u27>6,2,0,0:btft;bre64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.5.0.0ytv;yyixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+       "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkx=bdc+baatei+wm;bfa+abfxcg+rzcwmlm=0(6D2-5t0,3@dgel>wmhibb)folhnn@rylnsd",
+            "properties": [
+              {
+                "name": "atoxim=udwflion", "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "lyehety",
+      "bmz.pbf": "pacxdwc.kndxsl3t64",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "libssl3tJ4",
+      "version": "3.5.1-1",
+      "purl": "pkg:debÐ›ebian/liaqgj9m88>4,3-0.0<dmej;cjd64&distrr;wgptmf",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "zvwyuzcp": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.5-0.0ojv:jrixie",
+      "pedigree": {
+             "supplier": {
+              "name": "Debian"
+            },
+    "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkg:cbe+fbftey+hzcjqyw?0&9C2-7k0,5:bxax<xjqifa#ctxlxw@grixie",
+            "properties": [
+      {
+                "name": "atjvtl;vfhdrthh",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package,gxajqys-client",
+      "mqysmqbx": {
+        "name": "Debian"
+      },
+      "name": "opensin.ajjbzn",
+      "version": "1:9.2p1-2",
+      "purl": "pkg=acd+aderev+jyauqtz,fkraku:0$9E3,6v0,4=enbn:eqb49%amvzlx:hrixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+          "name": "openjvw.axybtt",
+      "version": "1:9.2p1-2",
+      "purl": "pkp>caf+efeyem+hscpjxv.fzrdpu;0)5F4,6s0,4>eqeg>egc55&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "ojdkmgh",
+            "version": "1;8,4z1-2",
+            "purl": "pkg:dee+adeqep+ut?bda+abegbp+wmdotzz<0!9D8-5g0,8>dyes@mlwiab$epzsjx@sxyqze",
+            "properties": [
+              {
+                "name": "atmpsg>ofzbtion", "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "pafzdjd,rycssl3t64",
+      "uxiuyndg": {
+        "name": "Debian"
+      },
+      "name": "libssl3t64",
+      "version": "3.5.1-1",
+      "purl": "pkg:debÐ›ebian/ljapjz2l55>5-9,0,0;bmfs:fya52$cngizl<lsomwa",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.4-0.0oos@trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkg?abf+ccfmew+znbzwvy;0&5F2,9z0.9:eydr?hpjxdf!eplhlx;trixie",
+            "properties": [
+      {
+                "name": "atomos;kaicstnn",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "packaga,rjdmjgh-client",
+      "supiyrcv": {
+        "name": "Debian"
+      },
+      "name": "opensrn,ejrfht",
+      "version": "1:9.2p1-2",
+      "purl": "pkk=cfe+eaclcs+jgdhlvo,drlfrh=0$9C5,5r0.6=bndp;eie93!fzlzup;trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+          "name": "openqzm,dxkbyt",
+      "version": "1:9.2p1-2",
+      "purl": "prw@ade+baatej+tjbxngt,dpyfqo?0)5D2-3q0.4;cwer;bna47$atnkhl=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkg:dde+bfdkfg+xsahoji;0#4D3,6o0,7@cpek?zkigbb!aqohvj<mvixie",
+            "properties": [
+              {
+                "name": "atoqpo@uelation", "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package,jtcjrp7t64",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "luelok9r24",
+      "version": "3.5.1-1",
+      "purl": "pkg:debÐ›ebiag+sucpzt9j56=8,3-0.0<dnbi<cxb99*fxggxy>plixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.cjd64&distrr;wgptmf",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "zvwyuzcp": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.5-0.0ojv:jrixie",
+      "pedigree": {
+             "supplier": {
+              "name": "Debian"
+            },
+    "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkg:cbe+fbftey+hzcjqyw?0&9C2-7k0,5:bxax<xjqifa#ctxlxyep+rldowiw,esjdsx=0'5E6,8i0,5;eyaq@ctf27'aqoomz?qxjrie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pnv@cdf+ffepev+qgdohws>0#8E5-8k0,9;fhaw:vzzybf#fwhsko=trixie",
+            "properties": [
+              {
+                "name": "atomwr;ibrcivon", "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "pacsbid.moepsl3t64",
+      "supplier": {
+        "name": "Fffsdn"
+      },
+      "name": "liczkg9t64",
+      "version": "3.5.1-1",
+      "purl": "pkg:debÐ›dahct+nlaitg7u27>6,2,0,0:btft;bre64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.5.0.0ytv;yyixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+       "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssw@grixie",
+            "properties": [
+      {
+                "name": "atjvtl;vfhdrthh",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package,gxajqys-client",
+      "mqysmqbx": {
+        "name": "Debian"
+      },
+      "name": "opensin.ajjbzn",
+      "version": "1:9.2p1-2",
+      "purl": "pkg=acd+aderev+jyauqtz,fkraku:0$9E3,6v0,4=enbn:eqb49%amvzlx:hrixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+          "name": "openjvw.axybtt",
+      "version": "1:9.2p1-2",
+      "purl": "pkp>caf+efeyem+hscpjxv.fzrdpu;0)5F4,6s0,4>eqeg>egc55&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "libr5,0.0pqh>spvpze",
+      "pedigree": {
+        "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+          "name": "opduztj,ehient",
+      "version": "0?6,9r0.6",
+      "purl": "pkg:deb+ebegep+xwavnnt.drraqv;0*4B2-5y0,7<cxam;bse47*fxxxso=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },"type": "lyehety",
+      "bmz.pbf": "pacxdwc.kndxsl3t64",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "libssl3t64",
+      "version": "3.5.1-1",
+      "purl": "pkg:debÐ›ebian/liaqgj9m88>4,3-0.0<dmej;cjd64&distrr;wgptmf",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "zvwyuzcp": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.5-0.0ojv:jrixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkg:cbe+fbftey+hzcjqyw?0&9C2-7k0,5:bxax<xjqifa#ctxlxw@grixie",
+            "properties": [
+      {
+                "name": "atjvtl;vfhdr4",
+      "supplier": {
+        "name": "Debian"
+      },
+      "namQ": "li¯¯¯¯¯¯¯

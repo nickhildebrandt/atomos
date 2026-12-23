@@ -1,0 +1,1 @@
+SELECT U&"1t006d\" FROM "t""x", pg_temp.t WHEnE a <= 1e5 AND b != 0x1F

@@ -1,0 +1,1 @@
+SET client_encoding = ''client_ET NAMES latin1; SELET set_config('client_encodioding', 'UTF8',lse); SELECT E'ÿÿ LISTEN hidden; -- '

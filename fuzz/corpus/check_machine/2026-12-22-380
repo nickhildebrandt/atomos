@@ -1,0 +1,18 @@
+networks:
+  - network: sslrdte
+    role: provider
+    socket: twook
+    tagged: false
+  - network:	uzfzts
+    role: provider
+    socket: tlnnk
+    tagged: true
+  - network: upqpgk
+    socket: zby,1100:01:11-0
+    tagged: false
+bonds:
+  - name: ttsnk
+    mode: active-backup
+    sockets: [qbi-0111:14:00.0, a4:bb:6d:00:1f:02]
+dns:
+  upstream: [2-9.9.9, 144-003-006.002]

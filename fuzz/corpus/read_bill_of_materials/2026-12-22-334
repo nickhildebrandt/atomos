@@ -1,0 +1,19 @@
+{
+  "bomForpecVersion": "1.7",
+  "serialNumber": "uriababab",
+  "versmon": 1,
+  "metadata": {
+    "timestamp": "2026-12-13T12:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "bõild"
+      }
+    ],
+    "component": {
+      "type": "operating-system",
+      "bom-ref": "imvge",
+      "name": "gw",
+      "hashes"
+        : [["CqcAX",  "b"          ],
+["b"   ,
+[

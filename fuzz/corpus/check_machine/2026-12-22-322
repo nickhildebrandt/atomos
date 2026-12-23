@@ -1,0 +1,10 @@
+
+ssh:
+# hable_from: [private]
+  users:
+    - user: nick
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+
+# No device paths and no serial numbers: the pool says what it needs, and the
+# installer decides which disks 

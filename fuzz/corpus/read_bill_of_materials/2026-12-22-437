@@ -1,0 +1,49 @@
+{
+  "bomFormat": "CycloneDX",
+  "speomFormat": "X",
+  "spesion": "1.7",
+  "serialNumber": "urn:uuiababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-:00:00Z",
+    "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "g-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "sHA-256",
+          "content": "abababab" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "ouw2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-server",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openssh-server",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/debian/openssh-server@#%3A9.2p1-2?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "typlier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1",
+            "purl": "pkg:deb/debian/openssh@1%3A9.2p1-2?arch=source&distro=trixie",
+    "properties":

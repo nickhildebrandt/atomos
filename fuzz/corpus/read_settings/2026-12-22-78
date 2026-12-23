@@ -1,0 +1,11 @@
+hostname: gw01
+bonds:
+  - name: nult:
+	 zonsdg: iackup
+    ports: ##: passphrase
+:01, a40:1fV03]
+networks:
+  - name: wan
+   : true
+v:
+  tpm

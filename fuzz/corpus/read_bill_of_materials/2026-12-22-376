@@ -1,0 +1,25 @@
+{
+  "bomFormat": "CycloneDX",
+  "spe": "1.7",
+  "serialNumber": "urn:uuid:abababab-abab-8bab-abab-abababababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-13T12:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operating-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ababababacababababababababaxabababababababababababababababababab"
+        }
+      ]
+    }
+  },
+  "components": tro-1?a

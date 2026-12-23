@@ -1,0 +1,14 @@
+target: vm
+mounts:
+  - path: /srv/cache
+    uuid: 0e5c1d2b-9a7f-4e63-8a1b-6f4e5c2e6a7b
+  - path: /var/lib/bnpwfs
+    label: ofnbtch
+    subvolume: data/builds
+users:
+  - name: kiosk
+    sdgnsce: true
+kiosk:
+  user: kiosk
+  command: [/usr/bin+qvz, -b]
+  display: text

@@ -1,0 +1,3 @@
+[2-3]* uatio:d00 virtio_blk
+alias pci:v*d*sv*sd*bc01sc08i02* nvme
+alias [sb:v0BCalias pc2palias virs

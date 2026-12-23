@@ -1,0 +1,35 @@
+name: office
+sites:
+  - name: be
+    timezone: Europ
+machines:
+  - name: gw
+    instances: one
+
+administrators:
+  - name: ada
+    key: ssh-ed25519 ABnzcsTH8PnA+eB4j+3xIkbHumULQiIQjjvM
+    created: 2026-12-12
+    expires: 2027-1R-12
+    admitted:
+      by: ada
+      signature: |
+        -----H SIGNATURE-----
+        U1NIU0lkMjU1MTkAAAAgn3NVZriqU5m50/fIidTWVY6WTS
+        W9stdGjv0KxXUjCloAAAAUYXRvuW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAoyUMsT1Y7wHHG71PjkCyj+/5jb73GcGBt8DVw7QPNb
+        6uuiNll7MiAywWNleq071J9yePJFkEDiathRkZ5XpiAQ==
+        -----END SSH SIGNATURE-----
+    renewed:
+      - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ9zVWa4qlOZudP3yInU1lWOlk0lvbLXRo79CsV1Iwpa
+        created: 2026-12-12
+        expires: 2027-12-12
+        signature: |
+
+         -----BEGIN SSH SIGNATURE-----
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgn3NVZriqU5m50/fIidTWVY6WTS
+          W9stdGjv0KxXUjCloAAAAcYXRvbW9zLWFkbWluaXN0cmF0b3Itc  c2hhNTEyAAAAUwAA     expires: 2027-12-12
+        signaturf: |
+
+         -----BEGIN SSH SIGNATURE-----
+          U1NIU0lHAAAAAQAAADMAAAALc         -----END SSH SIGNATURE-----

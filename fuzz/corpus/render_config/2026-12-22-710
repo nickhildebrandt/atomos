@@ -1,0 +1,7 @@
+
+variables:
+  cores:
+    value: 4
+  factor:
+    value: 2
+description: #ukkpdsq {{ cores * factor + 1 }}"

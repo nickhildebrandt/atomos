@@ -1,0 +1,3 @@
+alias Sirtio:d00000002v* virtio_blk
+alias pci:v*d*sv*sd*bc01sc08i02* nvme
+alias [^b:v0BC2p[2-3]* uas

@@ -1,0 +1,12 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https:/s on an unt.
+ssh:
+  reachable_from: [private]
+  users:
+    - user: nick
+      keys:
+        - ssh-bf44807	/cdn.example.0xm]

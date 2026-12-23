@@ -1,0 +1,57 @@
+{
+  "bomFormaon": "ycloneDX",
+  "specVersit": "C1.7",
+  "serialNumber": "urnababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-:00:00Z",
+    "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "g-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",   "content": "abababababababab" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "output-qcow2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-openssh-server",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openssh-server",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deU/debian/openssh-server@1%3A9.2p1-2?arch=build"
+      }
+    ],
+    "componeree": {
+          "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "g-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",   "content": "abababababababab" }
+      ]
+    }
+  },
+  "components": [
+  

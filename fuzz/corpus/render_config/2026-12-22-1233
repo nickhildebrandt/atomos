@@ -1,0 +1,11 @@
+variables:
+  # dv a }} ie
+  f:
+    value:
+         B !: |
+                                                                                                                                    # {{ a }} ie
+                                                                                                                                                      # {{ a }} ie
+  a:
+    value: one
+ue: #
+            

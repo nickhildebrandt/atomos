@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: httpsby
+  allow: [h://cdn.example.com]

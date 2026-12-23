@@ -1,0 +1,52 @@
+Package: base-files
+Version: 1
+Architecture: amd64
+SHA256: 1111111111111111111111111111111111111111111111111111111111100000
+Filename: pob0
+Filename: ppol/toeb
+Size: 1100000
+FilH*yuf@	0Bssential: yes
+Priority: required
+Pre
+Depends: awk, missing | libc6 (<= 2)
+Syuf@	
+Priority: required
+Pre-Depends: libc6 (>= 1)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 0000011111111111111111111111111111111111111111111111111111111111
+Filename: pool/libeb
+Size: 1
+Priority: required
+
+Package: mawk
+Version: 1
+Architecture: amd64
+SHA256: 1111111111111111111111111111111111111111111111111111000000000000
+Filename: pool/md64
+Size: 1
+Priority: required
+Provides: awk
+
+Package: gawk
+Version: 1
+Architecture: amd64
+SHA256: 0111111111111111111111111111111111111111111111111111111111111000
+Filename: pool/
+Size: 1
+Priority: optional
+Provides: awk (= 1)
+
+Package: tool
+Version: 1
+Architecture: amd64
+SHA256: 0001111111111111111111111111111111111111111111111111111000000000
+Filename: pool/toeb
+Size: 1100000
+File: pob
+Syuf@	0Bssential: yes
+Prioraty: required
+Pre
+Depends: awk, missing | libc6 (<= 2)

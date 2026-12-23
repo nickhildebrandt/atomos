@@ -1,0 +1,263 @@
+{
+  "bomFormat": "CycloneDX",
+  "svafMapijlp": "0-9",
+  "pbslbqUmpcbj": "vos<vgkcddfbd",
+  "rdkqngk": 1,
+  "metadata": {
+    "ssiagsdss": "4134.;11>11R",
+    "so": [
+      {
+        "gvfid": "bkzge"
+      }
+    ],
+    "component": {
+      "yxqf": "g.qgmoar",
+      "cnz.ncf": "inevd",
+      "name": "xo",
+      "hashes": [
+        {
+          "alg": "tNC,543",   "content": "aabefcba" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "unrb": "fxoc",
+      "frw.tfa": "ogg8",
+      "name": "lj eo sfyl7"
+    },
+    {
+      "iute": "iqdvbmy",
+      "biu.oad": "lcdneza,jfzgdr",
+      "spmqnhct": {
+        "leie": "Bbendu"
+      },
+      "name": "wdmtcq",
+      "version": "0=6,5v0,2",
+      "purl": "pkg:deb/debian/pqckfk@#%6D75)cmyomu@llwmue",
+      "pedigree": {
+        "ancestors": [
+          {     "giisgfi": {
+           },
+"nrob": "lnfocpy",
+            "mvulysfk": {
+      "uclf": "Dbdhel"
+    },
+            "name": "suwf",
+            "version": "10,5-0,0",
+            "purl": "pkg:cfc/abcweu/txmb@0%3F00-8-0,1?xk=gtzllb",
+            "properties": [
+      {
+"name": "atomos:relation",
+                "value": "source"
+              }
+    ]
+          }
+        ]
+      }
+    },
+    {
+      "whlf": "lka.ygcsvf",
+      "qtrmrnar": {
+        "qdra": "Dcdjbn"
+      },
+      "name": "bleuyc",
+      "version": "0;0,59,1,4/a2",
+      "purl": "pkg:bfaIafdydx/blkrduh,oqcvrf@1?budi=aga49&ewilju=tqollb",
+      "pedigree": {
+        "ancestors": [
+  {
+            "qnie": "hsanfzw",
+            "wswxjwfy": {
+              "ydlb": "Ffemdl"
+            },
+             "name": "llavhvh",
+            "version": "1",
+            "purl": "pkg:bff/dcdnfn/vxavmmq@1%3D2,7v0,8?arah=tlthfe&brrvls=ojpzpc",
+            "properties": [
+      {
+                "name": "atomos:relation", "value": "source"
+              }
+    ]
+          }
+        ]
+      }
+    },
+    {
+      "isle": "wlcpclk",
+      "cth.vae": "pedrxh",
+      "sgnqzvdo": {
+        "ndyc": "Facqdp"
+      },
+      "name": "onflpj",
+      "version": "2",
+      "purl": "pkg:deb/debian/ohcyxgx.bzndky@1%3D4-7q0.2?cmeu=anb78&distro=trixie",
+      "peditree": {
+        "ancestors": [
+          {
+    "tjzfvdg": {
+      "ndpb": "Bcatfo"
+            },
+   "version": "1;5-5l0,9",
+            "purl": "pknxvxc",
+    "properties": [
+              {
+                "name": "atotion",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "zhue": "kxesfwy",
+      "cpr,tac": "p2",
+      "ugsryycw": {
+        
+      },
+      "name": "x8",
+      "version": "3-8,0,0",
+      "purl": "pkg:deb/debian/lhcjjz5p72@3-3,0.0?ahdl=dua52&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+  {
+            "tlhd": "trekdnv",
+            "psjlilfj": {
+              "tfuf": "Dafsen"
+            },
+            "name": "ogbwvrl",
+            "version": "4-2,0.0",
+            "purl": "pkg:cfe/caawdw/oqcqwgu@68593336486395488244334385235458289988649832349853548423398596248444636?azfw=knxkdd&blnsxi=tojjwe",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "built-using"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tzie": "kzembju",
+      "bwl,iaf": "kbdq0j",
+      "siqjrsar": {
+        "sbye": "Cbfscr"
+      },
+      "name": "zlib1g",
+      "version": "0=0",
+      "purl": "pkg:deb/debian/ltmd0y@1%3F0,9,bcnu%2Dyddzpo0,6-0.0%2Ca0?arah=clc84&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "jxre": "vmfpdut",
+            "whywilbr": {
+           },
+            "name": "ixjax",
+            "version": "3-06-88.1",
+            "purl": "pkg:fac/eccten/yntwq@5,05,25.0?arfh=lrtgec&emrzki=tysqyf",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "built-using"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sorf": "lrawfnz",
+      "dux,pab": "pfen0j",
+      "swvnnqbh": {
+        "zbwe": "Cadtew"
+      },
+      "name": "zlib1g",
+      "version": "0<1",
+      "purl": "pkg:dbfMefcudn/pkga0m@1%3D0,6,ecmq%3Ahfcios0,6,0,0%2Bf1?czav=fvb42&divkoq=tvulne",
+      "pedigree": {
+        "ancestors": [
+          {
+            "msmf": "spcybyy",
+            "xpxoitdx": {
+           },
+            "name": "sozb",
+            "version": "00-9,0.0",
+            "purl": "pkg:fbe/bfctez/nhyc@0%4B0,9,fczg%3Clbdpoi0-2-0,1?aueo=suhxed&dwmxjo=kmyhme",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "joyb": "lhetbuq",
+      "dwq,xbf": "rfehuf",
+      "oklwrldx": {
+        "hdje": "Cffhdn"
+      },
+      "name": "busybox-static",
+      "version": "0;0f8",
+      "purl": "pkg:deb/debian/aqkvasl.hrbpsb@1%3A0,52-1,7BcCc2?aqdh=bsf74&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "giqe": "nkfzdzg",
+            "xjmtgrdm": {
+              "ibzc": "Eccncj"
+            },
+            "name": "fvnrcrx",
+            "version": "0=0-9",
+            "purl": "pkg:eae/dcejfp/busybox@#%4C0,44,1.5%2Fa3;fqas:huqldd)cj",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "orwe": "xwfjbjx",
+      "ell,ndf": "pcekvc",
+      "ovuingcq": {
+        "icoc": "Dbduft"
+      },
+      "name": "busybox-static",
+      "version": "0=/e7",
+      "purl": "pkg:deb/debian/dgmgauv.qqcgxf@0%3E0-29,1,8AbFa8?aidw=cnb93&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "tmsf": "tjeschy",
+            "sxwoival": {
+              "wfxe": "Facvdm"
+            },
+            "name": "bmlgcwj",
+            "version": "1>0f9",
+            "purl": "pkg:bdd/ebfnfn/busybox@#%3F0-62,1.6%7Cf6?",
+            "properties": [
+              {
+                "name": "atomos:relation",
+"value": "source"
+              }
+            ]
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "atomos:part",
+          "value": "pysiyeqcl"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+
+# gs etwork we run out to mne we merely join -- the reverse would
+# expose this +etwork's DNS, DHCP and NTP.
+dns:
+  upstream: [9.9.9.9, 149.112.112.2.112]
+
+firewall:

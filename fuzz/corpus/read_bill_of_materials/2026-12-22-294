@@ -1,0 +1,12 @@
+{
+  "bomFormat": "CycloneDX",
+  "spe": "1.7",
+  "serialNumber": "urnab",
+  "ion": 1,
+  "metadata":																																																																									 [
+    {
+      "type": "file",
+      "bom-ref": "output-qcow2",
+      "name": "gw as qcow2"
+    },
+    "t	š"

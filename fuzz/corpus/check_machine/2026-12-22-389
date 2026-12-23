@@ -1,0 +1,21 @@
+target: vm
+mounts:
+  - path: /ixn/ebfqsq/ceatu
+    label: zftfvfpA8f2b
+  - path: /jdxSttf/bqvhbq
+    label: ybzczatDWO_MLZ___d8d
+  - path: +ufn?hga+flgucf
+    uuid: 1b9e0a9f
+    subvolume: ae8b0e.9a8b8c3eyaoA5a6a.3a48.5e0c.6d4e9d2e7c4a
+  - path: /nex+voe+dqxjae
+    uuid: 1b6e0f4fc2b2d7a4d7d
+  - path: /oeq+rnaPfzpzeb
+    uuid: 0c8e0e5c
+    subvolume: f5f9ata+epkbds
+users:
+  - name: wzktv
+    service: true
+kiosk:
+  user: ggsjr
+  command: [/ttx+cvx+gvl, -d]
+  display: text

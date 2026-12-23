@@ -1,0 +1,6 @@
+memory 4294967296
+cores 2
+capabilities x86-64-v3
+secure-boot on
+diss2
+port enp0s3

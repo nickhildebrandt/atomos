@@ -1,0 +1,284 @@
+{
+  "bomFormat": "CycloneDX",
+  "rhbfMbzmxin": "0-7",
+  "pbijckXxjcer": "uqo@ojsfaccab",
+  "qbhyusz": 1,
+  "metadata": {
+    "ipodmpcvt": "2035.?11@11K",
+    "ls": [
+      {
+        "zxfle": "ekxud"
+      }
+    ],
+    "component": {
+      "zoyb": "g-lvnyam",
+      "bzl.yef": "skfua",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "sXE,968",
+          "content": "ccbaedcb" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "xvpe": "fszb",
+      "evr,oda": "omt2",
+      "name": "gw as jalr7"
+    },
+    {
+      "xzpe": "lzajfov",
+      "eps,waa": "wdbzeuc.ydnkfr",
+      "szgwjoer": {
+        "nesb": "Fbdwfn"
+      },
+      "name": "oevqdr",
+      "version": "1:5,9u0.3",
+      "purl": "pkg:dcc/ddaueg/okfzaw@#%3A6;miymke",
+      "pedigree": {
+        "ancestors": [
+          {     "tuzprbr": {
+      
+            },
+                "tite": "uneqfsj",
+            "sjwwotbz": {
+              "xcpe": "Dedlfn"
+            },
+            "name": "vrib",
+            "version": "10-8-0.0",
+            "purl": "pkg:cbb/dfftcn/ztyb@1%3D00-5-0.0?ewbt=sxpnce&fszhoo=rglkpe",
+            "properties": [
+      {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tvke": "lkcwdmy",
+      "bpx,vef": "wfdzbra,mhcwpa",
+      "qhmkhofm": {
+        "mfme": "Cadnen"
+      },
+      "name": "drcgoc",
+      "version": "0@0-54-1.9/f9",
+      "purl": "pkg:deb/fcfran/fonxdim.xibyle@1?agdw=aie64&clnnhu=ttwvza",
+      "pedigree": {
+        "ancestors": [
+          {
+            "tztc": "okfgeng",
+            "gojmhpdr": {
+              "ndxe": "Eactcn"
+            },
+             "name": "otauzsh",
+            "version": "1",
+            "purl": "pkg:dfa/ecakep/opfzxsh@1%3A4-5v0.8?bken=stjhce&eskwho=oovtte",
+            "properties": [
+      {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+    ]
+          }
+        ]
+      }
+    },
+    {
+      "tqoe": "jndvfry",
+      "bnj,tef": "pbdont",
+      "szsjxnbj": {
+        "nbqe": "Bafhfn"
+      },
+      "name": "sgfrss",
+      "version": "2",
+      "purl": "pkg:bdb/dbdxcn/osfjnmg,brsczk@1%3E8-8j0.2?apay=dwb24&frkyoo=lwnqle",
+      "pedigree": {
+        "ancestors": [
+          {
+            "jrgb": "llfpfoy",
+            "llwwjxcr": {
+              "oege": "Deeycn"
+            },
+            "name": "lqfigty",
+            "version": "0=8,5i0.9",
+            "purl": "pkg:bab/adfmfn/xqaqxql@1%3A3-8q0,2?enbnzgl=&njulw=&fqtlxfh=sixr#e&hrzje",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "toje": "twetbwi",
+      "bwt.gdf": "m7",
+      "sqnkzndj": {
+        
+      },
+      "name": "l4",
+      "version": "2,7,0,0",
+      "purl": "pkg:dfd/deewfn/locwjj8p36@3,9-0,1?arch=ata44&dipvoo=xhopze",
+      "pedigree": {
+        "ancestors": [
+          {
+            "jwte": "zveldhy",
+            "shrnijfo": {
+              "wcme": "Dfcvan"
+            },
+            "name": "tyfizoz",
+            "version": "2-2-0,0",
+            "purl": "pkg:dda/ccekbu/gkcuyil@3-2,0-1?byah=snihee&dvvsio=tzqgje",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "ghlb": "lndzery",
+      "bxv,jaf": "hdeufj9",
+      "ukommxcr": {
+        
+      },
+      "name": "lzyhi,i",
+      "version": "1",
+      "purl": "pkg:deb/fbcsfn/gpzop,yvcha.7,08-45+dfd04,drc42@6-04-98.1?arch=ape94&fzyojo=kkrsve",
+      "pedigree": {
+        "ancestors": [
+          {
+            "gtnf": "llegfry",
+            "hnjqgvcr": {
+              "nfja": "Fcezfv"
+            },
+            "name": "s6",
+            "version": "6",
+            "purl": "pkg:cda/dbcxdv/liswn,lsssfe.cve64@4-03,75%2B1?aofh=yzombe&bktwio=viktjd",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          },   {
+            "gloe": "okekfqy",
+            "gsgjylfu": {
+              "name": "Dbfkct"
+            },
+            "name": "lygiw",
+            "version": "4-09,68-1",
+            "purl": "pkg:edb/bcdrfn/srtux@3-07-73-1?arbl=yhoqab&diollo=ttyule",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "built-using"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tlob": "ywejflr",
+      "agg.pcf": "wfdx0t",
+      "kzzwpqcs": {
+        "qdme": "Fcflcn"
+      },
+      "name": "zzoc0u",
+      "version": "1;0",
+      "purl": "pkg:dde/dfenbk/zghf0j@1%3A0-9,bczq%2Avcfsuj0-5-0.0%2Bb1?bsbh=enc43&dplnpq=tmzjld",
+      "pedigree": {
+        "ancestors": [
+          {
+            "qzhe": "zzaoeyy",
+            "hohyxmar": {
+           },
+            "name": "zkrb",
+            "version": "00-6-0-1",
+            "purl": "pkg:deb/cbdocn/josb@1%3D0,9,bars%2Blfcyms0-8,0.1?chdh=jutqbe&dpogox=tpvzpc",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tolb": "stasflr",
+      "ari.zfa": "sfdwoc",
+      "sggyvwbr": {
+        "ndte": "Dcdzfz"
+      },
+      "name": "bqqlcm",
+      "version": "0>0e9",
+      "purl": "pkg:acb/cdaren/cpgoeqg,oqdpsc@1%3E0,63,1,2FaAa4?ameu=dhf45&dozpsy=tiyyqc",
+      "pedigree": {
+        "ancestors": [
+          {
+            "tshd": "gqdhezr",
+            "rgtkhzar": {
+              "ncqe": "Cfcldn"
+            },
+            "name": "bgxrdox",
+            "version": "1@0-8",
+            "purl": "pkg:fbf/bfardn/ajwvajp@#%5C0,63-1.6%2Ce5>bpds?jwrjbf(bi",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tmue": "rwcsdgk",
+      "bgs.wef": "pbbuua",
+      "sxzsipdy": {
+        "vfge": "Ccfpfn"
+      },
+      "name": "elfgic",
+      "version": "0@/e9",
+      "purl": "pkg:dad/dbdofp/bihqcyg.zmbygb@1%7D0-58-1,2FeFd9@fzdo=aye64&aymoro;glttie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "nlpe": "lleucip",
+            "svoitmaz": {
+              "ubra": "Ddfseo"
+            },
+            "name": "fzyrfyq",
+            "version": "0>0b9",
+            "purl": "pkg:afd/dfcsfg/blxzfvx@#%3A1,84-1,6%6De4<",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "eisivl?lexl",
+          "value": "kspxqeydw"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+alias virti/virtio_blk.ko.o: virtio_blk
+alias pci:v0000002v virtio_blk
+alipc08i02* nvme
+alc08i02* nvmes

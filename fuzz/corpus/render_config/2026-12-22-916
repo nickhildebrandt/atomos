@@ -1,0 +1,8 @@
+variables:
+  # {{ a }} ie
+  a:
+    value: one
+ue: #
+deWcript:
+  cores:*   #   # {AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA{ a }} ie release
+ gw

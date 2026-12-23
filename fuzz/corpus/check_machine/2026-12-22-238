@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kivsk
+  url: https://intranet.example.com/lobby
+  allow: [|ttps://cdn.example.com]

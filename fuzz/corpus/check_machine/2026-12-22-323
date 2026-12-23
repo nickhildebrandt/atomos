@@ -1,0 +1,14 @@
+target: vm
+mounts:
+  - path: /ipl/dbbkc
+    uuid: 1e5c1d2b-9a8e-7f75-4a1f-6f4e5c2f6a7b
+  - path: /pbj/wte/anpwfx
+    label: ofnbyao
+    subvolume: beu- ap
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  command: [/ugo+amq+qvz, -f]
+  display: text

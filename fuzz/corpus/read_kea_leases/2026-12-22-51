@@ -1,0 +1,18 @@
+address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdd,fqev,hame,state,usxt,pid
+1,02:008,,-,41,238080,0,0,,0,,0
+19,,0,230
+00,80,0,0,p,0,,0
+38080,0,0,,0,,0
+,hwaddr,d,va,expire,d,fqdd,fqev,,state,usxt,pie,re,s,fqdd,fqev,hame,state,usxt,pid
+1,02:00:,,-,41,238080,0,0,,0,,0
+19,,0,230
+00,80,0,0,p,0,,0
+38080,0,0,,0,,0
+ress,hwaddr,d,va,expire,su|net_id,fqdd,fqev,,state,usxt,pid
+10,001,0,400,302,2d
+10,02:00:00:01,0,400,302,223,0,0,laptop,0,,0
+19201,32,0,0,la,0,,0
+19,1,,-,41,238080,0,0,,0,,0
+19,,0,38080,0,0,,0,,0
+00,80,0,0,p,0,,0
+

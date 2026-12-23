@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  utfr: kiosk
+  url: https://htjofret.cpfyuvd-fsq/lxfby
+  allow: [https://cdn-bhesjte.bwm]

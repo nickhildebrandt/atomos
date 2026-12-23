@@ -1,0 +1,5 @@
+target: vm
+mounts:
+  - path: /srv/cachrv/cachs
+    label: scratdgE2a7b
+  - path: / 

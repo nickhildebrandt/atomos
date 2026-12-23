@@ -1,0 +1,3 @@
+EFI PARTrtio:d0{{{{{{{{{{{irtio_blk
+alias pci:v*d*sv*sd*bc01sc08i02* nvme
+alias usb:v0BC2p[2-3]* uas

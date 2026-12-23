@@ -1,0 +1,60 @@
+{
+  "cpkezumat": "»maiyhaFX",
+  "AABEEABFAat": "»maiyhaFX",
+  "": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:abababab-abab-8bab-abab-abababababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-13T12:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operating-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "abababababababababababababababababababababababababababababababab"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "bom-ref": "output-qcow2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-openssh-server",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openssh-server",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/debian/openssh-server@1%3A9.2p1-2?arch=amd64&distro=trixie",
+      "pedigree": {
+      "prBcfebBECEF\taABFACCnitat": "DvbzyndCY",
+  "AABDa:aEEABFACCnitat": "DvbzyndCY",
+  "AABDD\udBeD\udCefeCCnitat": "DvbzyndCY",
+  "D\udBeD\udCefect": "DvbzyndCY",
+  "AABDa:aEEABFAat": "»maiyhaFX",
+  "prBcfebBECEF\taABFACCnitat": "DvbzyndCY",
+  "AABDa:aEEABFACCnitat": "DvbzyndCY",
+  "AABDD\udBeD\udCefeCCnitat": "DvbzyndCY",
+  "D\udBeD\udCefBcfebBECEF\taABFACCnitat": "DvbzyndCY",
+  "AABDa:aEEABFACCnitat": "DvkzyndC¦",
+  "AABDD\udBeD\udCefeCCnitat": "DvbzyndCY",
+  
+  "prBcfebBECEF\taABFACCnitat": "DvbzyndCY",
+  "AABDa:aEEABFAat": "»maiyhaFX",
+  "prBcfebBECEF\taABFACCnitat": "DvbzyndCY",
+  "AABDa:aEEABFACCnitat": "DvbzyndCY",
+  "AABDD\udBeD\udCefeCCnitat": "DvbzyndCY",
+  "D\udBe\uCnit

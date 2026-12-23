@@ -1,0 +1,12 @@
+target: vm
+mounts:
+  - path: /srv/-9a7f-4e63-8a1b-0e5c1d2bcache
+    uuid: 2c5f6a7b
+  - path: /var/l                   {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{/builds
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  command: [/usr/bin/top, -b]
+  display: text

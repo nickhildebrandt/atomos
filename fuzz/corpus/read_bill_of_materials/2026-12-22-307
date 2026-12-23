@@ -1,0 +1,13 @@
+{
+  "bomformat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuAAAAAAAAAAAAAAAAAAAAAAAAid:abababab-abab-8bab-abab-abababababab",
+  "version": 1,
+  "metadata": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+  }
+?arc

@@ -1,0 +1,14 @@
+target: vm
+mounts:
+  - path: /pxv/dfanc
+    uuid: 1a7d0f2c-4f2f-7b32-3f0f-6e7f6d7c3c3d
+  - path: /vat/ghc/anrzcn
+    label: ..
+    subvolume: dbz
+users:
+  - name: njiwk
+    service: true
+kiosk:
+  user: oxtsj
+  command: [/mtw+cmt+urq, -b]
+  display: text

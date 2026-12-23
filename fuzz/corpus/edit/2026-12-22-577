@@ -1,0 +1,438 @@
+�<u				=&,.		ru	Wi               					,   b: 2
+l   :ckup:
+m---:ckup:
+----Ho$:
+-
+
+atq :
+-- :*pc,olr, :
+-a0xbe: qt
+be: qt
+lxhtup:
+-  a dnre
+name: qt
+lxht: [c,]
+mav: {}      
+ndgs:
+ 
+- x
+  # batq# Hol     
+up:
+- # Hol     
+dckuplxhtup:
+- #a file, database and web server and shows a page on
+# its screen is no design to copy: it is where every field is looked up.
+
+# Values looked up once, before the file is read, each used anywhere in it as
+# its name in double braces -- here in the description and a test, as a value
+# is text and a field read as anything else is written as itself. Default:
+# none.
+variables:
+  release:
+    # The value itself: any YAML value, but null. One of value, file or command.
+    value: 2.4.1
+  revision:
+    # A program by its absolute path and its arguments, run on the build machine.
+    command: [/usr/bin/printf, "%s", "85b6c9c"]
+    # Where the program runs. Default: this file's own directory.
+    working_directory: .
+    # How long the program has, a duration, or `unlimited`. Default: 60s.
+    timeout: 10s
+  welcome:
+    # A file on the build machine, relative to this file, read as text.
+    file: motd
+  listen:
+    command: [/usr/bin/printf, '{"port": 8080}']
+    # `yaml`: the output read as YAML, a table or a list. Default: text.
+    parse: yaml
+
+# For a human reader, on one line: the image's PRETTY_NAME. Default: none.
+description: "Reference gateway {{ release }} ({{ revision }}), its intranet on port {{ listen.port }}"
+
+# The machine's own -- its host name is its entry's, its clock and country its
+# site's. The console's and the display's keyboard layout. Default: us.
+keyboard: de
+# The language, formats and character set. Default: C.UTF-8.
+locale: de_DE.UTF-8
+# `allowed`, or `never`: the lid, the keys and idling ignored. Default: allowed.
+sleep: never
+
+# Debian packages to install, from trixie; recommends never. Default: none.
+packages:
+  - tcpdump
+  - vim
+
+# Files copied into the image at build time. Default: none.
+files:
+  # Where it comes from, relative to this file. Required.
+  - from: ./motd
+    # Where it goes in the image, an absolute path. Required.
+    to: /etc/motd
+    # Its mode, octal and quoted. Default: Git's -- 0644, or 0755 where
+    # the source's owner may execute it; required for an absolute `from`.
+    mode: "0644"
+    # Its owner, an account the image has. Default: root.
+    owner: root
+    # Its group, a group the image has. Default: root.
+    group: adm
+  - from: ./site
+    to: /opt/reference/site
+    # A whole directory, said so. Default: false, one file.
+    recursive: true
+    # Whether a tree's dot files are copied too. Required with recursive;
+    # no default.
+    dot_files: false
+  - from: ./intranet.conf
+    to: /etc/intranet/nginx.conf
+  # A quarter of the memory as compressed swap rather than atomos's half,
+  # leaving more to the services the machine runs.
+  - from: ./zram-generator.conf
+    to: /etc/systemd/zram-generator.conf
+    # That this one named file replaces a file atomos writes. Default: false.
+    replaces_atomos: true
+
+# Accounts and their groups. Default: none.
+users:
+  # The account's name. Required.
+  - name: ada
+    # Its supplementary groups. Default: none.
+    groups: [sudo]
+    # Its login shell, an absolute path. Default: /bin/bash.
+    shell: /bin/sh
+  - name: reports
+    # A service's account: no shell, no password, no way in. Default: false.
+    service: true
+
+# The project's networks this machine is on, and what it is there.
+# Default: none, and no network at all.
+networks:
+  # The project's network, by its name. Required.
+  - network: lan
+    # `provider`, this machine runs it, or `consumer`. Default: consumer.
+    role: provider
+    # Its address: an address or `dhcp`. Default: a provider's is the
+    # range's first host; a single machine's on a network the project
+    # provides is derived from its name; any other `dhcp`. A PPPoE
+    # session's is the session's, and none is written beside it.
+    address: 192.168.10.254
+    # Its socket, where every machine of the entry has the same: a PCI slot,
+    # a hardware address or a bond. Default: none, the installer's to bind.
+    socket: trunk
+    # Whether the network arrives tagged with its VLAN there. Required with
+    # socket.
+    tagged: false
+  - network: guests
+    role: provider
+    socket: trunk
+    tagged: true
+  - network: vpn
+    role: provider
+  - network: fibre
+    # The PPPoE session the address comes from, and its login. Default: none.
+    pppoe:
+      # The account the provider issued. Required.
+      username: ISP-user-12345
+      # Its password, a vault reference. Required.
+      password: vault:fibre-login
+      # `pap`, `chap` or `ms_chap_v2`, where the provider insists. Default:
+      # negotiated.
+      authentication: chap
+    socket: pci-0000:01:00.0
+    tagged: true
+    # Its place among several ways out, from 1. Default: none, and refused
+    # on a machine's one way out.
+    priority: 1
+  - network: lte
+    address: 100.64.20.10/29
+    # The router, beside a fixed address on a network the internet is behind.
+    # Default: none.
+    gateway: 100.64.20.9
+    socket: "a4:bb:6d:00:1f:01"
+    tagged: false
+    priority: 2
+
+# Sockets bundled into one bond a network's `socket` names. Default: none.
+bonds:
+  # The bond's name. Required.
+  - name: trunk
+    # lacp, active-backup, balance-rr, balance-xor, balance-tlb or
+    # balance-alb. Default: lacp.
+    mode: active-backup
+    # The sockets it bundles, by PCI slot or hardware address. Required.
+    sockets: [pci-000,:03:00.0, pci-0000:03:00.1]
+
+# Coarse hardware categories: amd_graphics, intel_graphics, nvidia_graphics,
+# audio, wifi. Default: none.
+hardware: [intel_graphics, audio]
+
+# Where the machine asks about names it does not serve. Default: none;
+# required on a machine that serves a network and has a way out.
+dns:
+  # Two resolvers at least, different ones, asked by how fast they answer,
+  # not in this order. Required.
+  upstream: [9.9.9.9, 149.112.112.112]
+  # The name every resolver proves over TLS, where they are asked over TLS:
+  # port 853, TLS 1.3 alone, checked against the machine's trust store.
+  # Default: none, asked in the clear on port 53.
+  tls_name: dns.quad9.net
+  # Whether every answer is checked against the root's keys; false passes
+  # them on unchecked, and is acknowledged or refused. Default: true.
+  dnssec: true
+  # abuse.ch's key, from the vault, which URLhaus and ThreatFox are fetched
+  # with -- free for a project whose use is not_for_profit or licensed, and
+  # refused where it is commercial. Default: none, Feodo Tracker alone
+  # (decision 0089).
+  feeds_key: vault:feeds-key
+  # Names a threat feed lists that are let through all the same, each with
+  # every name below it, beside the project's. Default: none.
+  allowances:
+    # The name. Required.
+    - name: files.vendor.example.net
+      # Why it is safe, in the operator's words: said wherever it is let
+      # through. Required.
+      because: the printers' firmware, which a feed listed by mistake
+      # The networks this machine serves whose clients it is let through
+      # for. Default: none, every client.
+      networks: [lan]
+
+# Who may reach whom through this machine. Default: nothing is permitted.
+firewall:
+  # What is permitted from one network to another. Default: nothing.
+  routes:
+    # Where it starts, a network. Required.
+    - from: lan
+      # Where it goes, a network. Required.
+      to: fibre
+      # What this entry permits, each way alike. Default: none, not held.
+      rate: 10000/min
+    - from: lan
+      to: lte
+      rate: 10000/min
+    - from: guests
+      to: fibre
+      # Which ports. Default: every port.
+      ports: [tcp/80, tcp/443]
+      # What the entry permits from `from`. Default: none, not held.
+      upload: 2MiB/s
+      # What comes back. Default: none, not held.
+      download: 20MiB/s
+    - from: guests
+      to: lte
+      ports: [tcp/80, tcp/443]
+      upload: 2MiB/s
+      download: 20MiB/s
+    - from: vpn
+      to: fibre
+    - from: vpn
+      to: lte
+
+# Remote access, by key alone. Default: none, and SSH off.
+ssh:
+  # The networks that reach it. Required.
+  reachable_from: [lan]
+  # Who logs in. Required.
+  users:
+    # The account, one `users` declares or root. Required.
+    - user: ada
+      # Its public keys, or `generate` for a pair the build makes. Required.
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@workstation
+        - generate
+
+# The instance's domain kept pointing at the public address. Default: none.
+dyndns:
+  # The dyndns2 update URL, or `rfc2136: <server>` (branch.atomos.yaml).
+  dyndns2: https://dyndns.example.net/nic/update
+  # dyndns2's account. Required with dyndns2.
+  username: reference
+  # dyndns2's password, a vault reference. Required with dyndns2.
+  password: vault:dyndns-password
+
+# How the vault opens at boot: `tpm`, sealed to an installation's TPM by its
+# installer; `passphrase`, typed at the console; or `hypervisor`, a virtual
+# machine's. Required wherever something is kept in the vault, and
+# `atomos validate` says what needed it; no default.
+vault:
+  unlock: passphrase
+
+# The machine's ZFS pools. Default: none, and a stateless machine.
+pools:
+  # The pool's name. Required.
+  - name: system
+    # How many disks it needs; the installer picks them. Required.
+    disks: 2
+    # What is mounted from it. Default: none.
+    datasets:
+      # The dataset's name, `<pool>/<name>`. Required.
+      - name: srv
+        # Where it is mounted. Required.
+        path: /srv
+  - name: archive
+    disks: 1
+    # Whether every block is kept twice, so an error is repaired. Default: true.
+    mirrored: false
+    # Encrypted by ZFS, its key derived from the vault. Default: false.
+    encrypted: true
+    # Whether its members may be on disks anybody can take out. Default: false.
+    external: true
+    # What it holds besides its datasets: `backups` makes the machine its
+    # site's backup hub. Default: nothing.
+    holds: backups
+    datasets:
+      - name: archive
+        path: /srv-archive
+
+# Filesystems that exist already, mounted at every boot. Default: none.
+mounts:
+  # Where it is mounted. Required.
+  - path: /var/lib/cache
+    # The filesystem by its UUID. One of uuid or label.
+    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+  - path: /var/lib/builds
+    # The filesystem by its label.
+    label: scratch
+    # A btrfs subvolume of it. Default: its top.
+    subvolume: data/builds
+
+# How long the journal keeps what it is told, and how much room it takes.
+journal:
+  # Whole days, 1d to 3650d. Default: 90d.
+  keep: 365d
+  # How much of the first pool it may take. Default: journald's own share.
+  size: 4GiB
+
+# Where the clock comes from, over NTS alone. Default: PTB's and Netnod's.
+time:
+  servers: [ptbtime2.ptb.de, ptbtime3.ptb.de]
+
+# Programs run as services of the operator's own, confined: each writes its
+# runtime and state directories alone, as intranet.conf has nginx do.
+# Default: none.
+services:
+  # Its name, its unit's. Required.
+  - name: intranet
+    # The package that brings the program. Default: none.
+    package: nginx
+    # The program by its absolute path, in the foreground. Required.
+    command: [/usr/sbin/nginx, -e, stderr, -c, /etc/intranet/nginx.conf, -g, "daemon off;"]
+    # The ports it answers on, with reachable_from. Default: none. Plain
+    # HTTP: a service of the operator's has no certificate of the internal
+    # CA to serve HTTPS with until host service certificates are built
+    # (roadmap M18.12).
+    ports: [tcp/8080]
+    # The networks that reach those ports. Default: none.
+    reachable_from: [lan, fibre]
+    # The countries a network the internet reaches into is narrowed to, as
+    # ISO 3166 codes, by DB-IP's database (decision 0092): IPv4 alone, an
+    # additional factor and no proof of where anyone is. Default: none, and
+    # the whole internet.
+    countries: [DE, AT, CH]
+    # The paths it reads beyond the system's own. Default: none.
+    reads: [/opt/reference/site]
+
+# What the machine shows on its screen. Default: nothing.
+kiosk:
+  # The service account it runs as, never root. Required.
+  user: reports
+  # The page it shows; or `command` (branch.atomos.yaml).
+  url: https://intranet.reference.example.com/lobby
+  # Where the page may go besides its own origin. Default: none.
+  allow: [https://cdn.example.com]
+  # Where it may not go, though allowed. Default: none.
+  deny: [https://intranet.reference.example.com/admin/]
+  # `graphical`, drawn by a display server, or `text`, a program alone on
+  # the console. Default: graphical.
+  display: graphical
+
+# The operator's own tests, each a claim the image carries: a name and one
+# kind. Default: none.
+tests:
+  # The test's name. Required.
+  - name: nightly-check
+    # A program that ends with 0.
+    command: [/usr/bin/true]
+    # How long a program or a page has. Default: 10s.
+    timeout: 30s
+  - name: motd-greets
+    # A file is there.
+    file: /etc/motd
+    # And holds this text -- here the whole of the file it was copied from.
+    # Default: anything.
+    contains: "{{ welcome }}"
+  - name: site-there
+    # A directory is there.
+    directory: /opt/reference/site
+  - name: srv-mounted
+    # Something is mounted on the path.
+    mount: /srv
+  - name: intranet-runs
+    # A unit is active.
+    unit: intranet.service
+  - name: nginx-runs
+    # A process of that name runs.
+    process: nginx
+  - name: forwarding-on
+    # A kernel setting...
+    sysctl: net.ipv4.ip_forward
+    # ...holds this value. Required with sysctl.
+    value: "1"
+  - name: wireguard-loaded
+    # A kernel module is loaded.
+    kernel: wireguard
+  - name: ada-known
+    # The machine knows the account.
+    user: ada
+  - name: adm-known
+    # The machine knows the group.
+    group: adm
+  - name: nginx-from-trixie
+    # A Debian package is installed...
+    package: nginx
+    # ...of a version that begins so. Default: any.
+    version: "1.26"
+  - name: resolver-linked
+    # A path is a symbolic link...
+    link: /etc/resolv.conf
+    # ...to this. Required with link.
+    to: /run/atomos/resolv.conf
+  - name: ssh-listens
+    # Something listens on the port, in the machine's own network.
+    listening: tcp/22
+  - name: memory-left
+    # At least this much memory is avai Hol 7   
+dc__ bp:
+  #
+  # 
+ 
+  # 
+  #_E_
+  # up
+  # Ho- x
+  #:
+  # 
+  # Ho- x
+  # bat #_E_
+  # up
+  # Ho& x
+  #:
+  # 
+  # Ho- x
+  # bats:
+不՛    Hold, ems:
+   ޛHold[]
+map: {}
+kept: |+
+  t,444ilcf:  不՛
+
+
+
+n      Hols:
+不՛  o:
+-	  #:
+ kbo __dckuplxhtup:
+- # Hol    -   Hol    :
+--  up:
+-: #
+bpjtn:
+mq:
+# Hold, ems

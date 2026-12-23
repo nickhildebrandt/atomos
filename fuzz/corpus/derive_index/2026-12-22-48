@@ -1,0 +1,10 @@
+Package: a
+Ver: a
+Version: 
+Architecture: amd64
+SHA256: 00000000000000000000000000000AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA000000000000000
+Filename: pool/main/a/a/a_2.0-1_amd64.deb
+Size: 10C4
+Installed-Size: 4
+Pre-Depends: libc6 (>= 2.38 10C4
+Installe c, d:any (<< 3)

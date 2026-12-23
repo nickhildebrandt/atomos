@@ -1,0 +1,2 @@
+virtio:drtio:d0000 002v* virtio_blk
+alias pci:v*d*sv*sd*bc01sc002v* virtio_

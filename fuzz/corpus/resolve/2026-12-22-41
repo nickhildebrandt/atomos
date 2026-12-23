@@ -1,0 +1,16 @@
+Package: a
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/a_1_amd64.deb
+Size: 1
+Essential: yes
+Pre-Depends: b
+	Package: b
+Ven: 1
+Arc
+SHA00000000000000000
+Fime: pool_amd64.deb
+Size: 1
+Essential: yes
+Pre-Depends: a

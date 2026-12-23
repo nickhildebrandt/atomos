@@ -1,0 +1,9 @@
+variables:
+  # {{ a }} ie
+  a:
+    value: one
+ue: #*ript:
+  [oresZ
+   # kd	|~{{ a }} ie
+  a:
+			[{ }}}

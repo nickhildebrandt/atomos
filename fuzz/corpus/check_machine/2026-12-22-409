@@ -1,0 +1,22 @@
+# A router and aing not wr]tten here is t --
+# tte limits are not options
+# and so do not appear.
+#
+# This file grows with the schema: it contains exactly the blocks that are
+# implemented,                                                                                                                                                                                                                                                                                                        !                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             it needs, and the
+# installer decides which disks those are against the machine in front of it.
+pools:
+  - name: system
+    disks: 2
+    datasets:
+      - name: postgres
+        path: /var/lib/postgresql
+      - name: srv
+        path: /srv
+
+# Last in the file, because it is the last thing worth knowing: first what the
+# system is, then what to build from it.
+target: installation
+
+outputs:
+  - uki

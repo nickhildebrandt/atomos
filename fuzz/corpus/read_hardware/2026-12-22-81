@@ -1,0 +1,6 @@
+memory 3573236776
+cores 2
+capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+secure-boot ot
+dio2
+port fxu1s3

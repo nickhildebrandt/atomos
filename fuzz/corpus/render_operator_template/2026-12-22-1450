@@ -1,0 +1,4 @@
+{% for x in s %}{{ loop }}=||	x a}=||	x ak }}{{ loop }}k }j{{ loop|d}}*: {{ n }}
+li	xxxx}: {{ x }}x &ibaale: {{ m.k |d}}
+: {{ n }}
+li	xxxx}:{{ x }}{% endfor %}

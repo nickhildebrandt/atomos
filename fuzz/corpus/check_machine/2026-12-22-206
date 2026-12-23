@@ -1,0 +1,7 @@
+users:
+  - name: lknug
+    service: true
+kiosk:
+  user: wnqil
+  url: https://*.bcl
+  allow: [https://*.k.fxdppze.fxt]

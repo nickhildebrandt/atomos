@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https://*.ffz
+  allow: [https://fev.atchlpb.agz]

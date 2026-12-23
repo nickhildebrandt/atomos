@@ -1,0 +1,3 @@
+oft:
+{% for x in s %}  - {{ m }}
+{% endfor %}tabndfor %}table: {{ m.k }}

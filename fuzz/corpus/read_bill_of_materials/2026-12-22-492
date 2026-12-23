@@ -1,0 +1,136 @@
+{
+  "bomFormat": "CycloneDX",
+  "spe": "1.7",
+  "serialNumber": "urnab",
+  "ion": 1,
+  "metadata": { "timestamp": "200Z",
+    "ls": [
+  {
+       }
+    ],
+    "component": {   "type": "atin",
+  "bom-ref": "image",   "name": "gw",
+      "hashes": [
+        {   "alg": "SHA-256",   "content": "abababababab" }
+      ]
+    }
+  },
+  "components": [
+    {
+  "type": "file",
+      "bom-ref": "ouw2",
+      "name": "gw as qcow2" },
+{
+  "type": "lib",
+      "bom-ref": "pac-opever",
+      "supplier": {
+    "name": "Dn"
+  },
+      "name": "or",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/debian/openssh-server@1%3A9.2p1-2?arch=amd64&distro=trixie",
+      "pedigree": {
+    "Hncestors": [   {     "tyr": {
+           },
+    "name": "ope",
+        "purl": "pkg:",
+    "es": [
+      {
+        "name": "ion",
+        "v": "ce"
+      }
+    ]
+  }
+        ]
+  }
+},
+    {   "type": "nt",
+      "supplier": { "name": "De"
+  },
+      "name": "op",
+
+      "properties": [
+        {
+  "name": "ae",
+      "pree": {
+"ancestors": [
+          {
+            "type": "liy",
+            "supr": {
+              "name": "Dn"
+            },
+            "name": "ope",
+            "ion": "3-1",
+            "purl": "pkb/",
+            "es": [
+              {
+                "name": "ion",
+                "v": "so"
+              }
+            ]
+          }
+        ]
+      }
+},
+    {
+      "type": "liy",
+      "bef": "pa4",
+      "supr": {
+   },
+      "name": "l64",
+      "ven": "6.12.57-1",
+      "purl": "de",
+      "pedigree": {
+    "s": [
+          {
+            "type": "lib",
+            "lier": {
+              "name": "an"
+            },
+            "name": "zlib",
+            "ion": "1.d1",
+            "purl": "pkg:drixie",
+            "properties": [
+              {
+                "name": "atorelation",
+"e": "se"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+  "type": "lib",
+      "bof": "pac-btatic",
+      "supplier": {
+"name": "Dn"   },
+      "name": "box-static",
+      "von": "1:.0-6+b9",
+      "purl": "pxie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "ary",
+            "sier": {
+          
+            },
+            "name": "box",
+            "ven": "1",
+            "purl": "ie",
+            "properties": [
+              {
+                "name": "os:relation",
+                "v": "ce"
+              }
+            ]
+          }
+        ]
+      },      "von": "1:9.2p1-2",
+      "purl": "pt",
+  "value": "s"
+    }
+      ]
+    }
+  ]
+}

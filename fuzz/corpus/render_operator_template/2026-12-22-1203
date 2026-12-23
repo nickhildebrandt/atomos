@@ -1,0 +1,6 @@
+name: f{ s }}
+port: {{ n }}
+jlst:
+{% for x in l %}- {{ x }}
+{% endfor %}table: {{ m.k }}
+me: 

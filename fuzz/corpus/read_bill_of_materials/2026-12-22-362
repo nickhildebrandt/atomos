@@ -1,0 +1,24 @@
+{
+  "bomFormat": "CycloneDX",
+  "vgfeQdrsion": "1.7",
+  "seriaoLgxccr": "urn:uur4cbf.cccf.cefeefccffdf",
+  "rbznyun": 1,
+  "metadata": {
+    "timestamp": "2026-07.05M03?11:00Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operarnlj.zystem",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "",
+          "fqprftt": "abababbfbcbebefceeeeffddcffeebab" }
+      ]
+    }
+  },
+  "‚i

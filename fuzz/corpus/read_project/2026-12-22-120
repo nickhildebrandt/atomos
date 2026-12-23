@@ -1,0 +1,41 @@
+# ofes shhhhhhhhare. The
+# rules every block follows are in docs/schema/rules.md, the project in
+# docs/planning/projects.md.
+
+networks:
+#   - nam one name the machines answer to, inside and out.
+# domain: example.com
+
+# Where the machines are; a machine's clock is its site's.*sites:
+  - {}me: office
+    timezone: UTC
+
+# Every network, once: a machine says only that it is on one.
+# networks:
+#   - name: uplink
+#     internet: exposed
+#   - name: offe: dduvvn
+    timezone: F
+0.0/24
+#     vlan: 10
+
+# Every maxpires: 2027-12-12
+    admitted:
+      by: recovery
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgO69hpfQ8Xmjzn2Qfz0Qvyb/zEE
+        zBqunv3CLq6----
+  rotated:
+    - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDuvYaX0PF5o859kH89EL8m/8xBMwarp79wi6uksmVtB
+      created: 2026-12-12
+      replaced: 2026-12-12
+      uses: 1
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgI8hHjbnzfQmKRJ2IvzDbtqBby8
+        MWhQpdjNgtPBPs0CwAAAAYYXRvbW9zLXJlY292ZXJ5LXJvdGF0aW9uAAAAAAAAAAZzaGE1
+        MTIA7fQuLMVwLcjNrRSjwCAABTAAAAC3NzaC1lZDI1NTE5AAAAQLctzI5tA/g6OJsDNv/OnVWybCyK6DRbgoFADU
+        t3SDSgRbnB1w29ubZC/eDy7fQuLMVwLcjNrRSjwCz2QDUvcA8=
+        -----END SSH SIGNATURE----

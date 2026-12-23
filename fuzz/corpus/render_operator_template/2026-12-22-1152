@@ -1,0 +1,5 @@
+|zkjl<	}
+ n }~}list:
+{% for x in l %}  {{ s }}
+p - {{ x }}
+{% endfor %}table: {{ m.k }}

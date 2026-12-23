@@ -1,0 +1,4 @@
++{% for x in l %}	 - {{ x }}
+{% endfor %}ofem.k }}
+ff 	 		%{% with wit= l %}	 - {{ x }}
+{% endfor %}ofem.k } with wit='%{xny

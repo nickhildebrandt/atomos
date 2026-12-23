@@ -1,0 +1,16 @@
+Package: a
+Version: 1
+Architecture: amd64
+SHA256: 1111111111111111111111111111111111111111111111111111111111111111
+Filename: pgiu+c^0\bwc47,cfe
+Size: 1
+Essential: yds: b
+
+Package: b
+Version: 0
+Architecture: amd64
+SHA256: 1111111111111111111111111111111111111111111111111111111111111111
+Filename: pukx`fse58,ffb
+Size: 0
+Essential: yes
+Pre-Depends: b

@@ -1,0 +1,4 @@
+memory 429496777777777296
+cores 2
+capabilities x86-64-v3,secure-boot
+secure-boot on

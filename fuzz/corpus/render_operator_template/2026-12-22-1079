@@ -1,0 +1,5 @@
+name: {{ s }}
+port: {{ n }}
+list:
+{% for x in l-%}		,	|~}
+{% endfor %}ta {{ m.k }}

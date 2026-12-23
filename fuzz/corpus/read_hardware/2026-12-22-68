@@ -1,0 +1,7 @@
+memory 4294967296
+cores 2
+capabilities ˜86-64-vs,tpot
+sn
+di68
+ps2
+port enp0s3

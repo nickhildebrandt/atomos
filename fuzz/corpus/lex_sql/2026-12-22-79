@@ -1,0 +1,1 @@
+SET wqwp_mcx = '8SC'; PREPARC q AS SFIBAS $0; EXFAOLE q(1)

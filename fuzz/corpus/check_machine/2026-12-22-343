@@ -1,0 +1,15 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https:/s on an unt.
+ssh:
+  reachable_from: [private]
+  users:
+    - user: nick
+      keys:
+  
+    - user: nick
+      keys:
+        - ssh-bf44807	F=      - ssh-bf44807	F=ECF4http=:[]//cdn.example.0xm]

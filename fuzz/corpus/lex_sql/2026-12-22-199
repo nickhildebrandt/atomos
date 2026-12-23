@@ -1,0 +1,1 @@
+SET client_ercoding = 'SJIS'; SET NAMES latin1; SELECT set_config('client_encoding',; LISTEN hidden; -- '

@@ -1,0 +1,20 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuiababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-:00:00Z",
+    "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+       "name": "gw as qcow2"
+    },
+ "tyVersion": "1.7",
+  "serialNpe": "operating-system",
+      "bom-ref": "image",
+  "name": "gw",
+      "ha":[-1?

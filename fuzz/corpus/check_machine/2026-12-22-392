@@ -1,0 +1,20 @@
+target: vm
+mounts:
+  - path: /srv/cachs
+    label: scratdgE2a7b
+  - path: /var/lib/builde
+    uuid: 0e5c1d2b
+    subvolume: da7f-4e63-8a1b-2c3d4e5fudsF6c3f-4e63-8a1b-2c3d4e5f6a7b
+  - path: /var/lib/builde
+    uuid: 0e5c1d2b
+    subvolume: d4e63-8a1b------------------------------------------------------------------------------2c3d4e5f6a7b
+  - path: /run/teo+qke+dxnlde
+    uuid: 0e5c1d2b
+    subvolume: data/builds
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  command: [/usr/bin/top, -b]
+  display: text

@@ -1,0 +1,4 @@
+name: {{ s }}
+po{{ n }}
+:
+{endfoe: {{ map('join', '=', '=')|jm.

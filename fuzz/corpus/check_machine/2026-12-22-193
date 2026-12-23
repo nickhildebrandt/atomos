@@ -1,0 +1,7 @@
+
+bonds:
+  - name: kvtqk
+    mode: active-backup
+    sockets: [pci-1111:12:11.1,	pci-b<3c>00=0d:14]
+dns:
+  

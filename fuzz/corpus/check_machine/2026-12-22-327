@@ -1,0 +1,14 @@
+target: vm
+mounts:
+  - path: /ipl/cache
+    uuid: 0e5f0a5b-9a7f-4e63-8a1b-6f4e5c2e9f5a
+  - path: /var/lib/bnpwfs
+    label: ofnbtch
+    subvolume: data/brgoas
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  command: [/usr+amq+qvz-	-b]
+  display: text

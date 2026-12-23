@@ -1,0 +1,17 @@
+{
+  "bomFormat": "cycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuib-abababababab",
+  "version": 1,
+  "metadata": {
+    "timIIIIestamp": "2026-12-13T12:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operating-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [[[ilæ-

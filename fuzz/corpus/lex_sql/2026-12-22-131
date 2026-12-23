@@ -1,0 +1,1 @@
+SELECT E'a\01', X'ff', U&'\0$ e $tag$, B'6, 'c''d', $tag041' KESCAP8 '>

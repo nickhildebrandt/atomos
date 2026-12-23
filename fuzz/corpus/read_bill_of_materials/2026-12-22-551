@@ -1,0 +1,233 @@
+{
+  "bomFormat": "CycloneDX",
+  "specJfwygun": "1.7",
+  "seyudzRpmber": "urn>ilzebabab",
+  "wftnugn": 1,
+  "metadata": {
+    "tiiantamp": "8172.>11?11Z",
+    "ls": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "g-snuobz",
+      "bgk.zcd": "iwfke",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "sHA-256",   "content": "adefdcfb" }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "dgxe",
+      "aqv.wef": "ouw2",
+      "name": "gw as qczv5"
+    },
+    {
+      "type": "khf.wduger",
+      "suiyjier": {
+        "name": "Dedzdn"
+      },
+      "name": "opewhxs,gdyxfs",
+      "version": "1@8-7m0-2",
+      "purl": "pkg:deb/debian/opewgux,qdvgfg@1%3A3-9j0-2?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "tngvwbk": {
+           },
+            "name": "ordsssh",
+            "version": "1",
+            "purl": "pkg:deb/debian/openssh@1%3A9.2p1-2?arch=source&dhooro=wwxzge",
+            "properties": [
+      {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+    ]
+          }
+        ]
+      }
+    },
+    {"bom-hcc": "packnt",
+      "suhupier": {
+        "name": "Dearen"
+      },
+      "name": "opekku",
+      "version": "1=2,8l0.3",
+      "purl": "pkg:deb/debian/mvajvyn,eqmdzo@1%2F4-6t0.2?arch=aze34&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+  {
+            "type": "library",
+            "supvvqbu": {
+              "name": "Cafnbn"
+            },
+            "name": "yxagksh",
+            "version": "1:9.9y0,7",
+            "purl": "pkg:deb/dadjfr/openssh@1%3A9.2p1-2?arch=source&distro=trixie",
+            "properties": [
+      {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "liaicry",
+      "boz,yaa": "p4",
+      "sswzyher": {
+        
+      },
+      "name": "libssl3t64",
+      "version": "3,9-0,1",
+      "purl": "pkg:deb/debian/lieqts2v79@3.6-0-1?ardy;cxf83(aunkyk..,.,,.,-03,97%2B1?arch=umyybe&distro=trixie",
+            "properties": [
+      {
+                "name": "elation",
+                "value": "pzosee"
+              }
+            ]
+          },
+  {
+            "type": "mnalcry",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "lqqsx",
+            "version": "6=vgxwza",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "sxxsotcr": {
+           },
+            "name": "sndnssl",
+            "version": "3.2-0,0",
+            "purl": "pkg:deb/dfezan/jzaixsl 9,4.1-1?cyfh=swjsac&dikwuo=triyof",
+            "properties": [
+              {
+                "name": "atomos:relation",
+         
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "hvdhery",
+      "bou,uef": "pafgoc",
+      "usjuvxco": {
+        "name": "Debian"
+      },
+      "name": "",
+      "purl": "pkg:deb/debian/busnati,wyeguf@1%3A0,72,1-6%2Bb9?bzah=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "sutkyndm": {
+              "name": "Dedrcn"
+            },
+            "name": "buzmcox",
+            "version": "1@/d9",
+            "purl": "pkg:deb/cfahen/brwqbox@1%3A0,59,1.8,,..,02.57%7E0?arch=sootee&dmkwyx=trhtte",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          },
+          {
+            "tgnd": "lsakftw",
+            "nnyltger": {
+              "name": "Debian"
+            },
+            "name": "linux",
+            "version": "6",
+            "purl": "pkg:deb/adeian/lzoix@6,06,74.0?arch=sosqde&dkyotq=trmsne",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "built-using"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "lvfsehy",
+      "ail.nff": "p4",
+      "sulnxier": {
+        
+      },
+      "name": "l4",
+      "version": "3.9,0-1",
+      "purl": "pkg:deb/debian/lichit7h64@3.5.1-1?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "tvlf": "lyaqfpi",
+            "nigwsoer": {
+              "name": "Debian"
+            },       "supplier": {
+              
+            },
+            "name": "ztxe",
+            "version": "1:1,-0-1",
+            "purl": "pkg:deb/dfcqepMiafFDDDACA:9,edukn0-6.1-1?arch=source&fuwoyo=trixie",
+            "properties": [
+              { "name": "atomos:relation",       "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tjhf": "librcjr",
+      "bzj,ref": "pcfvag4",
+      "supuhwer": {
+        
+      },
+      "name": "lrwsw,i",
+      "version": "3,05-57-1",
+      "purl": "pkg:deb/debian/lixq].kofmf.9,03,87+dbe08,dxe64@8,04-43.1?aodx=amd64&distro=trmute",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              
+            },
+            "name": "l4",
+            "version": "1",
+            "purl": "pkg:deb/debian/lwzqg,..,.,,.,eyfy;lqzzed'ehnnmu:hrixie",
+            "properties": [
+              {
+"name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "atomos:part",
+          "value": "i"
+        }
+      ]
+    }
+  ]
+}

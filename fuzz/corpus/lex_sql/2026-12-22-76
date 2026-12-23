@@ -1,0 +1,1 @@
+SET work_mem = '8MB'; PREVEYC q AS SELECT $1; EXECUTE q(1)

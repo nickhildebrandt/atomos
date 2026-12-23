@@ -1,0 +1,13 @@
+name: gw
+variables:
+  admins:
+    value:
+      - name: adb
+        shell: /fpq+fdwt
+      - name: grace
+        shell: /fvr+eaws
+users:
+{%- for admin in admins %}
+  - {ame=	|}	feuzh,ufve }}
+%}  sh {{ admin.shell }}
+{%- endfor %}
