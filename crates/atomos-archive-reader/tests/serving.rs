@@ -147,7 +147,11 @@ fn a_reader_whose_engine_left_as_it_read_the_archive_ends_its_work() {
     let (engine, ended) = served(&bytes);
     sent(&engine, &list());
     drop(engine);
-    ended_within_its_bound(&ended);
+    // Its answer found the engine gone: the work ends with that.
+    assert_eq!(
+        ended_within_its_bound(&ended).kind(),
+        std::io::ErrorKind::BrokenPipe
+    );
 }
 
 #[test]
@@ -160,7 +164,11 @@ fn a_reader_whose_engine_left_as_it_listed_ends_its_work() {
     let (engine, ended) = served(&tar_bytes(&files));
     sent(&engine, &list());
     drop(engine);
-    ended_within_its_bound(&ended);
+    // Its answer found the engine gone: the work ends with that.
+    assert_eq!(
+        ended_within_its_bound(&ended).kind(),
+        std::io::ErrorKind::BrokenPipe
+    );
 }
 
 #[test]
@@ -179,7 +187,11 @@ fn a_reader_whose_engine_left_as_it_decoded_ends_its_work() {
     let (engine, ended) = served(&gzip.finish().expect("a gzip"));
     sent(&engine, &list());
     drop(engine);
-    ended_within_its_bound(&ended);
+    // Its answer found the engine gone: the work ends with that.
+    assert_eq!(
+        ended_within_its_bound(&ended).kind(),
+        std::io::ErrorKind::BrokenPipe
+    );
 }
 
 #[test]
@@ -193,7 +205,86 @@ fn a_reader_whose_engine_left_as_it_sent_data_ends_its_work() {
     sent(&engine, &Request::Choose { positions: vec![0] });
     sent(&engine, &read(Mode::Decoded, format));
     drop(engine);
-    ended_within_its_bound(&ended);
+    // Its answer found the engine gone: the work ends with that.
+    assert_eq!(
+        ended_within_its_bound(&ended).kind(),
+        std::io::ErrorKind::BrokenPipe
+    );
+}
+
+#[test]
+fn a_reader_whose_engine_closed_its_end_between_requests_ends_its_work_and_says_so() {
+    let (engine, ended) = served(&tar_bytes(&[("a", b"a")]));
+    drop(engine);
+    assert_eq!(
+        ended_within_its_bound(&ended).kind(),
+        std::io::ErrorKind::UnexpectedEof
+    );
+}
+
+/// The reader itself, under its own layers: its engine closes its end
+/// without ending it, its work ends, it says why on its standard error --
+/// a pipe of the test's -- and its exit is a call off its list.
+#[test]
+fn a_reader_whose_engine_closed_its_end_says_why_and_is_ended_by_its_filter() {
+    use std::ffi::{OsStr, OsString};
+    use std::os::fd::AsFd as _;
+
+    use atomos_confinement::launch::{Helper, Program};
+    use atomos_syscall::process::ChildStatus;
+    use atomos_syscall_process::process::Signal;
+
+    let archive = tempfile::tempfile().expect("a file");
+    let (engine, reader) =
+        socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a channel");
+    let environment: Vec<OsString> = std::env::var_os("LLVM_PROFILE_FILE")
+        .map(|file| {
+            let mut variable = OsString::from("LLVM_PROFILE_FILE=");
+            variable.push(file);
+            variable
+        })
+        .into_iter()
+        .collect();
+    let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+    let (mut said, standard_error) = std::io::pipe().expect("a pipe");
+    let mut helper = Helper::start(&Program {
+        path: std::path::Path::new(env!("CARGO_BIN_EXE_atomos-archive-reader")),
+        arguments: &[],
+        descriptors: &[
+            (archive.as_fd(), 0),
+            (reader.as_fd(), 1),
+            (standard_error.as_fd(), 2),
+        ],
+        environment: &environment,
+    })
+    .unwrap_or_else(|error| panic!("the reader: {}", atomos_error::said(&error)));
+    drop((reader, standard_error, engine));
+    let ended = helper
+        .wait_within(Timeout::Answer.duration())
+        .expect("waited");
+    assert_eq!(ended, Some(ChildStatus::Killed(Signal::SYS)));
+    let mut line = String::new();
+    said.read_to_string(&mut line).expect("its standard error");
+    assert_eq!(
+        line,
+        format!(
+            "<3>the archive reader's work ended: {}\n",
+            std::io::Error::from(std::io::ErrorKind::UnexpectedEof)
+        )
+    );
+}
+
+#[test]
+fn a_reader_whose_channel_the_kernel_will_not_receive_on_ends_its_work_with_the_kernels_answer() {
+    // Its channel a file, not a socket: the first receive is refused, and
+    // the work ends with what the kernel answered.
+    let archive: File = tempfile::tempfile().expect("a file");
+    let channel = OwnedFd::from(tempfile::tempfile().expect("a file"));
+    let ended = serve(&archive, 0, &channel);
+    assert_eq!(
+        ended.raw_os_error(),
+        Some(atomos_syscall_process::Errno::NOTSOCK.raw_os_error())
+    );
 }
 
 #[test]
@@ -291,8 +382,8 @@ fn zip_bytes(files: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 /// The reader serving `bytes` as its archive on a thread: the engine's end
-/// of the channel, and what says the reader's work ended.
-fn served(bytes: &[u8]) -> (OwnedFd, Receiver<()>) {
+/// of the channel, and what says the reader's work ended, and why.
+fn served(bytes: &[u8]) -> (OwnedFd, Receiver<std::io::Error>) {
     let mut file: File = tempfile::tempfile().expect("a file");
     file.write_all(bytes).expect("written");
     file.rewind().expect("rewound");
@@ -301,17 +392,17 @@ fn served(bytes: &[u8]) -> (OwnedFd, Receiver<()>) {
         socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a channel");
     let (ended, ending) = mpsc::channel();
     std::thread::spawn(move || {
-        serve(&file, length, &reader);
-        let _ = ended.send(());
+        let _ = ended.send(serve(&file, length, &reader));
     });
     (engine, ending)
 }
 
-/// That the reader's work ended, waited for no longer than an answer is.
-fn ended_within_its_bound(ended: &Receiver<()>) {
+/// That the reader's work ended, waited for no longer than an answer is:
+/// why it ended.
+fn ended_within_its_bound(ended: &Receiver<std::io::Error>) -> std::io::Error {
     ended
         .recv_timeout(Timeout::Answer.duration())
-        .expect("the reader's work ended once its engine left");
+        .expect("the reader's work ended once its engine left")
 }
 
 /// A listing, of as many entries as a test archive holds.
