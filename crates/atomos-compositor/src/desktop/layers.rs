@@ -93,7 +93,7 @@ impl Desktop {
                 into: None,
                 opacity: 1.0,
             });
-            self.place_popups_of(root, 1.0, &mut placed);
+            self.place_popups_of(root, &mut placed);
         }
         placed
     }

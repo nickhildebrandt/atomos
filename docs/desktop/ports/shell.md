@@ -118,13 +118,7 @@ the bus. gnome-shell's `g_app_info_launch` activates an entry that says
 - **The outcome**: an app that came up leaves the overview; an entry that
   is gone or not activatable, a bus not reached yet, or an app that could
   not be started or refused is said to the journal (R13.2), the
-  activation token is withdrawn, and the overview stays -- and says it to
-  the person, over the dash, in gnome-shell's own words, "Failed to launch
-  “%s”" with the app's name (translated from gnome-shell's catalogues), and
-  why on the line below; hidden again when the overview next opens. Said
-  in the overview, not as a notification, since the session bus a
-  notification travels by may be what is missing (the shellglue brief,
-  item 4).
+  activation token is withdrawn, and the overview stays.
 - **One way**: the Console's host-spawn service is the one caller of the
   service manager's `StartTransientUnit` (R22.35); the contract stage
   refuses the method named anywhere else, the shell's launch module among

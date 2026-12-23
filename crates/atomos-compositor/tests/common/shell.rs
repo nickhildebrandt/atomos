@@ -7,7 +7,6 @@
 //! each is told lands in [`Told`].
 
 use atomos_compositor::session::Screen;
-use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
 use atomos_wayland_protocols::ext_session_lock::client::{
     ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
 };
@@ -293,49 +292,3 @@ delegate_noop!(Told: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1)
 delegate_noop!(Told: xdg_activation_v1::XdgActivationV1);
 delegate_noop!(Told: wp_security_context_manager_v1::WpSecurityContextManagerV1);
 delegate_noop!(Told: wp_security_context_v1::WpSecurityContextV1);
-
-/// `atomos_shell_v1`'s events, a line each in what the seat's devices are
-/// heard in, `shell ` before each: what a component of the shell is told.
-impl Dispatch<atomos_shell_v1::AtomosShellV1, ()> for Told {
-    fn event(
-        told: &mut Self,
-        _shell: &atomos_shell_v1::AtomosShellV1,
-        event: atomos_shell_v1::Event,
-        _data: &(),
-        _connection: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-        let line = match event {
-            atomos_shell_v1::Event::Window {
-                window,
-                app_id,
-                title,
-                workspace,
-            } => format!("window {window} {app_id:?} {title:?} {workspace}"),
-            atomos_shell_v1::Event::WindowClosed { window } => format!("closed {window}"),
-            atomos_shell_v1::Event::Focus { window } => format!("focus {window}"),
-            atomos_shell_v1::Event::Overview { shown } => format!("overview {shown}"),
-            atomos_shell_v1::Event::Workspaces { count, active } => {
-                format!("workspaces {count} {active}")
-            }
-            atomos_shell_v1::Event::Slot {
-                window,
-                x,
-                y,
-                width,
-                height,
-            } => format!("slot {window} {x},{y} {width}x{height}"),
-            atomos_shell_v1::Event::Switcher { windows, chosen } => {
-                let windows: Vec<u32> = windows
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|entry| u32::from_ne_bytes(*entry))
-                    .collect();
-                format!("switcher {windows:?} {chosen}")
-            }
-            atomos_shell_v1::Event::Done => "done".to_owned(),
-        };
-        told.heard.push(format!("shell {line}"));
-    }
-}

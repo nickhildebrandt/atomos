@@ -20,7 +20,7 @@ use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_o
     self, ZwpPrimarySelectionOfferV1,
 };
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1;
-use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland::access::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use wayland_client::Proxy as _;
 use wayland_client::backend::ObjectId;

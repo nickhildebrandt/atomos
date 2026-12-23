@@ -178,15 +178,13 @@ impl Desktop {
     /// or came back to it. Away, the clients with the keyboard and the
     /// pointer are told they left, and the buttons held, the implicit grab
     /// and a move end, as Mutter's seat lets go of a device it no longer
-    /// reads; the last press grants nothing any more; a switch fading out
-    /// is over, with no frame to come. Back, the keyboard and the pointer
-    /// go where they belong.
+    /// reads; the last press grants nothing any more. Back, the keyboard
+    /// and the pointer go where they belong.
     pub fn set_in_front(&mut self, in_front: bool, time: u32) {
         self.away = !in_front;
         if !in_front {
             self.pressed = None;
             self.let_go_of_buttons();
-            self.finish_switcher_fade();
         }
         self.focus_keyboard();
         self.repick(time);

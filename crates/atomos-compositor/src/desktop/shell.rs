@@ -3,36 +3,25 @@
 //! What the shell's components are told of the desktop, and what they may
 //! ask of it: the windows by their numbers, the focus, the workspaces, the
 //! overview and its slots, and the switcher's entries -- the state
-//! `atomos_shell_v1` carries -- and the glue that speaks it: the desktop is
-//! the protocol's handler ([`ShellHandler`]), each request mapped onto the
-//! window manager's own act.
+//! `atomos_shell_v1` carries, which the shell's glue reads here and speaks
+//! on the wire.
 //!
 //! While a component is bound ([`Desktop::record_shell_changes`]) every
 //! change is recorded as it happens, replacing an untaken one of the same
 //! thing, so that a client changing its title every frame holds one change,
-//! not one a frame; the glue takes them after each dispatch, input and
-//! frame ([`Desktop::tell_shell`]) into the protocol's state, the
-//! overview's slots of one turn as one layout, and the protocol tells each
-//! component what changed as its connection takes it, in pieces
-//! (`atomos_wayland::shell`). A component that binds while none is bound is
-//! told the whole state ([`Desktop::whole_shell_state`]); from then on the
-//! changes are recorded, until the last is gone. A window is numbered when
-//! it is shown, from 1, and no number is held by two windows at once.
+//! not one a frame; the glue takes them after each dispatch
+//! ([`Desktop::take_shell_changes`]) and sends them as one group, closed by
+//! `done`. A component that binds is told the whole state at once
+//! ([`Desktop::shell_state`]). A window is numbered when it is shown, from
+//! 1, and no number is held by two windows at once.
 //!
-//! The shell's own windows are the toplevels of its components'
-//! connections, each placed by the part its connection's role plays
-//! ([`ShellSurface::of`]) -- the role it was inserted with, never one it
-//! names -- and never managed as an application's window
-//! (`docs/desktop/ports/compositor.md`).
+//! The shell's own windows are the toplevels of its components' connections:
+//! the compositor is told which client is which component by the function
+//! [`Desktop::classify_with`] is given, and places them by their part, never
+//! as an application's window (`docs/desktop/ports/compositor.md`).
 
-use std::collections::BTreeMap;
-
-use atomos_journal::Priority;
-use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
-use atomos_wayland::shell::{self as protocol, ShellHandler, ShellState, Switching, Untold};
-use atomos_wayland_protocols::role::ShellRole;
-use wayland_server::Resource as _;
-use wayland_server::backend::ClientId;
+use atomos_wayland::geometry::{Logical, Rectangle};
+use wayland_server::Client;
 
 use super::Desktop;
 
@@ -57,26 +46,8 @@ pub enum ShellSurface {
     Notifications,
 }
 
-impl ShellSurface {
-    /// The part the windows of a connection of `role` play: the shell's
-    /// top bar, overview, switcher and banners each their own; none for a
-    /// role whose windows are placed as any program's -- the greeter's one
-    /// window, and whatever window the lock screen, the launcher or the
-    /// input method shows. One match over every role, so that a role added
-    /// is given its place here or none, by decision.
-    #[must_use]
-    pub const fn of(role: ShellRole) -> Option<Self> {
-        match role {
-            ShellRole::Panel => Some(Self::Panel),
-            ShellRole::Overview => Some(Self::Overview),
-            ShellRole::Switcher => Some(Self::Switcher),
-            ShellRole::Notifications => Some(Self::Notifications),
-            ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod => {
-                None
-            }
-        }
-    }
-}
+/// How a client is told apart: the shell's component it is, if any.
+pub type Classify = fn(&Client) -> Option<ShellSurface>;
 
 /// One change the shell's components are told of.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,10 +56,6 @@ pub enum ShellChange {
     Window {
         /// Its number.
         window: WindowNumber,
-        /// Its client, whose windows are told up to the protocol's bound
-        /// of one client's (`atomos_wayland::shell::TOLD_WINDOWS_PER_CLIENT`);
-        /// not itself told.
-        client: ClientId,
         /// The application id its toplevel set.
         app_id: Option<String>,
         /// The title it set.
@@ -175,17 +142,14 @@ pub(super) fn next_number(last: u32, taken: impl Fn(WindowNumber) -> bool) -> Wi
     }
 }
 
-/// What the shell is told of `window`: nothing where its client is gone
-/// already, as the window goes with it.
-fn told_window(window: &super::Window) -> Option<ShellChange> {
-    let client = window.toplevel.wl_surface().client()?;
-    Some(ShellChange::Window {
+/// What the shell is told of `window`.
+fn told_window(window: &super::Window) -> ShellChange {
+    ShellChange::Window {
         window: window.number,
-        client: client.id(),
         app_id: window.toplevel.app_id(),
         title: window.toplevel.title(),
         workspace: told(window.workspace),
-    })
+    }
 }
 
 /// A count or an index the shell is told, held to `u32`.
@@ -194,10 +158,15 @@ pub(super) fn told(value: usize) -> u32 {
 }
 
 impl Desktop {
+    /// Tells the desktop how to know the shell's components' clients.
+    pub fn classify_with(&mut self, classify: Classify) {
+        self.management.classify = Some(classify);
+    }
+
     /// Whether the changes are recorded for the shell: from when its
     /// first component binds until its last is gone. Either way the
     /// changes held so far are dropped; a component that binds is told the
-    /// whole state (`whole_shell_state`).
+    /// whole state (`shell_state`).
     pub fn record_shell_changes(&mut self, recording: bool) {
         self.management.recording = recording;
         self.management.changes.clear();
@@ -228,12 +197,12 @@ impl Desktop {
 
     /// The whole state, as a component that binds now is told it.
     #[must_use]
-    pub fn whole_shell_state(&self) -> Vec<ShellChange> {
+    pub fn shell_state(&self) -> Vec<ShellChange> {
         let mut state: Vec<ShellChange> = self
             .windows
             .iter()
             .filter(|window| window.location.is_some() && window.part.is_none())
-            .filter_map(told_window)
+            .map(told_window)
             .collect();
         state.push(self.told_workspaces());
         state.push(ShellChange::Focus(self.active_number()));
@@ -265,14 +234,8 @@ impl Desktop {
     }
 
     /// Raises and focuses the most recently used window of the application
-    /// `app_id`, on its workspace, and leaves the overview; nothing where
-    /// it has none. An empty identifier names no application: the shell is
-    /// told one for every window that set none or an empty one, and none of
-    /// them is an application's to raise by it.
+    /// `app_id`, and leaves the overview; nothing where it has none.
     pub fn activate_application(&mut self, app_id: &str) {
-        if app_id.is_empty() {
-            return;
-        }
         let window = self.recent.iter().find(|id| {
             self.index_of(id).is_some_and(|index| {
                 self.windows[index].location.is_some()
@@ -363,7 +326,10 @@ impl Desktop {
         self.windows
             .iter()
             .find(|window| window.number == number && window.location.is_some())
-            .map(|window| window.toplevel.wl_surface().id())
+            .map(|window| {
+                use wayland_server::Resource as _;
+                window.toplevel.wl_surface().id()
+            })
     }
 
     /// The number of the window with the focus.
@@ -417,408 +383,17 @@ impl Desktop {
     /// The window at `index`, an application's shown, was shown or
     /// changed: the shell is told where what it was told differs.
     pub(super) fn tell_window(&mut self, index: usize) {
-        if let Some(change) = told_window(&self.windows[index])
-            && self.windows[index].told.as_ref() != Some(&change)
-        {
+        let change = told_window(&self.windows[index]);
+        if self.windows[index].told.as_ref() != Some(&change) {
             self.windows[index].told = Some(change.clone());
             self.record(change);
         }
     }
 }
 
-impl Desktop {
-    /// Takes the changes since the last call into the protocol's state, the
-    /// slots of the overview among them as one layout, and tells each bound
-    /// component its next piece of what it has still to be told, as much
-    /// as its client takes now by `room`'s bytes (`ShellState::tell`);
-    /// nothing while none is bound, so that the changes recorded for
-    /// another reader stay its own.
-    pub fn tell_shell(&mut self, room: impl FnMut(&ClientId) -> usize) {
-        if !self.shell.is_bound() {
-            return;
-        }
-        let changes = self.take_shell_changes();
-        self.tell_changes(changes);
-        self.shell.tell(room);
-    }
-
-    /// The clients of the components that have something still to be
-    /// told: the connections whose room the session awaits.
-    #[must_use]
-    pub fn shell_waiting(&self) -> Vec<ClientId> {
-        self.shell.waiting()
-    }
-
-    /// Takes `changes` into the protocol's state, the slots among them as
-    /// one layout, and says each window not told: once a client and bound
-    /// while the client holds a window told or refused, so that what was
-    /// said of a client is forgotten with its last window, and is as much
-    /// as the clients that hold windows past a bound.
-    fn tell_changes(&mut self, changes: Vec<ShellChange>) {
-        let mut layout = None;
-        for change in changes {
-            if let Some((window, client, untold)) = tell(&mut self.shell, change, &mut layout)
-                && !self
-                    .management
-                    .untold_said
-                    .contains(&(client.clone(), untold))
-            {
-                self.said.push((
-                    Priority::Warning,
-                    format!("window {window} is not told to the shell: {untold}"),
-                ));
-                self.management.untold_said.push((client, untold));
-            }
-        }
-        let shell = &self.shell;
-        self.management
-            .untold_said
-            .retain(|(client, _)| shell.holds(client));
-        if let Some(layout) = layout {
-            self.shell.slots(&layout);
-        }
-    }
-}
-
-/// Takes one change of the desktop's into `shell`, but a slot, which goes
-/// into `layout` -- the overview's whole layout, from what was told -- to
-/// be taken with the others of its turn. A window not told, past the
-/// protocol's bounds, is the answer: its number, its client and why.
-fn tell(
-    shell: &mut ShellState,
-    change: ShellChange,
-    layout: &mut Option<BTreeMap<u32, protocol::Area>>,
-) -> Option<(u32, ClientId, Untold)> {
-    match change {
-        ShellChange::Window {
-            window,
-            client,
-            app_id,
-            title,
-            workspace,
-        } => {
-            let shown = protocol::Window {
-                app_id: app_id.unwrap_or_default(),
-                title: title.unwrap_or_default(),
-                workspace,
-            };
-            if let Err(untold) = shell.window(window.0, &client, &shown) {
-                return Some((window.0, client, untold));
-            }
-        }
-        ShellChange::WindowClosed(window) => shell.window_closed(window.0),
-        ShellChange::Focus(window) => shell.focus(window.map_or(0, |window| window.0)),
-        ShellChange::Workspaces { count, active } => shell.workspaces(count, active),
-        ShellChange::Overview(shown) => shell.overview(shown),
-        ShellChange::Switcher { windows, chosen } => shell.switcher(Switching {
-            windows: windows.into_iter().map(|window| window.0).collect(),
-            chosen,
-        }),
-        ShellChange::Slot { window, rect } => {
-            let layout = layout.get_or_insert_with(|| shell.told_slots().clone());
-            if rect.size.width > 0 && rect.size.height > 0 {
-                layout.insert(
-                    window.0,
-                    protocol::Area {
-                        x: rect.location.x,
-                        y: rect.location.y,
-                        width: rect.size.width,
-                        height: rect.size.height,
-                    },
-                );
-            } else {
-                layout.remove(&window.0);
-            }
-        }
-    }
-    None
-}
-
-/// An area a component asked for, as the desktop holds one: none, a
-/// rectangle of no size.
-fn rectangle(area: Option<protocol::Area>) -> Rectangle<Logical> {
-    area.map_or_else(Rectangle::default, |area| {
-        Rectangle::new(
-            Point::new(area.x, area.y),
-            Size::new(area.width, area.height),
-        )
-    })
-}
-
-/// The desktop serves `atomos_shell_v1`: each request the window manager's
-/// own act, its values checked by `atomos_wayland::shell` before it comes
-/// here.
-impl ShellHandler for Desktop {
-    fn shell_state(&mut self) -> &mut ShellState {
-        &mut self.shell
-    }
-
-    fn bound(&mut self) {
-        // The first component bound: what the state held is stale, as
-        // nothing was recorded while none was bound. It is told the whole
-        // state anew, and the changes are recorded from here on.
-        if !self.shell.is_bound() {
-            self.shell.forget_told();
-            self.management.untold_said.clear();
-            let whole = self.whole_shell_state();
-            self.tell_changes(whole);
-            self.record_shell_changes(true);
-        }
-    }
-
-    fn unbound(&mut self) {
-        if !self.shell.is_bound() {
-            self.record_shell_changes(false);
-        }
-    }
-
-    fn set_overview(&mut self, shown: bool) {
-        Self::set_overview(self, shown);
-    }
-
-    fn activate_application(&mut self, app_id: &str) {
-        Self::activate_application(self, app_id);
-    }
-
-    fn activate_window(&mut self, window: u32) {
-        Self::activate_window(self, WindowNumber(window));
-    }
-
-    fn close_window(&mut self, window: u32) {
-        Self::close_window(self, WindowNumber(window));
-    }
-
-    fn switch_workspace(&mut self, index: u32) {
-        // An index past the last names a workspace that went after the
-        // component was told of it (a workspace left empty is removed): the
-        // protocol has it ignored, as a window's number that is gone.
-        let _gone = Self::switch_workspace(self, index);
-    }
-
-    fn move_window_to_workspace(&mut self, window: u32, index: u32) {
-        // As `switch_workspace`: an index past the last is ignored.
-        let _gone = Self::move_window_to_workspace(self, WindowNumber(window), index);
-    }
-
-    fn set_overview_areas(
-        &mut self,
-        windows: Option<protocol::Area>,
-        strip: Option<protocol::Area>,
-    ) {
-        Self::set_overview_areas(self, rectangle(windows), rectangle(strip));
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use std::os::unix::net::UnixStream;
-    use std::sync::Arc;
-
-    use atomos_journal::Priority;
-    use atomos_wayland::shell::{
-        ShellState, TOLD_WINDOWS, TOLD_WINDOWS_PER_CLIENT, Untold, Window,
-    };
-    use wayland_server::Display;
-    use wayland_server::backend::ClientId;
-
-    use super::{Desktop, ShellChange, WindowNumber, next_number, tell};
-
-    /// A client of `display`, served on one end of a socket pair whose
-    /// other end is returned with it, to be held for as long as it is to
-    /// stay connected.
-    fn client<D: 'static>(display: &Display<D>) -> (ClientId, UnixStream) {
-        let (ours, theirs) = UnixStream::pair().expect("a socket pair");
-        let client = display
-            .handle()
-            .insert_client(ours, Arc::new(()))
-            .expect("a client");
-        (client.id(), theirs)
-    }
-
-    /// Windows numbered `numbers`, of the clients `clients` in turn, told
-    /// to `shell`, each within the bounds.
-    fn told(shell: &mut ShellState, numbers: std::ops::RangeInclusive<u32>, clients: &[ClientId]) {
-        for (number, client) in numbers.zip(clients.iter().cycle()) {
-            assert_eq!(shell.window(number, client, &Window::default()), Ok(()));
-        }
-    }
-
-    #[test]
-    fn a_desktop_says_a_window_past_a_bound_once_a_client_and_bound_while_the_client_holds_one() {
-        // State transitions of the desktop's record: past a client's bound,
-        // its first window not told is said, the next change of one is not,
-        // and another client's flood is said again; once every window of the
-        // first is closed, what was said of it is forgotten -- the record
-        // holds the second alone -- and its next flood is said anew.
-        use atomos_wayland::geometry::{Point, Size, Transform};
-        use atomos_wayland::output::{Identity, Mode, Output, State};
-        use atomos_wayland::seat::KeymapFile;
-
-        use crate::cursor;
-
-        let display = Display::<Desktop>::new().expect("a display");
-        let output = Output::new(
-            Identity {
-                name: "TEST-1".to_owned(),
-                description: "the test's screen".to_owned(),
-                make: "atomos".to_owned(),
-                model: "test".to_owned(),
-                size_millimetres: Size::default(),
-            },
-            State {
-                mode: Mode {
-                    size: Size::new(640, 480),
-                    refresh: 60_000,
-                },
-                transform: Transform::Normal,
-                scale: 1,
-                location: Point::default(),
-            },
-        );
-        let keymap = KeymapFile::new("xkb_keymap { the test's };").expect("a keymap");
-        let mut desktop = Desktop::new(
-            &display.handle(),
-            vec![output],
-            keymap,
-            Err(cursor::Error::Missing),
-        );
-        let _no_cursor = desktop.take_said();
-        let (flooding, _flooding_end) = client(&display);
-        let (second, _second_end) = client(&display);
-        let per_client = u32::try_from(TOLD_WINDOWS_PER_CLIENT).expect("a number");
-        told(
-            &mut desktop.shell,
-            1..=per_client,
-            std::slice::from_ref(&flooding),
-        );
-        told(
-            &mut desktop.shell,
-            per_client + 1..=2 * per_client,
-            std::slice::from_ref(&second),
-        );
-        let change = |window: u32, client: &ClientId, title: &str| ShellChange::Window {
-            window: WindowNumber(window),
-            client: client.clone(),
-            app_id: None,
-            title: Some(title.to_owned()),
-            workspace: 0,
-        };
-        let past = 2 * per_client + 1;
-        let said = |window: u32| {
-            [(
-                Priority::Warning,
-                format!(
-                    "window {window} is not told to the shell: the shell is told of \
-                     {TOLD_WINDOWS_PER_CLIENT} windows of its client already"
-                ),
-            )]
-        };
-        desktop.tell_changes(vec![change(past, &flooding, "One")]);
-        assert_eq!(desktop.take_said(), said(past));
-        desktop.tell_changes(vec![
-            change(past, &flooding, "Two"),
-            change(past + 1, &flooding, "One"),
-        ]);
-        assert_eq!(desktop.take_said(), []);
-        desktop.tell_changes(vec![change(past + 2, &second, "One")]);
-        assert_eq!(desktop.take_said(), said(past + 2));
-        // The first client's windows closed, the refused ones first, so that
-        // none is told in a place a told one frees.
-        let closed: Vec<ShellChange> = [past, past + 1]
-            .into_iter()
-            .chain(1..=per_client)
-            .map(|window| ShellChange::WindowClosed(WindowNumber(window)))
-            .collect();
-        desktop.tell_changes(closed);
-        assert_eq!(desktop.take_said(), []);
-        assert_eq!(desktop.management.untold_said, [(second, Untold::Client)]);
-        let again = 3 * per_client;
-        desktop.tell_changes(
-            (again..=again + per_client)
-                .map(|window| change(window, &flooding, "Again"))
-                .collect(),
-        );
-        assert_eq!(desktop.take_said(), said(again + per_client));
-    }
-
-    #[test]
-    fn the_shell_s_four_parts_are_their_roles_and_every_other_role_plays_none() {
-        // Partition of every role: the four whose windows are parts of the
-        // shell, each its own part, and the rest, placed as any program's.
-        use atomos_wayland_protocols::role::ShellRole;
-
-        use super::ShellSurface;
-
-        for role in ShellRole::ALL {
-            let expected = match role {
-                ShellRole::Panel => Some(ShellSurface::Panel),
-                ShellRole::Overview => Some(ShellSurface::Overview),
-                ShellRole::Switcher => Some(ShellSurface::Switcher),
-                ShellRole::Notifications => Some(ShellSurface::Notifications),
-                ShellRole::Lock
-                | ShellRole::Greeter
-                | ShellRole::Launcher
-                | ShellRole::InputMethod => None,
-            };
-            assert_eq!(ShellSurface::of(role), expected, "{role:?}");
-        }
-    }
-
-    #[test]
-    fn a_window_past_the_most_told_is_answered_and_told_once_a_place_frees() {
-        // Boundary: the protocol tells at most TOLD_WINDOWS windows, of
-        // clients each within their own bound; the one after is answered
-        // with its number, client and bound, and told once a window told
-        // closes -- the desktop's bound full again after.
-        let display = Display::<Desktop>::new().expect("a display");
-        let mut shell = ShellState::new::<Desktop>(&display.handle());
-        let connected: Vec<(ClientId, UnixStream)> = (0..TOLD_WINDOWS / TOLD_WINDOWS_PER_CLIENT)
-            .map(|_| client(&display))
-            .collect();
-        let clients: Vec<ClientId> = connected.iter().map(|(id, _)| id.clone()).collect();
-        told(
-            &mut shell,
-            1..=u32::try_from(TOLD_WINDOWS).expect("a count"),
-            &clients,
-        );
-        let (other, _other_end) = client(&display);
-        let mut layout = None;
-        let past = u32::try_from(TOLD_WINDOWS + 1).expect("a number");
-        let window = |number: u32, client: &ClientId, title: &str| ShellChange::Window {
-            window: WindowNumber(number),
-            client: client.clone(),
-            app_id: Some("org.example.Past".to_owned()),
-            title: Some(title.to_owned()),
-            workspace: 0,
-        };
-        assert_eq!(
-            tell(&mut shell, window(past, &other, "One"), &mut layout),
-            Some((past, other.clone(), Untold::Desktop))
-        );
-        assert!(layout.is_none());
-        // A window told already is told again, its change below the bound.
-        assert_eq!(
-            tell(&mut shell, window(1, &clients[0], "Changed"), &mut layout),
-            None
-        );
-        // A place frees: the window refused is told, and the next is not.
-        assert_eq!(
-            tell(
-                &mut shell,
-                ShellChange::WindowClosed(WindowNumber(1)),
-                &mut layout
-            ),
-            None
-        );
-        assert_eq!(
-            tell(&mut shell, window(past, &other, "Two"), &mut layout),
-            None
-        );
-        assert_eq!(
-            tell(&mut shell, window(past + 1, &other, "One"), &mut layout),
-            Some((past + 1, other, Untold::Desktop))
-        );
-    }
+    use super::{WindowNumber, next_number};
 
     #[test]
     fn numbers_count_up_wrap_past_the_last_to_1_and_skip_those_held() {

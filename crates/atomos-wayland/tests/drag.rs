@@ -14,7 +14,7 @@ use std::os::fd::AsFd as _;
 
 use atomos_wayland::access::Access;
 use atomos_wayland::data_device::Dropped;
-use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland::access::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use wayland_client::protocol::wl_data_device::{self, WlDataDevice};
 use wayland_client::protocol::wl_data_device_manager::DndAction;

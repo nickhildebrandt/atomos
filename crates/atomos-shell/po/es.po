@@ -221,7 +221,3 @@ msgstr "%d"
 #. Translators: A workspace's name; %d is its number, counted from 1.
 msgid "Workspace %d"
 msgstr ""
-
-#. Translators: Said in the overview when an app could not be started; %s is the app's name.
-msgid "Failed to launch “%s”"
-msgstr "Falló al lanzar «%s»"

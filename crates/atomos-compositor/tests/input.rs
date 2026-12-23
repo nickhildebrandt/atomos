@@ -37,7 +37,7 @@ use common::keyboard::de;
 use common::logind::{
     FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with, system_bus,
 };
-use common::world::{Window, World, drawn, id, location};
+use common::world::{Window, World, drawn, id, location, near};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -430,17 +430,64 @@ fn a_frame_of_scrolling_reaches_the_surface_under_the_pointer() {
     );
 }
 
-/// Waits for the switcher's list to show, and a frame after it.
+/// The switcher's list's colour, `#2e2e33`, and the chosen item's tile,
+/// white at 0.2 over it, as the screen reads them back.
+const LIST_READ: [u8; 4] = [46, 46, 51, 255];
+const SELECTED_READ: [u8; 4] = [88, 88, 92, 255];
+
+/// Waits for the switcher's popup, and a frame showing it.
 fn popup_shown(world: &mut World, surface: &WlSurface) {
     world.until_session(
         |session| session.desktop().is_switcher_shown(),
-        "the switcher's list",
+        "the switcher's popup",
     );
     drawn(world, surface);
 }
 
+/// Drives the session only at the deadlines it names while the switcher's
+/// popup shows, for at most 60 frames; answers, for each frame drawn, the
+/// opacity of the windows' pictures drawn translucent -- 1 where none is --
+/// and that of the popup's list, the largest rectangle of colour.
+fn fade_alone(world: &mut World) -> Vec<(f32, f32)> {
+    use atomos_compositor::desktop::Drawn;
+    use atomos_compositor::time::now_us;
+    let mut frames = Vec::new();
+    let mut last = world.session.desktop().frame_time_us();
+    while frames.len() < 60 && world.session.desktop().is_switcher_shown() {
+        let Some(deadline) = world.session.deadline() else {
+            break;
+        };
+        let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
+        std::thread::sleep(std::time::Duration::from_micros(wait));
+        world
+            .session
+            .advance(now_us().expect("the clock"))
+            .expect("the session's frame");
+        let desktop = world.session.desktop();
+        if desktop.frame_time_us() == last {
+            continue;
+        }
+        last = desktop.frame_time_us();
+        let mut pictures = 1.0_f32;
+        let mut largest = (0, 0.0_f32);
+        for drawn in desktop.visible(desktop.areas()[0]) {
+            match drawn {
+                Drawn::Texture { alpha, .. } => pictures = pictures.min(alpha),
+                Drawn::Fill { rect, colour } => {
+                    let area = rect.size.width * rect.size.height;
+                    if area > largest.0 {
+                        largest = (area, colour.alpha);
+                    }
+                }
+            }
+        }
+        frames.push((pictures, largest.1));
+    }
+    frames
+}
+
 #[test]
-fn alt_tab_without_a_component_switches_with_no_list_and_focuses_the_choice_once_alt_is_let_go() {
+fn alt_tab_shows_its_popup_after_a_moment_and_focuses_the_choice_once_alt_is_let_go() {
     let (mut world, _seated) = seated();
     let [large, middling, small] = three(&mut world);
     world.key(KEY_LEFTALT, true);
@@ -460,23 +507,39 @@ fn alt_tab_without_a_component_switches_with_no_list_and_focuses_the_choice_once
     drawn(&mut world, &small.surface);
     assert!(!world.session.desktop().is_switcher_shown());
     assert_eq!(world.pixel(160, 120), BLUE_READ, "the desktop as it was");
-    // A moment on, the list shows -- the shell's switcher component's to
-    // draw, and with none, nothing: the compositor draws no list of its
-    // own (decision 0232), and the screen is as it was.
-    let before = [(160, 120), (125, 85), (213, 85), (27, 73)].map(|(x, y)| world.pixel(x, y));
+    // A moment on, the popup: three applications on the dark list, the
+    // middling one chosen on its tile, each its window's picture. At
+    // 320x240 each item is a square of 62 with 6 round it: the second
+    // item's tile from (123, 83), its picture centred on the screen.
     popup_shown(&mut world, &small.surface);
     assert_eq!(
-        [(160, 120), (125, 85), (213, 85), (27, 73)].map(|(x, y)| world.pixel(x, y)),
-        before,
-        "no list drawn by the compositor"
+        world.pixel(160, 120),
+        GREEN_READ,
+        "the middling one's picture"
+    );
+    assert!(
+        near(world.pixel(125, 85), SELECTED_READ),
+        "{:?}",
+        world.pixel(125, 85)
+    );
+    assert!(
+        near(world.pixel(213, 85), LIST_READ),
+        "{:?}",
+        world.pixel(213, 85)
+    );
+    assert!(
+        near(world.pixel(27, 73), LIST_READ),
+        "{:?}",
+        world.pixel(27, 73)
     );
     world.tap(KEY_TAB);
     drawn(&mut world, &small.surface);
-    assert_eq!(
-        world.pixel(160, 120),
-        BLUE_READ,
-        "nothing raised to preview"
+    assert!(
+        near(world.pixel(213, 85), SELECTED_READ),
+        "then the large one"
     );
+    assert!(near(world.pixel(125, 85), LIST_READ));
+    assert_eq!(world.pixel(250, 120), RED_READ, "its picture");
     assert_eq!(
         active(&world),
         Some(id(&small.surface)),
@@ -492,10 +555,22 @@ fn alt_tab_without_a_component_switches_with_no_list_and_focuses_the_choice_once
             "modifiers 0 0 0 0".to_owned()
         ]
     );
-    // With no component showing the list, nothing fades: the switch is
-    // over at once.
-    assert!(!world.session.desktop().is_switcher_shown());
-    assert!(!world.session.desktop().is_animating());
+    // The popup fades out whole, its pictures with its list, as
+    // gnome-shell's `fadeAndDestroy` fades the popup's actor; then it is
+    // gone.
+    assert!(world.session.desktop().is_animating());
+    let fade = fade_alone(&mut world);
+    println!("the popup fading, each frame's pictures and list: {fade:?}");
+    assert!(
+        fade.iter().any(|(pictures, list)| *pictures > 0.0
+            && *pictures < 1.0
+            && (pictures - list).abs() < 0.01),
+        "{fade:?}"
+    );
+    world.until_session(
+        |session| !session.desktop().is_switcher_shown(),
+        "the popup faded out",
+    );
     // Now the most recent: large, small, middling.
     let order: Vec<u32> = world
         .session

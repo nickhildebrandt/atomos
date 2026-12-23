@@ -42,12 +42,9 @@
 //! The release chooses the application used before; a quick Alt+Tab
 //! after the recording, let go before any popup shows, chooses back the
 //! one that was in front. The durations are the compositor's own
-//! (`desktop/overview.rs`, `desktop/switcher.rs`); the list is the shell's
-//! switcher component's, whose surface the compositor fades (the
-//! coordinator's switcher decision of 2026-12-22), so on an image that
-//! starts no component of the shell's -- until `--shell` is laid, block
-//! 00-sessioncompose -- no list shows and nothing fades, which shows as
-//! frames that stop before the animation's end.
+//! (`desktop/overview.rs`, `desktop/switcher.rs` of the shellpolish
+//! block); develop's switcher draws no popup and raises the chosen window
+//! at once, which shows as frames that stop before the animation's end.
 //!
 //! Where a run fails half-way, it is finished rather than escaped: the
 //! keys it held are let go -- which opens the overview, or ends a switch
@@ -361,7 +358,7 @@ fn judged(animation: Animation, node: &str, texts: &[String]) -> Record {
             "the virtual keyboard was read by the compositor as {node}; {}",
             animation.source()
         ),
-        "each frame of the overview's passage redraws the whole output, the switcher's fade its component alone (D-36)".to_owned(),
+        "each frame of the overview's passage redraws the whole output, the switcher's fade its popup alone (D-36)".to_owned(),
     ];
     evidence.extend((1..).zip(&runs).map(|(index, run)| said(index, run)));
     evidence.extend(judgement.findings.iter().map(ToString::to_string));

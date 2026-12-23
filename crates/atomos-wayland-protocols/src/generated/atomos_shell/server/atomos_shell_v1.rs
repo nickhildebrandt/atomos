@@ -171,12 +171,10 @@ pub enum Request {
     /// bring an application's window to the front
     ///
     /// ```text
-    /// Switches to the workspace of the most recently used window of the
-    /// application whose identifier is app_id, raises and focuses it, and
-    /// leaves the overview; where the application has no window shown,
-    /// nothing happens. An empty app_id names no application, not the
-    /// windows that set no identifier. This is gnome-shell's activation of
-    /// a running application from the dash.
+    /// Raises and focuses the most recently used window of the
+    /// application whose identifier is app_id, and leaves the overview;
+    /// where the application has no window, nothing happens. This is
+    /// gnome-shell's activation of a running application from the dash.
     /// ```
     ActivateApplication {
         /// the application's identifier
@@ -208,8 +206,7 @@ pub enum Request {
     ///
     /// ```text
     /// Makes the workspace numbered index, counted from 0, the active one.
-    /// An index past the last workspace is ignored: the workspace may have
-    /// gone since the component was told of it, as a window may.
+    /// An index past the last workspace is the error invalid_value.
     /// ```
     SwitchWorkspace {
         /// the workspace's index
@@ -219,8 +216,8 @@ pub enum Request {
     ///
     /// ```text
     /// Moves the window numbered window to the workspace numbered index. A
-    /// number of no window shown, or an index past the last workspace, is
-    /// ignored: either may have gone since the component was told of it.
+    /// number of no window shown is ignored; an index past the last
+    /// workspace is the error invalid_value.
     /// ```
     MoveWindowToWorkspace {
         /// the window's number
@@ -283,8 +280,7 @@ pub enum Event {
     /// The window numbered window is shown, of the application app_id --
     /// the identifier its toplevel set, empty where it set none -- with
     /// the title title, on the workspace numbered workspace. Sent again
-    /// where one of them changed since it was told, as it is then: once,
-    /// however often it changed meanwhile.
+    /// whenever one of them changes.
     /// ```
     Window {
         /// the window's number
@@ -373,9 +369,8 @@ pub enum Event {
     /// the end of a group of changes
     ///
     /// ```text
-    /// The events since the last done are applied together: each window,
-    /// slot and value that changed at most once, as it is when told; for a
-    /// component just bound, the whole state.
+    /// The events since the last done are one change, to be applied
+    /// together.
     /// ```
     Done,
 }
@@ -713,8 +708,7 @@ impl AtomosShellV1 {
     /// The window numbered window is shown, of the application app_id --
     /// the identifier its toplevel set, empty where it set none -- with
     /// the title title, on the workspace numbered workspace. Sent again
-    /// where one of them changed since it was told, as it is then: once,
-    /// however often it changed meanwhile.
+    /// whenever one of them changes.
     /// ```
     pub fn window(&self, window: u32, app_id: String, title: String, workspace: u32) {
         let _ = self
@@ -798,9 +792,8 @@ impl AtomosShellV1 {
     /// the end of a group of changes
     ///
     /// ```text
-    /// The events since the last done are applied together: each window,
-    /// slot and value that changed at most once, as it is when told; for a
-    /// component just bound, the whole state.
+    /// The events since the last done are one change, to be applied
+    /// together.
     /// ```
     pub fn done(&self) {
         let _ = self.send_event(Event::Done);

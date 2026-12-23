@@ -42,12 +42,41 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::Client;
 use wayland_server::backend::protocol::ProtocolError;
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 
 use crate::locking::locked;
+
+/// A program the compositor starts in a role on a socket pair (rules
+/// R22.38) -- a component of the shell, or the input method -- each with
+/// the privileges [`ROLES`] gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ShellRole {
+    /// The top bar: the clock and its calendar, the quick settings.
+    Panel,
+    /// The activities overview: the search, the dock, the workspaces and
+    /// the windows' captions in the overview the compositor draws.
+    Overview,
+    /// The application switcher of Alt+Tab, a process of its own so that
+    /// it works while the overview's is gone (desktop-quality ST-1).
+    Switcher,
+    /// Notifications, as banners and in their list.
+    Notifications,
+    /// The lock screen, the one client that may lock and unlock the
+    /// session (SE-21).
+    Lock,
+    /// The login screen: one full-screen window, the only client of a
+    /// compositor in greeter mode, which has no public socket. It needs no
+    /// privileged global; its connection is what sets it apart.
+    Greeter,
+    /// The sandbox's launcher, which makes each sandboxed app's own socket
+    /// through `wp_security_context_v1` (SE-12).
+    Launcher,
+    /// The input method (decision 0222): it is told what the focused field
+    /// holds, writes into it and types keys for it, so it alone may (SE-17).
+    InputMethod,
+}
 
 /// A privileged global: one a public client never sees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -66,21 +95,14 @@ pub enum Privilege {
     /// `zwp_virtual_keyboard_manager_v1`: typing keys as the seat's
     /// keyboard.
     VirtualKeyboard,
-    /// `atomos_shell_v1`: being told every window's application, title and
-    /// workspace, the focus, the overview and the switcher, and asking for
-    /// windows to be raised, closed and moved (`crate::shell`).
-    Shell,
 }
 
 /// Each role and the privileges it has: the one table every privileged
 /// global is answered from. A role not named has none.
 pub const ROLES: &[(ShellRole, &[Privilege])] = &[
-    (ShellRole::Panel, &[Privilege::LayerShell, Privilege::Shell]),
-    (
-        ShellRole::Overview,
-        &[Privilege::LayerShell, Privilege::Shell],
-    ),
-    (ShellRole::Switcher, &[Privilege::Shell]),
+    (ShellRole::Panel, &[Privilege::LayerShell]),
+    (ShellRole::Overview, &[Privilege::LayerShell]),
+    (ShellRole::Switcher, &[]),
     (ShellRole::Notifications, &[Privilege::LayerShell]),
     (ShellRole::Lock, &[Privilege::SessionLock]),
     (ShellRole::Greeter, &[]),
@@ -232,6 +254,19 @@ mod tests {
 
     use super::{ClientAccess, Privilege, ROLES, ShellRole, privileges};
 
+    /// Every role, so that a role added without a row of the table is
+    /// found by the test below.
+    const EVERY_ROLE: [ShellRole; 8] = [
+        ShellRole::Panel,
+        ShellRole::Overview,
+        ShellRole::Switcher,
+        ShellRole::Notifications,
+        ShellRole::Lock,
+        ShellRole::Greeter,
+        ShellRole::Launcher,
+        ShellRole::InputMethod,
+    ];
+
     #[test]
     fn a_client_s_first_dmabuf_refusal_is_its_only_first_and_another_s_is_its_own() {
         let client = ClientAccess::public();
@@ -244,14 +279,14 @@ mod tests {
 
     #[test]
     fn every_role_has_exactly_one_row_and_no_privilege_twice() {
-        for role in ShellRole::ALL {
+        for role in EVERY_ROLE {
             let rows = ROLES.iter().filter(|(held, _)| *held == role).count();
             assert_eq!(rows, 1, "{role:?} has {rows} rows");
             let held = privileges(role);
             let distinct: HashSet<_> = held.iter().collect();
             assert_eq!(distinct.len(), held.len(), "{role:?} names one twice");
         }
-        assert_eq!(ROLES.len(), ShellRole::ALL.len());
+        assert_eq!(ROLES.len(), EVERY_ROLE.len());
     }
 
     #[test]

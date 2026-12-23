@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use atomos_syscall::net::sockopt::socket_send_buffer_size;
 use atomos_syscall::thread;
 use atomos_syscall::time::{self, ClockId};
 use atomos_testkit::timeout::Timeout;
@@ -553,82 +552,14 @@ fn a_null_string_where_the_protocol_allows_none_ends_its_client_and_no_handler_r
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
-/// The bytes `wayland-backend` 0.3.17 reads of one client before it
-/// parses them: a buffer of this fixed size (`rs/mod.rs:11`,
-/// `DEFAULT_MAX_BUFFER_SIZE`, made in `rs/socket.rs:146` and never grown
-/// for what comes in), which a message that has not been read whole stays
-/// at the front of.
-const BACKEND_READ_BUFFER: usize = 4096;
-
-#[test]
-fn a_message_whose_argument_runs_past_its_frame_reaches_no_other_client_and_no_further_than_its_buffer()
- {
-    // Boundary of the wire's framing: a message's size word bounds its
-    // arguments, so a string whose length is past what is left of its
-    // frame is no message a decoder can read -- libwayland refuses it as
-    // "message too short" and ends the client with `wl_display.error`
-    // `invalid_method`. `wayland-backend` 0.3.17 reads such a length as
-    // data still to come (`rs/wire.rs`, `read_array_from_payload`) and
-    // waits at the message (the porting record's D-1, found by
-    // `drive_compositor`, 2026-12-23). Oracle: R22.32 -- a client's fault
-    // reaches that client alone -- and the backend's own bound. What holds
-    // now and once the backend is atomos's (roadmap M22.5): nothing the
-    // client sends behind the message is read, another client is served
-    // meanwhile, and the client is ended no later than its read buffer is
-    // full. M22.5 makes the bound the message itself: the client ended at
-    // its first turn, told `invalid_method`, which this test then asserts.
-    let mut served = Served::new(Hostile::default());
-    let mut well = served.connect();
-    let mut held = served.connect();
-    let mut sent = bind(DATA, "wl_data_device_manager", 3);
-    sent.extend(wire::message(BOUND, 0, &[FIRST]));
-    let past = sent.len();
-    // `wl_data_source.offer`, its type's length 0xffff_ffe8 in a frame of
-    // one word after it.
-    sent.extend(wire::message(
-        FIRST,
-        0,
-        &[0xffff_ffe8, u32::from_ne_bytes(*b"tex\0")],
-    ));
-    // Behind it, an offer any decoder reads.
-    sent.extend(wire::message(FIRST, 0, &wire::string(b"text/plain")));
-    held.write_all(&sent).expect("written");
-    served.turn().expect("a turn");
-    assert_eq!(served.state.offered, 0, "nothing behind the message read");
-    assert!(still_served(&mut served, &mut well, NEXT));
-    // As many `wl_display.sync`s behind it as fill the read buffer, and
-    // one more: none of them is answered, and the client ends there.
-    let sync = wire::sync(FIRST + 1);
-    let behind = sent.len() - past;
-    let more = (BACKEND_READ_BUFFER - behind) / sync.len() + 1;
-    // Written whole, or refused by a connection already ended.
-    if let Err(error) = held.write_all(&sync.repeat(more)) {
-        assert!(
-            matches!(
-                error.kind(),
-                ErrorKind::BrokenPipe | ErrorKind::ConnectionReset
-            ),
-            "{}",
-            atomos_error::said(&error)
-        );
-    }
-    served.turn().expect("a turn");
-    assert!(closed(&mut held), "the client ended at its full buffer");
-    assert_eq!(served.state.offered, 0);
-    assert_eq!(served.clients.len(), 1);
-    assert!(still_served(&mut served, &mut well, NEXT));
-}
-
 /// Whether the compositor closed `client`'s connection: what it sent read,
-/// the end of the file -- or the connection reset, which is how the kernel
-/// tells a client the other end closed before it read all the client sent.
+/// the end of the file.
 fn closed(client: &mut UnixStream) -> bool {
     client.set_nonblocking(true).expect("non-blocking");
     let mut buffer = [0_u8; 4096];
     loop {
         match client.read(&mut buffer) {
             Ok(0) => return true,
-            Err(error) if error.kind() == ErrorKind::ConnectionReset => return true,
             Ok(_) => {}
             Err(error) if error.kind() == ErrorKind::WouldBlock => return false,
             Err(error) => panic!("{}", atomos_error::said(&error)),
@@ -1279,156 +1210,4 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
         "{judged:?}"
     );
     assert_eq!(judged.own, judged.measured);
-}
-
-/// Whether `descriptor` is readable now, asked without a wait.
-fn readable(descriptor: std::os::fd::BorrowedFd<'_>) -> bool {
-    let mut asked = [atomos_syscall::event::PollFd::new(
-        &descriptor,
-        atomos_syscall::event::PollFlags::IN,
-    )];
-    let look = time::Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    atomos_syscall::event::poll(&mut asked, Some(&look)).expect("polled") == 1
-}
-
-#[test]
-fn a_connection_awaited_wakes_the_loop_while_it_has_room_and_never_once_full_or_let_be() {
-    // State transitions of one connection's room: awaited with room -- a
-    // quarter of its socket's send buffer -- the waker readable; filled by
-    // answers it does not read past that quarter (no room, the waker
-    // quiet); read empty (room again); and no longer awaited (quiet though
-    // it has room); a client not served has none. Oracle: Linux's
-    // `unix_writable`, the socket's send buffer as the kernel keeps it, and
-    // the backend's flush.
-    let mut served = Served::new(Hostile::default());
-    let (mut client, id) = served.connect_known();
-    let (other_end, other) = served.connect_known();
-    let handle = served.display.handle();
-    // A socket pair's ends are made with the same send buffer.
-    let quarter = socket_send_buffer_size(&client).expect("its send buffer") / 4;
-    assert_eq!(served.clients.room(&handle, &id), quarter);
-    assert!(!readable(served.clients.room_waker()));
-    served.clients.await_room(std::slice::from_ref(&id));
-    assert!(readable(served.clients.room_waker()));
-    // Callbacks answered, 24 bytes each with their `delete_id`: half again
-    // a quarter of the send buffer, unread.
-    let count = u32::try_from(quarter * 3 / 2 / 24).expect("a count");
-    let syncs: Vec<u8> = (0..count)
-        .flat_map(|index| wire::sync(NEXT + index))
-        .collect();
-    client.write_all(&syncs).expect("written");
-    served.turn().expect("a turn");
-    assert_eq!(served.clients.room(&handle, &id), 0);
-    assert!(!readable(served.clients.room_waker()));
-    let events = wire::read_events(&mut client).expect("its events");
-    assert_eq!(
-        events.len(),
-        2 * usize::try_from(count).expect("a count"),
-        "every answer read, none lost"
-    );
-    assert_eq!(served.clients.room(&handle, &id), quarter);
-    assert!(readable(served.clients.room_waker()));
-    served.clients.await_room(&[]);
-    assert!(!readable(served.clients.room_waker()));
-    // A client not served has no room; one gone is not awaited.
-    drop(other_end);
-    let since = Instant::now();
-    while served.clients.len() > 1 {
-        assert!(
-            since.elapsed() < Timeout::Answer.duration(),
-            "the client gone was never forgotten"
-        );
-        served.turn().expect("a turn");
-    }
-    assert_eq!(served.clients.room(&handle, &other), 0);
-    served.clients.await_room(&[other]);
-    assert!(!readable(served.clients.room_waker()));
-}
-
-#[test]
-fn a_connection_whose_peer_shut_its_reading_is_ended_at_the_flush_that_fails_and_wakes_the_loop_no_more()
- {
-    // State transition of a connection that takes nothing any more: its
-    // peer shut its reading, so that its socket still polls writable, and
-    // the backend holds an answer it cannot write. Asked for room, the
-    // client is ended -- it has none -- and the next dispatch forgets it,
-    // after which the waker, which awaited it, is quiet. Oracle: Linux's
-    // `shutdown(2)` (`EPIPE` to the writer, `EPOLLOUT` still), and the
-    // backend's end of the client.
-    let mut served = Served::new(Hostile::default());
-    let (mut client, id) = served.connect_known();
-    let handle = served.display.handle();
-    served.clients.await_room(std::slice::from_ref(&id));
-    client
-        .shutdown(std::net::Shutdown::Read)
-        .expect("its reading shut");
-    client.write_all(&wire::sync(NEXT)).expect("written");
-    served.turn().expect("a turn");
-    // The answer waits in the backend: the turn's flush failed.
-    assert!(readable(served.clients.room_waker()));
-    assert_eq!(served.clients.room(&handle, &id), 0);
-    let since = Instant::now();
-    while !served.clients.is_empty() {
-        assert!(
-            since.elapsed() < Timeout::Answer.duration(),
-            "the client ended was never forgotten"
-        );
-        served.turn().expect("a turn");
-    }
-    assert!(!readable(served.clients.room_waker()));
-    assert_eq!(served.clients.room(&handle, &id), 0);
-}
-
-#[test]
-fn a_connection_whose_socket_is_full_holds_the_rest_in_the_backend_and_has_no_room_until_read() {
-    // Boundary of the backend's own buffer: a socket of the least send
-    // buffer the kernel keeps (SOCK_MIN_SNDBUF, some 4.5 KB), sent some
-    // 7 KB of answers -- more than the socket takes, less than it and the
-    // backend's 4 KB together. The rest waits in the backend, which a
-    // flush cannot write: no room, the client not ended; read empty, the
-    // rest is written, and once that is read too, room. Oracle: the
-    // backend's flush and Linux's `unix_writable`.
-    let mut served = Served::new(Hostile::default());
-    let (ours, mut client) = UnixStream::pair().expect("a socket pair");
-    atomos_syscall::net::sockopt::set_socket_send_buffer_size(&ours, 1)
-        .expect("the least send buffer");
-    let id = served
-        .clients
-        .insert(&mut served.display.handle(), ours, Arc::new(Plain))
-        .expect("served")
-        .id();
-    let handle = served.display.handle();
-    let syncs: Vec<u8> = (0..300)
-        .flat_map(|index| wire::sync(NEXT + index))
-        .collect();
-    client.write_all(&syncs).expect("written");
-    served.turn().expect("a turn");
-    assert_eq!(served.clients.room(&handle, &id), 0);
-    // Read as bytes, and parsed once: a read may end inside a message.
-    let mut bytes = Vec::new();
-    client.set_nonblocking(true).expect("non-blocking");
-    let mut read = |bytes: &mut Vec<u8>| {
-        let mut chunk = [0; 4096];
-        while let Ok(count @ 1..) = client.read(&mut chunk) {
-            bytes.extend_from_slice(&chunk[..count]);
-        }
-    };
-    let since = Instant::now();
-    loop {
-        read(&mut bytes);
-        if served.clients.room(&handle, &id) > 0 {
-            break;
-        }
-        assert!(
-            since.elapsed() < Timeout::Answer.duration(),
-            "the connection never had room again"
-        );
-    }
-    read(&mut bytes);
-    let events = wire::events(&bytes);
-    assert_eq!(events.len(), 600, "every answer read, none lost");
-    assert!(wire::error(&events).is_none());
 }

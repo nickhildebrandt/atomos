@@ -60,7 +60,7 @@ use atomos_journal::Priority;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
-use atomos_wayland::access::{ClientAccess, SandboxIdentity};
+use atomos_wayland::access::{ClientAccess, SandboxIdentity, ShellRole};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
@@ -72,7 +72,6 @@ use atomos_wayland::socket::{Accepted, ListeningSocketSource};
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::{
     Kind, WpPresentationFeedback,
 };
-use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
@@ -568,7 +567,7 @@ pub struct Session<S> {
     stop_asked_us: Option<i64>,
     in_front: bool,
     leds: Leds,
-    shell: Option<Supervisor>,
+    shell: Option<Supervisor<ShellRole>>,
     /// The pidfds of the shell's components started since the loop last
     /// took them ([`turn`]), each to be watched until it becomes readable.
     started_components: Vec<Rc<OwnedFd>>,
@@ -922,7 +921,7 @@ impl<S: Screen> Session<S> {
 
     /// Serves the sockets of the components `started`, each as a client of
     /// its component's role, and keeps their pidfds for the loop to watch.
-    fn serve_components(&mut self, started: Vec<Started>) {
+    fn serve_components(&mut self, started: Vec<Started<ShellRole>>) {
         for component in started {
             self.started_components.push(component.process);
             let role = component.role;
@@ -1394,25 +1393,16 @@ impl<S: Screen> Session<S> {
         Ok(picture)
     }
 
-    /// Tells the shell's components what changed, each its next piece
-    /// where its connection has room, sends every client what was queued
-    /// for it, and awaits room on the connections of the components that
-    /// have more to be told: the loop wakes once one has
-    /// ([`serve_clients`]' source of [`Clients::room_waker`]).
+    /// Sends every client what was queued for it.
     pub fn flush(&mut self) {
-        let display = self.display.handle();
-        let clients = &self.clients;
-        self.desktop
-            .tell_shell(|client| clients.room(&display, client));
         // A client whose socket is full or gone is disconnected by the
         // display; the others are not held up.
         let _flushed = self.display.flush_clients();
-        self.clients.await_room(&self.desktop.shell_waiting());
     }
 
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
-    /// global gone, the switcher's list shown, or a shell's component
+    /// global gone, the switcher's popup shown, or a shell's component
     /// started again --, in microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
@@ -1513,7 +1503,7 @@ impl<S: Screen> Session<S> {
     }
 
     /// Does what is due at `now_us`: the desktop's own -- the switcher's
-    /// list shown --, then presents the frames whose time has come,
+    /// popup shown --, then presents the frames whose time has come,
     /// dispatches the frames the clocks ask for, head by head, reaps the
     /// shell's components that ended and starts again those whose time has
     /// come.
@@ -1531,8 +1521,8 @@ impl<S: Screen> Session<S> {
         }
         self.desktop
             .remove_retired_globals(&self.display.handle(), now_us);
-        // What the desktop's own changed -- the switcher's list shown, told
-        // its component -- is drawn in this turn.
+        // What the desktop's own changed -- the switcher's popup shown --
+        // is drawn in this turn.
         self.want_frames(now_us);
         self.say_overdue(now_us);
         loop {
@@ -1838,7 +1828,7 @@ impl<S: Screen> Session<S> {
     }
 
     /// What moves on the head of `index` at its last frame -- the
-    /// overview on its way, a window lifting, the switcher's component fading
+    /// overview on its way, a window lifting, the switcher's popup fading
     /// ([`Desktop::moving_areas`]) -- asks that head alone for its next
     /// frame, drawn anew: an animation asks for frames only where it is
     /// shown, as a Clutter timeline ticks its own stage's clock. A frame
@@ -2233,38 +2223,6 @@ pub fn signals() -> Result<Signals, Error> {
     ])?)
 }
 
-/// Adds the sources of `session`'s clients to the loop of `handle`, each
-/// of which dispatches them ([`Session::dispatch_clients`]): their sockets,
-/// ready when one has something to read, and the room of the connections
-/// the shell's state waits on ([`Clients::room_waker`]), ready while one
-/// has room -- the dispatch's flush tells it its next piece. A connection
-/// awaited whose flush failed was ended ([`Clients::room`]) and stays
-/// ready until a dispatch forgets it: `wayland-backend` 0.3.17 marks a
-/// client ended (`rs/server_impl/client.rs:325-328`) and drops it only in
-/// a dispatch of a client that sent something
-/// (`rs/server_impl/common_poll.rs:81-106`), which none may do soon, and
-/// [`Clients::dispatch`] forgets the ended before it reads any.
-///
-/// # Errors
-///
-/// When a descriptor cannot be duplicated or a source registered.
-pub fn serve_clients<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
-    session: &mut Session<S>,
-) -> Result<(), Error> {
-    let sockets = session.display.backend().poll_fd().try_clone_to_owned()?;
-    let room = session.clients.room_waker().try_clone_to_owned()?;
-    for ready in [sockets, room] {
-        handle.insert_source(Generic::new(ready), |(), session: &mut Session<S>| {
-            session
-                .dispatch_clients(now_us()?)
-                .map_err(io::Error::other)?;
-            Ok(PostAction::Continue)
-        })?;
-    }
-    Ok(())
-}
-
 /// The event loop of `session`, with the display, `socket`, `signals`
 /// ([`signals`]) and the DRM device as its sources; and the listening
 /// socket's place in it, which the session's end takes it out of
@@ -2280,7 +2238,13 @@ pub fn event_loop<S: Screen + 'static>(
 ) -> Result<(EventLoop<Session<S>>, RegistrationToken), Error> {
     let event_loop = EventLoop::<Session<S>>::new()?;
     let handle = event_loop.handle();
-    serve_clients(&handle, session)?;
+    let clients = session.display.backend().poll_fd().try_clone_to_owned()?;
+    handle.insert_source(Generic::new(clients), |(), session: &mut Session<S>| {
+        session
+            .dispatch_clients(now_us()?)
+            .map_err(io::Error::other)?;
+        Ok(PostAction::Continue)
+    })?;
     let listening = handle.insert_source(socket, |accepted, session: &mut Session<S>| {
         session.accept(accepted);
     })?;

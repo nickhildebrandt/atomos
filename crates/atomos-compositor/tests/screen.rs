@@ -31,9 +31,9 @@ use atomos_graphics::{
 };
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::access::ShellRole;
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 use atomos_wayland::socket::Accepted;
-use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_callback;
 
 use common::devices::{FakeDevices, Played, Queued};

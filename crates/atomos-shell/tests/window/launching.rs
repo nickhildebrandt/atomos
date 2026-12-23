@@ -43,14 +43,6 @@ pub(crate) fn launching_tests() -> Vec<Test> {
             without_a_bus_nothing_starts,
         ),
         test(
-            "launching::without_a_bus_the_overview_says_the_launch_failed",
-            without_a_bus_the_overview_says_the_launch_failed,
-        ),
-        test(
-            "launching::a_failure_is_not_said_to_a_later_opening",
-            a_failure_is_not_said_to_a_later_opening,
-        ),
-        test(
             "launching::an_entry_that_is_not_activatable_is_neither_offered_nor_started",
             an_entry_that_is_not_activatable_is_neither_offered_nor_started,
         ),
@@ -210,98 +202,6 @@ fn a_refusal_is_said_and_the_overview_stays() {
         "{:?}",
         asked.borrow()
     );
-    // And to the person, in gnome-shell's words; the reason is the
-    // journal's.
-    let failure = overview.launch_failure();
-    assert!(failure.is_visible());
-    assert_eq!(failure.text(), "Failed to launch “Music”");
-    overview.destroy();
-}
-
-/// The overview `state` told by the compositor that it is `shown`, the
-/// main context not run: what a launch already asked for has not yet
-/// answered.
-fn told_at_once(state: &State, client: &mut Client, shown: u32) {
-    client
-        .receive(Event::Overview { shown })
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let changes = client.done();
-    state.apply(client.desktop(), changes);
-}
-
-fn a_failure_is_not_said_to_a_later_opening() {
-    // Requirement: a launch's failure is said to the opening it was asked
-    // in, and to no later one. Technique: state transition -- the overview
-    // left and opened again while the launch is still on its way; oracle:
-    // the label, hidden, once the launch has ended.
-    let state = State::new();
-    atomos_shell::application::read_apps(&state);
-    let mut client = Client::new();
-    let overview = overview_shown(&state, &mut client);
-    let position = state
-        .dock()
-        .iter::<AppItem>()
-        .position(|item| item.is_ok_and(|item| item.id() == MUSIC_ENTRY))
-        .and_then(|position| u32::try_from(position).ok())
-        .unwrap_or_else(|| panic!("no Music in the dock"));
-    overview.dock().emit_by_name::<()>("activate", &[&position]);
-    told_at_once(&state, &mut client, 0);
-    told_at_once(&state, &mut client, 1);
-    settled();
-    assert!(overview.is_visible());
-    assert!(!overview.launch_failure().is_visible());
-    overview.destroy();
-}
-
-/// The overview of `state`, shown by the compositor's word.
-fn overview_shown(state: &State, client: &mut Client) -> Overview {
-    let overview = Overview::new(&registered(), state);
-    overview.set_default_size(1024, 640);
-    told(state, client, vec![Event::Overview { shown: 1 }]);
-    until("the overview shown", || overview.is_visible());
-    overview
-}
-
-fn without_a_bus_the_overview_says_the_launch_failed() {
-    // Requirement: the panel's launches report a missing bus plainly (the
-    // shellglue brief, item 4). Technique: error guessing on the one
-    // dependency a launch has; oracle: the label the person reads, in
-    // gnome-shell's words, cleared when the overview opens again.
-    let state = State::new();
-    let asked = Rc::new(RefCell::new(Vec::new()));
-    state.set_sink(Box::new({
-        let asked = asked.clone();
-        move |request| asked.borrow_mut().push(request.clone())
-    }));
-    atomos_shell::application::read_apps(&state);
-    let app = music();
-    let mut client = Client::new();
-    let overview = overview_shown(&state, &mut client);
-    assert!(!overview.launch_failure().is_visible());
-    let position = state
-        .dock()
-        .iter::<AppItem>()
-        .position(|item| item.is_ok_and(|item| item.id() == MUSIC_ENTRY))
-        .and_then(|position| u32::try_from(position).ok())
-        .unwrap_or_else(|| panic!("no Music in the dock"));
-    overview.dock().emit_by_name::<()>("activate", &[&position]);
-    until("the failure said", || {
-        overview.launch_failure().is_visible()
-    });
-    assert_eq!(overview.launch_failure().text(), "Failed to launch “Music”");
-    assert!(app.activated().is_empty());
-    assert!(overview.is_visible());
-    assert!(
-        !asked.borrow().contains(&Request::SetOverview(false)),
-        "{:?}",
-        asked.borrow()
-    );
-    // Left and opened again: what was said is gone.
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    until("the overview left", || !overview.is_visible());
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
-    until("the overview shown again", || overview.is_visible());
-    assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }
 

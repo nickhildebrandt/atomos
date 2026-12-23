@@ -17,11 +17,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use atomos_event_loop::{EventLoop, Generic, PostAction};
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
+use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity, ShellRole};
 use atomos_wayland::quota;
 use atomos_wayland::security_context::ContextListenerSource;
 use atomos_wayland::socket::Accepted;
-use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
 use atomos_wayland_protocols::security_context::client::wp_security_context_v1::WpSecurityContextV1;
 use wayland_client::Connection;

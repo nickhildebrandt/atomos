@@ -5,15 +5,14 @@
 //! on two sockets it connected itself (R22.34), and started again with
 //! [`backoff`](super::backoff) when it ends.
 //!
-//! A component is the shell's program, [`PROGRAM`], with its role's word
-//! ([`ShellRole::word`]) as its one argument, started by `atomos-syscall`'s
-//! `pidfd_spawn` with an explicit map of descriptors and nothing else
-//! (CONTRIBUTING §3, decision 0139): standard input `/dev/null`, standard
-//! output and error the compositor's, so that the component's lines go to
-//! the same journal; [`SHELL_SOCKET_NUMBER`], the connection the component
-//! speaks atomos's private protocol on (`atomos_shell_v1`); and
-//! [`WAYLAND_SOCKET_NUMBER`], GTK's own connection, which libwayland takes
-//! and closes on `exec`. Every
+//! A component is the shell's program, [`PROGRAM`], with its role's name as
+//! its one argument, started by `atomos-syscall`'s `pidfd_spawn` with an
+//! explicit map of descriptors and nothing else (CONTRIBUTING §3, decision
+//! 0139): standard input `/dev/null`, standard output and error the
+//! compositor's, so that the component's lines go to the same journal;
+//! [`SHELL_SOCKET_NUMBER`], the connection the component speaks atomos's
+//! private protocol on (`atomos_shell_v1`); and [`WAYLAND_SOCKET_NUMBER`],
+//! GTK's own connection, which libwayland takes and closes on `exec`. Every
 //! other descriptor of the compositor's -- a DRM device, an input device, a
 //! library's socket, whether marked close-on-exec or not -- is closed in
 //! the child before the program runs. Each socket is the far end of a pair
@@ -49,7 +48,6 @@ use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
 use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
-use atomos_wayland_protocols::role::ShellRole;
 
 use super::backoff::{Backoff, Next};
 
@@ -107,9 +105,9 @@ const SOCKET_VARIABLES: [&CStr; 2] = [c"ATOMOS_SHELL_SOCKET=3", c"WAYLAND_SOCKET
 /// GTK's -- each to be served as the role's client, and its pidfd, which
 /// becomes readable when the component ends.
 #[derive(Debug)]
-pub struct Started {
+pub struct Started<R> {
     /// The component's role.
-    pub role: ShellRole,
+    pub role: R,
     /// The near ends: the private protocol's socket, then GTK's.
     pub sockets: [UnixStream; 2],
     /// The component's pidfd, shared with the supervisor, which waits for
@@ -117,11 +115,12 @@ pub struct Started {
     pub process: Rc<OwnedFd>,
 }
 
-/// One component: its role, whose word is its program's argument, and its
-/// process while it runs.
+/// One component: its role, the argument that names it, and its process
+/// while it runs.
 #[derive(Debug)]
-struct Component {
-    role: ShellRole,
+struct Component<R> {
+    role: R,
+    argument: &'static str,
     running: Option<Running>,
     backoff: Backoff,
     /// When it is to be started again, where it is.
@@ -136,28 +135,28 @@ struct Running {
     started_us: i64,
 }
 
-/// The components, each by its role, started from one program.
+/// The components, each with its role of type `R`, started from one
+/// program.
 #[derive(Debug)]
-pub struct Supervisor {
+pub struct Supervisor<R> {
     program: PathBuf,
     /// The program's path as it is executed: empty, and so never found,
     /// for a path with a NUL, which no command line can give.
     executed: CString,
     /// The variables handed on, each `NAME=value`.
     environment: Vec<CString>,
-    components: Vec<Component>,
+    components: Vec<Component<R>>,
     said: Vec<(Priority, String)>,
 }
 
-impl Supervisor {
-    /// The components of `roles`, each started with its role's word
-    /// ([`ShellRole::word`]) as its program's argument, from `program` with
-    /// the variables of [`PASSED`] that `environment` has. None runs until
-    /// [`Self::start`].
+impl<R: Copy> Supervisor<R> {
+    /// The components of `roles`, each a role and its program's argument,
+    /// started from `program` with the variables of [`PASSED`] that
+    /// `environment` has. None runs until [`Self::start`].
     #[must_use]
     pub fn new(
         program: &Path,
-        roles: &[ShellRole],
+        roles: &[(R, &'static str)],
         environment: impl IntoIterator<Item = (OsString, OsString)>,
     ) -> Self {
         let environment: BTreeMap<OsString, OsString> = environment
@@ -176,8 +175,9 @@ impl Supervisor {
             environment,
             components: roles
                 .iter()
-                .map(|&role| Component {
+                .map(|&(role, argument)| Component {
                     role,
+                    argument,
                     running: None,
                     backoff: Backoff::default(),
                     restart_at: None,
@@ -190,7 +190,7 @@ impl Supervisor {
 
     /// Starts every component, at `now_us`; `insert` is handed each one
     /// started.
-    pub fn start(&mut self, now_us: i64, insert: &mut impl FnMut(Started)) {
+    pub fn start(&mut self, now_us: i64, insert: &mut impl FnMut(Started<R>)) {
         for index in 0..self.components.len() {
             self.launch(index, now_us, insert);
         }
@@ -214,11 +214,7 @@ impl Supervisor {
             };
             let started_us = running.started_us;
             component.running = None;
-            let ended = format!(
-                "the shell's {} ended ({})",
-                component.role.word(),
-                how(status)
-            );
+            let ended = format!("the shell's {} ended ({})", component.argument, how(status));
             match component.backoff.ended(started_us, now_us) {
                 Next::RestartAt(at) => {
                     component.restart_at = Some(at);
@@ -249,7 +245,7 @@ impl Supervisor {
 
     /// Starts again, at `now_us`, every component whose time has come;
     /// `insert` is handed each one started.
-    pub fn advance(&mut self, now_us: i64, insert: &mut impl FnMut(Started)) {
+    pub fn advance(&mut self, now_us: i64, insert: &mut impl FnMut(Started<R>)) {
         for index in 0..self.components.len() {
             if self.components[index]
                 .restart_at
@@ -263,7 +259,7 @@ impl Supervisor {
 
     /// The roles given up: ended too often to be started again.
     #[must_use]
-    pub fn given_up(&self) -> Vec<ShellRole> {
+    pub fn given_up(&self) -> Vec<R> {
         self.components
             .iter()
             .filter(|component| component.given_up)
@@ -291,14 +287,14 @@ impl Supervisor {
 
     /// Starts the component at `index`; says why where it cannot be, and
     /// counts that as an end, so that it is tried again with backoff.
-    fn launch(&mut self, index: usize, now_us: i64, insert: &mut impl FnMut(Started)) {
+    fn launch(&mut self, index: usize, now_us: i64, insert: &mut impl FnMut(Started<R>)) {
         let started = self.spawn(index);
         let component = &mut self.components[index];
         match started {
             Ok((process, sockets)) => {
                 self.said.push((
                     Priority::Info,
-                    format!("started the shell's {}", component.role.word()),
+                    format!("started the shell's {}", component.argument),
                 ));
                 let process = Rc::new(process);
                 component.running = Some(Running {
@@ -327,7 +323,7 @@ impl Supervisor {
                     Priority::Error,
                     format!(
                         "the shell's {} could not be started from {}: {}; {again}",
-                        component.role.word(),
+                        component.argument,
                         self.program.display(),
                         atomos_error::said(&error)
                     ),
@@ -346,7 +342,7 @@ impl Supervisor {
         let (wayland_near, wayland_far) = UnixStream::pair()?;
         let null = File::open("/dev/null")?;
         let (output, error) = (io::stdout(), io::stderr());
-        let argument = CString::new(self.components[index].role.word()).unwrap_or_default();
+        let argument = CString::new(self.components[index].argument).unwrap_or_default();
         let arguments = [self.executed.as_c_str(), argument.as_c_str()];
         let environment: Vec<&CStr> = self
             .environment

@@ -508,9 +508,8 @@ fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
     use std::os::linux::net::SocketAddrExt as _;
     use std::os::unix::net::{SocketAddr, UnixListener};
 
-    use atomos_wayland::access::Access;
+    use atomos_wayland::access::{Access, ShellRole};
     use atomos_wayland::security_context::ContextListenerSource;
-    use atomos_wayland_protocols::role::ShellRole;
     use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
 
     if !in_its_own_process(

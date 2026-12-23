@@ -5,48 +5,29 @@
 //! `protocols/atomos-shell-v1.xml`, whose code is generated and checked in
 //! with every protocol's (roadmap M22.74).
 //!
-//! The protocol's one global is a privileged one,
-//! [`Privilege::Shell`]: it is shown to the
-//! connections of the roles the access table gives it -- the top bar, the
-//! overview and the switcher -- and to no other, and a client not shown it
-//! can neither see nor bind it (the rulebook's R22.34: no privileged global
-//! on the public socket).
+//! The compositor starts each component on a socket it connected itself,
+//! and the protocol's one global is shown to those connections alone: the
+//! [`ShellState`] is made with the compositor's own test of a client, which
+//! the global's visibility asks, and a client it refuses can neither see
+//! nor bind the global (the rulebook's R22.34: no privileged global on the
+//! public socket).
 //!
 //! The state is the compositor's: it says what changed -- a window shown,
 //! changed or gone, the workspaces, the focus, the overview and its slots,
-//! the switcher -- and each bound component is told the newest state of
-//! what changed as its connection takes it ([`ShellState::tell`],
-//! `outbox`): in pieces of at most [`PIECE_BYTES`], one at a time while
-//! its connection has room, each window, slot and value once a group, each
-//! group closed by `done`. A component bound is told the whole state so,
-//! closed by one `done`, which its handler brings up to date first
-//! ([`ShellHandler::bound`]). Nothing is sent a component faster than it
-//! reads: the whole state of [`TOLD_WINDOWS`] windows with the longest
-//! titles is some 5 MB, far more than a connection holds -- the socket's
-//! send buffer, and `wayland-backend`'s 4 KiB before it, past which the
-//! backend ends the client -- so told at once it ended the component it was
-//! for, again at each restart. One client's windows are told up to
-//! [`TOLD_WINDOWS_PER_CLIENT`], so that one application's flood hides its
-//! own windows and no other's.
-//!
-//! What a component asks -- the overview opened or left, a window or an
+//! the switcher -- and every bound component is told at once, each change
+//! closed by `done`; what did not change is not told again. A component
+//! bound late is told the whole state, closed by one `done`. What a
+//! component asks -- the overview opened or left, a window or an
 //! application's window brought to the front, a window closed or moved, a
 //! workspace shown, the overview's free areas -- goes to the compositor's
 //! [`ShellHandler`], its values checked first: a value outside a request's
-//! range ends the component with `invalid_value`, as the protocol says. A
-//! window or a workspace a component names may have gone since it was told
-//! of it, so a number of none is no error: the handler ignores it.
+//! range ends the component with `invalid_value`, as the protocol says.
 
-mod outbox;
-
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
-use wayland_server::backend::{ClientId, GlobalId};
+use wayland_server::backend::GlobalId;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
-
-use crate::access::{Privilege, permits};
-use outbox::{Changed, Outbox, State};
 
 /// The version of `atomos_shell_v1` served.
 pub const SHELL_VERSION: u32 = 1;
@@ -55,22 +36,6 @@ pub const SHELL_VERSION: u32 = 1;
 /// the components, and the compositor says so. A session with more open
 /// windows than this has no use for a dock's dots.
 pub const TOLD_WINDOWS: usize = 4096;
-
-/// The most windows of one client the state tells of: a window of a client
-/// that has as many told is not told, so that one application mapping
-/// windows without end uses up its own share, and the others' windows are
-/// still told. An eighth of [`TOLD_WINDOWS`]: more windows than one
-/// program -- a terminal's server of every terminal window -- shows a
-/// person, and eight clients at the least to use up the whole.
-pub const TOLD_WINDOWS_PER_CLIENT: usize = TOLD_WINDOWS / 8;
-
-/// The most bytes of events one piece holds, its `done` aside: what a
-/// component is told at a time while its connection has room, and less
-/// where the room is less ([`crate::clients::Clients::room`]: a quarter of
-/// the socket's send buffer, of the 212,992 bytes Linux gives a socket by
-/// default some 52 KiB). Four times the backend's own buffer, so that a
-/// window of the longest title is one event of twelve.
-pub const PIECE_BYTES: usize = 16 * 1024;
 
 /// The most bytes of an application's identifier told: a longer one is
 /// cut at a character's boundary. The desktop entry specification asks for
@@ -89,21 +54,11 @@ pub const TITLE_BYTES: usize = 1024;
 pub const SWITCHER_ENTRIES: usize = (4096 - 8 - 4 - 4) / 4;
 
 /// What the compositor does when a component asks. Each value is checked
-/// before it is handed on -- `set_overview`'s 0 or 1, an area's size --;
-/// a window or a workspace is the handler's to find, and one it has not is
-/// ignored, as it may have gone since the component was told of it.
+/// before it is handed on: an index past the last workspace and a negative
+/// size never reach the handler.
 pub trait ShellHandler {
     /// The protocol's state.
     fn shell_state(&mut self) -> &mut ShellState;
-
-    /// A component binds the global, and is told the whole state next: the
-    /// handler brings the state up to date, where it does not keep it so
-    /// while no component is bound.
-    fn bound(&mut self);
-
-    /// A component's binding is gone; [`ShellState::is_bound`] says whether
-    /// another is left.
-    fn unbound(&mut self);
 
     /// Opens the overview where `shown`, or leaves it.
     fn set_overview(&mut self, shown: bool);
@@ -120,12 +75,11 @@ pub trait ShellHandler {
     /// ignored.
     fn close_window(&mut self, window: u32);
 
-    /// Makes the workspace `index` the active one; an index past the last
-    /// is ignored.
+    /// Makes the workspace `index` the active one, an index the state holds.
     fn switch_workspace(&mut self, index: u32);
 
-    /// Moves `window` to the workspace `index`; a number of no window, or
-    /// an index past the last workspace, is ignored.
+    /// Moves `window` to the workspace `index`, an index the state holds; a
+    /// number of no window is ignored.
     fn move_window_to_workspace(&mut self, window: u32, index: u32);
 
     /// The overview's free areas: the windows' and the workspace strip's,
@@ -133,9 +87,14 @@ pub trait ShellHandler {
     fn set_overview_areas(&mut self, windows: Option<Area>, strip: Option<Area>);
 }
 
-/// The global's data: none, as who may see it is the access table's.
+/// Who may see the global: the compositor's test of a client.
+pub type Visible = fn(&Client) -> bool;
+
+/// The global's data: who may see it.
 #[derive(Debug, Clone, Copy)]
-pub struct ShellGlobal;
+pub struct ShellGlobal {
+    visible: Visible,
+}
 
 /// A rectangle of the output, in its logical coordinates, of a width and a
 /// height above nought.
@@ -187,63 +146,39 @@ pub struct Switching {
     pub chosen: u32,
 }
 
-/// Why a window is not told: the state holds as many as it tells of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Untold {
-    /// The state tells of [`TOLD_WINDOWS`] already.
-    #[error("the shell is told of {TOLD_WINDOWS} windows already")]
-    Desktop,
-    /// The state tells of [`TOLD_WINDOWS_PER_CLIENT`] of its client's
-    /// windows already.
-    #[error("the shell is told of {TOLD_WINDOWS_PER_CLIENT} windows of its client already")]
-    Client,
-}
-
 /// The desktop's state as the components are told it, and the components
 /// bound.
 #[derive(Debug)]
 pub struct ShellState {
     global: GlobalId,
-    components: Vec<Component>,
-    state: State,
-    /// The client of each window told.
-    clients: BTreeMap<u32, ClientId>,
-    /// How many windows of each client are told.
-    counts: HashMap<ClientId, usize>,
-    /// The windows refused for a bound, each with its client, as shown
-    /// last: told, the first that fits, once a window told closes. As many
-    /// as the compositor shows past the bounds, each of which it holds
-    /// itself.
-    refused: BTreeMap<u32, (ClientId, Window)>,
-}
-
-/// A component bound: its instance, its client, and what it has still to
-/// be told.
-#[derive(Debug)]
-struct Component {
-    instance: AtomosShellV1,
-    client: ClientId,
-    outbox: Outbox,
+    instances: Vec<AtomosShellV1>,
+    windows: BTreeMap<u32, Window>,
+    slots: BTreeMap<u32, Area>,
+    workspaces: (u32, u32),
+    focus: u32,
+    overview: bool,
+    switching: Switching,
 }
 
 impl ShellState {
-    /// The protocol's global on `display`, seen only by the clients whose
-    /// role holds [`Privilege::Shell`]. It starts with one workspace, the
-    /// active one.
+    /// The protocol's global on `display`, seen only by the clients
+    /// `visible` admits. It starts with one workspace, the active one.
     #[must_use]
-    pub fn new<D>(display: &DisplayHandle) -> Self
+    pub fn new<D>(display: &DisplayHandle, visible: Visible) -> Self
     where
         D: GlobalDispatch<AtomosShellV1, ShellGlobal> + 'static,
     {
-        let global =
-            display.create_global::<D, AtomosShellV1, ShellGlobal>(SHELL_VERSION, ShellGlobal);
+        let global = display
+            .create_global::<D, AtomosShellV1, ShellGlobal>(SHELL_VERSION, ShellGlobal { visible });
         Self {
             global,
-            components: Vec::new(),
-            state: State::new(),
-            clients: BTreeMap::new(),
-            counts: HashMap::new(),
-            refused: BTreeMap::new(),
+            instances: Vec::new(),
+            windows: BTreeMap::new(),
+            slots: BTreeMap::new(),
+            workspaces: (1, 0),
+            focus: 0,
+            overview: false,
+            switching: Switching::default(),
         }
     }
 
@@ -253,227 +188,151 @@ impl ShellState {
         self.global.clone()
     }
 
-    /// Whether a component is bound: one that is is told every change.
-    #[must_use]
-    pub fn is_bound(&self) -> bool {
-        !self.components.is_empty()
-    }
-
-    /// Forgets what was told: the state as [`Self::new`] made it, the
-    /// global kept. Nothing is sent, and none need be while no component
-    /// is bound -- the handler's way to start afresh in
-    /// [`ShellHandler::bound`], before the state is told whole.
-    pub fn forget_told(&mut self) {
-        self.state = State::new();
-        self.clients.clear();
-        self.counts.clear();
-        self.refused.clear();
-    }
-
-    /// Where the overview shows each window, as told: the layout
-    /// [`Self::slots`] changes.
-    #[must_use]
-    pub const fn told_slots(&self) -> &BTreeMap<u32, Area> {
-        &self.state.slots
-    }
-
-    /// The window numbered `window`, of `client`, is shown as `shown`, its
-    /// identifier and title cut to [`APP_ID_BYTES`] and [`TITLE_BYTES`]:
-    /// told where it is new or changed.
-    ///
-    /// # Errors
-    ///
-    /// [`Untold`], where a window not told yet is past [`TOLD_WINDOWS`], or
-    /// past [`TOLD_WINDOWS_PER_CLIENT`] of `client`'s: it is not told now,
-    /// and is told as shown last once a window told closes and it fits.
-    pub fn window(&mut self, window: u32, client: &ClientId, shown: &Window) -> Result<(), Untold> {
+    /// The window numbered `window` is shown as `shown`, its identifier and
+    /// title cut to [`APP_ID_BYTES`] and [`TITLE_BYTES`]: told where it is
+    /// new or changed. `false` where it is not told, past [`TOLD_WINDOWS`].
+    pub fn window(&mut self, window: u32, shown: &Window) -> bool {
         let shown = Window {
             app_id: cut(&shown.app_id, APP_ID_BYTES).to_owned(),
             title: cut(&shown.title, TITLE_BYTES).to_owned(),
             workspace: shown.workspace,
         };
-        match self.state.windows.get(&window) {
-            Some(known) if *known == shown => {}
-            Some(_) => {
-                self.state.windows.insert(window, shown);
-                self.changed(Changed::Window(window));
-            }
-            None => {
-                if let Err(untold) = self.room_for(client) {
-                    self.refused.insert(window, (client.clone(), shown));
-                    return Err(untold);
-                }
-                self.admit(window, client.clone(), shown);
-            }
+        match self.windows.get(&window) {
+            Some(known) if *known == shown => return true,
+            None if self.windows.len() >= TOLD_WINDOWS => return false,
+            _ => {}
         }
-        Ok(())
-    }
-
-    /// Whether `client` holds a window the state tells of, or one it
-    /// refused for a bound and tells once it fits.
-    #[must_use]
-    pub fn holds(&self, client: &ClientId) -> bool {
-        self.counts.contains_key(client)
-            || self.refused.values().any(|(holder, _)| holder == client)
-    }
-
-    /// Whether a window of `client` not told yet is told: within
-    /// [`TOLD_WINDOWS`] and [`TOLD_WINDOWS_PER_CLIENT`].
-    fn room_for(&self, client: &ClientId) -> Result<(), Untold> {
-        if self.state.windows.len() >= TOLD_WINDOWS {
-            return Err(Untold::Desktop);
-        }
-        if self
-            .counts
-            .get(client)
-            .is_some_and(|count| *count >= TOLD_WINDOWS_PER_CLIENT)
-        {
-            return Err(Untold::Client);
-        }
-        Ok(())
-    }
-
-    /// The window `window` of `client`, not told yet, told as `shown`.
-    fn admit(&mut self, window: u32, client: ClientId, shown: Window) {
-        *self.counts.entry(client.clone()).or_default() += 1;
-        self.clients.insert(window, client);
-        self.state.windows.insert(window, shown);
-        self.changed(Changed::Window(window));
+        self.tell(|| window_event(window, &shown));
+        self.windows.insert(window, shown);
+        true
     }
 
     /// The window numbered `window` is gone, and its slot with it: told
     /// where it was told.
     pub fn window_closed(&mut self, window: u32) {
-        self.refused.remove(&window);
-        if self.state.slots.remove(&window).is_some() {
-            // Told with the window's close, which takes it; and told lost
-            // where the number is shown again before the close was told.
-            self.changed(Changed::Slot(window));
-        }
-        if self.state.windows.remove(&window).is_some() {
-            // Every window told has its client, counted: the client whose
-            // last window told this was is forgotten.
-            let emptied = self.clients.remove(&window).filter(|client| {
-                let count = self.counts.entry(client.clone()).or_default();
-                *count = count.saturating_sub(1);
-                *count == 0
-            });
-            if let Some(client) = emptied {
-                self.counts.remove(&client);
-            }
-            self.changed(Changed::Window(window));
-            // A place is free: the first window refused that fits it now is
-            // told.
-            let fits = self
-                .refused
-                .iter()
-                .find(|(_, (client, _))| self.room_for(client).is_ok())
-                .map(|(window, _)| *window);
-            if let Some((window, (client, shown))) =
-                fits.and_then(|window| self.refused.remove_entry(&window))
-            {
-                self.admit(window, client, shown);
-            }
+        self.slots.remove(&window);
+        if self.windows.remove(&window).is_some() {
+            self.tell(|| atomos_shell_v1::Event::WindowClosed { window });
         }
     }
 
     /// `count` workspaces, the one of index `active` active: told where it
     /// changed.
     pub fn workspaces(&mut self, count: u32, active: u32) {
-        if self.state.workspaces != (count, active) {
-            self.state.workspaces = (count, active);
-            self.changed(Changed::Workspaces);
+        if self.workspaces != (count, active) {
+            self.workspaces = (count, active);
+            self.tell(|| atomos_shell_v1::Event::Workspaces { count, active });
         }
+    }
+
+    /// How many workspaces there are: what a request's index is checked
+    /// against.
+    #[must_use]
+    pub const fn workspace_count(&self) -> u32 {
+        self.workspaces.0
     }
 
     /// The window numbered `window` has the focus, 0 none: told where it
     /// changed.
     pub fn focus(&mut self, window: u32) {
-        if self.state.focus != window {
-            self.state.focus = window;
-            self.changed(Changed::Focus);
+        if self.focus != window {
+            self.focus = window;
+            self.tell(|| atomos_shell_v1::Event::Focus { window });
         }
     }
 
     /// Whether the overview is shown: told where it changed.
     pub fn overview(&mut self, shown: bool) {
-        if self.state.overview != shown {
-            self.state.overview = shown;
-            self.changed(Changed::Overview);
+        if self.overview != shown {
+            self.overview = shown;
+            self.tell(|| atomos_shell_v1::Event::Overview {
+                shown: u32::from(shown),
+            });
         }
     }
 
     /// Where the overview shows each window from now on, `slots` the whole
     /// layout: each slot new or moved told, and each window that lost its
-    /// slot told it has none, the layout one group. A slot of a window not
+    /// slot told it has none, all in one change. A slot of a window not
     /// told is left out.
     pub fn slots(&mut self, slots: &BTreeMap<u32, Area>) {
-        let held = &mut self.state.slots;
-        let lost: Vec<u32> = held
-            .keys()
-            .filter(|window| !slots.contains_key(window))
-            .copied()
+        let mut changes: Vec<(u32, Area)> = slots
+            .iter()
+            .filter(|(window, area)| {
+                self.windows.contains_key(window) && self.slots.get(window) != Some(area)
+            })
+            .map(|(window, area)| (*window, *area))
             .collect();
-        let mut changed = lost.clone();
-        for window in lost {
-            held.remove(&window);
+        changes.extend(
+            self.slots
+                .keys()
+                .filter(|window| !slots.contains_key(window))
+                .map(|window| (*window, Area::default())),
+        );
+        if changes.is_empty() {
+            return;
         }
-        for (window, area) in slots {
-            if self.state.windows.contains_key(window) && held.get(window) != Some(area) {
-                held.insert(*window, *area);
-                changed.push(*window);
+        for instance in &self.instances {
+            for (window, area) in &changes {
+                say(instance, slot_event(*window, *area));
             }
+            say(instance, atomos_shell_v1::Event::Done);
         }
-        for window in changed {
-            self.changed(Changed::Slot(window));
+        for (window, area) in changes {
+            if area == Area::default() {
+                self.slots.remove(&window);
+            } else {
+                self.slots.insert(window, area);
+            }
         }
     }
 
     /// The switcher's entries and choice, empty where it is not shown:
     /// told where it changed.
     pub fn switcher(&mut self, switching: Switching) {
-        if self.state.switching != switching {
-            self.state.switching = switching;
-            self.changed(Changed::Switcher);
-        }
-    }
-
-    /// Tells each component that has something still to be told, and whose
-    /// client `room` says takes some bytes now, its next piece: what is
-    /// stale, as the state is now, up to [`PIECE_BYTES`] or the room, the
-    /// lesser.
-    pub fn tell(&mut self, mut room: impl FnMut(&ClientId) -> usize) {
-        for component in &mut self.components {
-            if !component.outbox.is_waiting() {
-                continue;
-            }
-            let budget = room(&component.client).min(PIECE_BYTES);
-            if budget > 0 {
-                for event in component.outbox.piece(&self.state, budget) {
-                    say(&component.instance, event);
-                }
+        if self.switching != switching {
+            self.switching = switching;
+            let switching = &self.switching;
+            for instance in &self.instances {
+                say(instance, switcher_event(switching));
+                say(instance, atomos_shell_v1::Event::Done);
             }
         }
     }
 
-    /// The clients of the components that have something still to be
-    /// told: the connections whose room [`Self::tell`] waits for.
-    #[must_use]
-    pub fn waiting(&self) -> Vec<ClientId> {
-        let mut waiting: Vec<ClientId> = Vec::new();
-        for component in &self.components {
-            if component.outbox.is_waiting() && !waiting.contains(&component.client) {
-                waiting.push(component.client.clone());
-            }
+    /// Tells every component one event, then `done`.
+    fn tell(&self, event: impl Fn() -> atomos_shell_v1::Event) {
+        for instance in &self.instances {
+            say(instance, event());
+            say(instance, atomos_shell_v1::Event::Done);
         }
-        waiting
     }
 
-    /// `changed` is stale for every component bound.
-    fn changed(&mut self, changed: Changed) {
-        for component in &mut self.components {
-            component.outbox.stale(changed);
+    /// Tells `instance` everything, closed by one `done`.
+    fn tell_all(&self, instance: &AtomosShellV1) {
+        for (window, shown) in &self.windows {
+            say(instance, window_event(*window, shown));
         }
+        for (window, area) in &self.slots {
+            say(instance, slot_event(*window, *area));
+        }
+        let (count, active) = self.workspaces;
+        say(
+            instance,
+            atomos_shell_v1::Event::Workspaces { count, active },
+        );
+        say(
+            instance,
+            atomos_shell_v1::Event::Focus { window: self.focus },
+        );
+        say(
+            instance,
+            atomos_shell_v1::Event::Overview {
+                shown: u32::from(self.overview),
+            },
+        );
+        say(instance, switcher_event(&self.switching));
+        say(instance, atomos_shell_v1::Event::Done);
     }
 }
 
@@ -543,24 +402,19 @@ where
     fn bind(
         state: &mut D,
         _handle: &DisplayHandle,
-        client: &Client,
+        _client: &Client,
         resource: New<AtomosShellV1>,
         _global: &ShellGlobal,
         data_init: &mut DataInit<'_, D>,
     ) {
         let instance = data_init.init(resource, ());
-        state.bound();
         let shell = state.shell_state();
-        let outbox = Outbox::whole(&shell.state);
-        shell.components.push(Component {
-            instance,
-            client: client.id(),
-            outbox,
-        });
+        shell.tell_all(&instance);
+        shell.instances.push(instance);
     }
 
-    fn can_view(client: Client, _global: &ShellGlobal) -> bool {
-        permits(&client, Privilege::Shell)
+    fn can_view(client: Client, global: &ShellGlobal) -> bool {
+        (global.visible)(&client)
     }
 }
 
@@ -590,9 +444,8 @@ where
     ) {
         state
             .shell_state()
-            .components
-            .retain(|other| other.instance.id() != instance.id());
-        state.unbound();
+            .instances
+            .retain(|other| other.id() != instance.id());
     }
 }
 
@@ -603,6 +456,14 @@ enum Refused {
     /// `set_overview`'s value is neither 0 nor 1.
     #[error("set_overview takes 0 or 1, not {0}")]
     Shown(u32),
+    /// A workspace past the last.
+    #[error("workspace {index} of {count}: the last one's index is {}", count.saturating_sub(1))]
+    Workspace {
+        /// The index asked for.
+        index: u32,
+        /// How many there are.
+        count: u32,
+    },
     /// An area of a negative size.
     #[error("an area of {width}x{height}: no size is negative")]
     NegativeArea {
@@ -619,6 +480,14 @@ fn handle<D: ShellHandler>(
     state: &mut D,
     request: atomos_shell_v1::Request,
 ) -> Result<(), Refused> {
+    let workspace = |state: &mut D, index: u32| {
+        let count = state.shell_state().workspace_count();
+        if index < count {
+            Ok(index)
+        } else {
+            Err(Refused::Workspace { index, count })
+        }
+    };
     match request {
         atomos_shell_v1::Request::SetOverview { shown } => match shown {
             0 | 1 => state.set_overview(shown == 1),
@@ -629,8 +498,12 @@ fn handle<D: ShellHandler>(
         }
         atomos_shell_v1::Request::ActivateWindow { window } => state.activate_window(window),
         atomos_shell_v1::Request::CloseWindow { window } => state.close_window(window),
-        atomos_shell_v1::Request::SwitchWorkspace { index } => state.switch_workspace(index),
+        atomos_shell_v1::Request::SwitchWorkspace { index } => {
+            let index = workspace(state, index)?;
+            state.switch_workspace(index);
+        }
         atomos_shell_v1::Request::MoveWindowToWorkspace { window, index } => {
+            let index = workspace(state, index)?;
             state.move_window_to_workspace(window, index);
         }
         atomos_shell_v1::Request::SetOverviewAreas {

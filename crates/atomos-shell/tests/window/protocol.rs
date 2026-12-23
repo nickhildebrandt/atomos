@@ -22,13 +22,11 @@ use atomos_shell_model::desktop::{Area, Changes, Desktop};
 use atomos_syscall::process::{ChildStatus, waitid_pidfd};
 use atomos_syscall_process::process::WaitIdOptions;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::access::ClientAccess;
 use atomos_wayland::shell::{
-    Area as ServerArea, PIECE_BYTES, ShellHandler, ShellState, Switching, Window as ServerWindow,
+    Area as ServerArea, ShellHandler, ShellState, Switching, Window as ServerWindow,
 };
-use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::Display;
-use wayland_server::backend::ClientId;
+use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 
 use crate::{registered, test, until};
 
@@ -74,24 +72,24 @@ pub(crate) fn protocol_tests() -> Vec<Test> {
     ]
 }
 
+/// The data of a client the compositor started for its shell.
+#[derive(Debug, Default)]
+struct Component;
+
+impl ClientData for Component {
+    fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {}
+}
+
 /// The compositor's side: the state, and each request handed to it.
 struct Server {
     shell: ShellState,
     asked: Vec<String>,
-    /// How often a component bound the global.
-    bound: usize,
 }
 
 impl ShellHandler for Server {
     fn shell_state(&mut self) -> &mut ShellState {
         &mut self.shell
     }
-
-    fn bound(&mut self) {
-        self.bound += 1;
-    }
-
-    fn unbound(&mut self) {}
 
     fn set_overview(&mut self, shown: bool) {
         self.asked.push(format!("overview {shown}"));
@@ -128,33 +126,31 @@ atomos_wayland::delegate_shell!(Server);
 struct World {
     display: Display<Server>,
     server: Server,
-    /// The application whose windows the shell is told.
-    application: ClientId,
-    /// The application's end of its connection, kept open.
-    _application: UnixStream,
+}
+
+thread_local! {
+    /// Whether a client asked a world for its globals since it was last
+    /// cleared: its registry was read.
+    static ASKED_GLOBALS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Every client sees the shell's global; that one asked is recorded.
+fn visible(_: &wayland_server::Client) -> bool {
+    ASKED_GLOBALS.with(|asked| asked.set(true));
+    true
 }
 
 impl World {
     fn new() -> Self {
         let display = Display::<Server>::new()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let shell = ShellState::new::<Server>(&display.handle());
-        let (theirs, ours) =
-            UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let application = display
-            .handle()
-            .insert_client(theirs, Arc::new(ClientAccess::public()))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-            .id();
+        let shell = ShellState::new::<Server>(&display.handle(), visible);
         Self {
             display,
             server: Server {
                 shell,
                 asked: Vec::new(),
-                bound: 0,
             },
-            application,
-            _application: ours,
         }
     }
 
@@ -165,20 +161,18 @@ impl World {
         let _ = self
             .display
             .handle()
-            .insert_client(theirs, Arc::new(ClientAccess::shell(ShellRole::Switcher)))
+            .insert_client(theirs, Arc::new(Component))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         ours
     }
 
-    /// The display dispatches its clients, tells each component a piece
-    /// of the state and flushes what it said; the main context runs what
-    /// the client read.
+    /// The display dispatches its clients and flushes what it said; the
+    /// main context runs what the client read.
     fn pump(&mut self) {
         for _ in 0..4 {
             self.display
                 .dispatch_clients(&mut self.server)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            self.server.shell.tell(|_| PIECE_BYTES);
             let _ = self.display.flush_clients();
             let context = glib::MainContext::default();
             while context.iteration(false) {}
@@ -215,13 +209,11 @@ fn server_window(app_id: &str, title: &str) -> ServerWindow {
 
 fn groups_reach_the_state_at_done() {
     let mut world = World::new();
-    assert_eq!(
-        world.server.shell.window(
-            7,
-            &world.application,
-            &server_window("test.atomos.Clocks", "Clocks")
-        ),
-        Ok(())
+    assert!(
+        world
+            .server
+            .shell
+            .window(7, &server_window("test.atomos.Clocks", "Clocks"))
     );
     world.server.shell.workspaces(2, 1);
     world.server.shell.switcher(Switching {
@@ -331,15 +323,8 @@ fn an_ended_connection() {
     let (shell, _, lost) = client(&mut world);
     world.pump();
     assert!(shell.is_bound());
-    // A request out of range -- an area of a negative size -- ends the
-    // component, as the protocol says.
-    let negative = Area {
-        x: 0,
-        y: 0,
-        width: -1,
-        height: 10,
-    };
-    shell.request(&Request::OverviewAreas(negative, Area::default()));
+    // A request out of range ends the component, as the protocol says.
+    shell.request(&Request::SwitchWorkspace(9));
     world.pump();
     for _ in 0..50 {
         if lost.get() {
@@ -554,13 +539,11 @@ fn a_started_component_speaks() {
         Some(socket),
     );
     world.pump();
-    assert_eq!(
-        world.server.shell.window(
-            3,
-            &world.application,
-            &server_window("test.atomos.Music", "Albums")
-        ),
-        Ok(())
+    assert!(
+        world
+            .server
+            .shell
+            .window(3, &server_window("test.atomos.Music", "Albums"))
     );
     world.server.shell.switcher(Switching {
         windows: vec![3],
@@ -581,6 +564,7 @@ fn a_component_process_ends_with_its_connection() {
     // which the variable names.
     let mut world = World::new();
     world.server.shell.workspaces(2, 0);
+    ASKED_GLOBALS.with(|asked| asked.set(false));
     let socket: OwnedFd = world.socket().into();
     let mut said =
         tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -591,19 +575,16 @@ fn a_component_process_ends_with_its_connection() {
     );
     // The child's copy is its alone from here on.
     drop(socket);
-    // The component connects -- it binds the global its registry names,
-    // which it asks for before GTK opens a window -- and runs while the
-    // compositor's end is open; it ends when the end is closed, said to the
-    // journal.
+    // The component connects -- its registry is read, which it asked for
+    // before GTK opened a window -- and runs while the compositor's end is
+    // open; it ends when the end is closed, said to the journal.
     let deadline = std::time::Instant::now() + Timeout::Start.duration();
-    while world.server.bound == 0 && std::time::Instant::now() < deadline {
+    let connected = || ASKED_GLOBALS.with(Cell::get);
+    while !connected() && std::time::Instant::now() < deadline {
         world.pump();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert_eq!(
-        world.server.bound, 1,
-        "the component never bound the global"
-    );
+    assert!(connected(), "the component never connected");
     let running = waitid_pidfd(&child, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(world);

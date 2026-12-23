@@ -44,7 +44,7 @@
 use std::os::fd::BorrowedFd;
 use std::sync::{Mutex, Weak};
 
-use atomos_wayland_protocols::role::ShellRole;
+use crate::access::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;

@@ -372,19 +372,6 @@
             </binding>
           </object>
         </child>
-        <child type="overlay">
-          <!-- A launch that failed, said where the person asked for it --
-               and so said without the session bus as well -- above the
-               dash, over the windows' area rather than in it. -->
-          <object class="GtkLabel" id="launch_failure">
-            <property name="visible">false</property>
-            <property name="can-target">false</property>
-            <property name="halign">center</property>
-            <property name="valign">end</property>
-            <property name="wrap">true</property>
-            <property name="justify">center</property>
-          </object>
-        </child>
       </object>
     </property>
   </template>

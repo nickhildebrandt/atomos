@@ -17,10 +17,10 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::access::ShellRole;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_v2::ZwpInputMethodV2;
-use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
     ContentHint, ContentPurpose, ZwpTextInputV3,
