@@ -34,11 +34,14 @@ fn main() {
 }
 
 /// The role of a grandchild: the end of the shell that started it heard as
-/// `SIGKILL`, said once it is set, and otherwise a minute's sleep that
-/// would fail the claim by its deadline.
+/// `SIGKILL`, and otherwise a minute's sleep that would fail the claim by its
+/// deadline. Once its signal is set it says so with its own ID, `set <pid>`:
+/// the one line of a pipe no other process writes, so the first line the
+/// claim reads is this one, in one `write` of fewer than `PIPE_BUF` bytes
+/// (pipe(7)).
 fn heir() {
     process::set_parent_process_death_signal(Some(Signal::KILL)).expect("set");
-    println!("set");
+    println!("set {}", std::process::id());
     std::thread::sleep(Duration::from_secs(60));
     std::process::exit(3);
 }
@@ -100,29 +103,34 @@ fn the_signal_a_parent_s_end_sends_is_set_and_taken_away() {
     assert_eq!(process::parent_process_death_signal(), Ok(started));
 }
 
-/// The ID a line of the form `<pid>` read from `reader` says.
+/// The ID the heir's one line says: `set `, a positive decimal integer and
+/// the line's end, nothing else. Any other line, an empty one at the end of
+/// the output among them, fails the claim, naming the line it read.
 fn pid_said(line: &str) -> Pid {
-    Pid::from_raw(line.trim().parse().expect("an ID")).expect("a positive one")
+    line.strip_prefix("set ")
+        .and_then(|id| id.strip_suffix('\n'))
+        .filter(|id| id.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|id| id.parse().ok())
+        .and_then(Pid::from_raw)
+        .unwrap_or_else(|| panic!("the heir said {line:?}, not `set <positive ID>`"))
 }
 
 fn an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end() {
     process::set_child_subreaper().expect("made the reaper");
-    // A shell that starts this program as the heir and says its ID, then
-    // waits for it: the heir's parent is the shell.
+    // A shell that starts this program as the heir and waits for it: the
+    // heir's parent is the shell, and the heir the one writer of the pipe.
     let program = std::env::current_exe().expect("this program");
     let mut shell = atomos_testkit::run::command("/bin/sh")
-        .args([
-            "-c",
-            "\"$0\" & echo $!; wait",
-            program.to_str().expect("UTF-8"),
-        ])
+        .args(["-c", "\"$0\" & wait", program.to_str().expect("UTF-8")])
         .env(ROLE, "heir")
         .stdout(Stdio::piped())
         .spawn()
         .expect("started");
-    let mut lines = BufReader::new(shell.stdout.take().expect("its output")).lines();
-    let heir = pid_said(&lines.next().expect("a line").expect("read"));
-    assert_eq!(lines.next().expect("a line").expect("read"), "set");
+    let mut said = String::new();
+    BufReader::new(shell.stdout.take().expect("its output"))
+        .read_line(&mut said)
+        .expect("read");
+    let heir = pid_said(&said);
     // The shell ended: the heir hears it as `SIGKILL`, and it is handed to
     // this process, which reaps it -- or it sleeps on, and the deadline
     // fails the claim.
