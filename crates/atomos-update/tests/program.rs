@@ -1,43 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The program, each of its parts as its unit starts it: on a machine in the
-//! test's directory, the writer asking a fetcher behind a socket, which
-//! fetches over HTTPS from a project's update address on the loopback --
-//! the whole way, with what each part says and the status it exits with.
+//! test's directory, with what each part says and the status it exits with.
 //! And the program itself, started as its units start it on a machine that
-//! is no slot's: each says so, and exits as its unit expects.
+//! is no slot's: each says so, and exits as its unit expects. The writer of
+//! a push is `pushed.rs`'s.
 
 mod common;
 
 use std::ffi::OsString;
-use std::io::{BufReader, Read as _};
-use std::os::unix::net::UnixListener;
 
 use atomos_image::disk;
 use atomos_testkit::timeout::Timeout;
 use atomos_update::program::{Context, run_with};
-use atomos_update::source::Handed;
 
-use common::published::{Published, identity};
-use common::{Closed, Left, Machine, NEWER, RUNNING, Update, running_manifest, today};
+use common::{Closed, Left, Machine, NEWER, RUNNING, running_manifest, today};
 
-/// The machine with its update address at `published`, and the context a
-/// run on it has: an agent that trusts `identity`'s certificate alone.
-fn context(machine: &Machine, published: &Published, identity: &str) -> Context {
-    machine.write(
-        atomos_update::settings::FILE,
-        format!("project office\nmachine gw\nfrom {}\n", published.url()),
-    );
-    let agent = atomos_https::agent_trusting_only(
-        ureq::Agent::config_builder()
-            .https_only(true)
-            .timeout_global(Some(Timeout::Answer.duration())),
-        identity,
-    )
-    .expect("the certificate trusted");
+/// The context a run on `machine` has.
+fn context(machine: &Machine) -> Context {
     Context {
         root: machine.root().to_path_buf(),
-        agent,
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
@@ -52,7 +34,7 @@ fn answered(context: &Context, arguments: &[&str]) -> (u8, String) {
         .map(OsString::from)
         .collect();
     let mut output = Vec::new();
-    let status = run_with(arguments, context, &mut &b""[..], &mut output);
+    let status = run_with(arguments, context, &mut output);
     (status, String::from_utf8(output).expect("text"))
 }
 
@@ -62,211 +44,7 @@ fn ran(context: &Context, arguments: &[&str]) -> u8 {
         .chain(arguments.iter().copied())
         .map(OsString::from)
         .collect();
-    run_with(arguments, context, &mut &b""[..], &mut Vec::new())
-}
-
-/// The fetcher behind the machine's socket, as systemd starts it for each
-/// connection: `fetch`, the connection its standard input and output.
-fn fetcher_behind_the_socket(context: Context) -> std::thread::JoinHandle<()> {
-    let socket = context.root.join(atomos_update::source::SOCKET);
-    std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
-    // Bound by its path, as systemd binds it: the machine's root is a
-    // shallow directory (`Machine::on`), whose path an address
-    // holds wherever the checkout lies.
-    let listener = UnixListener::bind(&socket).expect("bound");
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else {
-                return;
-            };
-            let mut input = BufReader::new(stream.try_clone().expect("its reading half"));
-            let mut output = stream;
-            run_with(
-                ["atomos-update", "fetch"].map(OsString::from),
-                &context,
-                &mut input,
-                &mut output,
-            );
-        }
-    })
-}
-
-#[test]
-fn the_writer_writes_what_the_fetcher_fetched_over_https_and_says_so() {
-    let identity = identity();
-    let machine = Machine::new(None);
-    let update = Update::of(NEWER, &machine.key);
-    for (name, bytes) in update.served(&machine.key) {
-        machine.write(&format!("published/gw/{name}"), bytes);
-    }
-    let published = Published::start(&machine.path("published"), &identity);
-    let context = context(&machine, &published, &identity);
-    let _fetcher = fetcher_behind_the_socket(context.clone());
-    // A UKI of a version no slot holds that the ESP will not let go of: said,
-    // and left.
-    machine.write("efi/EFI/Linux/atomos_20261001T0800Z.efi/kept", b"");
-    assert_eq!(ran(&context, &["newer"]), 0, "a newer version");
-    // A minimum ahead of the clock, said at the highest priority: a newer
-    // version all the same, held to the version that runs alone.
-    let in_force = atomos_image::floor::count(
-        atomos_update::floor::day_of(RUNNING)
-            .expect("a day")
-            .number(),
-    );
-    machine.floor_count(atomos_image::floor::count(today().days_later(30).number()));
-    assert_eq!(ran(&context, &["newer"]), 0, "ahead");
-    machine.floor_count(in_force);
-    // No manifest beside the UKI that runs, the minimum anchored: the
-    // manifest taken away -- said at the highest priority, and a newer
-    // version all the same, held to the minimum alone, as no version is
-    // believed to run (review 3, major 2). At the minimum's first count --
-    // the manifest taken away before the first boot was marked good -- said,
-    // and a newer version all the same,
-    // held to the name it was started under and the minimum (decision
-    // 0078).
-    let kept = machine.path(&format!("efi/{}", disk::boot_manifest(RUNNING)));
-    let manifest = std::fs::read(&kept).expect("kept");
-    std::fs::remove_file(&kept).expect("taken away");
-    assert_eq!(ran(&context, &["newer"]), 0, "anchored, unproven");
-    machine.floor_count(1);
-    assert_eq!(ran(&context, &["newer"]), 0, "unanchored, unproven");
-    machine.floor_count(in_force);
-    std::fs::write(&kept, manifest).expect("kept again");
-    // Not while the version that runs is on trial.
-    let running = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"));
-    let counted = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}+2-1.efi"));
-    std::fs::rename(&running, &counted).expect("counted");
-    assert_eq!(ran(&context, &["newer"]), 1, "on trial");
-    std::fs::rename(&counted, &running).expect("blessed");
-    // Into the free slot alone.
-    assert_eq!(ran(&context, &["write", "a"]), 1, "the running slot");
-    assert_eq!(ran(&context, &["write", "c"]), 1, "no slot");
-    // Asked for once a newer version, once with the minimum ahead, and
-    // twice with the version that runs unproven, anchored or not.
-    assert_eq!(published.fetched("gw/manifest"), 4);
-    assert_eq!(ran(&context, &["write", "b"]), 0, "written");
-    assert_eq!(published.fetched(&format!("gw/{NEWER}.root.raw")), 1);
-    let (system, _) = machine.slot_b();
-    assert_eq!(system[..update.system.len()], update.system[..]);
-    // Written, and the version before started again over it: neither
-    // written again nor the machine started again.
-    assert_eq!(ran(&context, &["newer"]), 1, "passed over");
-    // Its last step cut short by a power cut -- the version that runs not
-    // ranked below -- finished at the next pass, nothing fetched again.
-    let ranked = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}+1.efi"));
-    std::fs::rename(&ranked, &running).expect("the ranking undone");
-    assert_eq!(ran(&context, &["newer"]), 0, "not ranked");
-    assert_eq!(ran(&context, &["write", "b"]), 0, "ranked");
-    assert!(ranked.is_file());
-    assert_eq!(published.fetched(&format!("gw/{NEWER}.root.raw")), 1);
-    // Started once, and the machine back on the version before: the same.
-    let placed = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"));
-    let tried = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}+2-1.efi"));
-    std::fs::rename(&placed, &tried).expect("tried");
-    assert_eq!(ran(&context, &["newer"]), 1, "gone back from");
-    std::fs::rename(&tried, &placed).expect("untried");
-    // Once it runs -- its system the one verified -- marked good, there is
-    // nothing newer, and nothing to write.
-    machine.write("etc/os-release", format!("IMAGE_VERSION={NEWER}\n"));
-    machine.booted(&update.manifest.root_hash);
-    std::fs::rename(
-        machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi")),
-        machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}.efi")),
-    )
-    .expect("blessed");
-    assert_eq!(ran(&context, &["newer"]), 1, "it runs");
-    assert_eq!(ran(&context, &["write", "b"]), 1, "nothing to write");
-    // A newer one that did not start is not tried again.
-    machine.write("etc/os-release", format!("IMAGE_VERSION={RUNNING}\n"));
-    machine.booted(&common::RUNNING_ROOT);
-    machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
-    assert_eq!(ran(&context, &["newer"]), 1, "it did not start");
-    // A manifest no administrator signed fails the unit.
-    machine.write(
-        "published/gw/manifest",
-        update
-            .manifest
-            .signed(&atomos_vault::administrator::PrivateKey::generate().expect("a key"))
-            .expect("signed"),
-    );
-    assert_eq!(ran(&context, &["newer"]), 255, "refused");
-    // One past its day is said as a warning: nothing on the machine is
-    // wrong, and the unit is not failed for it.
-    let mut stale = update.manifest.clone();
-    stale.expires = "2026-12-01".parse().expect("a day");
-    machine.write(
-        "published/gw/manifest",
-        stale.signed(&machine.key).expect("signed"),
-    );
-    assert_eq!(ran(&context, &["newer"]), 1, "expired");
-}
-
-#[test]
-fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
-    let identity = identity();
-    let machine = Machine::new(None);
-    let mut update = Update::of(NEWER, &machine.key);
-    update.manifest.requirements.minimum.memory = 64 << 30;
-    update.manifest.requirements.recommended.memory = 64 << 30;
-    for (name, bytes) in update.served(&machine.key) {
-        machine.write(&format!("published/gw/{name}"), bytes);
-    }
-    let published = Published::start(&machine.path("published"), &identity);
-    let context = context(&machine, &published, &identity);
-    let _fetcher = fetcher_behind_the_socket(context.clone());
-    // The machine's four gibibytes are short of the version's 64: refused
-    // with an alarm, the unit failed, and the version that runs stays.
-    assert_eq!(ran(&context, &["newer"]), 255, "refused");
-    assert_eq!(ran(&context, &["write", "b"]), 1, "nothing written");
-    assert!(
-        !machine
-            .path(&format!("efi/{}", disk::boot_image(NEWER)))
-            .exists()
-    );
-    assert_eq!(published.fetched(&format!("gw/{NEWER}.root.raw")), 0);
-    // A machine whose hardware was not recorded, or whose record does not
-    // read, is held to what the version that runs needs alone: a version
-    // that asks no more is written, said at the highest priority -- never
-    // refused, which would keep the reader's fault on the machine for good.
-    let relative = format!(
-        "{}/{}",
-        atomos_hardware::inventory::RECORDED.trim_start_matches('/'),
-        atomos_hardware::inventory::RECORD
-    );
-    std::fs::remove_file(machine.path(&relative)).expect("taken away");
-    let fits = Update::of(NEWER, &machine.key);
-    machine.write(
-        "published/gw/manifest",
-        fits.manifest.signed(&machine.key).expect("signed"),
-    );
-    assert_eq!(ran(&context, &["newer"]), 0, "not known, held to what runs");
-    machine.write(&relative, "memory x\n");
-    assert_eq!(ran(&context, &["newer"]), 0, "no record, held to what runs");
-    // The version that asks more, and the machine unread: refused.
-    machine.write(
-        "published/gw/manifest",
-        update.manifest.signed(&machine.key).expect("signed"),
-    );
-    assert_eq!(ran(&context, &["newer"]), 255, "more than what runs");
-    // Recorded without the TPM the version that runs needs as well: a
-    // reader's fault, said, and written.
-    let mut misread = common::HARDWARE.clone();
-    misread
-        .capabilities
-        .remove(&atomos_hardware::capability::Capability::Tpm2);
-    machine.hardware(&misread);
-    machine.write(
-        "published/gw/manifest",
-        fits.manifest.signed(&machine.key).expect("signed"),
-    );
-    assert_eq!(ran(&context, &["newer"]), 0, "contradicted, and written");
-    // Recorded again, it carries the one that fits: written.
-    machine.hardware(&common::HARDWARE);
-    machine.write(
-        "published/gw/manifest",
-        fits.manifest.signed(&machine.key).expect("signed"),
-    );
-    assert_eq!(ran(&context, &["newer"]), 0, "a newer version it carries");
+    run_with(arguments, context, &mut Vec::new())
 }
 
 /// The kernel's files of a machine of `blocks` memory blocks of 128 MiB,
@@ -297,13 +75,7 @@ fn kernel_of(machine: &Machine, blocks: u32, secure_boot: u8) {
 #[test]
 fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = context(&machine);
     // Two gibibytes, and everything else the version that runs needs: held,
     // and recorded -- the processor's capabilities as CPUID answers here.
     kernel_of(&machine, 16, 1);
@@ -385,115 +157,12 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
 }
 
 #[test]
-fn an_address_out_of_reach_or_a_part_not_all_there_yet_is_tried_again() {
-    let identity = identity();
-    let machine = Machine::new(None);
-    let update = Update::of(NEWER, &machine.key);
-    let served = update.served(&machine.key);
-    for (name, bytes) in &served {
-        machine.write(&format!("published/gw/{name}"), bytes);
-    }
-    let published = Published::start(&machine.path("published"), &identity);
-    let context = context(&machine, &published, &identity);
-    let _fetcher = fetcher_behind_the_socket(context.clone());
-    // The server's copy of the system not all there yet: as many bytes as
-    // it has, handed over whole -- the slot cleared, the version not noted.
-    let system = format!("{NEWER}.root.raw");
-    machine.write(
-        &format!("published/gw/{system}"),
-        &served[&system][..served[&system].len() / 2],
-    );
-    assert_eq!(ran(&context, &["write", "b"]), 1, "not all there");
-    let (written, _) = machine.slot_b();
-    assert!(written.iter().all(|byte| *byte == 0), "the slot cleared");
-    // No fault of the version's: it is newer still, tried at the next pass.
-    assert_eq!(ran(&context, &["newer"]), 0, "not noted");
-    // A part the server does not have: it answers with a line saying so,
-    // which is no part, and its hash refuses it. Failed twice, the version
-    // waits a day.
-    std::fs::remove_file(machine.path(&format!("published/gw/{system}"))).expect("taken away");
-    assert_eq!(ran(&context, &["write", "b"]), 1, "not there");
-    assert_eq!(ran(&context, &["newer"]), 1, "waiting");
-    assert_eq!(ran(&context, &["write", "b"]), 1, "waiting");
-    machine.write(&format!("published/gw/{system}"), &served[&system]);
-    let tomorrow = Context {
-        today: today().days_later(1),
-        ..context.clone()
-    };
-    assert_eq!(ran(&tomorrow, &["newer"]), 0, "tried again");
-    assert_eq!(ran(&tomorrow, &["write", "b"]), 0, "written");
-    // An address out of reach: a warning, and the unit not failed.
-    let gone = published.url();
-    drop(published);
-    machine.write(
-        atomos_update::settings::FILE,
-        format!("project office\nmachine gw\nfrom {gone}\n"),
-    );
-    assert_eq!(ran(&context, &["newer"]), 1, "out of reach");
-}
-
-#[test]
-fn the_fetcher_fetches_what_it_is_asked_for_and_nothing_else() {
-    let identity = identity();
-    let machine = Machine::new(None);
-    machine.write("published/gw/manifest", b"atomos-update 1\n");
-    let published = Published::start(&machine.path("published"), &identity);
-    let context = context(&machine, &published, &identity);
-    // What it hands on, as the writer reads it: the file, or what reading
-    // said of a file not handed over whole.
-    let fetch = |asked: &[u8]| {
-        let mut output = Vec::new();
-        let status = run_with(
-            ["atomos-update", "fetch"].map(OsString::from),
-            &context,
-            &mut &asked[..],
-            &mut output,
-        );
-        let mut read = Vec::new();
-        let read = Handed::from(&output[..])
-            .read_to_end(&mut read)
-            .map(|_| read)
-            .map_err(|error| error.kind());
-        (status, read)
-    };
-    let cut = Err(std::io::ErrorKind::UnexpectedEof);
-    assert_eq!(fetch(b"manifest\n"), (0, Ok(b"atomos-update 1\n".to_vec())));
-    assert_eq!(fetch(b"../../etc/shadow\n"), (1, cut));
-    // A part the server does not have: OpenSSL's server answers with a line
-    // saying so, which is handed on as it is -- no part, which the writer
-    // holds to the manifest's hash. A server's 404 is the fetcher's own
-    // test's (`fetch::tests`).
-    let (status, handed) = fetch(format!("{NEWER}.efi\n").as_bytes());
-    assert_eq!(status, 0);
-    let handed = String::from_utf8(handed.expect("handed whole")).expect("text");
-    assert!(handed.starts_with("Error opening"), "{handed}");
-    machine.write(atomos_update::settings::FILE, "colour blue\n");
-    assert_eq!(fetch(b"manifest\n").0, 1);
-}
-
-#[test]
 fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = context(&machine);
     assert_eq!(ran(&context, &["upgrade"]), 2);
     assert_eq!(ran(&context, &[]), 2);
-    assert_eq!(ran(&context, &["write"]), 2, "no slot named");
-    // No fetcher behind the socket: the writer asks nobody, says so as a
-    // warning, and is tried again at the timer's next pass -- the unit not
-    // failed for an address that cannot be reached.
-    assert_eq!(ran(&context, &["newer"]), 1);
-    assert_eq!(ran(&context, &["write", "b"]), 1);
-    // Systemd starts the free slot's writer alone: B, as the machine runs
-    // from A.
-    assert_eq!(ran(&context, &["free", "b"]), 0);
-    assert_eq!(ran(&context, &["free", "a"]), 1, "the slot that runs");
-    assert_eq!(ran(&context, &["free", "c"]), 1, "no slot");
+    assert_eq!(ran(&context, &["take"]), 2, "no slot named");
     // What udev links each device by: each slot's two partitions by where
     // they lie, whatever they hold.
     for (device, link) in [
@@ -517,11 +186,9 @@ fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     }
     // Said where udev went away: still 0, as udev expects of what it imports.
     let arguments = ["atomos-update", "slot-of", "vda2"].map(OsString::from);
-    assert_eq!(run_with(arguments, &context, &mut &b""[..], &mut Closed), 0);
-    // A machine that runs from no slot: no slot is free, and nothing
-    // linked.
+    assert_eq!(run_with(arguments, &context, &mut Closed), 0);
+    // A machine that runs from no slot: nothing linked.
     std::fs::remove_dir_all(machine.path("sys/class/block/dm-0")).expect("removed");
-    assert_eq!(ran(&context, &["free", "b"]), 255);
     assert_eq!(answered(&context, &["slot-of", "vda2"]), (0, String::new()));
 }
 
@@ -531,13 +198,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // program holds what they read to the version that runs, and says the
     // count it is raised to once that version is marked good.
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = context(&machine);
     let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
     let at = atomos_image::floor::count(running_day.number());
     // Counted to the day that runs already: held, and raised to its own.
@@ -650,7 +311,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // Where the unit went away before it read the answer.
     machine.floor(1);
     let arguments = ["atomos-update", "floor", "raise"].map(OsString::from);
-    assert_eq!(run_with(arguments, &context, &mut &b""[..], &mut Closed), 1);
+    assert_eq!(run_with(arguments, &context, &mut Closed), 1);
 }
 
 #[test]
@@ -662,13 +323,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     use atomos_image::floor::DIRECTORY;
     use atomos_image::floor::proven::{NEXT, REPLACE, written};
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = context(&machine);
     let at = atomos_image::floor::count(
         atomos_update::floor::day_of(RUNNING)
             .expect("a day")
@@ -792,13 +447,7 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
     use atomos_image::floor::DIRECTORY;
     use atomos_image::floor::proven::{NEXT, REPLACE};
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = context(&machine);
     let directory = DIRECTORY.trim_start_matches('/');
     let next = machine.path(&format!("{directory}/{NEXT}"));
     let replace = machine.path(&format!("{directory}/{REPLACE}"));
@@ -934,31 +583,64 @@ fn the_proof_of_a_build_on_its_day_records_the_version_installed(
     assert_eq!(ran(&after, &["floor", "held"]), 1, "the day after");
 }
 
-#[test]
-fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
-    let identity = identity();
-    let machine = Machine::new(None);
-    // Nothing fetched: an address served, and never asked.
-    machine.write("published/gw/manifest", b"");
-    let published = Published::start(&machine.path("published"), &identity);
-    let context = context(&machine, &published, &identity);
-    let variable = format!(
+/// The file systemd-boot counts this boot's try in, named on `machine` by
+/// the firmware's variable as systemd-boot sets it: `name` in `EFI/Linux`.
+fn counted_in(machine: &Machine, name: &str) {
+    let mut bytes = vec![7, 0, 0, 0];
+    for unit in format!("\\EFI\\Linux\\{name}").encode_utf16().chain([0]) {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    machine.write(&loader_boot_count_path(), bytes);
+}
+
+/// Where the firmware's variable `LoaderBootCountPath` is, under the root.
+fn loader_boot_count_path() -> String {
+    format!(
         "{}/{}",
         atomos_update::machine::EFIVARS,
         atomos_init::slot::LOADER_BOOT_COUNT_PATH
-    );
-    let counted_in = |name: &str| {
-        let mut bytes = vec![7, 0, 0, 0];
-        for unit in format!("\\EFI\\Linux\\{name}").encode_utf16().chain([0]) {
-            bytes.extend_from_slice(&unit.to_le_bytes());
-        }
-        machine.write(&variable, bytes);
-    };
+    )
+}
+
+/// The reason to start the machine again `reason` left on `machine`, if any.
+fn reason(machine: &Machine, reason: atomos_update::machine::Restart) -> Option<String> {
+    std::fs::read_to_string(
+        machine
+            .path(atomos_update::machine::RESTART)
+            .join(reason.file()),
+    )
+    .ok()
+}
+
+/// Requirement: decision 0067 -- a version on trial whose boot did not
+/// complete starts the machine again where a version keeps a try, and
+/// nothing else does; the decision is the program's, run confined, and
+/// reaches systemd as a reason left where the unit that starts the machine
+/// again is conditioned on it. Technique: state transition over the trial's
+/// states, and the faults of each read and of the reason's write. Oracle:
+/// decision 0067 and the Boot Loader Specification's boot counting.
+#[test]
+fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
+    use atomos_update::machine::{RESTART, Restart};
+    let machine = Machine::new(None);
+    let context = context(&machine);
     let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
-    // Not counted, or marked since.
-    assert_eq!(ran(&context, &["trial"]), 1, "not counted");
-    counted_in(&format!("atomos_{NEWER}+2-1.efi"));
-    assert_eq!(ran(&context, &["trial"]), 1, "marked");
+    let reasons = || {
+        std::fs::read_dir(machine.path(RESTART))
+            .expect("listed")
+            .count()
+    };
+    // Reasons a run cut short left -- before the unit that starts the
+    // machine again was started on them -- taken away first.
+    for left in [Restart::Written, Restart::Trial] {
+        machine.write(&format!("{RESTART}/{}", left.file()), b"left\n");
+    }
+    // Not counted, or marked since: nothing to do, and no reason left.
+    assert_eq!(ran(&context, &["trial"]), 0, "not counted");
+    assert_eq!(reasons(), 0, "the reasons left before taken away");
+    counted_in(&machine, &format!("atomos_{NEWER}+2-1.efi"));
+    assert_eq!(ran(&context, &["trial"]), 0, "marked");
+    assert_eq!(reason(&machine, Restart::Trial), None);
     // The new version's last try, the one before ranked below it.
     std::fs::rename(
         linux(&format!("atomos_{RUNNING}.efi")),
@@ -966,15 +648,50 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     )
     .expect("ranked");
     machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
-    counted_in(&format!("atomos_{NEWER}+0-3.efi"));
+    counted_in(&machine, &format!("atomos_{NEWER}+0-3.efi"));
     assert_eq!(ran(&context, &["trial"]), 0, "the version before next");
+    assert_eq!(
+        reason(&machine, Restart::Trial).as_deref(),
+        Some(
+            "the version that runs is on trial, and its boot did not complete: the machine \
+             starts again, a try counted off\n"
+        )
+    );
+    // A reason that cannot be left: the machine is not started again.
+    std::fs::remove_file(machine.path(RESTART).join(Restart::Trial.file())).expect("taken away");
+    let restart_mode = |mode| {
+        std::fs::set_permissions(
+            machine.path(RESTART),
+            std::os::unix::fs::PermissionsExt::from_mode(mode),
+        )
+        .expect("set");
+    };
+    restart_mode(0o500);
+    let unwritten = ran(&context, &["trial"]);
+    restart_mode(0o755);
+    assert_eq!(unwritten, 1, "no reason left");
+    assert_eq!(reasons(), 0);
+    // Reasons left before that cannot be taken away: nothing decided.
+    std::fs::remove_dir(machine.path(RESTART)).expect("taken away");
+    assert_eq!(
+        ran(&context, &["trial"]),
+        1,
+        "the reasons before not taken away"
+    );
+    std::fs::create_dir(machine.path(RESTART)).expect("made again");
+    machine.write(&format!("{RESTART}/{}", Restart::Written.file()), b"left\n");
+    restart_mode(0o500);
+    let kept = ran(&context, &["trial"]);
+    restart_mode(0o755);
+    assert_eq!(kept, 1, "a reason before that cannot be taken away");
+    std::fs::remove_file(machine.path(RESTART).join(Restart::Written.file())).expect("taken away");
     // Its fallback boot, its one try counted: the machine stays.
     std::fs::rename(
         linux(&format!("atomos_{RUNNING}+1.efi")),
         linux(&format!("atomos_{RUNNING}+0-1.efi")),
     )
     .expect("counted");
-    counted_in(&format!("atomos_{RUNNING}+0-1.efi"));
+    counted_in(&machine, &format!("atomos_{RUNNING}+0-1.efi"));
     assert_eq!(ran(&context, &["trial"]), 1, "no try left");
     // An ESP that does not list, and a variable that does not read.
     let mode = |mode| {
@@ -987,10 +704,66 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     mode(0o300);
     let unlisted = ran(&context, &["trial"]);
     mode(0o755);
-    assert_eq!(unlisted, 255, "unlisted");
-    std::fs::remove_file(machine.path(&variable)).expect("taken away");
-    std::fs::create_dir_all(machine.path(&variable)).expect("a directory in its place");
-    assert_eq!(ran(&context, &["trial"]), 255, "unread");
+    assert_eq!(unlisted, 1, "unlisted");
+    std::fs::remove_file(machine.path(&loader_boot_count_path())).expect("taken away");
+    std::fs::create_dir_all(machine.path(&loader_boot_count_path()))
+        .expect("a directory in its place");
+    assert_eq!(ran(&context, &["trial"]), 1, "unread");
+    // No firmware's variables at all: not taken for a boot not counted.
+    std::fs::remove_dir_all(machine.path(atomos_update::machine::EFIVARS)).expect("taken away");
+    assert_eq!(ran(&context, &["trial"]), 1, "no variables");
+}
+
+/// Requirement: decision 0078 -- the minimum is raised for a version marked
+/// good on this boot or never on trial, skipped on trial or marked bad, and
+/// where it cannot be said, the raise's unit fails rather than skip: a
+/// minimum never raised and nobody told would be no minimum. Technique:
+/// state transition over the boot's assessment, and each read's fault.
+/// Oracle: systemd-bless-boot.service(8) (`good`, `clean`,
+/// `indeterminate`, `bad`) and systemd.service(5) (`ExecCondition=`: 1 to
+/// 254 skip, 255 fails).
+#[test]
+fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
+    let assessed = || ran(&context, &["marked-good"]);
+    // Never counted: clean.
+    assert_eq!(assessed(), 0, "clean");
+    // Counted, and marked good since: its UKI under its name alone.
+    counted_in(&machine, &format!("atomos_{RUNNING}+2-1.efi"));
+    assert_eq!(assessed(), 0, "good");
+    // On trial, and marked bad.
+    std::fs::rename(
+        linux(&format!("atomos_{RUNNING}.efi")),
+        linux(&format!("atomos_{RUNNING}+2-1.efi")),
+    )
+    .expect("counted");
+    assert_eq!(assessed(), 1, "indeterminate");
+    std::fs::rename(
+        linux(&format!("atomos_{RUNNING}+2-1.efi")),
+        linux(&format!("atomos_{RUNNING}+0-1.efi")),
+    )
+    .expect("marked bad");
+    assert_eq!(assessed(), 1, "bad");
+    // Under none of its names, a name with no count, and an unread
+    // variable: not known, and failed.
+    std::fs::rename(
+        linux(&format!("atomos_{RUNNING}+0-1.efi")),
+        linux(&format!("atomos_{RUNNING}+1.efi")),
+    )
+    .expect("ranked below");
+    assert_eq!(assessed(), 255, "renamed");
+    counted_in(&machine, &format!("atomos_{RUNNING}.efi"));
+    assert_eq!(assessed(), 255, "no count");
+    machine.write(&loader_boot_count_path(), [7, 0, 0, 0]);
+    assert_eq!(assessed(), 255, "no file named");
+    std::fs::remove_file(machine.path(&loader_boot_count_path())).expect("taken away");
+    std::fs::create_dir_all(machine.path(&loader_boot_count_path()))
+        .expect("a directory in its place");
+    assert_eq!(assessed(), 255, "unread");
+    std::fs::remove_dir_all(machine.path(atomos_update::machine::EFIVARS)).expect("taken away");
+    assert_eq!(assessed(), 255, "no variables");
 }
 
 /// The program, started with `arguments` as `name`: its status and what it
@@ -1016,14 +789,14 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
         said.starts_with("<3>atomos-update: asked [\"upgrade\"]"),
         "{said}"
     );
-    let (status, said) = started(program, &["newer"]);
-    assert_eq!(status, Some(255));
+    // The report, whose unit reads the machine's settings first: not there,
+    // said, and failed.
+    let (status, said) = started(program, &["report"]);
+    assert_eq!(status, Some(1));
     assert!(
         said.starts_with("<3>atomos-update: reading /etc/atomos/update"),
         "{said}"
     );
-    assert_eq!(started(program, &["write", "b"]).0, Some(1));
-    assert_eq!(started(program, &["free", "b"]).0, Some(255));
     // For udev: nothing linked where the machine runs from no slot, and
     // nothing failed.
     let (status, said) = started(program, &["slot-of", "vda"]);
@@ -1054,157 +827,4 @@ fn runs_as(machine: &Machine, version: &str, signed: Option<&str>) {
             .expect("renamed with it");
         }
     }
-}
-
-/// The approval of the publish of `version`, `update`, whose manifest's
-/// SHA-256 is `statement`, by nick, on a machine running what `running`
-/// declares: every act it makes there named, signed with `key`.
-fn approval_of(
-    running: &atomos_update::manifest::Declared,
-    (statement, version, update): ([u8; 32], &str, &Update),
-    key: &atomos_vault::administrator::PrivateKey,
-) -> String {
-    let acts = atomos_update::braked::acts(
-        running,
-        &atomos_update::braked::Publish {
-            statement,
-            signer: "nick",
-            version,
-            declared: &update.manifest.declared,
-        },
-        &[],
-    );
-    atomos_brake::approval::Approval {
-        project: "office".to_owned(),
-        because: "a second administrator".to_owned(),
-        statements: vec![atomos_brake::approval::Statement {
-            digest: statement,
-            actor: "nick".to_owned(),
-            acts: acts.iter().map(atomos_brake::approval::Named::of).collect(),
-        }],
-    }
-    .signed(key)
-    .expect("signed")
-    .text()
-}
-
-#[test]
-fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects() {
-    // Decision 0097: the writer's `newer` passes a publish -- one
-    // publication, counted -- and skips the pass for one that wants a
-    // consent, every pass until an approval gives it; `brake` shows the
-    // ledger, alerts first, `brake metrics` exposes it, `brake anchor` says
-    // the count the anchor's units raise the TPM's counter to.
-    let identity = identity();
-    let machine = Machine::new(None);
-    let recovery = atomos_vault::administrator::PrivateKey::generate().expect("a key");
-    let running = atomos_update::manifest::Declared {
-        recovery: Some(recovery.public().expect("public")),
-        ..atomos_update::manifest::Declared::administrators(common::administrators(&machine.key))
-    };
-    machine.trusts(&running);
-    let publish = |update: &Update| {
-        for (name, bytes) in update.served(&machine.key) {
-            machine.write(&format!("published/gw/{name}"), bytes);
-        }
-        atomos_cryptography::digest::sha256(
-            &std::fs::read(machine.path("published/gw/manifest")).expect("published"),
-        )
-    };
-    let declaring = |version: &str, more: bool| {
-        let mut update = Update::of(version, &machine.key);
-        update.manifest.declared = running.clone();
-        if more {
-            let mut added = common::administrators(&recovery);
-            added[0].name = "anna".to_owned();
-            update.manifest.declared.administrators.extend(added);
-        }
-        update
-    };
-    publish(&declaring(NEWER, false));
-    let published = Published::start(&machine.path("published"), &identity);
-    let context = context(&machine, &published, &identity);
-    let _fetcher = fetcher_behind_the_socket(context.clone());
-    // One publication: written. No boot nor TPM sensed: said, and counted
-    // all the same.
-    assert_eq!(ran(&context, &["newer"]), 0, "passed");
-    // A second administrator, by the one there is: blocked, every pass;
-    // an approval that does not hold said, and releasing nothing.
-    let later = "20261213T1300Z";
-    let adding = declaring(later, true);
-    let statement = publish(&adding);
-    assert_eq!(ran(&context, &["newer"]), 1, "blocked");
-    let approval = |key| approval_of(&running, (statement, later, &adding), key);
-    let named = format!("published/gw/approval.{}", hex::encode(statement));
-    machine.write(&named, approval(&machine.key));
-    assert_eq!(
-        ran(&context, &["newer"]),
-        1,
-        "blocked before, the recovery key wanted"
-    );
-    // Shown, alerts first, and exposed -- the boot and the TPM's clock read
-    // by the second.
-    let (status, shown) = answered(&context, &["brake"]);
-    assert_eq!(status, 0);
-    assert!(
-        shown.contains(&format!("`atomos approve {}`", hex::encode(statement))),
-        "{shown}"
-    );
-    assert!(
-        shown.find("ALERT") < shown.find("publications: at most"),
-        "{shown}"
-    );
-    machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(60_000));
-    let (status, exposed) = answered(&context, &["brake", "metrics"]);
-    assert_eq!(status, 0);
-    assert!(exposed.ends_with("# EOF\n"), "{exposed}");
-    assert!(
-        exposed.contains("\natomos_brake_clock_anchored 1\n"),
-        "{exposed}"
-    );
-    // The anchor never read: nothing to raise; nor where the TPM holds one
-    // and the ledger, kept with none read, never asked for one.
-    for count in [None, Some(7)] {
-        if let Some(count) = count {
-            machine.anchor(count);
-        }
-        let said = answered(&context, &["brake", "anchor"]);
-        assert_eq!(said, (0, "none\n".to_owned()));
-    }
-    // Nowhere to say it: failed.
-    let arguments = ["atomos-update", "brake"].map(OsString::from);
-    assert_eq!(run_with(arguments, &context, &mut &b""[..], &mut Closed), 1);
-    // A ledger that does not read: shown as such and left as it is by a
-    // reader; begun anew by the writer, said at the highest priority, and
-    // every act held -- released by the recovery key.
-    let ledger = machine.path(&format!("efi/{}", atomos_update::esp::LEDGER));
-    std::fs::write(&ledger, "not a ledger\n").expect("spoilt");
-    assert_eq!(ran(&context, &["brake"]), 1, "unread, shown");
-    assert_eq!(std::fs::read(&ledger).expect("left"), b"not a ledger\n");
-    assert_eq!(ran(&context, &["newer"]), 1, "unsound");
-    machine.write(&named, approval(&recovery));
-    assert_eq!(ran(&context, &["newer"]), 0, "released");
-    // Kept anchored one count above the counter the TPM holds.
-    let (status, shown) = answered(&context, &["brake"]);
-    assert_eq!(status, 0);
-    assert!(shown.contains(", anchored at 8 in the TPM.\n"), "{shown}");
-    // Limits the image carries that do not read: nothing shown.
-    machine.write(
-        atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
-        "nothing\n",
-    );
-    assert_eq!(ran(&context, &["brake"]), 1, "unread limits");
-    std::fs::remove_file(&ledger).expect("taken away");
-    std::fs::create_dir(&ledger).expect("a directory in its place");
-    assert_eq!(ran(&context, &["brake"]), 1, "unread ledger");
-    // Nor judged by the writer: the brake could not judge.
-    machine.write(
-        atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
-        atomos_brake::limits::Limits::default().text(),
-    );
-    assert_eq!(
-        ran(&context, &["newer"]),
-        255,
-        "unread ledger, nothing judged"
-    );
 }
