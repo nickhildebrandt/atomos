@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The program as it is started: its arguments, its socket, its lines, and
-//! its end on SIGTERM.
+//! its end on SIGTERM, SIGINT or SIGHUP -- nested in a person's session,
+//! her graphical session left as it is (the display server's end of it is
+//! `tests/ending.rs`'s).
 
 mod common;
 
@@ -12,6 +14,7 @@ use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::process::{ChildStderr, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_compositor::ending;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
@@ -27,6 +30,7 @@ use atomos_testkit::wire;
 use atomos_wayland::{clients, quota};
 
 use common::logind::{FakeLogind, Keeping, system_bus};
+use common::manager::{manager, stop_as_the_test};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
 
@@ -212,10 +216,21 @@ fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
 /// Sends SIGTERM to the program and waits for its end: whether it
 /// succeeded, what it said after its first line, and its runtime
 /// directory, kept to be looked into.
-fn stopped(mut started: Started) -> (bool, String, tempfile::TempDir) {
+fn stopped(started: Started) -> (bool, String, tempfile::TempDir) {
+    signalled(&started, Signal::TERM);
+    its_end(started)
+}
+
+/// Sends `signal` to the program.
+fn signalled(started: &Started, signal: Signal) {
+    let pid = Pid::from_raw(i32::try_from(started.child.0.id()).expect("a pid")).expect("a pid");
+    kill_process(pid, signal).expect("the signal sent");
+}
+
+/// Waits for the program's end: whether it succeeded, what it said after
+/// its first line, and its runtime directory, kept to be looked into.
+fn its_end(mut started: Started) -> (bool, String, tempfile::TempDir) {
     let child = &mut started.child.0;
-    let pid = Pid::from_raw(i32::try_from(child.id()).expect("a pid")).expect("a pid");
-    kill_process(pid, Signal::TERM).expect("SIGTERM sent");
     assert!(
         run::ended(child, Timeout::Answer).expect("its end waited for"),
         "the program did not stop"
@@ -356,6 +371,25 @@ fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
         said.lines().next(),
         Some("<5>stopping, as SIGTERM asked"),
         "{said}"
+    );
+}
+
+#[test]
+fn a_hang_up_stops_it_cleanly_as_sigterm_does() {
+    // logind's scope of a session sends SIGHUP right after SIGTERM: its
+    // default action would end the program before it gave anything back.
+    let program = started();
+    signalled(&program, Signal::HUP);
+    let (succeeded, said, runtime) = its_end(program);
+    assert!(succeeded, "{said}");
+    // Stopped as SIGTERM stops it: its last word is its frame statistics.
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines.len(), 2, "{said}");
+    assert_eq!(lines[0], "<5>stopping, as SIGHUP asked");
+    assert!(lines[1].starts_with("<6>frames: "), "{said}");
+    assert!(
+        !runtime.path().join("wayland-1").exists(),
+        "the socket is removed"
     );
 }
 
@@ -1027,4 +1061,46 @@ fn a_kiosk_s_socket_is_its_group_s_to_connect_to_and_nobody_else_s() {
     assert_eq!(mode & 0o7777, 0o660, "{mode:o}");
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
+}
+
+#[test]
+fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session() {
+    // What a compositor started headless in a terminal of a person's
+    // session finds: logind keeping her session, and her session's bus with
+    // her service manager on it.
+    let system = system_bus();
+    let _logind = FakeLogind::start(&system, Keeping::default());
+    let bus = Bus::start("compositor-nested");
+    let mut program = started_with(&[
+        ("DBUS_SESSION_BUS_ADDRESS", OsStr::new(bus.address())),
+        ("DBUS_SYSTEM_BUS_ADDRESS", OsStr::new(system.address())),
+        ("XDG_SESSION_ID", OsStr::new("31")),
+    ]);
+    let socket = program.runtime.path().join(&program.name);
+    let asked = manager(&bus, socket.clone(), ());
+    let _served = line_after(&mut program.lines, "<6>the privileged interfaces");
+    let _client = connected_and_served(&socket);
+    let stopping = Instant::now();
+    signalled(&program, Signal::INT);
+    let (succeeded, said, _runtime) = its_end(program);
+    assert!(succeeded, "{said}");
+    // Not its session's display server: it ends at once, its client
+    // with it, and says why her graphical session goes on.
+    assert!(stopping.elapsed() < ending::ENDING, "{said}");
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines.len(), 3, "{said}");
+    assert_eq!(lines[0], "<5>stopping, as SIGINT asked");
+    assert!(lines[1].starts_with("<6>frames: "), "{said}");
+    assert_eq!(lines[2], format!("<6>{}", ending::NESTED));
+    assert!(!socket.exists(), "the socket is still there");
+    // Her manager was asked nothing by it: the first call it had is the
+    // test's own, made once the program had ended.
+    stop_as_the_test(&bus, "the-test.target");
+    let first = asked
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("the manager was asked");
+    assert_eq!(
+        first.call.body().expect("its body"),
+        ["the-test.target".into(), "replace".into()]
+    );
 }
