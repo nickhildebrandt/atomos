@@ -24,6 +24,7 @@ use atomos_modulekit::packages::Built;
 use atomos_modulekit::rootfs::Rootfs;
 use serde::{Deserialize, Serialize};
 
+use crate::miss::Outcome;
 use crate::upstream::{Asked, ReleaseFile};
 
 /// The record of one build.
@@ -176,8 +177,17 @@ pub struct Step {
     pub summary: String,
     /// Its key, whole: what the cache keeps its result under.
     pub key: String,
-    /// Whether its result came from the cache rather than from running it.
-    pub from_cache: bool,
+    /// Its result from the cache, or why it ran as far as the run knew it:
+    /// written down as whether its result came from the cache, the reason
+    /// being what the build says when it ends (Q-312).
+    #[serde(rename = "from_cache", serialize_with = "from_the_cache")]
+    pub outcome: Outcome,
+}
+
+/// A step's [`Outcome`] as the record writes it: whether its result came
+/// from the cache.
+fn from_the_cache<S: serde::Serializer>(outcome: &Outcome, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_bool(outcome.from_the_cache())
 }
 
 /// One installed package.
@@ -836,6 +846,37 @@ pub(crate) mod tests {
             (b"MZ, the UKI", &held.verity),
             Vec::new(),
         )
+    }
+
+    /// Verifies: REQ-ENGINE-2. Technique: partition. Oracle: specification
+    /// (§13: the record says of each step whether its result came from the
+    /// cache, and nothing more of why it ran).
+    #[test]
+    fn a_step_is_recorded_as_from_the_cache_or_not_whatever_the_reason_it_ran() {
+        use crate::miss::{Miss, Outcome};
+        let step = |outcome| super::Step {
+            module: "files",
+            summary: "Write files".to_owned(),
+            key: "1".to_owned(),
+            outcome,
+        };
+        let record = super::Manifest {
+            steps: vec![
+                step(Outcome::FromTheCache),
+                step(Outcome::Ran(Miss::Absent)),
+                step(Outcome::Ran(Miss::Unasked)),
+            ],
+            ..a_record()
+        };
+        let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+        assert_eq!(
+            written["steps"],
+            serde_json::json!([
+                {"module": "files", "summary": "Write files", "key": "1", "from_cache": true},
+                {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
+                {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
+            ])
+        );
     }
 
     #[test]
