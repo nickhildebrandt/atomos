@@ -156,7 +156,9 @@ once the daemon said its address).
   and another arm answered the same `Cancelled`. The test now closes the
   pipe once it is full -- no `POLLOUT` to a writing end of the same pipe,
   the condition the service's own poll waits on -- so the service is in
-  that poll and wakes with `POLLERR`, the arm the line is.
+  that poll and wakes with `POLLERR`, the arm the line is. *(Since
+  2026-12-23 the arm is gone: roadmap M0.261 tells a closed page in one
+  place, the sink's error, and the test no longer fills the pipe first.)*
 - **atomos-secret-service `src/unlock.rs`**, the key file's `AlreadyExists`
   arm: mended by standardstests' 8d40c67d2
   (`a_start_that_links_second_takes_the_first_start_s_key`), which has not
