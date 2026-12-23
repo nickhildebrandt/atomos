@@ -1335,6 +1335,39 @@ fn check(check: &Check) -> Vec<String> {
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }
+        // What is announced, `-` where nothing is: never a port, so that
+        // no announcement is read as none.
+        Check::Reflected {
+            protocol,
+            announcer,
+            listener,
+            seen,
+            unseen,
+        } => {
+            let written = |announced: &Option<super::Announced>| {
+                announced
+                    .as_ref()
+                    .map_or_else(|| "-".to_owned(), super::Announced::written)
+            };
+            vec![
+                "reflected".to_owned(),
+                protocol.written().to_owned(),
+                announcer.clone(),
+                listener.clone(),
+                written(seen),
+                written(unseen),
+            ]
+        }
+        Check::ReflectedUnderFlood {
+            announcer,
+            listener,
+            announced,
+        } => three(
+            "reflected-under-flood",
+            announcer,
+            listener,
+            &announced.written(),
+        ),
         Check::AnsweredAfar { network, port } => two("answered-afar", network, &port.written()),
         Check::ReachedApart { network, port } => two("reached-apart", network, &port.written()),
         Check::Resolves(asked) => resolving(asked),
@@ -2415,6 +2448,64 @@ mod tests {
     }
 
     #[test]
+    fn a_reflection_is_its_protocol_its_two_networks_and_what_is_announced_or_a_dash() {
+        // Technique: equivalence partitioning over what a reflection claim
+        // announces -- a port at the announcer's own address, one at a
+        // machine's, and nothing. Oracle: the table of kinds in
+        // docs/boot/testd.md (`reflected`, `reflected-under-flood`): the
+        // protocol, the announcing and the listening network, then each
+        // announcement as `<port>` or `<port>@<address>`, `-` for none.
+        use super::super::{Announced, Discovery};
+        let at = |port, host: Option<&str>| Announced {
+            port,
+            host: host.map(str::to_owned),
+        };
+        let tcp = crate::schema::firewall::Port::tcp;
+        let written = write(&[claim(Check::Reflected {
+            protocol: Discovery::Mdns,
+            announcer: "dmz".to_owned(),
+            listener: "private".to_owned(),
+            seen: Some(at(tcp(22), None)),
+            unseen: Some(at(tcp(23), None)),
+        })]);
+        assert!(
+            written.ends_with("\treflected\tmdns\tdmz\tprivate\ttcp/22\ttcp/23\n"),
+            "{written}"
+        );
+        let written = write(&[claim(Check::Reflected {
+            protocol: Discovery::Mdns,
+            announcer: "a".to_owned(),
+            listener: "a".to_owned(),
+            seen: Some(at(tcp(22), Some("10.0.1.20"))),
+            unseen: None,
+        })]);
+        assert!(
+            written.ends_with("\treflected\tmdns\ta\ta\ttcp/22@10.0.1.20\t-\n"),
+            "{written}"
+        );
+        let written = write(&[claim(Check::Reflected {
+            protocol: Discovery::Ssdp,
+            announcer: "private".to_owned(),
+            listener: "dmz".to_owned(),
+            seen: None,
+            unseen: Some(at(crate::schema::firewall::Port::udp(5060), None)),
+        })]);
+        assert!(
+            written.ends_with("\treflected\tssdp\tprivate\tdmz\t-\tudp/5060\n"),
+            "{written}"
+        );
+        let written = write(&[claim(Check::ReflectedUnderFlood {
+            announcer: "dmz".to_owned(),
+            listener: "private".to_owned(),
+            announced: at(tcp(22), None),
+        })]);
+        assert!(
+            written.ends_with("\treflected-under-flood\tdmz\tprivate\ttcp/22\n"),
+            "{written}"
+        );
+    }
+
+    #[test]
     fn a_disc_claim_names_the_directory_it_is_written_under() {
         assert!(
             write(&[claim(Check::UdfMountedReadOnly {
@@ -2679,6 +2770,21 @@ mod tests {
             Check::AnsweredAfar {
                 network: String::new(),
                 port: crate::schema::firewall::Port::tcp(22),
+            },
+            Check::Reflected {
+                protocol: crate::expectations::Discovery::Mdns,
+                announcer: String::new(),
+                listener: String::new(),
+                seen: None,
+                unseen: None,
+            },
+            Check::ReflectedUnderFlood {
+                announcer: String::new(),
+                listener: String::new(),
+                announced: crate::expectations::Announced {
+                    port: crate::schema::firewall::Port::tcp(22),
+                    host: None,
+                },
             },
         ]
     }

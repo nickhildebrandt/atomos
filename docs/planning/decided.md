@@ -701,6 +701,13 @@ machine runs.
   certificate of the internal CA where nothing else is chosen, and plaintext
   is redirected to the encrypted port where it can be. Exempt by protocol:
   DHCP, DNS (DNSSEC), NTP (NTS).
+  - *Read beside it -- the coordinator's reading of 2026-12-22 (reflect
+    block, decision 0284), not Nick's words:* multicast DNS and SSDP have no
+    encrypted form, and Q-492 asks for the peer access it reflects them for
+    to be explicit, so the link's discovery -- multicast DNS from port 5353,
+    SSDP from port 1900, and the reflector's searches from its search port --
+    is exempt as well, and only toward the protocol's group or a peer on a
+    link the machine provides.
 - **Local service to service over a Unix socket** wherever the software can,
   PostgreSQL above all; 127.0.0.1 only where it must; no TCP listener nobody
   needs.

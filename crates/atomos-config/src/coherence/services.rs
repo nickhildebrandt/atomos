@@ -306,6 +306,31 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                     crate::schema::backup::PORT
                 ),
             }),
+        // The reflector answers where a route between two of the networks
+        // it reflects on starts or ends; within one network whose clients
+        // are kept apart, the openings of the project's machines on it make
+        // it, which are other files' lines.
+        Of::Reflector => crate::reflection::pairs(config)
+            .iter()
+            .filter(|pair| pair.announcer != pair.listener)
+            .filter(|pair| pair.announcer == opening.from || pair.listener == opening.from)
+            .find_map(|pair| {
+                config.firewall.routes.iter().find(|route| {
+                    route.from.value == pair.listener && route.to.value == pair.announcer
+                })
+            })
+            .map(|route| Anchor {
+                location: location(&route.from),
+                field: "firewall.routes.from".to_owned(),
+                note: format!(
+                    "the reflector passes multicast DNS and SSDP from {} into {}, and answers on \
+                     {}/{}",
+                    route.to.value,
+                    route.from.value,
+                    opening.protocol.word(),
+                    opening.port
+                ),
+            }),
         // A link is the project's, a machine's backup the project derives,
         // a pair's failover its entry's in the project file, and a service
         // is another service's, which the caller anchors itself.

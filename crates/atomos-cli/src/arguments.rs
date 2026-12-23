@@ -172,6 +172,13 @@ pub enum Command {
         #[arg(long)]
         ingress: Option<PathBuf>,
 
+        /// The program that reflects multicast DNS and SSDP between the
+        /// networks a router provides, one way along its routes, for a
+        /// machine that reflects anything. Defaults to `atomos-reflect`
+        /// beside this program.
+        #[arg(long)]
+        reflect: Option<PathBuf>,
+
         /// The atomos Manual's HTML, for a machine with a desktop session,
         /// where every app's Help opens its page. Defaults to `manual`
         /// beside this program.
@@ -389,6 +396,13 @@ pub enum Command {
         /// Defaults to `atomos-ingress` beside this program.
         #[arg(long)]
         ingress: Option<PathBuf>,
+
+        /// The program that reflects multicast DNS and SSDP between the
+        /// networks a router provides, one way along its routes, for a
+        /// machine that reflects anything. Defaults to `atomos-reflect`
+        /// beside this program.
+        #[arg(long)]
+        reflect: Option<PathBuf>,
 
         /// The atomos Manual's HTML, for a machine with a desktop session,
         /// where every app's Help opens its page. Defaults to `manual`
@@ -1129,6 +1143,13 @@ pub struct PublishArguments {
     #[arg(long)]
     pub ingress: Option<PathBuf>,
 
+    /// The program that reflects multicast DNS and SSDP between the
+    /// networks a router provides, one way along its routes, for a machine
+    /// that reflects anything. Defaults to `atomos-reflect` beside this
+    /// program.
+    #[arg(long)]
+    pub reflect: Option<PathBuf>,
+
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page. Defaults to `manual` beside this
     /// program.
@@ -1377,6 +1398,13 @@ pub struct TestArguments {
     /// `atomos-ingress` beside this program.
     #[arg(long)]
     pub ingress: Option<PathBuf>,
+
+    /// The program that reflects multicast DNS and SSDP between the
+    /// networks a router provides, one way along its routes, for a machine
+    /// that reflects anything. Defaults to `atomos-reflect` beside this
+    /// program.
+    #[arg(long)]
+    pub reflect: Option<PathBuf>,
 
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page. Defaults to `manual` beside this
@@ -1656,6 +1684,13 @@ pub enum Pins {
         /// Defaults to `atomos-ingress` beside this program.
         #[arg(long)]
         ingress: Option<PathBuf>,
+
+        /// The program that reflects multicast DNS and SSDP between the
+        /// networks a router provides, one way along its routes, for a
+        /// machine that reflects anything. Defaults to `atomos-reflect`
+        /// beside this program.
+        #[arg(long)]
+        reflect: Option<PathBuf>,
 
         /// The atomos Manual's HTML, for a machine with a desktop session,
         /// where every app's Help opens its page. Defaults to `manual`

@@ -1458,7 +1458,9 @@ check_dependency_direction() {
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
+        # And the reflector's table, written by the reflect module as the
+        # reflector reads it, and where it lies (roadmap M5.68).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1782,6 +1784,10 @@ check_dependency_direction() {
         # codec (decision 0271).
         "atomos-mdns: atomos-cryptography atomos-dns atomos-syscall atomos-syscall-process"
         "atomos-escl: atomos-xml"
+        # The reflector of multicast DNS and SSDP (decision 0284): its
+        # messages read by multicast DNS's reader over DNS's one codec, its
+        # sockets bound to their cards, one loop, its table the build's.
+        "atomos-reflect: atomos-dns atomos-error atomos-event-loop atomos-journal atomos-mdns atomos-syscall atomos-syscall-process atomos-version"
         "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): an error said as one line (§5d rule 39), in a leaf every
@@ -6947,7 +6953,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service|reflect)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -9511,6 +9517,17 @@ oracle_groups() {
         # server of the daemon's own that nothing stands in front of, its
         # offers and acknowledgements counted (decision 0086).
         "atomos-testd:unshare nsenter ip busybox:a_flood_of_made_up_clients_is_sent"
+        # The device the reflect claims stand for, announcing over mDNS and
+        # SSDP from a network namespace of its own across a veth, and the
+        # client's hearing of it, paced as a flood too (decision 0284).
+        "atomos-testd:unshare nsenter ip:a_device_s_multicast_dns_announcements_are_heard"
+        "atomos-testd:unshare nsenter ip:a_device_s_ssdp_announcements_and_answers"
+        "atomos-testd:unshare nsenter ip:a_flood_of_one_device_s_announcements"
+        # The reflectors within a network whose clients are kept apart, on a
+        # switch of the test's own whose ports are kept apart: a client's
+        # question reaches the server alone and its answer that client alone
+        # (decision 0284).
+        "atomos-reflect:/usr/sbin/ip unshare nsenter python3:a_client_s_question_within_an_isolated_network"
         # The DHCPv4 client against Kea as an atomos router runs it, from a
         # network namespace of Kea's own: leased, renewed, confirmed by
         # INIT-REBOOT, refused, released, and leased on the project's own
@@ -10446,6 +10463,11 @@ CORE_PATHS=(
     "crates/atomos-dns/src/name.rs"
     "crates/atomos-dns/src/message.rs"
     "crates/atomos-dns/src/tsig.rs"
+    # Readers of what comes from outside (M0.17): every client network's
+    # multicast DNS and SSDP, read and filtered by the reflector (decision
+    # 0284).
+    "crates/atomos-reflect/src/mdns.rs"
+    "crates/atomos-reflect/src/ssdp.rs"
     # Readers of what comes from outside (M0.17): a disk image in any of the
     # formats the hypervisors write, and what the firmware and the kernel
     # leave on a booted machine for the early init to read.

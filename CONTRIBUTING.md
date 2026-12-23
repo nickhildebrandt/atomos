@@ -707,7 +707,7 @@ crate of their own, the first slice of every app's confinement;
 and [decision
 0224](docs/decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md),
 which made scanning three crates: DNS-SD asked once over multicast DNS, a
-reader `atomos-reflect` will share; eSCL as a client speaks it, over the
+reader `atomos-reflect` shares; eSCL as a client speaks it, over the
 one HTTPS client; and the scan service, the one owner of every scanner;
 and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
 which removed `atomos-installer`, a program that said it was not built yet
@@ -794,7 +794,12 @@ questions, records and a transaction signature's framing -- one leaf,
 `atomos-dns`, in place of the six readers multicast DNS, the dynamic DNS
 client, the threat feeds, DHCP's option 119, the test world and the test
 daemon each kept, so that every message the machine reads is held to RFC
-1035's and RFC 9267's bounds by one reader.
+1035's and RFC 9267's bounds by one reader;
+and [decision 0284](docs/decisions/0284-mdns-and-ssdp-reflected-one-way.md),
+which made the reflection of multicast DNS and SSDP between a router's
+networks a program of its own, `atomos-reflect` -- never in the node agent,
+as it parses multicast from every client network, with no capability and
+nothing else in its process.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -914,6 +919,7 @@ can test.
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
+| `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
@@ -974,7 +980,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
   `atomos-settingsd`,
-  `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-testd`,
+  `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-reflect`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node` and `atomos-forecasts`
   depend on nothing from the build side.
@@ -1408,14 +1414,21 @@ inherited from the workspace, each by the crate it is:
   that draw its edges, the checks of every artefact and the bill of
   materials depend on it, never it on them ([decision
   0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)).
+- `atomos-reflect` depends on `atomos-mdns` and `atomos-dns`, for the
+  messages of multicast DNS it filters record by record, read and written
+  by the one codec (decision 0271); on `atomos-event-loop`, for its one
+  loop (decision 0149); and on `atomos-syscall`, for a socket bound to its
+  card (decision 0284). `atomos-modules` reads its table's type and writer,
+  so that what the build writes and what the reflector reads are one
+  format.
 - `atomos-mdns` depends on `atomos-cryptography`, for a query's random
   identifier, and on `atomos-syscall`, for the cards a query goes out of
   and each named to its socket (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`)
   and the wait on both its sockets at once, and on
   `atomos-syscall-process`, the error number those calls fail with, and on
   `atomos-dns`, which reads and writes its messages (decision 0271); the
-  scan service browses by it, and `atomos-reflect` (roadmap M5.68) will
-  read the same messages by `atomos-dns`. `atomos-escl` depends on
+  scan service browses by it, and `atomos-reflect` (decision 0284) reads
+  the same messages by it. `atomos-escl` depends on
   `atomos-xml` alone, the one XML reader its documents are read by: it is
   handed an agent of `atomos-https`, the one HTTPS client its requests go
   over, and knows no socket of its own. `atomos-scand` depends on both, on `atomos-https` and
@@ -1694,7 +1707,7 @@ release profile, and each one is measured before it stays.
 
 A single binary, linked dynamically against Debian's libraries (§3).
 `atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns`,
-`atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress` and `atomos-node` are separate files beside the `atomos` binary, found by it and never through a
+`atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`, `atomos-reflect` and `atomos-node` are separate files beside the `atomos` binary, found by it and never through a
 shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.
@@ -2091,7 +2104,7 @@ only shrinks: four files that read another crate's source as source), and a
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: archive, config, confinement, cryptography,
     dns, dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
-    modulekit, modules, oci, peer, permissions, portal, pppoe, qemu, scan, scand,
+    modulekit, modules, oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand,
     secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a

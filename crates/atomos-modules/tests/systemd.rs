@@ -116,6 +116,9 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
         (Network::None, "none", true),
         (Network::Unix, "AF_UNIX", true),
         (Network::Internet, "AF_UNIX AF_INET AF_INET6", false),
+        // The network over IPv4 alone, as atomos's networks are (Q-570):
+        // local sockets and IPv4's, in the machine's network namespace.
+        (Network::Ipv4, "AF_UNIX AF_INET", false),
         // The machine's own interfaces, and no socket to reach anything on
         // them with (decision 0086).
         (Network::Interfaces, "none", false),

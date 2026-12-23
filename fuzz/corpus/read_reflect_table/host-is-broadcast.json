@@ -1,0 +1,29 @@
+{
+  "search_port": 61900,
+  "networks": [
+    {
+      "name": "lan",
+      "address": "192.168.1.1",
+      "prefix": 24
+    },
+    {
+      "name": "iot",
+      "address": "192.168.2.1",
+      "prefix": 24
+    }
+  ],
+  "pairs": [
+    {
+      "announcer": "iot",
+      "listener": "lan",
+      "reach": [
+        {
+          "host": "192.168.2.255",
+          "ports": [
+            "udp/161"
+          ]
+        }
+      ]
+    }
+  ]
+}

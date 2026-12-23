@@ -137,6 +137,20 @@ const ROWS: &[Row] = &[
         faults: Tests(BROKEN),
     },
     Row {
+        id: "reflect",
+        claims: Claimed::Ids(&["reflect:"]),
+        // The reflector's own reader of the table the module writes, and
+        // its two units scored under their ceilings.
+        oracle: Tests(&[
+            "what_the_build_writes_is_the_table_the_reflector_reads",
+            "systemd_analyze_scores_the_reflector_s_units_under_their_ceilings",
+        ]),
+        // The gateway's networks asked by the prober from their wires: what
+        // is reflected from one into another, and what is not.
+        scenario: Tests(&["a_prober_asks_a_gateway_what_only_its_networks_can_answer"]),
+        faults: Tests(BROKEN),
+    },
+    Row {
         id: "threats",
         claims: Claimed::Ids(&["dns:threats/"]),
         oracle: Tests(&[

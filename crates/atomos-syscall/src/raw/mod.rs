@@ -251,6 +251,8 @@ unsafe impl Zeroable for libc::linger {}
 unsafe impl Zeroable for libc::ifreq {}
 // SAFETY: as above, two `in_addr`s of an integer each, and an integer.
 unsafe impl Zeroable for libc::ip_mreqn {}
+// SAFETY: as above, an array of `char`: a network card's name.
+unsafe impl Zeroable for [libc::c_char; libc::IFNAMSIZ] {}
 // SAFETY: as above, integers and raw pointers, which are null when zero;
 // each pointer is set to a borrowed buffer before the call reads it.
 unsafe impl Zeroable for libc::msghdr {}

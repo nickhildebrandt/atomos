@@ -306,6 +306,21 @@ pub enum Error {
     )]
     Ingress(bool),
 
+    /// `atomos-reflect` could not be put where the units that reflect
+    /// multicast DNS and SSDP run it (roadmap M5.68).
+    #[error("putting atomos-reflect into the image, which reflects mDNS and SSDP: {0}")]
+    ReflectLaid(Box<rootfs::Error>),
+
+    /// The configuration reflects mDNS and SSDP between its networks and the
+    /// build was handed no `atomos-reflect` to do it with, or the build was
+    /// handed one for a configuration that reflects nothing.
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "reflects mDNS and SSDP between its networks" } else { "reflects nothing" },
+        if *.0 { "no atomos-reflect for it" } else { "an atomos-reflect for it" }
+    )]
+    Reflect(bool),
+
     /// The atomos Manual could not be laid where every app's Help opens
     /// it (M12.16).
     #[error("laying the atomos Manual into the image, where Help opens it: {0}")]
@@ -417,6 +432,10 @@ pub struct Delivery<'a> {
     /// program, for a machine with an interface to attach it to (decision
     /// 0086).
     pub ingress: Option<&'a [u8]>,
+    /// `atomos-reflect`, which reflects multicast DNS and SSDP one way
+    /// along the firewall's allowances, for a machine that reflects
+    /// anything between the networks it provides (roadmap M5.68).
+    pub reflect: Option<&'a [u8]>,
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page (M12.16, Q-465).
     pub manual: Option<&'a crate::manual::Manual>,
@@ -481,6 +500,10 @@ impl std::fmt::Debug for Delivery<'_> {
             .field(
                 "ingress",
                 &format_args!("{} bytes", self.ingress.map_or(0, <[u8]>::len)),
+            )
+            .field(
+                "reflect",
+                &format_args!("{} bytes", self.reflect.map_or(0, <[u8]>::len)),
             )
             .field("manual", &self.manual)
             .field("desktop", &self.desktop)
@@ -1251,7 +1274,8 @@ fn codename(rootfs: &Rootfs) -> String {
 /// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
 /// administrator pushes versions to, `atomos-feeds`, for one that fetches
 /// feeds, `atomos-ingress`, for one with an interface to attach the XDP program
-/// to, the atomos Manual and the atomos Desktop -- the Clocks' alarms among
+/// to, `atomos-reflect`, for one that reflects mDNS and SSDP between the
+/// networks it provides, the atomos Manual and the atomos Desktop -- the Clocks' alarms among
 /// its programs -- for one with a desktop session, and the vault and the
 /// keyring, for a vault that opens at boot.
 fn fit_out(
@@ -1264,6 +1288,7 @@ fn fit_out(
     crate::updater::written(config, rootfs, delivery.update)?;
     crate::fetcher::written(config, rootfs, delivery.threats)?;
     crate::ingress::written(config, rootfs, delivery.ingress)?;
+    crate::reflect::written(config, rootfs, delivery.reflect)?;
     crate::manual::written(config, rootfs, delivery.manual)?;
     crate::desktop::written(config, rootfs, delivery.desktop)?;
     match (delivery.vault, at.vault) {

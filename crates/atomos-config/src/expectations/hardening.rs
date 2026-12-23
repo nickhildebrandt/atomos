@@ -267,6 +267,19 @@ pub const INGRESS_ATTACH_EXPOSURE: u32 = 19;
 /// ceiling.
 pub const INGRESS_CLIENTS_EXPOSURE: u32 = 13;
 
+/// The ceiling for `atomos-reflect@mdns.service`, the reflector of
+/// multicast DNS (roadmap M5.68), in tenths: a unit of atomos's own,
+/// written through the unit module and so under its baseline, scoring 1.4
+/// -- a user of the moment with no capability and no device, local sockets
+/// and IPv4's alone in the machine's network namespace (systemd 257,
+/// `systemd-analyze security --offline`, 2026-12-22). 1.7 leaves the room a
+/// systemd update moving a weight needs, as the other ceilings do.
+pub const REFLECT_MDNS_EXPOSURE: u32 = 17;
+
+/// The ceiling for `atomos-reflect@ssdp.service`, the reflector of SSDP: the
+/// same unit for another protocol, scoring 1.4 as well; 1.7 the ceiling.
+pub const REFLECT_SSDP_EXPOSURE: u32 = 17;
+
 /// The ceiling for the clock, chrony: Debian's unit scores 3.5 already, and the
 /// drop-in brings it to 2.9 -- what is left is setting the clock and answering
 /// for it (Q-091). 3.2 leaves the room a systemd update needs and is still
@@ -682,6 +695,18 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         daemons.push((
             atomos_ingress::program::CLIENTS.to_owned(),
             INGRESS_CLIENTS_EXPOSURE,
+        ));
+    }
+    // And the reflector's two instances, where anything is reflected
+    // (roadmap M5.68).
+    if !crate::reflection::pairs(config).is_empty() {
+        daemons.push((
+            crate::reflection::MDNS_UNIT.to_owned(),
+            REFLECT_MDNS_EXPOSURE,
+        ));
+        daemons.push((
+            crate::reflection::SSDP_UNIT.to_owned(),
+            REFLECT_SSDP_EXPOSURE,
         ));
     }
     // And the program that keeps the domain, where one is kept.

@@ -234,7 +234,7 @@ impl Responder {
         .expect("a socket to tell it");
         let out = match self.address {
             SocketAddr::V4(address) if address.ip().is_multicast() => {
-                sockopt::set_ip_multicast_if(&telling, self.interface)
+                sockopt::set_ip_multicast_if(&telling, self.interface, Ipv4Addr::UNSPECIFIED)
             }
             SocketAddr::V6(address) if address.ip().is_multicast() => {
                 sockopt::set_ipv6_multicast_if(&telling, self.interface)
