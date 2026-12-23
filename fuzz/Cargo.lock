@@ -633,6 +633,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-keyring",
  "atomos-kiosk-options",
+ "atomos-ledger",
  "atomos-location",
  "atomos-login",
  "atomos-matching",
@@ -871,6 +872,16 @@ dependencies = [
 name = "atomos-kiosk-options"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-secret",
+ "atomos-syscall-process",
  "thiserror",
 ]
 
@@ -1617,6 +1628,7 @@ dependencies = [
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-ledger",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

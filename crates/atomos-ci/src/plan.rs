@@ -101,7 +101,7 @@ pub enum Work {
 /// What a job needs of the machine while it runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Need {
-    /// The cores it takes of the machine, as the ledger counts them; it
+    /// The cores it takes of the machine, as the allotment counts them; it
     /// holds one token of the jobserver, and the cargo it runs draws the
     /// rest from the same pool.
     pub cores: usize,
@@ -118,7 +118,7 @@ pub struct Need {
     /// which one job at a time holds: two builds into one directory wait
     /// for each other on cargo's lock and overwrite each other's programs
     /// -- `target/debug/atomos` built by one stage and run by another --
-    /// so the second waits in the ledger, its cores free for another job,
+    /// so the second waits in the allotment, its cores free for another job,
     /// rather than holding them at cargo's lock. `target` is cargo's own
     /// target directory, wherever `CARGO_TARGET_DIR` puts it; a directory
     /// of a stage's own is named, though no other stage shares it, so that
@@ -583,7 +583,7 @@ mod tests {
     use super::{
         Asked, GIB, Job, OWN, Set, TARGET, Work, deps, gibibytes, jobs_of, listed, need_of, plan,
     };
-    use crate::ledger::Ledger;
+    use crate::allotment::Allotment;
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
 
@@ -906,11 +906,11 @@ mod tests {
         assert_eq!(build(Stage::Readme), None, "built on a machine of its own");
         // So the affected tests wait for docbuild's build, and coverage's
         // build runs beside it.
-        let mut ledger = Ledger::new(large.cores, large.memory);
-        ledger.take(&need_of(Stage::Docbuild, Tier::Feature, &large));
-        assert!(!ledger.fits(&need_of(Stage::Affected, Tier::Feature, &large)));
-        assert!(!ledger.fits(&need_of(Stage::Clippy, Tier::Feature, &large)));
-        assert!(ledger.fits(&need_of(Stage::Coverage, Tier::Feature, &large)));
+        let mut allotment = Allotment::new(large.cores, large.memory);
+        allotment.take(&need_of(Stage::Docbuild, Tier::Feature, &large));
+        assert!(!allotment.fits(&need_of(Stage::Affected, Tier::Feature, &large)));
+        assert!(!allotment.fits(&need_of(Stage::Clippy, Tier::Feature, &large)));
+        assert!(allotment.fits(&need_of(Stage::Coverage, Tier::Feature, &large)));
         let planned = plan(
             &Asked {
                 tier: Some(Tier::Feature),

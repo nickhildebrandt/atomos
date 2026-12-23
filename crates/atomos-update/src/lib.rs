@@ -43,7 +43,6 @@
 #![forbid(unsafe_code)]
 
 pub mod administrators;
-pub mod anchor;
 pub mod braked;
 pub mod esp;
 pub mod fetch;

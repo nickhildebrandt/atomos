@@ -165,7 +165,7 @@ impl Session {
         }
         // Its partial files are recorded, so that a later start removes
         // what a killed process left.
-        let control = Arc::new(Control::new().recorded_in(crate::application::ledger(
+        let control = Arc::new(Control::new().recorded_in(crate::application::register(
             &glib::user_cache_dir().join(messages::DOMAIN),
         )));
         imp.controls.borrow_mut().push((control.clone(), scope));

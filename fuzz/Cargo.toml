@@ -394,6 +394,10 @@ atomos-location = { path = "../crates/atomos-location" }
 # the recovery key, and a machine's SSH host certificate and host key
 # (`read_vault`, `read_project_vault`, `read_ssh_host_certificate`, ...).
 atomos-vault = { path = "../crates/atomos-vault" }
+# The one log engine's signed notes, checkpoints and verifier keys
+# (`read_ledger_checkpoint`), and its tiles' paths, hashes and entry
+# bundles (`read_ledger_tile`, decision 0307).
+atomos-ledger = { path = "../crates/atomos-ledger" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake = { path = "../crates/atomos-wake" }
@@ -1658,3 +1662,11 @@ path = "targets/read_usb_descriptors.rs"
 [[bin]]
 name = "frame_link_response"
 path = "targets/frame_link_response.rs"
+
+[[bin]]
+name = "read_ledger_checkpoint"
+path = "targets/read_ledger_checkpoint.rs"
+
+[[bin]]
+name = "read_ledger_tile"
+path = "targets/read_ledger_tile.rs"

@@ -62,7 +62,7 @@ toml = { workspace = true }
 [dev-dependencies]
 # A program a test starts, written by a process of its own (§5d rule 36).
 atomos-testkit = { workspace = true }
-# The plan, the ledger and the judge, over arbitrary inputs.
+# The plan, the allotment and the judge, over arbitrary inputs.
 proptest = { workspace = true }
 
 [lints]

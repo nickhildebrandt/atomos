@@ -1,6 +1,6 @@
 # 0200 -- The CI is a Rust program of the workspace's own, `cargo xtask ci`
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: the CI rebuilt in
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20: the CI rebuilt in
 Rust, by the owner's voice ("priority zero"); the §15 exception limited to
 one module (the owner's answer Q2), the read-only rules into stage 1 (Q1),
 stages 1 and 2 offline against an advisory snapshot (Q3), the one-step
@@ -18,7 +18,13 @@ manual's program is `atomos-manual-build`, started by `cargo xtask`) ·
 **Paragraphs:** §2, §5, §10, §15.15 · roadmap M0.79 to M0.89 ·
 [the CI](../ci.md) · [the host's tools](../host-tools.md) · **Amended
 by:** [0273](0273-debian-s-formats-read-once.md), proposed (what the CI's
-driver links)
+driver links); [0307](0307-atomos-ledger-the-one-log-engine.md),
+2026-12-23 (the driver's allotment, not its ledger)
+
+> **Amended 2026-12-23** ([decision 0307](0307-atomos-ledger-the-one-log-engine.md)):
+> "ledger" names the one log engine's logs alone, so the driver's record of
+> what the running jobs hold of the machine is its **allotment**
+> (`atomos_ci::allotment::Allotment`); "the ledger" below reads so.
 
 ## Context
 

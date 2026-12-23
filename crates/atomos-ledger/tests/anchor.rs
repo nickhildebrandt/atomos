@@ -10,7 +10,7 @@
 //! one can be put back. The **TPM**: the counter -- undefined, defined and
 //! never counted, or counted, a counter defined and counted for the first
 //! time starting above every count the TPM ever had -- and the record of
-//! the count it was begun at beside it ([`atomos_image::floor::first`]) --
+//! the count it was begun at beside it (atomos-image's `floor::first`) --
 //! absent, unwritten, or holding a count -- each command taking effect
 //! whole and kept at once, as swtpm and a TPM's NV memory keep an index
 //! that is not orderly (the oracle in `tests/floor.rs` stops one unasked
@@ -23,12 +23,15 @@
 //!
 //! Every decision is the shipped one: [`anchor::counter`] for what the
 //! files say, [`anchor::asked`] for the unit, [`anchor::behind`] for a
-//! pass's epoch, [`anchor::recorded`] for what it keeps.
+//! pass's epoch, [`anchor::kept`] for what it keeps -- and for what the
+//! engine's append keeps for a writer that judges no epoch of its own, the
+//! journal's checkpointer, which `Log::append` is ([`Event::EngineAppend`]).
 //!
 //! **What is explored, exhaustively:** every interleaving, to a bound, of
 //! the unit's runs -- each step apart, a pass free to come between any two
 //! -- of up to two writers' passes, each ending at its start or judging,
-//! adding an act or not, and keeping, under the ledger's lock; of a restart
+//! adding an act or not, and keeping, under the ledger's lock, and of the
+//! engine's appends, each in one step under that lock; of a restart
 //! -- a power cut, a reset -- at any point, `/run` and every pass in
 //! flight lost, the TPM kept; and of the attacks: a ledger put back to any
 //! copy it ever was, the counter taken away, and -- by whoever writes the
@@ -73,7 +76,7 @@
 
 use std::collections::HashSet;
 
-use atomos_update::anchor::{self, Anchor, Asked, BEGUN, First};
+use atomos_ledger::anchor::{self, Asked, BEGUN, First, Reading};
 
 /// One rule taken away.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,11 +104,14 @@ enum Mutant {
     BeginUnheld,
     /// A pass that begins an epoch keeps the ledger's anchor as it was.
     EpochUnanchored,
+    /// The engine's append anchors whatever the counter reads, behind or
+    /// not.
+    EngineUnguarded,
 }
 
 impl Mutant {
     /// Each rule taken away, and the property it protects.
-    const TAKEN_AWAY: [(Self, Broken); 9] = [
+    const TAKEN_AWAY: [(Self, Broken); 10] = [
         (Self::RecordInMemory, Broken::EpochWithoutCause),
         (Self::UnwrittenCounted, Broken::EpochWithoutCause),
         (Self::NoReset, Broken::EpochWithoutCause),
@@ -115,6 +121,7 @@ impl Mutant {
         (Self::NoLock, Broken::ActLost),
         (Self::BeginUnheld, Broken::PutBackUnseen),
         (Self::EpochUnanchored, Broken::HeldForEver),
+        (Self::EngineUnguarded, Broken::PutBackUnseen),
     ];
 }
 
@@ -202,7 +209,7 @@ enum Pass {
     /// Judging, under the ledger's lock: what it read and whether it adds.
     Judging {
         read: Version,
-        anchor: Option<Anchor>,
+        anchor: Option<Reading>,
         epoch: bool,
         adds: bool,
     },
@@ -303,6 +310,9 @@ enum Event {
     PassEnd(usize),
     PassJudge(usize, bool),
     PassKeep(usize),
+    /// A writer's append through the engine, which judges no epoch: an
+    /// act added and anchored as [`anchor::kept`] says, or refused.
+    EngineAppend,
     Restart,
     PutBack(usize),
     TakenAway,
@@ -358,18 +368,18 @@ impl State {
     }
 
     /// The counter as a pass and the program read it
-    /// ([`atomos_update::machine::Machine::anchor`]).
-    fn anchor(&self, mutant: Mutant) -> Option<Anchor> {
+    /// (atomos-update's `Machine`, the brake's [`anchor::Anchor`]).
+    fn anchor(&self, mutant: Mutant) -> Option<Reading> {
         match self.read {
             Read::Unknown => None,
-            Read::Undefined => Some(Anchor::Undefined),
+            Read::Undefined => Some(Reading::Undefined),
             // The counter's files there, the record's not yet: unknown --
             // or, the mutant, no record.
             Read::Count(count, None) => {
-                (mutant == Mutant::AbsentUnmarked).then_some(Anchor::Counted(count))
+                (mutant == Mutant::AbsentUnmarked).then_some(Reading::Counted(count))
             }
             Read::Count(count, Some(First::Unwritten)) if mutant == Mutant::UnwrittenCounted => {
-                Some(Anchor::Counted(count))
+                Some(Reading::Counted(count))
             }
             Read::Count(count, Some(record)) => Some(anchor::counter(count, record)),
         }
@@ -430,6 +440,9 @@ impl State {
                 }
                 Some(Pass::Judging { .. }) => events.push(Event::PassKeep(index)),
             }
+        }
+        if self.started < bound.passes && !locked {
+            events.push(Event::EngineAppend);
         }
         if self.restarts < bound.restarts {
             events.push(Event::Restart);
@@ -670,7 +683,7 @@ impl State {
                     anchor::behind(read.anchored, anchor)
                         && !(mutant == Mutant::BeginUnheld
                             && read.anchored == Some(BEGUN)
-                            && matches!(anchor, Anchor::Counted(_)))
+                            && matches!(anchor, Reading::Counted(_)))
                 });
                 self.passes[index] = Some(Pass::Judging {
                     read,
@@ -679,12 +692,7 @@ impl State {
                     adds,
                 });
                 if self.owed(anchor) && !epoch {
-                    let before_the_begin = read.anchored.is_none_or(|anchored| anchored == BEGUN);
-                    return Err(if before_the_begin && self.tpm_written {
-                        Broken::BeforeTheBegin
-                    } else {
-                        Broken::PutBackUnseen
-                    });
+                    return Err(self.unseen(read));
                 }
                 if epoch && self.attacks == 0 {
                     return Err(Broken::EpochWithoutCause);
@@ -700,12 +708,19 @@ impl State {
                 else {
                     unreachable!("a keep is offered only to a pass that judged")
                 };
-                if adds || epoch {
+                // The rule the mutant takes away is [`anchor::behind`]'s,
+                // which the keep asks too: there it keeps over it.
+                let kept = if mutant == Mutant::BeginUnheld {
+                    Ok(anchor::recorded(anchor).or(read.anchored))
+                } else {
+                    anchor::kept(read.anchored, anchor, epoch)
+                };
+                if let (true, Ok(anchored)) = (adds || epoch, kept) {
                     self.added += u8::from(adds);
                     let anchored = if epoch && mutant == Mutant::EpochUnanchored {
                         read.anchored
                     } else {
-                        anchor::recorded(anchor).or(read.anchored)
+                        anchored
                     };
                     self.keep(Version {
                         anchored,
@@ -718,6 +733,31 @@ impl State {
                 self.passes[index] = None;
                 if self.attacks == 0 && self.ledger().acts != self.added {
                     return Err(Broken::ActLost);
+                }
+            }
+            Event::EngineAppend => {
+                self.started += 1;
+                let read = self.ledger();
+                let anchor = self.anchor(mutant);
+                let kept = if mutant == Mutant::EngineUnguarded {
+                    Ok(anchor::recorded(anchor).or(read.anchored))
+                } else {
+                    anchor::kept(read.anchored, anchor, false)
+                };
+                // Refused, the log is behind: its writer begins it anew, as
+                // a pass's epoch does.
+                if let Ok(anchored) = kept {
+                    if self.owed(anchor) {
+                        return Err(self.unseen(read));
+                    }
+                    self.added += 1;
+                    self.keep(Version {
+                        anchored,
+                        acts: read.acts + 1,
+                    });
+                    if self.attacks == 0 && self.ledger().acts != self.added {
+                        return Err(Broken::ActLost);
+                    }
                 }
             }
             Event::Restart => {
@@ -767,7 +807,7 @@ impl State {
     /// the last epoch held, kept with an anchor above the ledger's that the
     /// counter had reached -- as read, or before it was taken away -- or the
     /// counter is gone under a ledger anchored past the begin.
-    fn owed(&self, anchor: Option<Anchor>) -> bool {
+    fn owed(&self, anchor: Option<Reading>) -> bool {
         let ledger = self.ledger();
         let lost = |count: u64| {
             self.history[self.answered..].iter().any(|version| {
@@ -782,10 +822,22 @@ impl State {
         match anchor {
             _ if self.attacks == 0 => false,
             None => false,
-            Some(Anchor::Undefined) => {
+            Some(Reading::Undefined) => {
                 ledger.anchored.is_some_and(|anchored| anchored != BEGUN) || lost(self.highest)
             }
-            Some(Anchor::Counted(count) | Anchor::Begun(count)) => lost(count),
+            Some(Reading::Counted(count) | Reading::Begun(count)) => lost(count),
+        }
+    }
+
+    /// Property 3 broken where a writer took the ledger `read` without the
+    /// epoch an attack owes: a copy from before the begin, once the TPM's
+    /// indices were written, or any other.
+    fn unseen(&self, read: Version) -> Broken {
+        let before_the_begin = read.anchored.is_none_or(|anchored| anchored == BEGUN);
+        if before_the_begin && self.tpm_written {
+            Broken::BeforeTheBegin
+        } else {
+            Broken::PutBackUnseen
         }
     }
 
