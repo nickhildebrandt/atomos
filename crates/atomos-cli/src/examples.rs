@@ -318,18 +318,16 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos journal",
         &[Example {
-            does: "Verify the seals of a copy of the machine's journal.",
-            line: "atomos journal verify first-image.atomos.yaml --from copy --escrow-sha256 \
-                   SHA256:9zfaHbZ5vzm3WcOF01Y3VqHaN0g5lwYWwC4bQoLbMh8",
+            does: "Say what can be verified of the machine's journal: no seal yet.",
+            line: "atomos journal verify first-image.atomos.yaml",
             runs: Runs::Elsewhere(MACHINE),
         }],
     ),
     (
         "atomos journal verify",
         &[Example {
-            does: "Verify the seals of a copy of the machine's journal.",
-            line: "atomos journal verify first-image.atomos.yaml --from copy --escrow-sha256 \
-                   SHA256:9zfaHbZ5vzm3WcOF01Y3VqHaN0g5lwYWwC4bQoLbMh8",
+            does: "Say what can be verified of the machine's journal: no seal yet.",
+            line: "atomos journal verify first-image.atomos.yaml",
             runs: Runs::Elsewhere(MACHINE),
         }],
     ),
