@@ -177,6 +177,20 @@ shutter: giostreamsrc (the wav in the program) ! wavparse ! audioconvert ! audio
   standard interface, through GDBus (decision 0150), so that atomos's own
   front end (M22.42, its Camera in M22.44) replaces Debian's
   xdg-desktop-portal under it unchanged.
+- **A bus without the portal is a state, not a failure** (M22.305): an
+  image may carry no Camera portal (until M22.44 or M22.92). The bus's
+  refusal of the call -- `ServiceUnknown`, or `NameHasNoOwner` -- is judged
+  by asking the bus itself whether a connection owns the portal's name
+  (`NameHasOwner`) and whether it can start one (`ListActivatableNames`),
+  because `dbus-broker` refuses a name whose activation failed with
+  `NameHasNoOwner` as well. Only a name nobody owns and no service provides
+  is the page of its own, `unserved`, said once at `warning`; a portal that
+  runs, one the bus can start, or one that answers wrongly is the failure
+  page at `err`. The window then follows the bus's `NameOwnerChanged` for
+  the name, and asks the portal that comes, as a camera plugged in later is
+  shown (decision 0223, point 9). GIO's watch of a name is not used: as the
+  connection closes, at the session's end, it hands its callback no
+  connection, which gio-rs takes for one, and the program would abort.
 - **V4L2 or libcamera** is PipeWire's choice, not the program's: a USB
   camera is a node of PipeWire's V4L2 plugin, a sensor behind an image
   signal processor one of `pipewire-libcamera` (Debian 13: libcamera 0.4.0,
@@ -224,7 +238,7 @@ privacy menu -- is roadmap **M22.93**, with M22.12's top bar.
 
 | Surface | Widgets | Actions and keys |
 |---|---|---|
-| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay`, `AdwToolbarView` with a header bar over the viewfinder (the countdown's menu at the start, the main menu, `primary`, F10, at the end), a `GtkStack` of `asking` (`AdwSpinner`), `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (an `AdwBottomSheet` whose content is `GtkGraphicsOffload` over a `GtkPicture`, the composition guidelines, the recording's time, the countdown's seconds, the flash, and whose sheet is a code read with Copy to Clipboard and Open Link), a bottom bar of the mode toggles (`AdwToggleGroup`: picture, video, QR code) over the gallery's button, the shutter, and the camera's switch (two cameras) or menu (three or more) | `win.shutter` T and Space, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`, `win.camera` (stateful), `win.countdown` (stateful), `win.show-composition-guidelines` C, `win.gallery` Ctrl+G, `win.copy-code`, `win.open-code`; `app.preferences` Ctrl+,; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
+| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay`, `AdwToolbarView` with a header bar over the viewfinder (the countdown's menu at the start, the main menu, `primary`, F10, at the end), a `GtkStack` of `asking` (`AdwSpinner`), `unserved`, `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (an `AdwBottomSheet` whose content is `GtkGraphicsOffload` over a `GtkPicture`, the composition guidelines, the recording's time, the countdown's seconds, the flash, and whose sheet is a code read with Copy to Clipboard and Open Link), a bottom bar of the mode toggles (`AdwToggleGroup`: picture, video, QR code) over the gallery's button, the shutter, and the camera's switch (two cameras) or menu (three or more) | `win.shutter` T and Space, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`, `win.camera` (stateful), `win.countdown` (stateful), `win.show-composition-guidelines` C, `win.gallery` Ctrl+G, `win.copy-code`, `win.open-code`; `app.preferences` Ctrl+,; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
 | Preferences | `AdwPreferencesDialog`, one page: General (Shutter Sound, Composition Guidelines, Mirror Viewfinder), the camera's (Resolution, Frame Rate, as it offers them), Pictures (Picture Format), Video Recording (Record Audio, Microphone, Video Format, as `GStreamer` offers it) | Ctrl+, |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
@@ -285,7 +299,9 @@ window's first frame, and GStreamer started then on a worker thread
   the tests' own in PipeWire's place, whose cameras are live test patterns
   (raw, JPEG, failing): every page the portal's answers lead to (granted,
   refused, no camera, failing, malformed, a remote without its
-  descriptor), the provider that cannot start, a stream that fails, a
+  descriptor, a portal that answers `ServiceUnknown` itself), a bus
+  without the portal and the portal that comes to it later, a window
+  closed before it comes, the provider that cannot start, a stream that fails, a
   picture written and read back by GDK in its size, turned by a back
   camera's quarter turn and never mirrored, a video discovered as VP9 and
   Opus in WebM with its name as its title, a window closed while it

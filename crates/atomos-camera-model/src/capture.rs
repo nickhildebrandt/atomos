@@ -13,6 +13,7 @@
 //! | State | picture | start | stop | switch | mode | count | cancel |
 //! |---|---|---|---|---|---|---|---|
 //! | asking | | | | | | | |
+//! | unserved | | | | | yes | | |
 //! | refused | | | | | | | |
 //! | absent | | | | | yes | | |
 //! | opening | | | | yes | yes | | |
@@ -40,6 +41,11 @@
 //! a camera whose stream fails ([`Event::Failure`]) fails whatever it was
 //! doing, the portal's and the provider's failures before any camera
 //! showed among them.
+//!
+//! A bus without a Camera portal ([`Event::Unserved`]) is no failure but
+//! a state of the system: the window waits in [`State::Unserved`] until a
+//! portal comes on the bus ([`Event::Served`]), and asks it then, as a
+//! camera plugged in later is shown (decision 0223, point 9).
 
 /// What a capture takes: a picture or a video, or nothing while codes are
 /// read (the schema's `capture-mode`, upstream's three).
@@ -86,6 +92,9 @@ pub enum State {
     /// The Camera portal is asked for the cameras.
     #[default]
     Asking,
+    /// The session bus has no Camera portal: no connection owns its name,
+    /// and the bus can start none. The portal is asked once one comes.
+    Unserved,
     /// The person or the system refused the camera: final, until the
     /// permission is changed in Settings and the Camera started again.
     Refused,
@@ -109,8 +118,9 @@ pub enum State {
 
 impl State {
     /// Every state, in the order of the table above.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Asking,
+        Self::Unserved,
         Self::Refused,
         Self::Absent,
         Self::Opening,
@@ -165,6 +175,10 @@ pub enum Event {
     },
     /// The portal refused the camera.
     Denied,
+    /// The session bus has no Camera portal to ask.
+    Unserved,
+    /// A Camera portal came on the session bus, which has had none.
+    Served,
     /// A camera was connected or disconnected, the one shown, if any, still
     /// connected: this many are now.
     Cameras(usize),
@@ -222,6 +236,8 @@ pub const fn after(state: State, mode: Mode, event: Event) -> State {
             Event::Command(Command::SwitchCamera),
         ) => State::Opening,
         (State::Asking, Event::Denied) => State::Refused,
+        (State::Asking, Event::Unserved) => State::Unserved,
+        (State::Unserved, Event::Served) => State::Asking,
         (State::Opening, Event::Streaming)
         | (State::Photographing | State::Recording | State::Finishing, Event::Written)
         | (State::Counting, Event::Command(Command::Cancel) | Event::Elapsed) => State::Viewing,
@@ -262,7 +278,10 @@ pub const fn after(state: State, mode: Mode, event: Event) -> State {
 pub fn allows(state: State, mode: Mode, command: Command) -> bool {
     match command {
         Command::ChangeMode | Command::SwitchCamera if state == State::Opening => true,
-        Command::ChangeMode => matches!(state, State::Absent | State::Viewing | State::Failed),
+        Command::ChangeMode => matches!(
+            state,
+            State::Unserved | State::Absent | State::Viewing | State::Failed
+        ),
         _ => after(state, mode, Event::Command(command)) != state,
     }
 }

@@ -10,6 +10,8 @@
 	PNG	new in the port's preferences (decision 0266): the picture format PNG, upstream's enumeration's, which its interface does not show
 	_Microphone	new in the port's preferences (decision 0266): the microphone a video records from
 	_Video Format	new in the port's preferences (decision 0266): VP9 or AV1, where upstream offers H.264, which the port does not take (R22.20)
+	No Camera Portal	new in the port: the title of the page where the session bus has no Camera portal, which upstream never shows (it ran without the portal where it was missing, which the rulebook forbids, R22.22)
+	This system has no service that gives apps access to cameras	new in the port: the description of the page where the session bus has no Camera portal, saying what is missing
 	Viewfinder	new in the port: the viewfinder's accessible name, which upstream's viewfinder lacked
 	Open Last Capture	new in the port: the gallery's button, one name for a picture and a video, where upstream names the app ("Open in Image Viewer", "Open in Video Player") and eight of its languages lack the second
 	Keyboard Shortcuts	the kit's title of the shortcuts dialog, without a context; upstream's catalogues translate it only as its menu item "_Keyboard Shortcuts"
@@ -51,7 +53,7 @@
 	%s fps	new in the port's preferences (decision 0266): a frame rate
 	%s (not connected)	new in the port's preferences (decision 0266): a chosen microphone that is unplugged, as the Sound Recorder shows it
 	"%s" is not connected: recording from the default microphone	new in the port (decision 0266): the toast where the chosen microphone is unplugged, as the Sound Recorder's
-	The camera portal is not available	new in the port: the failure page's description where the Camera portal does not answer; upstream ran without the portal where it was missing, which the rulebook forbids (R22.22)
+	The camera portal failed	new in the port: the failure page's description where the Camera portal fails, refuses to be asked or answers wrongly; upstream ran without the portal where it was missing, which the rulebook forbids (R22.22)
 	Print version information and exit	new in the port: the --version option; upstream had no command line
 shortcut window	Show Help	new in the port: the shortcuts dialog's row of F1 (the rulebook, R7.3); upstream has no help
 shortcut window	Open Last Capture	new in the port: the shortcuts dialog's row of Ctrl+G, which opens the last capture in the desktop's apps rather than upstream's gallery

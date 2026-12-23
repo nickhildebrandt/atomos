@@ -24,6 +24,13 @@ pub(crate) enum Answers {
     Refused(u32),
     /// `AccessCamera` fails with a D-Bus error.
     Failing,
+    /// `AccessCamera` fails with the error a bus answers for a name nobody
+    /// owns, `ServiceUnknown`, which the portal sends itself: a portal
+    /// that runs and fails, not a bus without one.
+    Unknown,
+    /// `AccessCamera` fails once with `ServiceUnknown`, as the bus answers
+    /// a call that came before the portal, and is granted from then on.
+    UnknownOnce,
     /// The response is no `(ua{sv})`.
     Malformed,
     /// `OpenPipeWireRemote` answers a handle without a descriptor: a
@@ -83,6 +90,35 @@ pub(crate) fn answer(answers: Answers) {
         }
     });
     super::super::settled();
+}
+
+/// Takes the portal off the session bus -- its connection closed, so that
+/// no connection owns its name, as on an image without the portal -- until
+/// the next [`answer`] serves it anew; returns once the bus says so.
+pub(crate) fn withdrawn() {
+    let served = SERVED.with(|served| served.borrow_mut().take());
+    if let Some(connection) = served {
+        connection
+            .close_sync(gio::Cancellable::NONE)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    let asking = own_connection();
+    super::super::until("the portal's name is let go", || {
+        let owned = asking
+            .call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameHasOwner",
+                Some(&(BUS_NAME,).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                -1,
+                gio::Cancellable::NONE,
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        owned.get::<(bool,)>() == Some((false,))
+    });
 }
 
 /// A connection of the portal's own to the session bus the harness names.
@@ -214,6 +250,16 @@ fn access(
         invocation.return_dbus_error(
             "org.freedesktop.DBus.Error.AccessDenied",
             "the test refuses",
+        );
+        return;
+    }
+    if answers == Answers::UnknownOnce {
+        ANSWERS.with(|current| current.set(Answers::Granted));
+    }
+    if matches!(answers, Answers::Unknown | Answers::UnknownOnce) {
+        invocation.return_dbus_error(
+            "org.freedesktop.DBus.Error.ServiceUnknown",
+            "the test answers as a bus would",
         );
         return;
     }

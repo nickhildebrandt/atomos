@@ -25,6 +25,21 @@
 //! starts at the frame after it was asked for, at that frame's
 //! presentation time, as the overview's does. A passage asked while the
 //! other runs starts from where that one has got to.
+//!
+//! Giving the screen up is bounded by time, not by a count of frames: a
+//! passage starts at its first frame's presentation and that frame shows
+//! its start, so a fade on a screen whose frames take longer than the
+//! whole passage draws one frame of the content unchanged and a second
+//! concealed -- a cut that costs a frame, which under a software
+//! rasteriser is a second or more. So the concealing is drawn at once, in
+//! one frame, where the screen's whole frames are slower than the passage
+//! ([`Pace`]): the median of the last [`Pace::SAMPLES`] frames that
+//! repainted a whole output, so that one slow frame -- a shader compiled,
+//! a page fault -- does not turn a fast screen's fade into a cut; and at
+//! once too where fewer than [`Pace::SEVERAL`] were timed yet, as nothing
+//! says a fade could be seen. A frame of the handover frame alone is not
+//! timed: it hides what it covers and draws little. Either way the content is never shown unconcealed once
+//! the frame that conceals it is drawn.
 
 use atomos_graphics::{Format, Renderer, Texture};
 use atomos_journal::Priority;
@@ -66,6 +81,54 @@ pub struct Handover {
     frames: u32,
     /// The first of them's presentation time, in microseconds.
     first_us: Option<i64>,
+}
+
+/// How fast the screen draws a frame that repaints a whole output: the
+/// drawing times of the last [`Pace::SAMPLES`] such frames, which tell
+/// whether a passage can be seen as a fade on it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Pace {
+    /// The drawing times, in microseconds, the oldest first.
+    times: std::collections::VecDeque<i64>,
+}
+
+impl Pace {
+    /// The whole frames whose median judges the screen's pace.
+    pub const SAMPLES: usize = 5;
+
+    /// A frame that repainted a whole output was drawn in `drawing_us`.
+    pub fn record(&mut self, drawing_us: i64) {
+        if self.times.len() == Self::SAMPLES {
+            self.times.pop_front();
+        }
+        self.times.push_back(drawing_us);
+    }
+
+    /// The fewest whole frames the pace is judged by: fewer say too little
+    /// of the screen, and a passage on it is drawn at once.
+    pub const SEVERAL: usize = 3;
+
+    /// The median of the times recorded, the higher of the two middle ones
+    /// where there is an even number -- the slower, as a cut costs less
+    /// than a fade the screen cannot show: `None` before
+    /// [`Pace::SEVERAL`].
+    #[must_use]
+    pub fn median_us(&self) -> Option<i64> {
+        if self.times.len() < Self::SEVERAL {
+            return None;
+        }
+        let mut sorted: Vec<i64> = self.times.iter().copied().collect();
+        sorted.sort_unstable();
+        sorted.get(sorted.len() / 2).copied()
+    }
+
+    /// Whether a passage of `duration_us` is seen as a fade on this
+    /// screen: its whole frames are, by their median, faster than the
+    /// passage. Not before several were timed.
+    #[must_use]
+    pub fn fades(&self, duration_us: i64) -> bool {
+        self.median_us().is_some_and(|median| median < duration_us)
+    }
 }
 
 /// A passage that ended at the frame being drawn: which way it went, in
@@ -297,13 +360,39 @@ impl Desktop {
 
     /// Conceals the content behind the handover frame: the compositor is
     /// to give the screen up. A screen never handed over is given up as it
-    /// is.
-    pub fn conceal(&mut self) {
-        if self.handover.handed {
-            let duration_us = self.animated(PASSAGE_US);
-            self.handover.handover.conceal(duration_us);
-            self.damaged = true;
+    /// is. Through the passage where the screen draws whole frames faster
+    /// than it, by `pace`; at once, in the next frame, where it does not,
+    /// or where no whole frame was timed yet -- said, with why.
+    pub fn conceal(&mut self, pace: &Pace) {
+        if !self.handover.handed {
+            return;
         }
+        let mut duration_us = self.animated(PASSAGE_US);
+        if duration_us > 0 && !pace.fades(duration_us) {
+            let why = pace.median_us().map_or_else(
+                || {
+                    format!(
+                        "fewer than {} frames of the whole screen were timed yet",
+                        Pace::SEVERAL
+                    )
+                },
+                |median| {
+                    format!(
+                        "a frame of the whole screen takes {} ms to draw, longer than the \
+                         passage's {} ms",
+                        median / 1000,
+                        duration_us / 1000
+                    )
+                },
+            );
+            self.said.push((
+                Priority::Info,
+                format!("the content is concealed at once: {why}"),
+            ));
+            duration_us = 0;
+        }
+        self.handover.handover.conceal(duration_us);
+        self.damaged = true;
     }
 
     /// Whether the screen may be given up: the handover frame covers it
@@ -467,7 +556,7 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{Handover, PASSAGE_US, Passed, REVEAL_DEADLINE_US};
+    use super::{Handover, PASSAGE_US, Pace, Passed, REVEAL_DEADLINE_US};
 
     fn close(left: f64, right: f64) -> bool {
         (left - right).abs() < 1e-9
@@ -625,5 +714,41 @@ mod tests {
         taken.set_frame_time(REVEAL_DEADLINE_US * 2);
         assert!(!taken.pass_deadline(REVEAL_DEADLINE_US * 2, true, PASSAGE_US));
         assert!(close(taken.coverage(), 1.0));
+    }
+
+    /// A pace of the whole frames drawn in `times`, in that order.
+    fn paced(times: &[i64]) -> Pace {
+        let mut pace = Pace::default();
+        for time in times {
+            pace.record(*time);
+        }
+        pace
+    }
+
+    #[test]
+    fn the_pace_is_the_median_of_the_last_whole_frames_once_several_were_timed() {
+        assert_eq!(Pace::default().median_us(), None);
+        assert_eq!(paced(&[7, 8]).median_us(), None, "fewer than several");
+        assert_eq!(paced(&[30, 10, 20]).median_us(), Some(20));
+        // Of two middle ones, the higher: the slower.
+        assert_eq!(paced(&[40, 10, 30, 20]).median_us(), Some(30));
+        // Only the last five count: the two slow frames first drawn are
+        // forgotten as five fast ones follow.
+        let pace = paced(&[900, 900, 1, 2, 3, 4, 5]);
+        assert_eq!(pace.median_us(), Some(3));
+        assert_eq!((Pace::SAMPLES, Pace::SEVERAL), (5, 3));
+    }
+
+    #[test]
+    fn a_passage_fades_only_where_the_whole_frames_are_faster_than_it() {
+        // Not timed yet, or too little: no fade is known to be seen.
+        assert!(!Pace::default().fades(PASSAGE_US));
+        assert!(!paced(&[16_000, 16_000]).fades(PASSAGE_US));
+        // A fast screen with one slow frame -- a shader compiled -- fades.
+        assert!(paced(&[16_000, 900_000, 15_000, 17_000, 16_000]).fades(PASSAGE_US));
+        // A screen whose frames take the passage or longer does not.
+        assert!(!paced(&[PASSAGE_US, PASSAGE_US, 1]).fades(PASSAGE_US));
+        assert!(!paced(&[1_300_000, 16_000, 1_250_000, 1_400_000, 1_310_000]).fades(PASSAGE_US));
+        assert!(paced(&[PASSAGE_US - 1, PASSAGE_US - 1, 1]).fades(PASSAGE_US));
     }
 }

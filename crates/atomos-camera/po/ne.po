@@ -63,6 +63,12 @@ msgstr "काउन्टडाउन"
 msgid "Main Menu"
 msgstr "मुख्य मेनु"
 
+msgid "No Camera Portal"
+msgstr ""
+
+msgid "This system has no service that gives apps access to cameras"
+msgstr ""
+
 msgid "Missing Camera Permission"
 msgstr "क्यामेरा अनुमति हराइरहेको छ"
 
@@ -301,7 +307,7 @@ msgstr "तस्वीर लिन सकेन"
 msgid "Could not record video"
 msgstr "भिडियो रेकर्ड गर्न सकेन"
 
-msgid "The camera portal is not available"
+msgid "The camera portal failed"
 msgstr ""
 
 msgid "Print version information and exit"

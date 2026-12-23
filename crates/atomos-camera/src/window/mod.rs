@@ -130,7 +130,8 @@ impl Window {
         Mode::of(&self.settings().string(keys::CAPTURE_MODE))
     }
 
-    /// The page shown: `asking`, `refused`, `absent`, `failed` or `camera`.
+    /// The page shown: `asking`, `unserved`, `refused`, `absent`, `failed`
+    /// or `camera`.
     #[must_use]
     pub fn page(&self) -> String {
         self.imp()
@@ -225,35 +226,81 @@ impl Window {
             self.unreachable(&portal::Error::Disconnected);
             return;
         };
+        self.ask(&connection);
+    }
+
+    /// Asks the portal on `connection` for the camera.
+    fn ask(&self, connection: &gio::DBusConnection) {
         portal::access(
-            &connection,
+            connection,
             glib::clone!(
                 #[weak(rename_to = window)]
                 self,
-                move |answer| window.answered(answer)
+                #[strong]
+                connection,
+                move |answer| window.answered(&connection, answer)
             ),
         );
     }
 
-    /// What the portal answered.
-    fn answered(&self, answer: portal::Answer) {
+    /// What the portal on `connection` answered.
+    fn answered(&self, connection: &gio::DBusConnection, answer: portal::Answer) {
         match answer {
             Ok(remote) => self.start(remote),
             Err(portal::Error::Refused { .. }) => self.happen(Event::Denied),
+            Err(error @ portal::Error::Unserved(_)) => self.unserved(connection, &error),
             Err(error) => self.unreachable(&error),
         }
     }
 
-    /// The portal could not be asked: said, and the failure's page shown.
-    fn unreachable(&self, error: &dyn std::error::Error) {
+    /// The session bus on `connection` has no Camera portal: a state of
+    /// the system, said once as a warning with its cause, and shown on a
+    /// page of its own; the portal that comes on the bus is asked -- by a
+    /// window still open: one closed while the bus was asked awaits none.
+    fn unserved(&self, connection: &gio::DBusConnection, error: &portal::Error) {
         journal::failed(
-            Priority::Error,
+            error.priority(),
+            "the camera is shown once the system has a camera portal",
+            error,
+        );
+        self.happen(Event::Unserved);
+        if !self.is_visible() {
+            return;
+        }
+        let awaited = portal::appearance(
+            connection,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                #[strong]
+                connection,
+                move || window.served(&connection)
+            ),
+        );
+        self.imp().appearance.replace(Some(awaited));
+    }
+
+    /// A Camera portal came on the bus of `connection`: it is asked.
+    fn served(&self, connection: &gio::DBusConnection) {
+        self.imp().appearance.take();
+        journal::say(
+            Priority::Notice,
+            "a camera portal came on the session bus: it is asked for the camera",
+        );
+        self.happen(Event::Served);
+        self.ask(connection);
+    }
+
+    /// The portal could not be asked: said, and the failure's page shown.
+    fn unreachable(&self, error: &portal::Error) {
+        journal::failed(
+            error.priority(),
             "the camera portal could not be asked",
             error,
         );
         self.imp()
             .failed_page
-            .set_description(Some(&translated(messages::PORTAL_MISSING)));
+            .set_description(Some(&translated(messages::PORTAL_FAILED)));
         self.happen(Event::Failure);
     }
 
@@ -633,6 +680,7 @@ impl Window {
         let (state, mode) = (self.state(), self.mode());
         let page = match state {
             State::Asking => "asking",
+            State::Unserved => "unserved",
             State::Refused => "refused",
             State::Absent => "absent",
             State::Failed => "failed",
@@ -748,7 +796,9 @@ impl Window {
             imp.recording.take();
             imp.sound.take();
             imp.microphones.stop();
-            // The provider, its watch and the remote go with the window.
+            // The portal awaited, the provider, its watch and the remote go
+            // with the window: a portal that comes later asks for nothing.
+            imp.appearance.take();
             imp.provider_watch.take();
             if let Some(provider) = imp.provider.take() {
                 provider.stop();

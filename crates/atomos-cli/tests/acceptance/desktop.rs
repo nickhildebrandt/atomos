@@ -176,6 +176,35 @@ pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
     }
 }
 
+/// The first screen that `shows` holds of, one looked at each
+/// [`LOOKED_AT_EVERY`]: for a screen that means something before it is
+/// still -- an app's window drawn -- and may never be still, as a graph
+/// redrawn each second is not. Waited for within [`Timeout::Boot`], a
+/// liveness bound.
+pub(crate) fn first_screen_that(
+    machine: &Machine,
+    what: &str,
+    shows: impl Fn(&Picture) -> bool,
+) -> Picture {
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    loop {
+        let looked = Instant::now();
+        let now = machine
+            .screen()
+            .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
+        if shows(&now) {
+            return now;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{what}: never shown; the screen is mostly {:?}\n{}",
+            now.commonest(),
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(LOOKED_AT_EVERY.saturating_sub(looked.elapsed()));
+    }
+}
+
 /// The part of a picture that shows a measure of the machine, which no
 /// reference holds: its left, top, right and bottom edge, in the screen's
 /// pixels, painted black in the picture and in its reference alike. The
@@ -367,7 +396,7 @@ const REVEALED_AT_THE_DEADLINE: &str = "no client drew within 3000 ms of the fir
 
 /// What the compositor says once the reveal ended, before how long it
 /// took and in how many frames: "... over 200 ms in 13 frames".
-const PASSAGE: &str = "the content was revealed over ";
+pub(crate) const PASSAGE: &str = "the content was revealed over ";
 
 /// Whether `said` holds the compositor's word that it reveals the session:
 /// its client drew, or it awaits none -- or its client never drew, which

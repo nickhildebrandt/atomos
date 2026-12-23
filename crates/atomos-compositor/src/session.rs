@@ -82,6 +82,7 @@ use crate::compose::Check;
 use crate::console::Console;
 use crate::cursor;
 use crate::desktop::Desktop;
+use crate::desktop::handover::Pace;
 use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::input::bindings::Keys;
@@ -558,6 +559,9 @@ pub struct Session<S> {
     heads: Vec<Driven>,
     screen: S,
     render_us: Option<i64>,
+    /// How fast the screen draws a whole output: whether the concealing
+    /// at a stop is seen as a fade.
+    pace: Pace,
     statistics: Statistics,
     checking: bool,
     said: Vec<(Priority, String)>,
@@ -615,6 +619,7 @@ impl<S: Screen> Session<S> {
             heads,
             screen,
             render_us: None,
+            pace: Pace::default(),
             statistics: Statistics::new(),
             checking: false,
             said: Vec::new(),
@@ -793,8 +798,9 @@ impl<S: Screen> Session<S> {
     /// on the screen -- at once where the screen was never handed over, or
     /// the session is away from the front, where nothing is drawn --, or
     /// [`STOP_BOUND_US`] after it was asked, however far the concealing
-    /// got. The first call after the session was asked starts the
-    /// concealing.
+    /// got, which it says. The first call after the session was asked
+    /// starts the concealing, through the passage or at once by the
+    /// screen's pace ([`Desktop::conceal`]).
     pub fn may_stop(&mut self, now_us: i64) -> bool {
         if !self.stopping {
             return false;
@@ -802,14 +808,28 @@ impl<S: Screen> Session<S> {
         let asked = if let Some(asked) = self.stop_asked_us {
             asked
         } else {
-            self.desktop.conceal();
+            self.desktop.conceal(&self.pace);
             self.want_frames(now_us);
             *self.stop_asked_us.insert(now_us)
         };
-        !self.in_front
+        if !self.in_front
             || (self.desktop.is_concealed()
                 && (0..self.heads.len()).all(|index| !self.screen.is_busy(index)))
-            || now_us.saturating_sub(asked) >= STOP_BOUND_US
+        {
+            return true;
+        }
+        let bounded = now_us.saturating_sub(asked) >= STOP_BOUND_US;
+        if bounded {
+            self.said.push((
+                Priority::Warning,
+                format!(
+                    "the screen did not show the content concealed within {} ms of the stop: it \
+                     is given up as it is",
+                    STOP_BOUND_US / 1000
+                ),
+            ));
+        }
+        bounded
     }
 
     /// Gives the screen up as the session stops (decision 0294): where the
@@ -1784,12 +1804,14 @@ impl<S: Screen> Session<S> {
         self.render_us = Some(done_us - started_us);
         let painted = self.screen.painted(index);
         let pixels = |length: i32| u64::try_from(length).unwrap_or_default();
-        self.statistics.record_drawn(
-            done_us - started_us,
-            pixels(area.size.width) * pixels(area.size.height),
-            painted.damaged,
-            painted.drawn,
-        );
+        let output = pixels(area.size.width) * pixels(area.size.height);
+        // A frame of the handover frame alone hides what it covers and
+        // draws little: only a whole output's content tells the pace.
+        if painted.damaged >= output && !neutral {
+            self.pace.record(done_us - started_us);
+        }
+        self.statistics
+            .record_drawn(done_us - started_us, output, painted.damaged, painted.drawn);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
         self.heads[index].waiting.push_back(Waiting {

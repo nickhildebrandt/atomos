@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use atomos_compositor::desktop::Desktop;
-use atomos_compositor::desktop::handover::REVEAL_DEADLINE_US;
+use atomos_compositor::desktop::handover::{PASSAGE_US, Pace, REVEAL_DEADLINE_US};
 use atomos_compositor::firmware_logo::{Image, Logo};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::scene::Painted;
@@ -691,6 +691,94 @@ fn a_deadline_passed_away_from_the_front_reveals_the_screen_without_a_frame_and_
 }
 
 #[test]
+fn the_concealing_fades_on_a_fast_screen_and_is_drawn_in_one_frame_on_a_slow_or_untimed_one() {
+    // The screen's pace given, the frames' presentations injected: a fast
+    // screen with one slow frame among its last five fades through the
+    // passage; one whose whole frames take longer than the passage, and one
+    // timed too little yet, draw the concealing at once, in the next frame
+    // alone.
+    let fast = [16_000, 900_000, 15_000, 17_000, 16_000];
+    let slow = [1_300_000, 16_000, 1_250_000, 1_400_000, 1_310_000];
+    let rows: [(&[i64], Option<&str>); 3] = [
+        (&fast, None),
+        (
+            &slow,
+            Some(
+                "the content is concealed at once: a frame of the whole screen takes 1300 ms \
+                 to draw, longer than the passage's 200 ms",
+            ),
+        ),
+        (
+            &[16_000, 15_000],
+            Some(
+                "the content is concealed at once: fewer than 3 frames of the whole screen were \
+                 timed yet",
+            ),
+        ),
+    ];
+    let area = Rectangle::<Logical>::new(
+        atomos_wayland::geometry::Point::new(0, 0),
+        atomos_wayland::geometry::Size::new(
+            i32::try_from(WIDTH).expect("a width"),
+            i32::try_from(HEIGHT).expect("a height"),
+        ),
+    );
+    for (times, at_once) in rows {
+        let (mut world, _frames) = handed_over(Some(logo()));
+        let _window = world.shown(100, 80, 0xffff_ffff);
+        turn_until(
+            &mut world,
+            |session| session.desktop().handover_frame().is_none(),
+            "the content revealed",
+        );
+        world.session.take_said();
+        let mut pace = Pace::default();
+        for time in times {
+            pace.record(*time);
+        }
+        let desktop = world.session.desktop_mut();
+        desktop.conceal(&pace);
+        let first = desktop.frame_time_us() + 1_000_000;
+        desktop.set_frame_time(first, area);
+        let coverage = desktop.handover_frame().map_or(0.0, |cover| cover.coverage);
+        let said = desktop.take_said();
+        let lines: Vec<&str> = said.iter().map(|(_, line)| line.as_str()).collect();
+        if let Some(why) = at_once {
+            // The next frame is the handover frame alone: the passage
+            // ended in it, and nothing of the content is drawn after.
+            assert!((coverage - 1.0).abs() < f64::EPSILON, "{coverage}");
+            assert!(desktop.is_concealed());
+            assert_eq!(
+                lines,
+                [why, "the content was concealed over 0 ms in 1 frames"],
+                "{times:?}"
+            );
+        } else {
+            // The passage's first frame shows its start -- the curve's
+            // value there, a millionth or less; it is concealed once the
+            // passage's time is past, three frames on.
+            assert!(coverage < 1e-6, "{coverage}");
+            assert!(!desktop.is_concealed());
+            assert_eq!(lines, Vec::<&str>::new());
+            desktop.set_frame_time(first + PASSAGE_US / 2, area);
+            assert!(!desktop.is_concealed());
+            desktop.set_frame_time(first + PASSAGE_US, area);
+            assert!(desktop.is_concealed());
+            let said = desktop.take_said();
+            assert_eq!(
+                said.iter()
+                    .map(|(_, line)| line.as_str())
+                    .collect::<Vec<_>>(),
+                [format!(
+                    "the content was concealed over {} ms in 3 frames",
+                    PASSAGE_US / 1000
+                )]
+            );
+        }
+    }
+}
+
+#[test]
 fn a_screen_that_cannot_show_the_concealing_is_given_up_at_the_stop_bound() {
     let (mut world, frames, busy) = taken_on(Some(logo()), None);
     let _window = world.shown(100, 80, 0xffff_ffff);
@@ -717,12 +805,30 @@ fn a_screen_that_cannot_show_the_concealing_is_given_up_at_the_stop_bound() {
         "woken at the bound"
     );
     assert!(!world.session.may_stop(asked + STOP_BOUND_US - 1));
+    assert!(!said_unconcealed(&mut world), "said before the bound");
     assert!(world.session.may_stop(asked + STOP_BOUND_US));
+    assert!(said_unconcealed(&mut world), "the bound's end said");
     assert_eq!(frames.borrow().len(), drawn, "nothing drawn meanwhile");
     assert!(!world.session.desktop().is_concealed());
     // The content is on the screen still: nothing is left there.
     world.session.give_up_screen();
     assert_eq!(left_on_the_screen(&mut world), 0);
+}
+
+/// Whether the session said, as a warning, that the stop's bound gave the
+/// screen up before the content was concealed, since the last lines were
+/// taken.
+fn said_unconcealed<S: Screen>(world: &mut World<S>) -> bool {
+    let wanted = format!(
+        "the screen did not show the content concealed within {} ms of the stop: it is given up \
+         as it is",
+        STOP_BOUND_US / 1000
+    );
+    world
+        .session
+        .take_said()
+        .iter()
+        .any(|(priority, line)| *priority == Priority::Warning && *line == wanted)
 }
 
 /// How often the session said it left the handover frame on the screen

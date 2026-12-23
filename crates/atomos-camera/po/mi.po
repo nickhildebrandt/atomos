@@ -64,6 +64,12 @@ msgstr ""
 msgid "Main Menu"
 msgstr "Tahua Matua"
 
+msgid "No Camera Portal"
+msgstr ""
+
+msgid "This system has no service that gives apps access to cameras"
+msgstr ""
+
 msgid "Missing Camera Permission"
 msgstr ""
 
@@ -304,7 +310,7 @@ msgstr ""
 msgid "Could not record video"
 msgstr ""
 
-msgid "The camera portal is not available"
+msgid "The camera portal failed"
 msgstr ""
 
 msgid "Print version information and exit"

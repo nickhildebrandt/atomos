@@ -164,6 +164,19 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      the handover frame first, bounded at the passage and two slow
      frames' 1.5 s each, then ends: the last frame it leaves is the
      handover frame, which it leaves on the screen (decision 0294).
+     **Amended 2026-12-23** (the coordinator's ruling on block
+     camerawithoutportal, roadmap M22.305; line K's logout ran 5.1 to
+     7.2 s under the software rasteriser): an ending is bounded by time,
+     not by a count of frames. A passage's first frame shows its start,
+     so on a screen whose frames take longer than the whole passage a
+     fade is a cut that costs a frame of the content unchanged. So the
+     concealing is drawn at once, in the next frame alone, where the
+     median of the last five frames that repainted a whole output took
+     the passage or longer, or where fewer than three were timed yet --
+     said with its reason; a frame of the handover frame alone is not
+     timed; one slow frame among fast ones does not make a
+     fast screen cut. A stop the bound ends before the content was
+     concealed says so as a warning.
    - The passages are the desktop's one motion (decision 0257,
      `atomos-motion`): a fade, the reveal and the conceal alike over its
      one duration, 200 ms, on libadwaita's `ease` -- not gnome-shell's

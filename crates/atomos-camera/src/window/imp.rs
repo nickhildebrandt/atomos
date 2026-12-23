@@ -108,6 +108,8 @@ pub struct Window {
     pub(super) microphones: Microphones,
     /// The state of capture.
     pub(super) state: Cell<State>,
+    /// The portal awaited, where the session bus had none.
+    pub(super) appearance: RefCell<Option<crate::portal::Appearance>>,
     /// The `PipeWire` remote the portal opened, held as long as anything
     /// made on it lives.
     pub(super) remote: RefCell<Option<OwnedFd>>,
@@ -195,16 +197,17 @@ impl ObjectSubclass for Window {
 impl ObjectImpl for Window {
     fn constructed(&self) {
         self.parent_constructed();
-        // Asking, refused, absent, failed and the camera are states of
+        // Asking, unserved, refused, absent, failed and the camera are states of
         // one view: one crossfades into another.
         atomos_desktop_kit::motion::content(&self.stack);
     }
 
-    /// A window destroyed rather than closed gives its camera up as a
-    /// closed one does: a video it records is finished first, the pipeline
-    /// living on until it is (`Pipeline::retire`), rather than cut off as
-    /// the pipeline's own drop would cut it.
+    /// A window destroyed rather than closed awaits no portal, and gives
+    /// its camera up as a closed one does: a video it records is finished
+    /// first, the pipeline living on until it is (`Pipeline::retire`),
+    /// rather than cut off as the pipeline's own drop would cut it.
     fn dispose(&self) {
+        self.appearance.take();
         self.obj().stop_camera();
     }
 }

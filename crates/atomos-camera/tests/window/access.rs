@@ -4,6 +4,9 @@
 //! the remote handed to the provider, and a provider or a camera that
 //! fails.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use adw::prelude::*;
 use atomos_camera::devices::Devices;
 use atomos_camera::messages::{self, translated};
@@ -22,7 +25,31 @@ pub(crate) fn access_tests() -> Vec<Test> {
         Test::new("a_granted_camera_is_shown_in_the_viewfinder", granted),
         Test::new("a_refused_camera_shows_the_permission_page", refused),
         Test::new("no_camera_listed_shows_the_absent_page", absent),
+        Test::new(
+            "a_bus_without_the_portal_shows_its_page_and_asks_the_portal_that_comes",
+            unserved,
+        ),
+        Test::new(
+            "a_window_closed_on_a_bus_without_the_portal_asks_none_that_comes",
+            unserved_closed,
+        ),
+        Test::new(
+            "a_window_closed_while_the_bus_is_asked_awaits_no_portal",
+            unserved_after_closing,
+        ),
+        Test::new(
+            "the_portal_already_on_the_bus_is_told_at_once_and_a_dropped_watch_tells_nobody",
+            appearance,
+        ),
+        Test::new(
+            "a_portal_that_came_between_the_refusal_and_the_bus_s_answer_is_asked_again",
+            came_between,
+        ),
         Test::new("a_failing_portal_shows_the_failure_page", failing),
+        Test::new(
+            "a_portal_that_answers_as_a_bus_without_it_shows_the_failure_page",
+            unknown,
+        ),
         Test::new("a_malformed_response_shows_the_failure_page", malformed),
         Test::new(
             "a_remote_without_a_descriptor_shows_the_failure_page",
@@ -124,6 +151,128 @@ fn absent() {
     closed(&window);
 }
 
+/// The bus has no portal: no connection owns its name, and the bus starts
+/// none (the harness's bus activates nothing, as an image without the
+/// portal's service file). The page of a bus without the portal, said as a
+/// warning; the portal that comes later is asked, and the camera shown.
+fn unserved() {
+    let root = scratch("unserved-");
+    let window = super::opened_unserved(places(root.path()), &[FRONT]);
+    assert_eq!(window.page(), "unserved");
+    // No capture runs, and a camera may come: the modes may be chosen.
+    assert!(!part::<gtk::Button>(&window, "shutter").is_sensitive());
+    assert!(part::<adw::ToggleGroup>(&window, "mode_toggles").is_sensitive());
+    drawn_and_named(&window, "unserved");
+    super::portal::answer(Answers::Granted);
+    streaming(&window);
+    assert_eq!(window.page(), "camera");
+    assert_eq!(window.current().as_deref(), Some(FRONT.name));
+    closed(&window);
+}
+
+/// The application's connection to the session bus.
+fn connection() -> gio::DBusConnection {
+    super::registered()
+        .dbus_connection()
+        .unwrap_or_else(|| panic!("the application has no session bus"))
+}
+
+/// Serves the portal, and waits until a witness -- a watch of its coming
+/// made after every other on the application's connection -- is told: the
+/// bus's `NameOwnerChanged` reaches a connection's subscribers in the order
+/// they subscribed, so each watch made before the witness has been told
+/// by then, or is told never.
+fn served_and_witnessed() {
+    let told = Rc::new(Cell::new(false));
+    let witness = atomos_camera::portal::appearance(&connection(), {
+        let told = told.clone();
+        move || told.set(true)
+    });
+    super::portal::answer(Answers::Granted);
+    until("the portal's coming is told", || told.get());
+    drop(witness);
+}
+
+/// A window closed while the bus has no portal lets its watch go: the
+/// portal that comes then is asked by nobody, and no provider starts.
+fn unserved_closed() {
+    let root = scratch("unserved-closed-");
+    let window = super::opened_unserved(places(root.path()), &[FRONT]);
+    closed(&window);
+    served_and_witnessed();
+    assert_eq!(window.state(), State::Unserved);
+    assert!(!provider::is_started());
+}
+
+/// A window closed while the bus is still asked whether it has the portal
+/// comes to the state, and awaits no portal: the one that comes then is
+/// asked by nobody.
+fn unserved_after_closing() {
+    let root = scratch("unserved-after-");
+    let application = super::registered();
+    provider::stopped();
+    provider::plug(&[FRONT]);
+    super::portal::withdrawn();
+    let window = atomos_camera::window::Window::new(
+        &application,
+        &fresh_settings(),
+        places(root.path()),
+        TESTED,
+    );
+    window.present();
+    window.open();
+    closed(&window);
+    until("the bus says it has no portal", || {
+        window.state() == State::Unserved
+    });
+    served_and_witnessed();
+    assert_eq!(window.state(), State::Unserved);
+    assert!(!provider::is_started());
+}
+
+/// The watch of the portal's appearance tells of a portal on the bus
+/// already at once, as the bus answers who owns the name, and once only;
+/// one dropped before the portal comes tells nobody.
+fn appearance() {
+    let connection = connection();
+    super::portal::answer(Answers::Granted);
+    let told = Rc::new(Cell::new(0));
+    let counted = |told: &Rc<Cell<u32>>| {
+        let told = told.clone();
+        move || told.set(told.get() + 1)
+    };
+    let watch = atomos_camera::portal::appearance(&connection, counted(&told));
+    assert!(format!("{watch:?}").contains("awaited: true"), "{watch:?}");
+    until("the portal on the bus is told", || told.get() == 1);
+    assert!(format!("{watch:?}").contains("awaited: false"), "{watch:?}");
+    drop(watch);
+    super::portal::withdrawn();
+    let dropped = Rc::new(Cell::new(0));
+    drop(atomos_camera::portal::appearance(
+        &connection,
+        counted(&dropped),
+    ));
+    served_and_witnessed();
+    assert_eq!((told.get(), dropped.get()), (1, 0));
+}
+
+/// The bus refuses the call as one to a name nobody owns, and the portal
+/// owns the name by the time the bus is asked -- it came between the two:
+/// the portal is asked again, and the camera shown.
+fn came_between() {
+    let root = scratch("came-between-");
+    let window = opened_with(
+        places(root.path()),
+        &[FRONT],
+        Answers::UnknownOnce,
+        TESTED,
+        &fresh_settings(),
+    );
+    streaming(&window);
+    assert_eq!(window.page(), "camera");
+    closed(&window);
+}
+
 /// The failure's page with the portal's sentence, for `answers`.
 fn portal_failure(answers: Answers, topic: &str) {
     let root = scratch(topic);
@@ -139,7 +288,7 @@ fn portal_failure(answers: Answers, topic: &str) {
     let page: adw::StatusPage = part(&window, "failed_page");
     assert_eq!(
         page.description().as_deref(),
-        Some(translated(messages::PORTAL_MISSING).as_str())
+        Some(translated(messages::PORTAL_FAILED).as_str())
     );
     closed(&window);
 }
@@ -147,6 +296,13 @@ fn portal_failure(answers: Answers, topic: &str) {
 /// `AccessCamera` fails.
 fn failing() {
     portal_failure(Answers::Failing, "failing-");
+}
+
+/// A portal on the bus refuses `AccessCamera` with `ServiceUnknown`, the
+/// bus's word for a name nobody owns: the bus says the name is owned, so it
+/// is the portal failing, not a bus without one.
+fn unknown() {
+    portal_failure(Answers::Unknown, "unknown-");
 }
 
 /// The response is no response.

@@ -195,6 +195,23 @@ pub(crate) fn opened_with(
     window
 }
 
+/// A window of the Camera on `places`, with `cameras` plugged in and no
+/// portal on the session bus, presented and its camera asked for: on the
+/// page of a bus without the portal once the bus said so.
+pub(crate) fn opened_unserved(places: Places, cameras: &[Plugged]) -> Window {
+    let application = registered();
+    provider::stopped();
+    provider::plug(cameras);
+    portal::withdrawn();
+    let window = Window::new(&application, &fresh_settings(), places, TESTED);
+    window.present();
+    window.open();
+    until("the bus says it has no portal", || {
+        window.state() == State::Unserved
+    });
+    window
+}
+
 /// A window with `cameras` and the portal granting them, its camera shown.
 pub(crate) fn opened(places: Places, cameras: &[Plugged]) -> Window {
     let window = opened_with(places, cameras, Answers::Granted, TESTED, &fresh_settings());

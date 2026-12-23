@@ -75,10 +75,10 @@ pub const MICROPHONE_MISSING: Message =
 pub const PICTURE_FAILED: Message = Message::new("Could not take picture");
 /// The toast where a video could not be recorded.
 pub const VIDEO_FAILED: Message = Message::new("Could not record video");
-/// The status page's description where the Camera portal does not answer
-/// (new in the port: upstream ran without the portal where it was
-/// missing, which the rulebook, R22.22, forbids).
-pub const PORTAL_MISSING: Message = Message::new("The camera portal is not available");
+/// The failure page's description where the Camera portal fails, refuses
+/// to be asked or answers wrongly (new in the port: upstream ran without
+/// the portal where it was missing, which the rulebook, R22.22, forbids).
+pub const PORTAL_FAILED: Message = Message::new("The camera portal failed");
 
 /// The option `--version` (new in the port: upstream had no command line).
 pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
@@ -140,7 +140,7 @@ pub fn all() -> Vec<Message> {
         MICROPHONE_MISSING,
         PICTURE_FAILED,
         VIDEO_FAILED,
-        PORTAL_MISSING,
+        PORTAL_FAILED,
         OPTION_VERSION,
         SECTION_GENERAL,
         SHORTCUT_SHORTCUTS,

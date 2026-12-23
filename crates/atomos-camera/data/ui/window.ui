@@ -70,6 +70,18 @@
                 </child>
                 <child>
                   <object class="AdwViewStackPage">
+                    <property name="name">unserved</property>
+                    <property name="child">
+                      <object class="AdwStatusPage">
+                        <property name="icon-name">camera-disabled-symbolic</property>
+                        <property name="title" translatable="yes">No Camera Portal</property>
+                        <property name="description" translatable="yes">This system has no service that gives apps access to cameras</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwViewStackPage">
                     <property name="name">refused</property>
                     <property name="child">
                       <object class="AdwStatusPage">

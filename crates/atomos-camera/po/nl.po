@@ -64,6 +64,12 @@ msgstr "Aftellen"
 msgid "Main Menu"
 msgstr "Hoofdmenu"
 
+msgid "No Camera Portal"
+msgstr ""
+
+msgid "This system has no service that gives apps access to cameras"
+msgstr ""
+
 msgid "Missing Camera Permission"
 msgstr "Camerarechten ontbreken"
 
@@ -304,7 +310,7 @@ msgstr "Kon geen foto maken"
 msgid "Could not record video"
 msgstr "Kon geen video opnemen"
 
-msgid "The camera portal is not available"
+msgid "The camera portal failed"
 msgstr ""
 
 msgid "Print version information and exit"

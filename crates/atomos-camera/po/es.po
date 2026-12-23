@@ -64,6 +64,12 @@ msgstr "Cuenta atrás"
 msgid "Main Menu"
 msgstr "Menú principal"
 
+msgid "No Camera Portal"
+msgstr ""
+
+msgid "This system has no service that gives apps access to cameras"
+msgstr ""
+
 msgid "Missing Camera Permission"
 msgstr "Faltan los permisos de la cámara"
 
@@ -302,7 +308,7 @@ msgstr "No se pudo hacer la foto"
 msgid "Could not record video"
 msgstr "No se pudo grabar el vídeo"
 
-msgid "The camera portal is not available"
+msgid "The camera portal failed"
 msgstr ""
 
 msgid "Print version information and exit"

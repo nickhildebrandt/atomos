@@ -3,9 +3,10 @@
 //! A desktop machine's person logs out and back in (roadmap M0.200): the
 //! session ended as logind ends every session, by its own person's word
 //! (logind's `TerminateSession` for her own session, which logind grants
-//! the session's own account), with every app of the kit open; the compositor,
-//! the session's leader, ended within a bound with status 0, the session's
-//! scope left without a process, no error said anywhere on the machine; and
+//! the session's own account), with every app of the kit open; the
+//! compositor, the session's leader, ended with status 0 after every step
+//! of its end, each bounded in itself, the session's scope left without a
+//! process, no error said anywhere on the machine; and
 //! the person logged in again -- the session's unit starts it anew, the
 //! automatic login's stand-in for the greeter (M22.16) -- the compositor
 //! serving on the screen once more, which it does only as the card's DRM
@@ -30,7 +31,7 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{SERVING, as_ada, settled, the_session_s_apps_run};
+use super::desktop::{PASSAGE, SERVING, as_ada, first_screen_that, the_session_s_apps_run};
 use super::pooled::as_root;
 
 /// What starts every line that names a part of the readout.
@@ -39,15 +40,52 @@ pub(crate) const READ: &str = "READ logout";
 /// The session's unit, which logs the person in.
 const UNIT: &str = "atomos-desktop.service";
 
-/// The longest the compositor may take from the person's logout to its
-/// end, by the machine's own clock: from the logout asked to the service
-/// manager's word that the session's leader exited. Measured 1.1 to 1.7 s
-/// on atomos-build8 and atomos-build13 (2026-12-22; six apps left within
-/// about a second, the screen given back in 134 ms); the bound is the
-/// compositor's own for its apps, `atomos_compositor::ending::ENDING`,
-/// which the end of a session whose apps did not leave exceeds: such a
-/// session fails here.
-const ENDED_WITHIN: Duration = Duration::from_secs(5);
+/// What the compositor says as its session ends, in the order it does
+/// them (`atomos_compositor::ending`), each with what it then waits for:
+/// asked to stop, it conceals its content behind the handover frame
+/// (decision 0269), asks the person's manager to end the graphical
+/// session, waits for its clients, and exits. Each step is bounded in the
+/// compositor itself -- the concealing by `STOP_BOUND_US`, the manager's
+/// answer and the clients' leaving by `ending::ASKING` and
+/// `ending::ENDING` -- so a run that never gets past one is named by it.
+const ENDING_STEPS: [(&[&str], &str); 4] = [
+    (&["stopping, as "], "to be asked to stop"),
+    (
+        &[
+            "the content was concealed over ",
+            "the screen did not show the content concealed within ",
+        ],
+        "its content concealed behind the handover frame",
+    ),
+    (
+        &[
+            "the person's graphical session ends: ",
+            "the person's graphical session could not be asked to end",
+            "the person's service manager did not answer within ",
+        ],
+        "the person's manager's answer to the end of the graphical session",
+    ),
+    (
+        &[
+            "client(s) left within ",
+            "client(s) still connected after ",
+            "the person's graphical session could not be asked to end",
+            "the person's service manager did not answer within ",
+        ],
+        "its clients to leave",
+    ),
+];
+
+/// What the compositor still waited for, by the first step of its ending
+/// that `lines` does not say ([`ENDING_STEPS`]): its exit once they say
+/// them all. A refusal, or no answer, of the person's manager ends the
+/// wait for the clients too: they end with the compositor.
+fn waiting_for(lines: &str) -> &'static str {
+    ENDING_STEPS
+        .iter()
+        .find(|(said, _)| !said.iter().any(|step| lines.contains(step)))
+        .map_or("its exit", |(_, waited)| waited)
+}
 
 /// The person's session as root reads it from logind and the service
 /// manager.
@@ -147,17 +185,29 @@ pub(crate) fn the_person_logs_out_and_back_in(
         "the apps could not be started",
     );
     the_session_s_apps_run(machine, port, key);
+    let revealed = plain(&machine.said()).matches(PASSAGE).count();
     let logout = logged_out_and_in(machine, port, (key, root));
     let said = Readout::read(port, root, &logout, at);
     the_session_ended_cleanly(&logout, &said);
     // The second login: every app of the kit runs again and is drawn.
     the_session_s_apps_run(machine, port, key);
     the_apps_followed_the_compositor(port, root, &logout.cursor);
-    let shown = settled(machine, "the session logged in to again");
+    // The second compositor revealed its content through the handover
+    // frame, and an app is shown: its window covers some of the
+    // background. Not waited still -- the System Monitor, on top where it
+    // started last, redraws its graphs each second.
+    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+        plain(said).matches(PASSAGE).count() > revealed
+    }));
     assert!(
-        shown.share_of(BACKGROUND, 2) < 0.95,
-        "the session logged in to again shows no app: mostly {:?}",
-        shown.commonest()
+        said.matches(PASSAGE).count() > revealed,
+        "the session logged in to again revealed nothing\n{}",
+        tail(&said)
+    );
+    first_screen_that(
+        machine,
+        "an app of the session logged in to again",
+        |screen| screen.share_of(BACKGROUND, 2) < 0.95,
     );
 }
 
@@ -251,11 +301,27 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
         {
             break now;
         }
-        assert!(
-            Instant::now() < deadline,
-            "ada was not logged in again\n{}",
-            tail(&plain(&machine.said()))
-        );
+        if Instant::now() >= deadline {
+            let compositor = journal(port, root, &cursor, &format!("_PID={}", first.leader));
+            let unit = journal(
+                port,
+                root,
+                &cursor,
+                &format!("_PID=1 UNIT={UNIT} INVOCATION_ID={}", first.invocation),
+            );
+            let stage = if unit.contains("Main process exited") {
+                String::from("the compositor logged out of exited, and no session came again")
+            } else {
+                format!(
+                    "the compositor logged out of still waited for {}",
+                    waiting_for(&compositor)
+                )
+            };
+            panic!(
+                "ada was not logged in again: {stage}\n{compositor}\n{unit}\n{}",
+                tail(&plain(&machine.said()))
+            );
+        }
         std::thread::sleep(Duration::from_millis(500));
     };
     println!("{READ} the session logged in to again: {second:?}");
@@ -355,9 +421,10 @@ impl Readout {
 }
 
 /// The session `logout` left ended as `said` shows: the compositor learnt
-/// of the logout, ended the person's graphical session -- every app
-/// stopped by its manager -- waited for the apps to leave, and exited with
-/// status 0 within the bound; then [`it_left_nothing`].
+/// of the logout, concealed its content in one frame, ended the person's
+/// graphical session -- every app stopped by its manager -- waited for the
+/// apps to leave, and exited with status 0, every step of its end said
+/// ([`ENDING_STEPS`]); then [`it_left_nothing`].
 fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
     let Readout {
         unit,
@@ -367,6 +434,8 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
         ..
     } = said;
     assert_eq!(errors.trim(), "", "the machine said errors at the logout");
+    // Every step of its end said, each bounded by the compositor itself.
+    assert_eq!(waiting_for(compositor), "its exit", "{compositor}");
     let lines: Vec<&str> = compositor
         .lines()
         .filter_map(|line| line.split_once("]: ").map(|(_, said)| said))
@@ -416,15 +485,28 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
         exited.ends_with("Main process exited, code=exited, status=0/SUCCESS (success)"),
         "the compositor did not exit with status 0: {exited}"
     );
+    // The time is the reader's, and judged by nothing (CONTRIBUTING §5d
+    // rule 45): the compositor draws with the processor on this machine,
+    // and its frames take as long as the machine's load lets them. What the
+    // compositor controls is judged instead: each step of its end said,
+    // bounded by itself, and the concealing drawn in its one frame.
     let took = Duration::from_micros(
         stamp(exited)
             .and_then(|at| at.checked_sub(logout.asked_at))
             .unwrap_or_else(|| panic!("the exit came before the logout: {exited}")),
     );
     println!("{READ} the compositor ended {took:?} after the logout");
+    // Its frames are slower than the passage, as every frame of the
+    // software rasteriser is: the concealing is drawn at once, in one frame
+    // -- not a fade the screen could not show, which costs a frame or more.
+    let at_once = lines
+        .iter()
+        .find(|line| line.starts_with("the content is concealed at once: "))
+        .unwrap_or_else(|| panic!("the compositor did not conceal at once:\n{compositor}"));
+    println!("{READ} {at_once}");
     assert!(
-        took <= ENDED_WITHIN,
-        "the compositor took {took:?} to end, more than {ENDED_WITHIN:?}"
+        lines.contains(&"the content was concealed over 0 ms in 1 frames"),
+        "the concealing took more than its one frame:\n{compositor}"
     );
     it_left_nothing(&logout.first, said);
 }

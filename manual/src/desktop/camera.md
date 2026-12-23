@@ -163,8 +163,10 @@ picture stays on the graphics processor all the way to the screen.
 A picture or video that cannot be saved, such as one whose folder cannot be
 made, is reported at the bottom of the window. A camera that stops working
 shows **Could not play camera stream**; plug it in again or choose another
-camera. Where the system's camera portal does not answer, the window says
-so; then no program can use the camera.
+camera. Where the system has no camera portal at all, the window says
+**No Camera Portal**: no program can use a camera there, and the window
+shows the camera as soon as the system starts one. Where the portal is
+there and fails, the window says **The camera portal failed**.
 
 ## Keys
 
