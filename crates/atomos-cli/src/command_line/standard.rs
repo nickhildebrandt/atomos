@@ -297,6 +297,7 @@ pub const WORDS: &[&str] = &[
     "pools",
     "port",
     "previous",
+    "program",
     "project",
     "proprietary",
     "prune",

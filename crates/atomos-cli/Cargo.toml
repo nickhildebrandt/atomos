@@ -9,6 +9,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Command line that builds bootable Debian system images from one YAML file"
 
+# What this crate's program is to atomos's one table of programs
+# (crates/atomos-programs): a program of the build host, in no image.
+[package.metadata.atomos]
+host = "command-line"
+
 # The Debian package a release is (decision 0069), made by cargo-deb through
 # ci/release-package.sh, which writes what is generated -- the copyright file
 # from the lock, the changelog, the manual pages and the completion scripts --
@@ -149,6 +154,9 @@ atomos-password-policy = { workspace = true }
 # install` writes is read where the machine reads it again when it takes the
 # disk's member, through atomos-hardware -- one reading on both sides.
 atomos-pools = { workspace = true }
+# atomos's own programs, each where its role puts it, from the one
+# table derived from the workspace's manifests (decision 0264).
+atomos-programs = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
 atomos-provider-simulator = { workspace = true }

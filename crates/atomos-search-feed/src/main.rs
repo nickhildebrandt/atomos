@@ -30,9 +30,8 @@ fn say(priority: Priority, text: impl std::fmt::Display) {
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&arguments) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
     }
     if !arguments.is_empty() {
         say(Priority::Error, USAGE);

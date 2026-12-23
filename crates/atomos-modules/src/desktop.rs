@@ -122,8 +122,8 @@
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, CONSOLES_PROGRAM,
-    CONSOLES_UNIT, CONSOLES_WORD, REALTIME, RESCUE_UNITS, SCHEMAS, SECRETS, WAKE,
+    ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS, CONSOLES_PROGRAM, CONSOLES_UNIT, CONSOLES_WORD,
+    RESCUE_UNITS, SCHEMAS,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -384,14 +384,20 @@ impl Module for Desktop {
                 // The session's unit and the account's bound last: they wait
                 // for the account, which waits for both installs. A person
                 // the file declares no account for is the check's to refuse.
+                // The alarm service and the broker that wakes the machine
+                // are the Clocks' needs (decision 0138): laid where the
+                // Desktop root takes the Clocks, and nowhere else.
                 [
-                    session_step(&person.value, declared),
-                    alarms_step(&person.value, declared),
-                    secrets_step(&person.value, declared),
-                    realtime_step(&person.value, declared),
-                    opened_step(&person.value, declared),
+                    Some(session_step(&person.value, declared)),
+                    taken(&atomos_programs::CLOCKS_ALARMS)
+                        .then(|| alarms_step(&person.value, declared)),
+                    Some(secrets_step(&person.value, declared)),
+                    taken(&atomos_programs::REALTIME)
+                        .then(|| realtime_step(&person.value, declared)),
+                    Some(opened_step(&person.value, declared)),
                 ]
                 .into_iter()
+                .flatten()
                 .chain(
                     planned
                         .get(&person.value)
@@ -657,13 +663,16 @@ fn installed() -> Vec<&'static str> {
 /// session's PAM service, the person's service manager's environment, and
 /// each app's file of the session bus.
 fn files() -> Vec<SystemFile> {
-    let apps = APPS.iter().map(|app| SystemFile {
-        path: format!("{BUS_SERVICES}/{}.service", app.identifier),
-        contents: bus_file(app.identifier),
-        because: format!(
-            "{} started for its name on the session bus, by its unit (desktop)",
-            app.program
-        ),
+    let apps = apps().into_iter().map(|app| {
+        let identifier = app.identifier.unwrap_or_default();
+        SystemFile {
+            path: format!("{BUS_SERVICES}/{identifier}.service"),
+            contents: bus_file(identifier),
+            because: format!(
+                "{} started for its name on the session bus, by its unit (desktop)",
+                app.name
+            ),
+        }
     });
     let mut files = vec![
         SystemFile {
@@ -808,7 +817,7 @@ pub fn broker() -> Service {
             BROKER,
             "Wake the suspended machine when a person's alarm or timer is due",
         )
-        .running(&[WAKE])
+        .running(&[atomos_programs::WAKE.path])
         .reaching(Network::Unix)
     }
 }
@@ -845,7 +854,7 @@ pub fn realtime() -> Service {
             "Grant realtime scheduling to the compositor and the sound server of the person at \
              the screen",
         )
-        .running(&[REALTIME])
+        .running(&[atomos_programs::REALTIME.path])
         .reaching(Network::Unix)
         .excepted(systemd::Exception::RealtimeGrant)
     };
@@ -924,7 +933,7 @@ pub fn alarms_unit() -> Unit {
         name: ALARMS_UNIT_NAME.to_owned(),
         description: "The Clocks' alarms and timers, rung while the Clocks are closed".to_owned(),
         bus_name: ALARMS_BUS_NAME.to_owned(),
-        program: ALARMS.to_owned(),
+        program: atomos_programs::CLOCKS_ALARMS.path.to_owned(),
         because: vec![
             "The session's infrastructure, where the broker that wakes the".to_owned(),
             "machine looks for it (decision 0138).".to_owned(),
@@ -974,10 +983,11 @@ pub fn alarms_entry() -> String {
          Type=Application\n\
          Name=Clocks\n\
          Icon={CLOCKS}\n\
-         Exec={ALARMS}\n\
+         Exec={alarms}\n\
          NoDisplay=true\n\
          X-GNOME-UsesNotifications=true\n\
-         Implements=de.ts13.atomos.Shell.LiveItems1;\n"
+         Implements=de.ts13.atomos.Shell.LiveItems1;\n",
+        alarms = atomos_programs::CLOCKS_ALARMS.path
     )
 }
 
@@ -990,7 +1000,7 @@ pub fn secrets_unit() -> Unit {
         name: SECRETS_UNIT_NAME.to_owned(),
         description: "The person's secrets, atomos's own Secret Service".to_owned(),
         bus_name: SECRETS_BUS_NAME.to_owned(),
-        program: SECRETS.to_owned(),
+        program: atomos_programs::SECRET_SERVICE.path.to_owned(),
         because: vec![
             "The session's infrastructure, beside the Secret portal's front end".to_owned(),
             "it answers (decision 0242).".to_owned(),
@@ -1077,16 +1087,30 @@ fn environment() -> String {
     )
 }
 
+/// Whether the Desktop root takes `program` (`atomos_programs::desktop`).
+fn taken(program: &atomos_programs::Program) -> bool {
+    atomos_programs::desktop().contains(&program)
+}
+
+/// The apps the Desktop root takes, in the table's order: each a unit the
+/// session starts.
+fn apps() -> Vec<&'static atomos_programs::Program> {
+    atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App)
+        .collect()
+}
+
 /// The person's units of the session: the path unit that starts the
 /// session's target once the compositor's socket is there, which is once it
 /// serves; the target, which starts every app of the kit and binds the
 /// graphical session; and each app, started again two seconds after it
 /// ended -- the stand-in for the shell's dock, which is not built yet.
 fn units() -> Vec<Unit> {
-    let apps = APPS.iter().map(|app| Unit::App {
-        identifier: app.identifier.to_owned(),
-        description: format!("{}, an app of the atomos Desktop", app.program),
-        program: format!("/usr/bin/{}", app.program),
+    let apps = apps().into_iter().map(|app| Unit::App {
+        identifier: app.identifier.unwrap_or_default().to_owned(),
+        description: format!("{}, an app of the atomos Desktop", app.name),
+        program: app.path.to_owned(),
         restarted_after: RESTARTED_AFTER.to_owned(),
     });
     let session = Unit::Session {
@@ -1122,7 +1146,7 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         "/usr/bin/env".to_owned(),
         format!("XDG_RUNTIME_DIR={RUNTIME}"),
         format!("DBUS_SESSION_BUS_ADDRESS=unix:path={BUS}"),
-        COMPOSITOR.to_owned(),
+        atomos_programs::COMPOSITOR.path.to_owned(),
     ];
     service.kind = Kind::Simple;
     service.limits.files = Some(COMPOSITOR_FILES);
@@ -1172,8 +1196,6 @@ mod tests {
     //! What the module writes, by itself; what it does to an image is
     //! `tests/desktop.rs`'s.
 
-    use atomos_config::schema::desktop::APPS;
-
     use super::{SOCKET, environment, units};
     use crate::systemd::person::Unit;
 
@@ -1191,7 +1213,7 @@ mod tests {
         let Unit::Session { wants, .. } = session else {
             panic!("{session:?}");
         };
-        assert_eq!(apps.len(), APPS.len());
+        assert_eq!(apps.len(), super::apps().len());
         assert_eq!(
             *wants,
             apps.iter().map(Unit::file).collect::<Vec<_>>(),

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The atomos Desktop, laid into the image of a machine with a desktop
-//! session (Q-465, roadmap M12.1): its internal programs -- the compositor,
-//! the Clocks' alarm service and the broker that wakes the machine for it
-//! (decision 0138), and the helpers apps start, Files's thumbnailer and the
-//! Archive Manager's archive reader (decision 0139) -- every app of the
-//! kit, and what each app needs beside its program -- its desktop entry,
-//! its icons, its message catalogues and its compiled settings schema --
-//! and the index GIO finds an app for a type by,
-//! `/usr/share/applications/mimeinfo.cache`, written over every entry the
-//! image has once the desktop is laid; and, before it is laid, the `hicolor`
-//! theme's icon cache taken away, which Debian's trigger wrote without the
-//! desktop's icons and which would hide them from GTK.
+//! session (Q-465, roadmap M12.1): what the Desktop root of atomos's one
+//! table of programs takes ([`atomos_programs::desktop`]) -- its session's
+//! services, every app of the kit, and the programs each needs, the Clocks'
+//! alarm service and the broker that wakes the machine for it among them
+//! (decision 0138) -- each with the data its crate declares: its desktop
+//! entry, its icons, its message catalogues, its compiled settings schema
+//! and its D-Bus activation file -- and the index GIO finds an app for a
+//! type by, `/usr/share/applications/mimeinfo.cache`, written over every
+//! entry the image has once the desktop is laid; and, before it is laid, the
+//! `hicolor` theme's icon cache taken away, which Debian's trigger wrote
+//! without the desktop's icons and which would hide them from GTK.
 //!
 //! The desktop is atomos's own, as its programs and its manual are, and
 //! reaches an image as they do: the release step builds it into a directory
@@ -26,24 +26,26 @@
 //! The directory is a tree rooted where the image is: what is in it is
 //! where it goes. So that a directory handed to the build can put nothing
 //! anywhere else -- over a program of the image's own, say -- every file in
-//! it is one of the places `placed` names, or the directory is refused.
+//! it is one of the places its programs' facts name, or the directory is
+//! refused.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_config::schema::Config;
-use atomos_config::schema::desktop::{
-    APPS, App, COMPOSITOR, CONSOLES_PROGRAM, Carried, INTERNAL_PROGRAMS, SCHEMAS,
-};
+use atomos_config::schema::desktop::{CONSOLES_PROGRAM, Carried, SCHEMAS};
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_programs::{ICONS, Program};
 
 use crate::build::Error;
 
 /// The atomos Desktop's files, read: each by its path under the image's
-/// root, without the leading `/`, in path order.
+/// root, without the leading `/`, in path order -- and the programs whose
+/// places they are.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Desktop {
     files: BTreeMap<String, Vec<u8>>,
+    programs: Vec<&'static Program>,
 }
 
 impl std::fmt::Debug for Desktop {
@@ -74,7 +76,7 @@ pub enum Unread {
         file: String,
     },
     /// A file in a place no part of the desktop goes.
-    #[error("{} has {file}, which is no part of the atomos Desktop: it lays its programs, their entries, icons, catalogues and settings schemas, and nothing else", directory.display())]
+    #[error("{} has {file}, which is no part of the atomos Desktop: it lays its programs, their entries, icons, catalogues, settings schemas and activation files, and nothing else", directory.display())]
     Elsewhere {
         /// The directory.
         directory: PathBuf,
@@ -98,78 +100,77 @@ fn under(relative: &str) -> &str {
     relative.trim_start_matches('/')
 }
 
-/// A program's name, the last component of its path.
-pub(crate) fn named(path: &'static str) -> &'static str {
-    path.rsplit_once('/').map_or(path, |(_, name)| name)
+/// The compiled schemas' file, under the image's root.
+fn compiled() -> String {
+    format!("{}/gschemas.compiled", under(SCHEMAS))
 }
 
 /// What `file` -- a path under the image's root, without the leading `/` --
-/// is of the desktop, or `None` where no part of it goes there: an internal
-/// program -- the compositor, the broker that wakes the machine, the alarm
-/// service, the Secret Service, Files's thumbnailer and the archive
-/// reader; an app's program, desktop entry, metadata, compiled schema and
-/// its source; an icon named by an app's identifier in the `hicolor` theme;
-/// and a message catalogue of an app's domain, its program's name.
-fn placed(file: &str) -> Option<Placed> {
-    if let Some(program) = INTERNAL_PROGRAMS
-        .into_iter()
-        .find(|program| file == under(program))
-    {
-        return Some(Placed::Program(named(program)));
+/// is of the desktop of `programs`, or `None` where no part of it goes
+/// there: a program, at its role's place; and of a program's data what it
+/// declares -- its desktop entry, its settings schema and their compiled
+/// form, its D-Bus activation file, an icon named by its identifier in the
+/// `hicolor` theme, and a message catalogue of its domain, its name.
+fn placed(programs: &[&'static Program], file: &str) -> Option<Placed> {
+    if let Some(program) = programs.iter().find(|program| file == under(program.path)) {
+        return Some(Placed::Program(program.name));
     }
-    let schemas = under(SCHEMAS);
-    if file == format!("{schemas}/gschemas.compiled") {
+    if file == compiled() {
         return Some(Placed::Data);
     }
-    APPS.iter().find_map(|app| of_app(app, file, schemas))
+    programs
+        .iter()
+        .any(|program| of_program(program, file))
+        .then_some(Placed::Data)
 }
 
-/// What `file` is of `app`, where it is the app's.
-fn of_app(app: &App, file: &str, schemas: &str) -> Option<Placed> {
-    let App {
-        program,
-        identifier,
-    } = *app;
-    if file == format!("usr/bin/{program}") {
-        return Some(Placed::Program(program));
-    }
+/// Whether `file` is data `program` declares.
+fn of_program(program: &Program, file: &str) -> bool {
     let named = [
-        format!("usr/share/applications/{identifier}.desktop"),
-        format!("{schemas}/{identifier}.gschema.xml"),
+        program.entry(),
+        program.activation(),
+        program.schema().map(|schema| format!("{SCHEMAS}/{schema}")),
     ];
-    if named.contains(&file.to_owned()) {
-        return Some(Placed::Data);
+    if named.iter().flatten().any(|named| under(named) == file) {
+        return true;
     }
     let icon = file
-        .strip_prefix("usr/share/icons/hicolor/")
+        .strip_prefix(under(ICONS))
+        .and_then(|rest| rest.strip_prefix('/'))
         .and_then(|rest| rest.rsplit('/').next())
-        .is_some_and(|name| {
-            name.strip_prefix(identifier)
-                .is_some_and(|rest| rest.starts_with(['.', '-']))
-        });
+        .is_some_and(|name| program.names_icon(name));
     let catalogue = file
         .strip_prefix("usr/share/locale/")
         .and_then(|rest| rest.split_once('/'))
-        .is_some_and(|(language, rest)| {
-            !language.is_empty() && rest == format!("LC_MESSAGES/{program}.mo")
+        .is_some_and(|(language, _)| {
+            !language.is_empty()
+                && program
+                    .catalogue(language)
+                    .is_some_and(|catalogue| under(&catalogue) == file)
         });
-    (icon || catalogue).then_some(Placed::Data)
+    icon || catalogue
 }
 
-/// Every file a desktop cannot be without: each program, each app's desktop
-/// entry and settings schema, and the schemas compiled.
-fn needed() -> Vec<String> {
-    let schemas = under(SCHEMAS);
-    INTERNAL_PROGRAMS
-        .into_iter()
-        .map(|program| under(program).to_owned())
-        .chain(std::iter::once(format!("{schemas}/gschemas.compiled")))
-        .chain(APPS.iter().flat_map(|app| {
+/// Every file the desktop of `programs` cannot be without: each program,
+/// and of each the desktop entry, settings schema and activation file it
+/// declares, and the schemas compiled where any declares one.
+fn needed(programs: &[&'static Program]) -> Vec<String> {
+    let schemas = programs
+        .iter()
+        .any(|program| program.carries(atomos_programs::Datum::Schema));
+    programs
+        .iter()
+        .map(|program| under(program.path).to_owned())
+        .chain(schemas.then(compiled))
+        .chain(programs.iter().flat_map(|program| {
             [
-                format!("usr/bin/{}", app.program),
-                format!("usr/share/applications/{}.desktop", app.identifier),
-                format!("{schemas}/{}.gschema.xml", app.identifier),
+                program.entry(),
+                program.activation(),
+                program.schema().map(|schema| format!("{SCHEMAS}/{schema}")),
             ]
+            .into_iter()
+            .flatten()
+            .map(|place| under(&place).to_owned())
         }))
         .collect()
 }
@@ -177,27 +178,35 @@ fn needed() -> Vec<String> {
 impl Desktop {
     /// The desktop in `directory`, as the release step laid it out
     /// (`tree::read`): every file one of the desktop's, and each it
-    /// needs there.
+    /// needs there -- the desktop of what the Desktop root takes.
     ///
     /// # Errors
     ///
     /// [`Unread`]: what could not be read, a file no part of the desktop
     /// goes where it is, or the first file it needs that is not there.
     pub fn read(directory: &Path) -> Result<Self, Unread> {
+        Self::of(directory, atomos_programs::desktop())
+    }
+
+    /// [`Desktop::read`], of the desktop of `programs`.
+    fn of(directory: &Path, programs: Vec<&'static Program>) -> Result<Self, Unread> {
         let files = crate::tree::read(directory)?;
-        if let Some(file) = files.keys().find(|file| placed(file).is_none()) {
+        if let Some(file) = files.keys().find(|file| placed(&programs, file).is_none()) {
             return Err(Unread::Elsewhere {
                 directory: directory.to_owned(),
                 file: file.clone(),
             });
         }
-        if let Some(file) = needed().into_iter().find(|file| !files.contains_key(file)) {
+        if let Some(file) = needed(&programs)
+            .into_iter()
+            .find(|file| !files.contains_key(file))
+        {
             return Err(Unread::Missing {
                 directory: directory.to_owned(),
                 file,
             });
         }
-        Ok(Self { files })
+        Ok(Self { files, programs })
     }
 
     /// Each of its files, by its path under the image's root without the
@@ -205,10 +214,12 @@ impl Desktop {
     /// of the desktop's programs: what the record names as laid (roadmap
     /// M4.102).
     pub(crate) fn files(&self) -> impl Iterator<Item = (&str, Option<&'static str>)> {
-        self.files.keys().map(|file| match placed(file) {
-            Some(Placed::Program(name)) => (file.as_str(), Some(name)),
-            _ => (file.as_str(), None),
-        })
+        self.files
+            .keys()
+            .map(|file| match placed(&self.programs, file) {
+                Some(Placed::Program(name)) => (file.as_str(), Some(name)),
+                _ => (file.as_str(), None),
+            })
     }
 
     /// The programs it holds, each by its name: what the list of the
@@ -240,13 +251,13 @@ pub(crate) fn written(
     rootfs
         .remove(&format!("/{ICON_CACHE}"))
         .map_err(|error| Error::DesktopLaid(Box::new(error)))?;
-    let compositor = under(COMPOSITOR);
+    let compositor = under(atomos_programs::COMPOSITOR.path);
     for (file, contents) in desktop
         .files
         .iter()
         .filter(|(file, _)| carried == Carried::Whole || file.as_str() == compositor)
     {
-        let mode = match placed(file) {
+        let mode = match placed(&desktop.programs, file) {
             Some(Placed::Program(name)) => {
                 crate::deliver::loadable(rootfs, contents, name)?;
                 0o755
@@ -406,11 +417,9 @@ pub(crate) mod tests {
 
     use std::path::Path;
 
-    use atomos_config::schema::desktop::{
-        ALARMS, APPS, ARCHIVE_READER, COMPOSITOR, FILES_THUMBNAILER, INTERNAL_PROGRAMS, REALTIME,
-        SCHEMAS, SECRETS, WAKE,
-    };
+    use atomos_config::schema::desktop::SCHEMAS;
     use atomos_modulekit::rootfs::Rootfs;
+    use atomos_programs::{ARCHIVE_MANAGER, CALCULATOR, CLOCKS, Datum, Program, Role, TEXT_EDITOR};
 
     use super::{
         Desktop, ICON_CACHE, MIME_CACHE, Placed, Unread, consoles_written, mime_types, needed,
@@ -429,51 +438,62 @@ pub(crate) mod tests {
             std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
             std::fs::write(path, contents).expect("written");
         };
-        for file in needed() {
-            let program_file = matches!(placed(&file), Some(Placed::Program(_)));
+        let programs = atomos_programs::desktop();
+        for file in needed(&programs) {
+            let program_file = matches!(placed(&programs, &file), Some(Placed::Program(_)));
             put(&file, if program_file { program } else { b"data" });
         }
-        let app = APPS[1];
+        let identifier = CALCULATOR.identifier.expect("the Calculator's identifier");
         put(
-            &format!(
-                "usr/share/icons/hicolor/scalable/apps/{}.svg",
-                app.identifier
-            ),
+            &format!("usr/share/icons/hicolor/scalable/apps/{identifier}.svg"),
             b"<svg/>",
         );
         put(
-            &format!(
-                "usr/share/icons/hicolor/symbolic/apps/{}-symbolic.svg",
-                app.identifier
-            ),
+            &format!("usr/share/icons/hicolor/symbolic/apps/{identifier}-symbolic.svg"),
             b"<svg/>",
         );
         put(
-            &format!("usr/share/locale/de/LC_MESSAGES/{}.mo", app.program),
+            &format!("usr/share/locale/de/LC_MESSAGES/{}.mo", CALCULATOR.name),
             b"mo",
         );
     }
 
     #[test]
     fn every_place_of_the_desktop_is_named_and_nothing_beside_them() {
-        for (program, name) in [
-            (COMPOSITOR, "atomos-compositor"),
-            (WAKE, "atomos-wake"),
-            (REALTIME, "atomos-realtime"),
-            (ALARMS, "atomos-clocks-alarms"),
-            (SECRETS, "atomos-secret-service"),
-            (FILES_THUMBNAILER, "atomos-files-thumbnailer"),
-            (ARCHIVE_READER, "atomos-archive-reader"),
+        // Requirement: the desktop lays each program the Desktop root takes
+        // where its role puts it, and nothing else (decision 0264; the
+        // coordinator's placement ruling of 2026-12-22). Technique:
+        // equivalence classes of places. Oracle: the roles' directories, as
+        // the rule writes them.
+        let programs = atomos_programs::desktop();
+        for (name, place) in [
+            ("atomos-compositor", "usr/lib/atomos/atomos-compositor"),
+            ("atomos-wake", "usr/lib/atomos/atomos-wake"),
+            ("atomos-realtime", "usr/lib/atomos/atomos-realtime"),
+            (
+                "atomos-clocks-alarms",
+                "usr/lib/atomos/atomos-clocks-alarms",
+            ),
+            (
+                "atomos-secret-service",
+                "usr/lib/atomos/atomos-secret-service",
+            ),
+            (
+                "atomos-archive-reader",
+                "usr/libexec/atomos/atomos-archive-reader",
+            ),
+            ("atomos-clocks", "usr/bin/atomos-clocks"),
+            ("atomos-text-editor", "usr/bin/atomos-text-editor"),
         ] {
-            assert_eq!(placed(&program[1..]), Some(Placed::Program(name)));
+            assert_eq!(placed(&programs, place), Some(Placed::Program(name)));
         }
-        for app in APPS {
+        for program in &programs {
             assert_eq!(
-                placed(&format!("usr/bin/{}", app.program)),
-                Some(Placed::Program(app.program))
+                placed(&programs, &program.path[1..]),
+                Some(Placed::Program(program.name))
             );
         }
-        let identifier = APPS[0].identifier;
+        let identifier = TEXT_EDITOR.identifier.expect("an identifier");
         for data in [
             format!("{}/gschemas.compiled", &SCHEMAS[1..]),
             format!("{}/{identifier}.gschema.xml", &SCHEMAS[1..]),
@@ -482,7 +502,7 @@ pub(crate) mod tests {
             format!("usr/share/icons/hicolor/symbolic/apps/{identifier}-symbolic.svg"),
             "usr/share/locale/pt_BR/LC_MESSAGES/atomos-text-editor.mo".to_owned(),
         ] {
-            assert_eq!(placed(&data), Some(Placed::Data), "{data}");
+            assert_eq!(placed(&programs, &data), Some(Placed::Data), "{data}");
         }
         for elsewhere in [
             "usr/bin/sudo",
@@ -502,7 +522,7 @@ pub(crate) mod tests {
             // is no software centre to read it (atomos-manual-build's desktop).
             "usr/share/metainfo/de.ts13.atomos.TextEditor.metainfo.xml",
         ] {
-            assert_eq!(placed(elsewhere), None, "{elsewhere}");
+            assert_eq!(placed(&programs, elsewhere), None, "{elsewhere}");
         }
     }
 
@@ -528,14 +548,14 @@ pub(crate) mod tests {
             elsewhere.to_string(),
             format!(
                 "{} has usr/bin/sudo, which is no part of the atomos Desktop: it lays its \
-                 programs, their entries, icons, catalogues and settings schemas, and nothing \
-                 else",
+                 programs, their entries, icons, catalogues, settings schemas and activation \
+                 files, and nothing else",
                 at.display()
             )
         );
         std::fs::remove_file(at.join("usr/bin/sudo")).expect("removed");
 
-        let gone = format!("usr/share/applications/{}.desktop", APPS[4].identifier);
+        let gone = ARCHIVE_MANAGER.entry().expect("an entry")[1..].to_owned();
         std::fs::remove_file(at.join(&gone)).expect("removed");
         let missing = Desktop::read(at).expect_err("missing");
         assert_eq!(
@@ -567,17 +587,16 @@ pub(crate) mod tests {
         // Requirement: the list of the crates each of the desktop's
         // programs is built from is looked for by the program's name
         // (roadmap M4.102). Technique: a desktop laid as the release lays
-        // it. Oracle: the internal programs and the kit's apps, as
-        // atomos_config names them.
+        // it. Oracle: the Desktop root's closure, as atomos_programs
+        // derives it.
         let directory = tempfile::tempdir().expect("a directory");
         laid(directory.path(), &program());
         let desktop = Desktop::read(directory.path()).expect("read");
         let mut programs: Vec<&str> = desktop.programs().collect();
         programs.sort_unstable();
-        let mut expected: Vec<&str> = INTERNAL_PROGRAMS
-            .into_iter()
-            .map(super::named)
-            .chain(APPS.iter().map(|app| app.program))
+        let mut expected: Vec<&str> = atomos_programs::desktop()
+            .iter()
+            .map(|program| program.name)
             .collect();
         expected.sort_unstable();
         assert_eq!(programs, expected);
@@ -589,7 +608,7 @@ pub(crate) mod tests {
         let program = program();
         laid(directory.path(), &program);
         let desktop = Desktop::read(directory.path()).expect("read");
-        let files = needed().len() + 3;
+        let files = needed(&atomos_programs::desktop()).len() + 3;
         assert!(
             format!("{desktop:?}").starts_with(&format!("Desktop({files} files, ")),
             "{desktop:?}"
@@ -599,11 +618,11 @@ pub(crate) mod tests {
         let mut rootfs = Rootfs::new();
         written(&config, &mut rootfs, Some(&desktop)).expect("written");
         let entry = |path: &str| rootfs.entries().get(&path[1..]).cloned().expect(path);
-        for internal in INTERNAL_PROGRAMS {
-            assert_eq!(entry(internal).mode, 0o755, "{internal}");
-            assert_eq!(rootfs.read(internal), Some(program.as_slice()));
+        for laid in atomos_programs::desktop() {
+            assert_eq!(entry(laid.path).mode, 0o755, "{}", laid.path);
+            assert_eq!(rootfs.read(laid.path), Some(program.as_slice()));
         }
-        assert_eq!(entry(&format!("/usr/bin/{}", APPS[2].program)).mode, 0o755);
+        assert_eq!(entry(CLOCKS.path).mode, 0o755);
         let compiled = format!("{SCHEMAS}/gschemas.compiled");
         assert_eq!(entry(&compiled).mode, 0o644);
         assert_eq!(rootfs.read(&compiled), Some(&b"data"[..]));
@@ -796,12 +815,15 @@ pub(crate) mod tests {
             })
             .map(|(path, _)| path)
             .collect();
-        assert_eq!(laid, [&COMPOSITOR[1..]], "{laid:?}");
-        assert_eq!(rootfs.read(COMPOSITOR), Some(program.as_slice()));
+        assert_eq!(laid, [&atomos_programs::COMPOSITOR.path[1..]], "{laid:?}");
+        assert_eq!(
+            rootfs.read(atomos_programs::COMPOSITOR.path),
+            Some(program.as_slice())
+        );
         assert_eq!(
             rootfs
                 .entries()
-                .get(&COMPOSITOR[1..])
+                .get(&atomos_programs::COMPOSITOR.path[1..])
                 .map(|entry| entry.mode),
             Some(0o755)
         );
@@ -873,5 +895,78 @@ pub(crate) mod tests {
             .expect("a directory");
         let refused = consoles_written(&config, &mut rootfs, &init).expect_err("occupied");
         assert!(matches!(refused, Error::DesktopLaid(_)), "{refused:?}");
+    }
+
+    /// A service of the session of the test's own, with an identifier, a
+    /// catalogue, a schema and an activation file and no entry.
+    const SERVICE: Program = Program {
+        name: "atomos-example",
+        package: "atomos-example",
+        role: Role::Service,
+        path: "/usr/lib/atomos/atomos-example",
+        identifier: Some("de.ts13.atomos.Example"),
+        data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
+        session: true,
+        needs: &[],
+        carried: true,
+        profile: "release",
+    };
+
+    #[test]
+    fn an_internal_program_is_laid_with_its_catalogue_schema_and_activation_file() {
+        // Requirement: an internal program and an app go through one shape
+        // -- each kind of data its crate declares is laid where its
+        // specification puts it (archreview-r3's addendum: the session's
+        // services, 19-sessioncompose). Technique: an example of a service
+        // with every kind but an entry. Oracle: the D-Bus Specification's
+        // place of an activation file, GNU gettext's of a catalogue and
+        // the desktop's schema directory.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let put = |file: &str, contents: &[u8]| {
+            let path = at.join(file);
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            std::fs::write(path, contents).expect("written");
+        };
+        let schemas = &SCHEMAS[1..];
+        let files = [
+            ("usr/lib/atomos/atomos-example".to_owned(), program()),
+            (format!("{schemas}/gschemas.compiled"), b"data".to_vec()),
+            (
+                format!("{schemas}/de.ts13.atomos.Example.gschema.xml"),
+                b"data".to_vec(),
+            ),
+            (
+                "usr/share/dbus-1/services/de.ts13.atomos.Example.service".to_owned(),
+                b"data".to_vec(),
+            ),
+            (
+                "usr/share/locale/de/LC_MESSAGES/atomos-example.mo".to_owned(),
+                b"mo".to_vec(),
+            ),
+        ];
+        for (file, contents) in &files {
+            put(file, contents);
+        }
+        let desktop = Desktop::of(at, vec![&SERVICE]).expect("read");
+        assert_eq!(desktop.programs().collect::<Vec<_>>(), ["atomos-example"]);
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", DESKTOP).expect("assembles");
+        let mut rootfs = Rootfs::new();
+        written(&config, &mut rootfs, Some(&desktop)).expect("written");
+        for (file, contents) in &files {
+            let laid = rootfs.entries().get(file.as_str()).cloned().expect(file);
+            let mode = if file.ends_with("atomos-example") {
+                0o755
+            } else {
+                0o644
+            };
+            assert_eq!(laid.mode, mode, "{file}");
+            assert_eq!(rootfs.read(&format!("/{file}")), Some(contents.as_slice()));
+        }
+        // The activation file is needed: without it the desktop is not whole.
+        std::fs::remove_file(at.join(&files[3].0)).expect("removed");
+        let missing = Desktop::of(at, vec![&SERVICE]).expect_err("not whole");
+        assert!(matches!(missing, Unread::Missing { ref file, .. } if *file == files[3].0));
     }
 }
