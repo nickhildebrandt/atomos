@@ -480,7 +480,6 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-template",
  "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-yaml",
@@ -1624,9 +1623,7 @@ dependencies = [
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
- "atomos-error",
  "atomos-jinja",
- "atomos-yaml",
  "thiserror",
 ]
 

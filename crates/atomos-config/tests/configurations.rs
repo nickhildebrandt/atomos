@@ -53,8 +53,9 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
     if admitted {
         source = common::administrators::admitted(&source);
     }
-    let read = project::read(shown, &source)?;
     let directory = path.parent().expect("a directory");
+    let resolved = common::variables::project(directory, shown, &source)?;
+    let read = &resolved.project;
     let mut machines = Vec::new();
     for entry in &read.machines {
         let source =
@@ -64,14 +65,14 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
             .with_file_name(entry.file())
             .display()
             .to_string();
-        let machine = project::machine(&display, &source)?;
+        let machine = common::variables::machine(directory, &display, &source, &resolved)?;
         machines.push((entry, display, machine));
     }
     let written: Vec<_> = read.acknowledge.clone();
     let mut answered = std::collections::BTreeSet::new();
     // Every machine's findings, not the first machine's alone.
     let mut findings = Vec::new();
-    for (_, display, config) in project::assemble_every(&read, shown, machines)? {
+    for (_, display, config) in project::assemble_every(read, shown, machines)? {
         match atomos_config::warnings::acknowledged(&display, &config) {
             Err(atomos_config::error::Error::Unacknowledged(stopped)) => {
                 findings.extend(stopped.findings);

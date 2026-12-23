@@ -9,6 +9,7 @@
 
 use atomos_template::{Context, Error, Value, render};
 use atomos_testkit::timeout::Timeout;
+use proptest::prelude::*;
 
 fn rendered(template: &str, context: &Context) -> String {
     render("a.j2", template, context)
@@ -397,5 +398,33 @@ fn a_long_sequence_stops_where_the_output_does() {
     ] {
         let why = within_half_a_minute(template).expect_err("past the bound");
         assert!(why.contains("16 MiB"), "{template}: {why}");
+    }
+}
+
+// --- what any text and any value come to --------------------------------
+
+proptest! {
+    #[test]
+    fn text_with_no_opening_brace_renders_as_itself(
+        text in "[a-zA-Z0-9 .,:;=#%}\\n\\t/_-]{0,200}",
+    ) {
+        // Requirement: a file template is the file with its values put in,
+        // nothing else changed (decision 0030: no escaping, the line break a
+        // file ends with kept). Technique: property over text holding every
+        // character Jinja gives a meaning after a `{`. Oracle: the text.
+        prop_assert_eq!(rendered(&text, &Context::new()), text);
+    }
+
+    #[test]
+    fn a_value_is_put_in_as_it_is_whatever_it_holds(
+        value in prop::collection::vec(any::<char>(), 0..64)
+            .prop_map(|characters| characters.into_iter().collect::<String>()),
+    ) {
+        // Requirement: decision 0030, nothing escaped -- a value is the
+        // file's text where it is named. Technique: property over any
+        // characters, those of HTML's escapes and Jinja's syntax among
+        // them. Oracle: the text around it and the value as given.
+        let context = Context::new().with("v", value.clone());
+        prop_assert_eq!(rendered("a={{ v }}\n", &context), format!("a={value}\n"));
     }
 }
