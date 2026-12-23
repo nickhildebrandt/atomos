@@ -36,7 +36,7 @@ pub(crate) fn bounds(entries: u64) -> atomos_archive::limits::Limits {
 /// damaged archive.
 fn failed(error: Error) -> Step {
     match error {
-        Error::Read(source) => Step::of_io(&source),
+        Error::Read(source) => Step::of_io(source),
         Error::Entries { limit } => Step::Failed(Failure::TooManyEntries {
             limit: u64::try_from(limit).unwrap_or(u64::MAX),
         }),

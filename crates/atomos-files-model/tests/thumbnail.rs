@@ -347,13 +347,13 @@ fn every_error_of_the_client_says_itself() {
             Error::Ended {
                 status: ChildStatus::Killed(Signal::SYS),
             },
-            "the thumbnailer ended before it answered: signal 31 ended it",
+            "the thumbnailer ended before it answered: its filter ended it at a system call off its list (SIGSYS)",
         ),
         (
             Error::Ended {
                 status: ChildStatus::Dumped(Signal::from_raw(6)),
             },
-            "the thumbnailer ended before it answered: signal 6 ended it with a dump",
+            "the thumbnailer ended before it answered: signal 6 ended it, with a dump",
         ),
         (
             Error::Ending(atomos_confinement::launch::Error::Gone),

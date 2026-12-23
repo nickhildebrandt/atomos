@@ -399,6 +399,8 @@ mod tests {
             (Signal::INT, kernel::SIGINT),
             (Signal::HUP, kernel::SIGHUP),
             (Signal::USR1, kernel::SIGUSR1),
+            (Signal::SYS, kernel::SIGSYS),
+            (Signal::XFSZ, kernel::SIGXFSZ),
             (Signal::USR2, kernel::SIGUSR2),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
