@@ -170,7 +170,11 @@ worked example for every step.
 ## 6. Translations
 
 1. **Make the template from the sources**, in a test that holds it to the
-   committed `po/atomos-<app>.pot` (rules R9.4).
+   committed `po/atomos-<app>.pot` (rules R9.4). The test is a few lines:
+   it names the sources in their order to the test kit's
+   `translations::Template` and reads `po/` against it as
+   `translations::Catalogues`, whose checks every app's test asserts
+   empty; the reading of every source and every check are the kit's.
 2. **Make each language's catalogue** from upstream's: the template's
    messages, with translations taken by context and identifier
    (`atomos_gettext::read`, `Catalogue::po`).

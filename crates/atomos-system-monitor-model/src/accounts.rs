@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::proc::lines;
+use atomos_accounts::passwd;
 
 /// The names of the accounts the file lists, by user ID.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -35,27 +35,22 @@ impl Accounts {
     }
 }
 
-/// Reads the file: seven fields a line, separated by colons, the first the
-/// name and the third the user ID. Where two lines give one ID a name, the
-/// first is taken, as `getpwuid(3)` takes it. A line that names no account
-/// -- the C library's `compat` entries (`+`, `+@group::::::`), a line half
-/// written while an editor saves the file, a user ID that is no number --
-/// is passed over: the file only names users, and the others are still
-/// named.
+/// Reads the file: an entry of passwd(5) a line, read by the one reader
+/// of it (`atomos_accounts::passwd`), the name in its first field and the
+/// user ID in its third, bytes that are no UTF-8 shown as the replacement
+/// character. Where two lines give one ID a name, the first is taken, as
+/// `getpwuid(3)` takes it. A line that names no account -- the C library's
+/// `compat` entries (`+`, `+@group::::::`), a line half written while an
+/// editor saves the file, an ID that is no number -- is passed over: the
+/// file only names users, and the others are still named.
 #[must_use]
 pub fn read(written: &[u8]) -> Accounts {
+    let text = String::from_utf8_lossy(written);
     let mut names = BTreeMap::new();
-    for line in lines(written) {
-        let fields: Vec<&[u8]> = line.split(|byte| *byte == b':').collect();
-        let [name, _, uid, _, _, _, _] = fields[..] else {
-            continue;
-        };
-        let Some(uid) = crate::proc::number(uid) else {
-            continue;
-        };
+    for entry in passwd::entries(&text) {
         names
-            .entry(uid)
-            .or_insert_with(|| String::from_utf8_lossy(name).into_owned());
+            .entry(entry.uid)
+            .or_insert_with(|| entry.name.to_owned());
     }
     Accounts { names }
 }

@@ -8,6 +8,7 @@
 //! (below 1000, or `nobody`'s 65534) and accounts without a login shell
 //! are never listed and never authenticated.
 
+use atomos_accounts::passwd;
 use atomos_password_policy::throttle::is_account_name;
 
 use crate::protocol::Person;
@@ -50,24 +51,21 @@ pub fn read(passwd: &str) -> Vec<Account> {
     accounts
 }
 
-/// One line's person, where it is one.
+/// One line's person, where it is one: an entry of passwd(5)
+/// (`atomos_accounts::passwd`) in the persons' range, with an account's
+/// name and a shell that lets it log in.
 fn account(line: &str) -> Option<Account> {
-    let fields: Vec<&str> = line.split(':').collect();
-    let [name, _password, uid, _gid, gecos, _home, shell] = fields.as_slice() else {
-        return None;
-    };
-    let uid: u32 = uid.parse().ok()?;
-    let person = (FIRST..=LAST).contains(&uid)
-        && is_account_name(name)
-        && !shell.is_empty()
-        && !REFUSING.contains(shell);
-    let shown = gecos.split(',').next().unwrap_or_default().trim();
+    let entry = passwd::read(line).ok()?;
+    let person = (FIRST..=LAST).contains(&entry.uid)
+        && is_account_name(entry.name)
+        && !entry.shell.is_empty()
+        && !REFUSING.contains(&entry.shell);
     person.then(|| Account {
         person: Person {
-            account: (*name).to_owned(),
-            name: if shown.is_empty() { *name } else { shown }.to_owned(),
+            account: entry.name.to_owned(),
+            name: entry.full_name().unwrap_or(entry.name).to_owned(),
         },
-        uid,
+        uid: entry.uid,
     })
 }
 

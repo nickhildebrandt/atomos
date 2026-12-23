@@ -14,6 +14,7 @@
 use std::path::Path;
 use std::process::Command;
 
+use atomos_accounts::Database;
 use atomos_error::said;
 
 use crate::claim::Claim;
@@ -188,14 +189,14 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
         ("file-owner", [path, owner]) => match owner_of(path) {
             None => missing(path),
-            Some((uid, _)) => named(uid, "/etc/passwd", owner, path, "owned by"),
+            Some((uid, _)) => named(uid, Database::Passwd, owner, path, "owned by"),
         },
 
         ("file-acl", [path, entry]) => acl_holds(path, entry),
 
         ("file-group", [path, group]) => match owner_of(path) {
             None => missing(path),
-            Some((_, gid)) => named(gid, "/etc/group", group, path, "in group"),
+            Some((_, gid)) => named(gid, Database::Group, group, path, "in group"),
         },
 
         ("no-private-keys", [root]) => match private_key_under(Path::new(root)) {
@@ -554,12 +555,12 @@ fn entries(value: &[u8]) -> Option<Vec<String>> {
             let tag = u16::from_le_bytes([entry[0], entry[1]]);
             let bits = u16::from_le_bytes([entry[2], entry[3]]);
             let id = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]);
-            let named = |database: &str| name_in(database, id).unwrap_or_else(|| id.to_string());
+            let named = |database| name_in(database, id).unwrap_or_else(|| id.to_string());
             let who = match tag {
                 0x01 => "user:".to_owned(),
-                0x02 => format!("user:{}", named("/etc/passwd")),
+                0x02 => format!("user:{}", named(Database::Passwd)),
                 0x04 => "group:".to_owned(),
-                0x08 => format!("group:{}", named("/etc/group")),
+                0x08 => format!("group:{}", named(Database::Group)),
                 0x10 => "mask:".to_owned(),
                 0x20 => "other:".to_owned(),
                 _ => return None,
@@ -576,13 +577,17 @@ fn entries(value: &[u8]) -> Option<Vec<String>> {
 }
 
 /// The name an account database gives an id, if it gives one.
-fn name_in(database: &str, id: u32) -> Option<String> {
-    read(database)?.lines().find_map(|line| {
-        let mut parts = line.split(':');
-        let name = parts.next()?;
-        let number: u32 = parts.nth(1)?.parse().ok()?;
-        (number == id).then(|| name.to_owned())
-    })
+fn name_in(database: Database, id: u32) -> Option<String> {
+    name_among(database, &read(database.path())?, id)
+}
+
+/// The name the database's text `contents` gives an id: that of its first
+/// entry with the id.
+fn name_among(database: Database, contents: &str, id: u32) -> Option<String> {
+    database
+        .identities(contents)
+        .find(|identity| identity.id == id)
+        .map(|identity| identity.name.to_owned())
 }
 
 /// The numeric owner and group of a path.
@@ -599,33 +604,45 @@ fn owner_of(path: &str) -> Option<(u32, u32)> {
 /// two files are the name service on a machine like this one. A configuration
 /// may give an owner as a number, and then the number is the answer: the build
 /// took it as it was, whether or not anything names it.
-fn named(id: u32, database: &str, wanted: &str, path: &str, relation: &str) -> Answer {
-    if let Ok(number) = wanted.parse::<u32>() {
-        return if number == id {
-            Answer::Ok
-        } else {
-            Answer::Failed(format!("{path} is {relation} {id}, not {number}"))
+fn named(id: u32, database: Database, wanted: &str, path: &str, relation: &str) -> Answer {
+    let owner = Owner { id, path, relation };
+    owner.judged(database, read(database.path()).as_deref(), wanted)
+}
+
+/// A path's owner or group as the file system gives it: its id, the path
+/// and the relation a refusal names (`owned by`, `in group`).
+struct Owner<'a> {
+    /// The numeric id.
+    id: u32,
+    /// The path.
+    path: &'a str,
+    /// The relation, in a refusal's words.
+    relation: &'a str,
+}
+
+impl Owner<'_> {
+    /// Whether the id is `wanted`, a number or a name the database's text
+    /// `contents` gives it; no text where the database could not be read.
+    fn judged(&self, database: Database, contents: Option<&str>, wanted: &str) -> Answer {
+        let Self { id, path, relation } = *self;
+        if let Ok(number) = wanted.parse::<u32>() {
+            return if number == id {
+                Answer::Ok
+            } else {
+                Answer::Failed(format!("{path} is {relation} {id}, not {number}"))
+            };
+        }
+        let file = database.path();
+        let Some(contents) = contents else {
+            return Answer::Failed(format!("{file} is not readable, so {wanted:?} is a guess"));
         };
-    }
-    let Some(contents) = read(database) else {
-        return Answer::Failed(format!(
-            "{database} is not readable, so {wanted:?} is a guess"
-        ));
-    };
-
-    let found = contents.lines().find_map(|line| {
-        let mut parts = line.split(':');
-        let name = parts.next()?;
-        let number: u32 = parts.nth(1)?.parse().ok()?;
-        (number == id).then(|| name.to_owned())
-    });
-
-    match found {
-        Some(name) if name == wanted => Answer::Ok,
-        Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}")),
-        None => Answer::Failed(format!(
-            "{path} is {relation} {id}, which {database} does not name"
-        )),
+        match name_among(database, contents, id) {
+            Some(name) if name == wanted => Answer::Ok,
+            Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}")),
+            None => Answer::Failed(format!(
+                "{path} is {relation} {id}, which {file} does not name"
+            )),
+        }
     }
 }
 
@@ -1510,10 +1527,61 @@ mod tests {
         assert!(why.ends_with("is not there"), "{why}");
     }
 
+    use atomos_accounts::Database;
     use proptest::prelude::{Just, Strategy as _, prop_assert_eq, proptest};
 
-    use super::{Answer, Listed, about, in_walking_order, shorten};
+    use super::{Answer, Listed, Owner, about, in_walking_order, name_among, shorten};
     use crate::claim::Claim;
+
+    #[test]
+    fn an_id_is_named_by_the_first_entry_of_its_database_that_has_it() {
+        let passwd = "root:x:0:0:root:/root:/bin/sh\n+::::::\nwww-data:x:33:33::/var/www:/bin/sh\nweb:x:33:33::/:/bin/sh\n";
+        assert_eq!(
+            name_among(Database::Passwd, passwd, 33).as_deref(),
+            Some("www-data")
+        );
+        assert_eq!(name_among(Database::Passwd, passwd, 34), None);
+        let group = "root:x:0:\nwww-data:x:33:\n";
+        assert_eq!(
+            name_among(Database::Group, group, 33).as_deref(),
+            Some("www-data")
+        );
+        assert_eq!(
+            name_among(Database::Group, passwd, 0),
+            None,
+            "a passwd line is no group"
+        );
+    }
+
+    #[test]
+    fn an_owner_is_judged_by_its_number_or_the_name_the_database_gives_it() {
+        let owner = Owner {
+            id: 33,
+            path: "/srv/www",
+            relation: "owned by",
+        };
+        let passwd =
+            "root:x:0:0:root:/root:/bin/sh\nwww-data:x:33:33::/var/www:/usr/sbin/nologin\n";
+        let judged = |contents, wanted| owner.judged(Database::Passwd, contents, wanted);
+        assert_eq!(judged(None, "33"), Answer::Ok);
+        assert_eq!(
+            judged(None, "34"),
+            Answer::Failed("/srv/www is owned by 33, not 34".to_owned())
+        );
+        assert_eq!(judged(Some(passwd), "www-data"), Answer::Ok);
+        assert_eq!(
+            judged(Some(passwd), "root"),
+            Answer::Failed("/srv/www is owned by \"www-data\"".to_owned())
+        );
+        assert_eq!(
+            judged(Some("root:x:0:0:root:/root:/bin/sh\n"), "www-data"),
+            Answer::Failed("/srv/www is owned by 33, which /etc/passwd does not name".to_owned())
+        );
+        assert_eq!(
+            judged(None, "www-data"),
+            Answer::Failed("/etc/passwd is not readable, so \"www-data\" is a guess".to_owned())
+        );
+    }
 
     /// A claim of this kind, with these fields.
     fn claim(kind: &str, fields: &[&str]) -> Claim {

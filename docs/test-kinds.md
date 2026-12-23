@@ -19,6 +19,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 
 | Crate | Unit | Integration | Property | Fuzz |
 | --- | --- | --- | --- | --- |
+| atomos-accounts | yes | yes | yes | yes |
 | atomos-archive | yes | yes | yes | yes |
 | atomos-archive-manager | yes | yes | no -- an archive's bytes are atomos-archive's and the model's to read, held by their property tests and fuzz targets | yes |
 | atomos-archive-manager-model | yes | yes | yes | yes |
@@ -64,7 +65,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-search-feed | yes | yes | yes | yes |
 | atomos-secret | yes | no -- each reader is a function of a stream or of a file, held by its unit tests on files of a directory of the test's own; the services that read through it hold it in theirs | yes | yes |
 | atomos-desktop-kit | yes | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's |
-| atomos-desktop-testkit | yes | yes | no -- test machinery, reads what its own runs draw and write | no -- likewise |
+| atomos-desktop-testkit | yes | yes | yes | no -- test machinery: it reads what its own runs draw and write, and the repository's own sources -- each app's interface definitions, metainfo, schema, catalogues and descriptions -- held by every app's translation test; no outside input |
 | atomos-cli | yes | yes | yes | no -- its arguments are clap's to read |
 | atomos-config | yes | yes | yes | yes |
 | atomos-confinement | yes | yes | yes | yes |

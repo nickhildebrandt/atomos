@@ -888,7 +888,7 @@ can test.
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for |
-| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
+| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
@@ -944,7 +944,8 @@ can test.
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's btrfs does, from tables made at compile time and read eight bytes a step |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
-| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; and the escaping it is written with |
+| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; and the escaping it is written with |
+| `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, as text, without input or output |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source |
@@ -1066,6 +1067,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, on `atomos-varlink`, over which it serves the forecasts, on
   `atomos-peer`, by which it names who connected (decision 0216), on
+  `atomos-accounts`, by which it reads the persons' lines of `/etc/passwd`
+  (decision 0290), on
   `atomos-syscall`, whose descriptors systemd handed it it takes, and
   `atomos-syscall-process`, the error number they fail with, on
   `atomos-error`, which says an error whole, on `atomos-journal` and on
@@ -1188,7 +1191,9 @@ inherited from the workspace, each by the crate it is:
   synchronous client it talks to `wpa_supplicant` with (decisions 0150,
   0243), on `atomos-cryptography`, whose HKDF derives a card's address on
   each network (decision 0137), and on `hex`, the SSID and the file name
-  of a person's profile in hexadecimal (decision 0245). It runs on the target, the one writer of
+  of a person's profile in hexadecimal (decision 0245); and on
+  `atomos-accounts`, by which it reads the uids of the accounts its scopes
+  are granted to (decision 0290). It runs on the target, the one writer of
   a machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
@@ -1216,6 +1221,13 @@ inherited from the workspace, each by the crate it is:
   and the installer's probe speak one codec and whoever runs it inherits
   nothing through it; `atomos-testd` depends on it for the server a
   breaker or the prober stands for and the frames the prober floods with.
+- `atomos-accounts` depends on nothing of this project ([decision
+  0290](docs/decisions/0290-one-reader-of-the-account-databases.md)): it
+  reads a line of passwd(5) or group(5) as text and opens no file, so
+  that the build reading an image's tree, the modules writing it, the
+  configuration's check against base-passwd, a service and the test
+  daemon on a machine, and a desktop model without a screen read the
+  same lines by one code.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, and on
   `atomos-syscall-process`, the error number they fail with (decision
@@ -1578,7 +1590,9 @@ inherited from the workspace, each by the crate it is:
   too, whose numbers it counts with, the Archive Manager's on
   `atomos-archive`, the formats it reads and writes (decision 0135), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
-  places they both show (decision 0206) --
+  places they both show (decision 0206), and the System Monitor's and the
+  polkit agent's on `atomos-accounts`, the one reader of the account
+  databases' lines, by which they name a user (decision 0290) --
   what the app knows without a screen, tested to every line and fuzzed --
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
@@ -2102,10 +2116,10 @@ only shrinks: four files that read another crate's source as source), and a
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: archive, config, confinement, cryptography,
-    dns, dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
-    modulekit, modules, oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand,
-    secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
+    only what `lib.rs` defines: accounts, archive, config, confinement,
+    cryptography, dns, dyndns, engine, escl, hardware, image, init, keyring,
+    location, mdns, modulekit, modules, oci, peer, permissions, portal, pppoe,
+    qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, cache's `arriving`, `collection`, `lease`, `roots` and

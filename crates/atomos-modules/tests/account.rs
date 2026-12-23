@@ -10,7 +10,9 @@
 
 mod common;
 
+use atomos_accounts::{Malformed, passwd};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modules::account::{self, Account, Ids};
@@ -431,6 +433,28 @@ fn a_second_member_joins_the_first_rather_than_replacing_them() {
     assert_eq!(line(&rootfs, "/etc/group", "sudo")[3], "ada,grace");
 }
 
+#[test]
+fn both_halves_of_a_group_join_an_account_to_one_member_list() {
+    // group(5) and gshadow(5) write a member list alike; an empty name
+    // between two commas is no member in either, so both say one thing.
+    let mut rootfs = common::image();
+    let group = format!("{}staff:x:50:a,,b\n", text(&rootfs, "/etc/group"));
+    let gshadow = format!("{}staff:!::a,,b\n", text(&rootfs, "/etc/gshadow"));
+    rootfs
+        .write("/etc/group", group.as_bytes(), 0o644)
+        .expect("a group file");
+    rootfs
+        .write("/etc/gshadow", gshadow.as_bytes(), 0o640)
+        .expect("a gshadow file");
+    install(
+        &mut rootfs,
+        &Account::person("ada").in_groups(["staff".to_owned()]),
+    );
+
+    assert_eq!(line(&rootfs, "/etc/group", "staff")[3], "a,b,ada");
+    assert_eq!(line(&rootfs, "/etc/gshadow", "staff")[3], "a,b,ada");
+}
+
 // --- what is refused ---------------------------------------------------
 
 #[test]
@@ -443,6 +467,68 @@ fn an_account_the_image_already_has_is_refused_by_name() {
     let rendered = error.to_string();
     assert!(rendered.contains("daemon"), "{rendered}");
     assert!(rendered.contains("already"), "{rendered}");
+}
+
+#[test]
+fn a_file_with_a_line_that_is_no_entry_is_refused_and_left_as_it_was() {
+    // A line cut short that begins with the name would hide the account the
+    // module looks for, and a second `ada` would be appended after it.
+    let passwd = "root:x:0:0:root:/root:/bin/bash\nada:x:1000\n";
+    let mut rootfs = Rootfs::seeded(
+        [
+            ("etc/passwd".to_owned(), Entry::file(passwd, 0o644)),
+            ("etc/group".to_owned(), Entry::file("root:x:0:\n", 0o644)),
+        ]
+        .into(),
+    )
+    .expect("a tree the image can hold");
+
+    let error =
+        account::install(&mut rootfs, &Account::person("ada")).expect_err("a line cut short");
+    let Error::Accounts { file, source, .. } = &error else {
+        panic!("{}", atomos_error::said(&error));
+    };
+    assert_eq!(*file, "/etc/passwd");
+    assert_eq!(
+        **source,
+        Malformed {
+            line: 2,
+            source: atomos_accounts::Error::Passwd(passwd::Error::Fields(3)),
+        }
+    );
+    let said = atomos_error::said(&error);
+    for part in [
+        "/etc/passwd",
+        "line 2",
+        "passwd(5)",
+        "has 3",
+        "correct or remove the line: its line 2",
+    ] {
+        assert!(said.contains(part), "{part} in {said}");
+    }
+    assert_eq!(text(&rootfs, "/etc/passwd"), passwd, "nothing was added");
+
+    // A group file alike.
+    let mut rootfs = Rootfs::seeded(
+        [
+            (
+                "etc/passwd".to_owned(),
+                Entry::file("root:x:0:0:root:/root:/bin/bash\n", 0o644),
+            ),
+            (
+                "etc/group".to_owned(),
+                Entry::file("root:x:0:\n# a comment\n", 0o644),
+            ),
+        ]
+        .into(),
+    )
+    .expect("a tree the image can hold");
+    let error = account::install(&mut rootfs, &Account::person("ada")).expect_err("a comment");
+    assert!(
+        matches!(&error, Error::Accounts { file: "/etc/group", source, .. } if source.line == 2),
+        "{}",
+        atomos_error::said(&error)
+    );
 }
 
 #[test]
@@ -516,6 +602,36 @@ fn a_range_with_nothing_left_in_it_says_which_range_and_how_far() {
     let rendered = error.to_string();
     assert!(rendered.contains("100"), "{rendered}");
     assert!(rendered.contains("999"), "{rendered}");
+}
+
+#[test]
+fn a_group_range_with_nothing_left_in_it_is_said_though_a_user_id_is_free() {
+    // The user's id is free, but every service group id is taken: the
+    // account's group has none to get, and the refusal names the groups.
+    let mut groups = String::new();
+    for id in 100..1000 {
+        use std::fmt::Write as _;
+        let _ = writeln!(groups, "svc{id}:x:{id}:");
+    }
+    let mut rootfs = Rootfs::seeded(
+        [
+            (
+                "etc/passwd".to_owned(),
+                Entry::file("root:x:0:0:root:/root:/bin/sh\n".to_owned(), 0o644),
+            ),
+            ("etc/group".to_owned(), Entry::file(groups, 0o644)),
+        ]
+        .into(),
+    )
+    .expect("a tree the image can hold");
+
+    let error = account::install(&mut rootfs, &Account::service("one-more"))
+        .expect_err("there is no group id left to give");
+    let rendered = error.to_string();
+    assert!(
+        rendered.contains("every group id from 100 to 999 is taken, so there is none to give"),
+        "{rendered}"
+    );
 }
 
 #[test]

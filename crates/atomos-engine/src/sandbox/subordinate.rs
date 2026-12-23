@@ -230,13 +230,12 @@ fn range_in(
     })
 }
 
-/// A user's name, by their id, in `/etc/passwd`'s contents.
+/// A user's name, by their id, in `/etc/passwd`'s contents: the first
+/// entry of passwd(5) with that id.
 fn name_of(passwd: &str, uid: u32) -> Option<&str> {
-    let number = uid.to_string();
-    passwd
-        .lines()
-        .find(|line| line.split(':').nth(2) == Some(number.as_str()))
-        .and_then(|line| line.split(':').next())
+    atomos_accounts::passwd::entries(passwd)
+        .find(|entry| entry.uid == uid)
+        .map(|entry| entry.name)
 }
 
 #[cfg(test)]

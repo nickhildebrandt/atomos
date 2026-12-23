@@ -23,7 +23,11 @@
 //! is an encoding other than UTF-8, a character XML 1.0 cannot hold, a
 //! prefix no declaration binds, an attribute given twice under one
 //! expanded name (Namespaces in XML, section 6.3) and text outside the
-//! root element. Comments and processing instructions are passed over.
+//! root element. Processing instructions are passed over. A comment is
+//! kept only as the comment of the element it stands before
+//! ([`Element::comment`]), the one place a format gives a comment a
+//! meaning -- `xgettext`'s translator notes in a source -- and every other
+//! reader passes over it.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -64,7 +68,7 @@ pub struct Bounds {
     pub attributes: usize,
     /// The most namespace declarations in scope at once.
     pub declarations: usize,
-    /// The most bytes an element's text may have.
+    /// The most bytes an element's text may have, and its comment.
     pub text: usize,
 }
 
@@ -92,6 +96,12 @@ pub struct Element<S> {
     pub text: String,
     /// The elements directly inside it.
     pub children: Vec<Element<S>>,
+    /// The comment just before it, its text as written between `<!--` and
+    /// `-->`: the last one met with nothing but whitespace between it and
+    /// the element's start. Text that is not whitespace, or the start or
+    /// the end of another element, between the two leaves the comment no
+    /// element's.
+    pub comment: Option<String>,
 }
 
 /// An attribute: its namespace, its local name and its value, the
@@ -183,7 +193,7 @@ pub enum Error {
         /// The bound.
         limit: usize,
     },
-    /// An element's text longer than [`Bounds::text`].
+    /// An element's text, or a comment, longer than [`Bounds::text`].
     #[error("the document gives an element more than the {limit} bytes of text it may have")]
     Long {
         /// The bound.
@@ -299,6 +309,9 @@ struct Tree<S> {
     elements: usize,
     /// The namespace declarations in scope.
     in_scope: usize,
+    /// The comment met since the last element's start or end, and since
+    /// text that is not whitespace.
+    comment: Option<String>,
 }
 
 impl<S: Spaces> Tree<S> {
@@ -312,6 +325,7 @@ impl<S: Spaces> Tree<S> {
         at: u64,
         bounds: &Bounds,
     ) -> Result<(), Error> {
+        let comment = self.comment.take();
         let refused = |failed: Failed| match failed {
             Failed::Read(error) => refusal(error, at, bounds),
             Failed::Refused(error) => error,
@@ -345,6 +359,7 @@ impl<S: Spaces> Tree<S> {
                 attributes,
                 text: String::new(),
                 children: Vec::new(),
+                comment,
             },
             declarations,
         });
@@ -353,6 +368,7 @@ impl<S: Spaces> Tree<S> {
 
     /// The innermost element closed, and its declarations out of scope.
     fn closed(&mut self) {
+        self.comment = None;
         // The reader holds every end to its start, so an end always closes
         // an element that is open.
         let closed = self.open.pop();
@@ -369,6 +385,9 @@ impl<S: Spaces> Tree<S> {
     /// whitespace, passed over.
     fn appended(&mut self, text: &str, at: u64, bounds: &Bounds) -> Result<(), Error> {
         let text = held_at(text, at)?;
+        if !text.chars().all(is_whitespace) {
+            self.comment = None;
+        }
         match self.open.last_mut() {
             Some(innermost) => {
                 let element = &mut innermost.element;
@@ -380,6 +399,17 @@ impl<S: Spaces> Tree<S> {
             None if !text.chars().all(is_whitespace) => return Err(Error::Outside { at }),
             None => {}
         }
+        Ok(())
+    }
+
+    /// The comment `written`, read at `at`, kept for the element that
+    /// begins next, held to the bound of an element's text.
+    fn commented(&mut self, written: &str, at: u64, bounds: &Bounds) -> Result<(), Error> {
+        let written = held_at(written, at)?;
+        if written.len() > bounds.text {
+            return Err(Error::Long { limit: bounds.text });
+        }
+        self.comment = Some(written.to_owned());
         Ok(())
     }
 
@@ -416,6 +446,7 @@ pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Erro
         root: None,
         elements: 0,
         in_scope: 0,
+        comment: None,
     };
     loop {
         let (resolved, event) = match reader.read_resolved_event() {
@@ -456,7 +487,13 @@ pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Erro
             }
             Event::DocType(_) => return Err(Error::Declared),
             Event::Eof => break,
-            Event::Empty(_) | Event::Comment(_) | Event::PI(_) => {}
+            Event::Comment(written) => {
+                let written = written
+                    .xml10_content()
+                    .map_err(|error| syntax(error.into()))?;
+                tree.commented(&written, at, bounds)?;
+            }
+            Event::Empty(_) | Event::PI(_) => {}
         }
     }
     match (tree.open.is_empty(), tree.root) {
