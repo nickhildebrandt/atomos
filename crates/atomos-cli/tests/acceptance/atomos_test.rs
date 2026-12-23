@@ -388,6 +388,68 @@ fn digests_in(directory: &Path) -> std::collections::BTreeMap<String, String> {
         .collect()
 }
 
+/// The image made from `uki`, placed at `placed`, for a test by the
+/// shipped daemon, kept in the cache at `cache` for the next test of the
+/// same build to boot (Q-184) -- and counted there as what the cache keeps:
+/// the one test image, under the name its inputs give it, sealed whole and
+/// fitted for a test; reached by the root anchored at the image placed,
+/// which alone reaches it, so that no collection takes it while the image
+/// is what it was (decision 0091) -- as `atomos cache show` says it.
+pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: &Path, uki: &[u8]) {
+    // The name `fitted_for_a_test` keeps it under -- the shipped UKI's and
+    // the daemon's bytes, and no stand-in for atomos Setup, as the tested
+    // machine has no vault for one to stage -- and the seal every entry of
+    // the cache carries (Q-080).
+    let testd = std::fs::read(super::building::shipped("atomos-testd")).expect("the daemon");
+    let name = atomos_engine::store::test_image_name(uki, &testd, false);
+    let directory = cache.join(atomos_engine::store::TESTS);
+    assert_eq!(
+        names_in(&directory),
+        [name.as_str()],
+        "the image made for the test, in the cache"
+    );
+    let kept = std::fs::read(directory.join(&name)).expect("the test image");
+    let fitted =
+        atomos_engine::store::opened_test_image(&name, &kept).expect("the test image, whole");
+    let cmdline = atomos_image::uki::carried(fitted, atomos_image::uki::Section::Cmdline)
+        .expect("its cmdline");
+    assert!(
+        atomos_engine::deliver::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
+        "the image kept is the one made for a test"
+    );
+    // The bill `atomos cache show` reads: what each place keeps, and what
+    // each root reaches.
+    let survey = atomos_engine::store::domain(cache)
+        .survey(&atomos_cache::collection::Policy::reached(None));
+    let images = survey
+        .places
+        .iter()
+        .find(|(place, _)| *place == atomos_engine::store::TESTS)
+        .map(|(_, standing)| *standing)
+        .expect("the test images' place");
+    assert_eq!(
+        (
+            images.kept.entries,
+            images.recent.entries,
+            images.unreached.entries
+        ),
+        (1, 0, 0),
+        "{images:?}"
+    );
+    let anchored = std::path::absolute(placed).expect("an absolute path");
+    let root = survey
+        .roots
+        .iter()
+        .find(|root| root.anchor == atomos_cache::roots::Anchor::File(anchored.clone()))
+        .unwrap_or_else(|| panic!("no root anchored at {}", anchored.display()));
+    assert!(root.live, "{root:?}");
+    assert_eq!(
+        (root.references, root.exclusive.entries),
+        (1, 1),
+        "{root:?}"
+    );
+}
+
 /// What a directory holds, by name, in order.
 pub(crate) fn names_in(directory: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(directory)
