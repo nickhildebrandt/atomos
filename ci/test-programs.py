@@ -35,7 +35,8 @@ Four parts:
 
   run <jobs> <floor> <ceiling> <history> <times> <tier> <commit> <results>
       reads the steps from its standard input, a line each -- the step's
-      number, its deadline in seconds and the file its recording pass wrote --
+      number, its deadline in seconds, the file its recording pass wrote and,
+      for a step on the machine's network, the word `machine` (below) --
       and runs every program of every step, the slowest first by <history>,
       the machine's -- the median of the last MEDIAN_OF times each passed in
       the tier there, in any tree, one not timed yet before all of them --
@@ -82,6 +83,22 @@ Four parts:
       with what was said; it exits 0 where every step's programs ran, 128 and
       the signal's number where one ended the run.
 
+Every program runs in a network of its own (CONTRIBUTING §5d rule 33): a
+user and a network namespace made for it as it starts (own_network), the
+loopback up and nothing else -- no card, no route -- its user and group
+mapped to themselves, so that it runs as the user it is, with no
+capability. A test that reaches past the machine fails there, at once and
+every time, where on the machine's network it would ask the world and pass
+or fail by its answer. Two kinds run on the machine's network instead. A
+step whose line says `machine` -- the tests behind the `network` feature,
+which reach past the machine by design and which ci/legacy.sh records so
+-- runs every program there. And a test that needs the machine itself --
+its other users, its set-user-ID programs, its own cards -- is listed in
+MACHINE_BOUND with why: a binary listed whole runs on the machine's
+network, and one listed by some of its tests runs without them in a
+network of its own and with those of them its arguments ask for alone on
+the machine's (machine_bound, programs_of, asked).
+
 A program is known to a history by its package, the build directory it was
 built in, its file's name without cargo's hash and a digest of its arguments
 but the tests it skips (key_of): the same tests of the same target, in
@@ -96,7 +113,9 @@ import io
 import json
 import os
 import signal
+import socket
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -142,6 +161,23 @@ ENDED = "ended"
 # thread that started it ends (linux/prctl.h).
 PR_SET_PDEATHSIG = 1
 LIBC = ctypes.CDLL(None, use_errno=True)
+# The tests a network of their own cannot hold, beside this program:
+# `<crate>\t<target>\t<test, or * for the whole binary>\t<why>`
+# (CONTRIBUTING §10).
+MACHINE_BOUND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "machine-bound.tsv")
+# A step's network, the fourth word of its line: each program's own, as a
+# step is unless its line says otherwise, or the machine's.
+OWN = "own"
+MACHINE = "machine"
+# SIOCGIFFLAGS, SIOCSIFFLAGS and IFF_UP, from <linux/sockios.h> and
+# <net/if.h>: the loopback's flags read, and written with it up.
+SIOCGIFFLAGS = 0x8913
+SIOCSIFFLAGS = 0x8914
+IFF_UP = 0x1
+# libtest's options that take a value, as its own parser knows them: the
+# word after one is no test's name.
+VALUED_OPTIONS = {"--skip", "--test-threads", "--logfile", "--format", "--color", "-Z",
+                  "--shuffle-seed"}
 
 
 def bound_to(runner):
@@ -156,6 +192,147 @@ def bound_to(runner):
             os._exit(NOT_STARTED)
 
     return bind
+
+
+def own_network(ports=None):
+    """What a program runs before it is executed, in its child, which has
+    one thread: a user and a network namespace of its own, its user and
+    group mapped to themselves, the loopback up and nothing else, and --
+    where `ports` names them, `(low, high)` -- the ephemeral ports those
+    alone. The program it then executes, run by a user that is not root,
+    is given none of the namespace's capabilities. Where the network cannot
+    be made, the child says why on its standard output -- the program's log
+    -- and ends with NOT_STARTED, the program never executed."""
+    user, group = os.getuid(), os.getgid()
+
+    def enter():
+        try:
+            entered()
+        except OSError as error:
+            os.write(1, f"the program could not be started in a network of its own: {error}\n".encode("utf-8"))
+            os._exit(NOT_STARTED)
+
+    def entered():
+        os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNET)
+        for path, written in (("/proc/self/setgroups", "deny"),
+                              ("/proc/self/uid_map", f"{user} {user} 1"),
+                              ("/proc/self/gid_map", f"{group} {group} 1")):
+            with open(path, "w", encoding="ascii") as mapped:
+                mapped.write(written)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as asking:
+            flags = struct.unpack("16sH22x", fcntl.ioctl(asking, SIOCGIFFLAGS, struct.pack("16sH22x", b"lo", 0)))[1]
+            fcntl.ioctl(asking, SIOCSIFFLAGS, struct.pack("16sH22x", b"lo", flags | IFF_UP))
+        if ports is not None:
+            with open("/proc/sys/net/ipv4/ip_local_port_range", "w", encoding="ascii") as kept:
+                kept.write("%d %d\n" % ports)
+
+    return enter
+
+
+def machine_bound(path):
+    """MACHINE_BOUND's list at `path`: (crate, target) to the tests named,
+    None for the whole binary; `target` as cargo names it, `<kind>/<name>`."""
+    bound = {}
+    with open(path, encoding="utf-8") as rows:
+        for row in rows:
+            if row.startswith("#") or not row.strip():
+                continue
+            crate, target, test, why = (row.rstrip("\n").split("\t") + ["", "", "", ""])[:4]
+            if not why:
+                raise ValueError(f"{path}: a row says no why: {row!r}")
+            if test == "*":
+                bound[(crate, target)] = None
+            elif bound.get((crate, target), []) is not None:
+                bound.setdefault((crate, target), []).append(test)
+    return bound
+
+
+def program_name(program):
+    """The name of the target a test program was built from, as its file
+    says it: the file's name without cargo's hash, `-` read as `_`, as
+    cargo writes a target's name into a file's."""
+    name = os.path.basename(program)
+    stem, _, tail = name.rpartition("-")
+    if not stem or not all(c in "0123456789abcdef" for c in tail):
+        stem = name
+    return stem.replace("-", "_")
+
+
+def asked(arguments, tests):
+    """Those of `tests`, full names, that libtest runs when handed
+    `arguments`: every test where they name none, else each a name matches
+    -- a part of it, or the whole with `--exact` -- and none that a `--skip`
+    matches the same way."""
+    names, skips, exact = [], [], "--exact" in arguments
+    words = iter(arguments)
+    for word in words:
+        if word == "--skip":
+            skips.append(next(words, ""))
+        elif word.startswith("--skip="):
+            skips.append(word[len("--skip="):])
+        elif word in VALUED_OPTIONS:
+            next(words, None)
+        elif not word.startswith("-"):
+            names.append(word)
+
+    def matches(name, test):
+        return name == test if exact else name in test
+
+    return [test for test in tests
+            if (not names or any(matches(name, test) for name in names))
+            and not any(matches(skip, test) for skip in skips)]
+
+
+def programs_of(recorded, bound):
+    """How a recorded program is run, as `bound` (machine_bound) says:
+    (its arguments, whether in a network of its own) for each run. A binary
+    listed whole runs on the machine's network; one listed by some of its
+    tests runs without them in a network of its own, and with those of them
+    its arguments ask for (asked), where any, alone on the machine's; any
+    other in a network of its own. A program is known by its crate and its
+    file's name (program_name), not by its kind: a crate's library and a
+    binary of one name are one program here."""
+    arguments = recorded["arguments"]
+    crate = recorded["environment"].get("CARGO_PKG_NAME", "-")
+    name = program_name(recorded["program"])
+    tests = []
+    for (listed, target), named in bound.items():
+        if listed == crate and target.split("/", 1)[-1].replace("-", "_") == name:
+            if named is None:
+                return [(arguments, False)]
+            tests += named
+    if not tests:
+        return [(arguments, True)]
+    runs = [(arguments + [word for test in tests for word in ("--skip", test)], True)]
+    chosen = asked(arguments, tests)
+    if chosen:
+        # The rest of the arguments -- `--ignored` and the like -- kept;
+        # the tests named whole in place of the names and skips that chose
+        # them.
+        kept, words = [], iter(arguments)
+        for word in words:
+            if word == "--skip":
+                next(words, None)
+            elif word.startswith("--skip="):
+                pass
+            elif word in VALUED_OPTIONS:
+                kept += [word, next(words, "")]
+            elif word != "--exact" and word.startswith("-"):
+                kept.append(word)
+        runs.append((kept + chosen + ["--exact"], False))
+    return runs
+
+
+def prepared(*steps):
+    """What a program runs before it is executed: `steps` in turn, each
+    that is not None."""
+
+    def run_each():
+        for step in steps:
+            if step is not None:
+                step()
+
+    return run_each
 
 
 def started_with():
@@ -376,11 +553,13 @@ def measured(history, tier):
 class Program:
     """One recorded program of a step, and how its run went."""
 
-    def __init__(self, step, index, recorded, results):
+    def __init__(self, step, index, recorded, results, arguments=None, own=True):
         self.step = step
         self.index = index
         self.program = recorded["program"]
-        self.arguments = recorded["arguments"]
+        self.arguments = recorded["arguments"] if arguments is None else arguments
+        # Whether it runs in a network of its own (own_network).
+        self.own = own
         self.directory = recorded["directory"]
         self.environment = recorded["environment"]
         self.built = recorded.get("built", {})
@@ -422,10 +601,11 @@ class Program:
                     stdout=said,
                     stderr=subprocess.STDOUT,
                     process_group=0,
-                    preexec_fn=bound_to(os.getpid()),
+                    preexec_fn=prepared(own_network() if self.own else None, bound_to(os.getpid())),
                 )
-            except OSError as error:
-                said.write(f"the program could not be started: {error}\n".encode("utf-8"))
+            except (OSError, subprocess.SubprocessError) as error:
+                where = "in a network of its own" if self.own else "on the machine's network"
+                said.write(f"the program could not be started {where}: {error}\n".encode("utf-8"))
                 self.status = NOT_STARTED
                 return False
         return True
@@ -454,13 +634,18 @@ class Program:
 class Step:
     """One step: its deadline, its programs, and its results' files."""
 
-    def __init__(self, number, deadline, recorded_path, results):
+    def __init__(self, number, deadline, recorded_path, results, bound):
+        """`bound`: MACHINE_BOUND's list for a step in networks of its
+        programs' own, None for one on the machine's."""
         self.number = number
         self.deadline = deadline
         self.programs = []
         with open(recorded_path, encoding="utf-8") as recorded:
-            for index, line in enumerate(recorded):
-                self.programs.append(Program(self, index, json.loads(line), results))
+            for line in recorded:
+                program = json.loads(line)
+                runs = programs_of(program, bound) if bound is not None else [(program["arguments"], False)]
+                for arguments, own in runs:
+                    self.programs.append(Program(self, len(self.programs), program, results, arguments, own))
         self.results = results
 
     def write(self):
@@ -504,17 +689,21 @@ def runnable_now():
     return 0
 
 
-def run(jobs, floor, ceiling, history, times, tier, commit, results, lines, runnable_now=runnable_now):
+def run(jobs, floor, ceiling, history, times, tier, commit, results, lines, runnable_now=runnable_now,
+        bound=None):
     """Every program of the steps `lines` name, `jobs` at a time, while the
     machine has room by `runnable_now`, in the order and by the needs of
     `history`, the machine's; each to its deadline by `times`, the tree's
-    (Measured)."""
+    (Measured); each in a network of its own but as `bound`, MACHINE_BOUND's
+    list (machine_bound), says."""
     steps = []
     for line in lines:
         if not line.strip():
             continue
-        number, deadline, recorded_path = line.rstrip("\n").split("\t")
-        steps.append(Step(number, float(deadline), recorded_path, results))
+        number, deadline, recorded_path, network = (line.rstrip("\n").split("\t") + [OWN])[:4]
+        if network not in (OWN, MACHINE):
+            raise ValueError(f"step {number}: its network is {network!r}, not {OWN} or {MACHINE}")
+        steps.append(Step(number, float(deadline), recorded_path, results, bound or {} if network == OWN else None))
     known = measured(history, tier)
     own = measured(times, tier)
     cores = len(os.sched_getaffinity(0))
@@ -617,6 +806,31 @@ def admitted(jobs, cores, pending, running, ended, runnable_now):
                 program.end(signal.SIGKILL)
 
 
+# The probe of the breakers' networks: what it was handed, the network
+# namespace it runs in, whether a datagram to an address of the
+# documentation's (RFC 5737) finds a route, its effective capabilities, and
+# whether its loopback answers a connection.
+PROBE = r"""import os, socket, sys
+try:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as out:
+        out.connect(("192.0.2.1", 9))
+    route = "found"
+except OSError as error:
+    route = "unreachable" if error.errno == 101 else str(error)
+try:
+    with socket.create_server(("127.0.0.1", 0)) as listening, \
+            socket.create_connection(listening.getsockname(), timeout=5):
+        loopback = "answers"
+except OSError as error:
+    loopback = str(error)
+with open("/proc/self/status", encoding="ascii") as status:
+    capabilities = [line.split()[1] for line in status if line.startswith("CapEff:")][0]
+print("probe network=%s\targuments=%s\troute=%s\tcapabilities=%s\tloopback=%s" % (
+    os.readlink("/proc/self/ns/net"), " ".join(sys.argv[1:]), route, capabilities, loopback))
+print("test result: ok. 1 passed; 0 failed")
+"""
+
+
 def planted(directory, name, script):
     """A recorded program of the breakers: `sh -c script` in `directory`."""
     return json.dumps(
@@ -645,11 +859,11 @@ def breakers():
                     recorded.write(planted(root, f"{name}{index}", script) + "\n")
             return path
 
-        def ran(jobs, history, steps, runnable=lambda: 0, times=None):
+        def ran(jobs, history, steps, runnable=lambda: 0, times=None, bound=None):
             results = tempfile.mkdtemp(dir=root)
-            lines = [f"{number}\t{deadline}\t{path}\n" for number, (deadline, path) in enumerate(steps)]
+            lines = ["\t".join([str(number), *map(str, step)]) + "\n" for number, step in enumerate(steps)]
             times = times or os.path.join(results, "times")
-            status = run(jobs, 1, 1800, history, times, "feature", "planted", results, lines, runnable)
+            status = run(jobs, 1, 1800, history, times, "feature", "planted", results, lines, runnable, bound)
             said = []
             for number in range(len(steps)):
                 with open(os.path.join(results, f"{number}.done"), encoding="utf-8") as done:
@@ -981,6 +1195,62 @@ def breakers():
             wrong.append("FAIL\ttest-programs.py, killed outright, left a program running")
             os.kill(pid, signal.SIGKILL)
 
+        # Each program in a network of its own: another namespace than the
+        # runner's, the loopback up and answering, no route past it, and no
+        # capability. A step on the machine's network, and a binary bound to
+        # the machine whole, run in the runner's; a binary some of whose
+        # tests are bound runs twice, without them in its own and with them
+        # alone in the machine's -- those of them its arguments ask for,
+        # by libtest's rules, and only where any.
+        probe = os.path.join(root, "probe-0123abcd")
+        with open(probe, "w", encoding="ascii") as written:
+            written.write(f"#!{sys.executable} -I\n" + PROBE)
+        os.chmod(probe, 0o755)
+
+        def probed(name, arguments):
+            path = os.path.join(root, f"{name}.recorded")
+            with open(path, "w", encoding="utf-8") as recorded:
+                recorded.write(json.dumps({"program": probe, "arguments": arguments, "directory": root,
+                                           "environment": {"CARGO_PKG_NAME": "planted"}}) + "\n")
+            return path
+
+        machine = os.readlink("/proc/self/ns/net")
+        whole = {("planted", "test/probe"): None}
+        one = {("planted", "test/probe"): ["first"]}
+        cases = [
+            ("own", [(60, probed("own", []))], {},
+             [("own", "", "unreachable", "0000000000000000")]),
+            ("machine step", [(60, probed("machine", []), MACHINE)], {}, [("machine", "", None, None)]),
+            ("bound whole", [(60, probed("whole", []))], whole, [("machine", "", None, None)]),
+            ("bound by a test", [(60, probed("one", []))], one,
+             [("own", "--skip first", "unreachable", None), ("machine", "first --exact", None, None)]),
+            ("bound, asked by name", [(60, probed("named", ["second"]))], one,
+             [("own", "second --skip first", "unreachable", None)]),
+            ("bound, asked for it by a part of its name", [(60, probed("part", ["--ignored", "fir"]))], one,
+             [("own", "--ignored fir --skip first", "unreachable", None),
+              ("machine", "--ignored first --exact", None, None)]),
+            ("bound, asked for another by its whole name",
+             [(60, probed("whole-name", ["fir", "--exact"]))], one,
+             [("own", "fir --exact --skip first", "unreachable", None)]),
+            ("bound, skipped by its arguments", [(60, probed("skipped", ["--skip", "fir"]))], one,
+             [("own", "--skip fir --skip first", "unreachable", None)]),
+        ]
+        for case, steps, bound, wanted in cases:
+            status, said = ran(2, os.path.join(root, "history"), steps, bound=bound)
+            seen = []
+            for line in said[0][1].splitlines():
+                if line.startswith("probe "):
+                    fields = dict(field.split("=", 1) for field in line[len("probe "):].split("\t"))
+                    seen.append(("machine" if fields["network"] == machine else "own", fields["arguments"],
+                                 fields["route"], fields["capabilities"], fields["loopback"]))
+            matched = len(seen) == len(wanted) and all(
+                network == got[0] and arguments == got[1] and (route is None or route == got[2])
+                and (capabilities is None or capabilities == got[3]) and got[4] == "answers"
+                for (network, arguments, route, capabilities), got in zip(wanted, seen))
+            if status != 0 or said[0][0][0] != "ok" or not matched:
+                wrong.append(f"FAIL\ttest-programs.py ran the {case} probe as {seen}, not {wanted}: "
+                             f"{said[0][1]!r}")
+
         # A program is known by the build directory cargo laid it out in,
         # whatever the directories above the tree are named.
         known_as = key_of("/srv/debug/tree/target/debug/deps/planted-0123abcd", [], {}).split()[1]
@@ -1057,7 +1327,7 @@ def main(arguments):
         jobs = counted("the programs at once", arguments[1], 1)
         floor = counted("the least deadline", arguments[2], 0)
         ceiling = counted("the most a hang raises a deadline to", arguments[3], 0)
-        return run(jobs, floor, ceiling, *arguments[4:], sys.stdin)
+        return run(jobs, floor, ceiling, *arguments[4:], sys.stdin, bound=machine_bound(MACHINE_BOUND))
     sys.exit(
         "usage: test-programs.py check\n"
         "       test-programs.py record <file> <program> [<argument>...]\n"

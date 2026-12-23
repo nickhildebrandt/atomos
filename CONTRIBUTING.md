@@ -2298,7 +2298,16 @@ a linked module to whatever it points at.
     and no route beyond them. The program's own probe runs and always
     says the same; a switch in the program or a filter on its output is
     never the way (the documentation's transcripts, red by chance in nine
-    lanes, 2026-12-23).
+    lanes, 2026-12-23). And every test program a gate runs runs in a
+    network of its own (`ci/test-programs.py`): a user and a network
+    namespace made as it starts, the loopback alone, no route and no
+    capability -- so that a test that reaches past the machine fails in
+    the gate that adds it, every time. The steps of the tests behind
+    `network` alone run on the machine's network, recorded so by
+    `ci/legacy.sh`; a test that needs the machine itself -- its other
+    users, its set-user-ID programs, its own cards -- is listed in
+    `ci/machine-bound.tsv` with why, and runs there alone where a step
+    asks for it.
 34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
     through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
     256); a test sets its own only with `ProptestConfig::with_cases` and a
@@ -5236,9 +5245,11 @@ zones, umasks, networks and load, not their threads; so do the harnesses of
 `harness = false`. In a user namespace the machine's other users are nobody
 and its set-user-ID programs no one's, and a network of a test's own has
 none of the machine's interfaces: a test that needs either is listed in
-`ci/flakes-machine-bound.tsv` with why -- a whole binary runs row 6 on the
-machine's network, a test of libtest's is left out of it -- and a test the
-list names that its binary does not list fails the stage.
+`ci/machine-bound.tsv` with why, the list a gate's runner holds to as well
+(§5d rule 33) -- a whole binary runs row 6 on the machine's network, a test
+of libtest's is left out of it -- and a test the list names that its
+binary does not list fails the stage. The namespaces are the gate's
+runner's (`own_network` of `ci/test-programs.py`).
 
 A binary's run is bounded by three times what it took the first time it
 passed under the same row, `STEP_FLOOR` at the least, and by

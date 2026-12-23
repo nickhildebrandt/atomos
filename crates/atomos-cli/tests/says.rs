@@ -4,6 +4,12 @@
 //! every command, one for running without a person, and the completion
 //! scripts a shell gets. Run through the built binary, because what is tested
 //! is what a person sees.
+//!
+//! Its network is one of its own (`atomos_testkit::network_namespace`,
+//! CONTRIBUTING §5d rule 33), entered by `main` before any thread is made:
+//! the example's resolvers, which `atomos validate` asks, are stand-ins of
+//! the target's own there (`common::RESOLVERS`), and nothing past the
+//! loopback is reached.
 
 #[expect(
     dead_code,
@@ -11,8 +17,10 @@
 )]
 mod common;
 
+use std::process::ExitCode;
 use std::process::Output;
 
+use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
 
 use common::Workspace;
@@ -66,7 +74,6 @@ fn every_command() -> Vec<Vec<String>> {
     every
 }
 
-#[test]
 fn a_sector_size_is_512_or_4096_bytes_and_anything_else_is_said_why_not() {
     // Decision 0133: a disk is laid out in its own logical sectors, of the
     // two sizes a disk that boots answers in -- given in bytes, as a person
@@ -94,7 +101,6 @@ fn a_sector_size_is_512_or_4096_bytes_and_anything_else_is_said_why_not() {
     );
 }
 
-#[test]
 fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     let every = every_command();
     assert!(
@@ -111,7 +117,6 @@ fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     }
 }
 
-#[test]
 fn a_name_given_to_yes_is_read_only_where_a_device_is_written_over() {
     // `--yes=<name>` confirms writing over the device of that name, which
     // only `installer write` does; anywhere else it is refused, not
@@ -135,7 +140,6 @@ fn a_name_given_to_yes_is_read_only_where_a_device_is_written_over() {
     assert!(help.contains("-y, --yes[=<NAME>]"), "{help}");
 }
 
-#[test]
 fn detail_is_a_switch_and_not_a_count() {
     for counted in [
         &["-vv", "validate", EXAMPLE][..],
@@ -156,7 +160,6 @@ fn detail_is_a_switch_and_not_a_count() {
     );
 }
 
-#[test]
 fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
     for shell in ["bash", "zsh", "fish", "elvish", "powershell"] {
         let out = ran(&["completions", shell]);
@@ -273,7 +276,6 @@ fn refused_without_a_day(name: &str) {
     );
 }
 
-#[test]
 fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() {
     let Some(day) = atomos_version::DAY else {
         refused_without_a_day("manual");
@@ -367,7 +369,6 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
     );
 }
 
-#[test]
 fn the_manual_pages_are_the_same_bytes_whatever_the_clock_the_zone_or_the_language() {
     if atomos_version::DAY.is_none() {
         refused_without_a_day("manual-unknown");
@@ -395,7 +396,6 @@ fn the_manual_pages_are_the_same_bytes_whatever_the_clock_the_zone_or_the_langua
     assert_eq!(first, second);
 }
 
-#[test]
 fn without_verbose_the_route_is_said_and_nothing_logged() {
     // Standard error is not a terminal here, so nothing is drawn: every step
     // that ended is a line, and the summary is on standard output.
@@ -424,7 +424,6 @@ fn without_verbose_the_route_is_said_and_nothing_logged() {
     );
 }
 
-#[test]
 fn with_verbose_everything_is_logged_between_the_steps() {
     let out = ran(&["--verbose", "validate", EXAMPLE]);
     assert!(out.status.success(), "{}", stderr(&out));
@@ -479,7 +478,6 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
     }
 }
 
-#[test]
 fn a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused() {
     // Each says how the breaking run goes, and the two cannot both hold:
     // refused before anything is read or built.
@@ -652,7 +650,6 @@ const UNATTENDED: &[&[&str]] = &[
     ],
 ];
 
-#[test]
 fn every_command_runs_to_its_end_without_a_person() {
     let at = Workspace::new("unattended");
     std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");
@@ -718,7 +715,6 @@ const FRAMED: &str = concat!(
     "\u{2514}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2518}\n",
 );
 
-#[test]
 fn a_cell_on_lines_of_its_own_after_the_last_column_is_read_with_its_row() {
     // Every path too wide beside its size, as a long workspace's are: no
     // line has a column for it, and each is told from the next row's label
@@ -751,7 +747,6 @@ fn a_cell_on_lines_of_its_own_after_the_last_column_is_read_with_its_row() {
     }
 }
 
-#[test]
 fn a_summary_is_read_back_row_by_row_however_it_was_laid_out() {
     for (label, value) in [
         (
@@ -782,3 +777,64 @@ fn a_summary_is_read_back_row_by_row_however_it_was_laid_out() {
         );
     }
 }
+
+fn main() -> ExitCode {
+    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
+}
+
+/// This target's tests, each named as its function is.
+const TESTS: &[Test] = &[
+    Test {
+        name: "a_sector_size_is_512_or_4096_bytes_and_anything_else_is_said_why_not",
+        body: a_sector_size_is_512_or_4096_bytes_and_anything_else_is_said_why_not,
+    },
+    Test {
+        name: "every_command_takes_one_switch_for_detail_and_one_for_nobody_there",
+        body: every_command_takes_one_switch_for_detail_and_one_for_nobody_there,
+    },
+    Test {
+        name: "a_name_given_to_yes_is_read_only_where_a_device_is_written_over",
+        body: a_name_given_to_yes_is_read_only_where_a_device_is_written_over,
+    },
+    Test {
+        name: "detail_is_a_switch_and_not_a_count",
+        body: detail_is_a_switch_and_not_a_count,
+    },
+    Test {
+        name: "every_shell_it_writes_for_gets_a_script_with_every_command_for_people",
+        body: every_shell_it_writes_for_gets_a_script_with_every_command_for_people,
+    },
+    Test {
+        name: "the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others",
+        body: the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others,
+    },
+    Test {
+        name: "the_manual_pages_are_the_same_bytes_whatever_the_clock_the_zone_or_the_language",
+        body: the_manual_pages_are_the_same_bytes_whatever_the_clock_the_zone_or_the_language,
+    },
+    Test {
+        name: "without_verbose_the_route_is_said_and_nothing_logged",
+        body: without_verbose_the_route_is_said_and_nothing_logged,
+    },
+    Test {
+        name: "with_verbose_everything_is_logged_between_the_steps",
+        body: with_verbose_everything_is_logged_between_the_steps,
+    },
+    Test {
+        name: "a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused",
+        body:
+            a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused,
+    },
+    Test {
+        name: "every_command_runs_to_its_end_without_a_person",
+        body: every_command_runs_to_its_end_without_a_person,
+    },
+    Test {
+        name: "a_cell_on_lines_of_its_own_after_the_last_column_is_read_with_its_row",
+        body: a_cell_on_lines_of_its_own_after_the_last_column_is_read_with_its_row,
+    },
+    Test {
+        name: "a_summary_is_read_back_row_by_row_however_it_was_laid_out",
+        body: a_summary_is_read_back_row_by_row_however_it_was_laid_out,
+    },
+];

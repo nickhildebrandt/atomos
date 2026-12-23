@@ -5,6 +5,14 @@
 //! Through the binary rather than through the library, because what is being
 //! tested is the part with a person in front of it: what it asks for, what it
 //! refuses, and what it leaves on the disk.
+//!
+//! Its network is one of its own (`atomos_testkit::network_namespace`,
+//! CONTRIBUTING §5d rule 33), entered by `main` before any thread is made:
+//! the resolvers a machine names, which a validation and a build ask, are
+//! stand-ins of the target's own there (`common::RESOLVERS`), and nothing
+//! past the loopback is reached. The oracle of what a machine's vault
+//! holds, which a group of the mechanism stage names, is
+//! `tests/vault_claims.rs`'s.
 
 #[expect(
     dead_code,
@@ -13,24 +21,13 @@
 mod common;
 
 use std::path::Path;
+use std::process::ExitCode;
 
+use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
 
+use common::vault::{PROJECT, project_of_gw};
 use common::{PHRASE, Workspace, a_static_program, built_until_it_stops, run};
-
-/// The project of one machine, `gw`, every test's: its provider's line and
-/// the internet behind it.
-const PROJECT: &str = "name: office
-sites:
-  - name: berlin
-    timezone: Europe/Berlin
-networks:
-  - name: wan
-    internet: exposed
-machines:
-  - name: gw
-    instances: one
-";
 
 /// A network devices reach through a tunnel, whose end is the machine that
 /// provides it: only for a test whose `gw` provides it, as a tunnel no
@@ -43,21 +40,6 @@ const TUNNEL: &str = "  - name: vpn
           address: 10.99.0.2
           key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
 ";
-
-/// A directory of this test's own, with a project of one machine in it, `gw`,
-/// whose provider's password is in the vault.
-fn project_of_gw(name: &str) -> Workspace {
-    let at = Workspace::new(&format!("vault-{name}"));
-    std::fs::write(at.join("atomos.project.yaml"), PROJECT).expect("a project");
-    std::fs::write(
-        at.join("gw.atomos.yaml"),
-        "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
-         password: vault:pppoe-isp\nvault:\n  unlock: passphrase\n",
-    )
-    .expect("a machine");
-    atomos_config::recommended::write(&at).expect("its choices written");
-    at
-}
 
 /// `machine`'s file in `at` given `updates.reachable_from: [network]`, once
 /// the project admits an administrator, who alone makes the field apply:
@@ -118,7 +100,6 @@ const ADA: [&str; 5] = [
     "--mail=ada@example.org",
 ];
 
-#[test]
 fn a_vault_is_made_filled_and_listed() {
     let at = project_of_gw("round-trip");
 
@@ -150,7 +131,6 @@ fn a_vault_is_made_filled_and_listed() {
     );
 }
 
-#[test]
 fn a_vault_file_is_readable_by_nobody_else() {
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -165,7 +145,6 @@ fn a_vault_file_is_readable_by_nobody_else() {
     assert_eq!(mode, 0o600, "a file full of secrets");
 }
 
-#[test]
 fn two_passphrases_that_differ_make_no_vault() {
     let at = project_of_gw("mistyped");
     let (ok, said) = run(&at, &ADA, &[PHRASE, "something else"]);
@@ -180,7 +159,6 @@ fn two_passphrases_that_differ_make_no_vault() {
     assert!(!ok && said.contains("lists no administrator"), "{said}");
 }
 
-#[test]
 fn a_second_vault_where_one_exists_is_refused() {
     // It would take every secret in the old one with no way back.
     let at = project_of_gw("twice");
@@ -203,7 +181,6 @@ fn a_second_vault_where_one_exists_is_refused() {
     );
 }
 
-#[test]
 fn another_passphrase_does_not_open_it() {
     let at = project_of_gw("wrong-passphrase");
     run(&at, &ADA, &[PHRASE, PHRASE]);
@@ -220,7 +197,6 @@ fn another_passphrase_does_not_open_it() {
     );
 }
 
-#[test]
 fn the_check_step_resolves_a_reference_against_the_vault() {
     let at = project_of_gw("resolution");
 
@@ -265,7 +241,6 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     );
 }
 
-#[test]
 fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
     // Before a passphrase is asked for, and with the command that answers it.
     let at = project_of_gw("absent");
@@ -284,7 +259,6 @@ fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
     }
 }
 
-#[test]
 fn an_empty_passphrase_makes_no_key() {
     // A script with nothing on its standard input, or Enter pressed twice.
     let at = project_of_gw("empty");
@@ -295,7 +269,6 @@ fn an_empty_passphrase_makes_no_key() {
     assert!(!common::administrator_key(&at).exists());
 }
 
-#[test]
 fn a_vault_for_a_configuration_that_is_not_there_is_refused() {
     let at = project_of_gw("typo");
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yml"], &[]);
@@ -304,7 +277,6 @@ fn a_vault_for_a_configuration_that_is_not_there_is_refused() {
     assert!(!at.join("atomos.project.vault").exists());
 }
 
-#[test]
 fn an_entry_that_is_not_there_says_where_to_look() {
     let at = project_of_gw("unknown-entry");
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
@@ -321,7 +293,6 @@ fn an_entry_that_is_not_there_says_where_to_look() {
     );
 }
 
-#[test]
 fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     // Somebody else -- a repository's commit, another user -- can leave a
     // file beside the vault under a name of the form the writer gives what
@@ -394,7 +365,6 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     assert_eq!(std::fs::read(&moved).expect("the vault"), before);
 }
 
-#[test]
 fn an_empty_secret_is_refused_and_changes_nothing() {
     // Standard input that ends where the secret should be: an empty entry
     // would reach the machine as its secret, and fail there.
@@ -415,7 +385,6 @@ fn an_empty_secret_is_refused_and_changes_nothing() {
     );
 }
 
-#[test]
 fn a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked() {
     // Nothing on standard input: had it asked for the passphrase first, the
     // refusal would have been about an empty passphrase.
@@ -428,7 +397,6 @@ fn a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked() {
     assert!(!said.contains("passphrase"), "{said}");
 }
 
-#[test]
 fn a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one() {
     // The carriage return is how the line ended, not part of the passphrase:
     // kept, the vault would open only for a script that ended its lines the
@@ -445,7 +413,6 @@ fn a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one() {
     assert!(ok, "the same passphrase without it opens it: {said}");
 }
 
-#[test]
 fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     // The machine opens the vault the image carries (Q-115): built without
     // one, it would stop at its first boot, asking for a passphrase nothing
@@ -493,7 +460,6 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
 }
 
-#[test]
 fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it() {
     // The program comes with the vault, as the keyring does; one that is not
     // there is named, with the flag that says where it is, before anything
@@ -579,7 +545,6 @@ fn gw_with_a_tunnel(name: &str) -> Workspace {
     at
 }
 
-#[test]
 fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -654,7 +619,6 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
     );
 }
 
-#[test]
 fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
     // A desk with no vault of its own, first of the project's machines, and
     // the router whose clock is certified by the root, which the desk
@@ -727,7 +691,6 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
     );
 }
 
-#[test]
 fn a_public_part_whose_entry_the_vault_lacks_stops_the_build_rather_than_being_made_over() {
     let at = gw_with_a_tunnel("orphaned");
     let kept = at.join("atomos.project.keys");
@@ -749,7 +712,6 @@ fn a_public_part_whose_entry_the_vault_lacks_stops_the_build_rather_than_being_m
     );
 }
 
-#[test]
 fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -782,7 +744,6 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     );
 }
 
-#[test]
 fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
     let at = gw_with_a_tunnel("rotated");
     let (ok, said) = run(
@@ -849,7 +810,6 @@ fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
     assert!(ok && listed.contains("token"), "{listed}");
 }
 
-#[test]
 fn the_root_made_anew_makes_each_machine_s_telemetry_certificate_anew_under_it() {
     let at = gw_with_a_tunnel("telemetry-rotated");
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
@@ -900,7 +860,6 @@ fn the_root_made_anew_makes_each_machine_s_telemetry_certificate_anew_under_it()
     assert_ne!(renewed, certificate);
 }
 
-#[test]
 fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
     // Q-454: the hub pulls with a key of its own, and each endpoint answers
     // with one; atomos makes each, and makes it anew as a tunnel's, its
@@ -957,7 +916,6 @@ fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
     );
 }
 
-#[test]
 fn a_project_that_derives_nothing_has_nothing_to_rotate() {
     let at = project_of_gw("nothing-derived");
     let (ok, said) = run(
@@ -982,7 +940,6 @@ fn a_project_that_derives_nothing_has_nothing_to_rotate() {
     assert!(!ok && said.contains("it derives nothing"), "{said}");
 }
 
-#[test]
 fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file() {
     // A secret a person types -- the shop's WLAN passphrase, written in the
     // project -- is none the build makes: its absence is an error, said where
@@ -1032,7 +989,6 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     );
 }
 
-#[test]
 fn a_project_s_vault_is_the_project_s_whichever_of_its_files_is_named() {
     // One vault for every machine: beside the project's file, named by its
     // directory, by a machine's file or by nothing at all.
@@ -1117,7 +1073,6 @@ fn revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) {
     )
 }
 
-#[test]
 fn a_secret_is_shown_only_when_it_is_asked_for_by_name() {
     // Q-224: printed with --reveal, as it was put in and nothing added -- what
     // a script takes from it is the secret; refused without, before anything
@@ -1136,7 +1091,6 @@ fn a_secret_is_shown_only_when_it_is_asked_for_by_name() {
     assert!(!ok);
 }
 
-#[test]
 fn a_secret_from_a_file_is_kept_as_it_is_and_one_that_is_no_text_shown_as_base64() {
     let at = filled("from-a-file");
     std::fs::write(at.join("token"), "first line\nsecond line\n").expect("written");
@@ -1179,7 +1133,6 @@ fn a_secret_from_a_file_is_kept_as_it_is_and_one_that_is_no_text_shown_as_base64
     assert!(!ok && said.contains("nowhere"), "{said}");
 }
 
-#[test]
 fn a_generated_secret_is_letters_and_digits_nobody_typed() {
     let at = filled("generate");
     let (ok, said) = run(
@@ -1220,7 +1173,6 @@ fn a_generated_secret_is_letters_and_digits_nobody_typed() {
     assert!(!ok && said.contains("between 16 and 4096"), "{said}");
 }
 
-#[test]
 fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
     let at = filled("rename");
     let (ok, said) = run(
@@ -1254,7 +1206,6 @@ fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
     }
 }
 
-#[test]
 fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
     let at = filled("admitted");
     let anna = at.join("anna/id_atomos");
@@ -1362,7 +1313,6 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
     );
 }
 
-#[test]
 fn the_first_administrator_removed_leaves_the_remover_first() {
     let at = filled("founder");
     let anna = at.join("anna/id_atomos");
@@ -1393,7 +1343,6 @@ fn the_first_administrator_removed_leaves_the_remover_first() {
     assert!(!ok && said.contains("not encrypted to the key"), "{said}");
 }
 
-#[test]
 fn a_vault_is_checked_entry_by_entry_and_a_key_made_only_under_a_strong_passphrase() {
     let at = filled("check");
     let (ok, said) = run(&at, &["vault", "check", "gw.atomos.yaml"], &[PHRASE]);
@@ -1411,7 +1360,6 @@ fn a_vault_is_checked_entry_by_entry_and_a_key_made_only_under_a_strong_passphra
     assert!(!ok && said.contains("too weak"), "{said}");
 }
 
-#[test]
 fn a_vault_verb_takes_the_project_in_the_working_directory_where_none_is_named() {
     // The entry alone, in the project's directory.
     let at = filled("found");
@@ -1424,7 +1372,6 @@ fn a_vault_verb_takes_the_project_in_the_working_directory_where_none_is_named()
     assert!(revealed(&at, "api-token", PHRASE).0);
 }
 
-#[test]
 fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     // Every entry has a reason: one no machine refers to is a secret kept
     // for nothing, said by name -- and a machine's own passphrase, which its
@@ -1473,95 +1420,6 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     );
 }
 
-/// What `script` says, and whether it worked, run by `sh` with the vault an
-/// image carries and the place a breaker keeps it aside both under `at`.
-fn asked_of(at: &Path, script: &str) -> bool {
-    let script = script
-        .replace(
-            "/usr/lib/atomos/vault",
-            &at.join("vault").display().to_string(),
-        )
-        .replace(
-            "/run/atomos-vault.kept",
-            &at.join("kept").display().to_string(),
-        );
-    atomos_testkit::run::command("sh")
-        .args(["-c", &script])
-        .status()
-        .expect("sh runs")
-        .success()
-}
-
-#[test]
-#[ignore = "an oracle: needs sh, grep, sed, cut and tr, and the mechanism stage runs it"]
-fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
-    use atomos_config::expectations::{Breaker, Check, derive};
-    use atomos_secret::SecretBox;
-
-    // A machine of a project whose vault is its own: what it refers to, as
-    // its build makes it.
-    let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
-                  - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n";
-    let machine = "networks:\n  - network: wan\n    pppoe:\n      \
-                   username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
-    let gw = atomos_config::recommended::machine(source, "gw", machine).expect("assembled");
-    let claims: Vec<_> = derive(&gw)
-        .into_iter()
-        .filter(|claim| claim.id.starts_with("vault:holds"))
-        .collect();
-    let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
-    assert_eq!(ids, ["vault:holds/isp", "vault:holds_only"]);
-
-    let at = project_of_gw("holds");
-    let passphrase: SecretBox<str> = SecretBox::new(Box::from(PHRASE));
-    let mut vault =
-        atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::DEFAULT)
-            .expect("a vault");
-    vault
-        .put("isp", &SecretBox::new(Box::new(b"line".to_vec())))
-        .expect("put");
-    std::fs::write(at.join("vault"), vault.written().expect("written")).expect("written");
-
-    for claim in &claims {
-        let Check::CommandSucceeds { argv } = &claim.check else {
-            panic!("{}: {:?}", claim.id, claim.check);
-        };
-        // As the machine's daemon runs it: the program and its arguments,
-        // no shell between unless the claim asks for one.
-        let asked = argv
-            .iter()
-            .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("{}: {:?}", claim.id, claim.breaker);
-        };
-        assert!(asked_of(&at, &asked), "{} does not hold", claim.id);
-        assert!(asked_of(&at, breaks), "{}: the breaker failed", claim.id);
-        assert!(!asked_of(&at, &asked), "{} held while broken", claim.id);
-        assert!(asked_of(&at, mends), "{}: the mender failed", claim.id);
-        assert!(asked_of(&at, &asked), "{} does not hold mended", claim.id);
-    }
-    // And a vault that holds another machine's secret is not this one's.
-    vault
-        .put("tsig", &SecretBox::new(Box::new(b"zone".to_vec())))
-        .expect("put");
-    std::fs::write(at.join("vault"), vault.written().expect("written")).expect("written");
-    let Check::CommandSucceeds { argv } = &claims[1].check else {
-        panic!("a command");
-    };
-    let asked = argv
-        .iter()
-        .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
-        .collect::<Vec<_>>()
-        .join(" ");
-    assert!(
-        !asked_of(&at, &asked),
-        "another machine's entry went unseen"
-    );
-}
-
-#[test]
 fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     // Q-274: each end's private half in the project's vault, under the link's
     // name and the end's, and its public half beside the project, where the
@@ -1665,7 +1523,6 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     }
 }
 
-#[test]
 fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     // The access is the network's, declared in the project; its end is the
     // network's provider, whose server key the build makes into the
@@ -1743,7 +1600,6 @@ fn under_a_passphrase() -> String {
     vault.written().expect("written")
 }
 
-#[test]
 fn a_vault_of_another_form_beside_a_project_is_refused_and_never_taken() {
     // A machine's form, sealed under a passphrase -- as a project's vault
     // was before decision 0057 -- is no project's vault: every verb that
@@ -1805,7 +1661,6 @@ fn a_vault_of_another_form_beside_a_project_is_refused_and_never_taken() {
     );
 }
 
-#[test]
 fn an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admitted_again() {
     let at = filled("orphaned");
     let anna = at.join("anna/id_atomos");
@@ -1869,7 +1724,6 @@ fn an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admit
     assert!(!ok && said.contains("lists \"bert\" already"), "{said}");
 }
 
-#[test]
 fn a_vault_encrypted_to_keys_nobody_lists_is_not_taken_by_a_new_first_administrator() {
     let at = filled("unlisted");
     std::fs::write(at.join("atomos.project.yaml"), PROJECT).expect("the list taken out");
@@ -1884,7 +1738,6 @@ fn a_vault_encrypted_to_keys_nobody_lists_is_not_taken_by_a_new_first_administra
     assert!(!eve.exists(), "and nothing was made");
 }
 
-#[test]
 fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out() {
     let at = project_of_gw("made-for-the-list");
     let (ok, said) = run(
@@ -1944,7 +1797,6 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
     assert!(ok && said.contains("the vault holds no entry"), "{said}");
 }
 
-#[test]
 fn admin_init_tells_the_repository_to_sign_with_the_key() {
     // A repository of the test's own: the workspace is inside this one's
     // tree, whose configuration is never written by a test.
@@ -1973,7 +1825,6 @@ fn admin_init_tells_the_repository_to_sign_with_the_key() {
     );
 }
 
-#[test]
 fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitted() {
     let at = filled("swapped-key");
     let anna = at.join("anna/id_atomos");
@@ -2051,7 +1902,6 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
     assert!(ok, "{said}");
 }
 
-#[test]
 fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
     const BERT: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk";
@@ -2157,3 +2007,188 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
         );
     }
 }
+
+fn main() -> ExitCode {
+    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
+}
+
+/// This target's tests, each named as its function is.
+const TESTS: &[Test] = &[
+    Test {
+        name: "a_vault_is_made_filled_and_listed",
+        body: a_vault_is_made_filled_and_listed,
+    },
+    Test {
+        name: "a_vault_file_is_readable_by_nobody_else",
+        body: a_vault_file_is_readable_by_nobody_else,
+    },
+    Test {
+        name: "two_passphrases_that_differ_make_no_vault",
+        body: two_passphrases_that_differ_make_no_vault,
+    },
+    Test {
+        name: "a_second_vault_where_one_exists_is_refused",
+        body: a_second_vault_where_one_exists_is_refused,
+    },
+    Test {
+        name: "another_passphrase_does_not_open_it",
+        body: another_passphrase_does_not_open_it,
+    },
+    Test {
+        name: "the_check_step_resolves_a_reference_against_the_vault",
+        body: the_check_step_resolves_a_reference_against_the_vault,
+    },
+    Test {
+        name: "a_vault_that_is_not_there_is_named_with_what_makes_one",
+        body: a_vault_that_is_not_there_is_named_with_what_makes_one,
+    },
+    Test {
+        name: "an_empty_passphrase_makes_no_key",
+        body: an_empty_passphrase_makes_no_key,
+    },
+    Test {
+        name: "a_vault_for_a_configuration_that_is_not_there_is_refused",
+        body: a_vault_for_a_configuration_that_is_not_there_is_refused,
+    },
+    Test {
+        name: "an_entry_that_is_not_there_says_where_to_look",
+        body: an_entry_that_is_not_there_says_where_to_look,
+    },
+    Test {
+        name: "a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed",
+        body: a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed,
+    },
+    Test {
+        name: "an_empty_secret_is_refused_and_changes_nothing",
+        body: an_empty_secret_is_refused_and_changes_nothing,
+    },
+    Test {
+        name: "a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked",
+        body: a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked,
+    },
+    Test {
+        name: "a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one",
+        body: a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one,
+    },
+    Test {
+        name: "an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault",
+        body: an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault,
+    },
+    Test {
+        name: "an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it",
+        body: an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it,
+    },
+    Test {
+        name: "a_build_makes_the_root_and_the_server_key_the_vault_lacks_once",
+        body: a_build_makes_the_root_and_the_server_key_the_vault_lacks_once,
+    },
+    Test {
+        name: "a_project_s_test_and_build_make_the_root_before_they_build_any_machine",
+        body: a_project_s_test_and_build_make_the_root_before_they_build_any_machine,
+    },
+    Test {
+        name: "a_public_part_whose_entry_the_vault_lacks_stops_the_build_rather_than_being_made_over",
+        body: a_public_part_whose_entry_the_vault_lacks_stops_the_build_rather_than_being_made_over,
+    },
+    Test {
+        name: "a_build_that_cannot_write_the_vault_names_what_it_was_to_keep",
+        body: a_build_that_cannot_write_the_vault_names_what_it_was_to_keep,
+    },
+    Test {
+        name: "rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again",
+        body: rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again,
+    },
+    Test {
+        name: "the_root_made_anew_makes_each_machine_s_telemetry_certificate_anew_under_it",
+        body: the_root_made_anew_makes_each_machine_s_telemetry_certificate_anew_under_it,
+    },
+    Test {
+        name: "a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves",
+        body: a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves,
+    },
+    Test {
+        name: "a_project_that_derives_nothing_has_nothing_to_rotate",
+        body: a_project_that_derives_nothing_has_nothing_to_rotate,
+    },
+    Test {
+        name: "an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file",
+        body: an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file,
+    },
+    Test {
+        name: "a_project_s_vault_is_the_project_s_whichever_of_its_files_is_named",
+        body: a_project_s_vault_is_the_project_s_whichever_of_its_files_is_named,
+    },
+    Test {
+        name: "a_secret_is_shown_only_when_it_is_asked_for_by_name",
+        body: a_secret_is_shown_only_when_it_is_asked_for_by_name,
+    },
+    Test {
+        name: "a_secret_from_a_file_is_kept_as_it_is_and_one_that_is_no_text_shown_as_base64",
+        body: a_secret_from_a_file_is_kept_as_it_is_and_one_that_is_no_text_shown_as_base64,
+    },
+    Test {
+        name: "a_generated_secret_is_letters_and_digits_nobody_typed",
+        body: a_generated_secret_is_letters_and_digits_nobody_typed,
+    },
+    Test {
+        name: "an_entry_renamed_keeps_its_secret_and_its_references_are_named",
+        body: an_entry_renamed_keeps_its_secret_and_its_references_are_named,
+    },
+    Test {
+        name: "an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new",
+        body: an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new,
+    },
+    Test {
+        name: "the_first_administrator_removed_leaves_the_remover_first",
+        body: the_first_administrator_removed_leaves_the_remover_first,
+    },
+    Test {
+        name: "a_vault_is_checked_entry_by_entry_and_a_key_made_only_under_a_strong_passphrase",
+        body: a_vault_is_checked_entry_by_entry_and_a_key_made_only_under_a_strong_passphrase,
+    },
+    Test {
+        name: "a_vault_verb_takes_the_project_in_the_working_directory_where_none_is_named",
+        body: a_vault_verb_takes_the_project_in_the_working_directory_where_none_is_named,
+    },
+    Test {
+        name: "an_entry_no_machine_of_the_project_refers_to_is_said",
+        body: an_entry_no_machine_of_the_project_refers_to_is_said,
+    },
+    Test {
+        name: "a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end",
+        body: a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end,
+    },
+    Test {
+        name: "a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault",
+        body: a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault,
+    },
+    Test {
+        name: "a_vault_of_another_form_beside_a_project_is_refused_and_never_taken",
+        body: a_vault_of_another_form_beside_a_project_is_refused_and_never_taken,
+    },
+    Test {
+        name: "an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admitted_again",
+        body:
+            an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admitted_again,
+    },
+    Test {
+        name: "a_vault_encrypted_to_keys_nobody_lists_is_not_taken_by_a_new_first_administrator",
+        body: a_vault_encrypted_to_keys_nobody_lists_is_not_taken_by_a_new_first_administrator,
+    },
+    Test {
+        name: "a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out",
+        body: a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out,
+    },
+    Test {
+        name: "admin_init_tells_the_repository_to_sign_with_the_key",
+        body: admin_init_tells_the_repository_to_sign_with_the_key,
+    },
+    Test {
+        name: "a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitted",
+        body: a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitted,
+    },
+    Test {
+        name: "a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference",
+        body: a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference,
+    },
+];
