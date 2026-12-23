@@ -963,68 +963,66 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-Build examples/office/gw01.atomos.yaml · 54 steps
- ✓ [ 1/54] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/54] Check schema and coherence                                                          0.0 s
- ✓ [ 3/54] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/54] Check secret references against the vault                                           0.0 s
- ✓ [ 5/54] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/54] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/54] Open build cache in [..]/.cache/atomos                                              0.0 s
- ✓ [ 8/54] Derive build plan                                                                   0.0 s
- ✓ [ 9/54] Check build sandbox                                                                 0.0 s
- ✓ [10/54] Verify signed Debian archive release                                                1.5 s
- ✓ [11/54] Read package indexes                                                                0.7 s
- ✓ [12/54] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [13/54] Lay the root filesystem: Debian's essential and required packages                  cached
- ✓ [14/54] Install the system bus (dbus)                                                      cached
- ✓ [15/54] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [16/54] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/54] Install Linux kernel, microcode and firmware                                       cached
- ✓ [18/54] Install manual page viewer (man-db)                                                cached
- ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/54] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [21/54] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
- ✓ [22/54] Update into the other slot, and count a new version's boots                        cached
- ✓ [23/54] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [24/54] Set keyboard layout: de                                                            cached
- ✓ [25/54] Install the libraries atomos-keyring links                                         cached
- ✓ [26/54] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [27/54] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [28/54] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
- ✓ [29/54] Configure DHCP (Kea) on: private                                                   cached
- ✓ [30/54] Install packages: tcpdump, vim                                                     cached
- ✓ [31/54] Install OpenSSH server                                                             cached
- ✓ [32/54] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [33/54] Set hostname: gw01                                                                 cached
- ✓ [34/54] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [35/54] Write OS identification: gw01                                                      cached
- ✓ [36/54] Configure DHCP and DNS for network private                                         cached
- ✓ [37/54] Allow SSH login: nick                                                              cached
- ✓ [38/54] Create and import the pools system and mount /srv, /var/log/journal                cached
- ✓ [39/54] Set timezone: Europe/Berlin                                                        cached
- ✓ [40/54] Create user account: nick                                                          cached
- ✓ [41/54] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [42/54] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [43/54] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [44/54] Extract kernel for boot image                                                       0.0 s
- ✓ [45/54] Audit root filesystem for shipping                                                  0.1 s
- ✓ [46/54] Record installed packages                                                           0.2 s
- ✓ [47/54] Remove package tooling                                                              2.0 s
- ✓ [48/54] Compress root filesystem (squashfs, zstd)                                           5.7 s
- ✓ [49/54] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [50/54] Write unified kernel image                                                          0.0 s
- ✓ [51/54] Update lock list examples/office/atomos.project.lock                                0.0 s
- ✓ [52/54] Write build record and SBOM                                                         0.2 s
- ✓ [53/54] Move outputs into place                                                             0.4 s
- ✓ [54/54] Collect the cache                                                                   0.1 s
+Build examples/office/gw01.atomos.yaml · 53 steps
+ ✓ [ 1/53] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/53] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/53] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/53] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/53] Bind networks to their sockets                                                      0.0 s
+ ✓ [ 6/53] Check output paths and boot programs                                                0.0 s
+ ✓ [ 7/53] Open build cache in [..]/.cache/atomos                                              0.0 s
+ ✓ [ 8/53] Derive build plan                                                                   0.0 s
+ ✓ [ 9/53] Check build sandbox                                                                 0.0 s
+ ✓ [10/53] Verify signed Debian archive release                                                1.5 s
+ ✓ [11/53] Read package indexes                                                                0.7 s
+ ✓ [12/53] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [13/53] Lay the root filesystem: Debian's essential and required packages                  cached
+ ✓ [14/53] Install the system bus (dbus)                                                      cached
+ ✓ [15/53] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
+ ✓ [16/53] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [17/53] Install Linux kernel, microcode and firmware                                       cached
+ ✓ [18/53] Install manual page viewer (man-db)                                                cached
+ ✓ [19/53] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [20/53] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [21/53] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
+ ✓ [22/53] Update into the other slot, and count a new version's boots                        cached
+ ✓ [23/53] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
+ ✓ [24/53] Set keyboard layout: de                                                            cached
+ ✓ [25/53] Install the libraries atomos-keyring links                                         cached
+ ✓ [26/53] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [27/53] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [28/53] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
+ ✓ [29/53] Configure DHCP (Kea) on: private                                                   cached
+ ✓ [30/53] Install packages: tcpdump, vim                                                     cached
+ ✓ [31/53] Install OpenSSH server                                                             cached
+ ✓ [32/53] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [33/53] Set hostname: gw01                                                                 cached
+ ✓ [34/53] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [35/53] Write OS identification: gw01                                                      cached
+ ✓ [36/53] Configure DHCP and DNS for network private                                         cached
+ ✓ [37/53] Allow SSH login: nick                                                              cached
+ ✓ [38/53] Create and import the pools system and mount /srv, /var/log/journal                cached
+ ✓ [39/53] Set timezone: Europe/Berlin                                                        cached
+ ✓ [40/53] Create user account: nick                                                          cached
+ ✓ [41/53] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [42/53] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [43/53] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [44/53] Extract kernel for boot image                                                       0.0 s
+ ✓ [45/53] Audit root filesystem for shipping                                                  0.1 s
+ ✓ [46/53] Record installed packages                                                           0.2 s
+ ✓ [47/53] Remove package tooling                                                              2.0 s
+ ✓ [48/53] Compress root filesystem (squashfs, zstd)                                           5.7 s
+ ✓ [49/53] Assemble initramfs and unified kernel image                                         1.2 s
+ ✓ [50/53] Write unified kernel image                                                          0.0 s
+ ✓ [51/53] Update lock list examples/office/atomos.project.lock                                0.0 s
+ ✓ [52/53] Write build record and SBOM                                                         0.2 s
+ ✓ [53/53] Move outputs into place                                                             0.4 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gw01.atomos.yaml                                             │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
 │ Steps            0 run, 31 from the cache                                                        │
-│ Cache            2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                           │
 │ Packages         239 installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
 │ Fetched          3 files, 151.2 KiB in 0.3 s, at most 3 connections at once                      │
@@ -1094,6 +1092,10 @@ warning[data-without-backup] acknowledged: the office example has no hub; the st
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
+┌─ Cache collected ────────────────────────────────────────────────────────────────────────────────┐
+│ Cache      /home/builder/.cache/atomos                                                           │
+│ Collected  2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 The route is worked out before anything is fetched — the reading, the plan, and
@@ -1422,7 +1424,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, for a machine that takes updates the manifest that proves its version, `gw.update-manifest`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
-| `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The summary's `Cache` row says what each collection freed and under which cap |
+| `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The command collects once it ends, whatever became of its builds, and its `Cache collected` summary says what that freed and under which cap; where a cap is set it makes room once more, as its first build begins: never between two of its machines, and what its project's earlier builds reached is held until it ends |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
 | `--new-pcr-policy-key` | Make the machine's PCR policy key, `pcr-policy.key`, where its keys hold none: another machine of the project's first build, or a key knowingly made anew, after which every installed machine of it opens its sealed secrets by its recovery path once ([signed for Secure Boot](#signed-for-secure-boot), decision 0065). Refused where a key is there, and for a build of several machines |
@@ -1751,11 +1753,12 @@ image, or a [configuration](#a-configuration) whose image is built first.
 
 ```
 $ atomos test gw.efi
-Build [..]/.cache/atomos/prober/prober.atomos.yaml · 34 steps
- ✓ [ 1/34] Read configuration and resolve variables                                            0.0 s
+Build [..]/.cache/atomos/prober/prober.atomos.yaml · 40 steps
+ ✓ [ 1/40] Read configuration and resolve variables                                            0.0 s
  ...
- ✓ [33/34] Move outputs into place                                                             0.2 s
- ✓ [34/34] Collect the cache                                                                   0.0 s
+ ✓ [38/40] Update lock list [..]/.cache/atomos/prober/prober.atomos.lock                       0.0 s
+ ...
+ ✓ [40/40] Move outputs into place                                                             0.2 s
 Test gw.efi · 4 steps
 note: 136 claims, each said as it is answered
  ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
@@ -1813,6 +1816,12 @@ booted beneath a snapshot QEMU throws away, and a UKI from a disk laid out
 around it -- a virtual machine's pools as partitions of that disk, as the
 installer lays them out.
 
+**A machine something shows on the screen of** -- a kiosk, a desktop -- is
+started with a display adapter, the VGA card the acceptance tests start one
+with, as its world says ([the world](boot/testd.md#the-networks-beside-it)):
+its claims about the screen are asked of a machine that has one. Every
+other is started without.
+
 ### A configuration
 
 `atomos test gw.yaml` builds the image first, as `atomos build` builds it — its
@@ -1841,7 +1850,9 @@ for, which the world serves as they are to be answered ([the world's
 pages](boot/testd.md#the-worlds-pages)). Each machine beside another is booted as its
 own test boots it, made for a test. Each machine's test is said as one machine's
 is, under its own file's name; the builds are kept until the last test is
-done, and a failure of one does not keep the others from being tested.
+done, and a failure of one does not keep the others from being tested. The
+cache is collected once the command ends, as a build of the project collects
+it ([the cache](build/cache.md#it-does-not-grow-without-bound)).
 Machines on a bond, and a network dialed through a provider another machine
 of the project is on too, are not booted together yet.
 
@@ -2234,7 +2245,14 @@ network. The prober's configuration is compiled into this program; it is built
 the first time into `prober/` under the cache — the route before the test's —
 with a cache of its own there, `prober/cache`, whose downloads are the
 cache's: its steps are never the machine's, so a machine built from nothing
-still finds the prober built, and several caches can share one `prober/`. A
+still finds the prober built, and several caches can share one `prober/`.
+**It is built from a lock list of its own**, `prober/prober.atomos.lock`,
+which its first build writes and every build after takes, as a project's is
+taken: the archive's state and every package it installs, resolved once. A
+publication of Debian's leaves its steps in the cache and a test's inputs
+what they were. An atomos that brings another prober takes the lock list
+away with the configuration it writes anew, and its first build resolves it
+against the archive as it is then; so does removing the file. A
 second test on the same prober waits until the first has built it, and says
 so. A wire is a Unix socket in a directory only the
 user running the command can open. The prober is started as the image is:

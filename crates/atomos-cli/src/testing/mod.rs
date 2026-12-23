@@ -226,6 +226,10 @@ struct Carried {
     /// The backup hub that pulls it, which the prober stands for where no
     /// machine of the project is booted as it (Q-454).
     hub: Option<atomos_config::expectations::wire::Pulling>,
+    /// The display adapter it is started with: one where something shows
+    /// on its screen, a kiosk or a desktop, whose claims about the screen
+    /// hold only where it has one, as the acceptance tests start it.
+    display: atomos_qemu::machine::Display,
     wires: Vec<plan::Wire>,
 }
 
@@ -411,7 +415,7 @@ struct Built {
 /// it.
 fn built_for_a_test(
     place: &crate::reading::Place,
-    asked: &Asked<'_>,
+    (asked, command): (&Asked<'_>, &crate::cache::Commanding),
     output: &Output,
 ) -> Result<Built> {
     let path = place.home();
@@ -428,15 +432,18 @@ fn built_for_a_test(
     let vault = crate::vault::beside(path);
     let keys = asked.building.keys.cloned().unwrap_or_else(|| place.keys());
     let root = place.root_in(asked.building.keys);
-    let run = workspace(&crate::cache_root(asked.building.cache)?, place.file())?;
+    let run = workspace(command.root(), place.file())?;
     let named = run.join("image");
     let made = crate::build::build(
         place,
-        &Where {
-            output: Some(&named),
-            keys: Some(&keys),
-            ..asked.building
-        },
+        (
+            &Where {
+                output: Some(&named),
+                keys: Some(&keys),
+                ..asked.building
+            },
+            command,
+        ),
         crate::Inputs::NOW,
         Wanted::ATest(asked.testd),
         (output, asked.asking),
@@ -579,9 +586,13 @@ fn built_then_tested(
     asked: &Asked<'_>,
     output: &Output,
 ) -> Result<()> {
-    let built = built_for_a_test(place, asked, output)?;
-    let neighbours = built.sampled(Vec::new(), output)?;
-    built.tested(&built.run, (&neighbours, None, None), asked, output)
+    let places = std::slice::from_ref(place);
+    let held = (places, asked.building.cache_size);
+    crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
+        let built = built_for_a_test(place, (asked, command), output)?;
+        let neighbours = built.sampled(Vec::new(), output)?;
+        built.tested(&built.run, (&neighbours, None, None), asked, output)
+    })
 }
 
 /// `atomos test <project>`: every machine of the project built once, then
@@ -608,12 +619,30 @@ pub(crate) fn project(
             missing.join("\n  ")
         );
     }
+    // One hold on the cache for every machine of the project, and one
+    // collection once the test ends, whether it passed or not.
+    let held = (places, asked.building.cache_size);
+    crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
+        built_and_tested(places, under_test, (asked, command), output)
+    })
+}
+
+/// [`project`]'s machines built, in the cache `command` holds, then tested.
+fn built_and_tested(
+    places: &[crate::reading::Place],
+    under_test: Option<&str>,
+    (asked, command): (&Asked<'_>, &crate::cache::Commanding),
+    output: &Output,
+) -> Result<()> {
     let mut built = Vec::with_capacity(places.len());
     for place in places {
         let crate::reading::Place::Machine { name, .. } = place else {
             bail!("{} is no machine of a project", place.file().display());
         };
-        built.push((name.as_str(), built_for_a_test(place, asked, output)?));
+        built.push((
+            name.as_str(),
+            built_for_a_test(place, (asked, command), output)?,
+        ));
     }
     let mut failed = None;
     for (index, (name, machine)) in built.iter().enumerate() {
@@ -638,7 +667,7 @@ pub(crate) fn project(
             .and_then(|(_, other)| other.made.vault.as_ref())
             .map(|(vault, passphrase)| crate::vault::open(vault, passphrase))
             .transpose()?;
-        let run = workspace(&crate::cache_root(asked.building.cache)?, &machine.file)?;
+        let run = workspace(command.root(), &machine.file)?;
         let hubbed = (&neighbours[..], Some(*name), hub_vault.as_ref());
         if let Err(error) = machine.tested(&run, hubbed, asked, output) {
             output.note(&format!("{name}: {}", atomos_error::said(error.as_ref())));
@@ -920,8 +949,16 @@ fn carried(path: &Path) -> Result<Carried> {
         radios,
         feeds: stood_in.feeds,
         hub: stood_in.hub,
+        display: shown_on(&stood_in.screens),
         wires,
     })
+}
+
+/// The display adapter a machine that shows `screens` is started with:
+/// the one the acceptance tests start a kiosk and a desktop with where
+/// anything shows on its screen ([`atomos_qemu::machine::Display::for_screen`]).
+fn shown_on(screens: &[atomos_config::expectations::wire::Shown]) -> atomos_qemu::machine::Display {
+    atomos_qemu::machine::Display::for_screen(!screens.is_empty())
 }
 
 /// Whether the prober said a claim about itself does not hold.
@@ -1034,6 +1071,7 @@ mod tests {
             radios: Vec::new(),
             feeds: Vec::new(),
             hub: None,
+            display: atomos_qemu::machine::Display::None,
             wires,
         }
     }
@@ -1265,17 +1303,25 @@ mod tests {
     #[test]
     fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
         // The vault a configuration's image carries is the one beside it:
-        // `--vault` names an image's, and is refused, naming both.
+        // `--vault` names an image's, and is refused, naming both -- the
+        // command's own error, and the cache left as it was: no build of it
+        // opened it, so none is made (decision 0091 as amended 2026-12-22).
         let asking = crate::vault::Asking::new(true);
         let named = Path::new("/srv/vaults/other.vault");
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let cache = directory.path().join("cache");
         let asked = super::Asked {
             vault: Some(named),
+            building: crate::Where {
+                cache: Some(&cache),
+                ..crate::Where::default()
+            },
             ..asked_plainly(&asking)
         };
         let place = crate::reading::Place::File(Path::new("/srv/project/gw.atomos.yaml").into());
-        let refused = super::built_for_a_test(&place, &asked, &atomos_output::Output::new(false))
-            .map(drop)
+        let refused = super::built_then_tested(&place, &asked, &atomos_output::Output::new(false))
             .expect_err("refused");
+        assert!(!cache.exists(), "no cache made");
         assert_eq!(
             atomos_error::said(refused.as_ref()),
             format!(
@@ -1539,6 +1585,27 @@ mod tests {
         assert!(disk.image.started.is_some(), "started by systemd-boot");
         assert_eq!(read.started, disk.image.started);
         assert_eq!(read.uki, b"MZ, the test's UKI");
+    }
+
+    #[test]
+    fn an_image_something_shows_on_the_screen_of_is_started_with_a_display_and_no_other() {
+        // Technique: equivalence partitioning -- a world with no screen, a
+        // kiosk's, a desktop's. Oracle: docs/boot/testd.md's world, a
+        // `screen` line a machine is given a display adapter for, as the
+        // acceptance tests start a kiosk and a desktop (VGA).
+        use atomos_qemu::machine::Display;
+        let directory = tempfile::tempdir().expect("a directory");
+        let (uki_of, _) = an_image_carrying(directory.path());
+        for (world, display) in [
+            ("", Display::None),
+            ("screen\tkiosk\n", Display::Vga),
+            ("screen\tdesktop\n", Display::Vga),
+        ] {
+            let path = directory.path().join("image.efi");
+            std::fs::write(&path, uki_of(world)).expect("written");
+            let carried = super::carried(&path).expect("carried");
+            assert_eq!(carried.display, display, "{world:?}");
+        }
     }
 
     /// What the disk at `start`, an overlay of the disk at `image`, holds.

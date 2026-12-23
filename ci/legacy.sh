@@ -55,9 +55,13 @@ STAGES=(deps contract clippy docbuild affected mechanism coverage flakes fuzz ef
 # Which tier runs which stage, and what a whole run of each is, is the
 # driver's (crates/atomos-ci/src/model.rs, decision 0200); TIER is the one it
 # hands each job.
-# The acceptance tests of ageing, which the release tier boots with every other
-# (P3), and the effect stage named alone leaves out.
-AGEING_TESTS=(a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds)
+# The acceptance tests of the release tier alone, which it boots with every
+# other and the effect stage named alone leaves out, each for the time it
+# takes: a router left to itself on the virtual clock (P3, the ageing test),
+# and every example built again from a cache past its hour (roadmap M15.90,
+# some six minutes).
+RELEASE_TIER_TESTS=(a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds
+                    warmed::every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout)
 
 # ---------------------------------------------------------------------------
 # Output. §6 applies to the pipeline too: a failure says where it happened,
@@ -697,7 +701,7 @@ check_skips_allowed() {
     # reads the line as a skip: a test runs, or fails. The two that leave a
     # case out by design: the variants no machine can boot yet, whose reason
     # the list allows, and the long run, which the pipeline itself leaves
-    # out but in the release tier, where it runs (AGEING_TESTS).
+    # out but in the release tier, where it runs (RELEASE_TIER_TESTS).
     local printers=" crates/atomos-cli/tests/acceptance/variants.rs crates/atomos-cli/tests/qemu.rs "
     local files status=0 printed
     mapfile -t files < <(tracked_files 'crates/*.rs')
@@ -11905,10 +11909,10 @@ acceptance_tests() {
         skip "$what: the qemu feature compiled nothing in"
         return 0
     fi
-    # Named alone, the stage leaves the ageing tests out; the release tier
-    # boots them with every other.
+    # Named alone, the stage leaves the release tier's own tests out; the
+    # release tier boots them with every other.
     if [ "$TIER" != release ]; then
-        mapfile -t tests < <(grep -Fxv -f <(printf '%s\n' "${AGEING_TESTS[@]}") \
+        mapfile -t tests < <(grep -Fxv -f <(printf '%s\n' "${RELEASE_TIER_TESTS[@]}") \
             <<<"$(printf '%s\n' "${tests[@]}")" || true)
     fi
     if [ ${#tests[@]} -eq 0 ]; then

@@ -719,6 +719,59 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
 }
 
 #[test]
+fn a_kept_lock_list_keeps_every_step_past_the_packages_where_it_was_once_the_archive_moved_on() {
+    // Technique: state transition of the archive -- as the lock list was
+    // written, then published anew -- with the lock list unchanged, and its
+    // contrast, a build of no lock list. Oracle: Q-079 and the owner's rule
+    // of 2026-12-09 (a build is reproducible from a lock list): a step from
+    // the first that installs packages is kept under the archive's state
+    // the build took, which for a lock list is the lock list's -- the
+    // prober's, built from its own (`Mode::Kept`, roadmap M15.89), takes
+    // every step from the cache after Debian publishes.
+    atomos_testkit::heard::listen();
+    let locking = locked("trixie.InRelease", Mode::Kept);
+    let (as_it_was, ..) = heard_by_lock(
+        &locking,
+        &mirror_and_snapshot("trixie.InRelease", "trixie.InRelease"),
+    )
+    .expect("heard");
+    let (moved_on, ..) = heard_by_lock(
+        &locking,
+        &mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease"),
+    )
+    .expect("heard");
+    let step = atomos_engine::keys::Key::root();
+    let kept = |asked: &Asked| asked.keying(&Cache::none()).stored_under(&step, true);
+    assert!(kept(&as_it_was.asked).is_some(), "kept, its state known");
+    assert_eq!(
+        kept(&moved_on.asked),
+        kept(&as_it_was.asked),
+        "the same step, under the lock list's state"
+    );
+    // Before the packages, no state at all; and a build that asked nothing
+    // keeps every step as it is.
+    assert_eq!(
+        moved_on
+            .asked
+            .keying(&Cache::none())
+            .stored_under(&step, false),
+        Some(step)
+    );
+    assert_eq!(
+        Asked::Nothing
+            .keying(&Cache::none())
+            .stored_under(&step, true),
+        Some(step)
+    );
+    // Without a lock list, the archive as it is now: its steps past the
+    // packages are another build's.
+    assert_ne!(
+        kept(&answered("trixie-updates.InRelease")),
+        kept(&as_it_was.asked)
+    );
+}
+
+#[test]
 fn a_lock_list_s_state_that_cannot_be_had_is_refused() {
     let locking = locked("trixie.InRelease", Mode::Kept);
     let offline = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { Err(not_found(url)) };
