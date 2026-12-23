@@ -1791,7 +1791,12 @@ own test.
   coloured title is not written (libadwaita's red reaches 4.1:1 on it in
   the dark style). A
   colour is never the only carrier of a meaning (WCAG 2.2, 1.4.1): the
-  item keeps its name, and a colour adds to it.
+  item keeps its name, and a colour adds to it. The palette is one type,
+  the leaf crate `atomos-label-colour`'s `Colour`, which the kit draws by
+  libadwaita's `--accent-<word>`; an item's live item carries its colour to the shell
+  (decision 0262's `colour`), whose top bar marks it with the kit's swatch
+  alone, held to 3:1 on every fill of the bar's buttons, its text the
+  bar's white (amended 2026-12-23).
 
 ## What this page adds to CONTRIBUTING
 

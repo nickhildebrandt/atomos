@@ -73,9 +73,11 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
 - The top bar's live items, right of the clock: each the icon and the
   time its app's provider tells -- a count down or up drawn by the shell
   from an instant on the boot clock, woken once a second only while one
-  runs, or the time of day of a moment, the next alarm's -- and a menu of
-  its app's buttons (pause, resume, reset, stop, snooze), each an
-  application action the app runs.
+  runs, or the time of day of a moment, the next alarm's -- the kit's
+  round swatch of the label colour the person gave what it shows, where
+  they gave one (decision 0262, amended 2026-12-23), and a menu of its
+  app's buttons (pause, resume, reset, stop, snooze), each an application
+  action the app runs.
 - The date menu's entries under the month: each provider's world clocks
   and weather, asked as the menu opens; a zone's time drawn by the shell in
   the person's 12- or 24-hour format.

@@ -362,6 +362,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-label-colour",
  "atomos-places",
  "atomos-shell-interface",
  "atomos-shell-model",
@@ -390,6 +391,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-label-colour",
  "atomos-shell-interface",
  "atomos-shell-model",
  "atomos-syscall",
@@ -424,6 +426,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-label-colour",
  "atomos-places",
  "jiff",
  "proptest",
@@ -633,6 +636,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-label-colour",
  "atomos-motion",
  "atomos-testkit",
  "atomos-textdomain",
@@ -654,6 +658,7 @@ dependencies = [
  "atomos-desktop-kit",
  "atomos-error",
  "atomos-gettext",
+ "atomos-label-colour",
  "atomos-testkit",
  "gtk4",
  "libadwaita",
@@ -1126,6 +1131,13 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-label-colour"
+version = "0.1.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]
@@ -1887,6 +1899,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-label-colour",
  "atomos-shell-interface",
  "atomos-shell-model",
  "atomos-syscall",
@@ -1914,6 +1927,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-testkit",
  "atomos-error",
+ "atomos-label-colour",
  "atomos-shell-model",
  "atomos-testkit",
  "gio",
@@ -1927,6 +1941,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-label-colour",
  "jiff",
  "proptest",
  "thiserror",

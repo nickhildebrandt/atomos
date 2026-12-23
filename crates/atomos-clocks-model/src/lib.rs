@@ -26,8 +26,9 @@
 //! - [`world`] is what a world clock shows, at a place of
 //!   `atomos-places` and in its sun's light;
 //! - [`sound`], [`alarm`] and [`record`] are the alarms, their sounds and
-//!   the records alarms, timers and stopwatches are kept in, [`colour`] the
-//!   colour a person may give their names; [`timer`] and
+//!   the records alarms, timers and stopwatches are kept in, with the
+//!   colour a person may give their names (`atomos-label-colour`'s, by its
+//!   word); [`timer`] and
 //!   [`stopwatch`] are the two state machines over the time since boot, and
 //!   [`moment`] the moment on both clocks they are kept by across a restart;
 //!   [`export`] writes a stopwatch's laps for a spreadsheet and a file.
@@ -43,7 +44,6 @@
 
 pub mod alarm;
 pub mod clock_face;
-pub mod colour;
 pub mod difference;
 pub mod export;
 pub mod locale;

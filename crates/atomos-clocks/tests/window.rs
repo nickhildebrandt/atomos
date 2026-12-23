@@ -172,6 +172,14 @@ fn served() -> Service {
     service
 }
 
+/// The alarm service's object path on the harness's bus, its
+/// application's, where it serves its live items.
+pub(crate) fn service_path() -> String {
+    SERVICE
+        .with(ApplicationExt::dbus_object_path)
+        .map_or_else(|| panic!("the alarm service is on no bus"), String::from)
+}
+
 /// What the alarm service does.
 pub(crate) fn engine() -> Rc<Engine> {
     SERVICE

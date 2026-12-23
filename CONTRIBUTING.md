@@ -882,7 +882,8 @@ can test.
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, and the one launcher of apps by D-Bus activation, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
-| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
+| `atomos-label-colour` | The desktop's label colours (decision 0267, R23.16): libadwaita's nine accent colours by their words, the colour a person gives an item they name -- a leaf on nothing, which the kit draws, an app's model keeps and the shell's model reads from a provider's live item |
+| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
@@ -1080,6 +1081,9 @@ inherited from the workspace, each by the crate it is:
   (decision 0257).
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
+- `atomos-label-colour` depends on nothing: the desktop's one palette of
+  label colours, which the kit, an app's model and the shell's model --
+  none of which may depend on another -- all reach (decision 0267).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
@@ -1521,7 +1525,9 @@ inherited from the workspace, each by the crate it is:
   too, whose numbers it counts with, the Archive Manager's on
   `atomos-archive`, the formats it reads and writes (decision 0135), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
-  places they both show (decision 0206) --
+  places they both show (decision 0206), the Clocks' on
+  `atomos-label-colour`, the colours a person gives what they name
+  (decision 0267) --
   what the app knows without a screen, tested to every line and fuzzed --
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
@@ -1532,13 +1538,16 @@ inherited from the workspace, each by the crate it is:
   rule 39); an app whose data a system service of the lower layer holds,
   on `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
-  whose places they keep by identifier; no app depends on another app.
+  whose places they keep by identifier, the Clocks on
+  `atomos-label-colour`, whose colours their rows and live items carry
+  (decision 0267); no app depends on another app.
   `atomos-places` depends on `atomos-matching` alone of this project, by
   which its search matches (decision 0205): the table, its reader, its
   search and the sun, without GTK, licensed GPL as libgweather's data is. The kit depends on
   `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
-  `atomos-motion` -- the desktop's one motion, which it gives libadwaita's
-  animations (decision 0257) -- and
+  `atomos-motion`, the desktop's one motion, which it gives libadwaita's
+  animations (decision 0257), `atomos-label-colour`, the label colours it
+  draws as libadwaita's accent colours (decision 0267), and
   `atomos-gettext` alone -- the last for the one message type every message
   of the desktop is named by (rule 28) -- and on GTK and libadwaita.
   An app whose work goes on while its window is closed has a service of
@@ -1567,8 +1576,10 @@ inherited from the workspace, each by the crate it is:
   live items' and the date menu's interfaces on the bus, their items as
   `GVariant`s and a provider's list served -- is
   `atomos-shell-interface`, on `atomos-shell-model` alone, whose
-  `provided` module reads and bounds an item: the shell and every
-  provider depend on both, and no provider on the shell.
+  `provided` module reads and bounds an item; the model depends on
+  `atomos-gettext` and `atomos-label-colour`, the colour an item may
+  carry, alone. The shell and every provider depend on both, and no
+  provider on the shell.
   `atomos-textdomain` depends on nothing of this project: it is the C
   library's two calls that bind a domain, behind a safe interface, and
   nothing else (§3).
@@ -1599,7 +1610,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-desktop-kit`, whose program, common keys, widths and smallest
   size its conformance check holds an app to, on `atomos-gettext`, whose MO
   files it hands a test, on `atomos-error`, which says the errors its
-  checks find, and on `atomos-testkit`, whose timeouts it waits by. Every
+  checks find, on `atomos-label-colour`, whose colours it measures as
+  drawn against libadwaita's, and on `atomos-testkit`, whose timeouts it
+  waits by. Every
   app's tests make its conformance check, which the `contract` stage
   enforces. `atomos-multiprecision` depends on nothing of this project and
   links GMP, MPFR and MPC alone; the Calculator's model is the one crate

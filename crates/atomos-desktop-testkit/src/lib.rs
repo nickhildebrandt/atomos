@@ -7,7 +7,8 @@
 //! its environment written whole, its settings in memory, its fonts pinned --
 //! on the one thread GTK was started on. In it a widget's rendering is held
 //! to its reference [`picture`], its [`accessibility`] tree is read and
-//! asserted, an app's [`translations`] are compiled for the language a
+//! asserted, a label [`colour`] measured as drawn against libadwaita's and
+//! by its contrast, an app's [`translations`] are compiled for the language a
 //! test shows it in, and what it asks of the [`session`]'s services --
 //! the session manager's inhibitions, notifications -- is answered
 //! by fakes and read back, as what a launcher asks an app by D-Bus
@@ -32,6 +33,7 @@
 
 pub mod accessibility;
 pub mod activation;
+pub mod colour;
 pub mod conformance;
 pub mod display;
 pub mod harness;

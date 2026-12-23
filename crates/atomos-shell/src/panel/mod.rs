@@ -78,17 +78,34 @@ pub const RUN_LIVE_ACTION: &str = "panel.run-live-action";
 /// The widget of a live item at `position`: a button with its icon and its
 /// time -- its title where it has no time -- which opens a menu headed by
 /// its title of a row for each of its buttons, each running
-/// [`RUN_LIVE_ACTION`]. The list holds nothing but [`ProvidedItem`]s; an
-/// object of another type gets an empty child rather than a panic.
+/// [`RUN_LIVE_ACTION`]. An item the person gave a label colour (decision
+/// 0267) is marked by the kit's round swatch in it, before its time, as its
+/// app's row is; its text stays the bar's white, as gnome-shell writes every
+/// text of its bar, and its name what the button is called: a text written
+/// in a colour falls below 4.5:1 on the bar's fills of a pressed button
+/// (libadwaita's red 4.0:1 on the active fill), where the swatch keeps 3:1.
+/// The list holds nothing but
+/// [`ProvidedItem`]s; an object of another type gets an empty child rather
+/// than a panic.
 #[must_use]
 pub fn live_item(item: &glib::Object, position: u32) -> gtk::Widget {
     let Some(item) = item.downcast_ref::<ProvidedItem>() else {
         return gtk::FlowBoxChild::new().upcast();
     };
+    let held = item.item();
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     if let Some(icon) = item.icon() {
         content.append(&gtk::Image::from_gicon(&icon));
     }
+    if held.colour.is_some() {
+        content.append(
+            &gtk::Box::builder()
+                .valign(gtk::Align::Center)
+                .css_classes(["colour-swatch"])
+                .build(),
+        );
+    }
+    atomos_desktop_kit::colour::apply(&content, held.colour);
     // A title shown in place of a time is cut short: the bar is no place
     // for an app's long name.
     let label = gtk::Label::builder()
@@ -105,8 +122,8 @@ pub fn live_item(item: &glib::Object, position: u32) -> gtk::Widget {
     label.add_css_class("numeric");
     content.append(&label);
     let section = gio::Menu::new();
-    for (index, held) in (0_u32..).zip(item.item().buttons) {
-        let row = gio::MenuItem::new(Some(&held.label), None);
+    for (index, button) in (0_u32..).zip(held.buttons) {
+        let row = gio::MenuItem::new(Some(&button.label), None);
         row.set_action_and_target_value(
             Some(RUN_LIVE_ACTION),
             Some(&(position, index).to_variant()),

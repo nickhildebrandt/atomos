@@ -175,8 +175,15 @@ proptest! {
         if let Ok(items) = provided::read(&list) {
             prop_assert!(items.len() <= ITEMS);
             prop_assert_eq!(items.len(), list.len());
-            for item in &items {
+            for (item, entries) in items.iter().zip(&list) {
                 prop_assert!(!item.id.is_empty());
+                // An item's colour is the one its last `colour` said, by its
+                // word; none where it said none.
+                let said = entries.iter().rev().find_map(|(key, value)| match value {
+                    provided::Value::Text(word) if key == "colour" => Some(word.as_str()),
+                    _ => None,
+                });
+                prop_assert_eq!(item.colour.map(atomos_label_colour::Colour::word), said);
                 for action in item.buttons.iter().map(|button| &button.action).chain(item.action.as_ref()) {
                     let read = Action::read(&action.detailed());
                     prop_assert_eq!(read.as_ref(), Ok(action));
@@ -217,6 +224,7 @@ fn key() -> impl Strategy<Value = String> {
         Just("stands-at"),
         Just("zone"),
         Just("at"),
+        Just("colour"),
         Just("urgent"),
         Just("action"),
         Just("buttons"),
@@ -232,6 +240,7 @@ fn provided_value() -> impl Strategy<Value = provided::Value> {
             ".{0,6}".prop_map(String::from),
             Just("app.pause-timer::t1".to_owned()),
             Just("Europe/Berlin".to_owned()),
+            Just("teal".to_owned()),
         ]
         .prop_map(provided::Value::Text),
         any::<i64>().prop_map(provided::Value::Integer),

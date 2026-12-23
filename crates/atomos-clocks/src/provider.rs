@@ -10,8 +10,10 @@
 //!   up from it by itself; a paused one's what it holds. Its buttons are
 //!   the application's actions, each taking the stopwatch's identifier:
 //!   Pause while it runs, Start and Reset while it is paused
-//!   ([`PAUSE_ACTION`], [`START_ACTION`], [`RESET_ACTION`]). The timers
-//!   and the alarms are their alarm service's, which says them itself.
+//!   ([`PAUSE_ACTION`], [`START_ACTION`], [`RESET_ACTION`]). It carries
+//!   the label colour the person gave the stopwatch, where they gave one
+//!   (decision 0267), as its row is marked. The timers and the alarms are
+//!   their alarm service's, which says them itself.
 //! - **date-menu entries** (`de.ts13.atomos.Shell.DateMenu1`): the world
 //!   clocks the settings keep, each its place's name and zone, whose time
 //!   the shell shows. They are read from the settings, not the window, so
@@ -33,6 +35,7 @@ use atomos_clocks_model::stopwatch::State;
 use atomos_desktop_kit::{journal, settings};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
+use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
 use atomos_shell_model::provided::{self, Action, Button, Item, Time};
@@ -236,6 +239,7 @@ pub fn stopwatch_item(stopwatch: &StopwatchItem) -> Option<Item> {
         title: stopwatch.title(),
         icon: Some(STOPWATCH_ICON.to_owned()),
         time: Some(time),
+        colour: Colour::of_word(&stopwatch.colour()),
         buttons,
         ..Item::default()
     })

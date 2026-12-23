@@ -34,6 +34,7 @@ use atomos_clocks_model::schedule::{ALARM_LIMIT, WAKE_LEAD};
 use atomos_clocks_model::timer::{self, Timer};
 use atomos_clocks_model::{SignedDuration, TimeZone, Timestamp};
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED};
 use atomos_shell_model::provided::{Item, LIVE_ITEMS, Time};
 use atomos_testkit::timeout::Timeout;
@@ -1419,6 +1420,39 @@ fn live_items(connection: &gio::DBusConnection, name: &str, path: &str) -> Vec<I
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
+/// The tests' running timer, coloured in the Clocks as their dialog sends
+/// it, then its colour taken away: each change said at once by
+/// `ItemsChanged`, counted in `said_items`, and its item, asked of the
+/// service at `at` -- a connection, its name and its path -- carrying the
+/// colour while it runs on to `end`.
+fn recoloured(
+    engine: &Engine,
+    said_items: &RefCell<usize>,
+    at: (&gio::DBusConnection, &str, &str),
+    end: i64,
+) {
+    let (connection, name, path) = at;
+    for colour in [Some(Colour::Teal), None] {
+        let before = *said_items.borrow();
+        let mut edited = engine.schedule().timers()[0].clone();
+        edited.colour = colour;
+        let now = engine
+            .clocks()
+            .reading()
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .moment;
+        carried(engine, Call::SetTimer(record::timer_record(&edited, &now)));
+        let recoloured = live_items(connection, name, path);
+        assert_eq!(recoloured[0].colour, colour);
+        assert_eq!(recoloured[0].time, Some(Time::CountsDownTo(end)));
+        // Each change is said by ItemsChanged, which the shell follows: it
+        // never asks GetItems again.
+        until(ITEMS_CHANGED, Timeout::Answer, || {
+            *said_items.borrow() > before
+        });
+    }
+}
+
 fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items() {
     let connection = bus();
     let name = "de.ts13.atomos.Clocks.Alarms.Live";
@@ -1460,6 +1494,8 @@ fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items()
     assert_eq!(started[0].title, "Tea");
     let end = i64::try_from((SINCE_BOOT + 90 * SECOND).as_nanos()).unwrap_or(i64::MAX);
     assert_eq!(started[0].time, Some(Time::CountsDownTo(end)));
+    assert_eq!(started[0].colour, None, "no colour given");
+    recoloured(&engine, &said_items, (&connection, name, path), end);
     // Its Pause, as the shell runs it: the service's own action.
     let pause = &started[0].buttons[0].action;
     assert_eq!(pause.name, live::PAUSE_ACTION);
@@ -1482,12 +1518,16 @@ fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items()
     // An action on no timer changes nothing, and is said to the journal.
     service.activate_action(live::PAUSE_ACTION, Some(&ALARM.to_variant()));
     assert_eq!(engine.schedule().timers()[0].state(), timer::State::Stopped);
-    // An alarm that rings: urgent, with Stop and Snooze.
-    carried(&engine, Call::SetAlarm(alarm_record("bird")));
+    // An alarm that rings: urgent, with Stop and Snooze, in the colour the
+    // person gave it.
+    let mut purple = alarm_record("bird");
+    purple.push(("colour".to_owned(), Value::Text("purple".to_owned())));
+    carried(&engine, Call::SetAlarm(purple));
     engine.clocks().pass(MINUTE);
     let ringing = live_items(&connection, name, path);
     assert_eq!(ringing.len(), 1, "{ringing:?}");
     assert!(ringing[0].urgent);
+    assert_eq!(ringing[0].colour, Some(Colour::Purple));
     assert_eq!(ringing[0].buttons[0].action.name, engine::STOP_ACTION);
     carried(&engine, Call::StopAlarm(ALARM.to_owned()));
     // Stopped, the daily alarm is the next one: the moment it rings again,
@@ -1499,6 +1539,7 @@ fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items()
     assert_eq!(next.len(), 1, "{next:?}");
     assert_eq!(next[0].id, format!("next-alarm-{ALARM}"));
     assert_eq!(next[0].time, Some(Time::At(ring.as_second())));
+    assert_eq!(next[0].colour, Some(Colour::Purple));
     assert!(!next[0].urgent);
     assert_eq!(next[0].buttons, []);
     assert!(*said_items.borrow() >= 4, "each change said");

@@ -152,11 +152,16 @@ pub fn role_of(arguments: &[String]) -> Result<Role, Usage> {
 }
 
 /// The shell's stylesheet on every display open, above libadwaita's, and
-/// the dark style, as gnome-shell's is.
+/// the dark style, as gnome-shell's is; beneath it the kit's label
+/// colours, which a live item is marked with as its app's row is (decision
+/// 0267).
 pub fn styled() {
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     let provider = gtk::CssProvider::new();
-    provider.load_from_string(STYLESHEET);
+    provider.load_from_string(&format!(
+        "{}\n{STYLESHEET}",
+        atomos_desktop_kit::colour::STYLESHEET
+    ));
     for display in gtk::gdk::DisplayManager::get().list_displays() {
         gtk::style_context_add_provider_for_display(
             &display,

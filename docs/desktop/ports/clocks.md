@@ -63,7 +63,7 @@ planned.
 | src/stopwatch-face.vala (301), -laps-row.vala (92), -lap.vala (34), .ui | stopwatch, laps | model `stopwatch.rs`, `moment.rs`, `export.rs`; app `stopwatch_face/` (the list), `stopwatch_row/`, `stopwatch_page/`, `stopwatch_item/`, `stopwatches.rs` (the file), `lap_item/`, `lap_row/` | F20, F21, F39, D22 |
 | src/timer-item.vala (218) | countdown state machine on a 100 ms poll | model `timer.rs`; app `timer_item/` | F7, F8, F23-F25 |
 | src/timer-face.vala (194), -row.vala (183), -setup.vala (136), -setup-dialog.vala (52), .ui | timers list, setup, dialog | app `timer_face/`, `timer_row/`, `timer_setup/`, `timer_setup_dialog/` | the setup only inside the dialog, which also names, colours and edits a timer (decision 0267) |
-| -- | the one overview: the rows' shape, deletion with Undo, the selection, the label colours, a stopwatch's dialog | app `overview.rs`, `selection/`, `colour.rs`, `stopwatch_setup_dialog/`; the kit's `empty_state/` and `colour.rs`; model `colour.rs` | new in the port (decision 0267, §9.8) |
+| -- | the one overview: the rows' shape, deletion with Undo, the selection, the label colours, a stopwatch's dialog | app `overview.rs`, `selection/`, `colour.rs`, `stopwatch_setup_dialog/`; the kit's `empty_state/` and `colour.rs`; the palette the leaf crate `atomos-label-colour` | new in the port (decision 0267, §9.8) |
 | src/widgets.vala (151) | `ContentStore`, `AmPmToggleButton` | `gio::ListStore` directly; the toggle in `alarm_setup.ui` (a button over a stack, `setup.toggle-period`) | one user, no widget of its own |
 | data/ui/shortcuts-dialog.ui | `AdwShortcutsDialog` (libadwaita 1.8) | app `keys.rs` and the kit's dialog (R7.4) | F27 |
 | data/css/gnome-clocks.css (127) | stylesheet | app `data/style.css` | `.hidden` dropped with the automatic clock |
@@ -312,8 +312,11 @@ Upstream has none. The port's:
   (`de.ts13.atomos.Shell.DateMenu1`), its city and zone, whose time the
   shell draws; each stopwatch that runs or holds a count a live item
   (`de.ts13.atomos.Shell.LiveItems1`) with the application's actions
-  `pause-stopwatch`, `start-stopwatch` and `reset-stopwatch`; the timers
-  ringing alarms and the next alarm are the alarm service's live items. A search of the
+  `pause-stopwatch`, `start-stopwatch` and `reset-stopwatch`; the timers,
+  ringing alarms and the next alarm are the alarm service's live items.
+  Each live item carries the label colour the person gave its stopwatch,
+  timer or alarm (`colour`, decision 0262 amended 2026-12-23), so that the
+  top bar marks it as its row here is marked. A search of the
   world clocks' places is not served yet (M22.52).
 - **The Settings portal** for the clock format: a D-Bus question (R14.2);
   GSettings is read instead (§4).
