@@ -342,6 +342,10 @@ fn a_device_unplugged_in_the_middle_of_a_page_is_said_gone_at_once() {
     std::thread::spawn({
         let bus = Arc::clone(&bus);
         move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the unplug 100 ms into the page's read, so it falls in its middle: the test's subject"
+            )]
             std::thread::sleep(Duration::from_millis(100));
             bus.unplug();
         }

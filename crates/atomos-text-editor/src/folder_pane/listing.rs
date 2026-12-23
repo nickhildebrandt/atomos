@@ -344,6 +344,10 @@ mod tests {
         while !done() {
             assert!(Instant::now() < deadline, "{what} did not happen");
             if !context.iteration(false) {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the main context turned, every 5 ms while idle, until it holds; the event it should wait on instead: iteration(true), its timeout a source of the remaining bound"
+                )]
                 std::thread::sleep(Duration::from_millis(5));
             }
         }

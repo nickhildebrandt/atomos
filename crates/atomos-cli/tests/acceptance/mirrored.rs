@@ -166,6 +166,10 @@ fn started(
         "{name}: it did not ask for its passphrase:\n{}",
         tail(&said)
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the agent asks before it reads the console, and no line says it reads: the passphrase is typed a second after the question"
+    )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(own);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));

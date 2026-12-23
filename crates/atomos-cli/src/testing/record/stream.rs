@@ -492,6 +492,10 @@ mod tests {
             let entries = subject(&directory).first(&answered());
             recording.add(entries).expect("recorded");
             std::fs::write(directory.join("begun"), b"").expect("said");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the run holds still once it said it began, to be killed mid-way by the test: nothing ends it but the kill"
+            )]
             std::thread::sleep(Timeout::Answer.duration());
             return;
         }
@@ -508,6 +512,10 @@ mod tests {
         let deadline = Instant::now() + Timeout::Start.duration();
         while !directory.path().join("begun").exists() {
             assert!(Instant::now() < deadline, "the run recorded nothing");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the run's begun file looked for every 10 ms; the event it should wait on instead: the file made, watched by inotify as atomos_testkit::run::watched waits"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         }
         let pid = atomos_syscall_process::process::Pid::from_child(child.id()).expect("a process");

@@ -65,6 +65,10 @@ impl Screen for SlowGpu {
         interval_us: i64,
     ) -> Result<Rendered, Error> {
         self.inner.render(head, desktop, area, interval_us)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the render's commit made to take its time: a late commit is the test's subject"
+        )]
         std::thread::sleep(self.commit);
         desktop.redraw();
         self.drawing = Some(self.now.get() + self.gpu_us);

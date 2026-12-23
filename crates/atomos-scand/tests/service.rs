@@ -13,7 +13,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::AsRawFd as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::str::FromStr as _;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::name::Name;
@@ -727,6 +727,10 @@ fn until_full(page: &std::os::fd::OwnedFd) {
             std::time::Instant::now() < deadline,
             "the page's pipe never filled"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "no event says a pipe filled: its writing end's room is read every 1 ms until it is gone"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }
