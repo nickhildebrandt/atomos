@@ -296,7 +296,14 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // own directory: the fuzz workspace's, instrumented by AFL
         // (stage_fuzz), and the copies cargo-mutants makes under its TMPDIR
         // (stage_mutation).
-        Stage::Effect | Stage::Flakes | Stage::Measurements => whole,
+        //
+        // The bench's measurement takes the machine alone, as far as the
+        // run is concerned: no job of its own beside it to move its times.
+        // It builds the candidate's programs as the effect stage does, into
+        // the same directory, and the version before's in a checkout of its
+        // own beside the tree, on its disk -- not inside it, as cargo merges
+        // every .cargo/config.toml above where it builds (stage_bench).
+        Stage::Effect | Stage::Flakes | Stage::Measurements | Stage::Bench => whole,
         Stage::Fuzz => Need {
             build: Some("fuzz/target-afl"),
             ..whole
@@ -609,7 +616,7 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 15);
+        assert_eq!(planned.left_out.len(), 16);
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
@@ -870,6 +877,7 @@ mod tests {
             Stage::Flakes,
             Stage::Effect,
             Stage::Package,
+            Stage::Bench,
         ] {
             assert_eq!(build(stage), Some(TARGET), "{stage}");
         }
@@ -926,6 +934,7 @@ mod tests {
         assert!(list.contains("  flakes       release\n"), "{list}");
         assert!(list.contains("  measurements release\n"), "{list}");
         assert!(list.contains("  replay       feature release\n"), "{list}");
+        assert!(list.contains("  bench        release\n"), "{list}");
         assert_eq!(list.lines().count(), 1 + Stage::ALL.len());
     }
 

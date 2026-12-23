@@ -9,12 +9,20 @@ rust-version.workspace = true
 description = "How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b)"
 
 [dependencies]
+# A timeline that could not be written on, said with the cause under it
+# (§5d rule 39).
+atomos-error = { workspace = true }
 # How wide the terminal is, as the kernel says (TIOCGWINSZ; decision
 # 0125), through the leaf beneath atomos-syscall, so that every tool -- the
 # CI's driver among them -- shows its work while atomos-syscall does not
 # build (decision 0200). The lines drawn on it, their colours and their
 # widths are written here (Q-205).
 atomos-syscall-process = { workspace = true }
+# The command's timeline, an event a JSON object of the Trace Event Format,
+# each name and argument escaped as JSON escapes it (roadmap M15.49).
+serde_json = { workspace = true }
+# The timeline's error, each condition a variant (§5d rule 22).
+thiserror = { workspace = true }
 # What every part of atomos says about itself, received and laid out here:
 # decision 0028.
 tracing = { workspace = true }
@@ -23,6 +31,9 @@ tracing-subscriber = { workspace = true, features = ["registry", "std"] }
 [dev-dependencies]
 # Every word of a wrapped line comes back whole, whatever the width.
 proptest = { workspace = true }
+# A timeline's file, in a directory removed when the test ends (§5d rule
+# 31, decision 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -341,6 +341,10 @@ pub struct World {
     /// The files its operator's tests place (roadmap M3.151), which `atomos
     /// test` reads from the project and lays in the test's layer.
     pub fixtures: Vec<Fixture>,
+    /// The module that draws on its screen, where one does -- `kiosk` or
+    /// `desktop`: a test starts it with a display, as the hardware it is
+    /// built for has one.
+    pub screen: Option<String>,
 }
 
 /// A file an operator's test places on the machine just before it is asked
@@ -637,6 +641,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 read.fixtures
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);
             }
+            (Kind::Screen, [module]) => read.screen = Some(module.clone()),
             (Kind::Vault, [way]) => {
                 read.vault = Some(match way.as_str() {
                     "hypervisor" => Unlock::Hypervisor,
@@ -900,7 +905,23 @@ pub fn world(config: &Config) -> String {
     if let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) {
         world_line(&mut out, Kind::Vault, &[way.word()]);
     }
+    if let Some(module) = screen_of(config) {
+        world_line(&mut out, Kind::Screen, &[module]);
+    }
     out
+}
+
+/// The module that draws on `config`'s screen, where one does: the kiosk,
+/// or the desktop. Neither draws without a display: the compositor finds no
+/// DRM device and ends.
+fn screen_of(config: &Config) -> Option<&'static str> {
+    if config.kiosk.is_some() {
+        Some("kiosk")
+    } else if config.desktop.is_some() {
+        Some("desktop")
+    } else {
+        None
+    }
 }
 
 /// A `pool` line for each pool of a machine that is not virtual (Q-370),
@@ -1646,6 +1667,36 @@ mod tests {
     }
 
     #[test]
+    fn a_kiosk_or_a_desktop_is_a_screen_line_of_the_world_and_nothing_else_is() {
+        // Technique: equivalence classes of what draws on a screen -- a
+        // kiosk, a desktop, neither -- written and read back. Oracle: the
+        // line's definition (atomos-test-world's `screen`): the module that
+        // draws, which a test starts the machine with a display for.
+        let kiosk = alone(
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+             https://intranet.example.com/lobby\n",
+        )
+        .expect("a kiosk");
+        let desktop = alone(
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n",
+        )
+        .expect("a desktop");
+        for (config, module) in [(&kiosk, "kiosk"), (&desktop, "desktop")] {
+            let world = super::world(config);
+            assert!(world.ends_with(&format!("screen\t{module}\n")), "{world}");
+            assert_eq!(
+                super::world_read(&world).map(|read| read.screen),
+                Ok(Some(module.to_owned()))
+            );
+        }
+        let neither = alone("").expect("parses");
+        assert!(!super::world(&neither).contains("screen"));
+        assert_eq!(super::world_read("").map(|read| read.screen), Ok(None));
+        assert!(super::world_read("screen").is_err());
+    }
+
+    #[test]
     fn a_field_reads_back_as_it_was_before_it_was_escaped() {
         for field in ["plain", "a\tb", "two\nlines", "back\\slash", "\\t"] {
             assert_eq!(super::unescape(&super::escape(field)), field);
@@ -2013,6 +2064,7 @@ mod tests {
                 hub: None,
                 telemetry: None,
                 fixtures: Vec::new(),
+                screen: None,
             })
         );
         // A fixed public address's router, where the world stands on its

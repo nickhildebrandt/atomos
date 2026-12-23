@@ -11,7 +11,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_config::schema::vault::Unlock;
 use atomos_output::Output;
-use atomos_qemu::machine::{Capture, Card, HardwareAddress};
+use atomos_qemu::machine::{Capture, Card, Display, HardwareAddress};
 use atomos_secret::SecretBox;
 
 use super::building::fitted_for_a_test;
@@ -24,9 +24,16 @@ use super::telling::{
     Counting, Telling, answer_told, answered_by_the_machines, asked_once, last_said, operators_step,
 };
 use super::{
-    ANSWERING, Beside, Besides, Boot, Carried, Ends, PROBER_MEMORY, PROBING, STANDING, Shadow,
-    Wiring, disturbing, plan, qemu, report, switch,
+    ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
+    MACHINE_STARTED, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring, disturbing,
+    plan, qemu, report, switch,
 };
+
+/// The step the image's own answers are waited for in.
+const FROM_INSIDE: &str = "Wait for its answers to what is asked from inside";
+
+/// The step the prober's answers are waited for in.
+const FROM_EVERY_NETWORK: &str = "Wait for the prober's answers from every network";
 
 /// What of the neighbours' worlds, `theirs`, the world the prober stands
 /// for answers beside the image's own, `own`: their resolvers, clocks and
@@ -515,6 +522,7 @@ impl Boot<'_> {
                 // for the members its ESP lists, where none come.
                 stood_in: carried.stood_in(at, &neighbour.name, &neighbour.name)?,
                 lines: qemu::Lines::default(),
+                display: Display::None,
             };
             running.push(
                 machine
@@ -730,6 +738,7 @@ fn machines<'a>(
             asked,
             timekeeping: None,
         },
+        display: carried.display(),
     };
     let prober = match prober {
         Some((disk, firmware, asking, keys)) => Some(qemu::Machine {
@@ -754,6 +763,7 @@ fn machines<'a>(
                 // image keeps pace with its own (decision 0132).
                 timekeeping: (image.clock == qemu::Clock::Virtual).then(|| image.monitor_in(run)),
             },
+            display: Display::None,
         }),
         None => None,
     };
@@ -815,21 +825,20 @@ pub(super) fn asked_by_both(
     ),
 ) -> Result<(String, String, Vec<Disturbed>)> {
     let route = output.route(format!("Test {display}"));
-    let standing = prober.map(|_| {
-        route.add(format!(
-            "Start the prober on {} wire{}",
-            carried.wires.len(),
-            if carried.wires.len() == 1 { "" } else { "s" }
-        ))
-    });
-    let starting = route.add(format!("Start {display}"));
-    let answering = route.add("Wait for its answers to what is asked from inside");
-    let probing = prober.map(|_| route.add("Wait for the prober's answers from every network"));
+    let wired = format!(
+        "Start the prober on {} wire{}",
+        carried.wires.len(),
+        if carried.wires.len() == 1 { "" } else { "s" }
+    );
+    let standing = prober.map(|_| route.add_timed(wired, PROBER_STARTED));
+    let starting = route.add_timed(format!("Start {display}"), MACHINE_STARTED);
+    let answering = route.add_timed(FROM_INSIDE, ASKED_INSIDE);
+    let probing = prober.map(|_| route.add_timed(FROM_EVERY_NETWORK, ASKED_OUTSIDE));
     let testing = operators_step(&route, carried, prober);
     let floods = super::flooding::flooded(&carried.claims);
     let flooding = prober
         .filter(|_| !floods.is_empty())
-        .map(|_| route.add("Count its connection table around each flood"));
+        .map(|_| route.add_timed("Count its connection table around each flood", FLOODS));
     route.plan();
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
 
@@ -1308,6 +1317,7 @@ mod tests {
             vault: Some(super::qemu::Opened::Typed(&line)),
             credentials: Vec::new(),
             lines: super::qemu::Lines::default(),
+            display: atomos_qemu::machine::Display::None,
             cards: vec![Card {
                 capture: None,
                 ..image.cards[1].clone()

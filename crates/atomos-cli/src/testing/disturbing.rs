@@ -25,7 +25,7 @@ use super::failing_over;
 use super::impairment::{Conditions, Impairment};
 use super::plan::World;
 use super::qemu::{self, Asked, Running};
-use super::report;
+use super::{DISTURBED, report};
 
 /// One thing done to a machine, in the order they are done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -321,7 +321,7 @@ pub(crate) fn disturbed(
     held: &Held,
     chosen: &[Disturbance],
 ) -> Result<Vec<Disturbed>> {
-    let route = output.route(format!("Disturb {display}"));
+    let route = output.route_timed(format!("Disturb {display}"), DISTURBED);
     let steps: Vec<usize> = chosen.iter().map(|what| route.add(what.step())).collect();
     route.plan();
     let mut out = Vec::with_capacity(chosen.len());

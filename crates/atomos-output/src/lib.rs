@@ -43,9 +43,11 @@ mod log;
 mod look;
 mod route;
 mod summary;
+mod timeline;
 
 use std::io::{IsTerminal as _, Write as _};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Instant;
 
 use tracing::Level;
@@ -53,6 +55,7 @@ use tracing::Level;
 pub use look::{duration, size};
 pub use route::{Ended, Route};
 pub use summary::Summary;
+pub use timeline::Timed;
 
 /// How one thing a command checked came out ([`Output::outcome`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +108,8 @@ struct Shared {
     started: Instant,
     /// The route being walked, which a log line is about.
     following: Mutex<Weak<route::Shared>>,
+    /// The timeline, where one is asked for ([`Output::timed_into`]).
+    timeline: OnceLock<timeline::Timeline>,
 }
 
 /// Where the status goes.
@@ -146,27 +151,90 @@ impl Output {
                 board: board::Board::new(drawn, look, out, width),
                 started: Instant::now(),
                 following: Mutex::new(Weak::new()),
+                timeline: OnceLock::new(),
             }),
         }
     }
 
+    /// Write the command's timeline into the file at `path` from now on:
+    /// every step of every route as it ends, and every span of atomos's own
+    /// as it closes, in the Trace Event Format, the times counted from when
+    /// the display was made (roadmap M15.49). Asked before [`Output::listen`],
+    /// which hears the spans for it. Once: a second file asked for is not
+    /// written.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be made.
+    pub fn timed_into(&self, path: &Path) -> std::io::Result<()> {
+        if self.shared.timeline.get().is_some() {
+            return Ok(());
+        }
+        let made = timeline::Timeline::create(path, self.shared.started)?;
+        let _ = self.shared.timeline.set(made);
+        Ok(())
+    }
+
     /// Hear what every part of atomos logs, from now on, for the rest of the
-    /// process.
+    /// process -- and its spans, for a timeline asked for before.
     ///
     /// Once per process: a second display that asked would be heard by
     /// nobody, and is not an error -- a test starts several commands in one
     /// process.
     pub fn listen(&self) {
         use tracing_subscriber::layer::SubscriberExt as _;
-        let subscriber = tracing_subscriber::registry().with(log::Log::new(self.clone()));
+        let subscriber = tracing_subscriber::registry()
+            .with(log::Log::new(self.clone()))
+            .with(
+                self.shared
+                    .timeline
+                    .get()
+                    .is_some()
+                    .then(|| timeline::Spans::new(self.clone())),
+            );
         let _ = tracing::subscriber::set_global_default(subscriber);
+    }
+
+    /// Something written into the timeline, where one is asked for; what
+    /// first kept it from being written is said, once.
+    pub(crate) fn timed(
+        &self,
+        event: impl FnOnce(&timeline::Timeline) -> Result<(), timeline::Error>,
+    ) {
+        // Nothing to write, and nothing to say, where none was asked for.
+        let written = self.shared.timeline.get().map_or(Ok(()), event);
+        self.noted(written);
+    }
+
+    /// What kept the timeline from being written, said: once, since a
+    /// timeline that failed tries nothing more.
+    fn noted(&self, written: Result<(), timeline::Error>) {
+        if let Err(error) = written {
+            self.note(&atomos_error::said(&error));
+        }
+    }
+
+    /// A new route's track on the timeline, named after its `title`, where
+    /// a timeline is asked for.
+    pub(crate) fn track(&self, title: &str) -> Option<u64> {
+        let (track, named) = self.shared.timeline.get()?.track(title);
+        self.noted(named);
+        Some(track)
     }
 
     /// A route, under a title that says what the command does to what:
     /// `Build office-gateway`.
     #[must_use]
     pub fn route(&self, title: impl Into<String>) -> Route {
-        Route::new(self.clone(), title.into())
+        Route::new(self.clone(), title.into(), Timed::OTHER)
+    }
+
+    /// [`Output::route`], every step of which is of one phase of the
+    /// command's work, `timed`, unless it says otherwise
+    /// ([`Route::add_timed`]): a test's disturbances.
+    #[must_use]
+    pub fn route_timed(&self, title: impl Into<String>, timed: Timed) -> Route {
+        Route::new(self.clone(), title.into(), timed)
     }
 
     /// The summary, on standard output, in its frame.

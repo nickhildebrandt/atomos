@@ -17,7 +17,7 @@ use atomos_cache::usage::Reference;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
-use atomos_output::{Output, Route, Summary, size};
+use atomos_output::{Output, Route, Summary, Timed, size};
 
 use crate::cache::Caching;
 use crate::reading::{self, Place, Read, Reading};
@@ -560,14 +560,15 @@ fn ready(
         project: reading::project_of(place),
         project_size: reading::cache_size(place)?,
     };
-    let (cache, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
+    let opening = format!("Open build cache in {}", root.display());
+    let (cache, sandbox) = route.step_timed(opening, Timed::phase("cache"), || {
         let cache = Caching::opened(&root, fresh, &named.record(), caps)?;
         Ok::<_, anyhow::Error>((cache, sandbox_for(&root, fresh)?))
     })?;
 
     let keys = signing(&kept_in, &display, asked.new_policy_key, route)?;
     let sources = crate::sources_beside(place.file());
-    let prepared = route.step("Derive build plan", || {
+    let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
         atomos_engine::build::prepare(config, &registry, &sources, made)
             .with_context(|| format!("{display}: working out what to build"))
             .map_err(|error| read.lines.of(error))
@@ -755,15 +756,15 @@ impl<'a> Steps<'a> {
         taking: Option<&'a crate::lock::Taking>,
     ) -> Self {
         let first = staged(route, stages);
-        let keeping = (!wants.is_empty())
-            .then(|| route.add(format!("Store key material in {}", kept_in.display())));
+        let storing = format!("Store key material in {}", kept_in.display());
+        let keeping = (!wants.is_empty()).then(|| route.add_timed(storing, Timed::phase("keys")));
         let steps = Self {
             first,
             keeping,
             locking: crate::lock::planned(route, taking),
-            recording: route.add("Write build record and SBOM"),
-            placing: route.add("Move outputs into place"),
-            collecting: route.add("Collect the cache"),
+            recording: route.add_timed("Write build record and SBOM", Timed::phase("record")),
+            placing: route.add_timed("Move outputs into place", Timed::phase("output")),
+            collecting: route.add_timed("Collect the cache", Timed::phase("cache")),
         };
         route.plan();
         steps
@@ -1066,12 +1067,22 @@ fn beside_the_images<'a>(
     beside
 }
 
-/// The engine's stages, each a step on the route; the first of them.
+/// The engine's stages, each a step on the route, timed as what it is
+/// (roadmap M15.49); the first of them.
 fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
     let placed: Vec<usize> = stages
         .names()
         .iter()
-        .map(|name| route.add(name.as_str()))
+        .zip(stages.kinds())
+        .map(|(name, kind)| {
+            route.add_timed(
+                name.as_str(),
+                Timed {
+                    phase: kind.phase(),
+                    module: kind.module(),
+                },
+            )
+        })
         .collect();
     placed.first().copied().unwrap_or_default()
 }

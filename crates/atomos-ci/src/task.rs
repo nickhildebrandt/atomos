@@ -35,6 +35,9 @@
 //!   agree ([`crate::release`], decision 0115);
 //! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
+//! - `cargo xtask bench --before <checkout> --candidate <checkout> --into
+//!   <directory> ...` -- atomos's builds and tests measured, two versions
+//!   in turn ([`crate::bench`]), with the CI's exit codes;
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
 //! - `cargo xtask hardware <command> ...` -- the hardware test harness on
@@ -115,6 +118,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "frametrace" => crate::frametrace::main(rest),
         "hardware" => crate::hardware::main(rest),
         "release" => crate::release::main(rest),
+        "bench" => crate::bench::main(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
@@ -163,6 +167,9 @@ fn usage() -> String {
          \x20                    and signed only where they agree (decision 0115)\n\
          \x20 schedule [list | run <job> | check <job> | install]\n\
          \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
+         \x20 bench --before <checkout> --candidate <checkout> --into <directory> ...\n\
+         \x20                    builds and tests measured, the version before and the candidate\n\
+         \x20                    in turn (cargo xtask bench help; its exit codes are the CI's)\n\
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\

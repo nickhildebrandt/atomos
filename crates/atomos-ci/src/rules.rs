@@ -230,6 +230,8 @@ mod tests {
                 "  FAIL  the rule of \u{a7}8 index ids read no file: none of docs/QUESTIONS.md, \
                  docs/decisions/README.md, docs/measurements/README.md, \
                  docs/planning/roadmap.md is in the index",
+                "  FAIL  the rule of \u{a7}10 read no file: none of ci/bench-accepted.tsv, \
+                 crates/atomos-ci/src/bench/scenario.rs, docs/planning/roadmap.md is in the index",
             ],
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
@@ -246,6 +248,7 @@ mod tests {
         git(root, &["init", "-q"]);
         staged(root, "crates/atomos-ci/src/plan.rs", "fn f() {}\n");
         staged(root, "docs/QUESTIONS.md", "| Q-1 | a question |\n");
+        staged(root, "ci/bench-accepted.tsv", "# none\n");
         let log = root.join("clean.log");
         assert_eq!(
             run(
@@ -258,7 +261,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("7 rule(s) over 2 file(s) of the index: 0 finding(s)"),
+            said.contains("8 rule(s) over 3 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");

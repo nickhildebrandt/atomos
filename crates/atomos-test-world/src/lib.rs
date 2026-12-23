@@ -119,11 +119,16 @@ pub enum Kind {
     /// from the configuration it has just read and lays the contents in the
     /// test's layer, below [`FIXTURES`].
     Fixture,
+    /// The machine's screen, where a module draws on one: the module,
+    /// `kiosk` or `desktop`. A test starts such a machine with a display, as
+    /// the hardware it is built for has one: without it the compositor
+    /// finds no DRM device and ends.
+    Screen,
 }
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Resolver,
         Self::Clock,
         Self::Page,
@@ -141,6 +146,7 @@ impl Kind {
         Self::Hub,
         Self::Telemetry,
         Self::Fixture,
+        Self::Screen,
     ];
 
     /// The word a line of the kind starts with.
@@ -164,6 +170,7 @@ impl Kind {
             Self::Hub => "hub",
             Self::Telemetry => "telemetry",
             Self::Fixture => "fixture",
+            Self::Screen => "screen",
         }
     }
 
@@ -171,7 +178,7 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Clock | Self::Vault | Self::Telemetry => 1,
+            Self::Clock | Self::Vault | Self::Telemetry | Self::Screen => 1,
             Self::Resolver | Self::Gateway | Self::Name | Self::Feed | Self::Partition => 2,
             Self::Provider | Self::Pool | Self::Radio => 3,
             Self::Tunnel | Self::Mount | Self::Fixture => 4,
@@ -500,8 +507,8 @@ mod tests {
         assert_eq!(
             Kind::listed(),
             "`resolver`, `clock`, `page`, `tunnel`, `gateway`, `vault`, `provider`, `name`, \
-             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, `telemetry` or \
-             `fixture`"
+             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, `telemetry`, \
+             `fixture` or `screen`"
         );
     }
 

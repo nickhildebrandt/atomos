@@ -208,6 +208,7 @@ impl Fixture {
             ("ci/tools.tsv", tools),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
             ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
+            ("ci/bench-accepted.tsv", "# no slowdown accepted\n"),
         ] {
             fixture.write(path, text);
         }

@@ -183,6 +183,14 @@ pub enum Error {
     },
 }
 
+impl Error {
+    /// The error of a wait for `program`, the program and its arguments,
+    /// that the kernel refused.
+    fn unwaited(program: String) -> impl FnOnce(std::io::Error) -> Self {
+        move |source| Self::Wait { program, source }
+    }
+}
+
 /// How a wait for a program ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Waited {
@@ -366,10 +374,10 @@ impl Program {
         command
     }
 
-    /// Started in a group of its own, its standard input closed, what it
-    /// says written to `log` -- its output and its errors, in the order it
-    /// wrote them -- and handed the jobserver's tokens where `jobserver` is
-    /// given.
+    /// Started in a group of its own, its standard input closed after what
+    /// [`Program::input`] gave it, what it says written to `log` -- its
+    /// output and its errors, in the order it wrote them -- and handed the
+    /// jobserver's tokens where `jobserver` is given.
     ///
     /// # Errors
     ///
@@ -385,14 +393,28 @@ impl Program {
         };
         let mut command = self.command();
         command
-            .stdin(Stdio::null())
+            .stdin(if self.input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(log.try_clone().map_err(started)?)
             .stderr(log.try_clone().map_err(started)?)
             .process_group(0);
         if let Some(jobserver) = jobserver {
             jobserver.configure_make(&mut command);
         }
-        let child = command.spawn().map_err(started)?;
+        let mut child = command.spawn().map_err(started)?;
+        // Written on a thread of its own, which ends once the program has
+        // read it or has ended: a program that reads late never holds the
+        // caller, which waits for it.
+        if let Some((mut stdin, bytes)) = child.stdin.take().zip(self.input.clone()) {
+            std::thread::spawn(move || {
+                use std::io::Write as _;
+                // A program that stops reading early says why itself.
+                let _ = stdin.write_all(&bytes);
+            });
+        }
         Ok(Started::new(self.said(), child))
     }
 
@@ -428,39 +450,16 @@ impl Program {
                     let _ = stdin.write_all(&bytes);
                 })
             });
-        let waited = |source| Error::Wait {
-            program: self.said(),
-            source,
-        };
         // Both streams read as they come, so that a program that says much
         // on one never waits for the other to be read.
         let mut output = child.stdout.take().map(drained);
         let mut errors = child.stderr.take().map(drained);
         let mut started = Started::new(self.said(), child);
-        let waited_for = started.wait(within, self.stop.as_deref()).map_err(waited)?;
+        let finished = started.finished(within, self.stop.as_deref());
         if let Some(writer) = writer {
             let _ = writer.join();
         }
-        let exit = match waited_for {
-            Waited::Exited(exit) => exit,
-            Waited::Overran => {
-                return Err(Error::Overran {
-                    program: self.said(),
-                    within,
-                });
-            }
-            Waited::Interrupted(signal) => {
-                return Err(Error::Interrupted {
-                    program: self.said(),
-                    signal,
-                });
-            }
-            Waited::Stopped => {
-                return Err(Error::Stopped {
-                    program: self.said(),
-                });
-            }
-        };
+        let exit = finished?;
         // Each stream read to its end on its thread; one that panicked
         // read nothing.
         let take = |reader: &mut Option<std::thread::JoinHandle<std::io::Result<Vec<u8>>>>| {
@@ -472,8 +471,8 @@ impl Program {
         };
         Ok(Said {
             exit,
-            output: take(&mut output).map_err(waited)?,
-            errors: take(&mut errors).map_err(waited)?,
+            output: take(&mut output).map_err(Error::unwaited(self.said()))?,
+            errors: take(&mut errors).map_err(Error::unwaited(self.said()))?,
         })
     }
 
@@ -486,10 +485,10 @@ impl Program {
     /// Where it could not be started or waited for.
     pub fn run_in_place(&self) -> Result<Exit, Error> {
         let mut child = self.spawned(&mut self.command())?;
-        child.wait().map(Exit::of).map_err(|source| Error::Wait {
-            program: self.said(),
-            source,
-        })
+        child
+            .wait()
+            .map(Exit::of)
+            .map_err(Error::unwaited(self.said()))
     }
 
     /// Started as the leader of a process group of its own, its standard
@@ -545,6 +544,9 @@ pub struct Started {
     asked: bool,
     /// When its group was asked to end as it ran past its deadline.
     overran: Option<Instant>,
+    /// The kernel's account of it as it ended: its `/proc/<pid>/stat`,
+    /// read before it was reaped.
+    account: Option<String>,
 }
 
 impl Drop for Started {
@@ -568,6 +570,7 @@ impl Started {
             reaped: false,
             asked: false,
             overran: None,
+            account: None,
         }
     }
 
@@ -600,10 +603,24 @@ impl Started {
     ///
     /// What the kernel answered the wait with.
     pub fn waited(&mut self) -> std::io::Result<Exit> {
+        // Its account, while it is still there to read: an ended process
+        // not yet reaped keeps its `/proc/<pid>/stat`, with the processor
+        // time of its own and of every child it waited for (proc(5)).
+        self.account = self.group.and_then(|pid| {
+            std::fs::read_to_string(format!("/proc/{}/stat", pid.as_raw_nonzero())).ok()
+        });
         let exit = self.child.wait().map(Exit::of)?;
         self.exited = true;
         self.reaped = true;
         Ok(exit)
+    }
+
+    /// The kernel's account of it as it ended -- its `/proc/<pid>/stat`,
+    /// read before it was reaped -- where it was: the processor time of it
+    /// and of its own children alone, whatever else the caller waits for.
+    #[must_use]
+    pub fn account(&self) -> Option<&str> {
+        self.account.as_deref()
     }
 
     /// Whether the driver asked it to end, or ended it, before it had: an
@@ -705,6 +722,26 @@ impl Started {
         }
     }
 
+    /// Waited for as [`Started::wait`] waits, until `within` or until
+    /// `stop` is set: how it exited.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered a wait with; that it ran past `within`, that
+    /// the driver noted a signal, or that `stop` was set, and it was ended.
+    pub fn finished(&mut self, within: Duration, stop: Option<&AtomicBool>) -> Result<Exit, Error> {
+        let program = self.said.clone();
+        match self
+            .wait(within, stop)
+            .map_err(Error::unwaited(program.clone()))?
+        {
+            Waited::Exited(exit) => Ok(exit),
+            Waited::Overran => Err(Error::Overran { program, within }),
+            Waited::Stopped => Err(Error::Stopped { program }),
+            Waited::Interrupted(signal) => Err(Error::Interrupted { program, signal }),
+        }
+    }
+
     /// Its group asked to end, and ended a [`GRACE`] later where it has
     /// not; reaped.
     ///
@@ -796,6 +833,47 @@ mod tests {
     }
 
     #[test]
+    fn a_started_program_s_account_is_its_own_as_it_ended() {
+        // Technique: example, a program that keeps the processor busy and
+        // waits for a child that does too. Oracle: proc(5) -- the account
+        // read before the reaping is the program's own stat line, and its
+        // waited-for child's time is counted in it, not in any other
+        // program this one waits for.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let busy = "i=0; while [ $i -lt 100000 ]; do i=$((i + 1)); done";
+        let mut started = Program::new("/bin/sh")
+            .args(["-c", &format!("{busy}; /bin/sh -c '{busy}'")])
+            .start(&log, None)
+            .expect("started");
+        assert_eq!(started.account(), None, "nothing to read before it ends");
+        let pid = started.child.id();
+        assert_eq!(
+            started
+                .finished(Timeout::Start.duration(), None)
+                .expect("ended"),
+            Exit::Code(0)
+        );
+        let account = started.account().expect("its account");
+        assert!(account.starts_with(&format!("{pid} (sh) Z ")), "{account}");
+        let after = &account[account.rfind(')').expect("its name's end") + 1..];
+        let ticks: Vec<u64> = after
+            .split_whitespace()
+            .skip(11)
+            .take(4)
+            .map(|word| word.parse().expect("a count"))
+            .collect();
+        let [user, system, children_user, children_system] = ticks[..] else {
+            panic!("utime, stime, cutime and cstime: {account}");
+        };
+        assert!(user + system > 0, "its own: {account}");
+        assert!(
+            children_user + children_system > 0,
+            "its child's: {account}"
+        );
+    }
+
+    #[test]
     fn a_program_is_handed_its_input() {
         let said = Program::new("/bin/sh")
             .args(["-c", "tr a-z A-Z"])
@@ -804,6 +882,42 @@ mod tests {
             .expect("ran");
         assert_eq!(said.output.len(), 500_000);
         assert!(said.output.starts_with(b"LOUD\n"));
+    }
+
+    #[test]
+    fn a_program_started_into_a_log_is_handed_its_input_and_one_that_reads_none_ends() {
+        // Technique: example, a program that reads its input and one that
+        // reads nothing of a larger input than a pipe holds. Oracle:
+        // `Program::start`'s contract -- standard input closed after what
+        // `input` gave -- and the wait's: a program that does not read is
+        // not held by its writer.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("log");
+        let log = std::fs::File::create(&path).expect("made");
+        let mut started = Program::new("/bin/sh")
+            .args(["-c", "read line; echo \"read: $line\""])
+            .input("a passphrase\nmore\n")
+            .start(&log, None)
+            .expect("started");
+        assert_eq!(
+            started
+                .finished(Timeout::Start.duration(), None)
+                .expect("ended"),
+            Exit::Code(0)
+        );
+        let mut deaf = Program::new("/bin/true")
+            .input("x".repeat(1 << 20))
+            .start(&log, None)
+            .expect("started");
+        assert_eq!(
+            deaf.finished(Timeout::Start.duration(), None)
+                .expect("ended"),
+            Exit::Code(0)
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("its log"),
+            "read: a passphrase\n"
+        );
     }
 
     #[test]

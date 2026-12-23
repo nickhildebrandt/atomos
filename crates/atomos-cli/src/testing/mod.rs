@@ -44,8 +44,8 @@ use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
 use atomos_image::uki::{self, Section};
-use atomos_output::{Outcome, Output, Summary};
-use atomos_qemu::machine::{Card, Network};
+use atomos_output::{Outcome, Output, Summary, Timed};
+use atomos_qemu::machine::{Card, Display, Network};
 use atomos_secret::SecretBox;
 
 use self::booting::runs;
@@ -59,6 +59,27 @@ use crate::{Wanted, Where};
 /// The kept runs of failed tests that expired, taken away at the end of a
 /// build ([`building::expired`]).
 pub(crate) use building::expired;
+
+/// The phases of a test's steps on its timeline (`ATOMOS_TIMINGS`, roadmap
+/// M15.49), what `cargo xtask bench` sums a test by: the prober started, the
+/// machine started, its claims asked from inside and from the networks, the
+/// operator's tests, the floods counted, the claims broken, the
+/// disturbances.
+const PROBER_STARTED: Timed = Timed::phase("prober");
+/// The machine under test started.
+const MACHINE_STARTED: Timed = Timed::phase("start");
+/// Its claims asked from inside.
+const ASKED_INSIDE: Timed = Timed::phase("asked-inside");
+/// Its claims asked by the prober, from every network.
+const ASKED_OUTSIDE: Timed = Timed::phase("asked-outside");
+/// The operator's tests the prober asks.
+const OPERATOR_TESTS: Timed = Timed::phase("operator-tests");
+/// Its connection table counted around each flood.
+const FLOODS: Timed = Timed::phase("floods");
+/// Each claim that held broken, asked, mended and asked again.
+const BROKEN: Timed = Timed::phase("broken");
+/// A disturbance, and every claim asked again after it.
+const DISTURBED: Timed = Timed::phase("disturbed");
 
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;
@@ -226,10 +247,24 @@ struct Carried {
     /// The backup hub that pulls it, which the prober stands for where no
     /// machine of the project is booted as it (Q-454).
     hub: Option<atomos_config::expectations::wire::Pulling>,
+    /// Whether a module draws on its screen, the kiosk or the desktop: it
+    /// is started with a display, as the hardware it is built for has one.
+    screen: bool,
     wires: Vec<plan::Wire>,
 }
 
 impl Carried {
+    /// The display its machine is started with: a VGA card where a module
+    /// draws on its screen, as the hardware it is built for has one, and
+    /// none otherwise.
+    pub(super) fn display(&self) -> Display {
+        if self.screen {
+            Display::Vga
+        } else {
+            Display::None
+        }
+    }
+
     /// The disk this machine starts from, with `uki` -- the image made from
     /// it for a test -- in place of the UKI it ships, and the list of its
     /// pools' members (Q-370): those it lists of its own disk, and the disks
@@ -920,6 +955,7 @@ fn carried(path: &Path) -> Result<Carried> {
         radios,
         feeds: stood_in.feeds,
         hub: stood_in.hub,
+        screen: stood_in.screen.is_some(),
         wires,
     })
 }
@@ -1034,6 +1070,7 @@ mod tests {
             radios: Vec::new(),
             feeds: Vec::new(),
             hub: None,
+            screen: false,
             wires,
         }
     }
@@ -1046,6 +1083,17 @@ mod tests {
             prober: prober.to_owned(),
             carries: vec![(network.to_owned(), false)],
         }
+    }
+
+    #[test]
+    fn a_machine_a_module_draws_on_is_started_with_a_display_and_no_other() {
+        // Technique: equivalence classes, a screen drawn on and none.
+        // Oracle: the world's `screen` line (atomos-test-world): without a
+        // display the compositor finds no DRM device and ends.
+        let mut carried = wired("", "", Vec::new());
+        assert_eq!(carried.display(), atomos_qemu::machine::Display::None);
+        carried.screen = true;
+        assert_eq!(carried.display(), atomos_qemu::machine::Display::Vga);
     }
 
     #[test]
