@@ -1,0 +1,636 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The proof's evaluation held to the kernel's own (roadmap M21.24, decision
+//! 0309): rulesets of a generated family loaded by Debian's `nft`, pinned
+//! and laid over the machine's (decision 0077), where a router is, between
+//! network namespaces of the test's own, each set filled one way and
+//! another, a packet of every kind sent through it -- TCP, UDP and an ICMP
+//! echo, whose `th dport` is no port at all -- and the rule that
+//! decided each packet's fate in the kernel, read from the rules' counters,
+//! is the one `atomos_ruleset`'s evaluation says, for the state of the sets
+//! the kernel held.
+//!
+//! The oracle shares nothing with the evaluation but the ruleset's text:
+//! the kernel evaluates the packet, and the counters say where it ended.
+//! Through rulesets of the SYN proxy it sends a bare `ack` and a bare `rst`
+//! besides, which the proxy takes and passes on. What it cannot send -- a
+//! fragment, a packet with no route back, a limit run over -- the
+//! exhaustive comparison with an interpreter covers (`atomos-ruleset`,
+//! `tests/evaluation.rs`).
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+
+use atomos_ruleset::evaluation::{Assumption, Evaluation, Fate, Included, Load};
+use atomos_ruleset::rules::{self, Field, Interval, families, protocols, states};
+use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, Space};
+
+/// The rules an input or forward chain draws from: a counter before each
+/// verdict, which tells where a packet ended.
+const RULES: &[&str] = &[
+    "iifname \"a\" counter accept",
+    "iifname != \"a\" tcp dport 22 counter accept",
+    "ip saddr @s counter drop",
+    "ip saddr != @s counter accept",
+    "ip daddr @s counter drop",
+    "ct state established,related counter accept",
+    "ct state new tcp dport 53 counter drop",
+    "udp dport { 53, 80 } counter accept",
+    "iifname . meta l4proto . th dport != { \"a\" . tcp . 22 } ip saddr @s counter drop",
+    "fib daddr . iif type != { local, broadcast, multicast } counter drop",
+    "ip daddr 8.8.8.0/24 counter drop",
+    "meta l4proto tcp counter accept",
+    "oifname \"b\" counter drop",
+    "ip saddr 10.0.0.0/24 ip daddr 8.8.8.8 counter accept",
+    "fib daddr type local counter accept",
+    "iifname \"x\" udp dport 22 counter drop",
+    "ip saddr @k counter accept",
+    "iifname . meta l4proto { \"x\" . udp, \"a\" . tcp } counter drop",
+];
+
+/// The rules the chain before the connection tracker draws from.
+const EARLY: &[&str] = &[
+    "ip saddr @k counter drop",
+    "tcp flags & (fin|syn) == fin|syn counter drop",
+    "fib saddr . mark . iif oif missing counter drop",
+    "iifname \"x\" tcp dport 53 counter drop",
+];
+
+/// The SYN proxy on port 22, its counter before it: a packet it takes moves
+/// no counter after it, one it passes on the next rule's.
+const PROXY: &str = "tcp dport 22 counter synproxy mss 1460 wscale 7 timestamp sack-perm";
+
+/// The input chains of the rulesets of the SYN proxy, each ending in a
+/// counter alone that a packet the proxy passes on moves, and their
+/// policies: none reads a connection's state, which a bare segment's is
+/// the tracker's to choose.
+const PROXIES: &[(&[&str], bool)] = &[
+    (&[PROXY, "counter"], true),
+    (&[PROXY, "counter"], false),
+    (
+        &[
+            "ip saddr @s counter drop",
+            PROXY,
+            "meta l4proto tcp counter accept",
+            "counter",
+        ],
+        false,
+    ),
+    (
+        &[
+            PROXY,
+            "udp dport { 53, 80 } counter accept",
+            "iifname \"a\" counter drop",
+            "counter",
+        ],
+        true,
+    ),
+];
+
+/// Each state of the set filled at run time, `s`, the oracle loads.
+const WORLDS: &[&[&str]] = &[&[], &["10.0.0.1", "8.8.8.8"], &["192.0.2.1"]];
+
+/// A packet: the interface it comes in on, its source, its destination, its
+/// protocol, its TCP flags and its port.
+#[derive(Debug, Clone, Copy)]
+struct Packet {
+    input: &'static str,
+    source: &'static str,
+    target: &'static str,
+    /// [`protocols::TCP`], [`protocols::UDP`] or [`protocols::ICMP`].
+    protocol: u128,
+    /// A connect's `syn`, 2; a datagram's or an echo's none; a bare `ack`,
+    /// 16, or `rst`, 4, sent raw.
+    flags: u8,
+    /// A segment's or a datagram's port; none for an echo.
+    port: u16,
+}
+
+/// Every packet the oracle sends: from `a`'s client and `x`'s, to the
+/// router's address on the interface it comes in on and through it to the
+/// world, by TCP and UDP to two ports and an ICMP echo request, which has no
+/// port -- and, `bare`, a bare `ack` and a bare `rst` too.
+fn packets(bare: bool) -> Vec<Packet> {
+    let kinds: &[(u128, u8)] = if bare {
+        &[
+            (protocols::TCP, 2),
+            (protocols::UDP, 0),
+            (protocols::TCP, 16),
+            (protocols::TCP, 4),
+        ]
+    } else {
+        &[(protocols::TCP, 2), (protocols::UDP, 0)]
+    };
+    let mut all = Vec::new();
+    for (input, source, router) in [
+        ("a", "10.0.0.1", "10.0.0.254"),
+        ("x", "192.0.2.1", "192.0.2.254"),
+    ] {
+        for target in [router, "8.8.8.8"] {
+            for (protocol, flags) in kinds {
+                for port in [22, 53] {
+                    all.push(Packet {
+                        input,
+                        source,
+                        target,
+                        protocol: *protocol,
+                        flags: *flags,
+                        port,
+                    });
+                }
+            }
+            all.push(Packet {
+                input,
+                source,
+                target,
+                protocol: protocols::ICMP,
+                flags: 0,
+                port: 0,
+            });
+        }
+    }
+    all
+}
+
+/// A ruleset of the family, the early chain's first rule a counter every
+/// packet that arrives meets.
+fn ruleset(early: &[usize], input: &[usize], forward: &[usize], policies: (bool, bool)) -> String {
+    let picked = |rules: &[usize], from: &[&'static str]| -> Vec<&'static str> {
+        rules.iter().map(|rule| from[rule % from.len()]).collect()
+    };
+    ruleset_of(
+        &picked(early, EARLY),
+        &picked(input, RULES),
+        &picked(forward, RULES),
+        policies,
+    )
+}
+
+/// The ruleset of the chains' rules `early`, `input` and `forward`, and
+/// the input and forward chains' policies `policies`.
+fn ruleset_of(early: &[&str], input: &[&str], forward: &[&str], policies: (bool, bool)) -> String {
+    let lines = |rules: &[&str]| -> String {
+        rules
+            .iter()
+            .flat_map(|rule| ["\t\t", *rule, "\n"])
+            .collect()
+    };
+    let policy = |accept: bool| if accept { "accept" } else { "drop" };
+    format!(
+        "flush ruleset\ntable inet t {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
+         \tset k {{\n\t\ttype ipv4_addr\n\t\tflags constant\n\t\telements = {{ 10.0.0.1 }}\n\t}}\n\
+         \tchain early {{\n\t\ttype filter hook prerouting priority raw; policy accept;\n\
+         \t\tcounter\n{}\t}}\n\
+         \tchain input {{\n\t\ttype filter hook input priority filter; policy {};\n{}\t}}\n\
+         \tchain forward {{\n\t\ttype filter hook forward priority filter; policy {};\n{}\t}}\n}}\n",
+        lines(early),
+        policy(policies.0),
+        lines(input),
+        policy(policies.1),
+        lines(forward),
+    )
+}
+
+/// The family's rulesets the oracle loads: each rule alone in a chain of a
+/// policy each way, and twelve of several rules, drawn by a linear
+/// congruential generator so that every run loads the same.
+fn family() -> Vec<String> {
+    let mut all = Vec::new();
+    for rule in 0..RULES.len() {
+        all.push(ruleset(
+            &[],
+            &[rule],
+            &[rule],
+            (rule % 2 == 0, rule % 2 == 1),
+        ));
+    }
+    for rule in 0..EARLY.len() {
+        all.push(ruleset(&[rule], &[], &[], (true, true)));
+    }
+    let mut state: u64 = 0x2026_1223;
+    let mut next = |below: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(state >> 33).expect("31 bits") % below
+    };
+    for _ in 0..12 {
+        let early: Vec<usize> = (0..next(3)).map(|_| next(EARLY.len())).collect();
+        let input: Vec<usize> = (0..=next(5)).map(|_| next(RULES.len())).collect();
+        let forward: Vec<usize> = (0..=next(4)).map(|_| next(RULES.len())).collect();
+        let policies = (next(2) == 0, next(2) == 0);
+        all.push(ruleset(&early, &input, &forward, policies));
+    }
+    all
+}
+
+/// The rulesets of the SYN proxy, [`PROXIES`].
+fn proxies() -> Vec<String> {
+    PROXIES
+        .iter()
+        .map(|(input, accept)| ruleset_of(&[], input, &[], (*accept, true)))
+        .collect()
+}
+
+/// The script that sends every packet through every ruleset of `files` in
+/// every state of the sets, and lists the table after each: through those
+/// marked so, the bare segments too.
+fn script(files: &[(std::path::PathBuf, bool)]) -> String {
+    let mut out = String::from(
+        "trap 'kill $client $other $world 2>/dev/null' EXIT\n\
+         for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; \
+         echo 0 > /proc/sys/net/ipv4/conf/$scope/rp_filter; done\n\
+         echo 1 > /proc/sys/net/ipv4/ip_forward\nip link set lo up\n\
+         namespaced client unshare --net sleep 600\n\
+         namespaced other unshare --net sleep 600\n\
+         namespaced world unshare --net sleep 600\n\
+         for side in $client $other $world; do nsenter --net=/proc/$side/ns/net sh -c \
+         'for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; \
+         done; ip link set lo up'; done\n\
+         ip link add name a type veth peer name wire0\nip link set wire0 netns $client\n\
+         ip link add name x type veth peer name wire1\nip link set wire1 netns $other\n\
+         ip link add name b type veth peer name wire2\nip link set wire2 netns $world\n\
+         ip addr add 10.0.0.254/24 dev a\nip addr add 192.0.2.254/24 dev x\n\
+         ip addr add 8.8.8.254/24 dev b\n\
+         for card in a x b; do ip link set dev $card up; done\n\
+         C=\"nsenter --net=/proc/$client/ns/net\"\nO=\"nsenter --net=/proc/$other/ns/net\"\n\
+         W=\"nsenter --net=/proc/$world/ns/net\"\n\
+         $C sh -c 'ip addr add 10.0.0.1/24 dev wire0; ip link set wire0 up; ip route add \
+         default via 10.0.0.254'\n\
+         $O sh -c 'ip addr add 192.0.2.1/24 dev wire1; ip link set wire1 up; ip route add \
+         default via 192.0.2.254'\n\
+         $W sh -c 'ip addr add 8.8.8.8/24 dev wire2; ip link set wire2 up'\n\
+         for side in \"$W\" \"$C\" \"$O\"; do echo 'table inet w { chain i { type filter hook \
+         input priority 0; policy drop; }; }' | $side nft -f -; done\n\
+         SEND='import socket, sys, time\n\
+         target, port, tcp = sys.argv[1], int(sys.argv[2]), sys.argv[3] == \"tcp\"\n\
+         if tcp:\n    s = socket.socket(); s.setblocking(False); s.connect_ex((target, port))\n\
+         else:\n    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b\"x\", \
+         (target, port))\n\
+         time.sleep(0.05); s.close()'\n\
+         RAW='import socket, struct, sys\n\
+         source, target, port, flags = sys.argv[1], sys.argv[2], int(sys.argv[3]), \
+         int(sys.argv[4])\n\
+         head = struct.pack(\"!HHIIBBHHH\", 40000, port, 1, 1, 80, flags, 64240, 0, 0)\n\
+         pseudo = socket.inet_aton(source) + socket.inet_aton(target) + \
+         struct.pack(\"!BBH\", 0, 6, 20)\n\
+         words = sum(struct.unpack(\"!16H\", pseudo + head))\n\
+         while words >> 16:\n    words = (words & 65535) + (words >> 16)\n\
+         head = head[:16] + struct.pack(\"!H\", 65535 - words) + head[18:]\n\
+         s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_TCP)\n\
+         s.sendto(head, (target, 0))'\n\
+         ECHO='import socket, struct, sys\n\
+         target, ident = sys.argv[1], int(sys.argv[2])\n\
+         head = struct.pack(\"!BBHHH\", 8, 0, 0, ident, 1)\n\
+         words = sum(struct.unpack(\"!4H\", head))\n\
+         while words >> 16:\n    words = (words & 65535) + (words >> 16)\n\
+         head = head[:2] + struct.pack(\"!H\", 65535 - words) + head[4:]\n\
+         s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)\n\
+         s.sendto(head, (target, 0))'\n",
+    );
+    let mut echoes = 0_u16;
+    for (index, (file, bare)) in files.iter().enumerate() {
+        for (world, elements) in WORLDS.iter().enumerate() {
+            let _ = writeln!(out, "nft -f {}", file.display());
+            if !elements.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "nft add element inet t s '{{ {} }}'",
+                    elements.join(", ")
+                );
+            }
+            let _ = writeln!(out, "echo '%%% {index} {world} -'\nnft list table inet t");
+            for (number, packet) in packets(*bare).iter().enumerate() {
+                let side = if packet.input == "a" { "$C" } else { "$O" };
+                let sent = if packet.protocol == protocols::ICMP {
+                    // Each echo of an identifier of its own: one the tracker
+                    // saw answered before would be established, not new.
+                    echoes += 1;
+                    format!("\"$ECHO\" {} {echoes}", packet.target)
+                } else if packet.flags == 2 || packet.protocol == protocols::UDP {
+                    format!(
+                        "\"$SEND\" {} {} {}",
+                        packet.target,
+                        packet.port,
+                        if packet.protocol == protocols::TCP {
+                            "tcp"
+                        } else {
+                            "udp"
+                        }
+                    )
+                } else {
+                    format!(
+                        "\"$RAW\" {} {} {} {}",
+                        packet.source, packet.target, packet.port, packet.flags
+                    )
+                };
+                let _ = writeln!(
+                    out,
+                    "{side} python3 -c {sent}\necho '%%% {index} {world} {number}'\n\
+                     nft list table inet t"
+                );
+            }
+        }
+    }
+    out
+}
+
+/// Each chain's rules' packet counts, in the order of the chains and their
+/// rules, of one listing of the table.
+fn counts(listing: &str) -> Vec<Vec<u64>> {
+    let mut chains = Vec::new();
+    for line in listing.lines().map(str::trim) {
+        if line.starts_with("chain ") {
+            chains.push(Vec::new());
+        } else if let Some(after) = line.split("counter packets ").nth(1)
+            && let Some(chain) = chains.last_mut()
+        {
+            let packets = after.split(' ').next().expect("a count");
+            chain.push(packets.parse::<u64>().expect("a number"));
+        }
+    }
+    chains
+}
+
+/// Where the kernel ended the packet between the listings `before` and
+/// `after` of `text`'s table: the chains it met in order, the rules of each
+/// whose counters moved taken in turn -- a drop deciding, an accept ending
+/// the chain, the SYN proxy taking the packet where no counter after it
+/// moved and a statement alone going on -- or the chain's policy.
+fn kernel(text: &str, local: bool, before: &[Vec<u64>], after: &[Vec<u64>]) -> Concrete {
+    let ruleset = rules::read(text).expect("the family reads");
+    let chains = &ruleset.tables[0].chains;
+    let moved = |chain: usize, rule: usize| after[chain][rule] > before[chain][rule];
+    // The early chain's counter: the packet arrived.
+    assert!(moved(0, 0), "a packet never arrived:\n{text}");
+    for chain in [0, if local { 1 } else { 2 }] {
+        let rules = &chains[chain].rules;
+        let met: Vec<usize> = (usize::from(chain == 0)..rules.len())
+            .filter(|rule| moved(chain, *rule))
+            .collect();
+        let mut accepted = false;
+        for (position, rule) in met.iter().enumerate() {
+            let written = &rules[*rule].text;
+            if written.ends_with("drop") {
+                return (1, Some((0, chain, Some(*rule))));
+            }
+            if written.ends_with("accept") {
+                accepted = true;
+                break;
+            }
+            if written.contains("synproxy") && position + 1 == met.len() {
+                return (2, Some((0, chain, Some(*rule))));
+            }
+        }
+        if !accepted
+            && chains[chain].base.map(|base| base.policy)
+                == Some(atomos_ruleset::rules::Policy::Drop)
+        {
+            return (1, Some((0, chain, None)));
+        }
+    }
+    (0, None)
+}
+
+/// Where and how a packet's way ended: 0 accepted, 1 dropped, 2 taken by
+/// the SYN proxy; the table, chain and rule.
+type Concrete = (u8, Option<(usize, usize, Option<usize>)>);
+
+/// One listing of the table: its ruleset, the state of its set, the packet
+/// it was listed after, none right after the load, and its counts.
+type Listing = (usize, usize, Option<usize>, Vec<Vec<u64>>);
+
+/// An address's number.
+fn number(address: &str) -> u128 {
+    u128::from(u32::from(
+        address.parse::<std::net::Ipv4Addr>().expect("an address"),
+    ))
+}
+
+/// Every fate the evaluation gives `packet` in the world `elements`: the
+/// outcomes whose classes hold it and whose paths assumed of `s` what the
+/// world holds.
+fn evaluated(
+    evaluation: &Evaluation,
+    outcomes: &[atomos_ruleset::evaluation::Outcome],
+    packet: &Packet,
+    elements: &[&str],
+) -> BTreeSet<Concrete> {
+    let space: &Space = evaluation.space();
+    let local = packet.target != "8.8.8.8";
+    let point = |dimension, value: u128| {
+        space
+            .covering(dimension, &[Interval::of(value)])
+            .iter()
+            .next()
+            .expect("an atom")
+    };
+    let mut atoms = vec![
+        (Dimension::InputInterface, space.interface(packet.input)),
+        (
+            Dimension::OutputInterface,
+            if local {
+                NO_INTERFACE
+            } else {
+                space.interface("b")
+            },
+        ),
+        (Dimension::Family, point(Dimension::Family, families::IPV4)),
+        (
+            Dimension::Protocol,
+            point(Dimension::Protocol, packet.protocol),
+        ),
+        (
+            Dimension::Ipv4Source,
+            point(Dimension::Ipv4Source, number(packet.source)),
+        ),
+        (
+            Dimension::Ipv4Destination,
+            point(Dimension::Ipv4Destination, number(packet.target)),
+        ),
+        // An echo's "port", where `th dport` reads it, is its checksum's two
+        // bytes, which decide nothing here: every rule of the family that
+        // reads a port names TCP or UDP with it. Port 0's atom stands for it.
+        (
+            Dimension::DestinationPort,
+            point(Dimension::DestinationPort, packet.port.into()),
+        ),
+        // A connect's first packet is new; a bare segment's state is the
+        // tracker's to choose, which no ruleset it is sent through reads.
+        (Dimension::State, point(Dimension::State, states::NEW)),
+        (
+            Dimension::Flags,
+            point(Dimension::Flags, packet.flags.into()),
+        ),
+        (
+            Dimension::Destination,
+            point(Dimension::Destination, if local { 0 } else { 4 }),
+        ),
+        (Dimension::ReversePath, point(Dimension::ReversePath, 0)),
+        (Dimension::Source, point(Dimension::Source, 1)),
+        (Dimension::Fragment, point(Dimension::Fragment, 0)),
+        (Dimension::Direction, point(Dimension::Direction, 0)),
+    ];
+    if packet.protocol == protocols::ICMP {
+        atoms.push((Dimension::IcmpType, point(Dimension::IcmpType, 8)));
+    }
+    let held = |field: &Field| {
+        let value = if *field == Field::Ipv4Source {
+            packet.source
+        } else {
+            packet.target
+        };
+        elements.contains(&value)
+    };
+    outcomes
+        .iter()
+        .filter(|outcome| {
+            atoms
+                .iter()
+                .all(|(dimension, atom)| outcome.class.atoms(*dimension).contains(*atom))
+        })
+        .filter(|outcome| {
+            outcome
+                .trail
+                .assumed
+                .iter()
+                .all(|assumption| match assumption {
+                    Assumption::Listed {
+                        field, held: holds, ..
+                    } => held(field) == *holds,
+                    Assumption::Loaded { .. } | Assumption::Carried { .. } => false,
+                })
+        })
+        .map(|outcome| match &outcome.fate {
+            Fate::Accepted => (0, None),
+            Fate::Dropped(place) => (1, Some((place.table, place.chain, place.rule))),
+            Fate::Proxied(place) => (2, Some((place.table, place.chain, place.rule))),
+        })
+        .collect()
+}
+
+/// What the kernel's listings say once every packet is sent through each of
+/// `texts`, the rulesets from `plain` on the SYN proxy's: the rulesets
+/// loaded, in a user, mount and network namespace of the test's own.
+fn sent(texts: &[String], plain: usize) -> String {
+    let scratch = common::oracle::scratch("rule-evaluation");
+    let files: Vec<(std::path::PathBuf, bool)> = texts
+        .iter()
+        .enumerate()
+        .map(|(index, text)| {
+            let file = scratch.path().join(format!("{index}.nft"));
+            std::fs::write(&file, text).expect("written");
+            (file, index >= plain)
+        })
+        .collect();
+    let sent = scratch.path().join("sent.sh");
+    std::fs::write(
+        &sent,
+        // Debian's nft and ip as the image has them, laid over the
+        // machine's (decision 0077): the text is compiled by the nft the
+        // image loads it with.
+        format!(
+            "set -e\nexport PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\n{}\n{}",
+            atomos_testkit::oracle::laid_over(),
+            common::oracle::NAMESPACED,
+            script(&files)
+        ),
+    )
+    .expect("written");
+    let out = atomos_testkit::run::command("timeout")
+        .args([
+            "900",
+            "unshare",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "sh",
+        ])
+        .arg(&sent)
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    said
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: differential testing against the
+/// kernel, every packet of the domain through every ruleset of the family
+/// in every state of its set. Oracle: the kernel's nftables, its rules'
+/// counters read.
+#[test]
+#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, sleep and python3, and the mechanism stage runs it"]
+fn the_kernel_decides_every_packet_where_the_evaluation_says() {
+    let plain = family();
+    let texts: Vec<String> = plain.iter().cloned().chain(proxies()).collect();
+    let said = sent(&texts, plain.len());
+    let mut listings: Vec<Listing> = Vec::new();
+    for part in said.split("%%% ").skip(1) {
+        let (head, listing) = part.split_once('\n').expect("a listing");
+        let mut words = head.split(' ');
+        let mut next = || words.next().expect("three words");
+        let (index, world, packet) = (next(), next(), next());
+        listings.push((
+            index.parse().expect("a ruleset"),
+            world.parse().expect("a world"),
+            packet.parse().ok(),
+            counts(listing),
+        ));
+    }
+    let boundaries = Boundaries {
+        names: vec!["a".to_owned(), "b".to_owned(), "x".to_owned()],
+        intervals: [
+            "10.0.0.1",
+            "192.0.2.1",
+            "10.0.0.254",
+            "192.0.2.254",
+            "8.8.8.8",
+        ]
+        .iter()
+        .flat_map(|address| {
+            [Dimension::Ipv4Source, Dimension::Ipv4Destination]
+                .map(|dimension| (dimension, Interval::of(number(address))))
+        })
+        .chain([22, 53].map(|port| (Dimension::DestinationPort, Interval::of(port))))
+        .collect(),
+    };
+    let evaluations: Vec<(Evaluation, Vec<atomos_ruleset::evaluation::Outcome>)> = texts
+        .iter()
+        .map(|text| {
+            let ruleset = rules::read(text).expect("the family reads");
+            let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &boundaries)
+                .expect("the family is modelled");
+            let outcomes = evaluation.arriving(&evaluation.space().everything(), Load::Within);
+            (evaluation, outcomes)
+        })
+        .collect();
+    let mut compared = 0;
+    for pair in listings.windows(2) {
+        let ((_, _, _, before), (index, world, Some(number), after)) = (&pair[0], &pair[1]) else {
+            continue;
+        };
+        let text = &texts[*index];
+        let packet = &packets(*index >= plain.len())[*number];
+        let local = packet.target != "8.8.8.8";
+        let (evaluation, outcomes) = &evaluations[*index];
+        let kernel = kernel(text, local, before, after);
+        let found = evaluated(evaluation, outcomes, packet, WORLDS[*world]);
+        assert_eq!(
+            found,
+            BTreeSet::from([kernel]),
+            "{packet:?} with s holding {:?} in\n{text}",
+            WORLDS[*world]
+        );
+        compared += 1;
+    }
+    assert_eq!(
+        compared,
+        WORLDS.len() * (plain.len() * packets(false).len() + PROXIES.len() * packets(true).len())
+    );
+}
