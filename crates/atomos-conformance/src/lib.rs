@@ -29,6 +29,13 @@
 //!   libadwaita's animations or easings or a curve of its own, and no
 //!   stylesheet but the kit's sets a transition or an animation
 //!   ([`motion`](self));
+//! - **§7a.1**, **§7a.2** and **§7a.10**, the specification of
+//!   requirements: every page of `docs/specification/` one table in rule
+//!   1's form, each requirement an EARS sentence citing sources the
+//!   repository holds; every source of the inventory resolved and mapped to
+//!   the requirements it yields or to why it yields none; every crate and
+//!   every module of a crate with critical code levelled by path
+//!   ([`specification`]);
 //! - **§8**, an index's id names one row: no two rows of the questions,
 //!   the decisions' and the measurements' indices or the roadmap's
 //!   milestones begin with one id ([`ids`](self));
@@ -49,6 +56,7 @@ mod markers;
 mod motion;
 mod programs;
 mod secrets;
+pub mod specification;
 pub mod syntax;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -97,6 +105,26 @@ impl Tree {
             .iter()
             .filter(|(path, _)| places.iter().any(|place| path.starts_with(place)))
             .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+    }
+
+    /// The bytes of the file at `path`, where the tree holds one there.
+    #[must_use]
+    pub fn file(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
+    }
+
+    /// Whether the tree holds `path`: a file or a link of that path, or,
+    /// for a path that ends in `/`, a directory -- some file beneath it.
+    #[must_use]
+    pub fn holds(&self, path: &str) -> bool {
+        if path.ends_with('/') {
+            self.files
+                .range::<str, _>((std::ops::Bound::Included(path), std::ops::Bound::Unbounded))
+                .next()
+                .is_some_and(|(found, _)| found.starts_with(path))
+        } else {
+            self.files.contains_key(path) || self.links.contains(path)
+        }
     }
 
     /// How many files and links the tree holds.
@@ -187,6 +215,9 @@ pub struct Rule {
 pub const RULES: &[Rule] = &[
     secrets::PRINTED,
     motion::RULE,
+    specification::pages::RULE,
+    specification::sources::RULE,
+    specification::levels::RULE,
     ids::RULE,
     markers::RULE,
     programs::RULE,

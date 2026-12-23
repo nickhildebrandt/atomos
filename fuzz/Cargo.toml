@@ -1247,6 +1247,10 @@ name = "check_conformance"
 path = "targets/check_conformance.rs"
 
 [[bin]]
+name = "check_specification"
+path = "targets/check_specification.rs"
+
+[[bin]]
 name = "read_frame_trace"
 path = "targets/read_frame_trace.rs"
 
