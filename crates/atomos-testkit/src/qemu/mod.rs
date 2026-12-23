@@ -222,9 +222,9 @@ pub fn esp(directory: &Path) -> Disk {
 
 /// The `n`th disk beside a machine's own, a raw file on `bus`: on virtio a
 /// file system somebody else made, found by what it is; on SATA, an ATA
-/// disk that answers SMART, and on `NVMe` one that answers for its health
-/// as `NVMe` does, each with the serial `ATOMOS-SATA-<n>` or
-/// `ATOMOS-NVME-<n>`.
+/// disk that answers SMART, on `NVMe` one that answers for its health as
+/// `NVMe` does, and on USB a stick, each with the serial `ATOMOS-SATA-<n>`,
+/// `ATOMOS-NVME-<n>` or `ATOMOS-USB-<n>`.
 #[must_use]
 pub fn beside(file: &Path, bus: Bus, n: usize) -> Disk {
     Disk {
@@ -234,6 +234,7 @@ pub fn beside(file: &Path, bus: Bus, n: usize) -> Disk {
             Bus::Virtio => None,
             Bus::Sata => Some(serial_number(&format!("ATOMOS-SATA-{n}"))),
             Bus::Nvme => Some(serial_number(&format!("ATOMOS-NVME-{n}"))),
+            Bus::Usb => Some(serial_number(&format!("ATOMOS-USB-{n}"))),
         },
         ..booted_from(file)
     }
@@ -1999,7 +2000,7 @@ mod tests {
             (Format::Directory, Bus::Sata)
         );
         // Beside it, a serial where its bus shows one.
-        let serials: Vec<Option<String>> = [Bus::Virtio, Bus::Sata, Bus::Nvme]
+        let serials: Vec<Option<String>> = [Bus::Virtio, Bus::Sata, Bus::Nvme, Bus::Usb]
             .into_iter()
             .enumerate()
             .map(|(n, bus)| {
@@ -2013,7 +2014,8 @@ mod tests {
             [
                 None,
                 Some("ATOMOS-SATA-1".to_owned()),
-                Some("ATOMOS-NVME-2".to_owned())
+                Some("ATOMOS-NVME-2".to_owned()),
+                Some("ATOMOS-USB-3".to_owned())
             ]
         );
         assert_eq!(asked(at).socket, at.join("asked.sock"));

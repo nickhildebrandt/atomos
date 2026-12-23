@@ -32,6 +32,7 @@ use atomos_power::program::{Error, Kernel, Pace, Places, Waiting, names_a_supply
 use atomos_power::seat::Seat;
 use atomos_power::server::{PER_USER, Server};
 use atomos_power::supply::Supply;
+use atomos_syscall::net::netlink::uevent::Announcement;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
@@ -195,7 +196,8 @@ impl Service {
         self.announce
             .write_all(
                 b"change@/devices/LNXSYSTM:00/ACPI0003:00/power_supply/AC\0ACTION=change\0\
-                  SUBSYSTEM=power_supply\0POWER_SUPPLY_NAME=AC\0",
+                  DEVPATH=/devices/LNXSYSTM:00/ACPI0003:00/power_supply/AC\0\
+                  SUBSYSTEM=power_supply\0POWER_SUPPLY_NAME=AC\0SEQNUM=4211\0",
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
@@ -1039,18 +1041,25 @@ fn a_machine_without_a_battery_keeps_its_defaults_until_someone_acts() {
 
 #[test]
 fn only_a_power_supply_s_announcement_makes_the_supplies_be_read() {
-    assert!(names_a_supply(
+    let read = |message: &'static [u8]| {
+        Announcement::read(message)
+            .unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)))
+    };
+    assert!(names_a_supply(&read(
         b"change@/devices/platform/ACPI0003:00/power_supply/AC\0ACTION=change\0\
-          SUBSYSTEM=power_supply\0SEQNUM=4211\0"
-    ));
-    assert!(!names_a_supply(
-        b"add@/devices/virtual/net/veth0\0ACTION=add\0SUBSYSTEM=net\0SEQNUM=4212\0"
-    ));
-    // A field only beginning so, or the path naming it, is no supply's.
-    assert!(!names_a_supply(
-        b"change@/class/power_supply\0SUBSYSTEM=power_supply_x\0"
-    ));
-    assert!(!names_a_supply(b""));
+          DEVPATH=/devices/platform/ACPI0003:00/power_supply/AC\0SUBSYSTEM=power_supply\0\
+          SEQNUM=4211\0"
+    )));
+    assert!(!names_a_supply(&read(
+        b"add@/devices/virtual/net/veth0\0ACTION=add\0DEVPATH=/devices/virtual/net/veth0\0\
+          SUBSYSTEM=net\0SEQNUM=4212\0"
+    )));
+    // A subsystem only beginning so, or the path naming one, is no
+    // supply's.
+    assert!(!names_a_supply(&read(
+        b"change@/class/power_supply\0ACTION=change\0DEVPATH=/class/power_supply\0\
+          SUBSYSTEM=power_supply_x\0SEQNUM=4213\0"
+    )));
 }
 
 #[test]
