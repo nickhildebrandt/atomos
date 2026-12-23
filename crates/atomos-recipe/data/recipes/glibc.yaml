@@ -1,0 +1,148 @@
+# The GNU C library 2.44, the base line's C library (M24.5): the release
+# its project signed. Its maintained branch release/2.44/master carries
+# fixes the tarball lacks (113 commits on 2026-12-21, 16 of them for CVEs),
+# but the project publishes no archive of a branch commit -- sourceware's
+# snapshots refuse automated clients and no mirror of the project's carries
+# it -- so the branch needs a source of git's kind, which the recipe format
+# does not have yet (the owner's question Q1 of debianexit; M24.5's row).
+# Until it is answered the recipe is held (`held` below): every pass of the
+# toolchain after the first compiles against glibc, so it is built as a
+# stage of the bootstrap, but its plans declare no outputs and nothing
+# delivers the 2.44 tag into an image.
+#
+# Built for the line's processor level and with its profile, less what the
+# library sets itself (the constraints below): its own fortification,
+# stack protector and binding at load (--enable-fortify-source,
+# --enable-stack-protector=strong, --enable-bind-now), and its own links.
+# Its start files carry the property notes of CET (-fcf-protection, and
+# --enable-cet), so that what links them keeps IBT and SHSTK. Left out: the
+# name service cache daemon, the time-zone tools (the line compiles IANA's
+# data by its own recipe) and SELinux; not shipped: the empty libraries
+# kept since 2.34 for programs linked before it (libdl, libpthread, librt,
+# libutil, libanl), the debugging malloc, NIS's libnsl and the compat, db
+# and hesiod name services, and ldd, a shell script. Its libraries in
+# /usr/lib, one directory (the owner, 2026-12-23 02:29), not x86-64's
+# /lib64.
+name: glibc
+version: "2.44"
+tag: glibc-2.44
+held: "the 2.44 release lacks the 16 security fixes of glibc's maintained branch release/2.44/master; built only as a stage of the toolchain's bootstrap, which compiles against it, until the owner answers whether the branch counts as an official release (debianexit Q1)"
+licence:
+  expression: LGPL-2.1-or-later AND GPL-2.0-or-later
+  verified_in: [COPYING.LIB:1-9, COPYINGv2:1-2, LICENSES:1-6]
+source:
+  url: https://ftp.gnu.org/gnu/glibc/glibc-2.44.tar.xz
+  sha256: 37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667
+  size: 20620544
+  signature:
+    url: https://ftp.gnu.org/gnu/glibc/glibc-2.44.tar.xz.sig
+    over: file
+    key:
+      file: glibc.asc
+      sha256: 9a4a9a67d665477711b5ec14fa7576cfad724bd2a4d22207d7de6ffb607597cf
+watch:
+  listing: https://ftp.gnu.org/gnu/glibc/
+  fixes_in: point
+build:
+  autotools:
+    switches:
+      - set: enable-kernel
+        value: "6.12"
+        verified_in: [configure.ac:290-293, sysdeps/unix/sysv/linux/configure.ac:36-39]
+      - set: enable-stack-protector
+        value: strong
+        verified_in: [configure.ac:263-267]
+      - enable: bind-now
+        verified_in: [configure.ac:253]
+      - enable: fortify-source
+        verified_in: [configure.ac:404-407]
+      - enable: cet
+        verified_in: [configure.ac:390]
+      - disable: nscd
+        verified_in: [configure.ac:349]
+      - disable: build-nscd
+        verified_in: [configure.ac:341]
+      - disable: timezone-tools
+        verified_in: [configure.ac:230]
+      - without: selinux
+        verified_in: [configure.ac:164]
+      - variable: libc_cv_slibdir
+        value: /usr/lib
+        verified_in: [sysdeps/unix/sysv/linux/x86_64/64/configure:4-8]
+      - variable: libc_cv_rtlddir
+        value: /usr/lib
+        verified_in: [sysdeps/unix/sysv/linux/x86_64/64/configure:4-8]
+profile:
+  constraints:
+    - remove: -D_FORTIFY_SOURCE=3
+      verified_in: [configure.ac:404-407, configure.ac:1754-1757]
+    - remove: -fstack-protector-strong
+      verified_in: [configure.ac:263-267]
+    - remove: -fstrict-flex-arrays=3
+      verified_in: [iconv/gconv.h:144]
+    - remove: -Wl,-z,relro,-z,now,-z,noexecstack
+      verified_in: [Makeconfig:379-381, Makeconfig:416-418]
+    - remove: -Wl,--as-needed
+      verified_in: [Makeconfig:628-629, Makeconfig:721]
+    - remove: -Wl,--gc-sections
+      verified_in: [Makeconfig:438, Makeconfig:507]
+check:
+  none: "a C library built for the target by the tools runs on no build machine before the toolchain's own root exists; its suite runs in that root, the toolchain's next pass (M24.5's row)"
+outputs:
+  runtime:
+    - file: /usr/lib/ld-linux-x86-64.so.2
+      mode: "0755"
+    - file: /usr/lib/libc.so.6
+      mode: "0755"
+    - file: /usr/lib/libm.so.6
+      mode: "0644"
+    - file: /usr/lib/libmvec.so.1
+      mode: "0644"
+    - file: /usr/lib/libresolv.so.2
+      mode: "0644"
+    - file: /usr/lib/libnss_files.so.2
+      mode: "0644"
+    - file: /usr/lib/libnss_dns.so.2
+      mode: "0644"
+    - file: /usr/lib/libthread_db.so.1
+      mode: "0644"
+    - directory: /usr/lib/gconv
+    - file: /usr/sbin/ldconfig
+      mode: "0755"
+  development:
+    - directory: /usr/include
+    - file: /usr/lib/crt1.o
+      mode: "0644"
+    - file: /usr/lib/crti.o
+      mode: "0644"
+    - file: /usr/lib/crtn.o
+      mode: "0644"
+    - file: /usr/lib/Scrt1.o
+      mode: "0644"
+    - file: /usr/lib/rcrt1.o
+      mode: "0644"
+    - file: /usr/lib/libc.so
+      mode: "0644"
+    - file: /usr/lib/libc_nonshared.a
+      mode: "0644"
+    - file: /usr/lib/libm.so
+      mode: "0644"
+    - file: /usr/lib/libc.a
+      mode: "0644"
+    - file: /usr/lib/libm.a
+      mode: "0644"
+    - file: /usr/lib/libm-2.44.a
+      mode: "0644"
+    - file: /usr/lib/libmvec.a
+      mode: "0644"
+    - link: /usr/lib/libmvec.so
+      target: libmvec.so.1
+    - link: /usr/lib/libresolv.so
+      target: libresolv.so.2
+    - link: /usr/lib/libthread_db.so
+      target: libthread_db.so.1
+    - file: /usr/bin/localedef
+      mode: "0755"
+    - directory: /usr/share/i18n
+    - directory: /usr/lib/audit
+    - directory: /usr/libexec/getconf

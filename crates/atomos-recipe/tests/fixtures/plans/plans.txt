@@ -68,10 +68,10 @@ switch --disable-nls -- configure.ac:303-304@v2.42.4
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --disable-all-programs --enable-libuuid --enable-libblkid --enable-libmount --enable-libsmartcols --enable-libfdisk --disable-liblastlog2 --disable-pylibmount --without-python --without-systemd --without-selinux --without-audit --disable-asciidoc --disable-poman --disable-bash-completion --disable-nls
-run in /source: make
-run in /source: make check
-run in /source: make install DESTDIR=/destination
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --disable-all-programs --enable-libuuid --enable-libblkid --enable-libmount --enable-libsmartcols --enable-libfdisk --disable-liblastlog2 --disable-pylibmount --without-python --without-systemd --without-selinux --without-audit --disable-asciidoc --disable-poman --disable-bash-completion --disable-nls
+run in /build: make
+run in /build: make check
+run in /build: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libblkid.so.1.1.0 0644 licence LGPL-2.1-or-later
 output runtime link /usr/lib/libblkid.so.1 -> libblkid.so.1.1.0

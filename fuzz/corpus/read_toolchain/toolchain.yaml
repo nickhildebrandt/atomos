@@ -1,0 +1,219 @@
+# The toolchain of the base line (M24.5; decision 0300): binutils, GCC and
+# glibc built from their releases by the stage 0 below, in the GNU
+# toolchain's own cross bootstrap (docs/build/toolchain.md). Its key is the
+# environment of every other recipe of the line.
+#
+# The stage 0 is StageX's (https://stagex.tools/): a distribution
+# bootstrapped from source alone -- from a few hundred bytes of
+# hand-checked machine code up -- reproducibly, each release built and
+# signed by several maintainers. It is the root every pass runs in: its
+# GCC builds the first pass, and its make, shell, Python, Perl and bison run
+# every pass, so that the host lends the build its kernel and nothing else.
+# Chosen over LLVM 23.1.8's release binaries by measurement 0229: both
+# bootstrap the same bytes of GCC's runtime libraries, glibc, binutils and
+# Linux's headers (GCC's own programs differ, roadmap M24.65), and StageX's
+# is the whole root, where LLVM's release is a compiler that runs on a
+# host's own make, shell, Perl and C library.
+stage0:
+  name: stagex
+  release: sx2026.11.1
+  registry: https://registry-1.docker.io/v2/stagex/
+  compilers:
+    c: gcc
+    cxx: g++
+    rust: rustc
+  authentication: "StageX signs each image's manifest digest by several maintainers' OpenPGP keys in its signatures repository; atomos's one verifier has no kind for an image's signatures yet, so the pin is atomos's own: each manifest's SHA-256, read from the registry on 2026-12-23 and each layer held to its digest when laid"
+  images:
+    - name: core-rust
+      digest: 05455cc9bd0dda129462a535da0443c58bc741e1de04577d018bd530e9f4a135
+    # rustc's driver links LLVM's C++ library, its ABI and unwinder; with
+    # core-libzstd and core-openssl below, StageX's rustc and cargo 1.97.1
+    # run in the root.
+    - name: core-libunwind
+      digest: 6310c829edc37d0b498c1d746cf9e43687d7f44dee2496ff8ab16978af3e9355
+    - name: core-libcxxabi
+      digest: 1c463e7d179f048ae97ceddfa16571096ac6f6d1d30e63155e25561f4d401ac1
+    - name: core-libcxx
+      digest: e5b17b99287cbfbe1d1ad55d6fba13d1cbed217f9f73b1c84ac0f77e16b756f8
+    - name: core-gcc
+      digest: 396679821776a7da0e5806e9ce78fd92113452a0977d90956f62a7caa32520db
+    - name: core-binutils
+      digest: 9dc813ba66d044748c731f1ff5259cc59ca199a675bb682b724529d500089767
+    - name: core-musl
+      digest: 94f77e4b1841987a42efce52aac54dbf230c152cb55c62da1967189a2705df89
+    - name: core-make
+      digest: 224e0158be845e591c1ebfedc3bda2495e7b45efff94674f9c5d6d8b08a59918
+    - name: core-bash
+      digest: f1e9107e8b2ce20c33dc47bf335d345bd337c51298efc7ca0e7805c3b8845bab
+    - name: core-busybox
+      digest: a094d1b5ad06943713e75849248d7f89546d15a3e74f42ec5b8f02375fd3706d
+    - name: core-python
+      digest: 6d7ef8e10df508fffb2de4a895fd9b3956e1834a788cdcbc65a08d971bfb950b
+    - name: core-perl
+      digest: 5d3031aa9cb926d40f6778fbdafe6721c2d9a2d223656946ba204c5dec0ea225
+    - name: core-bison
+      digest: 255f9287475bc12df3a33d24347280f1dbf2378c8650cfc11a1bff2ba4cc38b4
+    - name: core-gawk
+      digest: 0e66dcf083a4de152d7b710bdd0624887959d5fe0fb74949b5d76b59a09bf52e
+    - name: core-m4
+      digest: 8e0f459a44a59b038fe2e08aaf2f1d4aa466757e104ef5e6387d5bfbb20cf9d1
+    - name: core-sed
+      digest: fa6fcaa2f37d66045b3677d56695b5ca5fa33748d5f816716b02af5caed72c7a
+    - name: core-grep
+      digest: 9622f4f6cb5e4a897782573e7a7287ed2cc2e8e36ea4140cc2731530aec9f391
+    - name: core-coreutils
+      digest: 4941d68c446516fbe639dc711d6aad2c662f3899abf56aa5a936764f79da4d1f
+    - name: core-xz
+      digest: 89e995d7fd91256fe9501e64ba4ae7cb43e44889b84c0ae2c6d2fde19b9997b5
+    - name: core-gzip
+      digest: 8888fa7470e53aa6d13d76f0b07dd71e3d7954f0c310888ab5308ceef5e693b3
+    - name: core-tar
+      digest: 2f799a1b404cbaf831e2bf26f3a0af06b94100dbf75b0f39522fd30f6f715ddd
+    - name: core-diffutils
+      digest: 41cd16b99eac8acae840912cefa728210bef1a759b7e2696c284382e75183e38
+    - name: core-findutils
+      digest: d13601b0ff403c44bc5a6504ebe1215302de88de95ba1a7a4fdaf3b4991c5350
+    - name: core-texinfo
+      digest: ae722c1a920b2bc26536e0f6b9486a93794fbc44ff8195c143e9c2d3d016fc1b
+    - name: core-zlib
+      digest: 6b843e1875989a330d0b2051ddd1ab0178f01c9f476fb64727c8bd388eda9839
+    - name: core-libzstd
+      digest: 84c78c0000a4134df8a45661ab7e8ecb91dead720ff6b46c315380fb33cd0607
+    - name: core-openssl
+      digest: ef5159f30dd8c7c69fea779e609a50b0b0f3b47021c05595ae8f5467d41bf1d2
+    - name: core-bzip2
+      digest: 1df075d43e93b8ac2a26f0af6f6cb4e1a83bf042041578b8aad10de19692083a
+    - name: core-ncurses
+      digest: 75ff2773ec899b83185e6050d9bf5c80d54459531d708adca8dbab9f6189cb2f
+    - name: core-readline
+      digest: ddfc0a3cac794578e0fa24b07a547b5a922c5457b40819d9f7a93e8790e98574
+    - name: core-gettext
+      digest: a69fd224689682ce3fe9ab4e6a697b914c304f2989a92f3183ab6423ef3c60aa
+    - name: core-libffi
+      digest: 9970a8f65b70569ed6b33f39f8895c4cc62de1bd1a79166609a770e160101d9f
+    - name: core-expat
+      digest: 4d197ddbed3b9ee6a63fae1390b8113b33999bd8513c9658ace9cbc878589932
+    - name: core-sqlite3
+      digest: cb0c173ac473d4ffe41f625615c2687f0bfebf43bb09615974d596e0173d32f9
+    - name: core-gmp
+      digest: 0fa271f0897e9adb1d56230a614de09be04c3e704f5382f9d3d9fccd77244302
+    - name: core-mpfr
+      digest: 0132e58593de56802e782f390ca9b9a38058be8708d02d88cf585ac18c2ce16a
+    - name: core-mpc
+      digest: dcaa4ba465a020ac7edcc8a6c95565fb9c95957cc8983ab8dccfc598f16ac75b
+    - name: core-isl
+      digest: f51d6ccd9e391717ea074cd08998f153f783c43eb0c726bd665e0e0131716be9
+    - name: core-acl
+      digest: 391bb96f0b9cdcf1b8b31c3a47f53f47a71b1e617b70e72cd301c152a15c6a12
+    - name: core-attr
+      digest: 0bc3969c19f015f6408b7b952abca973f745e066120554f77038ea3d52f6d061
+    - name: core-xxhash
+      digest: 630d2e562bdb65c3006d481bbc8c093f39cc378a8fd64084865fe966360ce208
+    - name: user-rsync
+      digest: 17962b9271cc6134c1aa5edc6a3fafe18e27bdc8786f1fd400bbf82208fa2fb4
+passes:
+  # The tools: a cross binutils and a GCC without a C library, by the stage 0.
+  - recipe: binutils
+    place: tools
+    switches:
+      - with: sysroot
+        value: /sysroot
+        verified_in: [ld/configure.ac:79]
+  - recipe: gcc
+    place: tools
+    own: false
+    switches:
+      - set: enable-languages
+        value: c,c++
+        verified_in: [gcc/doc/install.texi:2124]
+      - with: sysroot
+        value: /sysroot
+        verified_in: [gcc/configure.ac:160, gcc/doc/install.texi:2760]
+      - with: glibc-version
+        value: "2.44"
+        verified_in: [gcc/configure.ac:6003, gcc/doc/install.texi:2660]
+      - with: newlib
+        verified_in: [configure.ac:290-291, gcc/doc/install.texi:2827]
+      - without: headers
+        verified_in: [configure.ac:288, gcc/doc/install.texi:2814]
+      - disable: shared
+        verified_in: [gcc/configure.ac:1048]
+      - disable: threads
+        verified_in: [gcc/configure.ac:994]
+      - disable: libatomic
+        verified_in: [configure.ac:556-565]
+      - disable: libstdcxx
+        verified_in: [configure.ac:528]
+      - enable: default-pie
+        verified_in: [gcc/configure.ac:7695]
+      - enable: default-ssp
+        verified_in: [gcc/configure.ac:6928]
+      - disable: multilib
+        verified_in: [gcc/doc/install.texi:1304]
+      - disable: libsanitizer
+        verified_in: [configure.ac:588-597]
+      - disable: libvtv
+        verified_in: [configure.ac:604-613]
+      - disable: libitm
+        verified_in: [configure.ac:572-581]
+      - disable: libgomp
+        verified_in: [configure.ac:545-551]
+      - disable: libquadmath
+        verified_in: [configure.ac:481]
+      - disable: libssp
+        verified_in: [configure.ac:523]
+      - disable: nls
+        verified_in: [gcc/configure.ac:2308, config/nls.m4:22]
+      - disable: werror
+        verified_in: [configure.ac:4381]
+      - without: isl
+        verified_in: [configure.ac:1999]
+      - without: zstd
+        verified_in: [gcc/configure.ac:1511]
+    make:
+      targets: [all-gcc, all-target-libgcc]
+      verified_in: [Makefile.in:12529, Makefile.in:50498]
+    install:
+      targets: [install-gcc, install-target-libgcc]
+      verified_in: [Makefile.in:12965, Makefile.in:50912]
+  # The sysroot: the kernel's headers and a C library, by the tools.
+  - recipe: linux-headers
+    place: sysroot
+  - recipe: glibc
+    place: sysroot
+    switches:
+      - with: headers
+        value: /sysroot/usr/include
+        verified_in: [configure.ac:170-171]
+  # The whole cross GCC, with the switches of the line's, against it.
+  - recipe: gcc
+    place: tools
+    switches:
+      - with: sysroot
+        value: /sysroot
+        verified_in: [gcc/configure.ac:160, gcc/doc/install.texi:2760]
+  # The sysroot's C library again, by the whole GCC: what the destination
+  # links is what it ships.
+  - recipe: glibc
+    place: sysroot
+    switches:
+      - with: headers
+        value: /sysroot/usr/include
+        verified_in: [configure.ac:170-171]
+  # The destination: what the line ships and builds with.
+  - recipe: linux-headers
+    place: destination
+  - recipe: glibc
+    place: destination
+    switches:
+      - with: headers
+        value: /sysroot/usr/include
+        verified_in: [configure.ac:170-171]
+  - recipe: binutils
+    place: destination
+  - recipe: gcc
+    place: destination
+    switches:
+      - with: build-sysroot
+        value: /sysroot
+        verified_in: [configure.ac:2979, gcc/doc/install.texi:2784]

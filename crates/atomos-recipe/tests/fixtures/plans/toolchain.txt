@@ -1,0 +1,158 @@
+== sysroot
+link /sysroot/lib -> usr/lib
+link /sysroot/lib64 -> usr/lib
+== binutils, tools
+environment PATH=/tools/bin:/usr/bin:/bin
+environment CC=gcc
+environment CXX=g++
+run in /build: /source/configure --prefix=/tools --build=x86_64-build-linux-gnu --host=x86_64-build-linux-gnu --target=x86_64-pc-linux-gnu --enable-deterministic-archives --enable-new-dtags --enable-default-hash-style=gnu --enable-warn-execstack --enable-warn-rwx-segments --enable-default-execstack=no --enable-separate-code --enable-relro --disable-gprofng --disable-nls --disable-werror --without-zstd --disable-jansson --with-sysroot=/sysroot
+run in /build: make
+run in /build: make install
+== gcc, tools
+environment PATH=/tools/bin:/usr/bin:/bin
+environment CC=gcc
+environment CXX=g++
+unpack gmp-6.3.0.tar.xz into /source/gmp
+unpack mpfr-4.2.2.tar.xz into /source/mpfr
+unpack mpc-1.3.1.tar.gz into /source/mpc
+run in /build: /source/configure --prefix=/tools --build=x86_64-build-linux-gnu --host=x86_64-build-linux-gnu --target=x86_64-pc-linux-gnu --enable-languages=c,c++ --with-sysroot=/sysroot --with-glibc-version=2.44 --with-newlib --without-headers --disable-shared --disable-threads --disable-libatomic --disable-libstdcxx --enable-default-pie --enable-default-ssp --disable-multilib --disable-libsanitizer --disable-libvtv --disable-libitm --disable-libgomp --disable-libquadmath --disable-libssp --disable-nls --disable-werror --without-isl --without-zstd --with-arch=x86-64-v3
+run in /build: make all-gcc all-target-libgcc
+run in /build: make install-gcc install-target-libgcc
+== linux-headers, sysroot
+environment PATH=/tools/bin:/usr/bin:/bin
+run in /source: make ARCH=x86_64 headers_install INSTALL_HDR_PATH=/sysroot/usr
+== glibc, sysroot
+environment PATH=/tools/bin:/usr/bin:/bin
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections
+environment LDFLAGS=
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include
+run in /build: make
+run in /build: make install DESTDIR=/sysroot
+== gcc, tools
+environment PATH=/tools/bin:/usr/bin:/bin
+environment CC=gcc
+environment CXX=g++
+unpack gmp-6.3.0.tar.xz into /source/gmp
+unpack mpfr-4.2.2.tar.xz into /source/mpfr
+unpack mpc-1.3.1.tar.gz into /source/mpc
+run in /build: /source/configure --prefix=/tools --build=x86_64-build-linux-gnu --host=x86_64-build-linux-gnu --target=x86_64-pc-linux-gnu --enable-languages=c,c++ --enable-default-pie --enable-default-ssp --enable-host-pie --enable-host-bind-now --enable-cet --enable-checking=release --with-linker-hash-style=gnu --enable-linker-build-id --enable-shared --enable-threads=posix --disable-multilib --disable-bootstrap --disable-libsanitizer --disable-libvtv --disable-libitm --disable-libgomp --disable-libquadmath --disable-libssp --disable-nls --disable-libstdcxx-pch --disable-werror --without-isl --without-zstd --with-sysroot=/sysroot --with-arch=x86-64-v3
+run in /build: make
+run in /build: make install
+== glibc, sysroot
+environment PATH=/tools/bin:/usr/bin:/bin
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections
+environment LDFLAGS=
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include
+run in /build: make
+run in /build: make install DESTDIR=/sysroot
+== linux-headers, destination
+environment PATH=/tools/bin:/usr/bin:/bin
+link /destination/sbin -> usr/sbin
+link /destination/usr/lib64 -> lib
+run in /source: make ARCH=x86_64 headers_install INSTALL_HDR_PATH=/destination/usr
+output development directory /usr/include/asm
+output development directory /usr/include/asm-generic
+output development directory /usr/include/cxl
+output development directory /usr/include/drm
+output development directory /usr/include/fwctl
+output development directory /usr/include/linux
+output development directory /usr/include/misc
+output development directory /usr/include/mtd
+output development directory /usr/include/rdma
+output development directory /usr/include/regulator
+output development directory /usr/include/scsi
+output development directory /usr/include/sound
+output development directory /usr/include/video
+output development directory /usr/include/xen
+== glibc, destination
+environment PATH=/tools/bin:/usr/bin:/bin
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections
+environment LDFLAGS=
+link /destination/sbin -> usr/sbin
+link /destination/usr/lib64 -> lib
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include
+run in /build: make
+run in /build: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+== binutils, destination
+environment PATH=/tools/bin:/usr/bin:/bin
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+link /destination/sbin -> usr/sbin
+link /destination/usr/lib64 -> lib
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-deterministic-archives --enable-new-dtags --enable-default-hash-style=gnu --enable-warn-execstack --enable-warn-rwx-segments --enable-default-execstack=no --enable-separate-code --enable-relro --disable-gprofng --disable-nls --disable-werror --without-zstd --disable-jansson
+run in /build: make
+run in /build: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output development file /usr/bin/addr2line 0755
+output development file /usr/bin/ar 0755
+output development file /usr/bin/as 0755
+output development file /usr/bin/c++filt 0755
+output development file /usr/bin/elfedit 0755
+output development file /usr/bin/gprof 0755
+output development file /usr/bin/ld 0755
+output development file /usr/bin/ld.bfd 0755
+output development file /usr/bin/nm 0755
+output development file /usr/bin/objcopy 0755
+output development file /usr/bin/objdump 0755
+output development file /usr/bin/ranlib 0755
+output development file /usr/bin/readelf 0755
+output development file /usr/bin/size 0755
+output development file /usr/bin/strings 0755
+output development file /usr/bin/strip 0755
+output development directory /usr/lib/bfd-plugins
+output development directory /usr/x86_64-pc-linux-gnu
+== gcc, destination
+environment PATH=/tools/bin:/usr/bin:/bin
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment CFLAGS_FOR_TARGET=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+link /destination/sbin -> usr/sbin
+link /destination/usr/lib64 -> lib
+unpack gmp-6.3.0.tar.xz into /source/gmp
+unpack mpfr-4.2.2.tar.xz into /source/mpfr
+unpack mpc-1.3.1.tar.gz into /source/mpc
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-languages=c,c++ --enable-default-pie --enable-default-ssp --enable-host-pie --enable-host-bind-now --enable-cet --enable-checking=release --with-linker-hash-style=gnu --enable-linker-build-id --enable-shared --enable-threads=posix --disable-multilib --disable-bootstrap --disable-libsanitizer --disable-libvtv --disable-libitm --disable-libgomp --disable-libquadmath --disable-libssp --disable-nls --disable-libstdcxx-pch --disable-werror --without-isl --without-zstd --with-build-sysroot=/sysroot --with-arch=x86-64-v3
+run in /build: make
+run in /build: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libgcc_s.so.1 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output runtime file /usr/lib/libstdc++.so.6.0.36 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output runtime link /usr/lib/libstdc++.so.6 -> libstdc++.so.6.0.36
+output runtime file /usr/lib/libatomic.so.1.2.0 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output runtime link /usr/lib/libatomic.so.1 -> libatomic.so.1.2.0
+output development file /usr/bin/c++ 0755
+output development file /usr/bin/cpp 0755
+output development file /usr/bin/g++ 0755
+output development file /usr/bin/gcc 0755
+output development file /usr/bin/gcc-ar 0755
+output development file /usr/bin/gcc-nm 0755
+output development file /usr/bin/gcc-ranlib 0755
+output development file /usr/bin/gcov 0755
+output development file /usr/bin/gcov-dump 0755
+output development file /usr/bin/gcov-tool 0755
+output development file /usr/bin/lto-dump 0755
+output development file /usr/bin/x86_64-pc-linux-gnu-c++ 0755
+output development file /usr/bin/x86_64-pc-linux-gnu-g++ 0755
+output development file /usr/bin/x86_64-pc-linux-gnu-gcc 0755
+output development file /usr/bin/x86_64-pc-linux-gnu-gcc-16.2.0 0755
+output development file /usr/bin/x86_64-pc-linux-gnu-gcc-ar 0755
+output development file /usr/bin/x86_64-pc-linux-gnu-gcc-nm 0755
+output development file /usr/bin/x86_64-pc-linux-gnu-gcc-ranlib 0755
+output development directory /usr/lib/gcc
+output development directory /usr/libexec/gcc
+output development directory /usr/include/c++
+output development file /usr/lib/libgcc_s.so 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libgcc_s_asneeded.so 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development link /usr/lib/libstdc++.so -> libstdc++.so.6.0.36
+output development file /usr/lib/libstdc++.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libstdc++exp.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libstdc++fs.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development file /usr/lib/libsupc++.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output development link /usr/lib/libatomic.so -> libatomic.so.1.2.0
+output development file /usr/lib/libatomic.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1

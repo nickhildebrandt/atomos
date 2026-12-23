@@ -16,10 +16,12 @@ use proptest::prelude::*;
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
+/// The recipe `name`, of the images' or of the toolchain's.
 fn recipe(name: &str) -> Recipe {
     line::recipes()
         .expect("the line's recipes")
         .into_iter()
+        .chain(line::toolchain_recipes().expect("the toolchain's recipes"))
         .find(|recipe| recipe.name.as_str() == name)
         .expect("the recipe")
 }
@@ -50,7 +52,9 @@ fn blessed(path: &std::path::Path, text: &str) {
 /// Oracle: the directory listing.
 #[test]
 fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
-    let [recipes, keys, tags] = line::files();
+    let [mut recipes, keys, tags] = line::files();
+    // The images' recipes and the toolchain's, each list in its names' order.
+    recipes.sort();
     for (place, compiled) in [("recipes", recipes), ("keys", keys), ("tags", tags)] {
         let mut listed: Vec<String> =
             std::fs::read_dir(std::path::Path::new(HERE).join("data").join(place))
@@ -66,11 +70,18 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
         listed.sort();
         assert_eq!(compiled, listed, "data/{place}");
     }
-    let recipes = line::recipes().expect("the line's recipes");
+    let mut recipes = line::recipes().expect("the line's recipes");
     assert_eq!(recipes.len(), 3);
+    let passes = line::toolchain_recipes().expect("the toolchain's recipes");
+    assert_eq!(passes.len(), 4);
+    recipes.extend(passes);
     for recipe in &recipes {
         let key = recipe.source.authentication.key().expect("each is signed");
         assert!(line::key(key.file.as_str()).is_some(), "{}", key.file);
+        for beside in recipe.build.beside() {
+            let key = beside.source.authentication.key().expect("each is signed");
+            assert!(line::key(key.file.as_str()).is_some(), "{}", key.file);
+        }
         if let atomos_recipe::source::Authentication::Tag(tag) = &recipe.source.authentication {
             assert!(line::tag(tag.file.as_str()).is_some(), "{}", tag.file);
         }
@@ -116,7 +127,29 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
     );
 }
 
-/// Requirement: `read_recipe`'s seeds are the line's own recipes, so that
+/// Requirement: a reviewer reads every command and variable of the
+/// toolchain's bootstrap before it runs, pass by pass (brief M24.5: "the
+/// toolchain recipe"). Technique: golden file, blessed with
+/// `ATOMOS_BLESS=1`. Oracle: the reviewed file -- each pass's switches held
+/// to their citations by eye, and the file is what the evidence build of
+/// measurement 0229 ran.
+#[test]
+fn the_toolchain_s_plans_are_the_reviewed_ones() {
+    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+    let toolchain = line::toolchain().expect("the line's toolchain");
+    let mut text = String::new();
+    for (title, planned) in toolchain.plan(&recipes, &BASE).expect("planned") {
+        let _ = writeln!(text, "== {title}");
+        text.push_str(&planned.to_string());
+    }
+    blessed(
+        &std::path::Path::new(HERE).join("tests/fixtures/plans/toolchain.txt"),
+        &text,
+    );
+}
+
+/// Requirement: `read_recipe`'s seeds are the line's own recipes, and
+/// `read_toolchain`'s its toolchain, so that
 /// the fuzzer starts from what the reader must take (CONTRIBUTING §7: a
 /// fuzz target for every parser). Technique: the corpus held to the data,
 /// blessed with `ATOMOS_BLESS=1`. Oracle: the data files.
@@ -130,6 +163,12 @@ fn the_fuzz_target_s_seeds_are_the_line_s_recipes() {
                 .expect("the recipe");
         blessed(&corpus.join(&file), &text);
     }
+    let toolchain = std::fs::read_to_string(std::path::Path::new(HERE).join("data/toolchain.yaml"))
+        .expect("the toolchain");
+    blessed(
+        &std::path::Path::new(HERE).join("../../fuzz/corpus/read_toolchain/toolchain.yaml"),
+        &toolchain,
+    );
 }
 
 /// The inputs of a key that the tests change one at a time.
@@ -159,7 +198,10 @@ fn the_line_s_keys_are_each_recipe_s_own_and_stable() {
             key
         })
         .collect();
-    assert!(keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2]);
+    let mut distinct = keys.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert_eq!(distinct.len(), keys.len());
 }
 
 proptest! {
@@ -213,14 +255,25 @@ proptest! {
         }
         let mut switched = recipe.clone();
         let switches = match &mut switched.build {
-            atomos_recipe::system::Build::Make(make) => &mut make.switches,
-            atomos_recipe::system::Build::Autotools(switches) => &mut switches.switches,
-            atomos_recipe::system::Build::Cargo(cargo) => &mut cargo.switches,
-            _ => unreachable!("the line's three kinds"),
+            atomos_recipe::system::Build::Make(make) => Some(&mut make.switches),
+            atomos_recipe::system::Build::Autotools(autotools) => Some(&mut autotools.switches),
+            atomos_recipe::system::Build::Cargo(cargo) => Some(&mut cargo.switches),
+            // The kernel's headers take no switch.
+            _ => None,
         };
-        let dropped = drop_switch % switches.len();
-        switches.remove(dropped);
-        prop_assert_ne!(base, key(&switched, &BASE, &environment, &epoch));
+        if let Some(switches) = switches {
+            let dropped = drop_switch % switches.len();
+            switches.remove(dropped);
+            prop_assert_ne!(base, key(&switched, &BASE, &environment, &epoch));
+        }
+        // A release beside its own, by its pin.
+        let mut beside = recipe.clone();
+        if let atomos_recipe::system::Build::Autotools(autotools) = &mut beside.build
+            && let Some(first) = autotools.beside.first_mut()
+        {
+            first.source.size += 1;
+            prop_assert_ne!(base, key(&beside, &BASE, &environment, &epoch));
+        }
         // The baseline is framed into every key as its word; with one level
         // decided (decision 0301) there is no second value to vary it by.
         let other = Line { profile: OTHER_PROFILE, ..BASE };
@@ -410,6 +463,13 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     assert_eq!(lines[1], "CONFIG_libuuid=y");
     assert!(lines.contains(&"# CONFIG_nls is not set".to_owned()));
     assert!(!planned.steps.contains(&Step::SeparateDebug));
+    // The kernel's headers, too, are its own Makefile's: no departure.
+    let headers = format!(
+        "{}profile:\n  departures:\n    - remove: -g\n      measurement: 1\n",
+        include_str!("../data/recipes/linux-headers.yaml")
+    );
+    let refused = read("linux-headers", &headers).expect_err("a departure of the headers");
+    assert!(atomos_error::said(&refused).contains("its own configuration and Makefile"));
     // Its profile is its configuration: a departure would reach nothing.
     let departed =
         format!("{text}profile:\n  departures:\n    - remove: -g\n      measurement: 1\n");
@@ -491,14 +551,22 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
     for (text, says) in [
         (openssl.replace("[LICENSE.txt:2-3]", "[]"), "says nowhere"),
         (
-            format!("{openssl}profile:\n  departures:\n    - add: lto=thin\n      measurement: 1\n"),
+            format!(
+                "{openssl}profile:\n  departures:\n    - add: lto=thin\n      measurement: 1\n"
+            ),
             "not a setting this recipe can add",
         ),
         (
-            openssl.replace("    - file: /usr/bin/openssl\n      mode: \"0755\"\n", "    - file: /usr/bin/openssl\n      mode: \"0755\"\n      from: apps/openssl\n"),
+            openssl.replace(
+                "    - file: /usr/bin/openssl\n      mode: \"0755\"\n",
+                "    - file: /usr/bin/openssl\n      mode: \"0755\"\n      from: apps/openssl\n",
+            ),
             "only there",
         ),
-        (zlib.replace("      from: target/release/libz.so.1\n", ""), "only there"),
+        (
+            zlib.replace("      from: target/release/libz.so.1\n", ""),
+            "only there",
+        ),
         // Every claim about the release cites it: the platform, the
         // install's targets, a library's link, a constraint.
         (
@@ -524,18 +592,31 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         ),
         // A feature of the processor, which only the baseline chooses.
         (
-            format!("{openssl}profile:\n  departures:\n    - add: -mavx512f\n      measurement: 1\n"),
+            format!(
+                "{openssl}profile:\n  departures:\n    - add: -mavx512f\n      measurement: 1\n"
+            ),
             "chooses a processor or its features",
         ),
         // A directory of a build that installs nothing itself.
         (
-            zlib.replace("  development:\n", "  development:\n    - directory: /usr/include/z\n"),
+            zlib.replace(
+                "  development:\n",
+                "  development:\n    - directory: /usr/include/z\n",
+            ),
             "no directory of its build",
         ),
-        (openssl.replace("mode: \"0755\"", "mode: \"+755\""), "no mode"),
         (
-            zlib.replace("  runtime:\n    - file: /usr/lib/libz.so.1\n      mode: \"0644\"\n      from: target/release/libz.so.1\n", "  runtime: []\n"),
-            "ships something",
+            openssl.replace("mode: \"0755\"", "mode: \"+755\""),
+            "no mode",
+        ),
+        (
+            include_str!("../data/recipes/linux-headers.yaml")
+                .split("  development:\n")
+                .next()
+                .expect("its outputs")
+                .to_owned()
+                + "  development: []\n",
+            "makes something",
         ),
     ] {
         let refused = read("openssl", &text).expect_err(says);
@@ -564,7 +645,8 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
 /// `atomos_image::elf::hardening`. CET's two features are not asserted:
 /// Debian's `crti.o`, `crtn.o` and `libc_nonshared.a` carry no property
 /// note, and the linker gives a library only the features every object of
-/// it has -- M24.5's glibc is built with them.
+/// it has -- M24.5's glibc is built with them
+/// (`what_the_toolchain_links_keeps_cet`).
 #[test]
 fn each_recipe_s_outputs_are_linked_hardened() {
     for (recipe_name, file, program) in [
@@ -600,4 +682,329 @@ fn each_recipe_s_outputs_are_linked_hardened() {
         let loaded = atomos_image::elf::read(&bytes).expect("an ELF file");
         assert_eq!(loaded.interpreter.is_some(), program, "{file}");
     }
+}
+
+/// Requirement: the toolchain's key is one value for the line -- the same
+/// each time it is worked out, another for another engine -- and it is the
+/// environment every other recipe's key is made with (brief M24.5;
+/// `Inputs::environment`). Technique: example, the line's own toolchain.
+/// Oracle: the key's definition (decision 0056: a key names everything its
+/// result is made of).
+#[test]
+fn the_toolchain_s_key_is_every_recipe_s_environment() {
+    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+    let toolchain = line::toolchain().expect("the line's toolchain");
+    let key = toolchain.key(&recipes, &BASE, b"epoch").expect("keyed");
+    assert_eq!(toolchain.key(&recipes, &BASE, b"epoch"), Ok(key));
+    assert_ne!(toolchain.key(&recipes, &BASE, b"another"), Ok(key));
+    // Every image recipe of the line is keyed with it as its environment,
+    // and a toolchain built otherwise keys each of them otherwise.
+    let otherwise = toolchain
+        .key(
+            &recipes,
+            &Line {
+                profile: OTHER_PROFILE,
+                ..BASE
+            },
+            b"epoch",
+        )
+        .expect("keyed");
+    for recipe in &line::recipes().expect("the line's recipes") {
+        let keyed = |environment: &[u8; 32]| {
+            recipe.key(
+                &BASE,
+                Inputs {
+                    environment,
+                    epoch: b"epoch",
+                },
+            )
+        };
+        assert_ne!(keyed(&key), keyed(&otherwise), "{}", recipe.name);
+    }
+}
+
+/// Requirement: what the line's toolchain links keeps CET -- a program and
+/// a shared library linked against its glibc's start files carry IBT and
+/// SHSTK, with the profile's other protections (brief M24.5, from
+/// reciperesource: "test the CET property note on a linked program and a
+/// linked library"). Technique: oracle over real outputs: `hello` and
+/// `libhello.so`, compiled and linked in a root of the toolchain's
+/// destination alone by its GCC with the line's compile and link line, on a
+/// build VM (measurement 0229, from the stage 0 of `StageX`). Oracle: the x86-64
+/// psABI's property note, read by `atomos_image::elf::hardening`; readelf
+/// said the same of both.
+#[test]
+fn what_the_toolchain_links_keeps_cet() {
+    for (file, program) in [("hello", true), ("libhello.so", false)] {
+        let bytes = std::fs::read(
+            std::path::Path::new(HERE)
+                .join("tests/fixtures/outputs")
+                .join(file),
+        )
+        .expect("the fixture");
+        let hardening = atomos_image::elf::hardening(&bytes).expect("an ELF file");
+        assert!(hardening.indirect_branch_tracking, "{file}: IBT");
+        assert!(hardening.shadow_stack, "{file}: SHSTK");
+        assert!(hardening.position_independent, "{file}: PIE");
+        assert!(
+            hardening.relro && hardening.bind_now,
+            "{file}: RELRO, BIND_NOW"
+        );
+        assert!(
+            hardening.stack_not_executable,
+            "{file}: no executable stack"
+        );
+        let loaded = atomos_image::elf::read(&bytes).expect("an ELF file");
+        assert_eq!(
+            loaded.interpreter.as_deref(),
+            program.then_some("/lib64/ld-linux-x86-64.so.2"),
+            "{file}"
+        );
+    }
+}
+
+proptest! {
+    /// Requirement: the toolchain's key covers every input -- the stage 0's
+    /// name, release, compilers and every image, every pass's place and
+    /// switches, every recipe's source, the line's build profile and the
+    /// engine's epoch -- and nothing that makes no other bytes: a citation
+    /// (brief M24.5: "the toolchain recipe's key covers every input"). The
+    /// line's processor level is in it too, in every pass's plan, but has
+    /// no second value to change to (`Level` is x86-64-v3 alone, decision
+    /// 0301). Technique: property, each input changed alone. Oracle: the
+    /// invariant that a key names everything its result is made of
+    /// (decision 0056).
+    #[test]
+    fn the_toolchain_s_key_changes_with_every_input(
+        image in 0..38_usize,
+        pass in 0..10_usize,
+        flip in 0..32_usize,
+        epoch in proptest::collection::vec(any::<u8>(), 0..16),
+        other_epoch in proptest::collection::vec(any::<u8>(), 0..16),
+    ) {
+        let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+        let toolchain = line::toolchain().expect("the line's toolchain");
+        let key = |toolchain: &atomos_recipe::toolchain::Toolchain, recipes: &[Recipe], line: &Line, epoch: &[u8]| {
+            toolchain.key(recipes, line, epoch).expect("keyed")
+        };
+        let base = key(&toolchain, &recipes, &BASE, &epoch);
+        prop_assert_eq!(base, key(&toolchain, &recipes, &BASE, &epoch), "a function");
+        if other_epoch != epoch {
+            prop_assert_ne!(base, key(&toolchain, &recipes, &BASE, &other_epoch));
+        }
+        // A stage 0 image's pin.
+        let mut repinned = toolchain.clone();
+        let pinned = &mut repinned.stage0.images[image % toolchain.stage0.images.len()];
+        let mut digest = *pinned.digest.bytes();
+        digest[flip] ^= 1;
+        pinned.digest = atomos_recipe::value::Sha256::try_from(hex::encode(digest)).expect("a digest");
+        prop_assert_ne!(base, key(&repinned, &recipes, &BASE, &epoch));
+        // The stage 0's name, release and each of its compilers.
+        let word = |text: &str| atomos_recipe::value::Word::try_from(text.to_owned()).expect("a word");
+        let mut renamed = toolchain.clone();
+        renamed.stage0.name = atomos_recipe::value::Name::try_from("other".to_owned()).expect("a name");
+        prop_assert_ne!(base, key(&renamed, &recipes, &BASE, &epoch));
+        let mut released = toolchain.clone();
+        released.stage0.release = word("sx0000.00.0");
+        prop_assert_ne!(base, key(&released, &recipes, &BASE, &epoch));
+        for compiler in 0..3 {
+            let mut recompiled = toolchain.clone();
+            let compilers = &mut recompiled.stage0.compilers;
+            *[&mut compilers.c, &mut compilers.cxx, &mut compilers.rust][compiler] = word("other-cc");
+            prop_assert_ne!(base, key(&recompiled, &recipes, &BASE, &epoch), "compiler {}", compiler);
+        }
+        // A pass's place, and a switch of one.
+        let mut moved = toolchain.clone();
+        let at = pass % moved.passes.len();
+        moved.passes[at].place = match moved.passes[at].place {
+            atomos_recipe::toolchain::Place::Destination => atomos_recipe::toolchain::Place::Sysroot,
+            _ => atomos_recipe::toolchain::Place::Destination,
+        };
+        prop_assert_ne!(base, key(&moved, &recipes, &BASE, &epoch));
+        let mut switched = toolchain.clone();
+        if let Some(first) = switched.passes.iter_mut().find(|pass| !pass.switches.is_empty()) {
+            first.switches.pop();
+            prop_assert_ne!(base, key(&switched, &recipes, &BASE, &epoch));
+        }
+        // A recipe's source, which some pass builds.
+        let mut resourced = recipes.clone();
+        let named = &toolchain.passes[at].recipe;
+        let recipe = resourced.iter_mut().find(|recipe| &recipe.name == named).expect("its recipe");
+        recipe.source.size += 1;
+        prop_assert_ne!(base, key(&toolchain, &resourced, &BASE, &epoch));
+        // The line's profile.
+        let other = Line { profile: OTHER_PROFILE, ..BASE };
+        prop_assert_ne!(base, key(&toolchain, &recipes, &other, &epoch));
+        // What makes no other bytes keeps the key: a citation.
+        let mut recited = recipes.clone();
+        for recipe in &mut recited {
+            recipe.licence.verified_in = atomos_recipe::value::Citations::try_from(vec![
+                atomos_recipe::value::Citation::try_from("COPYING:1".to_owned()).expect("a citation"),
+            ])
+            .expect("citations");
+        }
+        prop_assert_eq!(base, key(&toolchain, &recited, &BASE, &epoch));
+    }
+}
+
+/// Requirement: the toolchain's passes build for the machines their places
+/// say, never natively -- the tools for the target, the rest for it as
+/// their host -- and only the destination's are compiled with the line's
+/// profile and have their debug information separated (brief M24.5:
+/// "a host package removed changes nothing"). Technique: specification
+/// table over the line's own toolchain. Oracle: autoconf's `--build`,
+/// `--host` and `--target`, and the GNU name of the build machine.
+#[test]
+fn every_pass_is_a_cross_build_and_only_the_destination_ships() {
+    use atomos_recipe::toolchain::{BUILD, TARGET};
+    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+    let toolchain = line::toolchain().expect("the line's toolchain");
+    let plans = toolchain.plan(&recipes, &BASE).expect("planned");
+    assert_eq!(plans.len(), 11);
+    let (links, passes) = plans.split_first().expect("the sysroot's links");
+    assert_eq!(links.0, "sysroot");
+    assert!(
+        links
+            .1
+            .steps
+            .iter()
+            .all(|step| matches!(step, Step::Link { path, .. } if path.starts_with("/sysroot/")))
+    );
+    for (title, planned) in passes {
+        let place = title.rsplit(", ").next().expect("a place");
+        let configure = planned.steps.iter().find_map(|step| match step {
+            Step::Run { command, .. } if command[0] == "/source/configure" => Some(command),
+            _ => None,
+        });
+        if let Some(configure) = configure {
+            assert!(configure.contains(&format!("--build={BUILD}")), "{title}");
+            let machine = if place == "tools" {
+                format!("--target={TARGET}")
+            } else {
+                format!("--host={TARGET}")
+            };
+            assert!(configure.contains(&machine), "{title}");
+        }
+        let profiled = planned.environment.iter().any(|(name, _)| name == "CFLAGS");
+        let headers = title.starts_with("linux-headers");
+        assert_eq!(profiled, place != "tools" && !headers, "{title}");
+        assert_eq!(
+            planned.steps.last() == Some(&Step::SeparateDebug),
+            place == "destination" && !headers,
+            "{title}"
+        );
+    }
+}
+
+/// Requirement: GCC takes the line's processor level as its default from
+/// the line, never from its recipe (brief M24.5: "the toolchain sets no
+/// processor baseline of its own"). Technique: example. Oracle: GCC's
+/// `--with-arch` (`gcc/doc/install.texi:1723`).
+#[test]
+fn gcc_s_default_level_is_the_line_s() {
+    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+    let toolchain = line::toolchain().expect("the line's toolchain");
+    let plans = toolchain.plan(&recipes, &BASE).expect("planned");
+    let (_, planned) = plans
+        .iter()
+        .find(|(title, _)| title == "gcc, tools")
+        .expect("the first GCC");
+    let configure = planned
+        .steps
+        .iter()
+        .find_map(|step| match step {
+            Step::Run { command, .. } if command[0] == "/source/configure" => Some(command),
+            _ => None,
+        })
+        .expect("configured");
+    assert_eq!(
+        configure.last().map(String::as_str),
+        Some(format!("--with-arch={}", BASE.baseline.word()).as_str())
+    );
+    // Its releases beside its own are unpacked first, into its tree.
+    assert_eq!(
+        planned.steps[0].to_string(),
+        "unpack gmp-6.3.0.tar.xz into /source/gmp"
+    );
+}
+
+/// Requirement: glibc 2.44's release, which lacks its maintained branch's
+/// security fixes, is built only as a stage of the bootstrap and delivered
+/// by nothing until the owner answers debianexit's Q1 (the coordinator's
+/// ruling on toolchainboot's review, 2026-12-23). Technique: example over
+/// the line's toolchain. Oracle: the plans' declared outputs -- what a
+/// build delivers.
+#[test]
+fn a_held_recipe_is_built_but_delivers_nothing() {
+    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+    let toolchain = line::toolchain().expect("the line's toolchain");
+    let held: Vec<&str> = recipes
+        .iter()
+        .filter(|recipe| recipe.held.is_some())
+        .map(|recipe| recipe.name.as_str())
+        .collect();
+    assert_eq!(held, ["glibc"]);
+    let plans = toolchain.plan(&recipes, &BASE).expect("planned");
+    let mut glibc_passes = 0;
+    for (title, planned) in &plans {
+        if title.starts_with("glibc, ") {
+            glibc_passes += 1;
+            assert!(planned.outputs.is_empty(), "{title}");
+        } else if title.ends_with(", destination") {
+            assert!(!planned.outputs.is_empty(), "{title}");
+        }
+    }
+    // Built three times -- twice for the sysroot, once for the destination.
+    assert_eq!(glibc_passes, 3);
+}
+
+/// Requirement: a bill of materials names every licence of what a recipe
+/// builds from -- GCC's GMP, MPFR and MPC, linked into cc1 and lto1, each
+/// under its own (review of toolchainboot, finding 9). Technique: example.
+/// Oracle: each release's README, cited in the recipe.
+#[test]
+fn gcc_s_licences_are_its_own_and_its_beside_releases() {
+    let gcc = recipe("gcc");
+    let licences: Vec<&str> = gcc
+        .licences()
+        .map(|licensed| licensed.expression.as_str())
+        .collect();
+    assert_eq!(
+        licences,
+        [
+            "GPL-3.0-or-later",
+            "LGPL-3.0-or-later OR GPL-2.0-or-later",
+            "LGPL-3.0-or-later",
+            "LGPL-3.0-or-later",
+        ]
+    );
+    // A recipe with nothing beside it names its release's alone.
+    assert_eq!(recipe("openssl").licences().count(), 1);
+}
+
+/// Requirement: the first GCC, built before any C library exists, is told
+/// the version of the C library the line builds, so that it assumes what
+/// that library has (`gcc/doc/install.texi`, `--with-glibc-version`).
+/// Technique: example, against the recipe. Oracle: glibc's recipe's
+/// version.
+#[test]
+fn the_first_gcc_knows_the_line_s_glibc() {
+    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+    let toolchain = line::toolchain().expect("the line's toolchain");
+    let plans = toolchain.plan(&recipes, &BASE).expect("planned");
+    let (_, first) = plans
+        .iter()
+        .find(|(title, _)| title == "gcc, tools")
+        .expect("the first GCC");
+    let told = first
+        .steps
+        .iter()
+        .find_map(|step| match step {
+            Step::Run { command, .. } => command
+                .iter()
+                .find_map(|argument| argument.strip_prefix("--with-glibc-version=")),
+            _ => None,
+        })
+        .expect("--with-glibc-version");
+    assert_eq!(told, recipe("glibc").version.as_str());
 }

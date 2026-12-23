@@ -10,6 +10,7 @@
 //! | Kind | `enable` | `disable` | `with` / `without` | `set` |
 //! |---|---|---|---|---|
 //! | `autotools` | `--enable-N` | `--disable-N` | `--with-N[=V]` / `--without-N` | `--N=V` |
+//! | `headers` | -- | -- | -- | -- |
 //! | `meson` | `-DN=enabled` | `-DN=disabled` | -- | `-DN=V` |
 //! | `cmake` | `-DN=ON` | `-DN=OFF` | -- | `-DN=V` |
 //! | `make` | `enable-N` | `no-N` | -- | `--N=V` |
@@ -17,14 +18,32 @@
 //! | `kernel` | `CONFIG_N=y` | `# CONFIG_N is not set` | -- | `CONFIG_N=V` |
 //!
 //! `make` is a Makefile configured by the project's own script in
-//! OpenSSL's grammar (`Configure`: `enable-N`, `no-N`, `--N=V`). A switch a
-//! kind does not spell is refused where it is written.
+//! OpenSSL's grammar (`Configure`: `enable-N`, `no-N`, `--N=V`). `headers`
+//! is the Linux kernel's own installation of its user-space interface
+//! (`make headers_install`), which takes no switch. A switch a kind does not
+//! spell is refused where it is written.
+//!
+//! An `autotools` build also takes, besides its switches:
+//!
+//! - **a `variable`**, spelled `N=V`: a value of configure's cache given on
+//!   its command line, autoconf's documented way to settle a test the
+//!   project leaves to the builder (glibc's `libc_cv_slibdir`, where x86-64
+//!   would otherwise put the C library in `/lib64`);
+//! - **its `baseline`**: the option by which the build takes the line's
+//!   processor level as its own default (GCC's `--with-arch`), so that what
+//!   a compiler of the toolchain makes is for the line's level without any
+//!   recipe naming it -- the value is the line's, never the recipe's;
+//! - **releases `beside` it**: a further release unpacked into a directory
+//!   of the source tree, where the project's own documentation builds it as
+//!   part of its own (GCC's GMP, MPFR and MPC), each pinned and
+//!   authenticated as a source is.
 
 use std::fmt;
 
 use serde::Deserialize;
 
 use super::profile::Language;
+use super::source::Source;
 use super::value::{Citations, Sha256, Word};
 
 /// One switch a recipe sets, and where its release's build file says what
@@ -51,6 +70,8 @@ pub enum Toggle {
     Without(Word),
     /// An option set to a value.
     Set(Word, Word),
+    /// A value of configure's cache, given on its command line.
+    Variable(Word, Word),
 }
 
 impl Toggle {
@@ -63,6 +84,7 @@ impl Toggle {
             Self::With(..) => "with",
             Self::Without(_) => "without",
             Self::Set(..) => "set",
+            Self::Variable(..) => "variable",
         }
     }
 
@@ -74,7 +96,8 @@ impl Toggle {
             | Self::Disable(name)
             | Self::With(name, _)
             | Self::Without(name)
-            | Self::Set(name, _) => name,
+            | Self::Set(name, _)
+            | Self::Variable(name, _) => name,
         }
     }
 }
@@ -93,6 +116,8 @@ struct RawSwitch {
     #[serde(default)]
     set: Option<Word>,
     #[serde(default)]
+    variable: Option<Word>,
+    #[serde(default)]
     value: Option<Word>,
     verified_in: Citations,
 }
@@ -101,10 +126,10 @@ struct RawSwitch {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unbuildable {
     /// A `set` without its value.
-    #[error("set: {0} names no value")]
+    #[error("{0} names no value")]
     Valueless(String),
     /// None, or more than one, of the switch's kinds.
-    #[error("a switch is one of enable, disable, with, without or set -- exactly one")]
+    #[error("a switch is one of enable, disable, with, without, set or variable -- exactly one")]
     NotOneToggle,
     /// A value given to a switch that takes none.
     #[error("{kind}: {name} takes no value")]
@@ -115,7 +140,9 @@ pub enum Unbuildable {
         name: String,
     },
     /// None, or more than one, build system.
-    #[error("a build is one of autotools, meson, cmake, make, cargo or kernel -- exactly one")]
+    #[error(
+        "a build is one of autotools, meson, cmake, make, cargo, kernel or headers -- exactly one"
+    )]
     NotOneKind,
     /// A switch the build system does not spell.
     #[error("{toggle}: {name} is no switch a {build} build spells{why}")]
@@ -129,9 +156,30 @@ pub enum Unbuildable {
         /// What the kind takes instead, where that is not plain.
         why: &'static str,
     },
+    /// A configure variable whose name is no shell variable's, which
+    /// configure would take for an option or refuse.
+    #[error("variable: {0} is no variable's name (a letter or _, then letters, digits or _)")]
+    NotAVariable(String),
+    /// An autoconf named that is no older one: a current one is said by
+    /// naming none.
+    #[error(
+        "autoconf {0} is named, but only a configure older than autoconf 2.70 is: a current one \
+         is said by naming none"
+    )]
+    CurrentAutoconf(String),
     /// None, or both, of a check's command and its reason.
     #[error("a check is a command, or none with the reason no test is run -- exactly one")]
     NotOneCheck,
+}
+
+/// Whether `name` is a shell variable's name, as configure takes
+/// `NAME=VALUE` among its arguments.
+fn is_variable_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 impl TryFrom<RawSwitch> for Switch {
@@ -153,11 +201,20 @@ impl TryFrom<RawSwitch> for Switch {
         if let Some(name) = raw.with {
             toggles.push((Toggle::With(name, value.clone()), true));
         }
-        if let Some(name) = raw.set {
+        for (name, variable) in [(raw.set, false), (raw.variable, true)] {
+            let Some(name) = name else { continue };
             let Some(value) = value.clone() else {
                 return Err(Unbuildable::Valueless(name.to_string()));
             };
-            toggles.push((Toggle::Set(name, value), true));
+            let toggle = if variable {
+                if !is_variable_name(name.as_str()) {
+                    return Err(Unbuildable::NotAVariable(name.to_string()));
+                }
+                Toggle::Variable(name, value)
+            } else {
+                Toggle::Set(name, value)
+            };
+            toggles.push((toggle, true));
         }
         let Some((toggle, takes_value)) = toggles.pop().filter(|_| toggles.is_empty()) else {
             return Err(Unbuildable::NotOneToggle);
@@ -179,8 +236,8 @@ impl TryFrom<RawSwitch> for Switch {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "RawBuild")]
 pub enum Build {
-    /// `./configure`, `make`, `make install`.
-    Autotools(Switches),
+    /// `configure` run in the build directory, `make`, `make install`.
+    Autotools(Autotools),
     /// `meson setup`, `meson compile`, `meson install`.
     Meson(Switches),
     /// `cmake`, `cmake --build`, `cmake --install`.
@@ -192,7 +249,112 @@ pub enum Build {
     Cargo(Cargo),
     /// The Linux kernel's Kconfig and Makefile.
     Kernel(Switches),
+    /// The Linux kernel's user-space interface, installed by its own
+    /// Makefile: what the C library is built against.
+    Headers(Headers),
 }
+
+/// An autotools build: its switches, the option it takes the line's
+/// processor level by, and the releases unpacked beside it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Autotools {
+    /// The switches, in the order passed.
+    #[serde(default)]
+    pub switches: Vec<Switch>,
+    /// The option by which it takes the line's processor level as its own
+    /// default, if it has one: `with: arch` is `--with-arch=<level>`.
+    #[serde(default)]
+    pub baseline: Option<LevelOption>,
+    /// Further releases unpacked into its source tree.
+    #[serde(default)]
+    pub beside: Vec<Beside>,
+    /// The autoconf its `configure` was generated by, where it is older
+    /// than 2.70: none says a current one.
+    #[serde(default)]
+    pub autoconf: Option<Autoconf>,
+}
+
+impl Autotools {
+    /// Whether its `configure` takes `--runstatedir`, which autoconf 2.70
+    /// added: a `configure` of 2.69 refuses it (binutils', GCC's).
+    #[must_use]
+    pub fn takes_runstatedir(&self) -> bool {
+        self.autoconf.is_none()
+    }
+}
+
+/// The autoconf an older `configure` was generated by, and where it says
+/// so.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, try_from = "RawAutoconf")]
+pub struct Autoconf {
+    /// Its version, older than 2.70.
+    pub version: Word,
+    /// Where the `configure` says it.
+    pub verified_in: Citations,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAutoconf {
+    version: Word,
+    verified_in: Citations,
+}
+
+impl TryFrom<RawAutoconf> for Autoconf {
+    type Error = Unbuildable;
+
+    fn try_from(raw: RawAutoconf) -> Result<Self, Unbuildable> {
+        let older = raw
+            .version
+            .as_str()
+            .split_once('.')
+            .and_then(|(major, minor)| {
+                Some((major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?))
+            })
+            .is_some_and(|version| version < (2, 70));
+        if older {
+            Ok(Self {
+                version: raw.version,
+                verified_in: raw.verified_in,
+            })
+        } else {
+            Err(Unbuildable::CurrentAutoconf(raw.version.to_string()))
+        }
+    }
+}
+
+/// The option a build takes the line's processor level by.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LevelOption {
+    /// The `--with-` option's name.
+    pub with: Word,
+    /// Where the release's build files say it.
+    pub verified_in: Citations,
+}
+
+/// A further release unpacked into a directory of the source tree, where
+/// the project's documentation says it builds it as part of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Beside {
+    /// The directory, in the source tree.
+    pub directory: Word,
+    /// Its release's own licence, and where its files say it: what is
+    /// built from it into the recipe's programs is under it too.
+    pub licence: super::Licensed,
+    /// Its release, pinned and authenticated.
+    pub source: Source,
+    /// Where the project's documentation says so.
+    pub verified_in: Citations,
+}
+
+/// The kernel's headers' build, which takes nothing but the release.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Headers {}
 
 /// The switches of a kind that needs nothing else.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
@@ -302,7 +464,7 @@ pub struct Library {
 #[serde(deny_unknown_fields)]
 struct RawBuild {
     #[serde(default)]
-    autotools: Option<Switches>,
+    autotools: Option<Autotools>,
     #[serde(default)]
     meson: Option<Switches>,
     #[serde(default)]
@@ -313,6 +475,8 @@ struct RawBuild {
     cargo: Option<Cargo>,
     #[serde(default)]
     kernel: Option<Switches>,
+    #[serde(default)]
+    headers: Option<Headers>,
 }
 
 impl TryFrom<RawBuild> for Build {
@@ -326,6 +490,7 @@ impl TryFrom<RawBuild> for Build {
             raw.make.map(Self::Make),
             raw.cargo.map(Self::Cargo),
             raw.kernel.map(Self::Kernel),
+            raw.headers.map(Self::Headers),
         ]
         .into_iter()
         .flatten()
@@ -349,6 +514,7 @@ impl Build {
             Self::Make(_) => "make",
             Self::Cargo(_) => "cargo",
             Self::Kernel(_) => "kernel",
+            Self::Headers(_) => "headers",
         }
     }
 
@@ -365,12 +531,29 @@ impl Build {
     #[must_use]
     pub fn switches(&self) -> &[Switch] {
         match self {
-            Self::Autotools(switches)
-            | Self::Meson(switches)
-            | Self::Cmake(switches)
-            | Self::Kernel(switches) => &switches.switches,
+            Self::Autotools(autotools) => &autotools.switches,
+            Self::Meson(switches) | Self::Cmake(switches) | Self::Kernel(switches) => {
+                &switches.switches
+            }
             Self::Make(make) => &make.switches,
             Self::Cargo(cargo) => &cargo.switches,
+            Self::Headers(_) => &[],
+        }
+    }
+
+    /// Whether it is built by the kernel's own Makefile and configuration,
+    /// which no setting of the profile reaches.
+    #[must_use]
+    pub fn kernel_s_own(&self) -> bool {
+        matches!(self, Self::Kernel(_) | Self::Headers(_))
+    }
+
+    /// The releases unpacked beside its own.
+    #[must_use]
+    pub fn beside(&self) -> &[Beside] {
+        match self {
+            Self::Autotools(autotools) => &autotools.beside,
+            _ => &[],
         }
     }
 
@@ -392,6 +575,7 @@ impl Build {
             (Self::Autotools(_) | Self::Make(_), Toggle::Set(name, value)) => {
                 Some(format!("--{name}={value}"))
             }
+            (Self::Autotools(_), Toggle::Variable(name, value)) => Some(format!("{name}={value}")),
             (Self::Meson(_), Toggle::Enable(name)) => Some(format!("-D{name}=enabled")),
             (Self::Meson(_), Toggle::Disable(name)) => Some(format!("-D{name}=disabled")),
             (Self::Meson(_) | Self::Cmake(_), Toggle::Set(name, value)) => {
@@ -617,6 +801,88 @@ mod tests {
             "command: [make]\nnone: x\n",
         ] {
             assert!(check(refused).is_err(), "{refused}");
+        }
+    }
+
+    /// Requirement: a configure variable is autotools' alone, spelled
+    /// `N=V` with its value; the kernel's headers take no switch, nothing
+    /// of the profile and no release beside them (autoconf's `VAR=VALUE`
+    /// argument; Linux's `make headers_install`). Technique: decision table
+    /// over kind and toggle. Oracle: autoconf's manual, "Defining
+    /// Variables".
+    #[test]
+    fn a_configure_variable_is_autotools_alone_and_headers_take_nothing() {
+        let variable = Toggle::Variable(word("libc_cv_slibdir"), word("/usr/lib"));
+        let autotools = build("autotools: {}\n").expect("autotools");
+        assert_eq!(
+            autotools.spelled(&variable),
+            Ok("libc_cv_slibdir=/usr/lib".to_owned())
+        );
+        for other in ["meson: {}\n", "kernel: {}\n", "headers: {}\n"] {
+            assert!(
+                build(other).expect(other).spelled(&variable).is_err(),
+                "{other}"
+            );
+        }
+        let headers = build("headers: {}\n").expect("headers");
+        assert_eq!(headers.kind(), "headers");
+        assert!(headers.switches().is_empty() && headers.beside().is_empty());
+        assert!(headers.kernel_s_own() && build("kernel: {}\n").expect("kernel").kernel_s_own());
+        assert!(!autotools.kernel_s_own());
+        let valueless = atomos_yaml::read::<Switch>("variable: a\nverified_in: [a:1]\n")
+            .expect_err("a variable without its value");
+        assert!(
+            atomos_error::said(&valueless).contains("a names no value"),
+            "{}",
+            atomos_error::said(&valueless)
+        );
+        assert_eq!(variable.kind(), "variable");
+        assert_eq!(variable.name().as_str(), "libc_cv_slibdir");
+        // Its name is a shell variable's: a letter or an underscore first,
+        // then letters, digits and underscores -- never an option.
+        for name in ["_x", "CC_FOR_BUILD", "libc_cv_slibdir"] {
+            let text = format!("variable: {name}\nvalue: v\nverified_in: [a:1]\n");
+            assert!(atomos_yaml::read::<Switch>(&text).is_ok(), "{name}");
+        }
+        for name in ["--prefix", "9a", "a-b"] {
+            let text = format!("variable: {name}\nvalue: v\nverified_in: [a:1]\n");
+            let refused = atomos_yaml::read::<Switch>(&text).expect_err(name);
+            assert!(
+                atomos_error::said(&refused).contains(&format!("{name} is no variable's name")),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
+    /// Requirement: a recipe names the autoconf of its configure only where
+    /// it is older than 2.70, and then its plan passes no `--runstatedir`,
+    /// which such a configure refuses (binutils 2.47's and GCC 16.2's,
+    /// `configure:3`: "Generated by GNU Autoconf 2.69"). Technique:
+    /// boundary values around 2.70. Oracle: autoconf 2.70's NEWS, which
+    /// added `--runstatedir`.
+    #[test]
+    fn only_an_older_autoconf_is_named_and_it_takes_no_runstatedir() {
+        // An autotools build whose configure takes --runstatedir.
+        let autotools = |text: &str| {
+            build(text).map(|built| {
+                matches!(built, Build::Autotools(ref autotools) if autotools.takes_runstatedir())
+            })
+        };
+        let named = |version: &str| {
+            format!(
+                "autotools:\n  autoconf:\n    version: \"{version}\"\n    verified_in: [configure:3]\n"
+            )
+        };
+        assert_eq!(autotools("autotools: {}\n"), Ok(true));
+        assert_eq!(autotools(&named("2.69")), Ok(false));
+        for current in ["2.70", "2.72", "3.0", "2", "x.y"] {
+            let refused = autotools(&named(current)).expect_err(current);
+            assert!(
+                atomos_error::said(&refused).contains("older than autoconf 2.70"),
+                "{current}: {}",
+                atomos_error::said(&refused)
+            );
         }
     }
 }

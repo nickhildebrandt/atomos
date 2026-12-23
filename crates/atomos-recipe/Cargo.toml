@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed"
+description = "The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches, the one build profile and processor baseline, its check, its outputs and its watch -- and the toolchain the line is built with, bootstrapped from a pinned stage 0, read from atomos's configuration language, planned and keyed"
 
 [dependencies]
 # A recipe's key, SHA-256 over its parts framed by their lengths, and a

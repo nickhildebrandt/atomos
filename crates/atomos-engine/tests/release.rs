@@ -222,18 +222,25 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
 }
 
 /// Requirement: every key the line carries is its recipe's pinned
-/// certificate alone, so that a recipe added with a key file that holds
+/// certificate alone -- a release's beside a recipe's own too -- so that a recipe added with a key file that holds
 /// another is refused here, before any release is verified against it.
 /// Technique: exhaustive over the line. Oracle: each recipe's own pin.
 #[test]
 fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
-    for recipe in atomos_recipe::line::recipes().expect("the line's recipes") {
-        let key = recipe.source.authentication.key().expect("each is signed");
-        let file = atomos_recipe::line::key(key.file.as_str()).expect("carried");
-        let pin = key.sha256.to_string();
-        let keyring = Keyring::pinned(file, &[&pin])
-            .unwrap_or_else(|error| panic!("{}: {}", key.file, atomos_error::said(&error)));
-        assert_eq!(keyring.pins(), [pin], "{}", key.file);
+    let images = atomos_recipe::line::recipes().expect("the line's recipes");
+    let passes = atomos_recipe::line::toolchain_recipes().expect("the toolchain's recipes");
+    for recipe in images.into_iter().chain(passes) {
+        // The recipe's own release, and every release unpacked beside it.
+        let sources = std::iter::once(&recipe.source)
+            .chain(recipe.build.beside().iter().map(|beside| &beside.source));
+        for source in sources {
+            let key = source.authentication.key().expect("each is signed");
+            let file = atomos_recipe::line::key(key.file.as_str()).expect("carried");
+            let pin = key.sha256.to_string();
+            let keyring = Keyring::pinned(file, &[&pin])
+                .unwrap_or_else(|error| panic!("{}: {}", key.file, atomos_error::said(&error)));
+            assert_eq!(keyring.pins(), [pin], "{}", key.file);
+        }
     }
 }
 

@@ -1,0 +1,237 @@
+# GCC 16.2, the C and C++ compiler of the base line's toolchain (M24.5),
+# and the source of the runtime libraries every program links: libgcc_s
+# (every Rust program, glibc's unwinding), libstdc++ (the C++ components)
+# and libatomic. Built only as passes of the toolchain (data/toolchain.yaml):
+# by the stage 0 as cross tools, then by them for the line.
+#
+# Its compiler defaults are the line's: position-independent programs (so
+# that no recipe's flags need -fPIE or -pie, which break a shared library's
+# link), the stack protector, and the line's processor level, which it
+# takes by --with-arch from the line, never from this file. Its runtime
+# libraries carry CET (--enable-cet). Left out: the sanitizers, VTable
+# verification, transactional memory, OpenMP, quad-precision maths (no
+# Fortran), libssp (glibc's own stack protector), precompiled headers,
+# translations and multilib (no 32-bit: the owner, 2026-12-23 02:29); isl
+# and zstd not taken, so that a host's libraries never change what it does.
+# GMP, MPFR and MPC are built in its tree as its manual describes, at the
+# versions its contrib/download_prerequisites names.
+name: gcc
+version: 16.2.0
+tag: releases/gcc-16.2.0
+licence:
+  expression: GPL-3.0-or-later
+  verified_in: [COPYING3:1-2]
+source:
+  url: https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.xz
+  sha256: e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e
+  size: 107200820
+  signature:
+    url: https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.xz.sig
+    over: file
+    key:
+      file: gcc.asc
+      sha256: 2943f8b7d39228d3ca911442eb68184b2ea9b054df8d1670cc2170d041122714
+watch:
+  listing: https://ftp.gnu.org/gnu/gcc/
+  fixes_in: point
+build:
+  autotools:
+    autoconf:
+      version: "2.69"
+      verified_in: [configure:3]
+    switches:
+      - set: enable-languages
+        value: c,c++
+        verified_in: [gcc/doc/install.texi:2124]
+      - enable: default-pie
+        verified_in: [gcc/configure.ac:7695]
+      - enable: default-ssp
+        verified_in: [gcc/configure.ac:6928]
+      - enable: host-pie
+        verified_in: [configure.ac:2083]
+      - enable: host-bind-now
+        verified_in: [gcc/configure.ac:7575]
+      - enable: cet
+        verified_in: [config/cet.m4:5-40, gcc/doc/install.texi:2694]
+      - set: enable-checking
+        value: release
+        verified_in: [gcc/configure.ac:646]
+      - with: linker-hash-style
+        value: gnu
+        verified_in: [gcc/configure.ac:7592]
+      - enable: linker-build-id
+        verified_in: [gcc/configure.ac:6831]
+      - enable: shared
+        verified_in: [gcc/configure.ac:1048]
+      - set: enable-threads
+        value: posix
+        verified_in: [gcc/configure.ac:994]
+      - disable: multilib
+        verified_in: [gcc/doc/install.texi:1304]
+      - disable: bootstrap
+        verified_in: [configure.ac:1537-1540]
+      - disable: libsanitizer
+        verified_in: [configure.ac:588-597]
+      - disable: libvtv
+        verified_in: [configure.ac:604-613]
+      - disable: libitm
+        verified_in: [configure.ac:572-581]
+      - disable: libgomp
+        verified_in: [configure.ac:545-551]
+      - disable: libquadmath
+        verified_in: [configure.ac:481]
+      - disable: libssp
+        verified_in: [configure.ac:523]
+      - disable: nls
+        verified_in: [gcc/configure.ac:2308, config/nls.m4:22]
+      - disable: libstdcxx-pch
+        verified_in: [libstdc++-v3/acinclude.m4:3682]
+      - disable: werror
+        verified_in: [configure.ac:4381]
+      - without: isl
+        verified_in: [configure.ac:1999]
+      - without: zstd
+        verified_in: [gcc/configure.ac:1511]
+    baseline:
+      with: arch
+      verified_in: [gcc/doc/install.texi:1723, gcc/config.gcc:759-769]
+    beside:
+      - directory: gmp
+        licence:
+          expression: LGPL-3.0-or-later OR GPL-2.0-or-later
+          verified_in: [README:8-15]
+        source:
+          url: https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
+          sha256: a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+          size: 2094196
+          signature:
+            url: https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz.sig
+            over: file
+            key:
+              file: gmp.asc
+              sha256: 7c9b3f1962233dfd26c50930efca6521db319462a66cda8fde27d31678b604dd
+        verified_in: [contrib/download_prerequisites:30, gcc/doc/install.texi:438-487]
+      - directory: mpfr
+        licence:
+          expression: LGPL-3.0-or-later
+          verified_in: [README:7-8]
+        source:
+          url: https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.xz
+          sha256: b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01
+          size: 1505596
+          signature:
+            url: https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.xz.sig
+            over: file
+            key:
+              file: mpfr.asc
+              sha256: 2eed1554bc888711075f21d3cbfb4643e8d0c9da8ad41518c2b517e07dc854c6
+        verified_in: [contrib/download_prerequisites:31, gcc/doc/install.texi:438-487]
+      - directory: mpc
+        licence:
+          expression: LGPL-3.0-or-later
+          verified_in: [README:8-9]
+        source:
+          url: https://ftp.gnu.org/gnu/mpc/mpc-1.3.1.tar.gz
+          sha256: ab642492f5cf882b74aa0cb730cd410a81edcdbec895183ce930e706c1c759b8
+          size: 773573
+          signature:
+            url: https://ftp.gnu.org/gnu/mpc/mpc-1.3.1.tar.gz.sig
+            over: file
+            key:
+              file: mpc.asc
+              sha256: 9cd2694334c604fdaf8e531fb5a956d49d52c9aa624a998d7fd6dc07661473eb
+        verified_in: [contrib/download_prerequisites:32, gcc/doc/install.texi:438-487]
+profile:
+  constraints:
+    # Zeroing the unwinder's context at the line's level asks for a stack
+    # aligned to 32 bytes, which a function that returns by
+    # __builtin_eh_return cannot realign: libgcc's _Unwind_RaiseException
+    # is refused (measurement 0229). Confined to the flags of GCC's C
+    # runtime libraries, CFLAGS_FOR_TARGET, which its configure otherwise
+    # takes from CFLAGS: libgcc and libatomic, which share it, are built
+    # without; GCC's own programs and libstdc++ (CXXFLAGS_FOR_TARGET) keep it.
+    - remove: -ftrivial-auto-var-init=zero
+      only: CFLAGS_FOR_TARGET
+      verified_in: [gcc/config/i386/i386.cc:10529, libgcc/unwind.inc:140, configure.ac:3003-3017]
+check:
+  none: "a compiler built for the target by the tools runs on no build machine before the toolchain's own root exists; its suite (DejaGnu) runs in that root, the toolchain's next pass (M24.5's row)"
+outputs:
+  runtime:
+    - file: /usr/lib/libgcc_s.so.1
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    - file: /usr/lib/libstdc++.so.6.0.36
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    - link: /usr/lib/libstdc++.so.6
+      target: libstdc++.so.6.0.36
+    - file: /usr/lib/libatomic.so.1.2.0
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    - link: /usr/lib/libatomic.so.1
+      target: libatomic.so.1.2.0
+  development:
+    - file: /usr/bin/c++
+      mode: "0755"
+    - file: /usr/bin/cpp
+      mode: "0755"
+    - file: /usr/bin/g++
+      mode: "0755"
+    - file: /usr/bin/gcc
+      mode: "0755"
+    - file: /usr/bin/gcc-ar
+      mode: "0755"
+    - file: /usr/bin/gcc-nm
+      mode: "0755"
+    - file: /usr/bin/gcc-ranlib
+      mode: "0755"
+    - file: /usr/bin/gcov
+      mode: "0755"
+    - file: /usr/bin/gcov-dump
+      mode: "0755"
+    - file: /usr/bin/gcov-tool
+      mode: "0755"
+    - file: /usr/bin/lto-dump
+      mode: "0755"
+    - file: /usr/bin/x86_64-pc-linux-gnu-c++
+      mode: "0755"
+    - file: /usr/bin/x86_64-pc-linux-gnu-g++
+      mode: "0755"
+    - file: /usr/bin/x86_64-pc-linux-gnu-gcc
+      mode: "0755"
+    - file: /usr/bin/x86_64-pc-linux-gnu-gcc-16.2.0
+      mode: "0755"
+    - file: /usr/bin/x86_64-pc-linux-gnu-gcc-ar
+      mode: "0755"
+    - file: /usr/bin/x86_64-pc-linux-gnu-gcc-nm
+      mode: "0755"
+    - file: /usr/bin/x86_64-pc-linux-gnu-gcc-ranlib
+      mode: "0755"
+    - directory: /usr/lib/gcc
+    - directory: /usr/libexec/gcc
+    - directory: /usr/include/c++
+    - file: /usr/lib/libgcc_s.so
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    - file: /usr/lib/libgcc_s_asneeded.so
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    - link: /usr/lib/libstdc++.so
+      target: libstdc++.so.6.0.36
+    - file: /usr/lib/libstdc++.a
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    - file: /usr/lib/libstdc++exp.a
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    - file: /usr/lib/libstdc++fs.a
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    - file: /usr/lib/libsupc++.a
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+    - link: /usr/lib/libatomic.so
+      target: libatomic.so.1.2.0
+    - file: /usr/lib/libatomic.a
+      mode: "0644"
+      licence: GPL-3.0-or-later WITH GCC-exception-3.1
