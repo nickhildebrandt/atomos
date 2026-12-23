@@ -1464,7 +1464,9 @@ check_dependency_direction() {
         # one reader of the account databases (decision 0290).
         # And the bus name the realtime grant owns, which its policy and
         # activation file name (decision 0253).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules atomos-programs"
+        # And Unbound's control socket, which the resolver's configuration
+        # names and the threat feeds' loader tells it over (decision 0313).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules atomos-programs atomos-unbound-control"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1570,8 +1572,10 @@ check_dependency_direction() {
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side. A zone's answer read by
-        # DNS's one codec (decision 0271).
-        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        # DNS's one codec (decision 0271). The resolver told to read its
+        # zones again by atomos's own client of its control socket
+        # (decision 0313).
+        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-unbound-control"
         # The XDP ingress program's loader, its attaching units, the teller
         # of its clients and Kea's reader of what it protects (decision
         # 0086): what each says, and its version; nothing from the build
@@ -1689,6 +1693,13 @@ check_dependency_direction() {
         # PostScript lexer, every decode reserved from the document's
         # budget first. No input or output, no cryptography.
         "atomos-pdf-syntax: atomos-budget"
+        # Unbound's remote control over its local socket (decision 0313):
+        # a command written as the lines Unbound reads and its answer
+        # read, for every program that tells the resolver -- the threat
+        # feeds' loader now, the lease names and the Network Manager to
+        # come. Above DNS's one codec alone,
+        # whose names a command carries.
+        "atomos-unbound-control: atomos-dns"
         # The location service (decision 0201): its interface over
         # atomos's own Varlink, the kernel's interface for its socket and
         # loop, a lookup over atomos's HTTPS, the machine's randomness for
@@ -9172,6 +9183,9 @@ oracle_groups() {
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"
+        # Debian's Unbound, told each command by atomos's own client and by
+        # its own unbound-control, which answer alike (decision 0313).
+        "atomos-unbound-control:pinned /usr/sbin/unbound /usr/sbin/unbound-control dig /usr/sbin/ip unshare:unbound_answers_each_command"
         # And what a packet meets in a ruleset: a client's question and echo
         # through it, between two namespaces of the test's own.
         "atomos-modules:/usr/sbin/nft /usr/sbin/ip unshare nsenter python3 ping:a_client_of_a_served_network_is_answered"

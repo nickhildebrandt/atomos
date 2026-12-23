@@ -34,6 +34,9 @@ atomos-secret = { workspace = true }
 # atomos-dyndns asks the kernel's addresses.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The resolver told to read its zones again over its control socket, by
+# atomos's own client (decision 0313).
+atomos-unbound-control = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # DB-IP's database of countries, packed with gzip (decision 0092), unpacked
