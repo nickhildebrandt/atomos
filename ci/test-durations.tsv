@@ -599,3 +599,5 @@ crates/atomos-printd/tests/serving.rs	Duration::from_millis(300)	the service's i
 crates/atomos-printd/tests/requests.rs	Duration::from_millis(100)	a browse's window made short, at a responder that never answers or a destination no browse may send to
 crates/atomos-printd/tests/sending.rs	Duration::from_millis(300)	the service's patience with a printer that does not answer, and how long it follows a job, made short: the ends the tests prove
 crates/atomos-printd/tests/sending.rs	Duration::from_hours(1)	the service's wait to ask after a job its printer took made long, so that the job stays printing until the test cancels it
+crates/atomos-modules/tests/ipv6.rs	Duration::from_secs(2)	the window the IPv6 oracle listens in for the machine's answer on a wire: its end, nothing arriving within it, is what each unanswered case expects
+crates/atomos-modules/tests/ipv6.rs	Duration::from_millis(100)	a receive's slice of that window on the oracle's packet socket, after which it looks at the window again; nothing fails at it

@@ -47,7 +47,7 @@ system's own answer belongs:
 | `kernel.randomize_va_space` | `2` | Costs nothing | yes |
 | `kernel.kptr_restrict` | `2` | Costs nothing | yes |
 | `kernel.dmesg_restrict` | `1` | Costs nothing | yes |
-| `net.ipv6.conf.all.disable_ipv6`, `.default.disable_ipv6` | `1` | IPv6 is not partially supported: it is off, and "off" is checkable | both |
+| `net.ipv6.conf.all.disable_ipv6`, `.default.disable_ipv6` | `1` | Off until a link is on a network somebody else runs, where the Network Manager is to turn it on for that link alone (A-6, roadmap M21.28, not built yet); everywhere atomos serves it is off, and "off" is checkable (F06) | both |
 | `net.ipv4.conf.*.secure_redirects` | `0` | A redirect from a gateway the machine already uses is still somebody else deciding where traffic goes (CIS 3.3) | every interface |
 | `net.ipv4.conf.default.log_martians` | `1` | And on an interface made later | yes |
 | `net.ipv4.icmp_echo_ignore_broadcasts`, `icmp_ignore_bogus_error_responses` | `1` | The kernel's own defaults, said so that they are checked | both |
@@ -546,8 +546,12 @@ hardening:
 **A machine that joins two networks does not route between them.** Forwarding
 follows from running a network (`role: provider`), never from being on two.
 
-**IPv6 is off on every image.** A network that offers only IPv6 is a network
-this machine cannot use.
+**IPv6 is off on every image, but on a link where it joins a foreign
+network.** `all` and `default` stay at `disable_ipv6 = 1`; the atomos Network
+Manager is to turn it on for one link alone, where the machine joins as a
+client a network somebody else runs (A-6, [firewall](firewall.md#ipv6-where-the-machine-joins-a-network),
+roadmap M21.28, not built yet). Until it does, a network that offers only
+IPv6 is a network this machine cannot use.
 
 **A blocked filesystem cannot be mounted.** A stick formatted `hfsplus`
 cannot be mounted on an atomos machine: asking for the

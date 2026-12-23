@@ -1645,6 +1645,7 @@ dependencies = [
  "atomos-programs",
  "atomos-realtime",
  "atomos-reflect",
+ "atomos-syscall",
  "atomos-template",
  "atomos-testkit",
  "atomos-unbound-control",

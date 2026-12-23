@@ -34,8 +34,15 @@
 //!   the tracker altogether ([`untracked`]): a forged datagram is never an
 //!   entry, and `WireGuard`'s own limit of handshakes per sender guards it.
 //!
-//! IPv6 is off on every machine (`disable_ipv6`, and `method=disabled` in
-//! every profile), so this filters IPv4 alone.
+//! This is IPv4's. IPv6 may be on nowhere but where the machine joins, as
+//! a client, a network atomos does not manage (A-6, Q-570), as
+//! [`crate::ipv6`] derives it, which also holds IPv6's bogons
+//! ([`crate::ipv6::BOGONS`]); the firewall module writes the rest of it --
+//! the unspecified source, strict reverse-path filtering, and IPv6 dropped
+//! before the connection tracker on every other link. The loopback's
+//! address and multicast as sources the kernel drops itself. The SYN proxy
+//! and the untracked `WireGuard` ports are on a network the internet
+//! reaches into, which IPv6 never is.
 
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
