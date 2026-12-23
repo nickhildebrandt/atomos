@@ -54,6 +54,7 @@ source that owes them named in the inventory.
 | IMAGE | Image formats and the disk's layout, and what the files of an image say of each other: the ELF reader, the loader's search, scripts' and units' programs, the edges drawn from them | `REQ-IMAGE-<n>` | [image.md](image.md) | `atomos-image`, `atomos-hardware`; `crates/atomos-engine/src/edges.rs` |
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
 | NET | Networking | `REQ-NET-<n>` | [net.md](net.md) | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
+| WIFI | The Wi-Fi client: the Network Manager's `supplicant` module and whom it heeds on the system bus | `REQ-WIFI-<n>` | [wifi.md](wifi.md) | `crates/atomos-network-manager/src/supplicant/` |
 | NETLINK | Netlink: the kernel's netlink framed and read once, and the readers on it | `REQ-NETLINK-<n>` | [netlink.md](netlink.md) | `atomos-netlink` |
 | UNBOUND | Unbound's control: atomos's own client of its remote control, and the threat feeds' loader that tells Unbound through it | `REQ-UNBOUND-<n>` | [unbound.md](unbound.md) | `atomos-unbound-control`; `crates/atomos-feeds/src/reloading.rs` |
 | SERVICES | A service's protocols, what it says it speaks, and how the risk analysis judges the internet reaching it | `REQ-SERVICES-<n>` | [services.md](services.md) | `crates/atomos-config/src/protocols.rs`, `crates/atomos-config/src/schema/services.rs`, `crates/atomos-config/src/warnings.rs` |

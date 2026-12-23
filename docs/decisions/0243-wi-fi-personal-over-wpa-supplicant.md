@@ -1,7 +1,7 @@
 # 0243 — Wi-Fi Personal over wpa_supplicant, the station and its policy
 
-**Date:** 2026-12-21 · **Status:** proposed (lane wifi, roadmap M21.12);
-amended by 0355 · **Amended by:**
+**Date:** 2026-12-21 · **Status:** accepted (coordinator, 2026-12-23: a builder's
+decision; proposed by lane wifi, roadmap M21.12) · **Amended by:**
 [0355](0355-wi-fi-frames-protected-wherever-the-card-can.md) (point 4: the
 block's fields) · **Paragraphs:** §3, §5, §7 · roadmap M21.12, M21.6, M21.8, M21.31, M4.28 ·
 decisions [0121](0121-the-network-manager-speaks-route-netlink-itself.md),

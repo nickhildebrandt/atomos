@@ -12,17 +12,32 @@
 //! a grace; the supplicant gone and back; the card unplugged; a
 //! hidden network asked for by name; a scan refused as running; a
 //! stranger's forged signals, broadcast or sent to the client itself, not
-//! heard and a malformed one passed over; and every call the client makes,
-//! with each error `wpa_supplicant` and the bus answer.
+//! heard and a malformed one passed over; the name changing hands
+//! believed of the bus alone, the next call and its passphrase going to
+//! the holder whoever else says otherwise, and to the new holder the bus
+//! names, a former holder no more; whatever order a stranger and the
+//! holders speak in and the name changes hands in, the holder's signals
+//! alone read, in it; and every call the client makes, with each
+//! error `wpa_supplicant` and the bus answer.
+//!
+//! **Who is heard is tested in a set order.** In the client's own tests of
+//! whom it heeds, a stranger's message and a holder's are each routed by
+//! the bus before the next is sent ([`common::supplicant::routed`]), and
+//! the client makes no call meanwhile, so it reads them in the order the
+//! test sends them, each through its own check of the sender: a stranger's
+//! message it heeded would come before the holder's that the test waits
+//! for, never left unread by the bus's choice of which socket it reads
+//! first.
 
 mod common;
 
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::PROPERTIES;
-use atomos_dbus::message::Message;
+use atomos_dbus::connection::{BUS, BUS_PATH, Connection, PROPERTIES};
+use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_network_manager::supplicant::event::Event;
 use atomos_network_manager::supplicant::network::{
     Block, KeyManagement, Passphrase, Protection, dictionary,
@@ -35,32 +50,53 @@ use atomos_network_manager::wifi::driver::{self, Driver};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_manager::wifi::station::{Profile, READDRESS_GRACE, Report};
 use atomos_secret::Bytes;
-use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::time::Timespec;
+use proptest::prelude::{Just, Strategy, any, prop_assert_eq, prop_oneof, proptest};
 
 use common::supplicant::{
     Bus, IFACE, Order, PATIENCE, PERMANENT, Point, Simulated, TestCard, byte_values, bytes, path,
-    wpa_supplicant_s_bus,
+    released, routed, wpa_supplicant_s_bus,
 };
+
+/// The supplicant's name as its test holders take it on the bus, a
+/// standard's (decision 0319).
+const HELD: ReverseDomainName = ReverseDomainName::standard(Standard::WpaSupplicant, SERVICE);
 
 /// The machine's secret the tests' addresses are derived from.
 const MACHINE: [u8; 32] = [7; 32];
 
 /// A driver for `wlan0` on `bus`, with a card of the tests' own.
 fn driver(bus: &Bus) -> Driver {
-    driver_of(bus, TestCard::new(Some(PERMANENT)))
+    driven(Supplicant::new(bus.connect(), PATIENCE).expect("the supplicant"))
+}
+
+/// A driver for `wlan0` over `supplicant`, with a card of the tests' own.
+fn driven(supplicant: Supplicant) -> Driver {
+    driver_over(supplicant, TestCard::new(Some(PERMANENT)), &mut Vec::new())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A driver for `wlan0` on `bus` over `card`.
 fn driver_of(bus: &Bus, card: TestCard) -> Result<Driver, driver::Error> {
-    let supplicant = Supplicant::new(bus.connect(), PATIENCE).expect("the supplicant");
+    driver_over(
+        Supplicant::new(bus.connect(), PATIENCE).expect("the supplicant"),
+        card,
+        &mut Vec::new(),
+    )
+}
+
+/// A driver for `wlan0` over `supplicant` and `card`, what it says to the
+/// journal on `journal`: the one way the tests make one.
+fn driver_over(
+    supplicant: Supplicant,
+    card: TestCard,
+    journal: &mut Vec<u8>,
+) -> Result<Driver, driver::Error> {
     Driver::new(
         supplicant,
         "wlan0",
         Box::new(card),
         Bytes::new(Box::new(MACHINE)),
-        &mut Vec::new(),
+        journal,
     )
 }
 
@@ -205,12 +241,8 @@ fn wpa3_sae_is_joined_by_sae_alone_with_its_frames_protected() {
     assert_eq!(byte_values(&entry(&block[0], "ssid").unwrap()), b"office");
     // Selected after every other network was removed.
     let order: Vec<String> = supplicant
-        .asked
-        .lock()
-        .unwrap()
-        .calls
-        .iter()
-        .map(|(member, _)| member.clone())
+        .members()
+        .into_iter()
         .filter(|member| {
             ["RemoveAllNetworks", "AddNetwork", "SelectNetwork"].contains(&member.as_str())
         })
@@ -274,14 +306,7 @@ fn a_wrong_passphrase_is_said_once_and_the_next_one_tried() {
             "{word}"
         );
         // The network left after the refusal: the wrong one is not tried on.
-        let calls: Vec<String> = supplicant
-            .asked
-            .lock()
-            .unwrap()
-            .calls
-            .iter()
-            .map(|(member, _)| member.clone())
-            .collect();
+        let calls = supplicant.members();
         let selected = calls.iter().rposition(|member| member == "SelectNetwork");
         let removed = calls
             .iter()
@@ -510,11 +535,9 @@ fn a_card_that_refuses_an_address_or_has_no_permanent_one_is_left_unused() {
     let card = supplicant.card(Some(PERMANENT));
     card.refuse(u32::MAX);
     let mut journal = Vec::new();
-    let refused = Driver::new(
+    let refused = driver_over(
         Supplicant::new(bus.connect(), PATIENCE).expect("the supplicant"),
-        "wlan0",
-        Box::new(card),
-        Bytes::new(Box::new(MACHINE)),
+        card,
         &mut journal,
     )
     .unwrap_err();
@@ -921,60 +944,372 @@ fn a_card_unplugged_is_an_error_and_nothing_of_it_is_heard_after() {
     until(&mut driver, joined);
 }
 
+/// Verifies: REQ-WIFI-1. Technique: partition. Oracle: specification.
 #[test]
-fn a_signal_a_stranger_sends_the_client_itself_is_passed_over() {
+fn a_signal_of_the_supplicant_s_a_stranger_sends_is_no_event_and_changes_nothing() {
     let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(&bus, Vec::new());
     let mut client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
-    // Sent to the client by name, which no match rule stops.
     let mut stranger = bus.connect();
-    let forged = Message::signal(IFACE, INTERFACE, "ScanDone")
-        .and_then(|signal| signal.with_body(vec![true.into()]))
-        .and_then(|signal| signal.with_destination(client.connection().unique_name().as_ref()))
-        .unwrap();
-    stranger.send(&forged, PATIENCE).unwrap();
-    // The bus reads its connections in the order of their numbers, not of
-    // their writes (atomos-bus's event loop), so a supplicant's signal sent
-    // after the stranger's can be routed first, and the client would stop
-    // before it reads the stranger's. A connection's own messages it
-    // handles in their order: once it has answered the stranger's next
-    // call, it has routed the forged signal.
-    stranger.name_owner(SERVICE, PATIENCE).unwrap();
-    let real = Message::signal(IFACE, INTERFACE, "ScanDone")
-        .and_then(|signal| signal.with_body(vec![false.into()]))
-        .unwrap();
-    supplicant.order(Order::Send(Box::new(real)));
-    // What came first -- the bus's greeting, then the stranger's -- is
-    // nothing the client hands on; the supplicant's own is.
+    let client_s = client.connection().unique_name().to_string();
+    // The stranger's, as the supplicant would send it, in each class of
+    // whom it goes to and whom it says it is from: everyone (the match
+    // rule's to stop), the client by name (which no match rule stops, and
+    // the client's own check does), and the client by name saying it is
+    // the bus or the holder (a sender the bus writes over).
+    let forged = [
+        bss_removed(1),
+        bss_removed(2).with_destination(&client_s).unwrap(),
+        bss_removed(3)
+            .with_destination(&client_s)
+            .and_then(|signal| signal.with_sender(BUS))
+            .unwrap(),
+        bss_removed(4)
+            .with_destination(&client_s)
+            .and_then(|signal| signal.with_sender(&supplicant.name))
+            .unwrap(),
+    ];
+    for message in &forged {
+        routed(&mut stranger, message);
+    }
+    // The holder's, which reaches the client after every one of them.
+    supplicant.order(Order::Send(Box::new(bss_removed(9))));
+    assert_eq!(heard_until(&mut client, &removed(9)), [removed(9)]);
+    assert_eq!(client.owner(), Some(supplicant.name.as_str()));
+}
+
+/// Verifies: REQ-WIFI-2. Technique: partition. Oracle: specification.
+#[test]
+fn whoever_but_the_bus_says_the_name_changed_hands_the_next_call_and_its_passphrase_go_to_the_holder()
+ {
+    let bus = wpa_supplicant_s_bus();
+    let supplicant = Simulated::start(
+        &bus,
+        vec![Point::new(1, "home", &[8], Some("correct horse"))],
+    );
+    let holder = supplicant.name.clone();
+    let mut client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
+    let client_s = client.connection().unique_name().to_string();
+    let mut stranger = bus.connect();
+    let thief = stranger.unique_name().to_string();
+    // The stranger says the name came to it: to the client by name, which
+    // no match rule stops, and so saying it is the bus.
+    routed(
+        &mut stranger,
+        &handed(&holder, &thief).with_destination(&client_s).unwrap(),
+    );
+    routed(
+        &mut stranger,
+        &handed(&holder, &thief)
+            .with_destination(&client_s)
+            .and_then(|signal| signal.with_sender(BUS))
+            .unwrap(),
+    );
+    // The holder says it gave the name to the stranger: to everyone --
+    // which the client's rule for the supplicant's signals lets through --
+    // and to the client by name.
+    supplicant.order(Order::Send(Box::new(handed(&holder, &thief))));
+    supplicant.order(Order::Send(Box::new(
+        handed(&holder, &thief).with_destination(&client_s).unwrap(),
+    )));
+    supplicant.order(Order::Send(Box::new(bss_removed(9))));
+    assert_eq!(heard_until(&mut client, &removed(9)), [removed(9)]);
+    assert_eq!(client.owner(), Some(holder.as_str()));
+    // The next calls, the passphrase among them, are the holder's: a call
+    // to the stranger, which answers nothing, would end in the bus's
+    // error.
+    let interface = client.interface("wlan0").unwrap();
+    let block = Block::new(
+        b"home".to_vec(),
+        vec![KeyManagement::Sae],
+        Protection::Required,
+        Some(Passphrase::new("correct horse".to_owned())),
+        false,
+    )
+    .unwrap();
+    client.join(&interface, &block).unwrap();
+    let added = supplicant.asked_of("AddNetwork");
+    assert_eq!(added.len(), 1);
+    assert_eq!(
+        entry(&added[0][0], "sae_password"),
+        Some("correct horse".into())
+    );
+}
+
+/// Verifies: REQ-WIFI-1, REQ-WIFI-2, REQ-WIFI-3. Technique: state-transition.
+/// Oracle: specification.
+#[test]
+fn when_the_bus_says_the_name_changed_hands_the_new_holder_is_heard_and_called() {
+    let bus = wpa_supplicant_s_bus();
+    let first = Simulated::start(&bus, Vec::new());
+    let mut client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
+    let client_s = client.connection().unique_name().to_string();
+    assert_eq!(client.owner(), Some(first.name.as_str()));
+    first.order(Order::Vanish);
+    let second = Simulated::start(&bus, Vec::new());
+    // The former holder, still on the bus, speaks to the client by name --
+    // which no match rule stops -- and the new holder after it.
+    first.order(Order::Send(Box::new(
+        bss_removed(8).with_destination(&client_s).unwrap(),
+    )));
+    second.order(Order::Send(Box::new(bss_removed(9))));
+    // The bus's word of each change, in its order, then the new holder's
+    // signal alone.
+    assert_eq!(
+        heard_until(&mut client, &removed(9)),
+        [
+            Event::Owner(None),
+            Event::Owner(Some(second.name.clone())),
+            removed(9)
+        ]
+    );
+    assert_eq!(client.owner(), Some(second.name.as_str()));
+    client.interface("wlan0").unwrap();
+    assert_eq!(second.members(), ["GetInterface", "CreateInterface"]);
+    assert_eq!(first.members(), Vec::<String>::new());
+}
+
+/// Who says what in a test of whom the client heeds.
+#[derive(Debug, Clone, Copy)]
+enum Said {
+    /// The holder's `BSSRemoved` of the access point of this number, to
+    /// everyone or to the client by name.
+    Holder {
+        /// The access point's number.
+        n: u8,
+        /// Whether it is sent to the client by name.
+        by_name: bool,
+    },
+    /// The same signal of a former holder's, where the name changed hands
+    /// before: the one this picks among them.
+    Former {
+        /// The access point's number.
+        n: u8,
+        /// Whether it is sent to the client by name.
+        by_name: bool,
+        /// Which former holder, counted round them.
+        which: u8,
+    },
+    /// A stranger's, the same signal, its sender given as `claimed`.
+    Stranger {
+        /// The access point's number.
+        n: u8,
+        /// Whether it is sent to the client by name.
+        by_name: bool,
+        /// Whom it says it is from.
+        claimed: Claimed,
+    },
+    /// The stranger saying the name came to it.
+    StrangerHandsOver {
+        /// Whether it is sent to the client by name.
+        by_name: bool,
+        /// Whom it says it is from.
+        claimed: Claimed,
+    },
+    /// The holder saying it gave the name to the stranger.
+    HolderHandsOver {
+        /// Whether it is sent to the client by name.
+        by_name: bool,
+    },
+    /// The name changing hands on the bus: the holder gives it up, and a
+    /// connection new to the bus takes it.
+    Succession,
+}
+
+/// Whom a stranger's message says it is from: its sender field, which the
+/// bus writes over.
+#[derive(Debug, Clone, Copy)]
+enum Claimed {
+    /// Nobody: no sender field.
+    Nobody,
+    /// The bus.
+    Bus,
+    /// The holder of the supplicant's name.
+    Holder,
+}
+
+/// Anything any of them says, and the name changing hands.
+fn anything_said() -> impl Strategy<Value = Said> {
+    let claimed = || {
+        prop_oneof![
+            Just(Claimed::Nobody),
+            Just(Claimed::Bus),
+            Just(Claimed::Holder)
+        ]
+    };
+    prop_oneof![
+        (any::<u8>(), any::<bool>()).prop_map(|(n, by_name)| Said::Holder { n, by_name }),
+        (any::<u8>(), any::<bool>(), any::<u8>())
+            .prop_map(|(n, by_name, which)| { Said::Former { n, by_name, which } }),
+        (any::<u8>(), any::<bool>(), claimed()).prop_map(|(n, by_name, claimed)| {
+            Said::Stranger {
+                n,
+                by_name,
+                claimed,
+            }
+        }),
+        (any::<bool>(), claimed())
+            .prop_map(|(by_name, claimed)| Said::StrangerHandsOver { by_name, claimed }),
+        any::<bool>().prop_map(|by_name| Said::HolderHandsOver { by_name }),
+        Just(Said::Succession),
+    ]
+}
+
+/// `message`, sent to `to` where `by_name`, and saying it is from `from`
+/// where that is given.
+fn with_headers(message: Message, by_name: bool, to: &str, from: Option<&str>) -> Message {
+    let message = if by_name {
+        message.with_destination(to).unwrap()
+    } else {
+        message
+    };
+    match from {
+        Some(sender) => message.with_sender(sender).unwrap(),
+        None => message,
+    }
+}
+
+/// The next call `holder` is sent, within [`PATIENCE`]: what else came
+/// before it passed over.
+fn next_call(holder: &mut Connection) -> Message {
     let started = Instant::now();
-    let heard = loop {
+    loop {
+        assert!(started.elapsed() < PATIENCE, "no call came to the holder");
+        if let Some(message) = holder.receive(PATIENCE / 30).unwrap()
+            && message.kind() == Kind::MethodCall
+        {
+            return message;
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-WIFI-1, REQ-WIFI-2, REQ-WIFI-3. Technique: property,
+    /// state-transition. Oracle: specification.
+    #[test]
+    fn whatever_order_a_stranger_and_the_holders_speak_in_the_holder_s_signals_alone_are_read_in_it(
+        sequence in proptest::collection::vec(anything_said(), 0..12)
+    ) {
+        let bus = wpa_supplicant_s_bus();
+        // The holders are the test's own connections: what each sends is
+        // all it does, routed before the next is sent. The last is the
+        // holder; the others held the name before.
+        let mut holders = vec![bus.connect()];
+        prop_assert_eq!(holders[0].request_name(HELD, 4, PATIENCE).unwrap(), 1);
+        let mut client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
+        let client_s = client.connection().unique_name().to_string();
+        let mut stranger = bus.connect();
+        let thief = stranger.unique_name().to_string();
+        let mut wanted = Vec::new();
+        for said in sequence {
+            let count = holders.len();
+            let holder_s = holders[count - 1].unique_name().to_string();
+            let claimed = |claimed: Claimed| match claimed {
+                Claimed::Nobody => None,
+                Claimed::Bus => Some(BUS),
+                Claimed::Holder => Some(holder_s.as_str()),
+            };
+            match said {
+                Said::Holder { n, by_name } => {
+                    let message = with_headers(bss_removed(n), by_name, &client_s, None);
+                    routed(&mut holders[count - 1], &message);
+                    wanted.push(removed(n));
+                }
+                Said::Former { n, by_name, which } => {
+                    if count > 1 {
+                        let message = with_headers(bss_removed(n), by_name, &client_s, None);
+                        routed(&mut holders[usize::from(which) % (count - 1)], &message);
+                    }
+                }
+                Said::Stranger { n, by_name, claimed: from } => routed(
+                    &mut stranger,
+                    &with_headers(bss_removed(n), by_name, &client_s, claimed(from)),
+                ),
+                Said::StrangerHandsOver { by_name, claimed: from } => routed(
+                    &mut stranger,
+                    &with_headers(handed(&holder_s, &thief), by_name, &client_s, claimed(from)),
+                ),
+                Said::HolderHandsOver { by_name } => routed(
+                    &mut holders[count - 1],
+                    &with_headers(handed(&holder_s, &thief), by_name, &client_s, None),
+                ),
+                Said::Succession => {
+                    released(&mut holders[count - 1]);
+                    let mut next = bus.connect();
+                    prop_assert_eq!(next.request_name(HELD, 4, PATIENCE).unwrap(), 1);
+                    wanted.push(Event::Owner(None));
+                    wanted.push(Event::Owner(Some(next.unique_name().to_string())));
+                    holders.push(next);
+                }
+            }
+        }
+        // The holder's last word, which reaches the client after all of it.
+        let holder = holders.last_mut().unwrap();
+        let holder_s = holder.unique_name().to_string();
+        let last = Message::signal(IFACE, INTERFACE, "ScanDone")
+            .and_then(|signal| signal.with_body(vec![true.into()]))
+            .unwrap();
+        routed(holder, &last);
+        let done = Event::ScanDone { path: IFACE.to_owned(), success: true };
+        wanted.push(done.clone());
+        prop_assert_eq!(heard_until(&mut client, &done), wanted);
+        prop_assert_eq!(client.owner(), Some(holder_s.as_str()));
+        // The next call is the holder's to answer.
+        let answered = std::thread::scope(|scope| {
+            let calling = scope.spawn(|| client.interface("wlan0"));
+            let call = next_call(holder);
+            let answer = Message::method_return(&call)
+                .and_then(|answer| answer.with_body(vec![path(IFACE)]))
+                .unwrap();
+            holder.send(&answer, PATIENCE).unwrap();
+            (call.member().map(ToString::to_string), calling.join().unwrap())
+        });
+        prop_assert_eq!(answered.0.as_deref(), Some("GetInterface"));
+        prop_assert_eq!(answered.1.unwrap(), IFACE);
+    }
+}
+
+/// The supplicant's `BSSRemoved` of the access point numbered `n`: a
+/// signal of its interface's, the same whoever sends it.
+fn bss_removed(n: u8) -> Message {
+    Message::signal(IFACE, INTERFACE, "BSSRemoved")
+        .and_then(|signal| signal.with_body(vec![path(&format!("{IFACE}/BSSs/{n}"))]))
+        .unwrap()
+}
+
+/// The event [`bss_removed`] is read into.
+fn removed(n: u8) -> Event {
+    Event::BssRemoved {
+        path: IFACE.to_owned(),
+        bss: format!("{IFACE}/BSSs/{n}"),
+    }
+}
+
+/// The bus's word that the supplicant's name went from `from` to `to`, as
+/// anyone may write it.
+fn handed(from: &str, to: &str) -> Message {
+    Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+        .and_then(|signal| signal.with_body(vec![SERVICE.into(), from.into(), to.into()]))
+        .unwrap()
+}
+
+/// Every event `client` hands on until `last`, in order, `last` among
+/// them.
+fn heard_until(client: &mut Supplicant, last: &Event) -> Vec<Event> {
+    let started = Instant::now();
+    let mut heard = Vec::new();
+    while heard.last() != Some(last) {
         assert!(
             started.elapsed() < PATIENCE,
-            "the supplicant's signal never came"
+            "{last:?} never came: {heard:?}"
         );
-        if let Some(heard) = client.receive(PATIENCE / 30).unwrap() {
-            break heard;
+        if let Some(event) = client.receive(PATIENCE / 30).unwrap() {
+            heard.push(event.unwrap());
         }
-    };
-    assert!(
-        matches!(&heard, Ok(Event::ScanDone { success: false, .. })),
-        "{heard:?}"
-    );
-    // The stranger's signal was read, and passed over, before the
-    // supplicant's was handed on: once the bus has routed all the stranger
-    // sent, nothing is left for the client to read.
-    stranger.name_owner(SERVICE, PATIENCE).unwrap();
-    assert!(!client.connection().pending());
-    let mut polled = [PollFd::new(client.connection(), PollFlags::IN)];
-    let now = Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    assert_eq!(
-        poll(&mut polled, Some(&now)),
-        Ok(0),
-        "the stranger's signal is still unread"
-    );
+    }
+    heard
 }
 
 #[test]
@@ -1136,45 +1471,6 @@ fn another_card_s_join_is_not_asked_about() {
 }
 
 #[test]
-fn the_supplicant_cannot_say_its_name_changed_hands() {
-    let bus = wpa_supplicant_s_bus();
-    let supplicant = Simulated::start(&bus, Vec::new());
-    let mut client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
-    let owner = client.owner().unwrap().to_owned();
-    // The holder itself says the name went to another connection.
-    let forged = Message::signal(
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "NameOwnerChanged",
-    )
-    .and_then(|signal| {
-        signal.with_body(vec![
-            "fi.w1.wpa_supplicant1".into(),
-            owner.as_str().into(),
-            ":1.999".into(),
-        ])
-    })
-    .unwrap();
-    supplicant.order(Order::Send(Box::new(forged)));
-    let real = Message::signal(IFACE, INTERFACE, "ScanDone")
-        .and_then(|signal| signal.with_body(vec![false.into()]))
-        .unwrap();
-    supplicant.order(Order::Send(Box::new(real)));
-    let started = Instant::now();
-    let heard = loop {
-        assert!(
-            started.elapsed() < PATIENCE,
-            "the supplicant's signal never came"
-        );
-        if let Some(heard) = client.receive(PATIENCE / 30).unwrap() {
-            break heard;
-        }
-    };
-    assert!(matches!(heard, Ok(Event::ScanDone { .. })), "{heard:?}");
-    assert_eq!(client.owner(), Some(owner.as_str()));
-}
-
-#[test]
 fn a_scan_refused_as_running_is_waited_out() {
     let bus = wpa_supplicant_s_bus();
     let supplicant = Simulated::start(
@@ -1197,6 +1493,7 @@ fn a_scan_refused_as_running_is_waited_out() {
     );
 }
 
+/// Verifies: REQ-WIFI-1. Technique: partition. Oracle: specification.
 #[test]
 fn a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over() {
     let bus = wpa_supplicant_s_bus();
@@ -1204,11 +1501,18 @@ fn a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over() 
         &bus,
         vec![Point::new(1, "home", &[8], Some("correct horse"))],
     );
-    let mut driver = driver(&bus);
+    let client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
+    let client_s = client.connection().unique_name().to_string();
+    let mut driver = driven(client);
     driver
         .join(Some(profile("home", Some("wrong horse!"))), &mut Vec::new())
         .unwrap();
-    // A stranger says the interface joined.
+    // A stranger says the interface joined: to everyone, and to the
+    // driver's connection by name. Which of the client's guards meets each
+    // is the driver's timing's -- the bus's match rule, the connection's
+    // keep_only_from while a call waits, the client's check of each
+    // message's sender -- and this holds them together, end to end; the
+    // check of each message alone is held by the client's own tests above.
     let mut stranger = bus.connect();
     let forged = dictionary(vec![
         ("State", "completed".into()),
@@ -1227,7 +1531,8 @@ fn a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over() 
             ])
         })
         .unwrap();
-    stranger.send(&signal, PATIENCE).unwrap();
+    routed(&mut stranger, &signal);
+    routed(&mut stranger, &signal.with_destination(&client_s).unwrap());
     // The supplicant says something that cannot be read.
     let malformed = Message::signal(IFACE, INTERFACE, "ScanDone")
         .and_then(|signal| signal.with_body(vec!["yes".into()]))
