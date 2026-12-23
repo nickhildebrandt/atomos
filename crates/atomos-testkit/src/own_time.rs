@@ -24,7 +24,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::run::waited_for_a_processor;
+use crate::run::{ceiling, waited_for_a_processor};
 
 /// What `work` returned, and its own time on the calling thread: the
 /// clock's span less what the thread waited for a processor meanwhile.
@@ -42,6 +42,77 @@ pub fn own_time<T>(work: impl FnOnce() -> T) -> (T, Duration) {
     (value, own(took, before, queued()))
 }
 
+/// A bound on a wait for an event, counted on the process's own time from
+/// the moment it is made: the clock's span less what any thread of the
+/// process waited for a processor meanwhile. The wait ends the moment the
+/// event comes, and the bound ends it only where it never does -- a
+/// liveness bound (§5d rules 35 and 45). An event a test waits for is most
+/// often made on another thread than the one that waits -- a worker, a
+/// stream's thread, the main loop's own -- and the waiting thread sleeps
+/// meanwhile, which is its own time: so every thread's wait in the run
+/// queue is left out, and a loaded machine lengthens the wait's span on
+/// the clock and not the bound (2026-12-23: a recording's frames, an
+/// extraction's worker). Waits of threads at once are each left out, so
+/// the bound may stretch past the span's own share; the clock still ends
+/// the wait, at [`ceiling`] of the bound, so that work kept from its
+/// processor for good, or a wait for an event that never comes on a loaded
+/// machine, does not wait for ever. What it does not count: another
+/// process's waits -- a program the test started is waited for as its own
+/// (`crate::run::ended`).
+#[derive(Debug, Clone)]
+pub struct Within {
+    /// When it was made.
+    started: Instant,
+    /// What each thread of the process had waited for a processor then.
+    queued: Threads,
+    /// The own time it allows.
+    bound: Duration,
+}
+
+impl Within {
+    /// A bound of `bound` of the process's own time, from now.
+    ///
+    /// # Panics
+    ///
+    /// Where the kernel keeps no `schedstat` for the process's threads, as
+    /// [`own_time`].
+    #[must_use]
+    pub fn new(bound: Duration) -> Self {
+        Self {
+            queued: threads_queued(),
+            started: Instant::now(),
+            bound,
+        }
+    }
+
+    /// Whether the wait is to end: the process's own time since the bound
+    /// was made has reached it, or the clock its ceiling. The own time is
+    /// never more than the clock's span, so the threads are read only once
+    /// the clock has reached the bound: a wait looks at its bound at each
+    /// turn of a main loop.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        let took = self.started.elapsed();
+        if took < self.bound {
+            return false;
+        }
+        let waited = waited_since(&self.queued, &threads_queued());
+        reached(self.bound, took, took.saturating_sub(waited))
+    }
+
+    /// The own time it allows.
+    #[must_use]
+    pub const fn bound(&self) -> Duration {
+        self.bound
+    }
+}
+
+/// Whether a wait bounded by `bound` of its own time is to end, its span
+/// `took` on the clock and `own` its own.
+fn reached(bound: Duration, took: Duration, own: Duration) -> bool {
+    own >= bound || took >= ceiling(bound)
+}
+
 /// What the calling thread has waited for a processor since it began.
 fn queued() -> Duration {
     counted(
@@ -49,6 +120,52 @@ fn queued() -> Duration {
             .ok()
             .as_deref(),
     )
+}
+
+/// What each thread of the process has waited for a processor so far, by
+/// its id.
+type Threads = Vec<(u32, Duration)>;
+
+/// [`Threads`] now, read from `/proc/self/task`: a thread that ends while
+/// it is read is left out.
+///
+/// # Panics
+///
+/// Where the kernel lists no threads of the process, or keeps no
+/// `schedstat` for the thread that reads them (see [`own_time`]).
+fn threads_queued() -> Threads {
+    let listed = std::fs::read_dir("/proc/self/task").ok();
+    let threads: Threads = listed
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|task| {
+            let id = task.file_name().to_str()?.parse().ok()?;
+            let schedstat = std::fs::read_to_string(task.path().join("schedstat")).ok()?;
+            Some((id, waited_for_a_processor(&schedstat)?))
+        })
+        .collect();
+    assert!(
+        !threads.is_empty(),
+        "the kernel says nothing of what the threads of this process waited for a processor \
+         (/proc/self/task/*/schedstat): their own time cannot be counted"
+    );
+    threads
+}
+
+/// What the threads of `after` waited for a processor since `before`: a
+/// thread new since then, all it waited; one that ended, nothing more.
+fn waited_since(before: &[(u32, Duration)], after: &[(u32, Duration)]) -> Duration {
+    after
+        .iter()
+        .map(|(id, now)| {
+            let then = before
+                .iter()
+                .find(|(known, _)| known == id)
+                .map_or(Duration::ZERO, |(_, then)| *then);
+            now.saturating_sub(then)
+        })
+        .sum()
 }
 
 /// The run queue's wait a thread's `schedstat` says, where it was read.
@@ -70,7 +187,8 @@ fn own(took: Duration, before: Duration, after: Duration) -> Duration {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{counted, own, own_time, queued};
+    use super::{Within, counted, own, own_time, queued, reached, threads_queued, waited_since};
+    use crate::run::ceiling;
 
     /// The unit the tests' spans are counted in.
     const MILLISECOND: Duration = Duration::from_millis(1);
@@ -128,5 +246,58 @@ mod tests {
         let (value, took) = own_time(|| 7);
         assert_eq!(value, 7);
         assert!(took < pause, "{took:?}");
+    }
+
+    #[test]
+    fn a_bound_is_reached_by_its_own_time_or_by_the_clock_s_ceiling() {
+        let bound = MILLISECOND * 100;
+        // Ten times the bound on the clock, nearly all of it queued: not
+        // the code's, and the wait goes on.
+        assert!(!reached(bound, MILLISECOND * 999, MILLISECOND * 99));
+        // Its own time at the bound ends it, whatever the clock says.
+        assert!(reached(bound, MILLISECOND * 100, MILLISECOND * 100));
+        // The clock's ceiling ends it, whatever the run queue took.
+        assert!(reached(bound, ceiling(bound), Duration::ZERO));
+    }
+
+    #[test]
+    fn every_thread_s_wait_since_is_counted_a_new_one_s_whole() {
+        let before = [(1, MILLISECOND * 5), (2, MILLISECOND * 7), (3, MILLISECOND)];
+        // Thread 1 waited 4 ms more, 2 nothing, 3 ended, 4 is new.
+        let after = [
+            (1, MILLISECOND * 9),
+            (2, MILLISECOND * 7),
+            (4, MILLISECOND * 2),
+        ];
+        assert_eq!(waited_since(&before, &after), MILLISECOND * 6);
+        assert_eq!(waited_since(&after, &after), Duration::ZERO);
+    }
+
+    #[test]
+    fn the_threads_of_the_process_are_read_the_reading_one_among_them() {
+        let worker = std::thread::spawn(|| std::thread::sleep(MILLISECOND * 200));
+        let threads = threads_queued();
+        assert!(threads.len() >= 2, "{threads:?}");
+        worker.join().unwrap_or_else(|_| panic!("the worker"));
+    }
+
+    #[test]
+    fn a_bound_made_now_has_not_passed_and_a_spent_one_has() {
+        let open = Within::new(MILLISECOND * 500);
+        assert_eq!(open.bound(), MILLISECOND * 500);
+        assert!(!open.passed());
+        let spent = Within::new(Duration::ZERO);
+        assert!(spent.passed());
+        // A wait of the thread's own counts towards it, and the bound is
+        // never reached before its span on the clock: the other tests'
+        // threads of this process wait for processors too, which is left
+        // out, so how much later it passes is the machine's -- the clock's
+        // ceiling at the latest.
+        let started = Instant::now();
+        let short = Within::new(MILLISECOND * 20);
+        while !short.passed() {
+            std::thread::sleep(MILLISECOND * 5);
+        }
+        assert!(started.elapsed() >= MILLISECOND * 20);
     }
 }

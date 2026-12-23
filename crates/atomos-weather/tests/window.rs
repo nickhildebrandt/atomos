@@ -17,19 +17,19 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_kit::layout as widths;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, layout, picture};
-use atomos_testkit::timeout::Timeout;
 use atomos_weather::application::{self, Sources};
 use atomos_weather::clock::Clock;
 use atomos_weather::forecasts::Service;
 use atomos_weather::settings::{self, keys as setting};
 use atomos_weather::window::Window;
 use jiff::Timestamp;
+
+pub(crate) use atomos_desktop_testkit::main_loop::until_only;
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -56,6 +56,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     tests.extend(views::last_tests());
     Harness::new(tests)
+        .language(atomos_weather::application::translate_from)
         .schemas(fixture("settings"))
         // The app's icons, which the welcome page and the about dialog show.
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
@@ -159,7 +160,7 @@ pub(crate) fn window_with(settings: &gio::Settings) -> Window {
 pub(crate) fn window_on(settings: &gio::Settings, sources: &Sources) -> Window {
     let window = Window::new(&registered(), settings, sources);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the window's first work", || !window.busy());
+    until_only("the window's first work", || !window.busy());
     settled();
     window
 }
@@ -262,23 +263,9 @@ pub(crate) fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, id: &str) 
         .unwrap_or_else(|| panic!("no {id} of the type {}", T::static_type().name()))
 }
 
-/// Runs the main context until `done`, an answer's bound at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{what} did not happen in time"
-        );
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
 /// Runs the main context until a toast of the window says `words`.
 pub(crate) fn toasted(window: &Window, words: &str) {
-    until(&format!("a toast saying {words:?}"), || {
+    until_only(&format!("a toast saying {words:?}"), || {
         descendants(window.upcast_ref())
             .into_iter()
             .filter(|widget| widget.ancestor(adw::ToastOverlay::static_type()).is_some())

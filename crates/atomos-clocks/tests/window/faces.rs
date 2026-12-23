@@ -20,7 +20,7 @@ use atomos_desktop_testkit::{accessibility, picture, translations};
 
 use crate::{
     MINUTE, act, advance, clock, descendants, fresh_settings, golden, key_pressed, looks,
-    registered, said, settled, test, until, window, window_with,
+    registered, said, settled, test, until_only, window, window_with,
 };
 
 /// The places of the pictures' world clocks.
@@ -343,9 +343,9 @@ fn escape() {
     );
     assert_eq!(window.page(), "standalone");
     assert_eq!(window.title().as_deref(), Some("Tokyo"));
-    until("the standalone page", || window.page() == "standalone");
+    until_only("the standalone page", || window.page() == "standalone");
     assert!(escape_taken(&window));
-    until("the main page", || window.page() == "main");
+    until_only("the main page", || window.page() == "main");
     assert_eq!(window.title().as_deref(), Some("Clocks"));
     // An alarm a minute from now rings, and Escape keeps its page.
     let alarm = atomos_clocks_model::alarm::Alarm::new(atomos_clocks_model::alarm::new_id(), 9, 42);
@@ -359,7 +359,7 @@ fn escape() {
     assert_eq!(window.page(), "ringing");
     registered().activate_action("stop-alarm", Some(&identifier.to_variant()));
     settled();
-    until("the main page", || window.page() == "main");
+    until_only("the main page", || window.page() == "main");
     assert!(window.is_deletable());
     window.destroy();
 }
@@ -394,13 +394,13 @@ fn size_kept() {
     let next = window_with(&clock(), &settings);
     assert_eq!(next.default_size(), (720, 520));
     next.maximize();
-    until("the window maximized", || next.is_maximized());
+    until_only("the window maximized", || next.is_maximized());
     next.close();
     settled();
     assert!(settings.boolean(window_state::MAXIMIZED));
     next.destroy();
     let maximized = window_with(&clock(), &settings);
-    until("the window maximized", || maximized.is_maximized());
+    until_only("the window maximized", || maximized.is_maximized());
     maximized.destroy();
 }
 

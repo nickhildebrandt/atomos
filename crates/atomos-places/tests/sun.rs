@@ -10,6 +10,7 @@
 
 use atomos_places::Coordinates;
 use atomos_places::sun::{HORIZON, SunState, day, elevation, state};
+use atomos_testkit::floats;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::{Offset, TimeZone};
@@ -148,8 +149,8 @@ fn the_polar_night_still_has_its_twilight() {
 proptest! {
     #[test]
     fn at_a_computed_rise_or_set_the_sun_is_on_the_horizon(
-        latitude in -65.0_f64..65.0,
-        longitude in -180.0_f64..180.0,
+        latitude in floats::within(-65.0_f64..65.0),
+        longitude in floats::within(-180.0_f64..180.0),
         day_of_year in 0_i64..366,
     ) {
         let place = Coordinates { latitude, longitude };

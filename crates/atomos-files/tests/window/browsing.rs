@@ -141,12 +141,7 @@ fn typed(window: &Window, text: &str) -> bool {
 
 /// Runs the main context for `duration`, without waiting for anything.
 fn ran_for(duration: Duration) {
-    let end = std::time::Instant::now() + duration;
-    let context = glib::MainContext::default();
-    while std::time::Instant::now() < end {
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    atomos_desktop_testkit::main_loop::passed(duration);
 }
 
 /// The window's history: back, forward, up and home, the buttons enabled

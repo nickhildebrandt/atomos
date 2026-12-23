@@ -34,7 +34,7 @@ use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, Time};
 
 use crate::launching::bus;
 use crate::panel::{opened, panel};
-use crate::{descendants, looks, registered, said, settled, state, test, texts, until};
+use crate::{descendants, looks, registered, said, settled, state, test, texts, until_only};
 
 pub(crate) fn providers_tests() -> Vec<Test> {
     vec![
@@ -242,7 +242,7 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
     // as their name is found owned.
     provided.follow(&bus(), declared());
     let (panel, _, _) = panel(&state);
-    until("the live items shown", || {
+    until_only("the live items shown", || {
         provided.live_items().n_items() == 2
     });
     assert!(provided.has_live_items());
@@ -262,14 +262,14 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
     };
     live.set(vec![paused])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the paused timer shown", || {
+    until_only("the paused timer shown", || {
         item_texts(&provided.live_items()) == [("Eggs".to_owned(), "1:15".to_owned())]
     });
     // Its button runs the Clocks' own action, with the timer's identifier.
     panel
         .activate_action(RUN_LIVE_ACTION, Some(&(0_u32, 0_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the action run", || {
+    until_only("the action run", || {
         clocks.actions() == [("start-timer".to_owned(), Some("t1".to_owned()))]
     });
     // A position or a button no longer there runs nothing.
@@ -280,12 +280,12 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
     // A refusal is said to the journal, and changes nothing shown.
     clocks.refuse(true);
     panel::run_live_action(&provided, 0, 0);
-    until("the refused action asked", || clocks.actions().len() == 2);
+    until_only("the refused action asked", || clocks.actions().len() == 2);
     assert_eq!(provided.live_items().n_items(), 1);
     // The Clocks leave the bus: their items go with them.
     drop(live);
     drop(clocks);
-    until("the live items gone", || {
+    until_only("the live items gone", || {
         provided.live_items().n_items() == 0
     });
     assert!(!provided.has_live_items());
@@ -316,7 +316,7 @@ fn the_date_menu_asks_its_providers_as_it_opens() {
         .set(entries())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let menu = opened(&panel);
-    until("the entries shown", || {
+    until_only("the entries shown", || {
         provided.date_entries().n_items() == 3
     });
     assert!(provided.has_date_entries());
@@ -356,7 +356,7 @@ fn the_date_menu_asks_its_providers_as_it_opens() {
     // The weather's row runs its own action; the clock's has none to run.
     menu.activate_action(OPEN_ENTRY, Some(&1_u32.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the place shown", || {
+    until_only("the place shown", || {
         clocks.actions() == [("show-place".to_owned(), Some("place:oslo".to_owned()))]
     });
     date_menu::open_entry(&provided, 0);
@@ -530,7 +530,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     overview.set_default_size(1024, 640);
     overview.present();
     state.search("no");
-    until("the Files' section", || provided.sections().n_items() == 1);
+    until_only("the Files' section", || provided.sections().n_items() == 1);
     assert_eq!(
         found(&provided),
         [(
@@ -548,7 +548,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     looks(&overview, "overview-providers");
     // A narrower query asks within the last results.
     state.search("not");
-    until("the narrower section", || {
+    until_only("the narrower section", || {
         found(&provided)
             .first()
             .is_some_and(|(_, names)| names.len() == 3)
@@ -571,7 +571,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     overview
         .activate_action(OPEN_RESULT, Some(&(0_u32, 1_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the result opened", || {
+    until_only("the result opened", || {
         calls
             .borrow()
             .last()
@@ -586,7 +586,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     overview
         .activate_action(LAUNCH_SEARCH, Some(&0_u32.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the search launched", || {
+    until_only("the search launched", || {
         calls
             .borrow()
             .last()
@@ -604,7 +604,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     assert_eq!(calls.borrow().len(), before);
     // Nothing found anywhere: no section, and the search says so.
     state.search("zzz");
-    until("the search's answer", || calls.borrow().len() > before);
+    until_only("the search's answer", || calls.borrow().len() > before);
     settled();
     assert_eq!(provided.sections().n_items(), 0);
     assert!(state.no_results());
@@ -672,11 +672,11 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     overview.set_default_size(1024, 640);
     overview.present();
     state.search("north");
-    until("the Files' section", || provided.sections().n_items() == 1);
-    until("the Clocks asked", || !held.borrow().is_empty());
+    until_only("the Files' section", || provided.sections().n_items() == 1);
+    until_only("the Clocks asked", || !held.borrow().is_empty());
     let asked = held.borrow_mut().remove(0);
     asked.return_value(Some(&(vec!["North Pole"],).to_variant()));
-    until("both sections", || provided.sections().n_items() == 2);
+    until_only("both sections", || provided.sections().n_items() == 2);
     assert_eq!(
         found(&provided),
         [
@@ -706,7 +706,7 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     overview
         .activate_action(OPEN_RESULT, Some(&(1_u32, 0_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the Files' result opened", || {
+    until_only("the Files' result opened", || {
         calls
             .borrow()
             .last()
@@ -717,7 +717,7 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     overview
         .activate_action(OPEN_RESULT, Some(&(0_u32, 0_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the Clocks asked to open", || !held.borrow().is_empty());
+    until_only("the Clocks asked to open", || !held.borrow().is_empty());
     let refused = held.borrow_mut().remove(0);
     assert_eq!(refused.method_name(), "ActivateResult");
     refused.return_dbus_error("org.freedesktop.DBus.Error.Failed", "not now");
@@ -791,15 +791,15 @@ fn a_late_or_unreadable_answer_is_passed_over() {
     // comes, and is passed over.
     state.search("nov");
     state.search("nowh");
-    until("both asked", || calls.borrow().len() >= 2);
-    until("the newer section", || {
+    until_only("both asked", || calls.borrow().len() >= 2);
+    until_only("the newer section", || {
         found(&provided) == [("Files".to_owned(), vec!["nowhere.txt".to_owned()])]
     });
     settled();
     assert_eq!(provided.sections().n_items(), 1);
     // Descriptions without their identifiers show nothing.
     state.search("broken");
-    until("the descriptions asked", || {
+    until_only("the descriptions asked", || {
         calls
             .borrow()
             .iter()
@@ -888,7 +888,7 @@ fn each_component_reaches_the_providers_its_own_way() {
     );
     // The program's own components reach the bus by themselves.
     let started = application::start(&registered(), Role::Overview, None);
-    until("the overview's providers", || {
+    until_only("the overview's providers", || {
         started.provided().providers().len() == 2
     });
     let _ = wall_clock::format_of(None);

@@ -29,7 +29,7 @@ use atomos_wayland::shell::{
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::Display;
 
-use crate::{registered, test, until};
+use crate::{registered, test, until_only};
 
 pub(crate) fn protocol_tests() -> Vec<Test> {
     vec![
@@ -457,7 +457,7 @@ fn a_group_out_of_bounds() {
     compositor
         .write_all(&said)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until("the global bound", || shell.is_bound());
+    until_only("the global bound", || shell.is_bound());
     // wl_registry.bind, the new object 3.
     assert_eq!(read_message(&mut compositor), (2, 0));
     let mut group = message(3, 1, &5_u32.to_ne_bytes());
@@ -466,7 +466,7 @@ fn a_group_out_of_bounds() {
     compositor
         .write_all(&group)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until("the connection's end", || lost.borrow().is_some());
+    until_only("the connection's end", || lost.borrow().is_some());
     let said = lost.borrow().clone().unwrap_or_default();
     assert!(
         said.starts_with("the compositor broke the protocol"),
@@ -511,7 +511,7 @@ fn a_message_in_parts() {
     compositor
         .write_all(rest)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until("the global bound", || shell.is_bound());
+    until_only("the global bound", || shell.is_bound());
     assert_eq!(*lost.borrow(), None);
 }
 
@@ -547,7 +547,7 @@ fn a_started_component_speaks() {
         chosen: 0,
     });
     world.pump();
-    until("the switcher's entry", || state.switcher().n_items() == 1);
+    until_only("the switcher's entry", || state.switcher().n_items() == 1);
     state.switch_workspace(1);
     world.pump();
     assert_eq!(world.server.asked, ["workspace 1"]);
@@ -575,8 +575,8 @@ fn a_component_process_ends_with_its_connection() {
     // which it asks for before GTK opens a window -- and runs while the
     // compositor's end is open; it ends when the end is closed, said to the
     // journal.
-    let deadline = std::time::Instant::now() + Timeout::Start.duration();
-    while world.server.bound == 0 && std::time::Instant::now() < deadline {
+    let within = atomos_testkit::own_time::Within::new(Timeout::Start.duration());
+    while world.server.bound == 0 && !within.passed() {
         world.pump();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }

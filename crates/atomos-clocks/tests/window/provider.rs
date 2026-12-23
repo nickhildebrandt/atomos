@@ -21,7 +21,7 @@ use atomos_shell_model::provided::{DATE_MENU, Item, LIVE_ITEMS, Time};
 use atomos_testkit::timeout::Timeout;
 
 use crate::{
-    BOOT, SECOND, advance, clock, fresh_settings, registered, said, settled, test, until,
+    BOOT, SECOND, advance, clock, fresh_settings, registered, said, settled, test, until_only,
     window_with,
 };
 
@@ -79,7 +79,7 @@ fn asked(interface: &str) -> Vec<Item> {
             kept.replace(Some(result));
         },
     );
-    until(GET_ITEMS, || answer.borrow().is_some());
+    until_only(GET_ITEMS, || answer.borrow().is_some());
     let answered = answer
         .take()
         .unwrap_or_else(|| panic!("answered"))

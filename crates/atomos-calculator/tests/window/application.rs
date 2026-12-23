@@ -7,7 +7,6 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
-use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_activation::Request;
@@ -321,9 +320,10 @@ pub(crate) fn answers_a_launcher() {
         )
         .is_ok_and(|answer| answer.get::<(bool,)>() == Some((true,)))
     };
-    main_loop::ran_until(Instant::now() + Timeout::Start.duration(), || {
-        owned() || !running()
-    });
+    main_loop::ran_until(
+        &atomos_testkit::own_time::Within::new(Timeout::Start.duration()),
+        || owned() || !running(),
+    );
     assert!(owned(), "the program took no name; running: {}", running());
     let asked = |request, token| {
         activation::ask(PROGRAM.identifier, request, token).map_err(|error| said(&error))

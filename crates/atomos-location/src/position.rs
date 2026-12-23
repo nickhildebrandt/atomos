@@ -201,6 +201,7 @@ fn wrapped(longitude: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::floats;
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{EARTH_RADIUS, Error, LARGEST_RADIUS, Position};
@@ -353,7 +354,7 @@ mod tests {
             proptest::strategy::Just(-90.0),
             proptest::strategy::Just(90.0),
             proptest::strategy::Just(0.0),
-            -90.0_f64..=90.0,
+            floats::within(-90.0_f64..=90.0),
         ]
     }
 
@@ -364,7 +365,7 @@ mod tests {
             proptest::strategy::Just(-180.0),
             proptest::strategy::Just(180.0),
             proptest::strategy::Just(0.0),
-            -180.0_f64..=180.0,
+            floats::within(-180.0_f64..=180.0),
         ]
     }
 
@@ -407,8 +408,8 @@ mod tests {
         fn travelling_goes_the_distance_said_from_anywhere(
             latitude in any_latitude(),
             longitude in any_longitude(),
-            north in -2e7_f64..2e7,
-            east in -2e7_f64..2e7,
+            north in floats::within(-2e7_f64..2e7),
+            east in floats::within(-2e7_f64..2e7),
         ) {
             let start = Position::new(latitude, longitude, 1.0).expect("a place");
             let end = start.travelled(north, east);

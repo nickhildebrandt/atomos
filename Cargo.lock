@@ -1235,6 +1235,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-png",
+ "atomos-testkit",
  "flate2",
  "proptest",
  "thiserror",
@@ -1303,6 +1304,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-matching",
+ "atomos-testkit",
  "hex",
  "proptest",
  "serde_json",
@@ -1581,6 +1583,7 @@ dependencies = [
 name = "atomos-multiprecision"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "proptest",
  "thiserror",
 ]
@@ -1710,6 +1713,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-png",
+ "atomos-testkit",
  "atomos-xml",
  "hex",
  "png",
@@ -2345,6 +2349,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
+ "atomos-testkit",
  "proptest",
  "thiserror",
 ]
@@ -2797,6 +2802,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-places",
+ "atomos-testkit",
  "jiff",
  "proptest",
  "serde_json",

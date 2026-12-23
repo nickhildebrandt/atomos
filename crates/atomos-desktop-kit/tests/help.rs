@@ -9,7 +9,6 @@ mod common;
 
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::help;
@@ -89,10 +88,13 @@ fn opened() {
     let runtime =
         std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| panic!("no runtime directory"));
     let launched = Path::new(&runtime).join("launched");
-    let deadline = Instant::now() + Timeout::Start.duration();
-    while !launched.is_file() && Instant::now() < deadline {
-        glib::MainContext::default().iteration(false);
-    }
+    assert!(
+        atomos_desktop_testkit::main_loop::ran_until(
+            &atomos_testkit::own_time::Within::new(Timeout::Start.duration()),
+            || launched.is_file()
+        ),
+        "the browser did not start within a start's bound"
+    );
     let asked = std::fs::read_to_string(&launched)
         .unwrap_or_else(|error| panic!("{}: {}", launched.display(), atomos_error::said(&error)));
     // GIO hands a browser a page on the machine by its path, as the

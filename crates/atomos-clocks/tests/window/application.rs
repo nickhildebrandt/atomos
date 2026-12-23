@@ -19,7 +19,7 @@ use atomos_clocks_model::locale::Words;
 use atomos_desktop_testkit::harness::Test;
 
 use crate::{
-    SECOND, TENTH, clock as fixed, fresh_settings, registered, said, settled, test, until,
+    SECOND, TENTH, clock as fixed, fresh_settings, registered, said, settled, test, until_only,
 };
 
 /// A moment of the clocks' tests: a tenth of a second.
@@ -235,7 +235,7 @@ fn system_ticks() {
     clock.set_seconds(true);
     clock.set_seconds(true);
     assert!(clock.seconds());
-    until("two ticks of seconds", || ticks.get() >= 2);
+    until_only("two ticks of seconds", || ticks.get() >= 2);
     clock.set_seconds(false);
     assert!(!clock.seconds());
     let now = clock.timestamp();
@@ -299,7 +299,7 @@ fn system_deadline() {
     let schedule = clock
         .schedule(soon, Box::new(move || noted.set(true)))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the deadline", || met.get());
+    until_only("the deadline", || met.get());
     drop(schedule);
     let never = Rc::new(Cell::new(false));
     let noted = never.clone();
@@ -325,7 +325,7 @@ fn system_zone() {
     clock.set_zone(TimeZone::fixed(atomos_clocks_model_offset()));
     assert_eq!(changes.get(), 1);
     clock.reread_zone();
-    until("the machine's zone read back", || changes.get() == 2);
+    until_only("the machine's zone read back", || changes.get() == 2);
     assert_eq!(
         clock.zone(),
         TimeZone::try_system().unwrap_or(TimeZone::UTC),

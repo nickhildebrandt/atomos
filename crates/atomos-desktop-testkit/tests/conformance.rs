@@ -646,6 +646,19 @@ fn warnings_taken() {
         ]
     );
     assert_eq!(warnings::taken(), Vec::<String>::new());
+    // A critical of GObject's is kept as every other, its stack said
+    // besides.
+    gtk::glib::log_structured_array(
+        gtk::glib::LogLevel::Critical,
+        &[
+            gtk::glib::LogField::new(key(b"GLIB_DOMAIN\0"), b"GLib-GObject"),
+            gtk::glib::LogField::new(key(b"MESSAGE\0"), b"a reference to nothing"),
+        ],
+    );
+    assert_eq!(
+        warnings::taken(),
+        ["GLib-GObject-CRITICAL: a reference to nothing"]
+    );
     let fields = [
         gtk::glib::LogField::new(key(b"GLIB_DOMAIN\0"), b"Test"),
         gtk::glib::LogField::new(key(b"MESSAGE\0"), b"fatal"),
@@ -1512,7 +1525,9 @@ fn answering() {
 fn never_idle() {
     let running = gtk::glib::idle_add_local(|| gtk::glib::ControlFlow::Continue);
     let asked = std::time::Instant::now();
-    main_loop::drained(asked);
+    main_loop::drained(&atomos_testkit::own_time::Within::new(
+        std::time::Duration::ZERO,
+    ));
     let took = asked.elapsed();
     running.remove();
     assert!(

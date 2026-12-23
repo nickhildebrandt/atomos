@@ -11,7 +11,7 @@
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::{CLOSED, SESSION_BUS};
@@ -153,10 +153,10 @@ impl Daemon {
 
     /// Waits for the socket to accept, within the bound of an answer.
     fn accepting(&self) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
+        let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
         while UnixStream::connect(self.socket()).is_err() {
             assert!(
-                Instant::now() < deadline,
+                !within.passed(),
                 "the PulseAudio socket did not accept in time: {}",
                 self.log()
             );
@@ -250,8 +250,8 @@ impl Drop for Device {
         if let Some(mut input) = self.child.stdin.take() {
             let _ = std::io::Write::write_all(&mut input, b"quit\n");
         }
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while matches!(self.child.try_wait(), Ok(None)) && Instant::now() < deadline {
+        let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
+        while matches!(self.child.try_wait(), Ok(None)) && !within.passed() {
             std::thread::sleep(Duration::from_millis(10));
         }
         let _ = self.child.kill();

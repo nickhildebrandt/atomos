@@ -38,11 +38,12 @@ use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_callback;
 
+use common::clock::Stepped;
 use common::devices::{FakeDevices, Played, Queued};
 use common::keyboard::us;
 use common::logind::{FakeLogind, Keeping, Say, said_by_logind, seat, seat_with, system_bus};
 use common::screen::headless;
-use common::world::{Feedback, World, background, near};
+use common::world::{Feedback, Window, World, background, near};
 
 /// A headless screen whose frames are shown when the test flips them:
 /// what [`Screen::render`] returns of a frame drawn is
@@ -55,6 +56,10 @@ struct Flipping {
 }
 
 impl Screen for Flipping {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.inner.now_us()
+    }
+
     fn heads(&self) -> Vec<Head> {
         self.inner.heads()
     }
@@ -103,6 +108,10 @@ impl Screen for Flipping {
 struct Refusing(Headless);
 
 impl Screen for Refusing {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.0.now_us()
+    }
+
     fn heads(&self) -> Vec<Head> {
         self.0.heads()
     }
@@ -167,6 +176,10 @@ impl Mastered {
 }
 
 impl Screen for Mastered {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.inner.now_us()
+    }
+
     fn heads(&self) -> Vec<Head> {
         self.inner.heads()
     }
@@ -265,70 +278,123 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
     assert_eq!(session.clock().state(), State::Idle);
 }
 
-#[test]
-fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
+/// A world of one window on a [`Flipping`] screen whose clock the test
+/// moves, the background the session started with shown; and the clock.
+fn flipping_on_a_stepped_clock() -> (World<Flipping>, Window, Stepped) {
+    let clock = Stepped::new();
     let screen = Flipping {
-        inner: headless(),
+        inner: Headless::new(
+            atomos_graphics::Size {
+                width: 64,
+                height: 48,
+            },
+            60_000,
+            clock.clone(),
+        )
+        .expect("a headless screen"),
         busy: false,
         flips: Vec::new(),
     };
     let session = Session::new(screen, us(), None).expect("a session");
-    let mut world = World::serving(session);
+    let mut world = World::serving_stepped(session, clock.clone());
     let window = world.window();
     // The background, drawn as the session started, is shown.
     assert!(world.session.screen().is_busy(0));
-    let shown = now_us().expect("the clock");
+    flipped_now(&mut world, &clock);
+    (world, window, clock)
+}
+
+/// The frame waiting for its flip shown now, on `clock`.
+fn flipped_now(world: &mut World<Flipping>, clock: &Stepped) {
+    let shown = clock.now();
     world.session.screen().flips.push(Flip {
         time_us: shown,
         sequence: 1,
         drawing: Drawing::Unknown,
     });
     world.session.flipped(shown).expect("the flip read");
-    // Each frame drawn waits for its flip; `delay` is how long after the
-    // frame the flip is read, its time the moment it is.
-    let frame = |world: &mut World<Flipping>, pixel: u32, delay: bool| {
-        let buffer = world.buffer(8, 8, pixel);
-        window.surface.attach(Some(&buffer), 0, 0);
-        window.surface.damage_buffer(0, 0, 8, 8);
-        window.surface.commit();
-        let drawn = world.session.statistics().drawn();
-        let start = std::time::Instant::now();
-        while world.session.statistics().drawn() == drawn {
-            world.pump();
-            assert!(
-                start.elapsed() < Timeout::Answer.duration(),
-                "a frame drawn"
-            );
-            std::thread::yield_now();
-        }
-        if delay {
-            // Twelve refreshes of 60 Hz, past the three the clock aims a
-            // frame ahead at the most: the blank aimed at is long past.
-            std::thread::sleep(std::time::Duration::from_millis(200));
-        }
-        let shown = now_us().expect("the clock");
-        world.session.screen().flips.push(Flip {
-            time_us: shown,
-            sequence: 1,
-            drawing: Drawing::Unknown,
-        });
-        world.session.flipped(shown).expect("the flip read");
-    };
-    // The first frames teach the clock the display's grid and how long a
-    // frame takes; from then on each is aimed at a blank.
+}
+
+/// A frame of `window` showing `pixel`, committed once `idle_us` passed
+/// since the last flip, drawn when the session's clock says it is due,
+/// and flipped `late_us` after it was drawn.
+fn frame_flipped(
+    world: &mut World<Flipping>,
+    window: &Window,
+    clock: &Stepped,
+    pixel: u32,
+    (idle_us, late_us): (i64, i64),
+) {
+    clock.advance(idle_us);
+    let buffer = world.buffer(8, 8, pixel);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 8, 8);
+    window.surface.commit();
+    let drawn = world.session.statistics().drawn();
+    world.until_session(
+        |session| session.statistics().drawn() > drawn,
+        "a frame drawn",
+    );
+    clock.advance(late_us);
+    flipped_now(world, clock);
+}
+
+/// A refresh of the tests' 60 Hz screen, in microseconds.
+const REFRESH_US: i64 = 16_667;
+
+/// Twelve refreshes of 60 Hz, past the three the clock aims a frame ahead
+/// at the most: the blank a frame flipped this long after it was drawn was
+/// aimed at is long past.
+const LONG_PAST_US: i64 = 200_000;
+
+#[test]
+fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
+    let (mut world, window, clock) = flipping_on_a_stepped_clock();
+    // The first frames, each committed as the one before is shown and
+    // flipped as soon as it is drawn, teach the clock the display's grid
+    // and how long a frame takes; from then on each is aimed at a blank.
     for pixel in [0xff00_0001, 0xff00_0002, 0xff00_0003] {
-        frame(&mut world, pixel, false);
+        frame_flipped(&mut world, &window, &clock, pixel, (0, 0));
     }
-    // Whether those were shown in time is the host's load's to say; the
-    // rule itself is `statistics::is_late`'s, tested there.
     let before = world.session.statistics().clone();
-    assert_eq!(before.presented(), 4, "{}", before.said());
-    frame(&mut world, 0xff00_0004, true);
-    let statistics = world.session.statistics();
-    assert_eq!(statistics.presented(), before.presented() + 1);
     assert_eq!(
-        statistics.late(),
-        before.late() + 1,
+        (before.presented(), before.late()),
+        (4, 0),
+        "{}",
+        before.said()
+    );
+    frame_flipped(&mut world, &window, &clock, 0xff00_0004, (0, LONG_PAST_US));
+    let statistics = world.session.statistics();
+    assert_eq!(
+        (statistics.presented(), statistics.late()),
+        (5, 1),
+        "{}",
+        statistics.said()
+    );
+}
+
+#[test]
+fn a_frame_drawn_at_once_after_an_idle_refresh_is_aimed_at_no_blank_and_never_late() {
+    // Committed more than a refresh after the last frame was shown, a frame
+    // is drawn at once, for the first blank the display can still make, as
+    // Mutter's clock draws one after an idle while (`should_update_now`):
+    // no blank was aimed at, so none was missed, however late it is shown.
+    // What a frame aimed at a blank does is the test above's.
+    let (mut world, window, clock) = flipping_on_a_stepped_clock();
+    for pixel in [0xff00_0001, 0xff00_0002, 0xff00_0003] {
+        frame_flipped(&mut world, &window, &clock, pixel, (0, 0));
+    }
+    frame_flipped(
+        &mut world,
+        &window,
+        &clock,
+        0xff00_0004,
+        (2 * REFRESH_US, LONG_PAST_US),
+    );
+    let statistics = world.session.statistics();
+    assert_eq!(
+        (statistics.presented(), statistics.late()),
+        (5, 0),
         "{}",
         statistics.said()
     );
@@ -1028,6 +1094,11 @@ impl Stored {
 }
 
 impl Screen for Stored {
+    /// `CLOCK_MONOTONIC`, as a monitor's.
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        now_us()
+    }
+
     fn blank(&mut self) -> Result<(), Error> {
         unreachable!("a stored screen serves no kiosk, which alone blanks")
     }

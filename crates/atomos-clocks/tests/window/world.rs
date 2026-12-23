@@ -27,7 +27,7 @@ use atomos_places::{Kind, Name, Place};
 
 use crate::{
     MINUTE, act, clock, dialog, fresh_settings, key_pressed, looks, narrowest, of_type, said,
-    settled, test, until, window_with,
+    settled, test, until_only, window_with,
 };
 
 /// Berlin's identifier.
@@ -192,7 +192,7 @@ fn kept() {
     // Added again while its zone is read: once.
     face.add(TOKYO);
     face.add(BERLIN);
-    until("the zones read", || face.is_ready());
+    until_only("the zones read", || face.is_ready());
     settled();
     assert_eq!(identifiers(&face), [BERLIN, TOKYO]);
     assert_eq!(stored(&settings), [BERLIN, TOKYO]);
@@ -276,7 +276,7 @@ fn empty_page() {
     closed(&window);
     // A clock added: the list, and the empty page no longer shown.
     world.add(TOKYO);
-    until("Tokyo's zone", || {
+    until_only("Tokyo's zone", || {
         world.is_ready() && world.item(TOKYO).is_some()
     });
     settled();
@@ -288,7 +288,7 @@ fn empty_page() {
 /// are read off the main thread.
 fn found_for(dialog: &LocationDialog, text: &str) {
     dialog.search(text);
-    until("the search's results", || !dialog.is_searching());
+    until_only("the search's results", || !dialog.is_searching());
 }
 
 /// The location dialog of a window, opened by `win.new` on the world face.
@@ -338,7 +338,7 @@ fn searched() {
     let entry: gtk::SearchEntry = descendant(&dialog);
     entry.set_text("Tokyo");
     entry.emit_by_name::<()>("search-changed", &[]);
-    until("the search's results", || !dialog.is_searching());
+    until_only("the search's results", || !dialog.is_searching());
     assert_eq!(
         dialog
             .results()
@@ -412,7 +412,7 @@ fn chosen() {
     listbox.emit_by_name::<()>("row-activated", &[row]);
     closed(&window);
     assert_eq!(*heard.borrow(), [first.identifier()]);
-    until("the clock's zone", || window.world().is_ready());
+    until_only("the clock's zone", || window.world().is_ready());
     assert!(window.world().item(&first.identifier()).is_some());
     window.destroy();
 }
@@ -455,7 +455,7 @@ fn added() {
         .unwrap_or_else(|| panic!("no Tokyo"));
     dialog.choose(&tokyo);
     closed(&window);
-    until("Tokyo's zone", || window.world().is_ready());
+    until_only("Tokyo's zone", || window.world().is_ready());
     assert!(window.world().item(TOKYO).is_some());
     assert_eq!(stored(&settings), [TOKYO]);
     window.destroy();
@@ -480,7 +480,7 @@ fn cancelled() {
     dialog.emit_by_name::<()>("location-added", &[&UTC]);
     closed(&window);
     assert_eq!(*heard.borrow(), UTC);
-    until("UTC's zone", || window.world().is_ready());
+    until_only("UTC's zone", || window.world().is_ready());
     assert!(window.world().item(UTC).is_some());
     // Closed while a search is under way: the search ends with the dialog.
     let dialog = opened(&window);

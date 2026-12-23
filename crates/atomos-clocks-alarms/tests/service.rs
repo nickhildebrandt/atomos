@@ -1064,13 +1064,7 @@ impl Broker {
         let Some(connection) = &self.connection else {
             panic!("no connection to read");
         };
-        let context = glib::MainContext::default();
-        let end = Instant::now() + 2 * wake::GAP;
-        while Instant::now() < end {
-            if !context.iteration(false) {
-                std::thread::sleep(wake::GAP / 20);
-            }
-        }
+        atomos_desktop_testkit::main_loop::passed(2 * wake::GAP);
         let mut bytes = [0_u8; 16];
         connection
             .receive(&mut bytes, gio::Cancellable::NONE)
