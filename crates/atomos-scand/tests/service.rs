@@ -428,7 +428,7 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
     let served = service_of(vec![instance(&tls, SECURE)]);
     let mut first = served.connect();
     confirmed(&served, &mut first, &tls);
-    let begun = ask(
+    let mut begun = ask(
         &mut first,
         "Scan",
         &json!({ "scanner": id(SECURE), "input": "platen" }),
@@ -440,6 +440,7 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
         "{}",
         served.said()
     );
+    let page = read_to_the_hold(begun.descriptors.remove(0), 10_000, 1);
     let mut second = served.connect();
     let busy = ask(
         &mut second,
@@ -454,7 +455,7 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
             json!({ "scanner": id(SECURE), "user": user() })
         )
     );
-    drop(begun);
+    drop(page);
     drop(first);
     // The scanner is told to stop, and is free again once the first app's
     // scan has ended.
@@ -475,6 +476,20 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
         assert!(std::time::Instant::now() < deadline, "still busy");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+}
+
+/// The page `page` read as far as the stand-in scanner sends it before
+/// its hold, `held` bytes of `byte`, and kept open: the service wrote them
+/// all and waits on the scanner alone, where only the app's going, watched
+/// beside the page, can end the scan. The read is bounded by the hold
+/// ([`Timeout::Answer`]), after which the service ends the page.
+fn read_to_the_hold(page: std::os::fd::OwnedFd, held: usize, byte: u8) -> std::fs::File {
+    let mut page = std::fs::File::from(page);
+    let mut read = vec![0; held];
+    page.read_exact(&mut read)
+        .expect("the bytes sent before the hold");
+    assert!(read.iter().all(|&each| each == byte), "the page's bytes");
+    page
 }
 
 #[test]
@@ -759,6 +774,9 @@ fn an_app_that_closes_a_page_ends_the_scan_and_the_job() {
         &json!({ "scanner": id(SECURE), "input": "platen" }),
         true,
     );
+    // Closed at once, wherever the service stands: its poll sees the page
+    // closed (POLLERR), or its write does (EPIPE), and either is the page's
+    // sink failing -- the app's doing, one way to `Cancelled`.
     drop(begun.descriptors.remove(0));
     let ended = next(&mut client);
     assert_eq!(
@@ -1276,6 +1294,87 @@ impl atomos_scand::service::Answering for Going {
         use std::os::fd::AsFd as _;
         self.ours.as_fd()
     }
+}
+
+/// An app whose pages are handed to the test as they come, and whose
+/// going is the test's: its far end, which the test keeps.
+struct Handing {
+    ours: UnixStream,
+    pages: std::sync::mpsc::Sender<std::os::fd::OwnedFd>,
+}
+
+impl atomos_scand::service::Answering for Handing {
+    fn send(
+        &mut self,
+        _reply: &atomos_varlink::message::Reply,
+        descriptors: Vec<std::os::fd::OwnedFd>,
+    ) -> std::io::Result<()> {
+        for descriptor in descriptors {
+            self.pages
+                .send(descriptor)
+                .map_err(|_| std::io::Error::from(std::io::ErrorKind::BrokenPipe))?;
+        }
+        Ok(())
+    }
+
+    fn watched(&self) -> std::os::fd::BorrowedFd<'_> {
+        use std::os::fd::AsFd as _;
+        self.ours.as_fd()
+    }
+}
+
+// Requirement: an app that goes while the scanner holds a page back ends
+// the scan at once as `Cancelled`, and the scanner is told to stop its job
+// (decision 0224, SC-8). Technique: the stand-in scanner holds the page
+// after its first bytes, the test reads them all -- the service then waits
+// on the scanner alone -- and hangs up; oracle: the scan's own answer and
+// the job's DELETE.
+#[test]
+fn an_app_that_goes_while_the_scanner_holds_a_page_is_answered_cancelled() {
+    let tls = Scanner::start_tls(
+        Device::lide_400().with_pages(1, &vec![5_u8; 100_000], "image/jpeg"),
+        Faults {
+            page_pause: Some(10_000),
+            ..Faults::default()
+        },
+        "localhost",
+    );
+    let served = service_of(vec![instance(&tls, SECURE)]);
+    let mut client = served.connect();
+    confirmed(&served, &mut client, &tls);
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let (handed, pages) = std::sync::mpsc::channel();
+    let mut handing = Handing {
+        ours,
+        pages: handed,
+    };
+    let asked = atomos_scand::interface::Asked {
+        scanner: id(SECURE),
+        input: atomos_escl::capabilities::Input::Platen,
+        duplex: false,
+        mode: None,
+        resolution: None,
+        region: None,
+    };
+    let ended = std::thread::scope(|scope| {
+        let scanning = scope.spawn(|| served.service.scan(&asked, user(), &mut handing));
+        let page = pages
+            .recv_timeout(Timeout::Answer.duration())
+            .unwrap_or_else(|_| panic!("no page handed over: {}", served.said()));
+        let page = read_to_the_hold(page, 10_000, 5);
+        drop(theirs);
+        let ended = scanning.join().expect("the scan's thread");
+        drop(page);
+        ended
+    });
+    assert_eq!(
+        ended.map(|reply| reply.parameters),
+        Err(atomos_scand::service::Refusal::Cancelled),
+        "{}",
+        served.said()
+    );
+    assert!(tls.wait_deleted(1, Timeout::Answer), "the job was stopped");
+    assert_eq!(tls.deleted(), 1, "told once");
 }
 
 #[test]
