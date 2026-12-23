@@ -11,6 +11,7 @@ use atomos_wayland::access::{self, Privilege};
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
 use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
+use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::fractional_scale::FractionalScaleState;
 use atomos_wayland::geometry::{Buffer, Point, Size, Transform};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
@@ -155,6 +156,7 @@ pub(crate) enum Grants {
 pub(crate) struct Server {
     pub(crate) compositor: CompositorState,
     pub(crate) shm: ShmState,
+    pub(crate) descriptors: Descriptors,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
     pub(crate) output: Output,
@@ -274,6 +276,7 @@ impl Served for Server {
             seat,
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
+            descriptors: Descriptors::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             primary_selection: PrimarySelectionState::new::<Self>(handle),
@@ -418,6 +421,12 @@ impl DataDeviceHandler for Server {
     }
 }
 
+impl DescriptorHandler for Server {
+    fn descriptors(&self) -> &Descriptors {
+        &self.descriptors
+    }
+}
+
 /// Why the tests' compositor refused a buffer: what the test said.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -458,6 +467,7 @@ impl DmabufHandler for Server {
 pub(crate) struct Quiet {
     pub(crate) compositor: CompositorState,
     pub(crate) shm: ShmState,
+    pub(crate) descriptors: Descriptors,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
     pub(crate) primary_selection: PrimarySelectionState,
@@ -473,6 +483,7 @@ impl Served for Quiet {
         Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
+            descriptors: Descriptors::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             primary_selection: PrimarySelectionState::new::<Self>(handle),
@@ -505,6 +516,12 @@ impl DataDeviceHandler for Quiet {
     fn drag_ended(&mut self) {}
 
     fn drag_refused(&mut self, _origin: &WlSurface, _serial: Serial) {}
+}
+
+impl DescriptorHandler for Quiet {
+    fn descriptors(&self) -> &Descriptors {
+        &self.descriptors
+    }
 }
 
 impl SeatHandler for Quiet {
