@@ -13,6 +13,7 @@
 //! inherited by a program it starts.
 
 mod address;
+pub mod alg;
 pub(crate) mod message;
 pub mod netdevice;
 pub mod netlink;

@@ -53,6 +53,7 @@ pub mod console;
 pub mod device_mapper;
 pub mod dmabuf;
 pub mod drm;
+pub mod evdev;
 pub mod event;
 pub mod fs;
 pub mod io;
