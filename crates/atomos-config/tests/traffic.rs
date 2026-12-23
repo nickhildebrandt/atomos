@@ -785,6 +785,55 @@ fn the_link_s_own_protocols_are_rows_and_any_other_frame_is_a_finding() {
 }
 
 #[test]
+fn multicast_dns_is_a_query_from_any_port_and_a_response_from_5353_alone() {
+    // Verifies: STD-SEC-59
+    // Class: P.
+    // Technique: decision table of a datagram to multicast DNS's group: its
+    // source port (5353 or another) x what it says (a query, a response,
+    // too short to say) x its destination port (5353 or another), from a
+    // machine that declares no reflector. Oracle: RFC 6762 section 3 (the
+    // group and its port), section 5.1 (a one-shot query from any port) and
+    // section 6 (a response is sent from 5353, and any other ignored).
+    const GROUP: [u8; 4] = [224, 0, 0, 251];
+    const QUERY: &[u8] = b"\x12\x34\x00\x00";
+    const RESPONSE: &[u8] = b"\x00\x00\x84\x00";
+    let mut quiet = declared_router(NamesAsked::OverTls);
+    quiet
+        .answers
+        .retain(|(_, speaks)| *speaks != Speaks::Discovery);
+    let sent = |from: u16, to: u16, said: &[u8]| {
+        found_as(
+            &[frame(
+                MACHINE,
+                Protocol::Udp,
+                ((UPLINK, from), (GROUP, to)),
+                false,
+                said,
+            )],
+            &quiet,
+        )
+    };
+    assert_eq!(sent(5353, 5353, RESPONSE), NONE, "an announcement");
+    assert_eq!(sent(5353, 5353, QUERY), NONE, "a querier's query");
+    assert_eq!(sent(41000, 5353, QUERY), NONE, "a one-shot query");
+    assert_eq!(
+        sent(41000, 5353, RESPONSE),
+        ["udp/5353 at 224.0.0.251 asked in the clear: ...."],
+        "a response from another port, which every receiver ignores"
+    );
+    assert_eq!(
+        sent(5353, 5354, RESPONSE),
+        ["udp/5354 at 224.0.0.251 asked in the clear: ...."],
+        "another port of the group's address"
+    );
+    assert_eq!(
+        sent(5353, 5353, b"\x00\x00"),
+        ["udp/5353 at 224.0.0.251 asked in the clear: .."],
+        "too short to say what it is"
+    );
+}
+
+#[test]
 fn the_reflector_s_discovery_is_exempt_toward_its_group_and_its_links_alone() {
     // Verifies: STD-SEC-59
     // Class: P.
