@@ -14,6 +14,7 @@ pub mod effects;
 pub mod facility;
 pub mod limit;
 pub mod material;
+pub mod migration;
 pub mod module;
 pub mod packages;
 pub mod registry;
