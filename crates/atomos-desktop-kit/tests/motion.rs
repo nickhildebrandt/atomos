@@ -39,6 +39,10 @@ fn main() -> ExitCode {
         ),
         Test::new("a_reload_fades_the_view_in_or_shows_it_at_once", reload),
         Test::new("a_fade_out_shows_whole_and_fades_away", fade_out),
+        Test::new(
+            "a_popover_fades_in_each_time_it_opens_and_closes_at_once",
+            popover_opening,
+        ),
         Test::new("a_move_moves_a_property_and_stops_where_it_is", moved),
         Test::new("a_pulse_dims_by_turns_until_it_stops", pulse),
         Test::new("the_curves_are_libadwaita_s_own", curves),
@@ -215,6 +219,42 @@ fn reload() {
         awaited("the fade ends again", || {
             (view.opacity() - 1.0).abs() < f64::EPSILON
         });
+    });
+    window.destroy();
+}
+
+fn popover_opening() {
+    // Requirement: decision 0257, a popover opened fades in (R20.6).
+    // Technique: state transition (shown, hidden, shown again; animations
+    // off and on). Oracle: the kind's row -- from nothing on the frame it
+    // is shown, whole after the duration, hidden at once.
+    let menu = page("menu");
+    let window = holding(&menu);
+    motion::opening(&menu);
+    // Animations off: shown whole at once.
+    menu.set_visible(false);
+    menu.set_visible(true);
+    assert!(exactly(menu.opacity(), 1.0));
+    recording::animated(|| {
+        menu.set_visible(false);
+        menu.set_visible(true);
+        assert!(menu.opacity() < f64::EPSILON, "from nothing as it opens");
+        awaited("the opening ends", || exactly(menu.opacity(), 1.0));
+        // Closed at once, and opened again from nothing.
+        menu.set_visible(false);
+        assert!(!menu.is_visible());
+        menu.set_visible(true);
+        assert!(menu.opacity() < f64::EPSILON);
+        awaited("the opening ends again", || exactly(menu.opacity(), 1.0));
+    });
+    // One that cannot be drawn yet -- in no window, as a popover before
+    // its surface is mapped -- is whole, never left at nothing.
+    let unmapped = page("unmapped");
+    motion::opening(&unmapped);
+    recording::animated(|| {
+        unmapped.set_visible(false);
+        unmapped.set_visible(true);
+        assert!(exactly(unmapped.opacity(), 1.0));
     });
     window.destroy();
 }

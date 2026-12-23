@@ -227,6 +227,216 @@ popover.datemenu-popover > contents {
   color: #9a9a9c;
 }
 
+/* Quick settings (widgets/_quick-settings.scss, _slider.scss,
+   _popovers.scss; main at 119761e). The button colours are button()'s
+   (_drawing.scss:160-230) on the popover's $bg_color #36363a: a button
+   st-mix($fg_color, $bg_color, 9%) = #48484c ($background_mix_factor,
+   _default-colors.scss:33), lightened 4% on hover; a checked toggle
+   %default_button's accent (_common.scss:122-128). */
+
+.panel .panel-status-indicators-box {
+  /* .panel-status-indicators-box: spacing $base_padding * 1.5,
+     _panel.scss:84-87 */
+  padding: 0;
+}
+
+.quick-settings {
+  /* .quick-settings: padding $base_padding * 3, radius $modal_radius *
+     2.25, _quick-settings.scss:1-8; the surface .popup-menu-content's,
+     _popovers.scss:27-33, as the date menu's */
+  background-color: #36363a;
+  color: #ffffff;
+  border: 1px solid #424247;
+  border-radius: 36px;
+  padding: 18px;
+}
+
+window.quick-settings-window {
+  /* A window holding the menu alone, as the tests show it. */
+  background: none;
+}
+
+popover.quick-settings-popover > contents {
+  /* The menu draws the surface; the popover keeps libadwaita's shadow. */
+  background: none;
+  border: none;
+  border-radius: 36px;
+  padding: 0;
+}
+
+.quick-settings-grid.submenu-open > :not(revealer) {
+  /* QuickSettingsMenu._setDimmed: DIM_BRIGHTNESS -0.4 of the grid while a
+     submenu is open, quickSettings.js:16, 858-874 */
+  filter: brightness(60%);
+}
+
+.quick-toggle {
+  /* .quick-toggle: circular, 12em wide, three icon sizes high,
+     _quick-settings.scss:15-20; the box's padding 0 $base_padding * 2,
+     $base_padding * 2.5 at the start, :28-35 */
+  border-radius: 999px;
+  min-width: 12em;
+  min-height: 48px;
+  padding: 0 12px 0 15px;
+  background-color: #48484c;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.quick-toggle:hover {
+  background-color: #525256;
+}
+
+.quick-toggle:checked {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.quick-menu-toggle > .quick-toggle {
+  /* .quick-toggle-has-menu .quick-toggle: rounded at the start alone,
+     the arrow at the end, _quick-settings.scss:51-60 */
+  min-width: 0;
+  border-radius: 999px 0 0 999px;
+}
+
+.quick-menu-toggle > .quick-toggle-menu-button {
+  /* .quick-toggle-has-menu .quick-toggle-menu-button: padding
+     $scaled_padding * 1.75 across, rounded at the end alone,
+     _quick-settings.scss:70-75 */
+  padding: 6px 10px;
+  border-radius: 0 999px 999px 0;
+}
+
+.quick-toggle-title {
+  /* %heading: _typography.scss */
+  font-weight: bold;
+}
+
+.quick-settings-system-item .power-item {
+  /* .power-item: no size of its own, _quick-settings.scss:211-222 */
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 15px;
+}
+
+.quick-settings .icon-button {
+  /* .quick-settings .icon-button: padding $base_padding * 1.75,
+     _quick-settings.scss:5-7; circular, as icon_button() */
+  border-radius: 999px;
+  padding: 10px;
+  min-width: 16px;
+  min-height: 16px;
+  background-color: #48484c;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.quick-settings .icon-button:hover {
+  background-color: #525256;
+}
+
+.quick-settings .icon-button:checked {
+  background-color: #5c5c60;
+}
+
+.quick-settings .quick-slider .icon-button {
+  /* .quick-slider .icon-button: padding $base_padding, flat,
+     _quick-settings.scss:147-149 */
+  padding: 6px;
+  background: none;
+}
+
+.quick-slider {
+  /* the slider's height of an icon size, _slider.scss:3 */
+  min-height: 48px;
+}
+
+.quick-slider scale {
+  /* .slider-bin: padding $base_padding, circular, _quick-settings.scss:151-155 */
+  padding: 6px;
+  border-radius: 999px;
+}
+
+.quick-slider scale trough {
+  /* -barlevel-height 4px, its background transparentize($fg_color, .9),
+     _slider.scss:8-10 */
+  min-height: 4px;
+  background-color: alpha(#ffffff, 0.1);
+}
+
+.quick-slider scale highlight {
+  /* -barlevel-active-background-color: -st-accent-color, _slider.scss:12 */
+  background-color: @accent_bg_color;
+}
+
+.quick-slider scale slider {
+  /* -slider-handle-radius $slider_size * 0.5: an icon size round,
+     _slider.scss:3, 18 */
+  min-width: 16px;
+  min-height: 16px;
+  margin: -6px;
+  background-color: #e1e1e2;
+  box-shadow: none;
+  border: none;
+}
+
+.quick-toggle-menu {
+  /* .quick-toggle-menu: %card, radius $base_border_radius * 3, margin
+     $base_padding * 2 0 0, _quick-settings.scss:158-166; %card_common's
+     padding $scaled_padding * 2 and $card_bg_color lighten($bg_color, 7%),
+     _common.scss:139-146, _colors.scss:29 */
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 24px;
+  background-color: #48484d;
+  color: #ffffff;
+}
+
+.quick-toggle-menu .header {
+  /* .header: spacing $base_padding * 2, padding-bottom $base_padding * 2,
+     _quick-settings.scss:173-176 */
+  padding-bottom: 12px;
+}
+
+.quick-toggle-menu .header .icon {
+  /* .header .icon: $medium_scalable_icon_size, circular, padding
+     $base_padding * 1.5, transparentize($fg_color, 0.8),
+     _quick-settings.scss:178-189 */
+  -gtk-icon-size: 24px;
+  border-radius: 999px;
+  padding: 9px;
+  background-color: alpha(#ffffff, 0.2);
+}
+
+.quick-toggle-menu .header .title {
+  /* %title_3 */
+  font-size: 1.2em;
+  font-weight: bold;
+}
+
+.quick-toggle-menu .popup-menu-item {
+  /* .popup-menu-item: menuitem(), radius $menuitem_border_radius,
+     _popovers.scss:36-39 */
+  border-radius: 9px;
+  padding: 9px 12px;
+  background: none;
+  box-shadow: none;
+  color: #ffffff;
+  font-weight: normal;
+}
+
+.quick-toggle-menu .popup-menu-item:hover,
+.quick-toggle-menu .popup-menu-item:focus-visible {
+  background-color: alpha(#ffffff, 0.1);
+}
+
+.quick-toggle-menu .popup-separator-menu-item {
+  /* .popup-separator-menu-item: a line of transparentize($fg_color, .85),
+     _popovers.scss */
+  margin: 6px 12px;
+  background-color: alpha(#ffffff, 0.15);
+}
+
 /* Overview (widgets/_overview.scss, _search-entry.scss, _search-results.scss,
    _dash.scss, _window-picker.scss) */
 

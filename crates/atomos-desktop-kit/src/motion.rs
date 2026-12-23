@@ -12,6 +12,7 @@
 //! | [`Transition::Steps`]: a step forward or back inside a popover | slide | [`DURATION`], GTK's ease-out cubic | [`steps`] on a `gtk::Stack`, as GTK's popover menus slide to a submenu |
 //! | A disclosure: a bar or a row's detail shown | slide from its edge, or a crossfade in place | 250 ms, GTK's ease-out cubic | `gtk::Revealer`, its duration never changed |
 //! | A dialog | libadwaita's | libadwaita's | `adw::Dialog` |
+//! | [`opening`]: a popover opened -- the top bar's date menu and quick settings | fade in as it opens; closed at once | [`DURATION`], libadwaita's `ease` | [`opening`] on the popover |
 //! | A tab for another | none | none | `adw::TabView`, as libadwaita has it |
 //! | [`Reload`]: the same view showing new data (another folder), as it arrives | fade in | [`DURATION`], libadwaita's `ease` | [`Reload::play`] |
 //! | [`FadeOut`]: what goes -- a passing label, a flash's white | fade out | [`DURATION`], libadwaita's `ease` | [`FadeOut::play`] |
@@ -297,6 +298,18 @@ impl Reload {
     pub fn play(&self) {
         self.0.replay();
     }
+}
+
+/// A popover -- the top bar's date menu, its quick settings -- faded in
+/// from nothing over [`DURATION`] on libadwaita's `ease` each time it is
+/// shown, as gnome-shell's menus open; at once where animations are off or
+/// it cannot be drawn yet. It closes at once: GTK hides a popover on the
+/// press that closes it, and no change waits for its motion, so a closing
+/// menu never takes a press meant for what lies under it. Given any other
+/// widget, it fades that in as it is shown.
+pub fn opening(popover: &impl IsA<gtk::Widget>) {
+    let fade = Opacity::new(popover.as_ref(), (0.0, 1.0), DURATION);
+    popover.as_ref().connect_show(move |_| fade.replay());
 }
 
 /// What goes -- a label that has said its piece, a flash's white -- faded
