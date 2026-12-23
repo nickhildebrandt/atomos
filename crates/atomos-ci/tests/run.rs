@@ -22,23 +22,29 @@ use atomos_ci::snapshot::{Kind, NotCurrent, Snapshots};
 use atomos_output::Output;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
+use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-/// The stages, each one of `ci/legacy.sh`'s: told to hang, any starts a
-/// child deaf to SIGTERM, says its group, and sleeps; `contract` fails where
-/// asked, once `outstanding` has started, leaving the mark its environment
-/// names; `outstanding` waits for that mark, and then passes or, told to
-/// linger, runs until it is ended -- so that which ends first is never a
-/// race of the machine's load -- or, told to wait, says its process's ID
-/// through the named pipe its environment names, with `.started`, and
-/// waits for the file its environment names; every other passes.
+/// The stages, each one of `ci/legacy.sh`'s: told to hang for some seconds,
+/// any starts a child deaf to SIGTERM that sleeps twice as long, says its
+/// group, sleeps those seconds and passes; `contract` fails where asked,
+/// once `outstanding` has started, leaving the mark its environment names;
+/// `outstanding` waits for that mark, and then passes or, told to linger
+/// some seconds, runs until it is ended or they are out -- so that which
+/// ends first is never a race of the machine's load -- or, told to wait,
+/// says its process's ID through the named pipe its environment names,
+/// with `.started`, and waits for the file its environment names;
+/// every other passes. A hang and a linger end by themselves once the test
+/// that asked for them has failed: a driver that ends neither fails its
+/// test at the test's own bound and leaves nothing running.
 const LEGACY: &str = r#"#!/bin/bash
 stage=$1
 echo "== $stage"
 if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
-    (trap '' TERM; exec sleep 600) &
+    (trap '' TERM; exec sleep "$((2 * ATOMOS_FIXTURE_HANG_FOR))") &
     echo "$$" > "$ATOMOS_FIXTURE_HANG.part" && mv "$ATOMOS_FIXTURE_HANG.part" "$ATOMOS_FIXTURE_HANG"
-    sleep 600
+    sleep "$ATOMOS_FIXTURE_HANG_FOR"
+    exit 0
 fi
 case "$stage" in
     contract)
@@ -56,7 +62,7 @@ case "$stage" in
         touch "$ATOMOS_FIXTURE_MARK.started"
         while [ ! -e "$ATOMOS_FIXTURE_MARK" ]; do sleep 0.02; done
         if [ -n "$ATOMOS_FIXTURE_LINGER" ]; then
-            while :; do sleep 0.02; done
+            sleep "$ATOMOS_FIXTURE_LINGER"
         fi ;;
 esac
 exit 0
@@ -136,21 +142,28 @@ fn outcomes(done: &[Done]) -> Vec<&'static str> {
     done.iter().map(|done| done.outcome.word()).collect()
 }
 
+/// What makes `contract` fail once `outstanding` has started, its mark in
+/// `directory`, and `outstanding` linger, where asked, until it is ended --
+/// for as long as a test waits for an answer at the most.
+fn failing(directory: &Path, linger: bool) -> Vec<(String, String)> {
+    let mut told = vec![
+        ("ATOMOS_FIXTURE_FAIL".to_owned(), "1".to_owned()),
+        (
+            "ATOMOS_FIXTURE_MARK".to_owned(),
+            directory.join("failed").display().to_string(),
+        ),
+    ];
+    if linger {
+        told.push((
+            "ATOMOS_FIXTURE_LINGER".to_owned(),
+            Timeout::Answer.duration().as_secs().to_string(),
+        ));
+    }
+    told
+}
+
 #[test]
 fn a_failure_ends_the_others_unless_the_run_keeps_going() {
-    let failing = |directory: &Path, linger: bool| {
-        let mut told = vec![
-            ("ATOMOS_FIXTURE_FAIL".to_owned(), "1".to_owned()),
-            (
-                "ATOMOS_FIXTURE_MARK".to_owned(),
-                directory.join("failed").display().to_string(),
-            ),
-        ];
-        if linger {
-            told.push(("ATOMOS_FIXTURE_LINGER".to_owned(), "1".to_owned()));
-        }
-        told
-    };
     let (directory, root, run) = fixture();
     let done = ran(
         &root,
@@ -175,6 +188,58 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
         done[0].outcome,
         Outcome::Failed("it ended with status 1".to_owned())
     );
+}
+
+/// What the child of [`the_route_shows_each_job_as_it_ended`] is started
+/// with: it runs the plan, its route said on its standard error.
+const ROUTE: &str = "ATOMOS_CI_TEST_ROUTE";
+
+/// Verifies: REQ-CI-68. Technique: state-transition. Oracle: specification.
+/// Two jobs of one run to their ends, one failed and one passed, the run
+/// kept going. Decision 0200, in the route's form where nothing is drawn:
+/// a step done is its check mark, its place and its name; a failed one its
+/// place, its name and "failed after".
+#[test]
+fn the_route_shows_each_job_as_it_ended() {
+    if std::env::var_os(ROUTE).is_some() {
+        let (directory, root, run) = fixture();
+        let done = ran(
+            &root,
+            &run,
+            &[Stage::Contract, Stage::Outstanding],
+            &failing(directory.path(), false),
+            true,
+        )
+        .expect("ran");
+        assert_eq!(outcomes(&done), ["failed", "passed"]);
+        return;
+    }
+    // The run in a child of this test's own, whose standard error is
+    // the route's.
+    let said = Run::new(std::env::current_exe().expect("this test"))
+        .args([
+            "--exact",
+            "the_route_shows_each_job_as_it_ended",
+            "--test-threads=1",
+        ])
+        .env(ROUTE, "1")
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the child ran");
+    let route = String::from_utf8_lossy(&said.stderr);
+    assert!(said.status.success(), "{route}");
+    let step = |name: &str| {
+        route
+            .lines()
+            .find(|line| line.contains(&format!("] {name}")))
+            .unwrap_or_else(|| panic!("no step {name}: {route}"))
+            .to_owned()
+    };
+    let passed = step("outstanding/legacy");
+    assert!(passed.starts_with(" \u{2713} ["), "{passed}");
+    let failed = step("contract/legacy");
+    assert!(failed.starts_with("   ["), "{failed}");
+    assert!(failed.contains(" failed after "), "{failed}");
 }
 
 /// Whether the process `pid` still runs: neither gone nor a zombie.
@@ -278,14 +343,25 @@ fn a_run_whose_directory_cannot_be_made_starts_nothing() {
 fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     let (directory, root, run) = fixture();
     let group = directory.path().join("group");
-    let environment = [(
-        "ATOMOS_FIXTURE_HANG".to_owned(),
-        group.display().to_string(),
-    )];
     // Its runs here took a tenth of a second: three times that, cut to
     // whole seconds, is none, and the floor holds -- a bound of the test's
     // own, the category of an answer, long enough for the stage to say its
     // group however loaded the machine.
+    let floor = Timeout::Answer.duration();
+    // The test's own bound on the run, past the deadline by an answer's
+    // time: where the driver held no deadline, the stage ends by itself
+    // there, passed, and the test fails at once, saying so.
+    let bound = floor + Timeout::Answer.duration();
+    let environment = [
+        (
+            "ATOMOS_FIXTURE_HANG".to_owned(),
+            group.display().to_string(),
+        ),
+        (
+            "ATOMOS_FIXTURE_HANG_FOR".to_owned(),
+            bound.as_secs().to_string(),
+        ),
+    ];
     let history = [Row {
         when: "1797800000".to_owned(),
         tier: "commit".to_owned(),
@@ -294,7 +370,6 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         result: "ok".to_owned(),
         name: "outstanding".to_owned(),
     }];
-    let floor = Timeout::Answer.duration();
     let bounds = Bounds::new(floor, Timeout::Start.duration());
     let rule =
         |job: &Job| deadline::deadline(&history, "commit", &COUNTED, job.stage.word(), bounds);
@@ -308,11 +383,21 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         &rule,
     )
     .expect("ran");
-    // Ended at its deadline, not after its sleep of ten minutes.
-    assert!(began.elapsed() < floor + Timeout::Answer.duration());
+    let leader: i32 = std::fs::read_to_string(&group)
+        .expect("the stage said its group before its deadline")
+        .trim()
+        .parse()
+        .expect("a process's ID");
+    let group = Pid::from_raw(leader).expect("an ID");
+    // Ended at its deadline, not after the hang the test bounds it by.
     let Outcome::Overran(overrun) = &done[0].outcome else {
-        panic!("{:?}", done[0].outcome);
+        panic!(
+            "the job was not ended at its deadline of {floor:?}: it came out {:?} after {:?}",
+            done[0].outcome,
+            began.elapsed()
+        );
     };
+    assert!(began.elapsed() < bound, "{:?}", began.elapsed());
     assert_eq!(
         overrun.deadline,
         Deadline {
@@ -330,17 +415,12 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     );
     assert!(said.starts_with(&named), "{said}");
     assert!(said.contains("outstanding-legacy.log"), "{said}");
-    // Nothing of its group is left: the child deaf to SIGTERM ended with
-    // it. Asked of the group alone, never of the machine's processes.
-    let leader: i32 = std::fs::read_to_string(&group)
-        .expect("the stage said its group before its deadline")
-        .trim()
-        .parse()
-        .expect("a process's ID");
-    let group = Pid::from_raw(leader).expect("an ID");
-    let bound = Instant::now() + Timeout::Answer.duration();
+    // Nothing of its group is left: the child deaf to SIGTERM, which sleeps
+    // past this look, ended with it. Asked of the group alone, never of the
+    // machine's processes.
+    let looked = Instant::now() + Timeout::Answer.duration();
     while kill_process_group(group, Signal::from_raw(0)) != Err(Errno::SRCH) {
-        assert!(Instant::now() < bound, "a process of its group lived on");
+        assert!(Instant::now() < looked, "a process of its group lived on");
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/pauses.tsv): the end of every process of the stage's group, the group signalled with 0 every 10 ms; the event it should wait on instead: a pidfd for each member the stage says, each readable within the bound"
