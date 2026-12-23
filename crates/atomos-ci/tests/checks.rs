@@ -382,7 +382,7 @@ fn planned(stage: Stage) -> Vec<Job> {
         stages: vec![stage],
         ..Asked::default()
     };
-    plan::plan(&asked, &machine).jobs
+    plan::plan(&asked, &machine, atomos_ci::inputs::Inputs::default()).jobs
 }
 
 /// The stages the driver plans a job of the shell for.
