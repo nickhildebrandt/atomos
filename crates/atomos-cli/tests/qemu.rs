@@ -667,9 +667,12 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     ));
 
     it_handed_over(&said);
+    // systemd greets with the system's name, atomos's (M24.56); the
+    // display's description is the machine's name for a person.
+    let welcome = format!("Welcome to atomos {}!", atomos_version::VERSION);
     for what in [
         "Secure boot enabled",
-        "Welcome to Display in the entrance hall!",
+        welcome.as_str(),
         "Hostname set to <kiosk01>",
     ] {
         assert!(said.contains(what), "{what:?} is missing:\n{}", tail(&said));

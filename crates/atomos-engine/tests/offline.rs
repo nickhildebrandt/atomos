@@ -483,7 +483,7 @@ fn installs_and_says(work: &Path) {
         .map(|(_, line)| line)
         .collect();
 
-    // Of the one Debian, as the root's own release says.
+    // Of the one Debian, as the root's base-files says in /etc/debian_version.
     assert_eq!(built.release, "trixie");
     assert_eq!(built.manifest.release, "trixie");
 

@@ -133,7 +133,6 @@ pub(crate) fn config(https_only: bool) -> atomos_https::Configuration {
         .timeout_connect(Some(CONNECT))
         .timeout_send_request(Some(CONNECT))
         .timeout_recv_response(Some(ANSWER))
-        .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
         .http_status_as_error(false)
 }
 

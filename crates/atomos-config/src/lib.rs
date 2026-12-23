@@ -33,6 +33,7 @@ pub mod media;
 pub mod memory;
 pub mod near;
 pub mod openings;
+pub mod os_release;
 pub mod project;
 pub mod proprietary;
 pub mod protection;

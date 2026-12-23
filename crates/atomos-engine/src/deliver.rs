@@ -131,10 +131,47 @@ pub fn setup_line(line: &[u8]) -> Vec<u8> {
     .concat()
 }
 
+/// The fields systemd-boot takes an entry's version from, the first that
+/// is there (`bootspec_pick_name_version_sort_key`, systemd 257).
+const RANKED: [&[u8]; 4] = [b"IMAGE_VERSION", b"VERSION", b"VERSION_ID", b"BUILD_ID"];
+
+/// The key of an `os-release` line, `release`'s: what goes before its `=`,
+/// without the blanks around it.
+fn key_of(line: &[u8]) -> &[u8] {
+    line.split(|byte| *byte == b'=')
+        .next()
+        .unwrap_or_default()
+        .trim_ascii()
+}
+
+/// The UKI's `os-release`, its `.osrel`, which the boot menu names an entry
+/// by: the image's own, `release`, without the fields systemd-boot takes an
+/// entry's version from ([`RANKED`]).
+///
+/// systemd-boot ranks two entries of one sort key by their versions before
+/// their names (`boot_entry_compare`), and an atomos image's version is its
+/// moment, said by the UKI's name alone, never by its bytes (Q-325): so
+/// every version's UKI says no version, the newest name is started first
+/// (decision 0067), and two entries of one name are told apart by their
+/// files' names, which are their moments. `VERSION_ID`, the release of
+/// atomos that built the image, stays in the image's own file (M24.56): in
+/// the UKI it would rank an image of a later release above a later image of
+/// an earlier one.
+fn menu_release(release: &[u8]) -> Vec<u8> {
+    let mut said = Vec::with_capacity(release.len());
+    for line in release.split_inclusive(|byte| *byte == b'\n') {
+        if !RANKED.contains(&key_of(line)) {
+            said.extend_from_slice(line);
+        }
+    }
+    said
+}
+
 /// atomos Setup's `os-release`, the `.osrel` of its profile: the image's
 /// own, `release`, without the fields systemd-boot takes an entry's sort
-/// key from -- `IMAGE_ID=`, else `ID=` -- and named `atomos` where it names
-/// nothing by `PRETTY_NAME=` or `NAME=`, as an entry needs a name.
+/// key from -- `IMAGE_ID=`, else `ID=`. Its name, the menu's title, is the
+/// image's `PRETTY_NAME=` and `NAME=`, which the `identity` module writes
+/// into every image (M24.56): nothing is added.
 ///
 /// systemd-boot starts the first entry of its menu where nothing names
 /// another, and sorts an entry without a sort key after every entry with
@@ -146,29 +183,15 @@ pub fn setup_line(line: &[u8]) -> Vec<u8> {
 /// `@setup`, and then compares the system's ID, without the counts, with
 /// the file's name Setup's entry keeps, with them -- the later of the two.
 fn setup_release(release: &[u8]) -> Vec<u8> {
-    let key = |line: &[u8]| -> Vec<u8> {
-        line.split(|byte| *byte == b'=')
-            .next()
-            .unwrap_or_default()
-            .trim_ascii()
-            .to_vec()
-    };
-    let lines: Vec<&[u8]> = release
+    let mut said = Vec::with_capacity(release.len());
+    for line in release
         .split(|byte| *byte == b'\n')
         .filter(|line| !line.trim_ascii().is_empty())
-        .collect();
-    let mut said = Vec::new();
-    for line in &lines {
-        if !matches!(key(line).as_slice(), b"IMAGE_ID" | b"ID") {
+    {
+        if !matches!(key_of(line), b"IMAGE_ID" | b"ID") {
             said.extend_from_slice(line);
             said.push(b'\n');
         }
-    }
-    if !lines
-        .iter()
-        .any(|line| matches!(key(line).as_slice(), b"PRETTY_NAME" | b"NAME"))
-    {
-        said.extend_from_slice(b"NAME=atomos\n");
     }
     said
 }
@@ -656,7 +679,8 @@ pub struct Ingredients {
     /// `boot::MODULE_DIRECTORY`, with the `modules.dep`,
     /// `modules.softdep` and `modules.alias` of them.
     modules: Vec<(String, Vec<u8>)>,
-    /// What the image says it is.
+    /// What the image says it is, as the boot menu is to read it
+    /// ([`menu_release`]).
     os_release: Vec<u8>,
     /// Each vendor's microcode, as the early loader names it.
     microcode: Vec<(&'static str, Vec<u8>)>,
@@ -734,13 +758,12 @@ pub fn ingredients(
             "the `kernel` module installs systemd-boot-efi for it",
         )?
         .to_vec(),
-        os_release: read(
+        os_release: menu_release(read(
             rootfs,
             OS_RELEASE,
             "os-release",
             "the `identity` module writes it, and the boot menu reads it out of the image",
-        )?
-        .to_vec(),
+        )?),
         modules: initramfs_modules(rootfs, &tree, version)?,
         microcode: if microcode {
             early_microcode(rootfs)?
@@ -2326,8 +2349,8 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{
-        Aired, Booted, SCREEN_COMMAND_LINE, Vaulted, cmdline, followed, setup_release,
-        stands_in_for_setup,
+        Aired, Booted, SCREEN_COMMAND_LINE, Vaulted, cmdline, followed, menu_release,
+        setup_release, stands_in_for_setup,
     };
 
     #[test]
@@ -2501,28 +2524,26 @@ mod tests {
     }
 
     #[test]
-    fn setup_s_release_has_no_sort_key_and_keeps_the_image_s_name() {
+    fn setup_s_release_has_no_sort_key_and_adds_nothing_to_the_image_s() {
         // systemd-boot sorts an entry without a sort key -- IMAGE_ID=,
         // else ID= -- after every entry with one, so Setup's never comes
         // before a system's; the rest of the image's release stays, its
         // name the menu shows Setup's entry by.
         let release = b"# Written by atomos\nPRETTY_NAME=\"the version after\"\n\
-                        NAME=\"Debian GNU/Linux\"\nID=debian\nVERSION_ID=\"13\"\n\
+                        NAME=\"atomos\"\nID=atomos\nVERSION_ID=0.1.0\n\
                         \n IMAGE_ID = flipped\nIMAGE_VERSION=1\n";
         assert_eq!(
             String::from_utf8(setup_release(release)).expect("text"),
             "# Written by atomos\nPRETTY_NAME=\"the version after\"\n\
-             NAME=\"Debian GNU/Linux\"\nVERSION_ID=\"13\"\nIMAGE_VERSION=1\n"
+             NAME=\"atomos\"\nVERSION_ID=0.1.0\nIMAGE_VERSION=1\n"
         );
-        // Named where the image's names nothing but by its sort key, as an
-        // entry without a name is no entry.
+        // Nothing is added to what the image says: its name is the
+        // identity module's, in every image (M24.56), and a release that
+        // named nothing would say nothing of its own here either.
         for (release, said) in [
-            (&b"ID=atomos\n"[..], "NAME=atomos\n"),
-            (
-                b"IMAGE_ID=flipped\nVERSION_ID=13",
-                "VERSION_ID=13\nNAME=atomos\n",
-            ),
-            (b"", "NAME=atomos\n"),
+            (&b"ID=atomos\n"[..], ""),
+            (b"IMAGE_ID=flipped\nVERSION_ID=13", "VERSION_ID=13\n"),
+            (b"", ""),
             (b"NAME=x\nID=y\n", "NAME=x\n"),
         ] {
             assert_eq!(
@@ -2539,5 +2560,55 @@ mod tests {
         for unlock in [Some(Unlock::Hypervisor), Some(Unlock::Passphrase), None] {
             assert!(!stands_in_for_setup(unlock), "{unlock:?}");
         }
+    }
+
+    /// Requirement: Q-325 and decision 0067 -- the newest UKI's name is
+    /// started first, as no UKI says a version systemd-boot ranks by --
+    /// with M24.56's `VERSION_ID` in the image's own file. Technique:
+    /// property over every arrangement of the four ranked fields among
+    /// others. Oracle: systemd 257's `bootspec_pick_name_version_sort_key`,
+    /// which takes the version from `IMAGE_VERSION`, `VERSION`, `VERSION_ID`
+    /// or `BUILD_ID` alone.
+    #[test]
+    fn the_menu_s_release_says_no_version_and_keeps_every_other_line() {
+        use proptest::prelude::*;
+        let line = prop_oneof![
+            Just("IMAGE_VERSION=20261223T0409Z\n".to_owned()),
+            Just("VERSION=\"0.1.0\"\n".to_owned()),
+            Just("VERSION_ID=0.1.0\n".to_owned()),
+            Just(" BUILD_ID = 7\n".to_owned()),
+            Just("NAME=\"atomos\"\n".to_owned()),
+            Just("ID=atomos\n".to_owned()),
+            Just("PRETTY_NAME=\"atomos 0.1.0\"\n".to_owned()),
+            Just("IMAGE_ID=gw01\n".to_owned()),
+            Just("VERSION_CODENAME=none\n".to_owned()),
+            Just("# VERSION_ID=in a comment\n".to_owned()),
+            Just("\n".to_owned()),
+        ];
+        proptest!(|(lines in proptest::collection::vec(line, 0..12))| {
+            let release = lines.concat();
+            let said = String::from_utf8(menu_release(release.as_bytes())).expect("text");
+            let kept: String = lines
+                .iter()
+                .filter(|line| {
+                    !["IMAGE_VERSION", "VERSION", "VERSION_ID", "BUILD_ID"]
+                        .contains(&line.split('=').next().unwrap_or_default().trim())
+                })
+                .map(String::as_str)
+                .collect();
+            prop_assert_eq!(said, kept);
+        });
+    }
+
+    #[test]
+    fn the_menu_s_release_of_an_atomos_image_names_it_and_ranks_by_nothing() {
+        // As the identity module writes it, header and all.
+        let image = b"# Written by atomos: what the system is.\nNAME=\"atomos\"\nID=atomos\n\
+                      VERSION_ID=0.1.0\nPRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_ID=gw01\n";
+        assert_eq!(
+            String::from_utf8(menu_release(image)).expect("text"),
+            "# Written by atomos: what the system is.\nNAME=\"atomos\"\nID=atomos\n\
+             PRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_ID=gw01\n"
+        );
     }
 }
