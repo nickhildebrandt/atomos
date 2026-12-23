@@ -59,6 +59,7 @@ mod focus;
 pub mod handover;
 mod input_method;
 mod layers;
+mod liveness;
 mod lock;
 mod outputs;
 mod overview;
@@ -129,6 +130,7 @@ use crate::time::callback_time;
 use overview::{between, close_place, lifted, miniature, scaled};
 use pointer::Pointer;
 
+pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
 pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
 pub use popup::Popup;
@@ -353,6 +355,9 @@ pub struct Desktop {
     /// without a parent full screen, and none moved, resized or floated by
     /// its client.
     profile: Profile,
+    /// The clients asked whether they answer, and those that did not
+    /// (`liveness`).
+    unanswered: liveness::Unanswered,
 }
 
 /// Whose windows a desktop lays out.
@@ -529,6 +534,7 @@ impl Desktop {
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
             profile: Profile::Desktop,
+            unanswered: liveness::Unanswered::default(),
         };
         // The primary selection: public, offered as the clipboard is
         // (`transfer`, D-10). Made last, so that every global before it is
@@ -990,8 +996,10 @@ impl Desktop {
     }
 
     /// The windows shown, bottom to top: the applications' windows of the
-    /// workspace shown as they are stacked, or, while the overview shows,
-    /// laid out in it; then the shell's own, the switcher's component as
+    /// workspace shown as they are stacked -- one whose client does not
+    /// answer darkened, and the close dialog directly above the one with
+    /// the focus -- or, while the overview shows, laid out in it; then the
+    /// shell's own, the switcher's component as
     /// far as the switch has faded out. Each window is directly followed by
     /// its popups, a child above its parent -- as Mutter stacks a popup in
     /// its window's layer, so that a window above covers its menus too.
@@ -1009,18 +1017,24 @@ impl Desktop {
             ShellSurface::Panel,
             ShellSurface::Notifications,
             ShellSurface::Switcher,
+            ShellSurface::CloseDialog,
         ] {
             let hidden = match part {
                 ShellSurface::Overview => !self.management.overview.shown,
                 ShellSurface::Panel => fullscreen,
                 ShellSurface::Notifications | ShellSurface::Switcher => false,
+                // Directly above the window it is shown over, there alone.
+                ShellSurface::CloseDialog => true,
             };
             if hidden {
                 continue;
             }
             let opacity = match part {
                 ShellSurface::Switcher => self.switcher_opacity(),
-                ShellSurface::Overview | ShellSurface::Panel | ShellSurface::Notifications => 1.0,
+                ShellSurface::Overview
+                | ShellSurface::Panel
+                | ShellSurface::Notifications
+                | ShellSurface::CloseDialog => 1.0,
             };
             for window in self
                 .windows
@@ -1047,6 +1061,9 @@ impl Desktop {
                 self.place_snap(placed);
             }
             self.place_with_popups(window, 1.0, placed);
+            if self.is_unanswered(window) {
+                self.place_unanswered(window, placed);
+            }
         }
     }
 
@@ -1884,6 +1901,10 @@ impl XdgShellHandler for Desktop {
         )
     }
 
+    fn answered(&mut self, client: &Client) {
+        self.client_answered(&client.id());
+    }
+
     fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
         let mut gone = Vec::new();
         self.windows.retain_mut(|window| {
@@ -1897,6 +1918,7 @@ impl XdgShellHandler for Desktop {
             self.damaged |= shown;
             self.window_gone(&gone, toplevel.parent().as_ref());
         }
+        self.forget_gone_clients();
     }
 }
 
