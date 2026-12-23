@@ -16,4 +16,4 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../../../../.."
 ATOMOS_ZPOOL_RECORDINGS="$here" exec cargo test -p atomos-cli --features qemu --test qemu -- \
-    --exact a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back
+    --exact pools::a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back

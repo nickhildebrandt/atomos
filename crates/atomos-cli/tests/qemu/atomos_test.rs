@@ -1,0 +1,622 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos test` from the command line: every claim an image carries
+//! answered and an untrue one failed (Q-144); `atomos build --test` placing
+//! what ships, then testing it (Q-185); a test's files placed on the pool's
+//! dataset just before it is asked (roadmap M3.151); a copy of the vault
+//! opened, never the operator's (Q-170); and the provider an image dials,
+//! stood for by the test, which hangs up and whose line dies (Q-157).
+
+use std::path::Path;
+
+use atomos_provider_simulator::Proof;
+use atomos_qemu::machine::{self, Card};
+use atomos_testkit::qemu::{Machine, booted_from, credential, described, workspace};
+use atomos_testkit::timeout::Timeout;
+
+use crate::acceptance::atomos_test::{
+    DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
+    atomos_test, atomos_test_told, broken_and_mended, declined_for, hung_up, its_mounts_held,
+    names_in, provider_saw, release_tier, tested_elsewhere_it_places_nothing,
+    the_prober_held_its_own_claims, zfs_loaded_under_secure_boot,
+};
+use crate::acceptance::building::{
+    atomos_build, built_answering, enrolled_firmware, its_raw_disk, output, shipped, signing_keys,
+    started_from, tampered_copy,
+};
+use crate::acceptance::kept::{kept_in_its_project, vault_secret};
+use crate::acceptance::prober::gateway_as_it_ships;
+use crate::acceptance::projects::PLACED;
+use crate::acceptance::record::every_file_is_the_one_the_record_names;
+use crate::acceptance::rights::PRINCIPAL_CLAIMS;
+use crate::acceptance::vaulted::{PASSPHRASE, admitted, atomos_typed, its_provider, vaulted_card};
+use crate::acceptance::vm::{assembled, changed_in_its_project};
+use crate::common;
+
+/// The gateway's claims whose breaking is named, beside the diagnostics
+/// principal's: the two whose breakers no boot without a world can bite
+/// (stage 3 at 0ee0371e) -- the world's forged answer refused, which must
+/// first come through with checking disabled, and Kea serving nothing on
+/// the network the gateway only joins, while it serves the others -- and
+/// the two layers of a helper's confinement only the kernel lays, each
+/// broken by a drop-in that takes the call from the claim's process
+/// (decision 0139) -- and the reflector's, which the prober asks while
+/// they are broken.
+const BITTEN: &[&str] = &[
+    "dns:refuses_forgeries",
+    "networks:serves_nothing/uplink",
+    "hardening:confinement/landlock",
+    "hardening:confinement/seccomp",
+    // The reflector's (roadmap M5.68), each broken by its table laid over
+    // without what it announces -- or with the pair the other way -- while
+    // the prober asks it.
+    "reflect:mdns/dmz/private",
+    "reflect:one_way/dmz/private",
+    "reflect:ssdp/dmz/private",
+    "reflect:rate/dmz",
+];
+
+#[test]
+fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one() {
+    // Q-144 from the command line: the gateway's image as it ships, handed to
+    // `atomos test` as a file, is booted -- as the image made from it for a
+    // test, its own disk beside it (Q-184) -- beside the prober the command
+    // builds for itself, a card on each wire, in the slots the image's
+    // bindings name, and every claim it carries is answered, by the daemon
+    // laid over it or from its networks.
+    let at = workspace();
+    let (gateway, own) = gateway_as_it_ships(&at);
+    let image = its_raw_disk(&at);
+    // A raw disk is gibibytes, holes and all: what it was is its length and
+    // the moment it was last written.
+    let written = |image: &Path| {
+        let metadata = std::fs::metadata(image).expect("the image");
+        (metadata.len(), metadata.modified().expect("a moment"))
+    };
+    let before = written(&image);
+    // Tested as an image is (Q-170): the vault it was built with named, a
+    // copy of which it is handed, opened by the machine's own passphrase,
+    // and the keys directory the instance's root is in, which the sites of
+    // the internal CA's are asked by -- the db certificate the image was
+    // signed under beside it ([`gateway_as_it_ships`]).
+    let (vault, keys) = (
+        at.join("keys").join("vault").display().to_string(),
+        at.join("atomos.project.keys").display().to_string(),
+    );
+    let its_vault = ["--yes", "--vault", &vault, "--keys", &keys];
+    // Not disturbed: a machine that dials its provider is, with its domain
+    // kept and devices joining, in the vaulted machine's test, and this one
+    // is about every claim answered and broken.
+    let (said, passed) = atomos_test_told(
+        &image,
+        &at,
+        &[&its_vault[..], &["--leave-out", "disturbing"]].concat(),
+        &[&own],
+    );
+    assert!(passed, "the gateway's claims did not all hold:\n{said}");
+    assert!(said.contains("Test passed"), "{said}");
+    the_prober_held_its_own_claims(&said);
+    // And booted again to break each, with the prober as its world (Q-239):
+    // every claim that held fails while broken and holds once mended --
+    // among them those [`BITTEN`] names, and the diagnostics principal's,
+    // its administrator's `full` holding the right (decision 0096).
+    broken_and_mended(&said, &[BITTEN, PRINCIPAL_CLAIMS].concat());
+    assert!(
+        said.contains("from inside, by its daemon, and from its 4 networks"),
+        "{said}"
+    );
+    assert!(
+        said.contains("Not asked  0"),
+        "every claim was asked by one of the two:\n{said}"
+    );
+    // And the operator's own tests from outside, asked on the prober's line
+    // once the gateway had answered (Q-186).
+    for test in [
+        "ssh-from-private",
+        "no-telnet-from-private",
+        "no-ssh-at-private-from-dmz",
+        "private-goes-out",
+        "private-reaches-dmz-on-https",
+        "dmz-stays-out-of-private",
+        "private-pings-out",
+        "voice-pings-nothing-out",
+        "the-world-is-found",
+        "a-shop-at-its-address",
+        "no-rebinding",
+        "the-time-is-told",
+        "the-dmz-is-not-told-the-time",
+        "private-clients-get-addresses",
+        "the-dmz-hands-out-none",
+        "the-internet-reaches-nothing",
+        "no-remote-desktop",
+        "ssh-holds-up",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} tests:{test} [")),
+            "tests:{test} did not hold:\n{said}"
+        );
+    }
+    assert!(
+        said.contains("Ask the prober the operator's tests it asks, once each"),
+        "{said}"
+    );
+    assert_eq!(
+        written(&image),
+        before,
+        "the image under test is never written to"
+    );
+
+    // The same image with one claim made untrue on the way: SSH said to
+    // answer on a port it does not. Only the claims the UKI carries change --
+    // the machine is the same machine -- so the prober asks the untrue one,
+    // and the command fails naming it.
+    // The claims as the build wrote them: of the machine of the project it
+    // was built from, each said of its file's line.
+    let config = assembled(&gateway);
+    let claims =
+        atomos_config::expectations::wire::write(&atomos_config::expectations::derive(&config));
+    // The SSH module's own claim, not the operator's test of the same port,
+    // which a merge leaves out below.
+    let line = claims
+        .lines()
+        .find(|line| line.starts_with("ssh:") && line.contains("\tport-open\tprivate\ttcp/22\t"))
+        .expect("a claim that SSH answers on the private network");
+    let id = line.split('\t').next().expect("an id");
+    let untrue = line.replace("\ttcp/22\t", "\ttcp/23\t");
+    let tampered_at = at.join("tampered.img");
+    tampered_copy(&image, &tampered_at, (line.as_bytes(), untrue.as_bytes()));
+    // The operator's tests and the scans of every port, which the same
+    // machine answered above, are not asked of it again in a merge: what
+    // is asked is that the untrue claim fails, and only it.
+    let mut leaving = its_vault.to_vec();
+    leaving.extend(["--leave-out", "breaking", "--leave-out", "disk"]);
+    if !release_tier() {
+        leaving.extend(["--leave-out", "tests:", "--leave-out", FIREWALL_ANSWERS]);
+    }
+    assert!(
+        !leaving.iter().any(|selector| id.starts_with(selector)),
+        "the untrue claim, {id}, is one the run asks"
+    );
+    let (said, passed) = atomos_test_told(&tampered_at, &at, &leaving, &[&own]);
+    assert!(!passed, "a claim that does not hold passed:\n{said}");
+    assert!(said.contains("Test FAILED"), "{said}");
+    assert!(
+        said.lines()
+            .any(|line| line.contains(id) && line.contains("tcp/23")),
+        "the untrue claim, {id}, is named with what was found:\n{said}"
+    );
+    assert!(
+        said.contains("1 of "),
+        "one claim failed, and only one:\n{said}"
+    );
+}
+
+#[test]
+fn a_build_with_test_places_what_ships_and_then_tests_it() {
+    // Q-185: `atomos build --test` is a build, then `atomos test` of the
+    // first file it placed. What it places is the image that ships -- no
+    // daemon in it, no test's command line -- every file the one its record
+    // names; the image the test boots is made from it and kept in the cache.
+    // And `atomos test` of the configuration builds the same image and tests
+    // it, placing nothing beside the configuration.
+    let at = workspace();
+    let configuration = changed_in_its_project(&at, TESTED_CONFIGURATION, |fixture| fixture);
+    // Every machine is tested under Secure Boot (M0.47): the build's keys
+    // hold a db key.
+    signing_keys(&at.join("keys"));
+    let report = at.join("report.xml");
+    // A build and a test of what it built: `atomos test`'s time.
+    let out = atomos_build(&at, &configuration.display().to_string(), None)
+        .args(["--test"])
+        // Its claims broken by the tests that boot it as it ships; a degraded
+        // link's rounds are the project test's to prove
+        // (`atomos_test_boots_a_project_s_machines_beside_each_other`).
+        .args(["--leave-out", "breaking"])
+        .args(["--leave-out", "delay", "--leave-out", "loss"])
+        .args(["--testd".into(), shipped("atomos-testd")])
+        .args(["--report".into(), format!("junit={}", report.display())])
+        .timeout(Timeout::Acceptance)
+        .output()
+        .expect("atomos runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success(),
+        "the build or its test failed:\n{said}"
+    );
+    assert!(
+        said.contains("Build complete") && said.contains("Test passed"),
+        "{said}"
+    );
+    assert!(said.contains("from inside, by its daemon"), "{said}");
+    assert!(
+        said.contains("Not asked  0"),
+        "every file the build placed is there, the UKI tested on a disk around it:\n{said}"
+    );
+    assert!(!said.contains("warning[not-tested]"), "{said}");
+    // Each claim as its answer arrived, counted against how many the run
+    // said there are (round 15's 3.2) -- the last told the last of them --
+    // and the report a CI reads.
+    assert!(
+        said.contains("     \u{2713} hardening:ptrace [hardening:-] "),
+        "{said}"
+    );
+    its_mounts_held(&said);
+    let total = said
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("note: ")?
+                .strip_suffix(" claims, each said as it is answered")
+        })
+        .expect("how many claims there are, said first");
+    assert!(
+        said.lines()
+            .any(|line| line.ends_with(&format!(" {total} of {total}"))),
+        "{said}"
+    );
+    let report = std::fs::read_to_string(&report).expect("the JUnit report");
+    assert!(
+        report.contains("<testsuites name=\"atomos test\"") && report.contains(" failures=\"0\" "),
+        "{report}"
+    );
+
+    let uki = std::fs::read(output(&at, "efi")).expect("the UKI");
+    let cmdline =
+        atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline).expect("its cmdline");
+    assert!(
+        !atomos_engine::deliver::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
+        "the UKI placed is the one that ships"
+    );
+    let layer = format!(
+        "{}/usr/lib/atomos/atomos-testd",
+        atomos_engine::deliver::TEST_LAYER
+    );
+    assert!(
+        !uki.windows(layer.len())
+            .any(|window| window == layer.as_bytes()),
+        "no test's parts in what ships"
+    );
+    // Neither written to by the test, nor anything else beside them: what an
+    // update into the other slot is made of -- the UKI, the system, its
+    // verity and the boot loader (decision 0061) -- and no disk, which is the
+    // installer's to write (decision 0141).
+    let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
+    every_file_is_the_one_the_record_names(&record, &at, &said);
+    assert_eq!(
+        names_in(&at)
+            .into_iter()
+            .filter(|name| name.starts_with("image."))
+            .collect::<Vec<_>>(),
+        [
+            "image.cdx.json",
+            "image.efi",
+            "image.loader.efi",
+            "image.manifest.json",
+            "image.root-verity.raw",
+            "image.root.raw"
+        ]
+    );
+    let kept = std::fs::read_dir(at.join("cache/tests"))
+        .expect("the test images in the cache")
+        .filter(|entry| {
+            entry.as_ref().is_ok_and(|entry| {
+                entry
+                    .path()
+                    .extension()
+                    .is_some_and(|ending| ending == "efi")
+            })
+        })
+        .count();
+    assert_eq!(kept, 1, "the image made for the test, in the cache");
+
+    tested_elsewhere_it_places_nothing(&at, &configuration);
+}
+
+#[test]
+fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
+    // Roadmap M3.151, decision 0277 section 4 -- requirement: a test's files
+    // are read where the configuration names them, laid in the test's own
+    // layer, and placed by the daemon just before each ask of the test,
+    // below a pool's dataset mounted after the root was laid, with their
+    // mode and owner; and taken away after it. Technique: an end-to-end test
+    // of `atomos test` on a machine built for it, whose test uses its file
+    // up -- an import that moves the readings into its store -- and is asked
+    // again after each disturbance. Oracles: the machine's own `sha256sum`,
+    // which finds each file whole at the place the test names as the test
+    // is asked, and `stat`, which finds the mode and owner written for it
+    // and root's group, at every ask; `test`, asked as the next test, which
+    // finds nothing left there, not even the directory made for the files;
+    // and what the run said it placed, from where, with which mode and
+    // owner.
+    let at = workspace();
+    let project = at.join("placed");
+    std::fs::create_dir_all(project.join("tests")).expect("a directory for the project");
+    for file in [
+        "atomos.project.yaml",
+        "placed.atomos.yaml",
+        "tests/readings.csv",
+        "tests/readings.sha256",
+    ] {
+        std::fs::copy(Path::new(PLACED).join(file), project.join(file)).expect("the fixture");
+    }
+    let (said, passed) = atomos_test(&project.join("placed.atomos.yaml"), &at);
+    assert!(passed, "the claims did not all hold:\n{said}");
+    // And again after each disturbance -- every claim held again -- each
+    // ask of the import finding the readings the one before used up placed
+    // anew: a reset just after the files were taken away finds them gone,
+    // their removal written to the pool before it was said.
+    assert!(said.contains("Disturbing passed"), "{said}");
+    for test in ["readings-are-imported", "the-import-is-taken-away"] {
+        assert!(
+            said.contains(&format!("\u{2713} tests:{test} [")),
+            "tests:{test} did not hold:\n{said}"
+        );
+    }
+    for placed in [
+        "tests:readings-are-imported places /srv/import/readings.csv (0640, owned by readings), \
+         from tests/readings.csv",
+        "tests:readings-are-imported places /srv/import/readings.sha256 (0644, owned by root), \
+         from tests/readings.sha256",
+    ] {
+        assert!(said.contains(placed), "{placed}:\n{said}");
+    }
+}
+
+#[test]
+fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
+    // Q-170 from the command line: a machine whose vault opens at boot,
+    // tested as `atomos test` tests a configuration -- the vault's passphrase
+    // asked for once, given on standard input here, and the machine handed a
+    // copy of the vault under a passphrase of the run's own: as its
+    // hypervisor's credential, or typed at its console when it asks. The
+    // operator's vault is the same file afterwards, and its passphrase is in
+    // nothing that was said.
+    //
+    // A machine of a project (round 15): the project's vault's passphrase is
+    // asked once, by the build, which makes the machine's own vault from it;
+    // the test opens a copy of that one by the passphrase the build had.
+    let at = workspace();
+    for unlock in ["hypervisor", "passphrase"] {
+        let project = at.join(unlock);
+        let configuration = kept_in_its_project(&project, |fixture| {
+            common::fixtures::kept_unlocked_by(&fixture, unlock)
+        });
+        let vault = project.join("atomos.project.vault");
+        let before = std::fs::read(&vault).expect("the vault");
+        // Booted twice, the second time to break what it claims: handed the
+        // copy again, its pools and the keyring's claims broken and mended.
+        // Its power lost once, with the pool mounted and its journal on it
+        // -- the fault the pool and the journal are to come back from --
+        // where its hypervisor hands it the copy
+        // again; the rest of the world is the vaulted machine's to disturb.
+        let disturbed: &[&str] = if unlock == "hypervisor" {
+            LOSES_ITS_POWER
+        } else {
+            &["--leave-out", "disturbing"]
+        };
+        let (said, passed) = atomos_test_told(
+            &configuration,
+            &at,
+            &[&["--yes", "--unbroken", FIREWALL_ANSWERS], disturbed].concat(),
+            &[PASSPHRASE],
+        );
+        assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
+        assert!(said.contains("Breaking passed"), "{unlock}: {said}");
+        zfs_loaded_under_secure_boot(&said);
+        if unlock == "hypervisor" {
+            assert!(said.contains("Disturbing passed"), "{said}");
+            assert!(said.contains("its reset button pressed"), "{said}");
+            // Its pool filled and emptied (Q-265), the journal whole after
+            // it (Q-287): the journal's room is its own, and journald writes
+            // this boot to the kept journal still -- asked again after the
+            // disturbance, and holding, or the run would not have passed.
+            assert!(
+                said.contains("Fill its writable layer and each pool"),
+                "{said}"
+            );
+            // Each filled -- the pool through the dataset its configuration
+            // declares.
+            assert!(
+                said.contains("filled: upper, pool data at /srv/home;"),
+                "{said}"
+            );
+            assert!(said.contains("journal:boot_kept"), "{said}");
+            assert!(said.contains("storage:reserved/data"), "{said}");
+        }
+        for claim in ["vault:held_open", "vault:opened_by"] {
+            assert!(
+                said.contains(&format!("\u{2713} {claim}/{unlock} [")),
+                "{unlock}: {claim} was not answered:\n{said}"
+            );
+        }
+        // And root, from the network SSH answers on, with the key the build
+        // made it and kept beside the configuration (Q-159).
+        assert!(
+            said.contains("\u{2713} ssh:logs_in/root ["),
+            "{unlock}: root did not log in:\n{said}"
+        );
+        // And the name service switch's accounts systemd makes up (Q-232).
+        for claim in ["nss:installed", "nss:asked"] {
+            assert!(
+                said.contains(&format!("\u{2713} {claim} [")),
+                "{unlock}: {claim} did not hold:\n{said}"
+            );
+        }
+        // And the operator's own tests, each asked once (Q-186).
+        for test in KEPT_TESTS {
+            assert!(
+                said.contains(&format!("\u{2713} tests:{test} [")),
+                "{unlock}: tests:{test} did not hold:\n{said}"
+            );
+        }
+        // The operator's vault gained, the first time it was built, the
+        // machine's passphrase, the key its receiver of pushed versions
+        // answers with -- a project with an administrator pushes versions
+        // (decision 0098) -- and the project's SSH host authority, as SSH
+        // answers on the machine (decision 0268) -- and nothing else; the
+        // machine's own vault is beside its keys.
+        assert_ne!(std::fs::read(&vault).expect("the vault"), before);
+        let listed = atomos_typed(
+            &["vault".as_ref(), "list".as_ref(), project.as_os_str()],
+            &[],
+        );
+        let receiver = atomos_config::schema::vault::receiver_entry("kept");
+        assert!(
+            listed.contains("passphrase_kept")
+                && listed.contains(&receiver)
+                && listed.contains(atomos_vault::ssh::ENTRY)
+                && listed.contains("Entries  3"),
+            "{unlock}: {listed}"
+        );
+        assert!(
+            !said.contains(PASSPHRASE),
+            "{unlock}: the passphrase was said"
+        );
+    }
+}
+
+#[test]
+fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
+    // Q-157's ugly cases on a booted machine: a provider that asks for
+    // EAP-MD5 first -- which the machine declines, negotiating, as it
+    // declines it always (the cryptography standard of 2026-12-13) -- then
+    // CHAP, hangs up, and whose line goes dead and comes back. Each time the
+    // machine dials again, and each session after the first has the next
+    // address, as a provider's do.
+    let at = workspace();
+    let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
+    let named = configuration.as_os_str();
+    admitted(named);
+    atomos_typed(
+        &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
+        &[PASSPHRASE, "the ISP's password"],
+    );
+    // A machine of a project whose vault its hypervisor opens: built with
+    // the project's passphrase, its own vault opened by its own.
+    built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = vault_secret(&at, "passphrase_dialing");
+    its_raw_disk(&at);
+
+    let provider = its_provider(&at, Proof::EapMd5);
+    let _machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &at),
+        &at,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&at))],
+            cards: vec![Card {
+                network: provider.card().clone(),
+                ..vaulted_card()
+            }],
+            credentials: vec![credential("atomos.vault", &own)],
+            ..described(&at)
+        },
+    );
+    let session = |address: &str| format!("IPCP up, the machine at {address}");
+    provider_saw(
+        &provider,
+        &session("203.0.113.2"),
+        Timeout::Scenario.duration(),
+    );
+    assert!(
+        provider.seen().contains(&"CHAP accepted".to_owned()),
+        "it proved who it is by CHAP: {:?}",
+        provider.seen()
+    );
+    declined_for(&provider.seen(), Proof::EapMd5, Proof::Chap);
+
+    // Hung up: dialled again at once, and handed the next address -- the
+    // provider now asking MS-CHAPv1 first, which the negotiating machine
+    // declines as it declined EAP-MD5, for CHAP.
+    provider.hang_up_asking(Proof::MsChapV1);
+    provider_saw(
+        &provider,
+        &session("203.0.113.3"),
+        Timeout::Scenario.duration(),
+    );
+    declined_for(&hung_up(&provider.seen()), Proof::MsChapV1, Proof::Chap);
+
+    // A dead line: noticed by the machine within its keepalive's half a
+    // minute -- without one it never was -- which goes looking for a
+    // provider again, and once the line is back, dials it.
+    provider.go_silent();
+    provider_saw(&provider, "unanswered: PADI", Timeout::Scenario.duration());
+    provider.speak_again();
+    provider_saw(
+        &provider,
+        &session("203.0.113.4"),
+        Timeout::Scenario.duration(),
+    );
+}
+
+#[test]
+fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
+    // Q-157 from the command line: the provider in front of the uplink is
+    // the test's, letting in the account the image's world names with the
+    // password its vault holds -- read from the test's copy of it -- and the
+    // prober is the world beyond it. Every claim the machine makes holds,
+    // from inside and from beyond its provider.
+    let at = workspace();
+    let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
+    admitted(configuration.as_os_str());
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            configuration.as_os_str(),
+            "isp".as_ref(),
+        ],
+        &[PASSPHRASE, "the ISP's password"],
+    );
+    // Not disturbed: the provider hanging up on a dead line is the vaulted
+    // machine's disturbance, and this test is about the provider standing.
+    let (said, passed) = atomos_test_told(
+        &configuration,
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--unbroken",
+            FIREWALL_ANSWERS,
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(
+        said.contains("from inside, by its daemon, and from its 1 networks"),
+        "{said}"
+    );
+    // The machine and the prober each started from its own disk: the
+    // prober's claims about itself, `updates:blessed` among them, held.
+    the_prober_held_its_own_claims(&said);
+    // And booted again to break each, the provider in front of it again:
+    // the session taken down fails its claims, and is dialled again.
+    assert!(said.contains("Breaking passed"), "{said}");
+    assert!(said.contains("Not asked  0"), "{said}");
+    // The session up with what the vault holds; asked from beyond the
+    // provider once it is; and the machine told to ask names of the name
+    // server the provider handed out.
+    for claim in [
+        "networks:pppoe_session/uplink",
+        "ssh:closed/uplink",
+        "dns:the_machine_is_told_where_to_ask",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
+    assert!(
+        !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
+        "a secret was said"
+    );
+}
