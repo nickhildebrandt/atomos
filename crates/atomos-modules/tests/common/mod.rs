@@ -110,10 +110,9 @@ pub(crate) fn image() -> Rootfs {
         },
     );
 
-    // What the image says it is. The package module reads the release out of
-    // here rather than taking it from the configuration, because the sources file
-    // has to match the packages already in the tree -- so a test tree without it
-    // is a tree no package can be installed into.
+    // What Debian's base-files leaves the root saying it is, which the
+    // identity module replaces with atomos's statement (M24.56): a tree as
+    // the packages lay it, before any module of atomos's has run.
     entries.insert(
         "usr/lib/os-release".to_owned(),
         Entry::file(

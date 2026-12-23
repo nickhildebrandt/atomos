@@ -4,7 +4,7 @@
 
 mod common;
 
-use atomos_config::expectations;
+use atomos_config::{expectations, os_release};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -49,87 +49,260 @@ fn build_on_debian(source: &str) -> Rootfs {
     image
 }
 
-#[test]
-fn an_image_says_which_build_it_is() {
-    let written = text(&build_on_debian(""), OS_RELEASE);
-    assert!(written.contains("IMAGE_ID=gw\n"), "{written}");
+/// The file a shell reads `path` of `image` as, sourced as os-release(5)
+/// allows -- the specification's own reader for a shell -- and `fields`
+/// said back, one a line: what the file says, read as its readers read it.
+fn sourced(image: &Rootfs, path: &str, fields: &[&str]) -> String {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let file = directory.path().join("release");
+    std::fs::write(&file, text(image, path)).expect("written");
+    let script = fields
+        .iter()
+        .map(|field| format!("printf '%s\\n' \"${field}\""))
+        .collect::<Vec<_>>()
+        .join("; ");
+    // In an environment of the test's own writing, so that nothing of the
+    // test's is what the file is read as.
+    let output = atomos_testkit::run::cleared("sh")
+        .arg("-ec")
+        .arg(format!(". \"$1\"; {script}"))
+        .arg("sh")
+        .arg(&file)
+        .output()
+        .expect("sh runs");
+    assert!(
+        output.status.success() && output.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("text")
 }
 
+/// Requirement: M24.56 (the owner, 2026-12-23 04:09), the system names
+/// itself atomos with atomos's version. Technique: the file built on
+/// Debian's, read by a shell. Oracle: os-release(5) -- `NAME`, `ID`,
+/// `VERSION_ID`, `PRETTY_NAME`, `IMAGE_ID`, `HOME_URL` -- and the release
+/// every program of atomos says, `os_release::VERSION`.
 #[test]
-fn a_description_becomes_the_name_a_person_sees() {
+fn the_system_names_itself_atomos_with_atomos_s_version() {
+    let image = build_on_debian("");
+    assert_eq!(
+        sourced(
+            &image,
+            OS_RELEASE,
+            &[
+                "NAME",
+                "ID",
+                "VERSION_ID",
+                "PRETTY_NAME",
+                "IMAGE_ID",
+                "HOME_URL"
+            ]
+        ),
+        format!(
+            "atomos\natomos\n{0}\natomos {0}\ngw\n{1}\n",
+            os_release::VERSION,
+            os_release::HOMEPAGE
+        )
+    );
+    // The link every tool reads too, through to the same file.
+    assert_eq!(
+        image
+            .entry("/etc/os-release")
+            .map(|entry| entry.content.clone()),
+        Some(atomos_modulekit::rootfs::Content::Symlink(
+            "../usr/lib/os-release".to_owned()
+        ))
+    );
+}
+
+/// Requirement: M24.56, nothing of the packages' base names the system.
+/// Technique: every field Debian's file says, looked for after the build.
+/// Oracle: os-release(5)'s fields, by name.
+#[test]
+fn nothing_the_distribution_said_about_itself_is_kept() {
+    let written = text(&build_on_debian(""), OS_RELEASE);
+    for gone in [
+        "Debian",
+        "debian",
+        "trixie",
+        "VERSION_CODENAME",
+        "ID_LIKE",
+        "IMAGE_VERSION",
+    ] {
+        assert!(!written.contains(gone), "{gone} is still there:\n{written}");
+    }
+}
+
+/// Requirement: M24.56 and os-release(5), every line once. Technique:
+/// whole file, as written. Oracle: the specification's fields in the
+/// module's order, each once, under the header every system file has.
+#[test]
+fn the_statement_is_the_whole_file_each_field_once() {
     let written = text(
         &build_on_debian("description: The one in the cupboard\n"),
         OS_RELEASE,
     );
-    assert!(
-        written.contains("PRETTY_NAME=\"The one in the cupboard\"\n"),
+    let fields: Vec<&str> = written
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.split('=').next().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            "NAME",
+            "ID",
+            "VERSION_ID",
+            "PRETTY_NAME",
+            "IMAGE_ID",
+            "HOME_URL"
+        ],
         "{written}"
     );
-    assert!(
-        !written.contains("Debian GNU/Linux 13 (trixie)"),
-        "and the distribution's is gone rather than there twice:\n{written}"
+}
+
+/// Requirement: M24.56, the console's login names the system as
+/// os-release does -- by construction, `\S`, which agetty reads from it
+/// (agetty(8)); and a remote login's banner, which takes no such escape.
+/// Technique: the files as built. Oracle: agetty(8)'s escapes.
+#[test]
+fn the_logins_name_the_system_as_os_release_does() {
+    let image = build_on_debian("");
+    assert_eq!(text(&image, "/etc/issue"), "\\S \\n \\l\n\n");
+    assert_eq!(
+        text(&image, "/etc/issue.net"),
+        format!("atomos {}\n", os_release::VERSION)
     );
+}
+
+/// Requirement: M24.56, the description is the machine's name for a
+/// person, not the system's. Technique: with and without one. Oracle:
+/// machine-info(5)'s `PRETTY_HOSTNAME`, read by a shell.
+#[test]
+fn a_description_becomes_the_machine_s_name_for_a_person() {
+    let image = build_on_debian("description: The one in the cupboard\n");
+    assert_eq!(
+        sourced(&image, "/etc/machine-info", &["PRETTY_HOSTNAME"]),
+        "The one in the cupboard\n"
+    );
+    assert_eq!(
+        sourced(&image, OS_RELEASE, &["PRETTY_NAME"]),
+        format!("atomos {}\n", os_release::VERSION),
+        "the system's own name stays atomos's"
+    );
+    assert!(build_on_debian("").read("/etc/machine-info").is_none());
 }
 
 #[test]
 fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
-    // os-release is read by shells as well as by systemd: an unescaped quote
-    // would end the value early, and a `$` would be expanded.
-    let written = text(
-        &build_on_debian("description: 'Ben''s \"lab\", $5 a `month` \\o/'\n"),
-        OS_RELEASE,
-    );
+    // machine-info is read by shells as well as by systemd: an unescaped
+    // quote would end the value early, and a `$` would be expanded. Read
+    // back by a shell, it is what was written.
+    let image = build_on_debian("description: 'Ben''s \"lab\", $5 a `month` \\o/'\n");
+    let written = text(&image, "/etc/machine-info");
     assert!(
-        written.contains(r#"PRETTY_NAME="Ben's \"lab\", \$5 a \`month\` \\o/""#),
+        written.contains(r#"PRETTY_HOSTNAME="Ben's \"lab\", \$5 a \`month\` \\o/""#),
         "{written}"
+    );
+    assert_eq!(
+        sourced(&image, "/etc/machine-info", &["PRETTY_HOSTNAME"]),
+        "Ben's \"lab\", $5 a `month` \\o/\n"
     );
 }
 
+/// Requirement: M24.56, one source of the version. Technique: property
+/// over versions of os-release(5)'s `VERSION_ID` form and names of the
+/// schema's. Oracle: the file read by a shell gives back the version and
+/// the name, and the pretty name the two together.
 #[test]
-fn what_the_distribution_said_about_itself_is_kept() {
-    // Still true, and still the answer to "whose packages am I holding".
-    let written = text(&build_on_debian(""), OS_RELEASE);
-    for line in [
-        "ID=debian",
-        "VERSION_ID=\"13\"",
-        "HOME_URL=\"https://www.debian.org/\"",
-        // Nothing replaced it, so it stays.
-        "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"",
-    ] {
-        assert!(written.contains(line), "{line} is missing:\n{written}");
-    }
+fn the_statement_says_any_version_and_name_it_is_given() {
+    use proptest::prelude::*;
+    proptest!(
+        // Each case starts a shell to read the file back, so it runs fewer
+        // than a tier's count: 64 still reach both forms' lengths.
+        ProptestConfig::with_cases(64), |(
+        version in "[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}(-[a-z0-9.]{1,12})?",
+        name in "[a-z][a-z0-9-]{0,20}",
+    )| {
+        let mut image = Rootfs::new();
+        image
+            .write(OS_RELEASE, atomos_modules::identity::statement(&version, &name).as_bytes(), 0o644)
+            .expect("written");
+        prop_assert_eq!(
+            sourced(&image, OS_RELEASE, &["ID", "VERSION_ID", "PRETTY_NAME", "IMAGE_ID"]),
+            format!("atomos\n{version}\natomos {version}\n{name}\n")
+        );
+    });
 }
 
 #[test]
 fn every_claim_about_identity_is_a_line_something_writes() {
     // The rule this file exists for: a claim nothing makes true is a sentence
-    // in a document.
+    // in a document. A claim of a file holds a line of what was written; a
+    // claim of a command, what a shell or a login reads of it.
     use atomos_config::expectations::Check;
 
     // With a quote in it, so that the claim has to spell it the way the
     // module writes it.
     let source = "description: The \"one\" in the cupboard\n";
     let config = common::alone(source);
-    let written = text(&build_on_debian(source), OS_RELEASE);
+    let image = build_on_debian(source);
+    let pretty = format!("atomos {}", os_release::VERSION);
 
-    let mut seen = 0;
+    let mut seen = Vec::new();
     for claim in expectations::derive(&config) {
         if !claim.id.starts_with("identity:") {
             continue;
         }
-        let Check::FileContains { path, needle } = &claim.check else {
-            panic!("{} is not a file claim any more", claim.id);
-        };
-        assert_eq!(path, OS_RELEASE, "{}", claim.id);
-        assert!(written.contains(needle), "{} claims {needle:?}", claim.id);
-        seen += 1;
+        match &claim.check {
+            Check::FileContains { path, needle } => {
+                assert!(
+                    text(&image, path).contains(needle),
+                    "{} claims {needle:?} of {path}",
+                    claim.id
+                );
+            }
+            Check::CommandOutputContains { argv, needle } if claim.id == "identity:named" => {
+                // The claim's own reading, of the file written.
+                let said = sourced(&image, OS_RELEASE, &["NAME", "ID", "VERSION_ID"]);
+                let fields: Vec<&str> = said.lines().collect();
+                assert_eq!(
+                    needle,
+                    &format!(
+                        "NAME={} ID={} VERSION_ID={}",
+                        fields[0], fields[1], fields[2]
+                    )
+                );
+                assert!(argv.iter().any(|word| word.contains("/etc/os-release")));
+            }
+            Check::CommandOutputContains { needle, .. } => {
+                // hostnamectl and agetty show PRETTY_NAME as written.
+                assert!(needle.ends_with(&pretty), "{} claims {needle:?}", claim.id);
+                assert_eq!(
+                    sourced(&image, OS_RELEASE, &["PRETTY_NAME"]),
+                    format!("{pretty}\n")
+                );
+            }
+            other => panic!("{} is a claim of another kind: {other:?}", claim.id),
+        }
+        seen.push(claim.id);
     }
-    assert_eq!(seen, 2, "both halves were checked");
+    assert_eq!(
+        seen,
+        [
+            "identity:image_id",
+            "identity:named",
+            "identity:hostnamectl",
+            "identity:issue",
+            "identity:pretty_hostname",
+        ]
+    );
 }
 
 #[test]
 fn a_base_image_that_says_nothing_still_produces_a_file() {
-    // Nothing to keep is not a failure: what matters is what comes out.
+    // Nothing of the base's is read: the file is written whole.
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Module as _;
     use atomos_modulekit::step::Step;
@@ -143,6 +316,7 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
                 atomos_modulekit::limit::Limit::minutes(1),
             )
             .with("name", "gw")
+            .with("version", "0.1.0")
             .with("target", "installation"),
             &mut Build {
                 image: &mut image,
@@ -152,7 +326,8 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
             },
         )
         .expect("a file of its own");
-    assert!(text(&image, OS_RELEASE).contains("IMAGE_ID=gw"));
+    assert!(text(&image, OS_RELEASE).contains("IMAGE_ID=gw\nHOME_URL="));
+    assert!(text(&image, OS_RELEASE).contains("\nVERSION_ID=0.1.0\n"));
 }
 
 #[test]

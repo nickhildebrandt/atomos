@@ -350,8 +350,9 @@ impl Entry {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MachineFile {
-    /// Free text for a human reader, on one line: it becomes `PRETTY_NAME` in
-    /// `os-release`.
+    /// Free text for a human reader, on one line: it becomes
+    /// `PRETTY_HOSTNAME` in `/etc/machine-info`, the machine's name for a
+    /// person (`os-release` names the system, atomos, M24.56).
     #[serde(default)]
     pub description: Option<Spanned<String>>,
     /// Values this file looks up once, before anything is built: each used
