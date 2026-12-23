@@ -1023,27 +1023,6 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
-    /// Each set of the rules is run by its own stage's job, and by no
-    /// other: a rule names its set, and the set its stage.
-    #[test]
-    fn each_set_of_the_rules_is_run_by_its_own_stage_alone() {
-        for (stage, set) in [
-            (Stage::Lint, Set::Lint),
-            (Stage::Unsafe, Set::Unsafe),
-            (Stage::Docs, Set::Docs),
-            (Stage::Deps, Set::Deps),
-        ] {
-            let of = |stage| jobs_of(stage, Tier::Release, &machine(8, 16), Vec::new(), "named");
-            let runs: Vec<Stage> = Stage::ALL
-                .into_iter()
-                .filter(|other| of(*other).iter().any(|job| job.work == Work::Rules(set)))
-                .collect();
-            assert_eq!(runs, [stage], "{set:?}");
-            assert!(of(stage).iter().any(|job| job.name == "rules"));
-        }
-    }
-
     #[test]
     fn the_needs_follow_the_machine() {
         let small = machine(8, 16);

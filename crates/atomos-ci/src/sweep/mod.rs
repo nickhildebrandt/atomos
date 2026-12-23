@@ -796,6 +796,10 @@ pub fn hold(
         if Instant::now() >= deadline {
             return Err(Unheld::Swept(wait));
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the run lock a sweep holds, every 50 ms, and of the signals noted; the events would be the lock itself, waited for by a blocking flock(2) on a thread of its own, and the signal, read from a signal descriptor"
+        )]
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -903,6 +907,10 @@ mod tests {
         // Until the child has executed its program, /proc shows ours: asked
         // every 20 ms, for ten seconds at most.
         let row = std::iter::repeat_with(|| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the child's exec looked for in /proc every 20 ms; the event it should wait on instead: the exec itself, which the end of a close-on-exec pipe the child holds says as its write end closes"
+            )]
             std::thread::sleep(Duration::from_millis(20));
             processes().into_iter().find(|each| {
                 each.id == child.id() && each.named.first().is_some_and(|word| word == "30")
