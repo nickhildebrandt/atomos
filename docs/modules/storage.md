@@ -499,11 +499,52 @@ each by a oneshot of atomos's own and its timer, all `Persistent=yes`:
 | Unit | When | What |
 | --- | --- | --- |
 | `atomos-scrub-<pool>` | monthly, spread over a day | `zpool scrub -w`: every block read and checked against its checksum, and repaired where there is a second copy |
-| `atomos-trim-<pool>` | Sundays at three, spread over a day | `zpool trim -w`; a pool no disk of which takes a discard has nothing to trim, and says so |
-| `atomos-device-errors-<pool>` | daily, spread over an hour | `zpool status -x`: anything but healthy fails the unit, each line said at the error level |
-| `atomos-pool-room-<pool>` | daily, spread over an hour | how full the pool is; nine tenths fails the unit, said at the warning level ([Q-296](../QUESTIONS.md#settled)) |
+| `atomos-trim-<pool>` | Sundays at three, spread over a day | `zpool trim -w` of the pool; where a disk cannot be written -- `UNAVAIL`, as one the import did not find and lists by its GUID, `OFFLINE`, `FAULTED` or `REMOVED` (`zpool list -v -P -o name,health`) -- which ZFS refuses the whole trim for, of every disk that can, each named by its path, the others the health check's to report; a pool no disk of which takes a discard, or a named disk that takes none, has nothing to trim, and says so; anything else fails the unit, said at the error level |
+| `atomos-device-errors-<pool>` | daily, spread over an hour | `zpool status -x`: anything but `pool '<pool>' is healthy`, OpenZFS's own words, fails the unit, each line said at the error level |
+| `atomos-pool-room-<pool>` | daily, spread over an hour | how full the pool is: of the room its datasets may fill, the share taken -- the root dataset's `used`, every reservation in it counted whole, against `used` and `available` together, ZFS's own reserve left out; nine tenths fails the unit, said at the warning level ([Q-296](../QUESTIONS.md#settled)) |
 
 No balance: ZFS has no chunks to rewrite.
+
+**Not `zpool list`'s `capacity`** for the room: that is the share of the
+pool's blocks written, and a pool nothing more can be written to still has
+ZFS's reserve -- a thirty-second of it, at least 128 MiB -- and every
+reservation not yet written to unwritten. On the test machine's mirror of
+two 1 GiB disks, full, `capacity` said 69 % and the root dataset 100 %
+([measurement 0203](../measurements/0203-a-full-pool-s-room.md)): a watch
+of `capacity` never said a full pool was full.
+
+**Proven on running machines.** `a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back`
+installs a machine on a mirror of two disks (`data/machines/mirrored`) and
+starts it three times. Whole, its first start creates the mirror. With the
+second disk left out, the import waits for it, imports the pool without it
+-- never `-f` -- and says `the pool data is imported DEGRADED` at the
+journal's error level; the health check fails with every line of `zpool
+status -x` at that level; and exactly `storage:device_errors` and
+`storage:disks` fail, each for OpenZFS's reason: the disks counted by their
+paths one short, as ZFS lists the absent member by its GUID, `UNAVAIL`, and
+the check failing on a pool its own run said is `DEGRADED`. The trim trims
+the disk that is there -- named by its path, since OpenZFS refuses a whole
+trim for a member it names by its GUID (`cannot trim '<guid>': invalid
+device`, the first run of the scenario) -- and leaves the word to the
+health check. With the disk back, ZFS resilvers it (`zpool events` counts a
+`resilver_finish`), both disks are online and no data is lost. The import
+may read the returned disk's stale blocks first: ZFS counts a checksum error
+on it for each, corrects it from the other disk, and `zpool status -x` says
+so (ZFS-8000-9P) until an operator clears the count -- the check stays red
+until then, as it should for a disk that went away and came back (seen in
+one of the scenario's runs, four such reads at the import). The counts are
+evidence, and atomos never clears them by itself (the coordinator,
+2026-12-22): the scenario tells the two cases apart, and clears only where
+errors were counted. Then the check says `pool 'data' is healthy`, and every
+claim holds. Then the disk disturbance fills the pool through `/srv` until a
+write is refused, runs `atomos-pool-room-data` while it is full -- it has to
+fail and say how full the pool is at the warning level -- and once it is
+emptied runs it again until it passes; and every claim holds again. What
+OpenZFS 2.4.5 printed there is kept in
+`crates/atomos-modules/tests/fixtures/zpool`, written from one run of the
+scenario by `make-fixtures.sh` beside it, and the host tests run the health
+check, the trim and the import against those texts rather than against
+texts of their own making.
 
 **`zed`**, ZFS's event daemon, runs on every machine with a pool: enabled for
 `multi-user.target` by the image — OpenZFS's own preset is left out of the
@@ -710,7 +751,7 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 | Claim | Asks | Broken by |
 | --- | --- | --- |
 | `storage:imported/<pool>` | the pool of its name imported has the GUID kept for it in `/efi/EFI/atomos/pools.id` — the one this machine created, never another of its name | not broken: everything mounted from it stands on it |
-| `storage:disks/<pool>` | at least as many disks by their paths as declared | not broken |
+| `storage:disks/<pool>` | at least as many disks by their paths as declared | not broken: shown failing on a machine of its own, a mirror started with a member absent, whose member ZFS names by its GUID |
 | `storage:integrity/<pool>` | a `mirror-N` in its layout, or none where `mirrored: false` | not broken |
 | `storage:encrypted/<pool>` | each dataset atomos mounts from it: `aes-256-gcm`, its key available, `raw` — or `off` | not broken |
 | `storage:key_not_on_disk/<pool>` | each encrypted dataset's `keylocation=prompt`, and no credentials of the key's unit left | a `keylocation` of a file, set and taken back |
@@ -719,7 +760,7 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 | `storage:early_order/<pool>` | the early unit ready, then the early key loaded, then the journal's and the runtime vault's mounts, then the keyring ready, then each pool key unit started, by systemd's own timestamps | not broken: the order is the units' |
 | `storage:reserved/<pool>` | the journal's dataset's `reservation` at least a tenth of what `zpool get size` says, at most 4 GiB, the runtime vault's at least 64 MiB and the kept state's at least 128 MiB | each reservation set to `none`; mended by running `atomos-pool-reserve-<pool>` again |
 | `storage:scrubbed_monthly`, `trimmed_weekly`, `errors_watched`, `room_watched` | the timer active | stopping it |
-| `storage:scrubs`, `trims`, `device_errors`, `room` | the service run to its end, where the pool is imported | a drop-in that fails the scrub and the trim; the others not |
+| `storage:scrubs`, `trims`, `device_errors`, `room` | the service run to its end, where the pool is imported | a drop-in that fails the scrub and the trim; the others not -- `device_errors` shown failing on the mirror started with a member absent, `room` by the disk disturbance, which runs it on the pool held full |
 
 Per dataset, `storage:mounted<path>` (`FSTYPE` zfs, of what is mounted there
 last) and `storage:dataset<path>` (`SOURCE`, the dataset's whole name). Per

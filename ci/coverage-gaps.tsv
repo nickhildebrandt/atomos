@@ -102,7 +102,7 @@ crates/atomos-testd/src/asked.rs	27
 crates/atomos-testd/src/breaking.rs	34
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
-crates/atomos-testd/src/full.rs	35
+crates/atomos-testd/src/full.rs	21
 crates/atomos-testd/src/handshake.rs	3
 crates/atomos-testd/src/main.rs	80
 crates/atomos-testd/src/probe/audits.rs	111
@@ -125,7 +125,7 @@ crates/atomos-testd/src/radios.rs	139
 crates/atomos-testd/src/tls.rs	24
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	118
+crates/atomos-testkit/src/qemu/mod.rs	100
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	29
