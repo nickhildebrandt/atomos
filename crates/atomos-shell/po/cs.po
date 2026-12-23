@@ -51,6 +51,35 @@ msgstr "Činnosti"
 msgid "Live Items"
 msgstr ""
 
+msgctxt "System menu in the top bar"
+msgid "System"
+msgstr "Systém"
+
+msgid "Power Off Menu"
+msgstr "Nabídka vypnutí"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Vypnutí"
+
+msgid "Suspend"
+msgstr "Uspat do paměti"
+
+msgid "Restart…"
+msgstr "Restartovat…"
+
+msgid "Power Off…"
+msgstr "Vypnout…"
+
+msgid "Log Out…"
+msgstr "Odhlásit se…"
+
+msgid "Brightness"
+msgstr "Jas"
+
+msgid "Do Not Disturb"
+msgstr "Nevyrušovat"
+
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
 #. score to separate the date from the time.
@@ -225,3 +254,7 @@ msgstr ""
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "Nelze spustit „%s“"
+
+#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d%%"
+msgstr ""
