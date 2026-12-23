@@ -1,7 +1,16 @@
 # 0231 — The lock screen gets no selection, and the clipboard is kept
 
-**Date:** 2026-12-21 · **Status:** accepted (the coordinator, 2026-12-21, on lock1's review; the
-owner is told in the morning list)
+**Date:** 2026-12-21 · **Status:** superseded; accepted before (the
+coordinator, 2026-12-21, on lock1's review; the owner is told in the
+morning list) · **Superseded by:**
+[0303](0303-the-selections-are-emptied-when-the-session-locks.md) (the owner,
+voice, 2026-12-22 about 09:00)
+
+> **Superseded.** The owner holds R22.36 literally: the clipboard and the
+> primary selection are emptied when the session locks, as gnome-shell
+> does ([decision 0303](0303-the-selections-are-emptied-when-the-session-locks.md)).
+> That the lock screen is offered no selection holds on, by construction:
+> while locked there is none.
 
 ## Context
 
