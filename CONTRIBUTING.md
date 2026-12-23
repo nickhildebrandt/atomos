@@ -1014,6 +1014,7 @@ can test.
 | `atomos-forecasts` | The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
+| `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
 | `atomos-netlink` | Netlink, framed and read once (decision 0312): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; and the route family's links, addresses, routes, rules and neighbours as the kernel says them |
@@ -1390,6 +1391,13 @@ inherited from the workspace, each by the crate it is:
   which the settings' writer makes at build time and the Network Manager
   reads on the machine (decision 0121): whoever reads a plan inherits
   nothing through it.
+- `atomos-ruleset` depends on nothing of this project, and of the
+  libraries on `thiserror` alone. It reads the text the kernel loads and
+  proves it against an intent its caller says (decision 0309): what
+  generates a ruleset may not reach into what proves it, so the proof
+  holds of the text, not of the generator's meaning. `atomos-modules`
+  depends on it, the `firewall` module proving the ruleset its step
+  writes.
 - `atomos-network-manager` depends on `atomos-network-plan`, the plan it
   drives the kernel towards, on `atomos-journal` and `atomos-error`,
   through which it says what it does and tells systemd, and on
