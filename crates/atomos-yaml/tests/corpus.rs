@@ -47,31 +47,48 @@ struct Former {
 }
 
 /// The places of the repository the frozen files lie beneath, each named
-/// from this crate's directory, so that a change to one runs this test
-/// (M0.27).
-const PLACES: [&str; 7] = [
-    "../../crates/atomos-cli",
-    "../../crates/atomos-testkit",
-    "../../crates/atomos-wayland-protocols",
-    "../../docs",
+/// from this crate's directory -- a directory or a single file -- so that a
+/// change to one runs this test (M0.27). The one list of them: the script
+/// beside the readings (`make-fixtures.sh`) freezes every tracked YAML file
+/// outside `fuzz/`, and the lint stage's repository rule §5d.32
+/// (`atomos-conformance`) reads this list and holds each such file beneath
+/// a place of it, so a refreeze gives files this test reads alone, with no
+/// edit by hand (M0.183). Each is written `"../../<path>"`, as the rule
+/// holds it, and is the narrowest directory or file that holds its YAML,
+/// so that a page, a template or a source beside it runs no differential.
+const PLACES: [&str; 11] = [
+    "../../crates/atomos-cli/data",
+    "../../crates/atomos-testkit/data",
+    "../../crates/atomos-wayland-protocols/protocols/pins.yaml",
+    "../../docs/listings",
+    "../../docs/project",
+    "../../docs/schema",
     "../../examples",
-    "../../manual",
-    "../../site",
+    "../../manual/listings",
+    "../../manual/styles",
+    "../../manual/terminology.yaml",
+    "../../site/site.yaml",
 ];
+
+/// The place `path`, from the repository's root, lies beneath or is, and
+/// the rest of it beyond the place, empty or starting with a slash; none
+/// where it lies beneath no place. A place is taken from the root by its
+/// two climbs, one by one: a literal of both would name the root itself,
+/// which ci/affected.py refuses (M0.27).
+fn place_of(path: &str) -> Option<(&'static str, &str)> {
+    PLACES.iter().find_map(|place| {
+        let named = place.strip_prefix("../")?.strip_prefix("../")?;
+        let rest = path.strip_prefix(named)?;
+        (rest.is_empty() || rest.starts_with('/')).then_some((*place, rest))
+    })
+}
 
 /// The content of the repository's file at `path`, and its SHA-256 in
 /// hexadecimal; none where the file is gone.
 fn content(path: &str) -> Option<(String, String)> {
-    let (place, rest) = PLACES
-        .iter()
-        .find_map(|place| {
-            let rest = path
-                .strip_prefix(place.rsplit("../").next()?)?
-                .strip_prefix('/')?;
-            Some((place, rest))
-        })
-        .unwrap_or_else(|| panic!("{path} lies beneath no place this test names"));
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(place).join(rest);
+    let (place, rest) =
+        place_of(path).unwrap_or_else(|| panic!("{path} lies beneath no place this test names"));
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("{place}{rest}"));
     let text = std::fs::read_to_string(file).ok()?;
     let digest = hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
     Some((text, digest))
@@ -145,8 +162,9 @@ fn every_repository_file_reads_as_the_former_parser_read_it() {
     );
     // The differential must not decay to nothing as the files change: at
     // least nine in ten of the frozen files are still as they were read.
-    // Past that, the readings are frozen again by make-fixtures.sh from a
-    // checkout of the commit before serde-saphyr was taken out.
+    // Past that, make-fixtures.sh freezes the readings again from the tree
+    // as it is: every tracked YAML file outside fuzz/, which rule §5d.32
+    // holds beneath PLACES.
     let compared = frozen.files.len() - tally.changed.len();
     assert!(
         compared * 10 >= frozen.files.len() * 9,
@@ -170,4 +188,21 @@ fn every_file_refused_by_design_is_one_of_the_frozen_files() {
         );
         assert_eq!(reading.sha256.len(), 64, "{path}");
     }
+}
+
+/// Verifies: REQ-CI-31. Technique: exhaustive. Oracle: specification.
+#[test]
+fn the_frozen_files_and_the_places_cover_each_other() {
+    let frozen: Frozen = serde_json::from_str(include_str!("fixtures/corpus/readings.json"))
+        .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
+    let mut held = BTreeMap::<&str, usize>::new();
+    for path in frozen.files.keys() {
+        let (place, _) = place_of(path)
+            .unwrap_or_else(|| panic!("{path} lies beneath no place this test names"));
+        *held.entry(place).or_default() += 1;
+    }
+    let places: Vec<&str> = held.keys().copied().collect();
+    let mut named = PLACES.to_vec();
+    named.sort_unstable();
+    assert_eq!(places, named, "each place holds a frozen file: {held:#?}");
 }
