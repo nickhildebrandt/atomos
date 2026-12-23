@@ -114,39 +114,67 @@ fn the_version_that_runs_is_proven_by_its_manifest_naming_the_system_that_booted
     }
 }
 
+/// Requirement: decision 0078 (check 5, amended 2026-12-23) -- the root
+/// hash the running system was verified against is the one the identifier
+/// of the verified root's device names, as the kernel shows it; one that
+/// names none proves no version, said with where it was read and why.
+/// Technique: partitions of what the kernel may show -- none, another
+/// subsystem's, atomos's with no digest, in capitals, cut, lengthened, not
+/// one line -- and the device not there. Oracle: decision 0078 and
+/// `atomos_init::verity::identifier`.
 #[test]
-fn a_record_of_the_system_that_booted_that_does_not_read_is_said_and_proves_nothing() {
+fn an_identifier_of_the_system_that_booted_that_names_no_root_hash_is_said_and_proves_nothing() {
     let machine = Machine::new(None);
-    let record = atomos_init::slot::ROOT_HASH;
+    let identified = common::IDENTIFIED;
     let running = hex::encode(common::RUNNING_ROOT);
-    // Not one root hash as atomos-init writes it: refused, not guessed.
-    for written in [
+    let atomos = atomos_init::verity::identifier::PREFIX;
+    // Not the identifier atomos-init makes the verified root with: refused,
+    // never guessed.
+    for shown in [
         String::new(),
-        running.clone(),
+        "\n".to_owned(),
+        format!("{atomos}{running}"),
+        format!("CRYPT-VERITY-{running}\n"),
+        format!("{running}\n"),
         // Capitals, which atomos-init never writes.
-        format!("{}\n", "AB".repeat(32)),
-        format!("{}\n", &running[2..]),
-        format!("{running}00\n"),
-        format!("{running}\n\n"),
+        format!("{atomos}{}\n", "AB".repeat(32)),
+        format!("{atomos}{}\n", &running[2..]),
+        format!("{atomos}{running}00\n"),
+        format!("{atomos}{running}\n\n"),
     ] {
-        machine.write(record, &written);
+        machine.write(identified, &shown);
         let unrooted = machine.updater().runs().expect_err("no root hash");
         assert!(
-            matches!(&unrooted, Error::Unrooted { path } if path.ends_with(record)),
-            "{written:?}: {unrooted:?}"
+            matches!(&unrooted, Error::Unrooted { path, .. } if path.ends_with(identified)),
+            "{shown:?}: {unrooted:?}"
         );
+        let said = atomos_error::said(&unrooted);
         assert!(
-            unrooted
-                .to_string()
-                .contains("holds no root hash as atomos-init writes it"),
-            "{}",
-            atomos_error::said(&unrooted)
+            said.contains("names no root hash as atomos-init makes the verified root"),
+            "{said}"
         );
+        // And why, the identifier's own reason after it.
+        let error = atomos_init::verity::identifier::read(&shown).expect_err("refused");
+        assert!(said.ends_with(&error.to_string()), "{said}");
     }
-    // None recorded at all -- an image whose atomos-init records none, or
-    // a writer not shown the record: said as the file that does not read.
-    std::fs::remove_file(machine.path(record)).expect("taken away");
+    // Shown as atomos-init makes it: the root hash it names.
+    machine.write(identified, format!("{atomos}{running}\n"));
+    assert_eq!(
+        machine.updater().root_hash().expect("named"),
+        common::RUNNING_ROOT
+    );
+    // None shown at all -- a kernel too old to show it, or a sandbox
+    // without `/sys`: said as the file that does not read.
+    std::fs::remove_file(machine.path(identified)).expect("taken away");
     assert!(matches!(machine.updater().runs(), Err(Error::Read { .. })));
+    // No verified root at all: no slot, and nothing it was verified against.
+    std::fs::remove_dir_all(machine.path("sys/class/block/dm-0")).expect("taken away");
+    let slotless = machine.updater().root_hash().expect_err("no verified root");
+    assert!(
+        atomos_error::said(&slotless).starts_with("the kernel shows no verified root, \"root\""),
+        "{}",
+        atomos_error::said(&slotless)
+    );
 }
 
 #[test]

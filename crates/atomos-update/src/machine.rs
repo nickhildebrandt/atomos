@@ -6,12 +6,13 @@
 //! and `atomos-init` put it, under a root that is `/` on a machine and a
 //! test's directory in a test.
 //!
-//! The slot it runs in is the one whose partitions the verified root reads:
-//! the kernel shows the device-mapper's device `atomos-init` made,
-//! [`VERIFIED_ROOT`], and the partitions beneath it under
-//! `/sys/class/block` -- what the kernel itself holds, read without
-//! `/run`, which the writer's unit does not see beyond the fetcher's
-//! socket (decision 0067). The two slots are named by where they lie on the disk, A then B
+//! The slot it runs in is the one whose partitions the verified root reads,
+//! and the root hash it was started with the one the verified root's
+//! identifier names: the kernel shows the device-mapper's device
+//! `atomos-init` made, [`VERIFIED_ROOT`], its identifier and the partitions
+//! beneath it under `/sys/class/block` -- what the kernel itself holds, read
+//! without `/run`, which the writer's unit does not see beyond the
+//! fetcher's socket (decision 0067). The two slots are named by where they lie on the disk, A then B
 //! ([`SlotName`]), and so are their partitions, once and for good
 //! ([`disk::SLOT_NAMES`]): udev links each slot's partitions by its name
 //! under [`LINKS`], as [`Machine::linked`] -- which reads the disk's table,
@@ -103,16 +104,20 @@ pub enum Error {
          UKI, which atomos-init names it by"
     )]
     Unversioned,
-    /// What `atomos-init` recorded of the root hash is not one.
+    /// The identifier the kernel shows of the verified root names no root
+    /// hash.
     #[error(
-        "{} holds no root hash as atomos-init writes it: what the system was verified against \
-         is not known, so no version it runs is proven, and an update is written only beside a \
-         system that is",
+        "{} names no root hash as atomos-init makes the verified root: what the system was \
+         verified against is not known, so no version it runs is proven, and an update is \
+         written only beside a system that is",
         path.display()
     )]
     Unrooted {
-        /// The record.
+        /// Where the kernel shows it.
         path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_init::verity::identifier::Error,
     },
     /// A file it records could not be written.
     #[error("writing {}", path.display())]
@@ -725,44 +730,40 @@ impl Machine {
         Ok(crate::floor::Minimum::of(self.floor()?, today))
     }
 
-    /// The root hash the running system was verified against, as
-    /// `atomos-init` recorded it at [`atomos_init::slot::ROOT_HASH`] from
-    /// what it gave dm-verity -- the root hash of the signed command line of
-    /// the UKI that booted, whatever its file on the ESP is named: what the
-    /// manifest of the version that runs is held to ([`crate::proof`]), and
-    /// what an update's is told apart from. Read there, and not from
-    /// `/proc/cmdline`, which the writer's sandbox does not show
+    /// The root hash the running system was verified against: the one the
+    /// identifier of the verified root's device names, as the kernel shows
+    /// it (`dm/uuid`), which `atomos-init` made the device with from the root
+    /// hash it loaded dm-verity's table with -- the root hash of the signed
+    /// command line of the UKI that booted, whatever its file on the ESP is
+    /// named ([`atomos_init::verity::identifier`]): what the manifest of the
+    /// version that runs is held to ([`crate::proof`]), and what an update's
+    /// is told apart from. Read there, which every unit that sees `/sys`
+    /// reads, and which the kernel keeps unchanged for the device's life;
+    /// not from the table, which the kernel shows only to `CAP_SYS_ADMIN`,
+    /// nor from `/proc/cmdline`, which no unit's sandbox shows
     /// (`ProcSubset=pid`), nor from a UKI on the ESP, which is a file chosen
-    /// by a name nothing signs.
+    /// by a name nothing signs (measurement 0227).
     ///
     /// # Errors
     ///
-    /// [`Error::Read`], or [`Error::Unrooted`] for what is not one root
-    /// hash written as `atomos-init` writes it.
+    /// [`Error::Slotless`] where the kernel shows no verified root,
+    /// [`Error::Read`], or [`Error::Unrooted`] for an identifier that names
+    /// no root hash as `atomos-init` makes it.
     pub fn root_hash(&self) -> Result<[u8; 32], Error> {
-        let path = self.path(atomos_init::slot::ROOT_HASH);
-        let text = std::fs::read_to_string(&path).map_err(|source| Error::Read {
+        let path = self.verified()?.join("dm/uuid");
+        let shown = std::fs::read_to_string(&path).map_err(|source| Error::Read {
             path: path.clone(),
             source,
         })?;
-        text.strip_suffix('\n')
-            .filter(|digits| {
-                digits
-                    .bytes()
-                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-            })
-            .and_then(|digits| hex::decode(digits).ok()?.try_into().ok())
-            .ok_or(Error::Unrooted { path })
+        atomos_init::verity::identifier::read(&shown)
+            .map_err(|source| Error::Unrooted { path, source })
     }
 
-    /// The partitions the verified root reads, by the kernel's names for
-    /// them and their numbers, `259:2` -- the system's, then its verity
-    /// partition's, as the kernel lists them beneath the device-mapper's
-    /// device [`VERIFIED_ROOT`].
-    fn running(&self) -> Result<Vec<(String, String)>, Error> {
+    /// The device-mapper's device [`VERIFIED_ROOT`], under the root's
+    /// `/sys/class/block`.
+    fn verified(&self) -> Result<PathBuf, Error> {
         let block = self.path(BLOCK);
-        let verified = self
-            .block_devices()?
+        self.block_devices()?
             .into_iter()
             .map(|name| block.join(name))
             .find(|device| {
@@ -771,7 +772,16 @@ impl Machine {
             })
             .ok_or_else(|| Error::Slotless {
                 why: format!("the kernel shows no verified root, {VERIFIED_ROOT:?}"),
-            })?;
+            })
+    }
+
+    /// The partitions the verified root reads, by the kernel's names for
+    /// them and their numbers, `259:2` -- the system's, then its verity
+    /// partition's, as the kernel lists them beneath the device-mapper's
+    /// device [`VERIFIED_ROOT`].
+    fn running(&self) -> Result<Vec<(String, String)>, Error> {
+        let block = self.path(BLOCK);
+        let verified = self.verified()?;
         let slaves = verified.join("slaves");
         let mut beneath: Vec<String> = std::fs::read_dir(&slaves)
             .map_err(|source| Error::Read {

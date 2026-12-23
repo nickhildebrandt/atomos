@@ -2537,6 +2537,35 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     assert_eq!(writes_said(&plain(&said)), 1);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
+    // The root hash the running system was verified against, as the
+    // machine reads it (decision 0078 as amended 2026-12-23): the
+    // identifier the kernel shows of the verified root, which atomos-init
+    // made from the root hash of the signed command line it read. Oracle:
+    // that line's root hash, read here from the pushed UKI's `.cmdline`.
+    // atomos-init says the one it gave dm-verity, and the report the
+    // machine's reporter read in its own sandbox is `proven` only where the
+    // root hash it read is the manifest's, which `atomos publish` took from
+    // the same `.cmdline` -- and the writer, which reads it the same way,
+    // told the update apart from the version that ran.
+    let signed = std::fs::read(&update.image).expect("the pushed UKI");
+    let cmdline = atomos_image::uki::carried(&signed, atomos_image::uki::Section::Cmdline)
+        .map(String::from_utf8_lossy)
+        .expect("the pushed UKI carries its command line");
+    let root_hash = cmdline
+        .split_ascii_whitespace()
+        .find_map(|word| word.strip_prefix("roothash="))
+        .expect("the command line names the root hash");
+    // Said before the version, which `booted` begins after; the version
+    // before had another root hash, so the update's start said it.
+    let said = plain(&said);
+    assert!(
+        said.contains(&format!(
+            "through dm-verity, root hash {}",
+            root_hash.to_ascii_lowercase()
+        )),
+        "{root_hash}: {}",
+        tail(&said)
+    );
     assert!(
         publication.contains(&format!(
             "flipped runs {}, proven and marked good",
