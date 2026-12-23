@@ -666,3 +666,4 @@ crates/atomos-camera/tests/window/capture.rs	Duration::from_millis(2_500)	how lo
 crates/atomos-init/src/machine_id.rs	Duration::from_millis(200)	the deadline of a wait for a disk no announcement brings, which the test shortens from PID 1's fifteen seconds to see the wait end there and no later
 crates/atomos-init/src/machine_id.rs	Duration::from_secs(1)	the claim: a wait for a disk ends within it of its deadline, so that one waiting a fixed time of a second or more in place of what is left fails
 crates/atomos-pipewire/tests/connection.rs	Duration::from_millis(200)	the bound under test, which a daemon that never answers outlasts
+crates/atomos-hardware-harness/src/capture/gestures.rs	Duration::from_millis(50)	the time a recording is given and ends at with nothing to read, the test's subject

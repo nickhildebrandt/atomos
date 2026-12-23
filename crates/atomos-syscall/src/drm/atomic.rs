@@ -61,6 +61,17 @@ pub struct Plane {
 }
 
 impl Plane {
+    /// A plane described, not asked -- a recorded device's, or a test's:
+    /// on `crtc`, able to be on `possible_crtcs`, scanning `formats` out.
+    #[must_use]
+    pub const fn new(crtc: Option<CrtcId>, possible_crtcs: CrtcMask, formats: Vec<u32>) -> Self {
+        Self {
+            crtc,
+            possible_crtcs,
+            formats,
+        }
+    }
+
     /// The CRTC it is on now, if any.
     #[must_use]
     pub fn crtc(&self) -> Option<CrtcId> {
@@ -81,19 +92,157 @@ impl Plane {
     }
 }
 
-/// A property: its name, and the values an enumeration of it may take,
-/// each by its name.
+/// A property: its name, its kind and flags, the values that bound it,
+/// and the values an enumeration of it may take, each by its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Property {
     name: String,
+    flags: u32,
+    values: Vec<u64>,
     enumeration: Vec<(String, u64)>,
 }
 
+/// What a property's value is, as its flags say (`DRM_MODE_PROP_*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PropertyKind {
+    /// A number between its two values (`RANGE`).
+    Range,
+    /// A signed number between its two values, each a `__s64` in a
+    /// `__u64` (`SIGNED_RANGE`).
+    SignedRange,
+    /// One of its enumeration's values (`ENUM`).
+    Enumeration,
+    /// Any of its enumeration's bits together (`BITMASK`).
+    Bitmask,
+    /// The ID of a blob, or none (`BLOB`).
+    Blob,
+    /// The ID of an object of the type its one value names (`OBJECT`).
+    Object,
+    /// A kind the flags name that is none of these.
+    Other(u32),
+}
+
+impl PropertyKind {
+    /// The kind `flags` say: the legacy kinds by their bits, the extended
+    /// ones by their number in bits 6 to 15.
+    #[must_use]
+    pub const fn of(flags: u32) -> Self {
+        if flags & PROP_RANGE != 0 {
+            Self::Range
+        } else if flags & PROP_ENUM != 0 {
+            Self::Enumeration
+        } else if flags & PROP_BLOB != 0 {
+            Self::Blob
+        } else if flags & PROP_BITMASK != 0 {
+            Self::Bitmask
+        } else {
+            match flags & PROP_EXTENDED_TYPE {
+                PROP_OBJECT => Self::Object,
+                PROP_SIGNED_RANGE => Self::SignedRange,
+                other => Self::Other(other),
+            }
+        }
+    }
+
+    /// The word it is said by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Range => "range",
+            Self::SignedRange => "signed-range",
+            Self::Enumeration => "enum",
+            Self::Bitmask => "bitmask",
+            Self::Blob => "blob",
+            Self::Object => "object",
+            Self::Other(_) => "other",
+        }
+    }
+}
+
+/// `DRM_MODE_PROP_RANGE`.
+const PROP_RANGE: u32 = 1 << 1;
+
+/// `DRM_MODE_PROP_IMMUTABLE`: set by the kernel alone.
+const PROP_IMMUTABLE: u32 = 1 << 2;
+
+/// `DRM_MODE_PROP_ENUM`.
+const PROP_ENUM: u32 = 1 << 3;
+
+/// `DRM_MODE_PROP_BLOB`.
+const PROP_BLOB: u32 = 1 << 4;
+
+/// `DRM_MODE_PROP_BITMASK`.
+const PROP_BITMASK: u32 = 1 << 5;
+
+/// `DRM_MODE_PROP_EXTENDED_TYPE`: the bits an extended kind's number is in.
+const PROP_EXTENDED_TYPE: u32 = 0x0000_ffc0;
+
+/// `DRM_MODE_PROP_OBJECT`, an extended kind.
+const PROP_OBJECT: u32 = 1 << 6;
+
+/// `DRM_MODE_PROP_SIGNED_RANGE`, an extended kind.
+const PROP_SIGNED_RANGE: u32 = 2 << 6;
+
+/// `DRM_MODE_PROP_ATOMIC`: shown only to an open told
+/// [`ClientCapability::Atomic`].
+const PROP_ATOMIC: u32 = 0x8000_0000;
+
 impl Property {
+    /// A property described, not asked -- a recorded device's, or a
+    /// test's: `name`, its `DRM_MODE_PROP_*` `flags`, the `values` that
+    /// bound it and its `enumeration`'s entries.
+    #[must_use]
+    pub const fn new(
+        name: String,
+        flags: u32,
+        values: Vec<u64>,
+        enumeration: Vec<(String, u64)>,
+    ) -> Self {
+        Self {
+            name,
+            flags,
+            values,
+            enumeration,
+        }
+    }
+
     /// Its name, `CRTC_ID`, `type`, `EDID`.
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Its kind.
+    #[must_use]
+    pub const fn kind(&self) -> PropertyKind {
+        PropertyKind::of(self.flags)
+    }
+
+    /// Whether only the kernel sets it.
+    #[must_use]
+    pub const fn is_immutable(&self) -> bool {
+        self.flags & PROP_IMMUTABLE != 0
+    }
+
+    /// Whether only an atomic commit sets it.
+    #[must_use]
+    pub const fn is_atomic(&self) -> bool {
+        self.flags & PROP_ATOMIC != 0
+    }
+
+    /// The values that bound it: a range's least and most, an object's
+    /// type; an enumeration's and a bitmask's values, which
+    /// [`Property::enumeration`] names.
+    #[must_use]
+    pub fn values(&self) -> &[u64] {
+        &self.values
+    }
+
+    /// Its enumeration's entries, each name and its value, in the
+    /// kernel's order.
+    #[must_use]
+    pub fn enumeration(&self) -> &[(String, u64)] {
+        &self.enumeration
     }
 
     /// The value of the enumeration's entry named `name`, where it has one.
@@ -138,22 +287,6 @@ impl From<PlaneId> for Object {
             id: plane.0,
             kind: OBJECT_PLANE,
         }
-    }
-}
-
-impl PlaneId {
-    /// The plane numbered `id`, for fakes alone ([`CrtcId::new`]).
-    #[must_use]
-    pub const fn new(id: u32) -> Self {
-        Self(id)
-    }
-}
-
-impl PropertyId {
-    /// The property numbered `id`, for fakes alone ([`CrtcId::new`]).
-    #[must_use]
-    pub const fn new(id: u32) -> Self {
-        Self(id)
     }
 }
 
@@ -370,8 +503,8 @@ fn properties_of(
     Err(Errno::AGAIN)
 }
 
-/// `DRM_IOCTL_MODE_GETPROPERTY`: `property`'s name, and its enumeration's
-/// entries where it is one.
+/// `DRM_IOCTL_MODE_GETPROPERTY`: `property`'s name, kind and flags, the
+/// values that bound it, and its enumeration's entries where it has one.
 ///
 /// # Errors
 ///
@@ -405,8 +538,11 @@ fn property_of(
         );
         if value_count <= values.len() && enum_count <= enums.len() {
             enums.truncate(enum_count);
+            values.truncate(value_count);
             return Ok(Property {
                 name: c_name(&answer.name),
+                flags: answer.flags,
+                values,
                 enumeration: enums
                     .iter()
                     .map(|entry| (c_name(&entry.name), entry.value))
@@ -549,8 +685,8 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        AtomicRequest, Commit, Object, blob_of, c_name, committed, created, plane_of,
-        plane_resources_of, properties_of, property_of,
+        AtomicRequest, Commit, Object, Plane, Property, PropertyKind, blob_of, c_name, committed,
+        created, plane_of, plane_resources_of, properties_of, property_of,
     };
     use crate::drm::{
         ATTEMPTS, BlobId, ConnectorId, CrtcId, CrtcMask, FramebufferId, Mode, PlaneId, PropertyId,
@@ -692,8 +828,13 @@ mod tests {
         let found = property_of(|answer, values, enums| {
             rooms.push((values.len(), enums.len()));
             answer.name = named("type");
+            // DRM_MODE_PROP_ENUM | DRM_MODE_PROP_IMMUTABLE.
+            answer.flags = 0x0c;
             answer.count_values = 3;
             answer.count_enum_blobs = 3;
+            if values.len() >= 3 {
+                values.copy_from_slice(&[0, 1, 2]);
+            }
             if enums.len() >= 3 {
                 for (room, (value, name)) in
                     enums
@@ -714,6 +855,15 @@ mod tests {
         assert_eq!(found.value_named("Primary"), Some(1));
         assert_eq!(found.value_named("Cursor"), Some(2));
         assert_eq!(found.value_named("Underlay"), None);
+        assert_eq!(found.kind(), PropertyKind::Enumeration);
+        assert!(found.is_immutable());
+        assert!(!found.is_atomic());
+        assert_eq!(found.values(), [0, 1, 2]);
+        assert_eq!(
+            found.enumeration()[1],
+            ("Primary".to_owned(), 1),
+            "{found:?}"
+        );
         assert_eq!(property_of(|_, _, _| Err(Errno::NOENT)), Err(Errno::NOENT));
         let mut asked = 0;
         let growing = property_of(|answer, values, _| {
@@ -722,6 +872,82 @@ mod tests {
             Ok(())
         });
         assert_eq!((growing, asked), (Err(Errno::AGAIN), ATTEMPTS));
+    }
+
+    #[test]
+    fn a_device_described_holds_what_one_asked_holds() {
+        let asked = plane_of(|answer, formats| {
+            answer.crtc_id = 41;
+            answer.possible_crtcs = 0b11;
+            answer.count_format_types = 1;
+            if !formats.is_empty() {
+                formats[0] = 7;
+            }
+            Ok(())
+        });
+        assert_eq!(
+            asked,
+            Ok(Plane::new(
+                Some(CrtcId::new(41)),
+                CrtcMask::new(0b11),
+                vec![7]
+            ))
+        );
+        assert_eq!(CrtcMask::new(0b11).bits(), 0b11);
+        for id in [0, 41, u32::MAX] {
+            assert_eq!(CrtcId::new(id).id(), id);
+            assert_eq!(ConnectorId::new(id).id(), id);
+            assert_eq!(PlaneId::new(id).id(), id);
+            assert_eq!(PropertyId::new(id).id(), id);
+        }
+        let property = property_of(|answer, values, _| {
+            answer.name = named("alpha");
+            answer.flags = 0x02;
+            answer.count_values = 2;
+            if values.len() == 2 {
+                values.copy_from_slice(&[0, 0xffff]);
+            }
+            Ok(())
+        });
+        assert_eq!(
+            property,
+            Ok(Property::new(
+                "alpha".to_owned(),
+                0x02,
+                vec![0, 0xffff],
+                Vec::new()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_property_s_kind_is_its_flags_legacy_bit_or_its_extended_number() {
+        // The flags drm_mode.h gives each kind, and the atomic and
+        // immutable bits beside them.
+        for (flags, kind, word) in [
+            (0x02, PropertyKind::Range, "range"),
+            (0x08, PropertyKind::Enumeration, "enum"),
+            (0x10, PropertyKind::Blob, "blob"),
+            (0x20, PropertyKind::Bitmask, "bitmask"),
+            (0x40, PropertyKind::Object, "object"),
+            (0x80, PropertyKind::SignedRange, "signed-range"),
+            (0x8000_0040, PropertyKind::Object, "object"),
+            (0x0c0, PropertyKind::Other(0x0c0), "other"),
+        ] {
+            assert_eq!(PropertyKind::of(flags), kind, "{flags:#x}");
+            assert_eq!(kind.word(), word);
+        }
+        let atomic = property_of(|answer, _, _| {
+            answer.name = named("FB_ID");
+            answer.flags = 0x8000_0040;
+            answer.count_values = 0;
+            Ok(())
+        })
+        .expect("the property");
+        assert!(atomic.is_atomic());
+        assert!(!atomic.is_immutable());
+        assert_eq!(atomic.values(), [0_u64; 0]);
+        assert_eq!(atomic.enumeration(), []);
     }
 
     #[test]

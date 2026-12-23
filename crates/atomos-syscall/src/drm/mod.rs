@@ -43,6 +43,8 @@
 //! would spin.
 
 mod atomic;
+mod formats;
+mod ids;
 
 use std::os::fd::{AsFd, AsRawFd as _, RawFd};
 
@@ -51,9 +53,13 @@ use atomos_syscall_process::Errno;
 use crate::raw;
 
 pub use atomic::{
-    AtomicRequest, ClientCapability, Commit, Object, Plane, Property, atomic_commit,
+    AtomicRequest, ClientCapability, Commit, Object, Plane, Property, PropertyKind, atomic_commit,
     create_mode_blob, destroy_blob, get_blob, get_plane, get_plane_resources, get_properties,
     get_property, set_client_capability,
+};
+pub use formats::FormatModifiers;
+pub use ids::{
+    BlobId, ConnectorId, CrtcId, CrtcMask, EncoderId, FramebufferId, PlaneId, PropertyId,
 };
 
 /// How many times a list is asked for before [`Errno::AGAIN`]: it grows
@@ -109,87 +115,6 @@ const VBLANK_EVENT: usize = 32;
 /// (`drm_file.event_space`): one read of this many takes them all.
 const EVENT_SPACE: usize = 4096;
 
-/// A CRTC: what scans a framebuffer out in a mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct CrtcId(u32);
-
-/// A connector: where a display is plugged in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ConnectorId(u32);
-
-/// An encoder: what turns a CRTC's pixels into a connector's signal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct EncoderId(u32);
-
-/// A framebuffer: a buffer object as a CRTC scans it out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct FramebufferId(u32);
-
-/// A plane: a framebuffer, or a part of one, that a CRTC blends onto what
-/// it shows -- the primary plane under everything, a cursor plane on top.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PlaneId(u32);
-
-/// A property of a CRTC, a connector or a plane, by the ID the device gave
-/// it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PropertyId(u32);
-
-/// A blob: bytes the kernel holds for a property -- a connector's EDID, a
-/// CRTC's mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct BlobId(u32);
-
-impl CrtcId {
-    /// The CRTC numbered `id`, for a fake card in tests alone: a program
-    /// takes a CRTC's ID only from the kernel's answers.
-    #[must_use]
-    pub const fn new(id: u32) -> Self {
-        Self(id)
-    }
-
-    /// The CRTC as a property's value: what a connector's or a plane's
-    /// `CRTC_ID` is set to.
-    #[must_use]
-    pub const fn value(self) -> u64 {
-        self.0 as u64
-    }
-}
-
-impl FramebufferId {
-    /// The framebuffer numbered `id`, for fakes alone ([`CrtcId::new`]).
-    #[must_use]
-    pub const fn new(id: u32) -> Self {
-        Self(id)
-    }
-
-    /// The framebuffer as a plane's `FB_ID`.
-    #[must_use]
-    pub const fn value(self) -> u64 {
-        self.0 as u64
-    }
-}
-
-impl BlobId {
-    /// The blob as a property's value: what a CRTC's `MODE_ID` is set to.
-    #[must_use]
-    pub const fn value(self) -> u64 {
-        self.0 as u64
-    }
-
-    /// The blob a property's `value` names; none for the kernel's 0, which
-    /// is no blob, or a value no blob ID can be.
-    #[must_use]
-    pub fn of(value: u64) -> Option<Self> {
-        u32::try_from(value).ok().filter(|&id| id != 0).map(Self)
-    }
-}
-
-/// The CRTCs an encoder or a plane can be on: bit `n` for the `n`th CRTC
-/// of the device's list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct CrtcMask(u32);
-
 /// A device's CRTCs and connectors, in the kernel's order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resources {
@@ -198,6 +123,13 @@ pub struct Resources {
 }
 
 impl Resources {
+    /// A device's CRTCs and connectors described, not asked: a device
+    /// recorded, or a test's.
+    #[must_use]
+    pub const fn new(crtcs: Vec<CrtcId>, connectors: Vec<ConnectorId>) -> Self {
+        Self { crtcs, connectors }
+    }
+
     /// The connectors.
     #[must_use]
     pub fn connectors(&self) -> &[ConnectorId] {
@@ -1907,7 +1839,7 @@ mod tests {
         use super::{
             CrtcId, CrtcMask, Encoder, FramebufferId, Mode, ModeInfo, Resources, connector_of, mode,
         };
-        use crate::drm::{BlobId, ConnectorKind};
+        use crate::drm::{BlobId, ConnectorId, ConnectorKind};
 
         #[test]
         fn a_mode_says_what_the_kernel_listed() {
@@ -1935,10 +1867,8 @@ mod tests {
         #[test]
         fn an_encoder_s_possible_crtcs_are_the_device_s_by_their_bits() {
             let crtcs: Vec<CrtcId> = (100..140).map(CrtcId).collect();
-            let resources = Resources {
-                crtcs: crtcs.clone(),
-                connectors: Vec::new(),
-            };
+            let resources = Resources::new(crtcs.clone(), vec![ConnectorId(7)]);
+            assert_eq!(resources.connectors(), [ConnectorId(7)]);
             let encoder = Encoder {
                 possible_crtcs: CrtcMask(0b1010 | (1 << 31)),
             };

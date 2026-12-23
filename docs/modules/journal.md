@@ -352,6 +352,7 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 | `access-decision` | `d9f7be5b06ff4e8194f5934ced7b67e3` | info for a grant, notice for a question or a refusal | every mediator of access -- the authority, a consent, an admission ([decision 0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 6), through `atomos-access` -- for each decision: who asked, for what, to do what, the verdict, where it came from and whether the person was present; an audit record, never left out for its number, and a record only where a mediator's system unit wrote it |
 | `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
 | `hardware-claim` | `7d7c86db3e4546c5a5ce95cbb7efa89f` | info, warning or error, by the verdict | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), for each claim it measured on the machine: the claim, its verdict, its measures and the record whole |
+| `hardware-step` | `45442b8452934b0ba8f91088937db3d3` | info | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), at a step of a run as it happens: a recording's start and its end |
 
 The catalogue is written once, in `atomos_journal::message`; a test or a
 reader matches an entry by its identifier, never by its words. Its

@@ -185,7 +185,7 @@ pub fn kernel_log(machine: &Machine) -> Result<String, std::io::Error> {
 /// # Errors
 ///
 /// What else the read failed with.
-fn step(read: Result<usize, std::io::Error>) -> Result<Option<usize>, std::io::Error> {
+pub(super) fn step(read: Result<usize, std::io::Error>) -> Result<Option<usize>, std::io::Error> {
     match read {
         Ok(0) => Ok(None),
         Ok(length) => Ok(Some(length)),
