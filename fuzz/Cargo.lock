@@ -463,6 +463,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-oci",
  "atomos-secret",
+ "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-template",
