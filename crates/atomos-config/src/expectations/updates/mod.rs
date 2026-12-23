@@ -52,6 +52,9 @@
 //! - What takes a pushed version (decision 0098) -- the writer, the
 //!   receiver, the units they need, and that nothing listens where no
 //!   receiver runs -- claims of its own ([`pushed`]).
+//! - The wait for the clock, which holds no capability, a claim of its own
+//!   (`updates:clock_wait_unprivileged`, [`waiting`]): last, as it stops
+//!   the clock's keeper and starts it again.
 
 use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
@@ -66,6 +69,7 @@ use crate::schema::update::{
 };
 
 mod pushed;
+mod waiting;
 
 /// The velocity brake's fields, a class each: as a configuration writes
 /// them for one administrator, and for every administrator together under
@@ -264,9 +268,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     claims.push(recorded(origin.clone(), settable));
     // The writer's claims last of a push's: each starts a writer, which
     // starts after the raise of the minimum the claims above wait out, and
-    // after the clock's unit, answered at once where `updates:units` saw
-    // the clock set -- and where nothing can set it, as the unit then asks
-    // the kernel once.
+    // asks the kernel itself whether the clock is set, as `updates:units`
+    // saw it set -- or, where nothing can set it, not.
     if pushed {
         claims.extend(pushed::receiver_claims(&origin));
         claims.push(pushed::units(origin.clone(), settable));
@@ -275,6 +278,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     claims.extend(hardware_claims(&origin));
     claims.extend(braked(config, &published.brake));
     claims.extend(published.recovery.as_ref().map(recovered));
+    claims.extend(waiting::unprivileged(config, origin));
     claims
 }
 
@@ -405,8 +409,8 @@ struct Floored<'a> {
 /// boot: not the raise's result, which `systemctl reset-failed` forgets --
 /// the breaking run asks it before each breaker, and an administrator may
 /// -- nor its words, which the journal's retention drops. What the raise
-/// said ([`crate::schema::update::CLOCK_NEVER_SET`]) is told where the
-/// claim fails.
+/// said -- its wait for the clock, `atomos-time wait 0`, that the clock is
+/// not set -- is told where the claim fails.
 struct Unset<'a> {
     /// The command that succeeds where the unit that raises the minimum is
     /// loaded and its command never started this boot -- so that nothing
@@ -493,7 +497,7 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
                 format!(
                     "; {RAISE} started its command at $(systemctl show -P \
                      ExecMainStartTimestampMonotonic {RAISE} 2>&1) us and said: $({raised} \
-                     2>&1 | grep -F 'atomos-update: ' | tail -n 1)"
+                     2>&1 | grep -E 'atomos-(update|time): ' | tail -n 1)"
                 ),
             )
         },
@@ -1557,8 +1561,9 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep and tail, and the mechanism stage runs it"]
     fn a_minimum_nothing_could_raise_holds_where_it_is_still_as_read_at_boot() {
-        // Nothing the machine reaches can set its clock: the raise says so
-        // and raises nothing (decision 0078: closed, not open). Each half
+        // Nothing the machine reaches can set its clock: the raise's wait
+        // says the clock is not set, and it raises nothing (decision 0078:
+        // closed, not open). Each half
         // holds where the raise never started its command and the half is
         // what was read at boot -- the record's absence too, as marked --
         // and no more than the version's count, whatever is left of what
@@ -1566,11 +1571,8 @@ mod tests {
         // since, was read neither then nor now, is above the version that
         // runs, or the version is another than the one its manifest proves.
         use AtBoot::{Marked, Nothing, Read, Refused};
-        let never = format!(
-            "atomos-update: {}, so no version is judged by its day and its minimum is not \
-             raised\n",
-            crate::schema::update::CLOCK_NEVER_SET
-        );
+        let never = "atomos-time: the clock is not synchronised after 0 s: no source met the \
+                     quorum yet\n";
         // As journalctl -u gives it: the raise's line, and systemd's after.
         let said = format!(
             "{never}Condition check resulted in atomos-update-raise.service being skipped.\n"
@@ -1685,7 +1687,7 @@ mod tests {
                  atomos-update-raise.service 2>/dev/null)\" = 0 ] && exit 0; ",
                 " read at boot ${read:-unread}; ",
                 "said: $(/usr/lib/atomos/atomos-testd read-journal -b -o cat --no-pager -u \
-                 atomos-update-raise.service 2>&1 | grep -F 'atomos-update: ' | tail -n 1)",
+                 atomos-update-raise.service 2>&1 | grep -E 'atomos-(update|time): ' | tail -n 1)",
             ] {
                 assert!(argv[4].contains(asked), "{id}: {asked}: {}", argv[4]);
             }
@@ -1696,8 +1698,7 @@ mod tests {
             };
             assert!(argv[4].contains(refused), "{id}: {}", argv[4]);
             assert!(
-                !argv[4].contains("exec-condition")
-                    && !argv[4].contains(crate::schema::update::CLOCK_NEVER_SET),
+                !argv[4].contains("exec-condition") && !argv[4].contains("atomos-time wait"),
                 "{id}: {}",
                 argv[4]
             );
@@ -2433,13 +2434,13 @@ mod tests {
         );
         assert!(
             argv[2].contains(
-                "DevicePolicy=closed\\nDeviceAllow=char-rtc r\\n\
-                 DeviceAllow=/dev/disk/atomos/a rw\\nDeviceAllow=/dev/disk/atomos/a-verity rw\\n"
+                "DevicePolicy=closed\\nDeviceAllow=/dev/disk/atomos/a rw\\n\
+                 DeviceAllow=/dev/disk/atomos/a-verity rw\\n"
             ),
             "{}",
             argv[2]
         );
-        assert_eq!(claims.len(), 24 + Class::ALL.len());
+        assert_eq!(claims.len(), 25 + Class::ALL.len());
     }
 
     #[test]
@@ -2479,7 +2480,7 @@ mod tests {
         // by what it held written back (the review of 2026-12-16, finding
         // 5).
         // And a claim for each class of the velocity brake after it.
-        assert_eq!(claims.len(), 24 + Class::ALL.len());
+        assert_eq!(claims.len(), 25 + Class::ALL.len());
         let recorded = claimed(&claims, "updates:recorded");
         assert_eq!(recorded.id, "updates:recorded");
         let Check::CommandSucceeds { argv } = &recorded.check else {
