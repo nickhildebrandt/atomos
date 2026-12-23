@@ -358,7 +358,7 @@ fn naming() -> systemd::Service {
         reloaded_with: vec![unbound::UNIT.to_owned()],
         network: systemd::Network::Unix,
         netlink: true,
-        groups: vec![GROUP.to_owned(), "unbound".to_owned()],
+        groups: vec![GROUP.to_owned(), unbound::ACCOUNT.to_owned()],
         directories: systemd::Directories {
             state: vec![NAMING.to_owned()],
             runtime: vec![NAMING.to_owned()],

@@ -66,10 +66,28 @@ sleep 0.01; done; eval \"$namespaced_name=$namespaced_pid\"; }";
 /// programs the oracles ask laid over the machine's in one overlay a
 /// directory (decision 0077): what it said, and whether it ended well.
 pub(crate) fn contained(layers: &[&std::path::Path], script: &str) -> (bool, String) {
+    contained_as(&["--map-root-user"], layers, script)
+}
+
+/// [`contained`], in a user namespace that maps the subordinate IDs of
+/// `/etc/subuid` and `/etc/subgid` beside root: `script` may become an
+/// account of a daemon's and a member of its group, as a unit starts them
+/// (`setpriv --reuid`), where [`contained`]'s namespace has no ID but root.
+pub(crate) fn contained_with_accounts(layers: &[&std::path::Path], script: &str) -> (bool, String) {
+    contained_as(
+        &["--map-root-user", "--map-users=auto", "--map-groups=auto"],
+        layers,
+        script,
+    )
+}
+
+/// What [`contained`] and [`contained_with_accounts`] share: the user
+/// namespace's IDs mapped as `mapped` says.
+fn contained_as(mapped: &[&str], layers: &[&std::path::Path], script: &str) -> (bool, String) {
     let out = atomos_testkit::run::command("unshare")
+        .arg("--user")
+        .args(mapped)
         .args([
-            "--user",
-            "--map-root-user",
             "--mount",
             "--net",
             "--pid",

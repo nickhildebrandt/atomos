@@ -63,9 +63,9 @@ pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DHCP_EXPOSURE,
     DYNDNS_EXPOSURE, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE,
     INGRESS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, PERSON_UNITS,
-    RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS,
-    ZED_EXPOSURE, udisks_mount_options,
+    RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
+    TELEMETRY_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE,
+    UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS, ZED_EXPOSURE, udisks_mount_options,
 };
 pub use health::CRASH_STORE;
 pub use networks::{
@@ -1221,7 +1221,8 @@ const RESOLVER: &str = "unbound.service";
 /// remembered and what it was told of the leases' names, told it again
 /// within seconds by the service that reads Kea's leases. Readable by
 /// all, whatever the breaker's mask: Unbound reads its configuration again as
-/// its own user, and one it cannot read is a resolver that stops.
+/// its own user, and one it cannot read is a reload refused, which leaves
+/// the claim unbroken.
 fn told_the_resolver(lines: &[&str]) -> Breaker {
     let words: Vec<String> = lines.iter().map(|line| quoted(line)).collect();
     Breaker::Commands {

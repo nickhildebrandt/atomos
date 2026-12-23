@@ -883,6 +883,11 @@ pub enum Network {
     /// sockets -- what a DHCP server is, which answers a client that has no
     /// address yet on the interface it asked on. No IPv6.
     Link,
+    /// The network over IPv4 alone: the machine's network namespace, local
+    /// sockets and IPv4's, and nothing of IPv6's, which every machine has
+    /// off as a stack (the hardening module's `disable_ipv6`) -- what a
+    /// resolver is, which asks and answers over IPv4.
+    Ipv4,
 }
 
 /// A capability a service was granted.
@@ -1110,8 +1115,9 @@ pub enum GroupAccess {
     /// group's to enter (`RuntimeDirectoryMode=0750`), every file it makes
     /// still its own alone (`UMask=0077`), and the socket made its group's
     /// to write -- which `connect(2)` asks -- by the program itself. For a
-    /// service whose one client runs as another account, in its group: a
-    /// kiosk's compositor, and the program it shows.
+    /// service whose clients run as other accounts, in its group: a kiosk's
+    /// compositor, and the program it shows; Unbound, and the names of the
+    /// leases and the threat feeds' loader, which drive it.
     Connect,
 }
 
@@ -1365,7 +1371,7 @@ impl Restart {
 impl Network {
     /// Whether it reaches anything over IP.
     fn reaches_ip(self) -> bool {
-        matches!(self, Self::Internet | Self::Link)
+        matches!(self, Self::Internet | Self::Link | Self::Ipv4)
     }
 
     /// The address families a service may open a socket in.
@@ -1378,6 +1384,7 @@ impl Network {
             Self::Internet => "AF_UNIX AF_INET AF_INET6",
             Self::Kernel => "AF_NETLINK",
             Self::Link => "AF_UNIX AF_INET AF_PACKET",
+            Self::Ipv4 => "AF_UNIX AF_INET",
         }
     }
 }
