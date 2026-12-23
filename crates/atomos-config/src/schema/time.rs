@@ -45,14 +45,20 @@ pub const PROGRAM: &str = "/usr/lib/atomos/atomos-time";
 
 /// The command that waits up to `seconds` for the clock to be set, as the
 /// kernel says it (`STA_UNSYNC` clear, a second of error at most): `atomos-time
-/// wait`, which ends well once it is and with status 3 once the time is up -- at
-/// once, asking once, where `seconds` is 0. What the units that judge by the
-/// clock and their claims run: the steerer alone marks the kernel's clock,
-/// and only from sources that proved who they are.
+/// wait`, which ends well once it is and with status [`NOT_YET`] once the time
+/// is up -- at once, asking once, where `seconds` is 0. What the units that
+/// judge by the clock and their claims run: the steerer alone marks the
+/// kernel's clock, and only from sources that proved who they are.
 #[must_use]
 pub fn waited(seconds: u32) -> String {
     format!("{PROGRAM} wait {seconds}")
 }
+
+/// The status `atomos-time wait` ends with once its time is up and the clock
+/// is not set: the program's own (`atomos_time::waiting::NOT_YET`, held
+/// equal to it by a test of the `updates` module's), apart from 1 -- the
+/// kernel would not say how the clock stands.
+pub const NOT_YET: u8 = 3;
 
 /// Where the time service reads its file, which the build writes: the
 /// program's own place for it, which a test of the time module holds this
