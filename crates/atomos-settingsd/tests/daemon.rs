@@ -919,6 +919,39 @@ fn a_stranger_saying_what_logind_would_is_not_heard() {
     assert_eq!(display(&mut machine), "on");
 }
 
+/// logind's name changing hands is the bus's word, never logind's own:
+/// logind saying its name went to nobody -- to everyone, which the
+/// daemon's rule for logind's signals lets through, and to the daemon by
+/// name -- moves nothing, and logind is heard after it.
+#[test]
+fn logind_saying_its_name_changed_hands_is_not_heard() {
+    let machine = laptop_serving();
+    let daemon = machine.logind.callers("GetUser")[0].clone();
+    let gone = || {
+        atomos_dbus::message::Message::signal(
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameOwnerChanged",
+        )
+        .and_then(|signal| {
+            signal.with_body(vec!["org.freedesktop.login1".into(), "".into(), "".into()])
+        })
+        .expect("a signal")
+    };
+    machine.logind.send(gone());
+    machine
+        .logind
+        .send(gone().with_destination(&daemon).expect("addressed"));
+    // logind's own word after it, over the same connection: heard only
+    // where logind is still the one the daemon heeds.
+    machine
+        .logind
+        .send(manager_changed("LidClosed", true.into()));
+    machine.journal.awaited("the lid closed");
+    let said = machine.journal.text();
+    assert!(!said.contains("logind's name is held by"), "{said}");
+}
+
 #[test]
 fn a_lid_closed_before_the_start_locks_the_session_unless_docked() {
     let closed = |docked: bool| {
