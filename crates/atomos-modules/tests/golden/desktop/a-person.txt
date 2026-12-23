@@ -50,6 +50,8 @@ ada:!:::::::
 [Unit]
 Description=Put every console back on the screen
 DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
 
 [Service]
 Type=oneshot
