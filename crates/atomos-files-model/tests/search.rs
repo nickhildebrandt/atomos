@@ -7,11 +7,14 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use atomos_files_model::listing::{Entry, Error, Kind};
 use atomos_files_model::search::{Hit, LONGEST_QUERY, Outcome, Query, SearchBounds, search};
+use atomos_matching::folded;
+use proptest::collection::vec;
 use proptest::prelude::*;
 use tempfile::TempDir;
 
@@ -232,6 +235,17 @@ fn a_blank_or_overlong_text_makes_no_query() {
     );
     assert_eq!(Query::new(&"a".repeat(LONGEST_QUERY + 1)), None);
     assert!(Query::new(&"a".repeat(LONGEST_QUERY)).is_some());
+}
+
+#[test]
+fn a_next_line_alone_makes_no_query_and_parts_words_as_any_white_space() {
+    // The property test's case (2026-12-23): NEL, U+0085, is Unicode's
+    // white space, which a query is trimmed of and split at, so that the
+    // text "\u{85}" alone holds no word.
+    assert_eq!(Query::new("\u{85}"), None);
+    assert!(query("a\u{85}b").matches("b-a"));
+    assert_eq!(query("a\u{85}b"), query("a b"));
+    assert_eq!(query("\u{85}a\u{85}"), query("a"));
 }
 
 #[test]
@@ -472,19 +486,74 @@ fn relevance_adds_proximity_recency_and_the_match() {
     assert_eq!(hit_at(12, Some(now + day), 0.0).relevance(now), 100.0);
 }
 
+/// A run of white space, perhaps empty: Unicode's `White_Space` (the
+/// regular expression's `\s`), which a query is trimmed of and split at.
+fn blank() -> impl Strategy<Value = String> {
+    "\\s{0,3}"
+}
+
+/// A run of anything but white space, perhaps empty, and perhaps one that
+/// folds to nothing.
+fn run() -> impl Strategy<Value = String> {
+    "\\S{0,4}"
+}
+
+/// A word that folds to something.
+fn word() -> impl Strategy<Value = String> {
+    "\\S{1,4}".prop_filter("a word folds to something", |word| !folded(word).is_empty())
+}
+
+/// Every character that folds to nothing -- the marks that stack on their
+/// base, and whatever else the folding removes -- read from the folding
+/// over the whole code space.
+static FOLDING_TO_NOTHING: LazyLock<Vec<char>> = LazyLock::new(|| {
+    ('\0'..=char::MAX)
+        .filter(|character| folded(character.encode_utf8(&mut [0; 4])).is_empty())
+        .collect()
+});
+
+/// A word that folds to nothing: characters that each fold to nothing, the
+/// folding being of each character on its own.
+fn folding_to_nothing() -> impl Strategy<Value = String> {
+    vec(prop::sample::select(FOLDING_TO_NOTHING.as_slice()), 1..4).prop_map(String::from_iter)
+}
+
+/// A text that makes a query, as [`Query::new`] specifies it: one word
+/// that folds to something, among any white space and any other runs,
+/// far within [`LONGEST_QUERY`]. Wherever the runs around it join it, the
+/// word that holds it folds to something too, the folding being of each
+/// character on its own.
+fn query_text() -> impl Strategy<Value = String> {
+    let pieces = || vec(prop_oneof![blank(), run()], 0..4);
+    (pieces(), word(), pieces())
+        .prop_map(|(before, word, after)| [before.concat(), word, after.concat()].concat())
+}
+
+/// A text that makes no query: white space alone, words that fold to
+/// nothing, or both, in any order.
+fn wordless_text() -> impl Strategy<Value = String> {
+    vec(prop_oneof![blank(), folding_to_nothing()], 0..6).prop_map(|pieces| pieces.concat())
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     // The folding is of each character on its own, so a name holds a
     // word's folding whatever stands around the word: any prefix and any
-    // suffix, a mark at its start among them, and a word of any
-    // characters but the white space a query is trimmed of and split at.
+    // suffix, a mark at its start among them, and so it holds each word of
+    // any text that makes a query.
     #[test]
-    fn a_query_matches_a_name_that_holds_its_text(prefix in any::<String>(), text in r"[^\s]{1,6}", suffix in any::<String>()) {
-        prop_assume!(!atomos_matching::folded(&text).is_empty());
+    fn a_query_matches_a_name_that_holds_its_text(prefix in any::<String>(), text in query_text(), suffix in any::<String>()) {
         let name = format!("{prefix}{text}{suffix}");
         let made = query(&text);
         prop_assert!(made.matches(&name));
         let rank = made.rank(&name).unwrap_or_default();
         prop_assert!((10.0..=50.0).contains(&rank));
+    }
+
+    // The other half: no word, or none that folds to something, is no
+    // query, for it would find every name.
+    #[test]
+    fn a_text_without_a_word_that_folds_to_something_makes_no_query(text in wordless_text()) {
+        prop_assert_eq!(Query::new(&text), None);
     }
 }
