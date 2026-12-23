@@ -157,8 +157,11 @@ app's Help opens, and **the browser** it opens in, offline.
   must be the one the plan gave it. Not the memory module's: its step comes
   before this module's packages, which every account comes after.
 - **The apps**, each a unit of the person's service manager,
-  `app-<identifier>.service` in `app.slice` (the freedesktop naming of an
-  app's unit), wanted by `atomos-desktop.target`, which binds
+  `app-<identifier>.service` in `app.slice` (systemd's convention for an
+  app's unit, named by `atomos_peer::unit::app_unit`, which the Console's
+  host service admits the Console's own by, and read back by the portal
+  and the permission service through `atomos_peer::unit::app_named`,
+  decision 0227), wanted by `atomos-desktop.target`, which binds
   `graphical-session.target`. The compositor starts the target itself,
   once it serves, as its session's display server: its unit tells it the
   target (`--session-target atomos-desktop.target`), and it asks the

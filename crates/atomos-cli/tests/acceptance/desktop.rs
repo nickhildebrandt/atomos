@@ -1297,6 +1297,21 @@ pub(crate) fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String 
     said
 }
 
+/// `names` -- units' names -- as words of a shell's command line, each in
+/// single quotes: an app's unit's name holds `\x2d` for each `-` of its ID
+/// (`atomos_peer::unit::app_unit`), which the shell, unquoted, reads as
+/// `x2d`, and never a single quote.
+pub(crate) fn quoted(names: &[String]) -> String {
+    names
+        .iter()
+        .map(|name| {
+            assert!(!name.contains('\''), "a unit's name with a quote: {name}");
+            format!("'{name}'")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A client of the compositor in `ada`'s session, spoken to from the test:
 /// `socat` joins the standard input and output of a login of hers, carried
 /// by SSH, to the session's Wayland socket -- by its path in the session
@@ -1852,13 +1867,14 @@ fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
 }
 
 /// The unit of every app of the kit, in the order of the table of programs:
-/// `app-<identifier>.service`, the unit the session starts it as.
+/// the unit the session starts it as, named by the one writer of an app's
+/// unit's name (`atomos_peer::unit::app_unit`).
 pub(crate) fn app_units() -> Vec<String> {
     atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App)
         .filter_map(|app| app.identifier)
-        .map(|identifier| format!("app-{identifier}.service"))
+        .map(atomos_peer::unit::app_unit)
         .collect()
 }
 
@@ -1896,7 +1912,7 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
             &format!(
                 "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
                  systemctl --user show -p Id -p ActiveState -p ActiveEnterTimestampMonotonic {}",
-                units.join(" ")
+                quoted(&units)
             ),
         );
         let up = came_up_after_the_compositor(&said);
@@ -1957,7 +1973,7 @@ pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Pic
     as_ada(
         port,
         key,
-        &format!("systemctl --user stop {}", units.join(" ")),
+        &format!("systemctl --user stop {}", quoted(&units)),
         "the apps could not be stopped",
     );
     let empty = settled(machine, "no app on the screen");
@@ -2013,7 +2029,7 @@ pub(crate) fn every_app_draws(
         as_ada(
             port,
             key,
-            &format!("systemctl --user start {unit}"),
+            &format!("systemctl --user start '{unit}'"),
             &format!("{} could not be started", app.name),
         );
         if let Some((_, lines)) = ANSWERED.iter().find(|(name, _)| *name == app.name) {
@@ -2064,7 +2080,7 @@ pub(crate) fn every_app_draws(
         as_ada(
             port,
             key,
-            &format!("systemctl --user stop {unit}"),
+            &format!("systemctl --user stop '{unit}'"),
             &format!("{} could not be stopped", app.name),
         );
         let _ = settled(machine, "the app gone");
@@ -2136,12 +2152,12 @@ fn screens_kept(screens: &Path, name: &str, drawn: &Picture, reference: &Path) {
 /// Clocks for their name by their unit, and their window -- the ringing
 /// page -- is on the screen; then the alarm is stopped and taken away.
 pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path) {
-    let clocks = format!("app-{}.service", atomos_config::schema::desktop::CLOCKS);
+    let clocks = atomos_peer::unit::app_unit(atomos_config::schema::desktop::CLOCKS);
     let state = |what: &str| {
         as_ada(
             port,
             key,
-            &format!("systemctl --user is-active {clocks} || true"),
+            &format!("systemctl --user is-active '{clocks}' || true"),
             what,
         )
         .trim()
@@ -2221,7 +2237,7 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
         port,
         key,
         &format!(
-            "{CALL} StopAlarm s {id} && {CALL} RemoveAlarm s {id} && systemctl --user stop {clocks}"
+            "{CALL} StopAlarm s {id} && {CALL} RemoveAlarm s {id} && systemctl --user stop '{clocks}'"
         ),
         "the alarm could not be stopped",
     );
@@ -2242,8 +2258,8 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
 pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u16, key: &Path) {
     const EDITOR: &str = "de.ts13.atomos.TextEditor";
     const FILES: &str = "de.ts13.atomos.Files";
-    let editor = format!("app-{EDITOR}.service");
-    let files = format!("app-{FILES}.service");
+    let editor = atomos_peer::unit::app_unit(EDITOR);
+    let files = atomos_peer::unit::app_unit(FILES);
     let uri = "file:///home/ada/Opened/note.txt";
     // Every app stopped, so that the screen shows Files and the Text
     // Editor alone. A library no unit of an app may be made to load: the
@@ -2259,7 +2275,7 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
     let state = as_ada(
         port,
         key,
-        &format!("systemctl --user is-active {editor} {files} || true"),
+        &format!("systemctl --user is-active '{editor}' '{files}' || true"),
         "the apps' state",
     );
     assert_eq!(
@@ -2289,7 +2305,7 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
     as_ada_until(
         port,
         key,
-        &format!("systemctl --user is-active {editor} || true"),
+        &format!("systemctl --user is-active '{editor}' || true"),
         "Files started no Text Editor",
         |state| state.trim() == "active",
     );
@@ -2318,7 +2334,7 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
         key,
         &format!(
             "systemctl --user unset-environment LD_PRELOAD && \
-             systemctl --user stop {editor} {files}"
+             systemctl --user stop '{editor}' '{files}'"
         ),
         "the apps could not be stopped",
     );
@@ -2424,7 +2440,7 @@ fn ran_in_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
         port,
         key,
         &format!(
-            "pid=$(systemctl --user show -P MainPID {unit}) && [ \"$pid\" -gt 0 ] && \
+            "pid=$(systemctl --user show -P MainPID '{unit}') && [ \"$pid\" -gt 0 ] && \
              systemctl --user show-environment | grep -c '^LD_PRELOAD=' && \
              {{ tr '\\0' '\\n' < /proc/$pid/environ | grep -c '^LD_PRELOAD=' || true; }}"
         ),
@@ -2446,7 +2462,7 @@ fn told_by_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
     let group = as_ada(
         port,
         key,
-        &format!("id -u && cat /proc/$(systemctl --user show -P MainPID {unit})/cgroup"),
+        &format!("id -u && cat /proc/$(systemctl --user show -P MainPID '{unit}')/cgroup"),
         "the app's control group",
     );
     let (uid, text) = group
@@ -2458,8 +2474,106 @@ fn told_by_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
         .unwrap_or_else(|error| panic!("{uid}: {}", atomos_error::said(&error)));
     let placement = atomos_peer::unit::read(text, uid);
     assert!(
-        matches!(&placement, Ok(Some(placed)) if placed.app() == Ok(Some(name))),
+        matches!(&placement, Ok(Some(placed)) if placed.app() == name.parse().map(Some)),
         "{placement:?} of {text}"
+    );
+}
+
+/// The app ID Chromium names the scope it moves itself into by
+/// (`app-org.chromium.Chromium-<pid>.scope`, Chromium's
+/// `components/dbus/xdg/systemd.cc`).
+const CHROMIUM_APP: &str = "org.chromium.Chromium";
+
+/// Every process of Chromium's where it runs, as `ada`'s manager places
+/// them: a line per process -- the unit, the process and its group file's
+/// unified line -- of Chromium's unit and of every scope of Chromium's own,
+/// the groups a delegated scope makes below it included.
+const CHROMIUM_PLACES: &str = "for name in $(systemctl --user list-units --all --plain \
+     --no-legend 'app-org.chromium.Chromium*' | cut -d' ' -f1); do \
+     group=$(systemctl --user show -P ControlGroup \"$name\"); \
+     for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\" \"/sys/fs/cgroup$group\"/*/cgroup.procs \
+     2>/dev/null); do \
+     printf '%s %s %s\\n' \"$name\" \"$pid\" \"$(grep '^0::' /proc/$pid/cgroup)\"; \
+     done; done";
+
+/// The lines of [`CHROMIUM_PLACES`]'s readout that name a process and its
+/// group: a process that ended between the two reads names none.
+fn chromium_s_processes(readout: &str) -> Vec<(&str, &str)> {
+    readout
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, ' ');
+            let unit = parts.next()?;
+            let group = parts.nth(1).filter(|group| group.starts_with("0::/"))?;
+            Some((unit, group))
+        })
+        .collect()
+}
+
+/// Verifies: R22.35. Technique: scenario. Oracle: observation -- the
+/// kernel's `/proc/<pid>/cgroup` of each of Chromium's processes, read
+/// back through `atomos_peer::unit`.
+///
+/// Chromium started as an app in the apps' slice, by the unit the one
+/// writer names for its app ID, keeps that app's identity where it moves
+/// itself: where a person's manager answers on the bus, Chromium asks it
+/// for a scope of its own and moves its browser process there (the
+/// initstudy's finding, read in Chromium's `components/dbus/xdg/systemd.cc`),
+/// which the step waits for; and every process of it, read from the
+/// kernel's group file, is the app `org.chromium.Chromium` to the reader
+/// every service tells an app by (decision 0227 amended 2026-12-23). What
+/// it found is printed: each unit, process and group.
+pub(crate) fn chromium_keeps_its_app_identity(port: u16, key: &Path) {
+    let unit = atomos_peer::unit::app_unit(CHROMIUM_APP);
+    as_ada(
+        port,
+        key,
+        &format!(
+            "rm -rf /tmp/chromium-identity && systemd-run --user --quiet --unit='{unit}' \
+             --slice=app.slice /usr/lib/chromium/chromium --headless=new --no-first-run \
+             --user-data-dir=/tmp/chromium-identity about:blank"
+        ),
+        "Chromium could not be started",
+    );
+    // Moved into its scope, its zygote and a renderer beside it: settled.
+    let placed = as_ada_until(
+        port,
+        key,
+        &format!("id -u && {CHROMIUM_PLACES}"),
+        "Chromium in a scope of its own, with its zygote and a renderer",
+        |said| {
+            let processes = chromium_s_processes(said);
+            processes.len() >= 3
+                && processes.iter().any(|(unit, _)| {
+                    unit.rsplit_once('.')
+                        .is_some_and(|(_, kind)| kind == "scope")
+                })
+        },
+    );
+    println!("Chromium's processes, where they run:\n{placed}");
+    let (uid, readout) = placed
+        .split_once('\n')
+        .unwrap_or_else(|| panic!("no processes:\n{placed}"));
+    let uid: u32 = uid
+        .trim()
+        .parse()
+        .unwrap_or_else(|error| panic!("{uid}: {}", atomos_error::said(&error)));
+    let app: Result<Option<atomos_peer::unit::AppId>, _> = CHROMIUM_APP.parse().map(Some);
+    for (unit, group) in chromium_s_processes(readout) {
+        let placement = atomos_peer::unit::read(&format!("{group}\n"), uid);
+        assert!(
+            matches!(&placement, Ok(Some(placed)) if placed.app() == app),
+            "{unit} {group}: {placement:?}"
+        );
+    }
+    as_ada(
+        port,
+        key,
+        &format!(
+            "systemctl --user stop '{unit}' 'app-org.chromium.Chromium-*.scope' && \
+             rm -rf /tmp/chromium-identity"
+        ),
+        "Chromium could not be stopped",
     );
 }
 
@@ -2842,7 +2956,10 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
         as_ada(
             port,
             key,
-            &format!("systemctl --user start app-{identifier}.service"),
+            &format!(
+                "systemctl --user start '{}'",
+                atomos_peer::unit::app_unit(identifier)
+            ),
             &format!("{identifier} could not be started"),
         );
         let deadline = Instant::now() + Timeout::Boot.duration();
@@ -2898,6 +3015,26 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
 /// The reference picture of [`two_apps_arranged`], from the crate: the
 /// picture of the atomos Desktop the website shows (`site/site.yaml`).
 const ARRANGED: &str = "tests/golden/desktop/arranged.ppm.gz";
+
+/// Verifies: R22.35. Technique: example. Oracle: the shell itself --
+/// each name `words` gives a command line reaches the program as the one
+/// writer of an app's unit wrote it, its `\x2d` whole.
+#[test]
+fn a_unit_s_name_reaches_a_command_as_written() {
+    let names = [
+        atomos_peer::unit::app_unit("org.example.Sound-Recorder"),
+        atomos_peer::unit::app_unit("org.gnome.Maps"),
+    ];
+    let said = atomos_testkit::run::command("sh")
+        .args(["-c", &format!("printf '%s\\n' {}", quoted(&names))])
+        .output()
+        .unwrap();
+    assert!(said.status.success(), "{said:?}");
+    assert_eq!(
+        String::from_utf8(said.stdout).unwrap(),
+        "app-org.example.Sound\\x2dRecorder.service\napp-org.gnome.Maps.service\n"
+    );
+}
 
 #[test]
 fn a_change_of_a_setting_is_serialised_as_glib_serialises_it() {

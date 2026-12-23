@@ -24,7 +24,9 @@ use super::desktop::{SLACK, as_ada, every_app_stopped, kept_picture, look_at, se
 use super::login::logged_in;
 
 /// The Settings' unit in the person's session.
-const UNIT: &str = "app-de.ts13.atomos.SystemSettings.service";
+fn unit() -> String {
+    atomos_peer::unit::app_unit("de.ts13.atomos.SystemSettings")
+}
 
 /// What WirePlumber names the machine's sound card, a PC's chipset audio:
 /// the word its every node of it begins with.
@@ -65,7 +67,7 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
     as_ada(
         port,
         key,
-        &format!("systemctl --user start {UNIT}"),
+        &format!("systemctl --user start '{}'", unit()),
         "the Settings could not be started",
     );
     let deadline = Instant::now() + Timeout::Boot.duration();
@@ -124,7 +126,7 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
     as_ada(
         port,
         key,
-        &format!("systemctl --user stop {UNIT}"),
+        &format!("systemctl --user stop '{}'", unit()),
         "the Settings could not be stopped",
     );
 }

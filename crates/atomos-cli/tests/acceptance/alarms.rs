@@ -342,7 +342,9 @@ pub(crate) fn asked_for(line: &str) -> f64 {
 
 /// The Clocks app's unit of the person's service manager, which the
 /// session starts with every other app of the kit.
-const CLOCKS: &str = "app-de.ts13.atomos.Clocks.service";
+fn clocks() -> String {
+    atomos_peer::unit::app_unit(atomos_config::schema::desktop::CLOCKS)
+}
 
 /// The unit of the person's service manager that watches her session bus
 /// while a timer runs, and says every message it sees in the journal.
@@ -352,7 +354,10 @@ const WATCHED: &str = "bus-watched";
 /// `active`, `inactive`.
 fn clocks_state(desktop: &Desktop) -> String {
     desktop
-        .as_ada(&format!("systemctl --user is-active {CLOCKS} || true"))
+        .as_ada(&format!(
+            "systemctl --user is-active '{}' || true",
+            clocks()
+        ))
         .trim()
         .to_owned()
 }
@@ -364,8 +369,9 @@ fn clocks_state(desktop: &Desktop) -> String {
 /// the watch known to see the bus before anything is asked.
 fn clocks_closed_and_bus_watched(desktop: &Desktop) {
     desktop.as_ada(&format!(
-        "systemctl --user stop {CLOCKS} {ALARMS_UNIT} && systemd-run --user -q --unit={WATCHED} \
-         busctl --user monitor --json=short"
+        "systemctl --user stop '{}' {ALARMS_UNIT} && systemd-run --user -q --unit={WATCHED} \
+         busctl --user monitor --json=short",
+        clocks()
     ));
     assert_eq!(
         clocks_state(desktop),

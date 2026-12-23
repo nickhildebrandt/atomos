@@ -36,7 +36,8 @@
 //!   `/run/atomos-desktop/bus`: the bus its privileged interfaces are
 //!   served on (decision 0219).
 //! - **The apps**, each a unit of the person's service manager
-//!   (`app-<identifier>.service`, the freedesktop naming of an app's unit)
+//!   (`app-<identifier>.service`, systemd's convention for an app's unit,
+//!   named by `atomos_peer::unit::app_unit`)
 //!   that owns the app's identifier on the session bus, started once the
 //!   compositor serves -- the compositor, its session's display server,
 //!   starts the session's target on the session bus, which binds
@@ -1203,7 +1204,8 @@ pub fn alarms_bus_file() -> String {
 
 /// The session bus's file that starts the app `identifier` for its name
 /// (decision 0239): by systemd, through the app's own unit,
-/// `app-<identifier>.service`, which the session starts it by too -- never
+/// `app-<identifier>.service` as `atomos_peer::unit::app_unit` names it,
+/// which the session starts it by too -- never
 /// by the bus itself, whose `Exec=` the specification asks for and nothing
 /// runs. A launcher's `Activate`, `Open` or `ActivateAction` reaches the
 /// app by it where it does not run; so does the alarm service, which opens
@@ -1215,7 +1217,8 @@ pub fn bus_file(identifier: &str) -> String {
         "[D-BUS Service]\n\
          Name={identifier}\n\
          Exec=/bin/false\n\
-         SystemdService=app-{identifier}.service\n"
+         SystemdService={}\n",
+        atomos_peer::unit::app_unit(identifier)
     )
 }
 

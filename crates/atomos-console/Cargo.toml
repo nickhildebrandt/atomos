@@ -41,6 +41,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# A unit as its manager describes it: the host service's, which the model
+# admits by the one judgement of whether the image installed it (R22.35).
+atomos-peer = { workspace = true }
 # Whether the process that owns the host's service's name is still there
 # after it was checked (R22.35); and the tests' pseudo-terminals, opened as
 # the service opens them.

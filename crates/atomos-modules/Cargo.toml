@@ -121,6 +121,8 @@ atomos-node = { workspace = true }
 # The slice of a person's session and the name of a part's unit, written
 # by the one function the compositor grants a shell's role by (decision
 # D-20261223-0720-3).
+# An app's unit's name, written by the one function every service that
+# tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
