@@ -18,14 +18,21 @@
 //! is systemd's, on the machine's boot clock: an agent not pinged for its
 //! interval is killed, its workload with it, and started anew -- sealing
 //! its volume first -- when it can run. A fault changes that
-//! for one machine, from a tick for a span or for good:
+//! for one machine -- a partition for one or two -- from a tick for a span
+//! or for good:
 //!
-//! - *partition*: cut off from the API and the other machines;
+//! - *partition*: cut off from the API and from every machine on the
+//!   other side -- one machine, or a majority of two, which still reach
+//!   each other. The machines meet only through the API and the pulls, and
+//!   a copy reads the Lease from the API before it pulls: a majority's side
+//!   is two machines cut off at once;
 //! - *freeze*: frozen whole, its clock running on -- a paused virtual
 //!   machine;
 //! - *stall*: its agent hung while its workload and kubelet run on
 //!   (`SIGSTOP`); its watchdog kills it, and systemd starts it anew when
 //!   the stall ends;
+//! - *kill*: its agent killed, its workload with it, and started anew by
+//!   systemd when the fault ends -- a crash, an out-of-memory kill;
 //! - *lag*: its copy pulls nothing;
 //! - *lost answers*: its writes are applied, their answers lost;
 //! - *a silent kubelet*: its node reports nothing to Kubernetes, which
@@ -33,17 +40,28 @@
 //! - *stale reads*: its agent reads what it read as the fault began -- a
 //!   watch that stopped, a cache a restart lists from -- while its writes
 //!   still reach the API;
-//! - *step*: its wall clock jumps -- for the mutant that reads one.
+//! - *step*: its wall clock jumps ahead or back -- for the mutant that
+//!   reads one. The shipped agent is handed the boot clock's moments
+//!   alone ([`Moment`]): a step of the wall clock never reaches it, and
+//!   what the boot clock does -- run at its rate, jump ahead after a
+//!   pause -- is the drift and the freeze.
 //!
 //! **What is explored, exhaustively:** every single fault of every kind, on
-//! every machine, beginning at each of the first eight ticks and lasting
-//! each span to the horizon or for good, under every combination of clock
-//! rates at the drift's bound, slow or fast; every pair of faults on a
-//! coarser grid of beginnings and spans, under the four combinations that
+//! every machine or side, beginning at each of the first eight ticks and
+//! lasting each span to the horizon or for good, under every combination of
+//! clock rates at the drift's bound, slow or fast; every pair of faults on
+//! a coarser grid of beginnings and spans, under the four combinations that
 //! put a holder and a successor at opposite bounds; every drain to either
 //! copy beginning at each of the first eight ticks, alone and with each
 //! fault of the coarse grid. Where two machines write in one tick, every
 //! order the API may apply them in is followed.
+//!
+//! **And what is drawn, by seed** ([`atomos_testkit::simulation`]):
+//! schedules of up to [`MOST_FAULTS`] faults of the kinds a seed enables,
+//! beginning and ending at any tick, with a drain or without, every clock
+//! at a rate of its own within the drift's bound -- half of them over by
+//! [`SETTLED`], for property 7. A failure names its seed and the commit;
+//! `ATOMOS_SIMULATION_SEED` set to the seed runs it alone again.
 //!
 //! **What must hold** -- all but the seventh at every tick:
 //!
@@ -61,8 +79,10 @@
 //!    snapshot;
 //! 5. *the token only rises*: a transition that does not raise the
 //!    generation by exactly one is refused, as the admission policy does;
-//! 6. *stale writes stay out*: no copy pulls a generation below one it
-//!    already holds;
+//! 6. *stale writes stay out*: no copy pulls from a source that lists a
+//!    generation below the highest it has received -- decision 0127's
+//!    rule 9: a copy that holds snapshots the holder never had sets them
+//!    aside and is received anew, from a holder of a higher generation;
 //! 7. *progress*: where every fault has ended by [`SETTLED`], a machine
 //!    serves the volume at the horizon;
 //! 8. *no healthy agent killed*: the watchdog kills only an agent frozen or
@@ -88,7 +108,7 @@
 //! makes every write of the shipped rules a change.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::ops::Range;
 use std::time::Duration;
 
 use atomos_replication::clock::Moment;
@@ -96,9 +116,13 @@ use atomos_replication::copies::{self, Snapshot, Source};
 use atomos_replication::generation::Generation;
 use atomos_replication::lease::{Action, Agent, Answer, Record, Reported, State, View};
 use atomos_replication::timing::{Drift, Timing};
+use atomos_testkit::simulation::{
+    self, Clock, Draws, Failure, Fault, Members, Rate, Schedule, Seed, Space, Step,
+};
 
-/// A tick of the model's real time, in milliseconds.
-const TICK: u64 = 500;
+/// The model's real time: a tick is half a second, and the machines have
+/// been up for 100 s at tick nought.
+const CLOCK: Clock = Clock::new(Duration::from_secs(100), Duration::from_millis(500));
 /// How many ticks the model runs: fifteen seconds, two Leases and more.
 const HORIZON: u32 = 30;
 /// The machines.
@@ -114,8 +138,8 @@ const SNAPSHOT_EVERY: u32 = 2;
 /// The drift the model's timing allows for, and every clock runs at, slow
 /// or fast, in parts per million.
 const DRIFT: u32 = 50_000;
-/// How far a stepped wall clock jumps, in milliseconds.
-const STEP: u64 = 4_000;
+/// How far a stepped wall clock jumps, ahead or back.
+const STEP: Duration = Duration::from_secs(4);
 /// The ticks a fault may begin at: two renewals' worth, every phase of
 /// the renewals and the snapshots.
 const BEGINNINGS: std::ops::RangeInclusive<u32> = 1..=8;
@@ -124,6 +148,17 @@ const COARSE_BEGINNINGS: [u32; 6] = [1, 3, 5, 7, 9, 11];
 /// How long each fault of a pair lasts, on the coarse grid: `None` for
 /// good.
 const COARSE_SPANS: [Option<u32>; 5] = [Some(2), Some(5), Some(10), Some(20), None];
+/// How many faults a drawn schedule has at most: twice the pairs'.
+const MOST_FAULTS: usize = 4;
+/// The seeds every run of the tests draws: each schedule a few runs of the
+/// model's step, and enough of them for every kind of fault to meet every
+/// other many times over.
+const SEEDS: Range<u64> = 0..20_000;
+/// The sizes of a partition's side: one machine, or a majority of the
+/// three.
+const SIDES: &[usize] = &[1, 2];
+/// The size of every other fault's set: one machine.
+const ONE: &[usize] = &[1];
 
 /// The model's timing: the standard's shape at a scale the explorer covers
 /// -- a Lease of 6 s renewed every 2 s, margins of half a second, a
@@ -190,46 +225,26 @@ enum Mutant {
     NoOpBelieved,
 }
 
-/// A fault of one machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Fault {
+/// A kind of fault: each of the module's list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Kind {
     Partition,
     Freeze,
     Stall,
+    Kill,
     Lag,
     LostAnswers,
     Stale,
     Kubelet,
-    Step,
-}
-
-/// A fault planned: its kind, its machine, the tick it begins at and the
-/// tick it ends at, if it does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Planned {
-    kind: Fault,
-    node: usize,
-    begins: u32,
-    ends: Option<u32>,
+    StepAhead,
+    StepBack,
 }
 
 /// What a run lets happen: its faults, and a drain to a target at a tick.
-#[derive(Debug, Clone, Default)]
-struct Schedule {
-    faults: Vec<Planned>,
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Scenario {
+    faults: Schedule<Kind>,
     drain: Option<(u32, usize)>,
-}
-
-impl Schedule {
-    /// Whether a fault of `kind` holds `node` at `tick`.
-    fn holds(&self, kind: Fault, node: usize, tick: u32) -> bool {
-        self.faults.iter().any(|fault| {
-            fault.kind == kind
-                && fault.node == node
-                && fault.begins <= tick
-                && fault.ends.is_none_or(|ends| tick < ends)
-        })
-    }
 }
 
 /// What a machine's workload does.
@@ -242,16 +257,17 @@ enum Workload {
 }
 
 /// One machine.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each is one fact of the machine's the faults set apart: no state among them"
 )]
 struct Node {
     agent: Agent,
-    /// Its clock's rate, against real time: 1 + this millionth.
-    rate: i64,
-    /// Its agent was killed by the watchdog: started anew when it can run.
+    /// Its clock's rate, against real time.
+    rate: Rate,
+    /// Its agent was killed -- by the watchdog, or a kill -- and is
+    /// started anew when it can run.
     killed: bool,
     /// The answer its last write gets, and when that write was sent.
     pending: Option<(Moment, Answer)>,
@@ -297,7 +313,7 @@ struct Lease {
 }
 
 /// Everything at one tick.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct World {
     tick: u32,
     lease: Lease,
@@ -317,39 +333,69 @@ struct Sent {
 }
 
 /// What a run broke.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Broken {
     property: u8,
     what: String,
 }
 
+/// What a drawn schedule broke, and the schedule: a seed's failure.
+#[derive(Debug, thiserror::Error)]
+#[error("property {}: {} under {scenario:?} at rates {rates:?}", broken.property, broken.what)]
+struct Found {
+    broken: Broken,
+    scenario: Box<Scenario>,
+    rates: [Rate; 3],
+}
+
 /// The run's fixed parts: its rule and its faults.
 struct Run<'a> {
     mutant: Mutant,
-    schedule: &'a Schedule,
+    scenario: &'a Scenario,
 }
 
 impl Run<'_> {
+    fn holds(&self, kind: Kind, node: usize, tick: u32) -> bool {
+        self.scenario.faults.holds(kind, node, tick)
+    }
+
+    /// Whether `node` is on a partition's side, cut off from the API.
     fn partitioned(&self, node: usize, tick: u32) -> bool {
-        self.schedule.holds(Fault::Partition, node, tick)
+        self.holds(Kind::Partition, node, tick)
     }
 
     fn frozen(&self, node: usize, tick: u32) -> bool {
-        self.schedule.holds(Fault::Freeze, node, tick)
+        self.holds(Kind::Freeze, node, tick)
     }
 
     fn stalled(&self, node: usize, tick: u32) -> bool {
-        self.schedule.holds(Fault::Stall, node, tick)
+        self.holds(Kind::Stall, node, tick)
     }
 
-    /// Whether `node` can reach the API and the others at `tick`.
+    fn killed(&self, node: usize, tick: u32) -> bool {
+        self.holds(Kind::Kill, node, tick)
+    }
+
+    /// Whether `node` can reach the API at `tick`.
     fn reachable(&self, node: usize, tick: u32) -> bool {
         !self.partitioned(node, tick) && !self.frozen(node, tick)
     }
 
-    /// Whether `node`'s agent reports its copy at `tick`.
+    /// Whether `first` and `second` reach each other at `tick`: neither
+    /// frozen, and no partition between them.
+    fn connected(&self, first: usize, second: usize, tick: u32) -> bool {
+        !self.frozen(first, tick)
+            && !self.frozen(second, tick)
+            && !self
+                .scenario
+                .faults
+                .apart(Kind::Partition, first, second, tick)
+    }
+
+    /// Whether `node`'s agent reports its copy at `tick`: one hung or
+    /// killed reports nothing.
     fn reports(&self, node: usize, tick: u32) -> bool {
-        self.reachable(node, tick) && !self.stalled(node, tick)
+        self.reachable(node, tick) && !self.stalled(node, tick) && !self.killed(node, tick)
     }
 
     /// The timing machine `node` runs by.
@@ -370,19 +416,27 @@ impl Run<'_> {
     }
 
     /// Machine `node`'s moment in `world`: its boot clock at its rate -- a
-    /// wall clock, stepped, where the mutant reads one.
+    /// wall clock, stepped ahead or back, where the mutant reads one.
     fn now(&self, world: &World, node: usize) -> Moment {
-        let stepped =
-            self.mutant == Mutant::WallClock && self.schedule.holds(Fault::Step, node, world.tick);
-        Run::boot(world, node).later_by(Duration::from_millis(if stepped { STEP } else { 0 }))
+        let booted = Run::boot(world, node);
+        if self.mutant != Mutant::WallClock {
+            return booted;
+        }
+        let step = match (
+            self.holds(Kind::StepAhead, node, world.tick),
+            self.holds(Kind::StepBack, node, world.tick),
+        ) {
+            (true, false) => Step::Ahead(STEP),
+            (false, true) => Step::Back(STEP),
+            _ => return booted,
+        };
+        Moment::since_boot(CLOCK.stepped(world.tick, world.nodes[node].rate, step))
     }
 
     /// Machine `node`'s boot clock in `world`, at its rate: systemd's
     /// watchdog's, whatever the agent reads.
     fn boot(world: &World, node: usize) -> Moment {
-        let real = 100_000 + u64::from(world.tick) * TICK;
-        let rate = u64::try_from(1_000_000 + world.nodes[node].rate).expect("positive");
-        Moment::since_boot(Duration::from_millis(real * rate / 1_000_000))
+        Moment::since_boot(CLOCK.reading(world.tick, world.nodes[node].rate))
     }
 
     /// Whether Kubernetes declared `node`'s node lost in `world`.
@@ -428,7 +482,7 @@ impl Run<'_> {
 
     /// The world at the start: `a` holds the volume at generation 1, `b`
     /// and `c` hold copies of its first snapshot; the clocks run at `rates`.
-    fn start(&self, rates: [i64; 3]) -> World {
+    fn start(&self, rates: [Rate; 3]) -> World {
         let first = Snapshot {
             generation: Generation {
                 site: 0,
@@ -501,29 +555,29 @@ impl Run<'_> {
     }
 
     /// Runs from `world` to the horizon, every order of concurrent writes
-    /// followed: how many ticks were stepped, or what broke.
-    fn run(&self, mut world: World) -> Result<usize, Broken> {
-        let mut stepped = 0;
+    /// followed, each world stepped to shown to `observe` -- the run's
+    /// history, in the order it was stepped: or what broke.
+    fn run(&self, mut world: World, observe: &mut dyn FnMut(&World)) -> Result<(), Broken> {
         while world.tick < HORIZON {
             let mut next = self.step(world)?;
-            stepped += 1;
             world = next.pop().expect("at least one world");
+            observe(&world);
             for other in next {
-                stepped += self.run(other)?;
+                observe(&other);
+                self.run(other, observe)?;
             }
         }
-        self.progress(&world)?;
-        Ok(stepped)
+        self.progress(&world)
     }
 
     /// Property 7: progress -- where every fault ended by [`SETTLED`], a
     /// machine serves the volume at the horizon.
     fn progress(&self, world: &World) -> Result<(), Broken> {
         let settled = self
-            .schedule
+            .scenario
             .faults
-            .iter()
-            .all(|fault| fault.ends.is_some_and(|ends| ends <= SETTLED));
+            .ended()
+            .is_some_and(|ended| ended <= SETTLED);
         let serving = (0..3).any(|node| world.nodes[node].workload == Workload::Running);
         if settled && !serving {
             return Err(Broken {
@@ -539,7 +593,7 @@ impl Run<'_> {
     fn step(&self, mut world: World) -> Result<Vec<World>, Broken> {
         world.tick += 1;
         let tick = world.tick;
-        if let Some((when, target)) = self.schedule.drain
+        if let Some((when, target)) = self.scenario.drain
             && when == tick
             && world.nodes[0].agent.holds().is_some()
         {
@@ -592,7 +646,7 @@ impl Run<'_> {
             if frozen {
                 continue;
             }
-            if !partitioned && !self.schedule.holds(Fault::Kubelet, node, tick) {
+            if !partitioned && !self.holds(Kind::Kubelet, node, tick) {
                 state.posted = tick;
             }
             match state.workload {
@@ -613,9 +667,10 @@ impl Run<'_> {
         }
     }
 
-    /// The copies pull: each that can reach its source and does not lag
-    /// pulls what the source has -- the shipped copy from the Lease's holder
-    /// alone, planned by [`copies::plan`]; the mutant's from whoever serves,
+    /// The copies pull: each that reaches the API -- whose Lease it reads
+    /// first -- and its source, and does not lag, pulls what the source has
+    /// -- the shipped copy from the Lease's holder alone, planned by
+    /// [`copies::plan`]; the mutant's from whoever serves and it reaches,
     /// believing what it lists.
     fn pulls(&self, world: &mut World) -> Result<(), Broken> {
         let tick = world.tick;
@@ -626,7 +681,7 @@ impl Run<'_> {
                     state.agent.state(),
                     State::Copy { .. } | State::Acquiring { .. }
                 );
-            if !idle || !self.reachable(copy, tick) || self.schedule.holds(Fault::Lag, copy, tick) {
+            if !idle || !self.reachable(copy, tick) || self.holds(Kind::Lag, copy, tick) {
                 continue;
             }
             let believed = self.mutant == Mutant::PullFromAnyone;
@@ -634,7 +689,7 @@ impl Run<'_> {
                 (0..3).find(|&source| {
                     source != copy
                         && world.nodes[source].workload != Workload::Stopped
-                        && self.reachable(source, tick)
+                        && self.connected(copy, source, tick)
                 })
             } else {
                 world.lease.holder.filter(|&holder| holder != copy)
@@ -646,7 +701,7 @@ impl Run<'_> {
             let Some(newest) = from.newest else {
                 continue;
             };
-            if !self.reachable(source, tick) || state.newest == Some(newest) {
+            if !self.connected(copy, source, tick) || state.newest == Some(newest) {
                 continue;
             }
             let listed = Generation {
@@ -680,12 +735,12 @@ impl Run<'_> {
             if planned.is_err() {
                 continue;
             }
-            if newest.generation < state.highest {
+            if listed < state.highest {
                 return Err(Broken {
                     property: 6,
                     what: format!(
-                        "at tick {tick} {} pulled generation {} from {} after it held {}",
-                        NAMES[copy], newest.generation, NAMES[source], state.highest
+                        "at tick {tick} {} pulled from {}, which lists generation {listed}, after it held {}",
+                        NAMES[copy], NAMES[source], state.highest
                     ),
                 });
             }
@@ -712,7 +767,10 @@ impl Run<'_> {
     /// its writes go to `sent`, the rest is carried out.
     fn machine(&self, world: &mut World, node: usize, sent: &mut Vec<Sent>) {
         let tick = world.tick;
-        if self.frozen(node, tick) || self.stalled(node, tick) {
+        if self.killed(node, tick) && !self.frozen(node, tick) && !world.nodes[node].killed {
+            killed(&mut world.nodes[node]);
+        }
+        if self.frozen(node, tick) || self.stalled(node, tick) || self.killed(node, tick) {
             world.nodes[node].disturbed = true;
             return;
         }
@@ -737,7 +795,7 @@ impl Run<'_> {
         }
         let current = self.view(world, node);
         let reachable = self.reachable(node, tick);
-        let reads_stale = self.schedule.holds(Fault::Stale, node, tick);
+        let reads_stale = self.holds(Kind::Stale, node, tick);
         let booted = Run::boot(world, node);
         let state = &mut world.nodes[node];
         let view = if reads_stale {
@@ -967,7 +1025,7 @@ impl Run<'_> {
                 version: current.version + 1,
             };
         }
-        let answer = if self.schedule.holds(Fault::LostAnswers, node, tick) {
+        let answer = if self.holds(Kind::LostAnswers, node, tick) {
             Answer::Lost
         } else if no_op && self.mutant == Mutant::NoOpBelieved {
             // The agent's check of the answered version taken away: the
@@ -1004,11 +1062,7 @@ impl Run<'_> {
                     ),
                 });
             }
-            state.killed = true;
-            state.late_fence = None;
-            if state.workload == Workload::Running {
-                state.workload = Workload::Stopping(false);
-            }
+            killed(state);
         }
         Ok(())
     }
@@ -1036,6 +1090,16 @@ impl Run<'_> {
             });
         }
         Ok(())
+    }
+}
+
+/// A machine's agent killed -- by its watchdog, or a crash -- and its
+/// workload with it: systemd starts the agent anew once it can run.
+fn killed(state: &mut Node) {
+    state.killed = true;
+    state.late_fence = None;
+    if state.workload == Workload::Running {
+        state.workload = Workload::Stopping(false);
     }
 }
 
@@ -1069,78 +1133,82 @@ fn orders(count: usize) -> Vec<Vec<usize>> {
         .collect()
 }
 
-/// The fault kinds a run under `mutant` plans.
-fn kinds(mutant: Mutant) -> Vec<Fault> {
-    let mut kinds = vec![
-        Fault::Partition,
-        Fault::Freeze,
-        Fault::Stall,
-        Fault::Lag,
-        Fault::LostAnswers,
-        Fault::Stale,
-        Fault::Kubelet,
+/// The faults a run under `mutant` meets: each kind of the module's list
+/// on one machine, a partition's side of one machine or of a majority --
+/// and the steps of a wall clock for the mutant that reads one.
+fn space(mutant: Mutant) -> Space<Kind> {
+    let mut kinds: Vec<(Kind, &[usize])> = vec![
+        (Kind::Partition, SIDES),
+        (Kind::Freeze, ONE),
+        (Kind::Stall, ONE),
+        (Kind::Kill, ONE),
+        (Kind::Lag, ONE),
+        (Kind::LostAnswers, ONE),
+        (Kind::Stale, ONE),
+        (Kind::Kubelet, ONE),
     ];
     if mutant == Mutant::WallClock {
-        kinds.push(Fault::Step);
+        kinds.extend([(Kind::StepAhead, ONE), (Kind::StepBack, ONE)]);
     }
-    kinds
+    Space::new(&kinds, NAMES.len(), HORIZON, MOST_FAULTS).expect("a sound space")
 }
 
-/// Every single fault: each kind on each machine, from each tick of
-/// [`BEGINNINGS`], for each span to the horizon or for good.
-fn singles(mutant: Mutant) -> Vec<Planned> {
+/// Every single fault: each kind on each machine or side, from each tick
+/// of [`BEGINNINGS`], for each span to the horizon or for good.
+fn singles(space: &Space<Kind>) -> Vec<Fault<Kind>> {
     let mut faults = Vec::new();
-    for kind in kinds(mutant) {
-        for node in 0..3 {
-            for begins in BEGINNINGS {
-                faults.extend(
-                    (begins + 1..=HORIZON)
-                        .map(Some)
-                        .chain([None])
-                        .map(|ends| Planned {
-                            kind,
-                            node,
-                            begins,
-                            ends,
-                        }),
-                );
-            }
+    for (kind, members) in space.placements() {
+        for begins in BEGINNINGS {
+            faults.extend(
+                (begins + 1..=HORIZON)
+                    .map(Some)
+                    .chain([None])
+                    .map(|ends| Fault {
+                        kind,
+                        members,
+                        begins,
+                        ends,
+                    }),
+            );
         }
     }
     faults
 }
 
 /// The coarse grid of faults pairs are made of.
-fn coarse(mutant: Mutant) -> Vec<Planned> {
+fn coarse(space: &Space<Kind>) -> Vec<Fault<Kind>> {
     let mut faults = Vec::new();
-    for kind in kinds(mutant) {
-        for node in 0..3 {
-            for begins in COARSE_BEGINNINGS {
-                for span in COARSE_SPANS {
-                    faults.push(Planned {
-                        kind,
-                        node,
-                        begins,
-                        ends: span.map(|span| begins + span),
-                    });
-                }
+    for (kind, members) in space.placements() {
+        for begins in COARSE_BEGINNINGS {
+            for span in COARSE_SPANS {
+                faults.push(Fault {
+                    kind,
+                    members,
+                    begins,
+                    ends: span.map(|span| begins + span),
+                });
             }
         }
     }
     faults
 }
 
+/// A clock's rate, `parts` per million off real time's.
+fn rate(parts: i64) -> Rate {
+    Rate::parts_per_million(parts).expect("within a million")
+}
+
 /// Every combination of the three clocks' rates at the drift's bound.
-fn every_rate() -> Vec<[i64; 3]> {
+fn every_rate() -> Vec<[Rate; 3]> {
     let bound = i64::from(DRIFT);
     (0..8u8)
         .map(|combination| {
             std::array::from_fn(|node| {
-                if combination >> node & 1 == 1 {
+                rate(if combination >> node & 1 == 1 {
                     bound
                 } else {
                     -bound
-                }
+                })
             })
         })
         .collect()
@@ -1148,49 +1216,48 @@ fn every_rate() -> Vec<[i64; 3]> {
 
 /// The rates that put a holder and its successors at opposite bounds: `a`
 /// against `b` and `c`, and `b` against `c`.
-fn opposed_rates() -> Vec<[i64; 3]> {
-    let bound = i64::from(DRIFT);
+fn opposed_rates() -> Vec<[Rate; 3]> {
+    let (slow, fast) = (rate(-i64::from(DRIFT)), rate(i64::from(DRIFT)));
     vec![
-        [-bound, bound, bound],
-        [bound, -bound, -bound],
-        [-bound, -bound, bound],
-        [bound, bound, -bound],
+        [slow, fast, fast],
+        [fast, slow, slow],
+        [slow, slow, fast],
+        [fast, fast, slow],
     ]
 }
 
-/// Every schedule explored, with the rates it is run under.
-fn schedules(mutant: Mutant) -> Vec<(Schedule, Vec<[i64; 3]>)> {
-    let mut schedules = vec![(Schedule::default(), every_rate())];
-    for fault in singles(mutant) {
-        schedules.push((
-            Schedule {
-                faults: vec![fault],
-                drain: None,
-            },
-            every_rate(),
-        ));
+/// A scenario of `faults` alone.
+fn of(faults: Vec<Fault<Kind>>) -> Scenario {
+    Scenario {
+        faults: Schedule { faults },
+        drain: None,
     }
-    let grid = coarse(mutant);
+}
+
+/// Every scenario explored, with the rates it is run under.
+fn scenarios(mutant: Mutant) -> Vec<(Scenario, Vec<[Rate; 3]>)> {
+    let space = space(mutant);
+    let mut scenarios = vec![(Scenario::default(), every_rate())];
+    for fault in singles(&space) {
+        scenarios.push((of(vec![fault]), every_rate()));
+    }
+    let grid = coarse(&space);
     for (index, first) in grid.iter().enumerate() {
         for second in &grid[index + 1..] {
-            if first.kind == second.kind && first.node == second.node {
+            if first.kind == second.kind && first.members == second.members {
                 continue;
             }
-            schedules.push((
-                Schedule {
-                    faults: vec![*first, *second],
-                    drain: None,
-                },
-                opposed_rates(),
-            ));
+            scenarios.push((of(vec![*first, *second]), opposed_rates()));
         }
     }
     for when in BEGINNINGS {
         for target in 1..3 {
             for fault in std::iter::once(None).chain(grid.iter().copied().map(Some)) {
-                schedules.push((
-                    Schedule {
-                        faults: fault.into_iter().collect(),
+                scenarios.push((
+                    Scenario {
+                        faults: Schedule {
+                            faults: fault.into_iter().collect(),
+                        },
                         drain: Some((when, target)),
                     },
                     opposed_rates(),
@@ -1198,78 +1265,118 @@ fn schedules(mutant: Mutant) -> Vec<(Schedule, Vec<[i64; 3]>)> {
             }
         }
     }
-    schedules
+    scenarios
 }
 
-/// Explores every schedule under `mutant`, on every core: how many runs and
-/// ticks, or the first property broken -- the first in the schedules'
-/// order, as one thread would find it -- and the schedule that broke it.
-fn explore(mutant: Mutant) -> Result<(usize, usize), (Broken, Schedule)> {
-    let schedules = schedules(mutant);
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    // The lowest index of a schedule found broken: no thread runs one past it.
-    let first_broken = AtomicUsize::new(usize::MAX);
-    let outcomes: Vec<Result<(usize, usize), (usize, Broken)>> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads)
-            .map(|thread| {
-                let (schedules, first_broken) = (&schedules, &first_broken);
-                scope.spawn(move || {
-                    let (mut runs, mut ticks) = (0, 0);
-                    for (index, (schedule, rates)) in
-                        schedules.iter().enumerate().skip(thread).step_by(threads)
-                    {
-                        if index > first_broken.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        let run = Run { mutant, schedule };
-                        for &rates in rates {
-                            match run.run(run.start(rates)) {
-                                Ok(stepped) => {
-                                    runs += 1;
-                                    ticks += stepped;
-                                }
-                                Err(broken) => {
-                                    first_broken.fetch_min(index, Ordering::Relaxed);
-                                    return Err((index, broken));
-                                }
-                            }
-                        }
-                    }
-                    Ok((runs, ticks))
-                })
-            })
-            .collect();
-        workers
-            .into_iter()
-            .map(|worker| worker.join().expect("a worker finishes"))
-            .collect()
-    });
-    let mut totals = (0, 0);
-    let mut first: Option<(usize, Broken)> = None;
-    for outcome in outcomes {
-        match outcome {
-            Ok((runs, ticks)) => {
-                totals.0 += runs;
-                totals.1 += ticks;
-            }
-            Err((index, broken)) => {
-                if first.as_ref().is_none_or(|(earliest, _)| index < *earliest) {
-                    first = Some((index, broken));
-                }
-            }
+/// Explores every scenario under `mutant`, on every core: how many runs and
+/// ticks, or the first property broken -- the first in the scenarios'
+/// order, as one thread would find it -- and the scenario that broke it.
+fn explore(mutant: Mutant) -> Result<(usize, usize), (Broken, Scenario)> {
+    let scenarios = scenarios(mutant);
+    let runs = scenarios.iter().map(|(_, rates)| rates.len()).sum();
+    simulation::first_failure(&scenarios, |(scenario, rates)| {
+        let run = Run { mutant, scenario };
+        let mut ticks = 0;
+        for &rates in rates {
+            run.run(run.start(rates), &mut |_| ticks += 1)?;
         }
-    }
-    match first {
-        None => Ok(totals),
-        Some((index, broken)) => Err((broken, schedules[index].0.clone())),
-    }
+        Ok(ticks)
+    })
+    .map(|ticks| (runs, ticks))
+    .map_err(|(index, broken)| (broken, scenarios[index].0.clone()))
 }
 
+/// The scenario and the rates `seed` draws for a run under `mutant`: half
+/// the seeds' faults over by [`SETTLED`]; a drain in a quarter of them, at
+/// a tick of [`BEGINNINGS`]; each clock at a bound of the drift, or
+/// anywhere within it.
+fn drawn(mutant: Mutant, seed: Seed) -> (Scenario, [Rate; 3]) {
+    let mut draws = Draws::of(seed);
+    let mut space = space(mutant);
+    if draws.below(2) == 0 {
+        space = space.settled_by(SETTLED).expect("within the horizon");
+    }
+    let faults = space.draw(&mut draws);
+    let drain = if draws.below(4) == 0 {
+        Some((draws.within(BEGINNINGS), 1 + draws.below(2)))
+    } else {
+        None
+    };
+    let bound = i64::from(DRIFT);
+    let rates = std::array::from_fn(|_| {
+        rate(match draws.below(4) {
+            0 => -bound,
+            1 => bound,
+            _ => i64::from(draws.within(0..=2 * DRIFT)) - bound,
+        })
+    });
+    (Scenario { faults, drain }, rates)
+}
+
+/// Runs the scenario of each seed of [`SEEDS`] under `mutant` -- or the one
+/// `ATOMOS_SIMULATION_SEED` names -- on every core: how many ticks, or the
+/// first seed whose run broke a property.
+fn simulated(mutant: Mutant) -> Result<usize, Failure<Found>> {
+    simulation::simulate(SEEDS, |seed| {
+        let (scenario, rates) = drawn(mutant, seed);
+        let run = Run {
+            mutant,
+            scenario: &scenario,
+        };
+        let mut ticks = 0;
+        let outcome = run.run(run.start(rates), &mut |_| ticks += 1);
+        outcome.map(|()| ticks).map_err(|broken| Found {
+            broken,
+            scenario: Box::new(scenario),
+            rates,
+        })
+    })
+}
+
+/// The history of the shipped rules' run on the scenario `seed` draws:
+/// every world stepped to, in order, and how the run ended.
+fn history(seed: Seed) -> (Vec<World>, Result<(), Broken>) {
+    let (scenario, rates) = drawn(Mutant::Shipped, seed);
+    let run = Run {
+        mutant: Mutant::Shipped,
+        scenario: &scenario,
+    };
+    let mut history = Vec::new();
+    let ended = run.run(run.start(rates), &mut |world| history.push(world.clone()));
+    (history, ended)
+}
+
+/// Each rule taken away, and the property the exhaustive exploration finds
+/// it breaks first -- and the drawn schedules too, where they find it.
+const MUTANTS: [(Mutant, u8); 17] = [
+    // Without its own fence the holder still stops a watchdog's time
+    // after its last ping, by the belief's end: the kill of a healthy
+    // agent is what breaks.
+    (Mutant::NoSelfFence, 8),
+    (Mutant::PingToTheEnd, 1),
+    (Mutant::LateFence, 8),
+    (Mutant::NoSealAtStart, 9),
+    (Mutant::NoSealAtFence, 9),
+    (Mutant::NoVerdict, 2),
+    (Mutant::ShorterWait, 1),
+    (Mutant::WallClock, 1),
+    (Mutant::Naive, 1),
+    (Mutant::NoCompareAndSwap, 2),
+    (Mutant::Unguarded, 5),
+    (Mutant::PromoteUnconfirmed, 1),
+    (Mutant::PullFromAnyone, 6),
+    (Mutant::OwnCopyOnly, 3),
+    (Mutant::HandOverUnpulled, 4),
+    (Mutant::NoRenewTime, 7),
+    (Mutant::NoOpBelieved, 1),
+];
+
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9. Technique: exhaustive, fault-injection. Oracle: invariant.
 #[test]
 fn the_shipped_rules_keep_every_property_through_every_fault() {
-    let (runs, ticks) = explore(Mutant::Shipped).unwrap_or_else(|(broken, schedule)| {
+    let (runs, ticks) = explore(Mutant::Shipped).unwrap_or_else(|(broken, scenario)| {
         panic!(
-            "property {}: {} under {schedule:?}",
+            "property {}: {} under {scenario:?}",
             broken.property, broken.what
         )
     });
@@ -1280,40 +1387,282 @@ fn the_shipped_rules_keep_every_property_through_every_fault() {
     );
 }
 
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_shipped_rules_keep_every_property_through_every_drawn_schedule() {
+    let ticks =
+        simulated(Mutant::Shipped).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Every seed ran to the horizon: all of them, or the one the variable
+    // names.
+    let seeds = if std::env::var_os(simulation::SEED_VARIABLE).is_some() {
+        1
+    } else {
+        SEEDS.end - SEEDS.start
+    };
+    let seeds = usize::try_from(seeds).expect("small");
+    assert!(
+        ticks >= seeds * usize::try_from(HORIZON).expect("small"),
+        "{ticks} ticks of {seeds} seeds"
+    );
+}
+
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9. Technique: exhaustive, fault-injection. Oracle: invariant.
 #[test]
 fn every_rule_taken_away_breaks_what_it_protects() {
-    for (mutant, property) in [
-        // Without its own fence the holder still stops a watchdog's time
-        // after its last ping, by the belief's end: the kill of a healthy
-        // agent is what breaks.
-        (Mutant::NoSelfFence, 8),
-        (Mutant::PingToTheEnd, 1),
-        (Mutant::LateFence, 8),
-        (Mutant::NoSealAtStart, 9),
-        (Mutant::NoSealAtFence, 9),
-        (Mutant::NoVerdict, 2),
-        (Mutant::ShorterWait, 1),
-        (Mutant::WallClock, 1),
-        (Mutant::Naive, 1),
-        (Mutant::NoCompareAndSwap, 2),
-        (Mutant::Unguarded, 5),
-        (Mutant::PromoteUnconfirmed, 1),
-        (Mutant::PullFromAnyone, 6),
-        (Mutant::OwnCopyOnly, 3),
-        (Mutant::HandOverUnpulled, 4),
-        (Mutant::NoRenewTime, 7),
-        (Mutant::NoOpBelieved, 1),
-    ] {
+    for (mutant, property) in MUTANTS {
         match explore(mutant) {
             Ok((runs, _)) => panic!("{mutant:?} broke nothing in {runs} runs"),
-            Err((broken, schedule)) => {
+            Err((broken, scenario)) => {
                 assert_eq!(
                     broken.property, property,
-                    "{mutant:?}: {} under {schedule:?}",
+                    "{mutant:?}: {} under {scenario:?}",
                     broken.what
                 );
             }
         }
+    }
+}
+
+/// Checks that the drawn schedules find `mutant` breaking the property
+/// [`MUTANTS`] names for it, saying the whole failure -- its seed, its test
+/// and the commit -- where they find another or none.
+fn the_drawn_schedules_find(mutant: Mutant) {
+    let (_, property) = MUTANTS
+        .into_iter()
+        .find(|&(listed, _)| listed == mutant)
+        .expect("every mutant tested is listed");
+    match simulated(mutant) {
+        Ok(ticks) => panic!("{mutant:?} broke nothing in {ticks} ticks"),
+        Err(error) => {
+            let broken = match &error {
+                Failure::Seed { cause, .. } => Some(cause.broken.property),
+                _ => None,
+            };
+            assert_eq!(
+                broken,
+                Some(property),
+                "{mutant:?}: {}",
+                atomos_error::said(&error)
+            );
+        }
+    }
+}
+
+// A test per rule taken away, each running that rule's simulation alone,
+// so that a failing seed's test, named exactly and run with
+// `ATOMOS_SIMULATION_SEED`, runs the one simulation that failed.
+//
+// Two rules taken away are not among them: they break only at an exact
+// tick -- pings to the belief's end where the holder is cut off from tick
+// 1 and hung from tick 11, its clock slow and its successor's fast (140 of
+// the exhaustive grid's 334,601 scenarios), and client-go's rule likewise
+// at the drift's bounds. The grid holds them; a seed's ticks and rates,
+// drawn uniformly, meet them in tens of thousands of seeds, not in the
+// gate's.
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_holder_without_its_own_fence() {
+    the_drawn_schedules_find(Mutant::NoSelfFence);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_late_fence() {
+    the_drawn_schedules_find(Mutant::LateFence);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_restart_without_a_seal() {
+    the_drawn_schedules_find(Mutant::NoSealAtStart);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_fence_without_a_seal() {
+    the_drawn_schedules_find(Mutant::NoSealAtFence);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_takeover_without_the_verdict() {
+    the_drawn_schedules_find(Mutant::NoVerdict);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_shorter_wait_than_the_lease() {
+    the_drawn_schedules_find(Mutant::ShorterWait);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_stepped_wall_clock() {
+    the_drawn_schedules_find(Mutant::WallClock);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_writes_without_compare_and_swap() {
+    the_drawn_schedules_find(Mutant::NoCompareAndSwap);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_unguarded_writes() {
+    the_drawn_schedules_find(Mutant::Unguarded);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_promotion_before_confirming() {
+    the_drawn_schedules_find(Mutant::PromoteUnconfirmed);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_pull_from_anyone() {
+    the_drawn_schedules_find(Mutant::PullFromAnyone);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_successor_weighing_its_own_copy_only() {
+    the_drawn_schedules_find(Mutant::OwnCopyOnly);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_handover_to_an_unpulled_target() {
+    the_drawn_schedules_find(Mutant::HandOverUnpulled);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_writes_without_renew_time() {
+    the_drawn_schedules_find(Mutant::NoRenewTime);
+}
+
+/// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
+#[test]
+fn the_drawn_schedules_find_a_no_op_answer_believed() {
+    the_drawn_schedules_find(Mutant::NoOpBelieved);
+}
+
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2. Technique: scenario, fault-injection. Oracle: specification.
+#[test]
+fn a_majority_cut_off_from_the_api_never_takes_the_volume_from_the_holder_left_with_it() {
+    let scenario = of(vec![Fault {
+        kind: Kind::Partition,
+        members: Members::of(&[1, 2]),
+        begins: 2,
+        ends: None,
+    }]);
+    let run = Run {
+        mutant: Mutant::Shipped,
+        scenario: &scenario,
+    };
+    let mut holders = Vec::new();
+    let mut last = None;
+    run.run(run.start([Rate::REAL; 3]), &mut |world| {
+        holders.push(world.lease.holder);
+        last = Some(world.nodes.each_ref().map(|node| node.workload));
+    })
+    .unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
+    assert!(
+        holders.iter().all(|&holder| holder == Some(0)),
+        "{holders:?}"
+    );
+    assert_eq!(
+        last,
+        Some([Workload::Running, Workload::Stopped, Workload::Stopped])
+    );
+}
+
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2. Technique: scenario, fault-injection. Oracle: specification.
+#[test]
+fn the_machine_left_with_the_api_takes_the_volume_over_from_a_majority_cut_off() {
+    let scenario = of(vec![Fault {
+        kind: Kind::Partition,
+        members: Members::of(&[0, 1]),
+        begins: 2,
+        ends: None,
+    }]);
+    let run = Run {
+        mutant: Mutant::Shipped,
+        scenario: &scenario,
+    };
+    let mut last = None;
+    run.run(run.start([Rate::REAL; 3]), &mut |world| {
+        last = Some((
+            world.lease.holder,
+            world.nodes.each_ref().map(|node| node.workload),
+        ));
+    })
+    .unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
+    assert_eq!(
+        last,
+        Some((
+            Some(2),
+            [Workload::Stopped, Workload::Stopped, Workload::Running]
+        ))
+    );
+}
+
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-9. Technique: state-transition, fault-injection. Oracle: specification.
+#[test]
+fn a_holder_killed_and_started_anew_seals_its_volume_before_it_serves_again() {
+    let scenario = of(vec![Fault {
+        kind: Kind::Kill,
+        members: Members::of(&[0]),
+        begins: 3,
+        ends: Some(4),
+    }]);
+    let run = Run {
+        mutant: Mutant::Shipped,
+        scenario: &scenario,
+    };
+    let mut seen = Vec::new();
+    run.run(run.start([Rate::REAL; 3]), &mut |world| {
+        let holder = &world.nodes[0];
+        seen.push((
+            world.tick,
+            world.lease.holder,
+            holder.workload,
+            holder.dirty,
+            holder.newest,
+        ));
+    })
+    .unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
+    assert!(
+        seen.iter().all(|&(_, holder, ..)| holder == Some(0)),
+        "a crash shorter than the Lease leaves it where it was: {seen:?}"
+    );
+    let at = |tick| {
+        seen.iter()
+            .find(|seen| seen.0 == tick)
+            .expect("every tick stepped")
+    };
+    assert_eq!(at(3).2, Workload::Stopping(false), "killed with its agent");
+    let again = seen
+        .iter()
+        .position(|seen| seen.0 > 3 && seen.2 == Workload::Running)
+        .expect("it serves again");
+    let (_, _, workload, dirty, newest) = seen[again - 1];
+    assert_eq!(workload, Workload::Stopped);
+    assert!(!dirty, "sealed before it serves: {seen:?}");
+    assert!(
+        newest > at(2).4,
+        "the seal snapshots what it wrote until the kill"
+    );
+}
+
+proptest::proptest! {
+    /// Verifies: REQ-SIMULATION-1. Technique: property. Oracle: relation.
+    #[test]
+    fn a_seed_draws_the_same_history_twice(seed in proptest::prelude::any::<u64>()) {
+        proptest::prop_assert_eq!(history(Seed(seed)), history(Seed(seed)));
     }
 }
 
