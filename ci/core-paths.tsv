@@ -165,3 +165,15 @@ crates/atomos-engine/src/deb.rs	A Debian package, as the archive serves it -- re
 # A reader of what comes from outside (M0.17): a registry's answers, the
 # whole conversation, held against a registry the tests stand up.
 crates/atomos-oci/src/client/mod.rs	Talking to a registry -- read from outside (M0.17)
+
+# A reader of what comes from outside (M0.17): CBOR, which every crate
+# that reads an authenticator's message, a WebAuthn attestation object or a
+# COSE key reads with (decision 0322), and the one writer of atomos's
+# evidence in the deterministic form.
+crates/atomos-cbor/src/lib.rs	CBOR (RFC 8949), read and written once for the workspace (decision 0322) -- read from outside (M0.17)
+crates/atomos-cbor/src/float.rs	Floating-point values (RFC 8949 section 3.3): IEEE 754's half, single and double precision, each widened to a double exactly -- read from outside (M0.17)
+crates/atomos-cbor/src/form.rs	The two forms a value is written in, and the order each puts a map's keys in -- read from outside (M0.17)
+crates/atomos-cbor/src/map.rs	A map (RFC 8949 section 3.1): pairs of a key and a value, no key twice -- read from outside (M0.17)
+crates/atomos-cbor/src/read.rs	The reader: one data item of definite length (RFC 8949 section 3), held to what its caller admits -- read from outside (M0.17)
+crates/atomos-cbor/src/value.rs	A CBOR data item as a value (RFC 8949 section 2) -- read from outside (M0.17)
+crates/atomos-cbor/src/write.rs	The writer: a value in a form -- the preferred serialisation, definite lengths, a map's keys in the form's order -- read from outside (M0.17)
