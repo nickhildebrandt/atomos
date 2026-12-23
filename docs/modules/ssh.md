@@ -977,8 +977,12 @@ ssh:
 `internet: exposed` makes SSH reachable from the internet (Q-336); the build
 warns, with the reason
 ([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)): an
-administration port is what every scanner tries first, and a WireGuard access
-keeps it off the internet altogether. Behind somebody else's router,
+administration port is what every scanner tries first, and no threat feed
+screens it there -- the administrators' way in is exempt from every list the
+machine fills itself ([decision
+0309](../decisions/0309-the-ruleset-proved-from-its-text.md)), so an address
+on a drop list reaches sshd, held by keys alone and the per-client limit. A
+WireGuard access keeps it off the internet altogether. Behind somebody else's router,
 `internet: outbound`, the network is an inward one and SSH answers there --
 from the network's own subnet alone, which a machine taking its address by
 DHCP says as the network's `range`; without one, the check refuses it, as the

@@ -1,0 +1,1283 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A class of packets run through the ruleset, as the kernel runs a packet
+//! through it: the chains of the prerouting hook in the order of their
+//! priorities, the routing decision, then the input hook's chains for what
+//! is addressed to the machine, or the forward and postrouting hooks' for
+//! what crosses it. In each chain the rules are taken in order and the
+//! first that decides, decides; what no rule decides meets the chain's
+//! policy; an `accept` ends the chain and the packet goes on to the next.
+//!
+//! Every rule splits the class it meets into what its tests hold for and
+//! what they do not, so that what comes out is a set of classes, each with
+//! one fate: accepted, dropped at a rule or a policy, or taken by the SYN
+//! proxy. What the build cannot know is never guessed:
+//!
+//! - **A set filled at run time may hold anything.** A set is filled by the
+//!   ruleset alone where it is declared `flags constant` -- which the kernel
+//!   holds to, letting no program add an element or take one away -- no
+//!   rule writes it and no included file fills it; its elements are those
+//!   the ruleset gives, none where it gives none. Every other set, elements
+//!   given or not, may or may not hold
+//!   a packet's address, and both ways are followed -- each path keeping
+//!   what it assumed, so that the same set asked again of the same address
+//!   answers the same.
+//! - **A limit or a meter may be over or not**, under [`Load::Any`]; under
+//!   [`Load::Within`], every sender stays within every limit and every
+//!   set has room: what a property that holds "below the ceilings" asks.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::rules::{
+    self, AddressKind, Base, Chain, ChainKind, Field, Hook, Interval, Key, Match, Meter, Policy,
+    Rule, Ruleset, Statement, Table, Term, Values, Verdict, families, protocols, states,
+};
+use crate::space::{
+    Atoms, Boundaries, Class, Dimension, NO_INTERFACE, Space, destination, reverse_path,
+};
+
+/// The priority of the connection tracker on the prerouting hook: a chain
+/// below it sees no connection yet, and one above it sees every packet's.
+const TRACKER: i32 = -200;
+
+/// The priority at which the kernel reassembles fragments on the
+/// prerouting hook, which the connection tracker has it do: a chain below
+/// it sees each fragment, one above it whole packets alone.
+const REASSEMBLY: i32 = -400;
+
+/// The TCP flags whose packets the SYN proxy takes, under [`PROXIED_MASK`]:
+/// a handshake's first segment, `syn` alone, and what answers its cookie,
+/// `ack` alone (RFC 4987 section 3.6). It takes these whatever kernel it
+/// runs in; any other TCP segment goes on to the next rule -- which the
+/// evaluation says even where a kernel would take more, so that what it
+/// calls accepted never falls short of what may be.
+const PROXIED: [u8; 2] = [SYN, ACK];
+
+/// The flags the SYN proxy looks at: `fin`, `syn`, `rst`, `ack`.
+const PROXIED_MASK: u8 = 0b1_0111;
+
+/// `syn` among the flags.
+const SYN: u8 = 0b10;
+
+/// `ack` among the flags.
+const ACK: u8 = 0b1_0000;
+
+/// What a file the ruleset includes holds, as the one who wrote it says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Included<'t> {
+    /// Declarations of the table that includes it, its text: sets, limits,
+    /// counters, timeouts.
+    Declarations(&'t str),
+    /// Elements of the named sets of the table and nothing else, which it
+    /// fills at run time.
+    Elements(Vec<String>),
+}
+
+/// How the limits and meters of the ruleset are taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Load {
+    /// Each may be over or within, both followed.
+    Any,
+    /// Every sender within every limit and meter, and every set with room.
+    Within,
+}
+
+/// Why the evaluation cannot model a ruleset: what it would otherwise
+/// pass over.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unmodelled {
+    /// A file the ruleset includes that nobody said the content of.
+    #[error(
+        "line {line}: {path}, which the ruleset includes, is a file nobody says the content of"
+    )]
+    Unsaid {
+        /// Its line.
+        line: usize,
+        /// Its path.
+        path: String,
+    },
+    /// An included file of declarations that does not read.
+    #[error("{path}, which the ruleset includes")]
+    Included {
+        /// Its path.
+        path: String,
+        /// Why it does not read.
+        #[source]
+        source: rules::Error,
+    },
+    /// A set or a limit a rule names that its table does not declare.
+    #[error("line {line}: the {what} {name}, which the table does not declare")]
+    Undeclared {
+        /// The rule's line.
+        line: usize,
+        /// `set` or `limit`.
+        what: &'static str,
+        /// Its name.
+        name: String,
+    },
+    /// A construct the evaluation does not model where it is.
+    #[error("line {line}: {what}, which the evaluation does not model")]
+    Construct {
+        /// The rule's line.
+        line: usize,
+        /// What, and where.
+        what: String,
+    },
+}
+
+/// Where a packet's fate was decided.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// The table.
+    pub table: usize,
+    /// The chain, its place in the table.
+    pub chain: usize,
+    /// The rule, its place in the chain; `None` for the chain's policy.
+    pub rule: Option<usize>,
+}
+
+/// What became of a class.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fate {
+    /// Through every chain it met.
+    Accepted,
+    /// Dropped.
+    Dropped(Place),
+    /// Taken by the SYN proxy, which answers it itself.
+    Proxied(Place),
+}
+
+/// What a path assumed of what the build cannot know.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Assumption {
+    /// That a set filled at run time held, or did not hold, the packet's
+    /// value of `field`.
+    Listed {
+        /// The table the set is of, its place in the ruleset.
+        table: usize,
+        /// The set.
+        set: String,
+        /// The field it was asked about.
+        field: Field,
+        /// Whether it held it.
+        held: bool,
+    },
+    /// That the limit or meter of the rule at `line` matched, or did not.
+    Loaded {
+        /// The rule's line.
+        line: usize,
+        /// Whether it matched.
+        matched: bool,
+    },
+    /// That what the packet carries, tested by the rule at `line`, was the
+    /// value the rule compares it with, or was not.
+    Carried {
+        /// The rule's line.
+        line: usize,
+        /// Whether it was.
+        matched: bool,
+    },
+}
+
+/// A class with the fate it met, and the path's trail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outcome {
+    /// The packets.
+    pub class: Class,
+    /// Their fate.
+    pub fate: Fate,
+    /// What the path assumed and where it was accepted.
+    pub trail: Trail,
+}
+
+/// What a path assumed of what the build cannot know, and the rules that
+/// accepted it, a chain's each.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Trail {
+    /// What it assumed, in order.
+    pub assumed: Vec<Assumption>,
+    /// The rules that accepted it, in the order of the chains it met; a
+    /// chain whose policy let it through adds none.
+    pub accepted_by: Vec<Place>,
+}
+
+/// A ruleset made ready to evaluate: its tables, with what they include,
+/// its base chains by hook and the space its literals cut.
+#[derive(Debug, Clone)]
+pub struct Evaluation {
+    tables: Vec<Table>,
+    /// The sets filled by the ruleset alone, by table and name, with
+    /// their elements.
+    fixed: BTreeMap<(usize, String), Vec<Interval>>,
+    space: Space,
+    prerouting: Vec<(usize, usize)>,
+    input: Vec<(usize, usize)>,
+    forward: Vec<(usize, usize)>,
+    postrouting: Vec<(usize, usize)>,
+}
+
+/// A class on its way, and its trail.
+type Path = (Class, Trail);
+
+impl Evaluation {
+    /// `ruleset`, with each file it includes as `included` says, ready to
+    /// evaluate in a space cut by its own literals and by `boundaries`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmodelled`]: a file nobody said the content of, a set or limit
+    /// no table declares, a construct where the evaluation does not model
+    /// it.
+    pub fn new(
+        ruleset: &Ruleset,
+        included: &[(&str, Included<'_>)],
+        boundaries: &Boundaries,
+    ) -> Result<Self, Unmodelled> {
+        let said = |path: &str, line: usize| {
+            included
+                .iter()
+                .find(|(known, _)| *known == path)
+                .map(|(_, what)| what)
+                .ok_or_else(|| Unmodelled::Unsaid {
+                    line,
+                    path: path.to_owned(),
+                })
+        };
+        let mut filled: BTreeSet<String> = BTreeSet::new();
+        for include in &ruleset.includes {
+            match said(&include.path, include.line)? {
+                Included::Elements(sets) => filled.extend(sets.iter().cloned()),
+                Included::Declarations(_) => {
+                    return Err(Unmodelled::Construct {
+                        line: include.line,
+                        what: format!("declarations included outside a table, {}", include.path),
+                    });
+                }
+            }
+        }
+        for (index, table) in ruleset.tables.iter().enumerate() {
+            if ruleset.tables[..index]
+                .iter()
+                .any(|earlier| earlier.name == table.name)
+            {
+                return Err(Unmodelled::Construct {
+                    line: table.line,
+                    what: format!(
+                        "a second table {}, which nftables merges into the first",
+                        table.name
+                    ),
+                });
+            }
+        }
+        let mut tables = ruleset.tables.clone();
+        for table in &mut tables {
+            for include in table.includes.clone() {
+                match said(&include.path, include.line)? {
+                    Included::Declarations(text) => {
+                        rules::declarations(text, table).map_err(|source| {
+                            Unmodelled::Included {
+                                path: include.path.clone(),
+                                source,
+                            }
+                        })?;
+                    }
+                    Included::Elements(sets) => filled.extend(sets.iter().cloned()),
+                }
+            }
+        }
+        let mut evaluation = Self {
+            fixed: BTreeMap::new(),
+            space: Space::new(&Boundaries::default()),
+            prerouting: Vec::new(),
+            input: Vec::new(),
+            forward: Vec::new(),
+            postrouting: Vec::new(),
+            tables,
+        };
+        evaluation.hooked()?;
+        evaluation.checked(&filled)?;
+        let mut cut = boundaries.clone();
+        evaluation.literals(&mut cut);
+        evaluation.space = Space::new(&cut);
+        Ok(evaluation)
+    }
+
+    /// The space the evaluation's classes are cut in.
+    #[must_use]
+    pub fn space(&self) -> &Space {
+        &self.space
+    }
+
+    /// The rule a place names; `None` for a policy.
+    #[must_use]
+    pub fn rule(&self, place: &Place) -> Option<&Rule> {
+        let chain = &self.tables[place.table].chains[place.chain];
+        place.rule.map(|rule| &chain.rules[rule])
+    }
+
+    /// The chain a place is in, and its table's name.
+    #[must_use]
+    pub fn chain(&self, place: &Place) -> (&str, &Chain) {
+        let table = &self.tables[place.table];
+        (&table.name, &table.chains[place.chain])
+    }
+
+    /// The base chains, by hook, each hook's in the order of their
+    /// priorities.
+    fn hooked(&mut self) -> Result<(), Unmodelled> {
+        let mut hooked: Vec<(i32, Hook, usize, usize)> = Vec::new();
+        for (table, declared) in self.tables.iter().enumerate() {
+            for (index, chain) in declared.chains.iter().enumerate() {
+                let Some(base) = chain.base else { continue };
+                if base.kind == ChainKind::Nat && base.hook == Hook::Prerouting {
+                    return Err(Unmodelled::Construct {
+                        line: chain.line,
+                        what: "a translation of destinations".to_owned(),
+                    });
+                }
+                hooked.push((base.priority, base.hook, table, index));
+            }
+        }
+        hooked.sort_by_key(|(priority, ..)| *priority);
+        for (_, hook, table, chain) in hooked {
+            match hook {
+                Hook::Prerouting => self.prerouting.push((table, chain)),
+                Hook::Input => self.input.push((table, chain)),
+                Hook::Forward => self.forward.push((table, chain)),
+                Hook::Postrouting => self.postrouting.push((table, chain)),
+                Hook::Output => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Every rule checked: each set and limit it names declared, each set
+    /// it asks about told fixed or filled at run time, and each term and
+    /// policy where the evaluation models it.
+    fn checked(&mut self, filled: &BTreeSet<String>) -> Result<(), Unmodelled> {
+        let mut fixed = BTreeMap::new();
+        for (table, declared) in self.tables.iter().enumerate() {
+            let written: BTreeSet<&str> = declared
+                .chains
+                .iter()
+                .flat_map(|chain| &chain.rules)
+                .flat_map(|rule| &rule.terms)
+                .filter_map(|term| match term {
+                    Term::Match(Match::Update { set, .. }) => Some(set.as_str()),
+                    _ => None,
+                })
+                .collect();
+            for chain in &declared.chains {
+                if let Some(base) = chain.base
+                    && base.policy == Policy::Drop
+                    && !may_drop(base)
+                {
+                    return Err(Unmodelled::Construct {
+                        line: chain.line,
+                        what: DROP_POLICY_UNFOLLOWED.to_owned(),
+                    });
+                }
+                for rule in &chain.rules {
+                    for term in &rule.terms {
+                        checked_term(declared, &written, rule.line, term, chain.base)?;
+                    }
+                }
+            }
+            for set in &declared.sets {
+                if set.constant
+                    && !filled.contains(&set.name)
+                    && !written.contains(set.name.as_str())
+                {
+                    fixed.insert(
+                        (table, set.name.clone()),
+                        set.elements.clone().unwrap_or_default(),
+                    );
+                }
+            }
+        }
+        self.fixed = fixed;
+        Ok(())
+    }
+
+    /// The boundaries the ruleset's own literals cut the space at, added
+    /// to `cut`.
+    fn literals(&self, cut: &mut Boundaries) {
+        for (table, declared) in self.tables.iter().enumerate() {
+            for chain in &declared.chains {
+                for rule in &chain.rules {
+                    for term in &rule.terms {
+                        self.term_literals(table, term, cut);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The boundaries one term's literals cut the space at.
+    fn term_literals(&self, table: usize, term: &Term, cut: &mut Boundaries) {
+        match term {
+            Term::Match(Match::Field { field, values, .. }) => cut_at(*field, values, cut),
+            Term::Match(Match::Concatenation { fields, tuples, .. }) => {
+                for tuple in tuples {
+                    for (field, values) in fields.iter().zip(tuple) {
+                        cut_at(*field, values, cut);
+                    }
+                }
+            }
+            Term::Match(Match::Member { field, set, .. }) => {
+                if let Some(elements) = self.fixed.get(&(table, set.clone())) {
+                    cut_at(*field, &Values::Intervals(elements.clone()), cut);
+                }
+            }
+            // The flags are a TCP header's, which the SYN proxy reads too.
+            Term::Match(Match::Flags { .. }) | Term::Verdict(Verdict::Synproxy) => {
+                cut.intervals
+                    .push((Dimension::Protocol, Interval::of(protocols::TCP)));
+            }
+            Term::Statement(Statement::Mark(mark)) => {
+                cut.intervals
+                    .push((Dimension::Mark, Interval::of((*mark).into())));
+            }
+            Term::Statement(Statement::MarkByInterface(map)) => {
+                for (name, mark) in map {
+                    cut.names.push(name.clone());
+                    cut.intervals
+                        .push((Dimension::Mark, Interval::of((*mark).into())));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// What becomes of the packets of `class` that arrive at the machine:
+    /// every fate each of them may meet, with `load`.
+    #[must_use]
+    pub fn arriving(&self, class: &Class, load: Load) -> Vec<Outcome> {
+        let mut outcomes = Vec::new();
+        let initial = class.clone().narrowed(
+            Dimension::State,
+            &self.space.covering(
+                Dimension::State,
+                &[
+                    Interval::of(states::NEW),
+                    Interval::of(states::ESTABLISHED),
+                    Interval::of(states::RELATED),
+                    Interval::of(states::INVALID),
+                ],
+            ),
+        );
+        if initial.is_empty() {
+            return outcomes;
+        }
+        let routed = self.through(
+            &self.prerouting,
+            vec![(initial, Trail::default())],
+            load,
+            &mut outcomes,
+        );
+        let local = self.space.covering(
+            Dimension::Destination,
+            &[Interval {
+                first: destination::ARRIVAL,
+                last: destination::MULTICAST,
+            }],
+        );
+        let none = Atoms::only(self.space.size(Dimension::OutputInterface), NO_INTERFACE);
+        let mut addressed = Vec::new();
+        let mut crossing = Vec::new();
+        for (class, assumed) in routed {
+            let to_the_machine = class
+                .clone()
+                .narrowed(Dimension::Destination, &local)
+                .narrowed(Dimension::OutputInterface, &none);
+            if !to_the_machine.is_empty() {
+                addressed.push((to_the_machine, assumed.clone()));
+            }
+            let across = class
+                .narrowed(Dimension::Destination, &local.complement())
+                .narrowed(Dimension::OutputInterface, &none.complement());
+            if !across.is_empty() {
+                crossing.push((across, assumed));
+            }
+        }
+        let accepted = self.through(&self.input, addressed, load, &mut outcomes);
+        let forwarded = self.through(&self.forward, crossing, load, &mut outcomes);
+        let left = self.through(&self.postrouting, forwarded, load, &mut outcomes);
+        for (class, trail) in accepted.into_iter().chain(left) {
+            outcomes.push(Outcome {
+                class,
+                fate: Fate::Accepted,
+                trail,
+            });
+        }
+        outcomes
+    }
+
+    /// `paths` through `chains` in turn: what every chain accepted, the
+    /// rest added to `outcomes`.
+    fn through(
+        &self,
+        chains: &[(usize, usize)],
+        mut paths: Vec<Path>,
+        load: Load,
+        outcomes: &mut Vec<Outcome>,
+    ) -> Vec<Path> {
+        for (table, chain) in chains {
+            paths = self.chain_of(*table, *chain, paths, load, outcomes);
+        }
+        paths
+    }
+
+    /// `paths` through one chain: what it accepted, the rest added to
+    /// `outcomes`.
+    fn chain_of(
+        &self,
+        table: usize,
+        index: usize,
+        paths: Vec<Path>,
+        load: Load,
+        outcomes: &mut Vec<Outcome>,
+    ) -> Vec<Path> {
+        let chain = &self.tables[table].chains[index];
+        let mut pending = paths;
+        let mut accepted = Vec::new();
+        for (number, rule) in chain.rules.iter().enumerate() {
+            if pending.is_empty() {
+                break;
+            }
+            if is_inert(rule) {
+                continue;
+            }
+            let place = Place {
+                table,
+                chain: index,
+                rule: Some(number),
+            };
+            let mut next = Vec::new();
+            for path in pending {
+                self.rule_on(
+                    table,
+                    rule,
+                    path,
+                    load,
+                    &place,
+                    (&mut next, &mut accepted, outcomes),
+                );
+            }
+            pending = next;
+        }
+        match chain.base.map_or(Policy::Accept, |base| base.policy) {
+            Policy::Accept => accepted.extend(pending),
+            Policy::Drop => {
+                for (class, trail) in pending {
+                    outcomes.push(Outcome {
+                        class,
+                        fate: Fate::Dropped(Place {
+                            table,
+                            chain: index,
+                            rule: None,
+                        }),
+                        trail,
+                    });
+                }
+            }
+        }
+        accepted
+    }
+
+    /// One path through one rule: what goes on to the next rule into
+    /// `next`, what the rule accepts into `accepted`, and what it drops or
+    /// the SYN proxy takes into `outcomes`.
+    fn rule_on(
+        &self,
+        table: usize,
+        rule: &Rule,
+        path: Path,
+        load: Load,
+        place: &Place,
+        (next, accepted, outcomes): (&mut Vec<Path>, &mut Vec<Path>, &mut Vec<Outcome>),
+    ) {
+        let mut matching = vec![path];
+        for term in &rule.terms {
+            let mut still = Vec::new();
+            for (class, assumed) in matching {
+                match term {
+                    Term::Match(test) => {
+                        self.tested(
+                            table,
+                            rule.line,
+                            test,
+                            (class, assumed),
+                            load,
+                            (&mut still, next),
+                        );
+                    }
+                    Term::Statement(statement) => {
+                        self.done(statement, (class, assumed), (&mut still, next));
+                    }
+                    Term::Verdict(Verdict::Accept) => {
+                        let mut trail = assumed;
+                        trail.accepted_by.push(place.clone());
+                        accepted.push((class, trail));
+                    }
+                    Term::Verdict(Verdict::Drop) => outcomes.push(Outcome {
+                        class,
+                        fate: Fate::Dropped(place.clone()),
+                        trail: assumed,
+                    }),
+                    Term::Verdict(Verdict::Synproxy) => {
+                        let taken = self.proxied();
+                        let proxied = class.and(&taken).map(|both| Outcome {
+                            class: both,
+                            fate: Fate::Proxied(place.clone()),
+                            trail: assumed.clone(),
+                        });
+                        outcomes.extend(proxied);
+                        // What it does not take goes on to the next rule.
+                        next.extend(
+                            class
+                                .without(&taken)
+                                .into_iter()
+                                .map(|rest| (rest, assumed.clone())),
+                        );
+                    }
+                }
+            }
+            matching = still;
+        }
+        // A rule without a verdict: on to the next.
+        next.extend(matching);
+    }
+
+    /// One test of a path: where it holds into `holds`, where not into
+    /// `fails`.
+    fn tested(
+        &self,
+        table: usize,
+        line: usize,
+        test: &Match,
+        (class, assumed): Path,
+        load: Load,
+        (holds, fails): (&mut Vec<Path>, &mut Vec<Path>),
+    ) {
+        let region = self.region(table, test);
+        let mut inside = Vec::new();
+        let mut left = vec![class];
+        for part in &region {
+            let mut outside = Vec::new();
+            for class in left {
+                if let Some(both) = class.and(part) {
+                    inside.push(both);
+                    outside.extend(class.without(part));
+                } else {
+                    outside.push(class);
+                }
+            }
+            left = outside;
+        }
+        for class in left {
+            fails.push((class, assumed.clone()));
+        }
+        let decided = self.decided(table, line, test, load);
+        for class in inside {
+            match &decided {
+                Decided::Always => holds.push((class, assumed.clone())),
+                Decided::Never => fails.push((class, assumed.clone())),
+                Decided::Asked(question) => {
+                    let known = assumed.assumed.iter().find_map(|assumption| {
+                        match (assumption, question) {
+                            (
+                                Assumption::Listed {
+                                    table: of,
+                                    set,
+                                    field,
+                                    held,
+                                },
+                                Assumption::Listed {
+                                    table: asked_of,
+                                    set: asked,
+                                    field: about,
+                                    ..
+                                },
+                            ) if of == asked_of && set == asked && field == about => Some(*held),
+                            _ => None,
+                        }
+                    });
+                    let holding = match question {
+                        Assumption::Listed { held, .. } => *held,
+                        Assumption::Loaded { .. } | Assumption::Carried { .. } => true,
+                    };
+                    match known {
+                        Some(listed) if listed == holding => holds.push((class, assumed.clone())),
+                        Some(_) => fails.push((class, assumed.clone())),
+                        None => {
+                            for (answer, into) in [(true, &mut *holds), (false, &mut *fails)] {
+                                let mut more = assumed.clone();
+                                more.assumed.push(answered(question, answer));
+                                into.push((class.clone(), more));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The class the SYN proxy takes: TCP segments of the [`PROXIED`]
+    /// flags.
+    fn proxied(&self) -> Class {
+        let size = self.space.size(Dimension::Flags);
+        let mut atoms = Atoms::none(size);
+        for atom in 0..size {
+            let bits = self.space.interval(Dimension::Flags, atom).first;
+            if PROXIED
+                .iter()
+                .any(|flags| bits & u128::from(PROXIED_MASK) == u128::from(*flags))
+            {
+                atoms.insert(atom);
+            }
+        }
+        self.points(Dimension::Protocol, &[protocols::TCP], false)
+            .narrowed(Dimension::Flags, &atoms)
+    }
+
+    /// The classes a test's fields hold for, before what is known only at
+    /// run time: for a test of a set filled at run time, of a limit or a
+    /// meter, what the field implies alone.
+    fn region(&self, table: usize, test: &Match) -> Vec<Class> {
+        let everything = self.space.everything();
+        match test {
+            Match::Field {
+                field,
+                negated,
+                values,
+            } => {
+                let (dimension, _) = dimension_of(*field);
+                let mut atoms = self.atoms(dimension, values);
+                if *negated {
+                    atoms = atoms.complement();
+                }
+                vec![self.implied(everything.narrowed(dimension, &atoms), *field)]
+            }
+            Match::Concatenation {
+                fields,
+                negated,
+                tuples,
+            } => self.concatenated(fields, *negated, tuples),
+            Match::Member {
+                field,
+                negated,
+                set,
+            } => {
+                let Some(elements) = self.fixed.get(&(table, set.clone())) else {
+                    return vec![self.implied(everything, *field)];
+                };
+                let (dimension, _) = dimension_of(*field);
+                let mut atoms = self.space.covering(dimension, elements);
+                if *negated {
+                    atoms = atoms.complement();
+                }
+                vec![self.implied(everything.narrowed(dimension, &atoms), *field)]
+            }
+            Match::Flags {
+                mask,
+                value,
+                negated,
+            } => {
+                let size = self.space.size(Dimension::Flags);
+                let mut atoms = Atoms::none(size);
+                for atom in 0..size {
+                    let bits = self.space.interval(Dimension::Flags, atom).first;
+                    if (bits & u128::from(*mask) == u128::from(*value)) != *negated {
+                        atoms.insert(atom);
+                    }
+                }
+                vec![
+                    self.points(Dimension::Protocol, &[protocols::TCP], false)
+                        .narrowed(Dimension::Flags, &atoms),
+                ]
+            }
+            Match::Fragment => vec![
+                self.points(Dimension::Fragment, &[1], false).narrowed(
+                    Dimension::Family,
+                    &self
+                        .space
+                        .covering(Dimension::Family, &[Interval::of(families::IPV4)]),
+                ),
+            ],
+            Match::Destination {
+                per_interface,
+                negated,
+                kinds,
+            } => {
+                let points: Vec<u128> = kinds
+                    .iter()
+                    .flat_map(|kind| destinations(*kind, *per_interface))
+                    .collect();
+                vec![self.points(Dimension::Destination, &points, *negated)]
+            }
+            Match::Source { negated, .. } => vec![self.points(Dimension::Source, &[0], *negated)],
+            Match::ReversePathMissing { strict } => {
+                let points: &[u128] = if *strict {
+                    &[reverse_path::LOOSE, reverse_path::NONE]
+                } else {
+                    &[reverse_path::NONE]
+                };
+                vec![self.points(Dimension::ReversePath, points, false)]
+            }
+            Match::Update { key, .. } => vec![self.implied(everything, *key)],
+            Match::Limit { .. } | Match::NamedLimit(_) | Match::Carried { .. } => vec![everything],
+        }
+    }
+
+    /// `class` held to what reading `field` implies: an IPv4 address of
+    /// the family, a TCP port of the protocol.
+    fn implied(&self, class: Class, field: Field) -> Class {
+        let (_, implied) = dimension_of(field);
+        implied
+            .into_iter()
+            .fold(class, |class, (dimension, intervals)| {
+                class.narrowed(dimension, &self.space.covering(dimension, &intervals))
+            })
+    }
+
+    /// The classes a concatenation holds for: one of its tuples, or,
+    /// `negated`, none of them, where its fields are read at all.
+    fn concatenated(&self, fields: &[Field], negated: bool, tuples: &[Vec<Values>]) -> Vec<Class> {
+        let read = fields.iter().fold(self.space.everything(), |class, field| {
+            self.implied(class, *field)
+        });
+        let listed: Vec<Class> = tuples
+            .iter()
+            .map(|tuple| {
+                fields
+                    .iter()
+                    .zip(tuple)
+                    .fold(read.clone(), |class, (field, values)| {
+                        let (dimension, _) = dimension_of(*field);
+                        class.narrowed(dimension, &self.atoms(dimension, values))
+                    })
+            })
+            .filter(|class| !class.is_empty())
+            .collect();
+        if negated {
+            read.without_all(&listed)
+        } else {
+            listed
+        }
+    }
+
+    /// The class of every packet whose `dimension` is one of `points`, or,
+    /// `negated`, none of them.
+    fn points(&self, dimension: Dimension, points: &[u128], negated: bool) -> Class {
+        let intervals: Vec<Interval> = points.iter().map(|point| Interval::of(*point)).collect();
+        let mut atoms = self.space.covering(dimension, &intervals);
+        if negated {
+            atoms = atoms.complement();
+        }
+        self.space.everything().narrowed(dimension, &atoms)
+    }
+
+    /// The atoms of `dimension` that `values` name.
+    fn atoms(&self, dimension: Dimension, values: &Values) -> Atoms {
+        match values {
+            Values::Names(names) => {
+                let mut atoms = Atoms::none(self.space.size(dimension));
+                for name in names {
+                    atoms.insert(self.space.interface(name));
+                }
+                atoms
+            }
+            Values::Intervals(intervals) => self.space.covering(dimension, intervals),
+        }
+    }
+
+    /// Whether what a test asks beyond its fields holds: always, never, or
+    /// a question of run time.
+    fn decided(&self, table: usize, line: usize, test: &Match, load: Load) -> Decided {
+        let loaded = |within: bool| match load {
+            Load::Within if within => Decided::Always,
+            Load::Within => Decided::Never,
+            Load::Any => Decided::Asked(Assumption::Loaded {
+                line,
+                matched: true,
+            }),
+        };
+        match test {
+            Match::Member {
+                field,
+                negated,
+                set,
+            } if !self.fixed.contains_key(&(table, set.clone())) => {
+                Decided::Asked(Assumption::Listed {
+                    table,
+                    set: set.clone(),
+                    field: *field,
+                    // Whether the set holds the value is asked; a `!=` test
+                    // holds where it does not.
+                    held: !*negated,
+                })
+            }
+            Match::Update { meter, .. } => {
+                loaded(!matches!(meter, Some(Meter::RateOver | Meter::CountOver)))
+            }
+            Match::Limit { over } => loaded(!*over),
+            Match::NamedLimit(name) => {
+                let over = self.tables[table]
+                    .limits
+                    .iter()
+                    .find(|limit| &limit.name == name)
+                    .is_some_and(|limit| limit.over);
+                loaded(!over)
+            }
+            // What a packet carries is no field of the space and no load:
+            // under either load both answers are followed.
+            Match::Carried { .. } => Decided::Asked(Assumption::Carried {
+                line,
+                matched: true,
+            }),
+            _ => Decided::Always,
+        }
+    }
+
+    /// A statement done on a path: what it goes on with into `still`, and
+    /// what leaves the rule, where the statement cannot be done, into
+    /// `next`.
+    fn done(
+        &self,
+        statement: &Statement,
+        (class, assumed): Path,
+        (still, next): (&mut Vec<Path>, &mut Vec<Path>),
+    ) {
+        let space = &self.space;
+        match statement {
+            Statement::Notrack => still.push((
+                class.set(
+                    Dimension::State,
+                    space.covering(Dimension::State, &[Interval::of(states::UNTRACKED)]),
+                ),
+                assumed,
+            )),
+            Statement::Mark(mark) => still.push((
+                class.set(
+                    Dimension::Mark,
+                    space.covering(Dimension::Mark, &[Interval::of((*mark).into())]),
+                ),
+                assumed,
+            )),
+            Statement::MarkByInterface(map) => {
+                let mut rest = class;
+                for (name, mark) in map {
+                    let interface =
+                        Atoms::only(space.size(Dimension::InputInterface), space.interface(name));
+                    let on = rest.clone().narrowed(Dimension::InputInterface, &interface);
+                    if !on.is_empty() {
+                        let marked =
+                            space.covering(Dimension::Mark, &[Interval::of((*mark).into())]);
+                        still.push((on.set(Dimension::Mark, marked), assumed.clone()));
+                    }
+                    rest = rest.narrowed(Dimension::InputInterface, &interface.complement());
+                }
+                // An interface the map does not hold ends the rule there.
+                if !rest.is_empty() {
+                    next.push((rest, assumed));
+                }
+            }
+            Statement::Counter
+            | Statement::Log
+            | Statement::Timeout(_)
+            | Statement::ClampSegment
+            | Statement::Masquerade => still.push((class, assumed)),
+        }
+    }
+}
+
+/// What `fib daddr` answers `kind` for, asked with the interface the
+/// packet came in on where `per_interface`: an address of the machine's on
+/// another interface is unicast to that question.
+fn destinations(kind: AddressKind, per_interface: bool) -> Vec<u128> {
+    match (kind, per_interface) {
+        (AddressKind::Local, true) => vec![destination::ARRIVAL],
+        (AddressKind::Local, false) => vec![destination::ARRIVAL, destination::ELSEWHERE],
+        (AddressKind::Broadcast, _) => vec![destination::BROADCAST],
+        (AddressKind::Multicast, _) => vec![destination::MULTICAST],
+        (AddressKind::Unicast, true) => vec![destination::ELSEWHERE, destination::REMOTE],
+        (AddressKind::Unicast, false) => vec![destination::REMOTE],
+    }
+}
+
+/// The boundaries `values` of `field` cut the space at, and those of what
+/// reading `field` implies, added to `cut`.
+fn cut_at(field: Field, values: &Values, cut: &mut Boundaries) {
+    let (dimension, implied) = dimension_of(field);
+    for (dimension, intervals) in implied {
+        cut.intervals
+            .extend(intervals.iter().map(|interval| (dimension, *interval)));
+    }
+    match values {
+        Values::Names(names) => cut.names.extend(names.iter().cloned()),
+        Values::Intervals(intervals) => cut
+            .intervals
+            .extend(intervals.iter().map(|interval| (dimension, *interval))),
+    }
+}
+
+/// What a test decides beyond its fields.
+enum Decided {
+    Always,
+    Never,
+    Asked(Assumption),
+}
+
+/// `question` answered `answer`.
+fn answered(question: &Assumption, answer: bool) -> Assumption {
+    match question {
+        Assumption::Listed {
+            table,
+            set,
+            field,
+            held,
+        } => Assumption::Listed {
+            table: *table,
+            set: set.clone(),
+            field: *field,
+            // `held` says which answer makes the test hold.
+            held: *held == answer,
+        },
+        Assumption::Loaded { line, .. } => Assumption::Loaded {
+            line: *line,
+            matched: answer,
+        },
+        Assumption::Carried { line, .. } => Assumption::Carried {
+            line: *line,
+            matched: answer,
+        },
+    }
+}
+
+/// Whether a rule changes nothing whatever it matches: no verdict and no
+/// statement that changes the packet -- a counter, a log line, a set
+/// written.
+fn is_inert(rule: &Rule) -> bool {
+    rule.terms.iter().all(|term| match term {
+        Term::Match(_) => true,
+        Term::Statement(statement) => matches!(
+            statement,
+            Statement::Counter
+                | Statement::Log
+                | Statement::Timeout(_)
+                | Statement::ClampSegment
+                | Statement::Masquerade
+        ),
+        Term::Verdict(_) => false,
+    })
+}
+
+/// A drop the evaluation would not follow, as refused: it follows what the
+/// machine sends no further than the input hook's acceptance, and runs a
+/// translation chain for every packet where the kernel runs it for a
+/// connection's first alone.
+const DROP_UNFOLLOWED: &str = "a drop on the output or postrouting hook or in a chain of type nat";
+
+/// A drop policy there, as refused.
+const DROP_POLICY_UNFOLLOWED: &str =
+    "a drop policy on the output or postrouting hook or in a chain of type nat";
+
+/// Whether a chain hung at `base` may drop what it meets.
+fn may_drop(base: Base) -> bool {
+    base.kind != ChainKind::Nat && !matches!(base.hook, Hook::Output | Hook::Postrouting)
+}
+
+/// One term checked against `table`, whose rules write the sets `written`,
+/// and where its chain hangs, `base` ([`staged`]): the sets and limits it
+/// names declared, a set looked up none of its rules writes, a source's
+/// kind the evaluation models.
+fn checked_term(
+    table: &Table,
+    written: &BTreeSet<&str>,
+    line: usize,
+    term: &Term,
+    base: Option<Base>,
+) -> Result<(), Unmodelled> {
+    let construct = |what: &str| Unmodelled::Construct {
+        line,
+        what: what.to_owned(),
+    };
+    staged(line, term, base)?;
+    let declared_set = |name: &String| {
+        table
+            .sets
+            .iter()
+            .find(|set| &set.name == name)
+            .ok_or_else(|| Unmodelled::Undeclared {
+                line,
+                what: "set",
+                name: name.clone(),
+            })
+    };
+    match term {
+        Term::Match(Match::Member { field, set, .. }) => {
+            let declared = declared_set(set)?;
+            let fits = matches!(
+                (declared.key, field),
+                (Key::Ipv4, Field::Ipv4Source | Field::Ipv4Destination)
+                    | (Key::Ipv6, Field::Ipv6Source | Field::Ipv6Destination)
+            );
+            if !fits {
+                return Err(construct("a set asked about a field its elements are not"));
+            }
+            // An arriving packet's path, the one the evaluation follows,
+            // never meets the output hook: a lookup there, of what the
+            // input chain learnt, changes no fate it gives.
+            if written.contains(set.as_str()) && base.is_some_and(|base| base.hook != Hook::Output)
+            {
+                return Err(construct(
+                    "a set looked up on an arriving packet's way that a rule of its table writes",
+                ));
+            }
+        }
+        Term::Match(Match::Update { set, .. }) => {
+            declared_set(set)?;
+        }
+        Term::Match(Match::NamedLimit(name)) => {
+            if !table.limits.iter().any(|limit| &limit.name == name) {
+                return Err(Unmodelled::Undeclared {
+                    line,
+                    what: "limit",
+                    name: name.clone(),
+                });
+            }
+        }
+        Term::Match(Match::Source { kinds, .. })
+            if kinds.iter().any(|kind| *kind != AddressKind::Local) =>
+        {
+            return Err(construct("a source's kind other than local"));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Whether `term` may stand in a chain hung at `base`, and why not: what it
+/// reads there to read -- a connection's field only after the connection
+/// tracker, a fragment's offset only before the kernel reassembles
+/// fragments and a transport header only after, the outgoing interface only
+/// after the routing decision -- `notrack` only before the tracker, a drop
+/// only where the evaluation follows every packet, and the SYN proxy only
+/// on the input hook.
+fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled> {
+    let refused = |what: &str| {
+        Err(Unmodelled::Construct {
+            line,
+            what: what.to_owned(),
+        })
+    };
+    let prerouting_below = |priority: i32| {
+        base.is_some_and(|base| base.hook == Hook::Prerouting && base.priority < priority)
+    };
+    let before_the_tracker = prerouting_below(TRACKER);
+    let fields: &[Field] = match term {
+        Term::Match(Match::Field { field, .. } | Match::Update { key: field, .. }) => {
+            std::slice::from_ref(field)
+        }
+        Term::Match(Match::Concatenation { fields, .. }) => fields,
+        _ => &[],
+    };
+    let reads_the_transport = fields.iter().any(|field| reads_the_transport(*field))
+        || matches!(
+            term,
+            Term::Match(Match::Flags { .. }) | Term::Verdict(Verdict::Synproxy)
+        );
+    if before_the_tracker && fields.iter().any(|field| reads_the_connection(*field)) {
+        return refused("a connection's field read before the connection tracker");
+    }
+    // At the reassembly's own priority, the order is the kernel's to choose:
+    // a chain there may see fragments, and may see them reassembled.
+    if prerouting_below(REASSEMBLY + 1) && reads_the_transport {
+        return refused("a transport header read before the kernel reassembles fragments");
+    }
+    if base.is_some_and(|base| base.hook == Hook::Prerouting)
+        && fields.contains(&Field::OutputInterface)
+    {
+        return refused("the outgoing interface read before the routing decision");
+    }
+    match term {
+        Term::Match(Match::Fragment) if !prerouting_below(REASSEMBLY) => {
+            refused("a fragment's offset read where the kernel has reassembled fragments")
+        }
+        Term::Statement(Statement::Notrack)
+            if base.is_some_and(|base| base.hook != Hook::Output) && !before_the_tracker =>
+        {
+            refused("`notrack` after the connection tracker")
+        }
+        Term::Verdict(Verdict::Drop) if base.is_some_and(|base| !may_drop(base)) => {
+            refused(DROP_UNFOLLOWED)
+        }
+        Term::Verdict(Verdict::Synproxy)
+            if base
+                .is_none_or(|base| base.hook != Hook::Input || base.kind != ChainKind::Filter) =>
+        {
+            refused("the SYN proxy outside a filter chain of the input hook")
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Whether `field` is in a packet's transport header, which a fragment
+/// after the first does not carry.
+fn reads_the_transport(field: Field) -> bool {
+    matches!(
+        field,
+        Field::TcpSourcePort
+            | Field::TcpDestinationPort
+            | Field::UdpSourcePort
+            | Field::UdpDestinationPort
+            | Field::TransportDestinationPort
+            | Field::IcmpType
+            | Field::Icmpv6Type
+    )
+}
+
+/// Whether `field` is one of a packet's connection, which the tracker
+/// gives it.
+fn reads_the_connection(field: Field) -> bool {
+    matches!(
+        field,
+        Field::ConnectionState | Field::ConnectionDirection | Field::OriginalDestinationPort
+    )
+}
+
+/// The dimension `field` is read on, and what reading it implies of other
+/// dimensions: an IPv4 address of the family, a TCP port of the protocol.
+fn dimension_of(field: Field) -> (Dimension, Vec<(Dimension, Vec<Interval>)>) {
+    let family = |family: u128| (Dimension::Family, vec![Interval::of(family)]);
+    let protocol = |protocol: u128| (Dimension::Protocol, vec![Interval::of(protocol)]);
+    match field {
+        Field::InputInterface => (Dimension::InputInterface, Vec::new()),
+        Field::OutputInterface => (Dimension::OutputInterface, Vec::new()),
+        Field::Family => (Dimension::Family, Vec::new()),
+        Field::Protocol => (Dimension::Protocol, Vec::new()),
+        Field::Ipv4Source => (Dimension::Ipv4Source, vec![family(families::IPV4)]),
+        Field::Ipv4Destination => (Dimension::Ipv4Destination, vec![family(families::IPV4)]),
+        Field::Ipv6Source => (Dimension::Ipv6Source, vec![family(families::IPV6)]),
+        Field::Ipv6Destination => (Dimension::Ipv6Destination, vec![family(families::IPV6)]),
+        // Read as a key alone, never compared: the reader refuses it there.
+        Field::HardwareSource => (Dimension::Ipv4Source, Vec::new()),
+        Field::TcpSourcePort => (Dimension::SourcePort, vec![protocol(protocols::TCP)]),
+        Field::TcpDestinationPort => (Dimension::DestinationPort, vec![protocol(protocols::TCP)]),
+        Field::UdpSourcePort => (Dimension::SourcePort, vec![protocol(protocols::UDP)]),
+        Field::UdpDestinationPort => (Dimension::DestinationPort, vec![protocol(protocols::UDP)]),
+        Field::TransportDestinationPort => (Dimension::DestinationPort, Vec::new()),
+        Field::IcmpType => (
+            Dimension::IcmpType,
+            vec![family(families::IPV4), protocol(protocols::ICMP)],
+        ),
+        Field::Icmpv6Type => (
+            Dimension::IcmpType,
+            vec![family(families::IPV6), protocol(protocols::ICMPV6)],
+        ),
+        Field::ConnectionState => (Dimension::State, Vec::new()),
+        Field::ConnectionDirection => (Dimension::Direction, Vec::new()),
+        Field::OriginalDestinationPort => (Dimension::OriginalDestinationPort, Vec::new()),
+    }
+}

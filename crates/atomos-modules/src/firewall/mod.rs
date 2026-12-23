@@ -123,6 +123,8 @@ use crate::networkmanager;
 use crate::systemd::{self, Changed};
 use crate::systemfile::{self, SystemFile};
 
+mod proof;
+
 /// The name the configuration and the build log use.
 pub const ID: &str = "firewall";
 
@@ -572,71 +574,59 @@ impl Module for Firewall {
             ),
         };
 
-        Ok(vec![
-            systemd::Failed::carried(
-                apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE]),
-                config,
-            )
-            .with("early", early(config))
-            .with("early_output", early_output(config))
-            .with("ways_out", ways_out(config))
-            .with("fragments", fragments(config))
-            .with("screened", screened(config))
-            .with("objects", objects(config))
-            .with("reputation", reputation(config))
-            .with("floor", floor(config))
-            .with("blocked", blocked(config))
-            .with("handshakes", handshakes(config))
-            .with(
-                "connections",
-                filtering::connection_share(config)
-                    .map_or_else(|| FIXED.to_owned(), |share| share.to_string()),
-            )
-            .with("tracking", tracking(config))
-            .with("arrival", arrival(config))
-            .with("openings", written(config, &openings))
-            .with("guards", guards(config, &openings))
-            .with("sets", sets(config, &openings))
-            .with("ceiling_sets", ceiling_sets(config))
-            .with("ceilings", ceilings(config))
-            .with("named_limits", named_limits(config))
-            .with("limits", limits(config))
-            .with("forwarding", forwarding(config))
-            .with("translation", translation(config))
-            // What brings the networks up, which waits for the firewall:
-            // NetworkManager, on a machine that has a network at all.
-            .with(
-                "network",
-                if config.networks.is_empty() {
-                    NO_NETWORK
-                } else {
-                    networkmanager::UNIT
-                },
-            ),
-        ])
+        let step = systemd::Failed::carried(
+            apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE]),
+            config,
+        )
+        .with("early", early(config))
+        .with("early_output", early_output(config))
+        .with("ways_out", ways_out(config))
+        .with("fragments", fragments(config))
+        .with("screened", screened(config))
+        .with("objects", objects(config))
+        .with("reputation", reputation(config))
+        .with("floor", floor(config))
+        .with("blocked", blocked(config))
+        .with("handshakes", handshakes(config))
+        .with(
+            "connections",
+            filtering::connection_share(config)
+                .map_or_else(|| FIXED.to_owned(), |share| share.to_string()),
+        )
+        .with("tracking", tracking(config))
+        .with("arrival", arrival(config))
+        .with("openings", written(config, &openings))
+        .with("guards", guards(config, &openings))
+        .with("sets", sets(config, &openings))
+        .with("ceiling_sets", ceiling_sets(config))
+        .with("ceilings", ceilings(config))
+        .with("named_limits", named_limits(config))
+        .with("limits", limits(config))
+        .with("forwarding", forwarding(config))
+        .with("translation", translation(config))
+        // What brings the networks up, which waits for the firewall:
+        // NetworkManager, on a machine that has a network at all.
+        .with(
+            "network",
+            if config.networks.is_empty() {
+                NO_NETWORK
+            } else {
+                networkmanager::UNIT
+            },
+        );
+        // The proof before the version (roadmap M21.24, decision 0309): the
+        // ruleset this step writes, read as the kernel will load it and held
+        // to the plan's isolation and the administrators' way in, before a
+        // plan with it exists -- so that validating refuses what building
+        // would.
+        proof::proved(config, &step)?;
+        Ok(vec![step])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        // Every slot, by name, and a missing one is a refusal rather than an
-        // empty string: "nothing is open" is a step that says so, and a step
-        // that says nothing at all is a planner that changed under this module.
-        let mut context = atomos_template::Context::new();
-        for slot in SLOTS {
-            let Some(filled) = step.inputs.get(*slot) else {
-                return Err(Error::Unsupported {
-                    module: ID,
-                    problem: format!(
-                        "a step with no {slot} in it -- not even none of them, which is what the \
-                         planner produces for a machine that opens nothing"
-                    ),
-                });
-            };
-            context.set(*slot, filled.clone());
-        }
+        let rendered = rendered(step)?;
 
         apt::install(build, &Request::of([PACKAGE])?)?;
-
-        let rendered = ruleset(BASELINE, &context)?;
 
         systemfile::install(
             build.image,
@@ -745,6 +735,28 @@ fn held_back_by_the_ruleset(build: &mut Build<'_>, network: &str) -> Result<(), 
             reloaded: &[],
         },
     )
+}
+
+/// The ruleset `step` writes, rendered from its slots: what `run` installs
+/// and what the proof reads ([`proof`]), one text.
+fn rendered(step: &Step) -> Result<String, Error> {
+    // Every slot, by name, and a missing one is a refusal rather than an
+    // empty string: "nothing is open" is a step that says so, and a step
+    // that says nothing at all is a planner that changed under this module.
+    let mut context = atomos_template::Context::new();
+    for slot in SLOTS {
+        let Some(filled) = step.inputs.get(*slot) else {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step with no {slot} in it -- not even none of them, which is what the \
+                     planner produces for a machine that opens nothing"
+                ),
+            });
+        };
+        context.set(*slot, filled.clone());
+    }
+    ruleset(BASELINE, &context)
 }
 
 /// The ruleset, rendered.
@@ -1118,14 +1130,21 @@ fn screened(config: &Config) -> String {
              @{BOGONS} counter drop"
         );
     }
+    let exempt = exempted(config);
     for feed in atomos_config::threats::blocking(config) {
         let (set, word) = (atomos_feeds::sets::blocked(feed), feed.word());
         let _ = writeln!(
             out,
-            "\n\t\t# A new conversation from an address {} lists (decision 0092).\n\
-             \t\tct state {{ new, untracked }} ip saddr @{set} counter name \"repelled.{word}\" \
-             drop",
-            feed.provider()
+            "\n\t\t# A new conversation from an address {} lists (decision 0092){}.\n\
+             \t\tct state {{ new, untracked }} {exempt}ip saddr @{set} counter name \
+             \"repelled.{word}\" drop",
+            feed.provider(),
+            if exempt.is_empty() {
+                ""
+            } else {
+                ", but\n\t\t# the administrators' way in, which no set filled at run time may \
+                 cut\n\t\t# (A-8 (a), roadmap M21.24)"
+            }
         );
     }
     let proxied = filtering::proxied(config);
@@ -1152,6 +1171,89 @@ fn screened(config: &Config) -> String {
         );
     }
     out
+}
+
+/// One of the administrators' ways in (the owner's A-8 (a), roadmap
+/// M21.24): SSH on each interface of a network it is reachable from, and
+/// the `WireGuard` access into such a network on the network the internet
+/// reaches into -- what the proof before the version holds no set filled at
+/// run time able to cut ([`proof`]).
+struct WayIn<'c> {
+    /// The interface it arrives on.
+    device: String,
+    /// The network that interface is on.
+    network: &'c Network,
+    /// Its protocol.
+    protocol: Protocol,
+    /// Its port.
+    port: u16,
+    /// What it is, as the proof's refusal says it.
+    because: String,
+}
+
+/// The administrators' ways in, each interface's ([`WayIn`]), in the order
+/// of the openings.
+fn administrators(config: &Config) -> Vec<WayIn<'_>> {
+    let reached: Vec<&str> = config
+        .ssh
+        .iter()
+        .flat_map(|ssh| ssh.reachable_from.value.iter())
+        .map(|network| network.value.as_str())
+        .collect();
+    let mut ways = Vec::new();
+    for opening in atomos_config::openings::openings(config) {
+        let administered = match opening.of() {
+            Of::Ssh => true,
+            Of::WireGuard(network) => reached.contains(&network.as_str()),
+            _ => false,
+        };
+        if !administered {
+            continue;
+        }
+        for network in config
+            .networks
+            .iter()
+            .filter(|network| network.name.value == opening.network())
+        {
+            for device in devices(config, opening.network()) {
+                ways.push(WayIn {
+                    because: match opening.of() {
+                        Of::Ssh => format!("ssh on {}", device.name),
+                        _ => format!("{} on {}", opening.because(), device.name),
+                    },
+                    device: device.name,
+                    network,
+                    protocol: opening.protocol(),
+                    port: opening.port(),
+                });
+            }
+        }
+    }
+    ways
+}
+
+/// The match that keeps the administrators' ways in out of a threat feed's
+/// drop, `iifname . meta l4proto . th dport != { ... } `, with the space
+/// after it; nothing where there is none.
+fn exempted(config: &Config) -> String {
+    let ways: Vec<String> = administrators(config)
+        .into_iter()
+        .map(|way| {
+            format!(
+                "\"{}\" . {} . {}",
+                way.device,
+                way.protocol.word(),
+                way.port
+            )
+        })
+        .collect();
+    if ways.is_empty() {
+        return String::new();
+    }
+    format!(
+        "iifname . meta l4proto . th dport != {{ {} }} ",
+        ways.join(", ")
+    )
 }
 
 /// What the set of bogons is named in the ruleset.
@@ -1311,8 +1413,10 @@ fn objects(config: &Config) -> String {
             out,
             "\t# What no sender on the internet has: the IANA special-purpose\n\
              \t# registry's blocks that are not globally reachable (RFC 6890), and\n\
-             \t# multicast, which is never a source.\n\
-             \tset {BOGONS} {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t\telements = {{ {} }}\n\t}}\n",
+             \t# multicast, which is never a source. Constant: nothing changes it\n\
+             \t# while the ruleset holds it, so the proof before the version\n\
+             \t# reads it as written (decision 0309).\n\
+             \tset {BOGONS} {{\n\t\ttype ipv4_addr\n\t\tflags constant, interval\n\t\telements = {{ {} }}\n\t}}\n",
             filtering::bogons().join(", ")
         );
     }

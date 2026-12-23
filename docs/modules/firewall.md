@@ -522,7 +522,10 @@ by it in the forward chain, after what is tracked already: a new connection
 to a listed address, logged ten a second at most (`atomos-blocked <feed>:`)
 and counted (`dropped.<feed>`); one from a listed address, counted
 (`refused.<feed>`); and, beside the bogons, a new conversation from one to
-the machine itself, counted apart (`repelled.<feed>`). A connection tracked
+the machine itself, counted apart (`repelled.<feed>`) -- but on the
+administrators' way in, SSH on a network `ssh.reachable_from` names and the
+WireGuard access into one, which no set the machine fills itself may cut
+([the proof before the version](#the-proof-before-the-version)). A connection tracked
 before a list named one of its ends is forgotten once the sets are loaded,
 so that it is cut too. A public service with `countries` has a set
 `countries.<codes>` and a rule in the early chain that drops what reaches
@@ -539,6 +542,77 @@ database, by `/usr/share/atomos-feeds/countries.nft`, which the ruleset
 includes after its table -- so that a narrowed service is never reached
 from the whole internet, not even before the loader runs
 ([decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md)).
+
+## The proof before the version
+
+Before a plan with the firewall's step exists, the ruleset the step writes
+is read as the kernel will load it and proved against what the
+configuration means ([decision
+0309](../decisions/0309-the-ruleset-proved-from-its-text.md), roadmap
+M21.24): `atomos validate` and a build refuse alike where it breaks a
+property, each finding said whole. Both are proved of IPv4; IPv6 is roadmap
+M21.29.
+
+- **V1, the isolation matrix.** A new conversation crossing the machine,
+  between two of its networks or any interface the configuration does not
+  name, is accepted only where a crossing permits it -- a route by what it
+  carries, a network's clients among themselves unless it keeps them
+  apart, a link between sites by its other end's networks -- whatever the
+  threat feeds and the countries hold and however loaded the limits are;
+  and what a crossing permits is accepted, below the limits, in some state
+  of them.
+- **V2, the administrators' way in.** SSH on each interface of a network
+  `ssh.reachable_from` names, and the WireGuard access into one, is
+  accepted from every address an administrator may come from there --
+  anything but a bogon where the internet reaches in, the network's subnet
+  otherwise -- below the limits and **whatever every set the machine fills
+  itself holds**. A network `ssh.reachable_from` names where no way in
+  arrives is refused too: there would be nothing to prove.
+
+What V2 costs, plainly: the feeds' screen, and a narrowing by country, let
+the administrators' way in through. Where `ssh.reachable_from` names a
+network the internet reaches into, an address on a drop list reaches sshd
+there as any other does -- held by keys alone and by the per-client limit
+of new connections -- and `atomos validate` says so in its
+[`reached-from-the-internet`](../warnings/reached-from-the-internet.md)
+finding for SSH, held until acknowledged. A WireGuard access keeps SSH off
+the internet, and the screen whole.
+
+A set is taken as holding only what the ruleset gives it where it is
+declared `flags constant`, which the kernel holds to; the set of bogons is.
+Every other set, elements given or not, is one some program may fill.
+
+The proof reads only what it models where it stands, and refuses the rest
+with its line: a ruleset that does not begin with `flush ruleset`, a table
+declared twice, an interface name with `*`, `oifname` before the routing
+decision, a fragment's offset after the kernel reassembles fragments (at
+-400) or a port before, a drop on the output or postrouting hook or in a
+translation chain, a translation of destinations (which the block that
+forwards a service the internet reaches will model), the SYN proxy outside
+the input hook, a set looked up
+on an arriving packet's way that a rule writes (the ways out's learnt
+addresses are looked up on the output hook, which no arriving packet
+meets). The module writes none of these; a template change that
+did would stop the build until the proof models it.
+
+A refusal names the property, what breaks it, one packet that does, the
+rule that decided its fate -- its line in `/etc/nftables.conf`, its text
+and its comment -- and what the proof assumed of the sets and the limits on
+the way:
+
+```text
+V2, the administrators' way in: its first packet of ssh on private is not
+accepted -- tcp from 192.168.10.0 port 1 to 192.168.10.1 port 22 (new,
+flags syn), in on private, dropped at line 142 of the ruleset (`ct state {
+new, untracked } ip saddr @blocked.feodo counter name "repelled.feodo"
+drop`), when the set blocked.feodo, filled at run time, holds its ip saddr
+```
+
+The proof reads only the part of nftables' language this module writes; a
+construct outside it is refused at its line rather than passed over. Every
+interface name matched (V3), no route from the internet (V4) and marks and
+route tables agreeing (V5) are roadmap M21.42 to M21.44; IPv6 is held to
+the properties with roadmap M21.29.
 
 ## Cut to atomos
 

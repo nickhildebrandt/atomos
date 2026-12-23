@@ -596,3 +596,4 @@ crates/atomos-archive-manager/tests/window/operations.rs	Duration::from_millis(5
 crates/atomos-files/tests/window/browsing.rs	Duration::from_millis(300)	a window: no thumbnail is to be made within it, thumbnails off
 crates/atomos-sound-recorder/tests/window/preferences.rs	Duration::from_millis(250)	a window: a meter whose source cannot be made or started is not to run within it
 crates/atomos-ci/src/deadline.rs	Duration::from_millis(1_000_500)	the subject: a ceiling of a fraction of a second, which a hang is held to and never below
+crates/atomos-modules/tests/firewall.rs	Duration::from_secs(1)	REQ-FIREWALL-6's budget for the proof, the measurement's subject: its median run is held to it

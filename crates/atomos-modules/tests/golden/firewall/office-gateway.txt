@@ -394,10 +394,12 @@ table inet atomos {
 
 	# What no sender on the internet has: the IANA special-purpose
 	# registry's blocks that are not globally reachable (RFC 6890), and
-	# multicast, which is never a source.
+	# multicast, which is never a source. Constant: nothing changes it
+	# while the ruleset holds it, so the proof before the version
+	# reads it as written (decision 0309).
 	set bogons {
 		type ipv4_addr
-		flags interval
+		flags constant, interval
 		elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/29, 192.0.0.8, 192.0.0.11, 192.0.0.12/30, 192.0.0.16/28, 192.0.0.32/27, 192.0.0.64/26, 192.0.0.128/25, 192.0.2.0/24, 192.88.99.2, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 }
 	}
 
@@ -518,11 +520,15 @@ table inet atomos {
 		# -- whose addresses are its neighbours'.
 		iifname "external" ct state { new, untracked } ip saddr @bogons ip daddr != @bogons counter drop
 
-		# A new conversation from an address abuse.ch Feodo Tracker lists (decision 0092).
-		ct state { new, untracked } ip saddr @blocked.feodo counter name "repelled.feodo" drop
+		# A new conversation from an address abuse.ch Feodo Tracker lists (decision 0092), but
+		# the administrators' way in, which no set filled at run time may cut
+		# (A-8 (a), roadmap M21.24).
+		ct state { new, untracked } iifname . meta l4proto . th dport != { "admin" . tcp . 22 } ip saddr @blocked.feodo counter name "repelled.feodo" drop
 
-		# A new conversation from an address Spamhaus DROP lists (decision 0092).
-		ct state { new, untracked } ip saddr @blocked.drop counter name "repelled.drop" drop
+		# A new conversation from an address Spamhaus DROP lists (decision 0092), but
+		# the administrators' way in, which no set filled at run time may cut
+		# (A-8 (a), roadmap M21.24).
+		ct state { new, untracked } iifname . meta l4proto . th dport != { "admin" . tcp . 22 } ip saddr @blocked.drop counter name "repelled.drop" drop
 
 		# How much one client may have of each of these, before what may be
 		# reached at all is decided below. A ceiling one machine can exhaust

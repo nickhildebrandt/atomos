@@ -110,7 +110,7 @@ entered by the block that adds it.
 | [0089](../decisions/0089-dns-threat-feeds.md) | amended 2026-12-20 | in force in part; superseded in part by Q-569, Q-496, [0160](../decisions/0160-three-retention-classes.md) | REQ-FIREWALL-121; owed: NET |
 | [0090](../decisions/0090-socket2-for-a-socket-bound-to-its-device.md) | - | in force | owed: TEST |
 | [0091](../decisions/0091-the-cache-kept-by-reachability.md) | - | in force | owed: BUILD |
-| [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-102, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-NETLINK-7 |
+| [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-FIREWALL-5, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-102, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-NETLINK-7 |
 | [0093](../decisions/0093-journal-verification-off-the-machine.md) | amended by [0095](../decisions/0095-journal-verification-in-rust.md) | in force in part; superseded in part by [0095](../decisions/0095-journal-verification-in-rust.md) | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-167; owed: OBSERVE |
 | [0094](../decisions/0094-one-state-model.md) | amended by [0097](../decisions/0097-the-velocity-brake.md) | in force in part; superseded in part by Q-362 | REQ-PERM-26, REQ-PERM-27, REQ-PERM-154, REQ-PERM-155, REQ-UPDATE-67, REQ-UPDATE-85, REQ-UPDATE-86, REQ-UPDATE-87, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-90, REQ-UPDATE-91, REQ-UPDATE-92, REQ-UPDATE-108, REQ-UPDATE-188; owed: STORAGE |
 | [0095](../decisions/0095-journal-verification-in-rust.md) | amended 2026-12-16 | in force | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-159, REQ-VAULT-160, REQ-VAULT-161, REQ-VAULT-162, REQ-VAULT-163, REQ-VAULT-164, REQ-VAULT-165, REQ-VAULT-166; owed: OBSERVE, CRYPTO |
@@ -427,7 +427,7 @@ entered by the block that adds it.
 | Q-196 | - | in force | REQ-FIREWALL-53, REQ-FIREWALL-55 |
 | Q-197 | - | in force | owed: NET, CONFIG |
 | Q-198 | - | in force | owed: TEST, CLI |
-| Q-199 | amended by Q-492 | in force | REQ-FIREWALL-69; owed: NET |
+| Q-199 | amended by Q-492 | in force | REQ-FIREWALL-3, REQ-FIREWALL-69; owed: NET |
 | Q-200 | - | in force | owed: IDENTITY, NET |
 | Q-201 | amended 2026-12-16 | in force in part; superseded in part by M18.13 | REQ-VAULT-139, REQ-VAULT-143, REQ-VAULT-148; owed: IDENTITY |
 | Q-202 | amended 2026-12-16 | in force in part; superseded in part by M5.3 | REQ-VAULT-140; owed: IDENTITY, CRYPTO |
@@ -483,7 +483,7 @@ entered by the block that adds it.
 | Q-252 | amended 2026-12-20 | superseded by Q-314 | owed: BUILD, SEC |
 | Q-253 | amended 2026-12-20 | superseded by Q-314 | owed: CONFIG, MODULE |
 | Q-254 | amended 2026-12-20 | in force | owed: TEST, CONFIG |
-| Q-255 | - | in force | REQ-FIREWALL-11, REQ-FIREWALL-12; owed: NET |
+| Q-255 | - | in force | REQ-FIREWALL-3, REQ-FIREWALL-11, REQ-FIREWALL-12; owed: NET |
 | Q-256 | - | in force | owed: TEST, CONFIG |
 | Q-257 | amended 2026-12-16 | superseded by M5.9 | owed: DATABASE |
 | Q-258 | amended 2026-12-16 | superseded by M5.9 | owed: DATABASE, CONFIG |
@@ -502,7 +502,7 @@ entered by the block that adds it.
 | Q-271 | - | in force | owed: CONFIG, CLI |
 | Q-272 | - | in force | REQ-FIREWALL-63, REQ-FIREWALL-92; owed: NET, CLUSTER |
 | Q-273 | - | in force in part; superseded in part by Q-380 | REQ-BOOT-78; owed: NET, CONFIG |
-| Q-274 | - | in force | owed: NET, CLUSTER |
+| Q-274 | - | in force | REQ-FIREWALL-3; owed: NET, CLUSTER |
 | Q-275 | - | in force | owed: NET, CONFIG |
 | Q-276 | amended 2026-12-16 | in force | none: moot since Q-314 removed the component it names |
 | Q-277 | amended by Q-372 | in force | owed: BUILD |
@@ -558,7 +558,7 @@ entered by the block that adds it.
 | Q-327 | - | superseded by [0059](../decisions/0059-the-test-strategy.md) | REQ-CI-521 |
 | Q-328 | - | in force | REQ-CI-337; owed: BUILD |
 | Q-329 | - | in force | none: wording and layout of the agents' documents |
-| Q-330 | - | in force | REQ-FIREWALL-39; owed: NET, CONFIG |
+| Q-330 | - | in force | REQ-FIREWALL-4, REQ-FIREWALL-39; owed: NET, CONFIG |
 | Q-331 | amended 2026-12-14 | in force in part; superseded in part by Q-452 | REQ-SERVICES-3, REQ-SERVICES-11, REQ-SERVICES-17; owed: CONFIG |
 | Q-332 | - | in force | REQ-SIGN-136 |
 | Q-333 | - | in force | REQ-CI-415, REQ-CI-427; owed: TEST |
@@ -566,7 +566,7 @@ entered by the block that adds it.
 | Q-335 | - | in force | REQ-UPDATE-180, REQ-UPDATE-181, REQ-UPDATE-182, REQ-VAULT-57; owed: TEST |
 | Q-336 | amended by Q-479 | in force | REQ-FIREWALL-40, REQ-FIREWALL-41, REQ-FIREWALL-60, REQ-FIREWALL-170, REQ-SERVICES-1, REQ-SERVICES-2, REQ-SERVICES-3, REQ-SERVICES-12, REQ-SERVICES-13, REQ-SERVICES-14, REQ-SERVICES-15; owed: NET, CONFIG |
 | Q-337 | amended 2026-12-20 | in force in part; superseded in part by Q-509 | REQ-PERM-36; owed: CONFIG, STORAGE |
-| Q-338 | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force | REQ-SERVICES-13; owed: CONFIG |
+| Q-338 | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force | REQ-FIREWALL-3, REQ-FIREWALL-5, REQ-SERVICES-13; owed: CONFIG |
 | Q-339 | - | in force | none: codebase structure, ruled by CONTRIBUTING |
 | Q-340 | - | in force | owed: IMAGE, MODULE, NET |
 | Q-341 | - | in force | REQ-FIREWALL-24, REQ-FIREWALL-124; owed: NET |
@@ -2094,7 +2094,7 @@ entered by the block that adds it.
 | M21.21 | - | in force | owed: NET |
 | M21.22 | amended 2026-12-22 | in force | owed: NET |
 | M21.23 | - | in force | owed: NET, OBSERVE |
-| M21.24 | - | in force | REQ-FIREWALL-160, REQ-FIREWALL-161, REQ-FIREWALL-162; owed: NET |
+| M21.24 | - | in force | REQ-FIREWALL-3, REQ-FIREWALL-4, REQ-FIREWALL-6, REQ-FIREWALL-160, REQ-FIREWALL-161, REQ-FIREWALL-162; owed: NET |
 | M21.25 | - | in force | REQ-VAULT-138; owed: NET, TEST |
 | M21.26 | amended 2026-12-21 | in force | owed: NET |
 | M21.27 | amended 2026-12-22 | in force | owed: NET, IMAGE |
