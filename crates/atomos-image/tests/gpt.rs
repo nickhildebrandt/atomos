@@ -16,7 +16,7 @@ use std::io::Write as _;
 use atomos_image::gpt::{self, Error, Guid, Kind, Partition, Table};
 use atomos_image::sector::Size;
 
-use common::{guid, u32_at, u64_at};
+use common::{guid, resealed, u32_at, u64_at};
 
 /// A disk of sixty-four mebibytes, which is more than a table needs and less
 /// than a test should write.
@@ -256,7 +256,7 @@ fn a_table_that_would_be_well_formed_and_wrong_is_refused() {
     let Err(Error::Impossible { why, .. }) = gpt::write(&inside_the_table) else {
         panic!("a partition that starts inside the table");
     };
-    assert!(why.contains("table itself"), "{why}");
+    assert!(why.contains("before the first sector"), "{why}");
 
     let empty = Table {
         partitions: vec![Partition {
@@ -476,7 +476,10 @@ fn a_table_read_takes_partitions_beside_those_it_held_which_stay_byte_for_byte()
     assert_eq!(held.len(), 2);
     assert_eq!(held[0].kind, Kind::EfiSystem.guid());
     assert_eq!(held[0].guid, guid(0x01));
-    assert_eq!((held[1].first, held[1].sectors), (2048 + 65_536, 32_768));
+    assert_eq!(
+        (held[1].extent.first(), held[1].extent.sectors()),
+        (2048 + 65_536, 32_768)
+    );
     assert_eq!(held[1].name, "atomos-data");
     assert!(found.backed_by(&written.back));
     assert!(!found.backed_by(&written.back[512..]), "too short");
@@ -813,7 +816,7 @@ fn a_table_of_4096_byte_sectors_is_read_edited_and_backed_as_one_of_512_is() {
     let held = found.held();
     assert_eq!(
         held.iter()
-            .map(|held| (held.number, held.first, held.sectors))
+            .map(|held| (held.number, held.extent.first(), held.extent.sectors()))
             .collect::<Vec<_>>(),
         [(1, 256, 8192), (2, 8448, 4096)]
     );
@@ -886,7 +889,7 @@ fn a_table_of_4096_byte_sectors_is_held_to_its_own_limits() {
     assert!(matches!(
         with(vec![partition(5, 8)]),
         Err(Error::Impossible {
-            why: "starts inside the partition table itself",
+            why: "starts before the first sector its table lets a partition use",
             ..
         })
     ));
@@ -953,6 +956,347 @@ fn a_disk_without_one_usable_sector_is_refused_and_one_more_sector_is_enough() {
     }
 }
 
+/// The front of [`two`] with its second entry's first and last sector set
+/// to `first` and `last`, sealed again.
+fn second_at(first: u64, last: u64) -> Vec<u8> {
+    let front = gpt::write(&two()).expect("a table").front;
+    resealed(&front, Size::Bytes512, |front| {
+        front[1024 + 128 + 32..1024 + 128 + 40].copy_from_slice(&first.to_le_bytes());
+        front[1024 + 128 + 40..1024 + 128 + 48].copy_from_slice(&last.to_le_bytes());
+    })
+}
+
+/// What `read` refuses of entry 2 of `front`, or `None` where it reads it.
+fn refused_second(front: &[u8]) -> Option<Error> {
+    match gpt::read(front, Size::Bytes512) {
+        Ok(_) => None,
+        Err(gpt::Malformed::Partition { number: 2, error }) => Some(error),
+        Err(other) => panic!("refused for another reason: {}", atomos_error::said(&other)),
+    }
+}
+
+#[test]
+fn an_entry_read_is_held_to_the_usable_sectors_at_each_boundary() {
+    // Boundary values of one entry's range against the UEFI Specification
+    // 2.10, 5.3.2 and 5.3.3 (oracle): a partition lies from its first
+    // sector to its last, both inside FirstUsableLBA (34 here) to
+    // LastUsableLBA (SECTORS - 34), and on no other's sectors -- the first
+    // entry holds 2048 to 67583. Each refusal names the entry by its number.
+    let last_usable = SECTORS - 34;
+    let first_free = 2048 + 65_536;
+    // first = last: one sector, a partition.
+    let one = gpt::read(&second_at(first_free, first_free), Size::Bytes512).expect("one sector");
+    let extent = one.held()[1].extent;
+    assert_eq!(
+        (extent.first(), extent.last(), extent.sectors()),
+        (first_free, first_free, 1)
+    );
+    assert_eq!(extent.end(), first_free + 1);
+    // first > last: none.
+    assert_eq!(
+        refused_second(&second_at(first_free, first_free - 1)),
+        Some(Error::Impossible {
+            name: "atomos-data".to_owned(),
+            why: "ends before it begins",
+        })
+    );
+    // The first usable sector, and the one before it.
+    assert_eq!(refused_second(&second_at(34, 100)), None);
+    assert_eq!(
+        refused_second(&second_at(33, 100)),
+        Some(Error::Impossible {
+            name: "atomos-data".to_owned(),
+            why: "starts before the first sector its table lets a partition use",
+        })
+    );
+    // The last usable sector, and the one after it.
+    assert_eq!(refused_second(&second_at(first_free, last_usable)), None);
+    assert_eq!(
+        refused_second(&second_at(first_free, last_usable + 1)),
+        Some(Error::OutOfRange {
+            name: "atomos-data".to_owned(),
+            first: first_free,
+            last: last_usable + 1,
+            usable: last_usable,
+        })
+    );
+    // The largest number an entry holds, as its last sector and as both:
+    // refused, never counted with (R28-8: `last + 1` aborted every caller).
+    for (first, last) in [(first_free, u64::MAX), (u64::MAX, u64::MAX)] {
+        assert_eq!(
+            refused_second(&second_at(first, last)),
+            Some(Error::OutOfRange {
+                name: "atomos-data".to_owned(),
+                first,
+                last: u64::MAX,
+                usable: last_usable,
+            })
+        );
+    }
+    // On the first entry's last sector, and right after it.
+    assert_eq!(
+        refused_second(&second_at(first_free - 1, first_free + 10)),
+        Some(Error::Overlap {
+            first: "ESP".to_owned(),
+            second: "atomos-data".to_owned(),
+        })
+    );
+    assert_eq!(
+        refused_second(&second_at(first_free, first_free + 10)),
+        None
+    );
+    // Said whole: the entry, then what is wrong with it.
+    let said = atomos_error::said(
+        &gpt::read(&second_at(first_free, u64::MAX), Size::Bytes512).expect_err("refused"),
+    );
+    assert!(
+        said.starts_with("the partition table's entry 2 is no partition a disk can hold"),
+        "{said}"
+    );
+    assert!(
+        said.contains("runs from sector 67584 to 18446744073709551615"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_header_s_usable_sectors_lie_between_its_entries_and_its_backup_s() {
+    // Boundary values of the header's FirstUsableLBA, LastUsableLBA and
+    // AlternateLBA (the UEFI Specification 2.10, 5.3.2; oracle): the usable
+    // sectors begin after the 32 of the primary's entries, end no earlier
+    // than they begin, and end before the 32 of the backup's, which lie
+    // right before the backup header.
+    let front = gpt::write(&gpt::Table {
+        partitions: Vec::new(),
+        ..two()
+    })
+    .expect("a table")
+    .front;
+    let header = |first: u64, last: u64, backup: u64| {
+        resealed(&front, Size::Bytes512, |front| {
+            front[512 + 32..512 + 40].copy_from_slice(&backup.to_le_bytes());
+            front[512 + 40..512 + 48].copy_from_slice(&first.to_le_bytes());
+            front[512 + 48..512 + 56].copy_from_slice(&last.to_le_bytes());
+        })
+    };
+    let read = |first, last, backup| gpt::read(&header(first, last, backup), Size::Bytes512);
+    let unusual = |first, last, backup| match read(first, last, backup) {
+        Err(gpt::Malformed::Unusual { why }) => why,
+        other => panic!("not refused as unusual: {other:?}"),
+    };
+    let backup = SECTORS - 1;
+    // As written: 34 to SECTORS - 34, the backup's entries from SECTORS - 33.
+    let found = read(34, backup - 33, backup).expect("as written");
+    assert_eq!(
+        (found.first_usable(), found.last_usable()),
+        (34, backup - 33)
+    );
+    assert_eq!(
+        unusual(33, backup - 33, backup),
+        "its partitions' sectors begin inside its own entries"
+    );
+    assert!(read(1000, 1000, backup).is_ok(), "one usable sector");
+    assert_eq!(
+        unusual(1000, 999, backup),
+        "its partitions' sectors end before they begin"
+    );
+    assert_eq!(
+        unusual(34, backup - 32, backup),
+        "its partitions' sectors reach into its backup"
+    );
+    assert_eq!(
+        unusual(34, u64::MAX, backup),
+        "its partitions' sectors reach into its backup"
+    );
+    // A backup header said to be at the last sector a number counts: read,
+    // and no disk's -- compared with the disk, never counted from.
+    let far = read(34, backup - 33, u64::MAX).expect("read");
+    assert!(!far.written_for(SECTORS));
+    assert!(!far.written_for(0));
+    assert!(found.written_for(SECTORS));
+    assert!(!found.written_for(SECTORS + 1));
+}
+
+#[test]
+fn a_partition_added_to_a_table_read_is_held_to_its_own_header_s_first_usable_sector() {
+    // A table whose usable sectors begin later than its entries end -- the
+    // header's FirstUsableLBA 2048 -- takes no partition before it
+    // (partition: before, at).
+    let front = gpt::write(&gpt::Table {
+        partitions: Vec::new(),
+        ..two()
+    })
+    .expect("a table")
+    .front;
+    let later = resealed(&front, Size::Bytes512, |front| {
+        front[512 + 40..512 + 48].copy_from_slice(&2048u64.to_le_bytes());
+    });
+    let found = gpt::read(&later, Size::Bytes512).expect("read");
+    let at = |first| Partition {
+        first,
+        sectors: 8,
+        ..third("atomos")
+    };
+    assert!(matches!(
+        found.with(&[at(2047)]),
+        Err(Error::Impossible {
+            why: "starts before the first sector its table lets a partition use",
+            ..
+        })
+    ));
+    assert!(found.with(&[at(2048)]).is_ok());
+    // And one whose sectors no number counts, refused rather than counted.
+    assert_eq!(
+        found.with(&[Partition {
+            first: u64::MAX,
+            sectors: 2,
+            ..third("atomos")
+        }]),
+        Err(Error::Impossible {
+            name: "atomos".to_owned(),
+            why: "ends past the last sector a number of 64 bits counts",
+        })
+    );
+}
+
+/// One entry's sector, chosen for the boundaries a reader meets: the
+/// small disk's own sectors around its usable ones, and the largest
+/// numbers an entry holds.
+fn a_sector() -> impl proptest::strategy::Strategy<Value = u64> {
+    proptest::prop_oneof![
+        8 => 30u64..300,
+        1 => proptest::strategy::Just(u64::MAX),
+        1 => proptest::strategy::Just(u64::MAX - 1),
+    ]
+}
+
+/// A header's usable sectors and backup, `(first, last, backup)`, and its
+/// entries, `(first, last, place)`.
+type Said = ((u64, u64, u64), Vec<(u64, u64, usize)>);
+
+/// A table laid out as a tool lays one out -- partitions one after another
+/// with gaps, inside usable sectors that end right before the backup's
+/// entries or a little earlier -- with, at times, one sector of one entry
+/// replaced by [`a_sector`]: the tables `read` accepts, and the ones a
+/// single number makes it refuse.
+fn a_laid_table() -> impl proptest::strategy::Strategy<Value = Said> {
+    use proptest::strategy::Strategy as _;
+    (
+        34u64..64,
+        proptest::collection::vec((0u64..8, 1u64..40), 0..6),
+        0u64..4,
+        proptest::option::of((0usize..6, a_sector(), proptest::bool::ANY)),
+    )
+        .prop_map(|(first_usable, runs, spare, replaced)| {
+            let mut next = first_usable;
+            let mut entries: Vec<(u64, u64, usize)> = runs
+                .iter()
+                .enumerate()
+                .map(|(place, (gap, length))| {
+                    let first = next + gap;
+                    next = first + length;
+                    (first, next - 1, place)
+                })
+                .collect();
+            let last_usable = (next - 1).max(first_usable) + spare;
+            if let Some((which, sector, last)) = replaced
+                && let Some(entry) = entries.get_mut(which)
+            {
+                if last {
+                    entry.1 = sector;
+                } else {
+                    entry.0 = sector;
+                }
+            }
+            (
+                (first_usable, last_usable, last_usable + 33 + spare),
+                entries,
+            )
+        })
+}
+
+/// Any header and entries: every number [`a_sector`].
+fn a_said_table() -> impl proptest::strategy::Strategy<Value = Said> {
+    (
+        (a_sector(), a_sector(), a_sector()),
+        proptest::collection::vec((a_sector(), a_sector(), 0usize..128), 0..6),
+    )
+}
+
+proptest::proptest! {
+    #[test]
+    fn every_table_read_holds_disjoint_partitions_inside_its_usable_sectors(
+        (usable, entries) in proptest::prop_oneof![a_laid_table(), a_said_table()],
+    ) {
+        // Property (invariant of the UEFI Specification 2.10, 5.3.2 and
+        // 5.3.3): whatever a header and its entries say, sealed so that
+        // the checksums hold, a table `read` accepts holds partitions inside
+        // its usable sectors, none on another's sectors, whose sectors sum
+        // to no more than the usable ones -- and so no more than the disk
+        // its backup header ends; and it accepts exactly the tables a
+        // reference reading of those rules accepts (decision table).
+        let (first_usable, last_usable, backup) = usable;
+        let front = gpt::write(&gpt::Table {
+            partitions: Vec::new(),
+            ..two()
+        })
+        .expect("a table")
+        .front;
+        let sealed = resealed(&front, Size::Bytes512, |front| {
+            front[512 + 32..512 + 40].copy_from_slice(&backup.to_le_bytes());
+            front[512 + 40..512 + 48].copy_from_slice(&first_usable.to_le_bytes());
+            front[512 + 48..512 + 56].copy_from_slice(&last_usable.to_le_bytes());
+            for (first, last, place) in &entries {
+                let entry = &mut front[1024 + place * 128..1024 + (place + 1) * 128];
+                entry[..16].copy_from_slice(&Kind::LinuxData.guid().bytes());
+                entry[32..40].copy_from_slice(&first.to_le_bytes());
+                entry[40..48].copy_from_slice(&last.to_le_bytes());
+            }
+        });
+        // The reference: each entry's place once, the last written of it.
+        let mut placed: std::collections::BTreeMap<usize, (u64, u64)> =
+            std::collections::BTreeMap::new();
+        for (first, last, place) in &entries {
+            placed.insert(*place, (*first, *last));
+        }
+        let ranges: Vec<(u64, u64)> = placed.values().copied().collect();
+        let header_holds = first_usable >= 34
+            && last_usable >= first_usable
+            && u128::from(last_usable) + 32 < u128::from(backup);
+        let entries_hold = ranges.iter().enumerate().all(|(index, (first, last))| {
+            first <= last
+                && *first >= first_usable
+                && *last <= last_usable
+                && ranges[..index]
+                    .iter()
+                    .all(|(other_first, other_last)| last < other_first || first > other_last)
+        });
+        let read = gpt::read(&sealed, Size::Bytes512);
+        proptest::prop_assert_eq!(read.is_ok(), header_holds && entries_hold, "{:?}", read);
+        if let Ok(found) = read {
+            let held = found.held();
+            proptest::prop_assert_eq!(held.len(), ranges.len());
+            let mut sum = 0u64;
+            for (index, one) in held.iter().enumerate() {
+                let extent = one.extent;
+                proptest::prop_assert!(extent.first() >= found.first_usable());
+                proptest::prop_assert!(extent.last() <= found.last_usable());
+                proptest::prop_assert_eq!(extent.sectors(), extent.end() - extent.first());
+                for other in &held[..index] {
+                    proptest::prop_assert!(
+                        extent.last() < other.extent.first() || extent.first() > other.extent.last()
+                    );
+                }
+                sum += extent.sectors();
+            }
+            proptest::prop_assert!(sum <= found.last_usable() - found.first_usable() + 1);
+            proptest::prop_assert!(sum <= found.backup());
+            // What it holds is what it may keep: nothing added is no change.
+            proptest::prop_assert_eq!(found.with(&[]).expect("as it was"), found.written());
+        }
+    }
+}
+
 proptest::proptest! {
     #[test]
     fn any_table_of_either_sector_size_is_read_back_as_it_was_written(
@@ -998,7 +1342,7 @@ proptest::proptest! {
         let held: Vec<(u32, u64, u64, String)> = found
             .held()
             .into_iter()
-            .map(|held| (held.number, held.first, held.sectors, held.name))
+            .map(|held| (held.number, held.extent.first(), held.extent.sectors(), held.name))
             .collect();
         let expected: Vec<(u32, u64, u64, String)> = (1..)
             .zip(&partitions)

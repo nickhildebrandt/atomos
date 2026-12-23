@@ -129,6 +129,10 @@ atomos-error = { path = "../crates/atomos-error" }
 # (`read_hardware`), what an image needs of it (`read_requirements`), and
 # the parts it is made of (`read_hardware_parts`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
+# The CRC32 a GPT's header and entry array carry, taken anew over a
+# mutated table so that the fuzzer reaches what lies behind them
+# (`read_partition_table`; archreview-r28 R28-8).
+atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }

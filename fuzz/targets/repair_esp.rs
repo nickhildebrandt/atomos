@@ -10,6 +10,14 @@
 //! Whatever a disk holds, each reading and each repair ends in an answer or
 //! an error -- never a panic, which in PID 1 is a machine that stops before
 //! it can say why, nor a read without bound.
+//!
+//! Each run is made twice: on the bytes as they are, which fuzzes the
+//! check of a long name's checksum itself, and on the bytes with every
+//! long name's pieces carrying the checksum of the entry they come before
+//! (Microsoft's FAT specification, `ChkSum`), which reaches the long names
+//! a mutated alias would otherwise lose (archreview-r28 R28-8: a fuzzer
+//! without comparison feedback does not forge a checksum). The checksum is
+//! this harness's own, never the product's.
 
 use std::cell::RefCell;
 
@@ -67,8 +75,41 @@ impl Medium for Sparse<'_> {
     }
 }
 
-/// One run: the volume opened, read, repaired as at a start, and written.
+/// One run on the bytes as they are, and one with their long names'
+/// checksums taken anew.
 fn exercise(data: &[u8]) {
+    repaired(data);
+    repaired(&named(data));
+}
+
+/// `data` with every run of long-name pieces -- 32-byte entries of the
+/// attribute FAT gives them, at a multiple of 32 bytes as every directory
+/// entry is -- carrying the checksum of the eleven characters of the entry
+/// that follows it, where one follows: FAT's `ChkSum`, each character added
+/// to the sum turned right by one bit.
+fn named(data: &[u8]) -> Vec<u8> {
+    let mut named = data.to_vec();
+    let mut pieces: Vec<usize> = Vec::new();
+    for (index, entry) in data.as_chunks::<32>().0.iter().enumerate() {
+        if entry[11] == long_names::PIECE {
+            pieces.push(index * 32);
+            continue;
+        }
+        if entry[0] != 0 && entry[0] != 0xE5 {
+            let sum = entry[..11]
+                .iter()
+                .fold(0u8, |sum, byte| sum.rotate_right(1).wrapping_add(*byte));
+            for at in &pieces {
+                named[at + 13] = sum;
+            }
+        }
+        pieces.clear();
+    }
+    named
+}
+
+/// One run: the volume opened, read, repaired as at a start, and written.
+fn repaired(data: &[u8]) {
     let disk = Sparse {
         front: data,
         written: RefCell::new(Vec::new()),
