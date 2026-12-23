@@ -1259,13 +1259,98 @@ fn load(loading: &Loading<'_>) -> String {
     )
 }
 
+/// What trims `pool`'s disks, as `sh` runs it: `zpool trim -w`, which
+/// waits for every disk's end -- the whole pool, where every disk of it can
+/// be written. OpenZFS trims only a disk it can write to, and refuses the
+/// whole trim for one it cannot: a disk ZFS did not find as it imported the
+/// pool, listed by its GUID rather than by a device's path and `UNAVAIL`
+/// (`cannot trim '<guid>': invalid device`, and no waiting for the rest --
+/// `a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back`,
+/// 2026-12-22), and one `OFFLINE`, `FAULTED` or `REMOVED` as well. Where
+/// `zpool list -v -P` says such a disk (`health`), the disks it can write
+/// to, `ONLINE` or `DEGRADED`, are named instead, and the others left to
+/// the health check, which says the pool is degraded: the one word of it.
+/// A disk that takes no discard has nothing to trim, and says so -- the
+/// whole pool's `no devices in pool support trim operations`, or a named
+/// disk's `trim operations are not supported by this device`, after which
+/// the others' trims are waited for (`zpool wait -t trim`), since the
+/// refusal ends `zpool trim` before its wait. Anything else, and a pool
+/// whose disks cannot be listed, is said at the journal's error level, and
+/// fails the unit.
+fn trim(pool: &str) -> String {
+    format!(
+        "listed=$({ZPOOL} list -H -v -P -o name,health {pool} 2>&1) || \
+         {{ printf '%s\\n' \"$listed\" | sed 's/^/<3>/'; exit 1; }}; \
+         tab=$(printf '\\t'); \
+         named=$(printf '%s\\n' \"$listed\" | {{ gone=; there=; \
+           while IFS=\"$tab\" read -r name health; do \
+             case \"$name\" in /dev/*|[0-9]*) \
+               case \"$health\" in \
+                 ONLINE|DEGRADED) there=\"$there $name\" ;; \
+                 OFFLINE|UNAVAIL|FAULTED|REMOVED) gone=1 ;; \
+               esac ;; \
+             esac; \
+           done; [ -z \"$gone\" ] || echo $there; }}); \
+         said=$({ZPOOL} trim -w {pool} $named 2>&1) && exit 0; \
+         case \"$said\" in \
+           *'support trim operations'*) echo \"no disk of the pool {pool} takes a discard\"; exit 0 ;; \
+         esac; \
+         if [ -n \"$said\" ] && \
+            [ -z \"$(printf '%s\\n' \"$said\" | grep -v 'not supported by this device')\" ]; then \
+           printf '%s\\n' \"$said\"; {ZPOOL} wait -t trim {pool}; exit; \
+         fi; \
+         [ -n \"$said\" ] || said=\"zpool trim of the pool {pool} failed, and said nothing\"; \
+         printf '%s\\n' \"$said\" | sed 's/^/<3>/'; exit 1"
+    )
+}
+
+/// What checks the health of `pool`'s devices, as `sh` runs it: OpenZFS's
+/// own word, `zpool status -x` -- which says of a pool with nothing to
+/// report that it `is healthy`, in those words, and of any other what it
+/// is, why and what to do -- said whole, the unit passing; or every line of
+/// it at the journal's error level, the unit failing.
+fn health(pool: &str) -> String {
+    format!(
+        "said=$({ZPOOL} status -x {pool} 2>&1); \
+         if [ \"$said\" = \"pool '{pool}' is healthy\" ]; then echo \"$said\"; exit 0; fi; \
+         printf '%s\\n' \"$said\" | sed 's/^/<3>/'; exit 1"
+    )
+}
+
+/// What watches how full `pool` is, as `sh` runs it: the share of the room
+/// its datasets may fill that is taken, as ZFS counts both of its root
+/// dataset -- `used`, each reservation within it counted whole, against
+/// `used` and `available` together, ZFS's own reserve (its slop space) left
+/// out. At [`FULL`] per cent, said at the journal's warning level, the unit
+/// failing; under it, said, the unit passing; and where ZFS says no room,
+/// why, at the error level.
+///
+/// Not `zpool list`'s `capacity`, the share of the pool's blocks that are
+/// written: a pool nothing more can be written to has ZFS's reserve and
+/// every reservation not yet written to still unwritten, and on a pool of a
+/// few gibibytes that is more than a tenth of it -- a full pool there never
+/// reached nine tenths (`a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back`,
+/// 2026-12-22).
+fn room(pool: &str) -> String {
+    format!(
+        "said=$({ZFS} get -H -p -o value used,available {pool} 2>&1) || \
+         {{ printf '%s\\n' \"$said\" | sed 's/^/<3>/'; exit 1; }}; \
+         set -- $said; \
+         [ $# = 2 ] && [ $(($1 + $2)) -gt 0 ] || \
+         {{ echo \"<3>the room of the pool {pool} is said as $*\"; exit 1; }}; \
+         used=$(( $1 * 100 / ($1 + $2) )); \
+         if [ \"$used\" -ge {FULL} ]; then echo \"<4>the pool {pool} is $used % full\"; exit 1; fi; \
+         echo \"the pool {pool} is $used % full\""
+    )
+}
+
 /// What looks after each pool, each a service of atomos's and its timer,
 /// `atomos-<what>-<pool>`: its scrub, its trim, the check of its devices'
 /// health and of its room.
 const LOOKED_AFTER: [&str; 4] = ["scrub", "trim", "device-errors", "pool-room"];
 
-/// How full a pool may get before it is said: nine tenths of what it can
-/// hold (Q-296).
+/// How full a pool may get before it is said: nine tenths of the room its
+/// datasets may fill (Q-296), as the room watch reads it.
 pub const FULL: u32 = 90;
 
 /// A pool looked after: scrubbed every month and trimmed every week, its
@@ -1275,23 +1360,9 @@ pub const FULL: u32 = 90;
 /// the kernel, and each service waits for its end; the two that look hold
 /// nothing of root's.
 fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
-    let trim = format!(
-        "said=$({ZPOOL} trim -w {pool} 2>&1) && exit 0; \
-         case \"$said\" in \
-           *'support trim operations'*) echo \"no disk of the pool {pool} takes a discard\" ;; \
-           *) printf '<3>%s\\n' \"$said\"; exit 1 ;; \
-         esac"
-    );
-    let errors = format!(
-        "said=$({ZPOOL} status -x {pool} 2>&1); \
-         if [ \"$said\" = \"pool '{pool}' is healthy\" ]; then echo \"$said\"; exit 0; fi; \
-         printf '%s\\n' \"$said\" | sed 's/^/<3>/'; exit 1"
-    );
-    let room = format!(
-        "used=$({ZPOOL} list -H -p -o capacity {pool}) || exit 1; \
-         if [ \"$used\" -ge {FULL} ]; then echo \"<4>the pool {pool} is $used % full\"; exit 1; fi; \
-         echo \"the pool {pool} is $used % full\""
-    );
+    let trim = trim(pool);
+    let errors = health(pool);
+    let room = room(pool);
     let [scrubbed, trimmed, checked, watched] = LOOKED_AFTER;
     for (what, description, start, administers, calendar, spread) in [
         (
@@ -1438,50 +1509,109 @@ mod tests {
         }
     }
 
-    /// A stand-in for `zpool` that answers as the environment says -- and
-    /// only where it is told the one device `atomos-pools` said, never asked
-    /// to look at every device -- one for `atomos-pools` that says the pool
-    /// was created with the GUID 2 and is taken from `/dev/vdb1`, and one for
-    /// `sleep` that does not wait: what the import decides, in no time.
+    /// A stand-in for `zpool` that answers as the environment says of the
+    /// pool `$POOL`, `$GUID` -- and only where it is told the one device
+    /// `atomos-pools` said, never asked to look at every device -- one for
+    /// `atomos-pools` that says the pool was created with that GUID and is
+    /// taken from `/dev/vdb1`, and one for `sleep` that does not wait: what
+    /// the import decides, in no time.
     const ZPOOL: &str = "#!/bin/sh\n\
         case \"$*\" in\n\
-        'list -H -o name data') [ -n \"$IMPORTED\" ] && echo data ;;\n\
-        'list -H -o health data') echo \"$HEALTH\" ;;\n\
-        'get -H -o value guid data') echo 2 ;;\n\
-        'import -d /dev/vdb1') printf '%b' \"$LISTED\" ;;\n\
-        'import -N -o cachefile=none -d /dev/vdb1 2') echo imported >> \"$CALLS\"; exit \"$REFUSES\" ;;\n\
+        \"list -H -o name $POOL\") [ -n \"$IMPORTED\" ] && echo \"$POOL\" ;;\n\
+        \"list -H -o health $POOL\") echo \"$HEALTH\" ;;\n\
+        \"get -H -o value guid $POOL\") echo \"$GUID\" ;;\n\
+        'import -d /dev/vdb1') printf '%s\\n' \"$LISTED\" ;;\n\
+        \"import -N -o cachefile=none -d /dev/vdb1 $GUID\") echo imported >> \"$CALLS\"; exit \"$REFUSES\" ;;\n\
         *) echo \"asked $*\" >&2; exit 2 ;;\n\
         esac\n";
 
-    /// How `zpool import` lists a pool it found, in `state`.
-    fn listed(state: &str) -> String {
-        format!(
-            "   pool: other\\n     id: 1\\n  state: ONLINE\\n\\n   pool: data\\n     id: 2\\n\
-             \x20 state: {state}\\n status: One or more devices are missing.\\n"
-        )
+    /// What `zpool import` printed of pools on files of a running machine's
+    /// memory, recorded from `a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back`
+    /// (`tests/fixtures/zpool`), which that run holds to what it prints
+    /// each time: a mirror and a pool of one, both seen whole, and then the
+    /// mirror with its second member missing.
+    const IMPORTED: &str = include_str!("../tests/fixtures/zpool/zpool-import.txt");
+
+    /// The pool `name` of [`IMPORTED`], by its name and its GUID as `zpool
+    /// import` lists it -- read from the recording, whose GUIDs are each
+    /// run's own: the mirror, `atomos-listing`, or the pool of one beside
+    /// it, `atomos-other`.
+    fn recorded(name: &'static str) -> (&'static str, &'static str) {
+        let mut lines = IMPORTED.lines().map(str::trim);
+        lines
+            .find(|line| line.strip_prefix("pool: ") == Some(name))
+            .unwrap_or_else(|| panic!("{name} is not in the recording"));
+        let guid = lines
+            .find_map(|line| line.strip_prefix("id: "))
+            .unwrap_or_else(|| panic!("the recording says no id of {name}"));
+        (name, guid)
     }
 
-    /// The import of the pool `data` run where `zpool` answers so: what it
-    /// said, and whether it imported.
-    fn run(imported: bool, listed: &str, refuses: bool, health: &str) -> (Output, bool) {
+    /// The mirror of [`IMPORTED`].
+    fn mirror() -> (&'static str, &'static str) {
+        recorded("atomos-listing")
+    }
+
+    #[test]
+    fn each_pool_of_the_recording_is_known_by_the_guid_it_lists_it_by_wherever_it_lists_it() {
+        // Read, never written down: a recording made again has GUIDs of its
+        // own. Each pool is listed under both headings by one GUID, a
+        // number, and the two pools' differ.
+        let (mirror, other) = (mirror(), recorded("atomos-other"));
+        for (name, guid) in [mirror, other] {
+            assert!(guid.bytes().all(|byte| byte.is_ascii_digit()), "{guid}");
+            for heading in [WHOLE, MISSING] {
+                let part = listed(heading);
+                if part.contains(&format!("pool: {name}\n")) {
+                    assert!(part.contains(&format!("id: {guid}\n")), "{part}");
+                }
+            }
+        }
+        assert_ne!(mirror.1, other.1);
+    }
+
+    /// What [`IMPORTED`] lists under its heading `heading`.
+    fn listed(heading: &str) -> &'static str {
+        let from = IMPORTED.find(heading).expect("the heading") + heading.len();
+        let part = &IMPORTED[from..];
+        part[..part.find("\n==").unwrap_or(part.len())].trim_matches('\n')
+    }
+
+    /// Of a pool seen whole, and of one seen with a member missing.
+    const WHOLE: &str = "== seen whole";
+    const MISSING: &str = "== seen with a member missing";
+
+    /// The import of the pool `pool`, created with the GUID `guid`, run
+    /// where `zpool` answers so: what it said, and whether it imported.
+    fn run(
+        (pool, guid): (&str, &str),
+        imported: bool,
+        listed: &str,
+        (refuses, health): (bool, &str),
+    ) -> (Output, bool) {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         for (name, script) in [
             ("zpool", ZPOOL),
-            ("atomos-pools", "#!/bin/sh\necho 'recorded 2 /dev/vdb1'\n"),
+            (
+                "atomos-pools",
+                "#!/bin/sh\necho \"recorded $GUID /dev/vdb1\"\n",
+            ),
             ("zfs", "#!/bin/sh\n"),
         ] {
             atomos_testkit::executable::write(at.join(name), script, 0o755);
         }
         sleeps_none(at);
         let calls = at.join("calls");
-        let script = super::import(("data", false), &[])
+        let script = super::import((pool, false), &[])
             .replace(super::ZPOOL, &by(&at.join("zpool")))
             .replace(super::ZFS, &by(&at.join("zfs")))
             .replace(super::CHECKER, &by(&at.join("atomos-pools")));
         let output = atomos_testkit::run::command("sh")
             .args(["-c", &script])
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+            .env("POOL", pool)
+            .env("GUID", guid)
             .env("IMPORTED", if imported { "1" } else { "" })
             .env("LISTED", listed)
             .env("REFUSES", if refuses { "1" } else { "0" })
@@ -1567,16 +1697,275 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
         assert!(asked.is_empty(), "{asked}");
     }
 
+    /// What OpenZFS 2.4.5 printed of the pool `data` on a running machine,
+    /// recorded from `a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back`
+    /// (`tests/fixtures/zpool`), which that run holds to what it prints
+    /// each time: `zpool status -x` of the mirror healthy, and of it started
+    /// with its second disk absent.
+    const HEALTHY: &str = include_str!("../tests/fixtures/zpool/zpool-status-x-healthy.txt");
+    const DEGRADED: &str = include_str!("../tests/fixtures/zpool/zpool-status-x-degraded.txt");
+
+    /// The health check of the pool `data` run where `zpool status -x`
+    /// prints `said`: what it said, and whether it passed.
+    fn checked(said: &str) -> Output {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("zpool"),
+            "#!/bin/sh\n[ \"$*\" = 'status -x data' ] || exit 2\nprintf '%s' \"$SAID\"\n",
+            0o755,
+        );
+        let script = super::health("data").replace(super::ZPOOL, &by(&at.join("zpool")));
+        atomos_testkit::run::command("sh")
+            .args(["-c", &script])
+            .env("SAID", said)
+            .output()
+            .expect("sh runs")
+    }
+
+    #[test]
+    fn a_healthy_pool_passes_its_check_in_openzfs_s_own_words() {
+        let output = checked(HEALTHY);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{}\n", HEALTHY.trim_end())
+        );
+    }
+
+    #[test]
+    fn a_degraded_pool_fails_its_check_with_every_line_openzfs_said_at_the_error_level() {
+        // State partition: what OpenZFS said of the mirror with a member
+        // absent. The oracle is its text: each line, in its order, behind
+        // the journal's error level -- and nothing else.
+        let output = checked(DEGRADED);
+        assert!(!output.status.success());
+        let said: Vec<String> = DEGRADED
+            .trim_end()
+            .lines()
+            .map(|line| format!("<3>{line}"))
+            .collect();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .collect::<Vec<_>>(),
+            said
+        );
+        assert!(DEGRADED.contains("state: DEGRADED"), "{DEGRADED}");
+        // A healthy word of another pool's, or one not whole, is no health
+        // of this one's.
+        for other in ["pool 'other' is healthy", "pool 'data' is healthy, mostly"] {
+            let output = checked(other);
+            assert!(!output.status.success(), "{other}");
+            assert_eq!(
+                String::from_utf8_lossy(&output.stdout),
+                format!("<3>{other}\n")
+            );
+        }
+    }
+
+    /// What `zpool list -v -P -o name,health` listed of the devices of the
+    /// pool `data`, a mirror of two, on a running machine -- whole, and
+    /// started with its second disk absent, which OpenZFS names by its GUID
+    /// and says `UNAVAIL` -- recorded from
+    /// `a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back`
+    /// (`tests/fixtures/zpool`), which that run holds to what it lists each
+    /// time.
+    const LISTED_WHOLE: &str = include_str!("../tests/fixtures/zpool/zpool-list-v-whole.txt");
+    const LISTED_ABSENT: &str = include_str!("../tests/fixtures/zpool/zpool-list-v-degraded.txt");
+
+    /// The trim of the pool `data` run where `zpool list -v -P` lists
+    /// `listed` -- or fails, where it is `None` -- and `zpool trim` ends with
+    /// `ended`, saying `said`: what the trim said and whether it passed, and
+    /// what `zpool trim` and `zpool wait` were asked, a line each, if they
+    /// were.
+    fn trimmed(listed: Option<&str>, (ended, said): (u8, &str)) -> (Output, Option<String>) {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("zpool"),
+            "#!/bin/sh\ncase \"$1\" in\n\
+             list) [ \"$*\" = 'list -H -v -P -o name,health data' ] || exit 2\n\
+             [ -n \"$LISTED\" ] || { echo \"cannot open 'data': no such pool\" >&2; exit 1; }\n\
+             printf '%s\\n' \"$LISTED\" ;;\n\
+             trim) echo \"$*\" >> \"${0%/*}/asked\"; printf '%s\\n' \"$SAID\" >&2; exit \"$ENDED\" ;;\n\
+             wait) echo \"$*\" >> \"${0%/*}/asked\" ;;\n\
+             *) exit 2 ;;\nesac\n",
+            0o755,
+        );
+        let script = super::trim("data").replace(super::ZPOOL, &by(&at.join("zpool")));
+        let output = atomos_testkit::run::command("sh")
+            .args(["-c", &script])
+            .env("LISTED", listed.unwrap_or_default())
+            .env("ENDED", ended.to_string())
+            .env("SAID", said)
+            .output()
+            .expect("sh runs");
+        let asked = std::fs::read_to_string(at.join("asked"))
+            .ok()
+            .map(|asked| asked.trim_end().to_owned());
+        (output, asked)
+    }
+
+    #[test]
+    fn every_disk_of_a_pool_that_is_there_is_trimmed_and_one_absent_left_to_the_health_check() {
+        // State partition, on what OpenZFS listed: the mirror whole, the
+        // whole pool trimmed; with its second absent -- listed by its GUID,
+        // `UNAVAIL`, which `zpool trim` refuses the whole trim for -- the one
+        // there, named. And the second taken offline, by its path: what no
+        // run here listed, the recording whole with its health changed.
+        let offline = LISTED_WHOLE.replace("/dev/vdc1\tONLINE", "/dev/vdc1\tOFFLINE");
+        assert_ne!(
+            offline, LISTED_WHOLE,
+            "the recording lists /dev/vdc1 ONLINE"
+        );
+        for (listed, asked) in [
+            (LISTED_WHOLE, "trim -w data"),
+            (LISTED_ABSENT, "trim -w data /dev/vdb1"),
+            (offline.as_str(), "trim -w data /dev/vdb1"),
+        ] {
+            let (output, trim) = trimmed(Some(listed), (0, ""));
+            assert!(output.status.success(), "{output:?}");
+            assert_eq!(trim.as_deref(), Some(asked));
+        }
+        // No disk of it takes a discard: nothing to trim, and said.
+        let (output, _) = trimmed(
+            Some(LISTED_WHOLE),
+            (
+                255,
+                "cannot trim: no devices in pool support trim operations",
+            ),
+        );
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "no disk of the pool data takes a discard\n"
+        );
+        // A named disk that takes no discard: nothing to trim on it, said,
+        // and the others' trims waited for. libzfs's text for it
+        // (`EZFS_TRIM_NOTSUP`); no run here gave a disk without discard.
+        let refused = "cannot trim '/dev/vdb1': trim operations are not supported by this device";
+        let (output, trim) = trimmed(Some(LISTED_ABSENT), (255, refused));
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{refused}\n")
+        );
+        assert_eq!(
+            trim.as_deref(),
+            Some("trim -w data /dev/vdb1\nwait -t trim data")
+        );
+        // Any other refusal: said at the error level, and failed.
+        let (output, _) = trimmed(
+            Some(LISTED_WHOLE),
+            (255, "cannot trim '/dev/vdb1': device is too small"),
+        );
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "<3>cannot trim '/dev/vdb1': device is too small\n"
+        );
+        // A refusal that says nothing: failed all the same, and said.
+        let (output, _) = trimmed(Some(LISTED_WHOLE), (1, ""));
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "<3>zpool trim of the pool data failed, and said nothing\n"
+        );
+        // Its devices not listed: failed, why said, and nothing trimmed.
+        let (output, trim) = trimmed(None, (0, ""));
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "<3>cannot open 'data': no such pool\n"
+        );
+        assert_eq!(trim, None);
+    }
+
+    /// The room watch of the pool `data` run where `zfs` says its root
+    /// dataset has `used` bytes and `available` more -- neither, where it
+    /// says nothing: what it said, and whether it passed.
+    fn watched(used: &str, available: &str) -> Output {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("zfs"),
+            "#!/bin/sh\n[ \"$*\" = 'get -H -p -o value used,available data' ] || exit 2\n\
+             [ -n \"$USED\" ] || { echo \"cannot open 'data': $AVAILABLE\" >&2; exit 1; }\n\
+             printf '%s\\n%s\\n' \"$USED\" \"$AVAILABLE\"\n",
+            0o755,
+        );
+        let script = super::room("data").replace(super::ZFS, &by(&at.join("zfs")));
+        atomos_testkit::run::command("sh")
+            .args(["-c", &script])
+            .env("USED", used)
+            .env("AVAILABLE", available)
+            .output()
+            .expect("sh runs")
+    }
+
+    #[test]
+    fn a_pool_is_said_full_from_nine_tenths_of_the_room_its_datasets_may_fill() {
+        // Boundary values around FULL, 90 %: the share is taken whole,
+        // never rounded up -- 89.9 % is 89.
+        for (used, available, passes, said) in [
+            ("899", "101", true, "the pool data is 89 % full\n"),
+            ("900", "100", false, "<4>the pool data is 90 % full\n"),
+            ("901", "99", false, "<4>the pool data is 90 % full\n"),
+            // Nothing left to write: the full pool the disk disturbance
+            // makes (Q-265).
+            ("1000", "0", false, "<4>the pool data is 100 % full\n"),
+            // A pool of 20 GB, its journal's reservation of 2 GB all that
+            // is taken: a tenth, as ZFS counts a reservation whole.
+            (
+                "2000000000",
+                "18000000000",
+                true,
+                "the pool data is 10 % full\n",
+            ),
+        ] {
+            let output = watched(used, available);
+            assert_eq!(output.status.success(), passes, "{used} of {available}");
+            assert_eq!(String::from_utf8_lossy(&output.stdout), said);
+        }
+        // zfs refusing: failed, and its why said at the error level.
+        let output = watched("", "dataset does not exist");
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "<3>cannot open 'data': dataset does not exist\n"
+        );
+        // A pool with no room at all, which no pool's root is: said, not
+        // divided by.
+        let output = watched("0", "0");
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "<3>the room of the pool data is said as 0 0\n"
+        );
+        // zfs answering one value where two were asked: failed, and said.
+        let output = watched("900", "");
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "<3>the room of the pool data is said as 900\n"
+        );
+    }
+
     #[test]
     fn a_pool_seen_whole_is_imported_once_and_one_imported_already_is_left_alone() {
         // Looked for, and imported, on the device atomos-pools said alone --
         // `-d /dev/vdb1`, which the stand-in answers and nothing else: ZFS is
         // never let look at every device (Q-370).
-        let (output, called) = run(false, &listed("ONLINE"), false, "ONLINE");
-        assert!(output.status.success(), "{output:?}");
-        assert!(called);
-        assert!(output.stdout.is_empty(), "{output:?}");
-        assert!(output.stderr.is_empty(), "{output:?}");
+        // OpenZFS's own listing: the pool of one first, the mirror after it,
+        // each found by its name and its GUID.
+        for pool in [mirror(), recorded("atomos-other")] {
+            let (output, called) = run(pool, false, listed(WHOLE), (false, "ONLINE"));
+            assert!(output.status.success(), "{output:?}");
+            assert!(called);
+            assert!(output.stdout.is_empty(), "{output:?}");
+            assert!(output.stderr.is_empty(), "{output:?}");
+        }
         let script = super::import(("data", false), &[]);
         assert!(
             script.contains("from=\"$from -d $device\"")
@@ -1584,7 +1973,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
                 && script.contains("import -N -o cachefile=none $from \"$guid\""),
             "{script}"
         );
-        let (output, called) = run(true, "", false, "ONLINE");
+        let (output, called) = run(mirror(), true, "", (false, "ONLINE"));
         assert!(output.status.success(), "{output:?}");
         assert!(!called, "imported again");
     }
@@ -1625,19 +2014,22 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
 
     #[test]
     fn a_pool_seen_without_a_disk_is_imported_after_its_wait_and_said_at_the_error_level() {
-        let (output, called) = run(false, &listed("DEGRADED"), false, "DEGRADED");
+        // OpenZFS's own listing of the mirror with its second member
+        // missing: `state: DEGRADED`, waited for, and imported.
+        let (output, called) = run(mirror(), false, listed(MISSING), (false, "DEGRADED"));
         assert!(output.status.success(), "{output:?}");
         assert!(called);
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
-            "<3>the pool data is imported DEGRADED: a disk of it is missing or failing\n"
+            "<3>the pool atomos-listing is imported DEGRADED: a disk of it is missing or failing\n"
         );
     }
 
     #[test]
     fn a_pool_not_seen_or_not_imported_fails_the_unit_and_says_so() {
-        // Only another pool there: waited for, and failed.
-        let (output, called) = run(false, "   pool: other\\n  state: ONLINE\\n", false, "");
+        // Only other pools there -- OpenZFS's own listing, of none of the
+        // name: waited for, and failed.
+        let (output, called) = run(("data", "2"), false, listed(WHOLE), (false, ""));
         assert!(!output.status.success());
         assert!(!called);
         assert!(
@@ -1645,12 +2037,23 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
                 .starts_with("<3>the pool data, 2, is on no disk"),
             "{output:?}"
         );
+        // Of its name, with another GUID: never imported.
+        let (output, called) = run(("atomos-listing", "2"), false, listed(WHOLE), (false, ""));
+        assert!(!output.status.success());
+        assert!(!called);
+        assert!(
+            String::from_utf8_lossy(&output.stdout).starts_with(
+                "<3>a pool named atomos-listing is on this machine's disks with another GUID"
+            ),
+            "{output:?}"
+        );
         // Seen, and refused -- another machine's, which is never forced.
-        let (output, called) = run(false, &listed("ONLINE"), true, "");
+        let (output, called) = run(mirror(), false, listed(WHOLE), (true, ""));
         assert!(!output.status.success());
         assert!(called);
         assert!(
-            String::from_utf8_lossy(&output.stdout).starts_with("<3>the pool data is not imported"),
+            String::from_utf8_lossy(&output.stdout)
+                .starts_with("<3>the pool atomos-listing is not imported"),
             "{output:?}"
         );
     }

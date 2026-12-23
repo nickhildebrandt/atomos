@@ -657,7 +657,11 @@ fn every_pool_is_scrubbed_trimmed_and_its_health_and_room_checked() {
         ("scrub", "ExecStart=/usr/sbin/zpool scrub -w system\n", true),
         ("trim", "zpool trim -w system", true),
         ("device-errors", "zpool status -x system", false),
-        ("pool-room", "zpool list -H -p -o capacity system", false),
+        (
+            "pool-room",
+            "zfs get -H -p -o value used,available system",
+            false,
+        ),
     ] {
         let unit = text(
             &image,
