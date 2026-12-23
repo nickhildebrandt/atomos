@@ -9,7 +9,9 @@ rather than half ([measurement
 package by [0069](0069-a-debian-package-for-debian-13.md), whose research
 measured it at 24 % less peak than glibc's malloc in a full build, and
 mimalloc 3.3.2 no longer equal in time (2.7 times the system time) ·
-**Paragraphs:** §3, §4, §13 · **Amended by:** reconciliation R-51
+**Paragraphs:** §3, §4, §13 · **Amended by:**
+[0300](0300-the-exit-from-debian.md) (2026-12-23: Debian's jemalloc gives
+way to atomos's own build of its release, in M24.18); reconciliation R-51
 (2026-12-20: mimalloc no longer equal in time, so no ready fallback)
 
 ## Context
