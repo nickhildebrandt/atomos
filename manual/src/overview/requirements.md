@@ -15,9 +15,14 @@ processors from the N100 (2023), and AMD's Excavator (2015) and Zen.
 Many older small boxes, router boards and mini PCs with a TPM 2.0 lack
 it -- Intel's Pentium and Celeron up to Jasper Lake, such as the Celeron
 N5105, and AMD's embedded G-series of Jaguar and Puma cores, such as the
-GX-412TC -- and
-atomos does not run on them: `atomos` and its installer say so in one
-sentence before they change anything.
+GX-412TC -- and atomos does not run on them. On such a processor
+`atomos` and every program of an image end at an illegal instruction
+before their first line, and a machine stops at its start, without a word
+of atomos's: the check that would say why is compiled for x86-64-v3
+itself. Only a virtual machine whose hypervisor presents an older
+processor than its host's is told why, in one sentence, before anything
+changes; that every older processor is told so is a requirement atomos
+does not meet yet.
 
 ## What one image needs
 

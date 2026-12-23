@@ -15,9 +15,10 @@
 //! (XCR0) needs `XGETBV`, which is no safe call: it is the one bit of
 //! x86-64-v3 not read. A kernel of atomos's enables that state on every
 //! processor that has AVX; where `atomos` runs on another system, a
-//! hypervisor that sets OSXSAVE but leaves the AVX state off passes this
-//! check, and the program stops at its first AVX instruction instead --
-//! one reason the refusal is a best effort (decision 0301).
+//! hypervisor that sets OSXSAVE but leaves the AVX state off would pass
+//! this check -- but no program of atomos gets that far there: its
+//! runtime's start, compiled for the level, stops at its first AVX
+//! instruction, as on every processor without AVX (decision 0301).
 //!
 //! The processor this runs on answers. Every logical processor of an x86
 //! machine answers the same for every bit read here: a hybrid design's
