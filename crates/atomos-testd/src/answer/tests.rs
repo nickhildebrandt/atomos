@@ -19,7 +19,7 @@ const OWN: crate::taken::Hosted = crate::taken::Hosted::OwnHardware;
 /// the line.
 #[test]
 fn what_the_host_took_stands_first_in_a_failed_answer_and_nowhere_else() {
-    use atomos_test_world::answer::{Answer as Line, Speaker, Taken};
+    use atomos_test_answer::{Answer as Line, Speaker, Taken};
 
     use super::{Answer, value};
     use crate::taken::Hosted;
@@ -28,7 +28,7 @@ fn what_the_host_took_stands_first_in_a_failed_answer_and_nowhere_else() {
         unaccounted: 25_100,
     };
     let hosted = Hosted::Took(taken);
-    let claim = crate::claim::read("a:b\t4\tx:1\tcommand-succeeds\tfalse\n")
+    let claim = atomos_test_world::claim::read("a:b\t4\tx:1\tcommand-succeeds\tfalse\n")
         .0
         .remove(0);
     let took = std::time::Duration::ZERO;
@@ -153,11 +153,11 @@ fn the_lines_an_asking_is_told_are_handed_on_once_in_their_order() {
     );
     assert_eq!(asking.told(), Vec::<String>::new());
     let said = std::cell::RefCell::new(Vec::new());
-    let (claims, _) = crate::claim::read("system:root\t2\ttarget:-\tfile-exists\t/\n");
-    let answer = super::about_saying(&claims[0], &|line: &str| {
+    let claim = crate::program::tests::claimed("system:root", "path-is", &["/", "directory"]);
+    let answer = super::about_saying(&claim, &|line: &str| {
         said.borrow_mut().push(line.to_owned());
     });
-    assert_eq!(answer, super::about(&claims[0]));
+    assert_eq!(answer, super::about(&claim));
     assert_eq!(said.into_inner(), Vec::<String>::new());
 }
 
@@ -354,13 +354,13 @@ fn a_path_without_an_access_control_list_holds_no_entry() {
 }
 
 use atomos_accounts::Database;
+use atomos_test_world::claim::Claim;
 use proptest::prelude::{Just, Strategy as _, prop_assert_eq, proptest};
 
 use super::{
-    Answer, Failing, Listed, Outcome, Owner, Said, about, content, in_walking_order, name_among,
-    shorten, value,
+    Answer, Asking, Failing, Listed, Outcome, Owner, Said, about, content, in_walking_order,
+    name_among, shorten, value,
 };
-use crate::claim::Claim;
 
 #[test]
 fn an_id_is_named_by_the_first_entry_of_its_database_that_has_it() {
@@ -419,11 +419,8 @@ fn an_owner_is_judged_by_its_number_or_the_name_the_database_gives_it() {
 /// A claim of this kind, with these fields.
 fn claim(kind: &str, fields: &[&str]) -> Claim {
     Claim {
-        id: "area:facet".to_owned(),
-        live: false,
         origin: "field:1".to_owned(),
-        kind: kind.to_owned(),
-        fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        ..crate::program::tests::claimed("area:facet", kind, fields)
     }
 }
 
@@ -462,19 +459,17 @@ fn file(name: &str, contents: &str) -> Scratch {
     scratch
 }
 
-/// Verifies: a claim of the isolation leak reaches its own answer, which
-/// refuses fields it does not take before it asks the machine anything.
-/// Technique: error guessing. Oracle: the wire's two fields, the network
-/// and its provider's address.
+/// Verifies: a claim of the isolation leak with fields it does not take is
+/// no claim: refused where its line is read, before the machine is asked
+/// anything. Technique: error guessing. Oracle: the wire's two fields, the
+/// network and its provider's address.
 #[test]
-fn a_claim_of_the_isolation_leak_is_answered_by_its_own_module() {
-    let Answer::Failed(why) = about(&claim("isolation-leak-said", &["lan"])) else {
+fn a_claim_of_the_isolation_leak_takes_a_network_and_its_provider_s_address() {
+    let Err(why) = crate::program::tests::read("area:facet", "isolation-leak-said", &["lan"])
+    else {
         panic!("one field taken for two");
     };
-    assert!(
-        why.contains("takes a network and its provider's address"),
-        "{why}"
-    );
+    assert!(why.contains("isolation-leak-said"), "{why}");
 }
 
 /// Verifies: a claim of a name asked anew reaches its own answer, which
@@ -494,11 +489,11 @@ fn a_claim_of_a_name_asked_anew_is_answered_by_its_own_module() {
 /// Technique: error guessing. Oracle: the wire's two fields, the unit and
 /// the microseconds.
 #[test]
-fn a_claim_of_a_run_s_watchdog_is_answered_by_its_own_module() {
-    assert_eq!(
-        about(&claim("run-watched", &["a.service", "soon"])),
-        Answer::Failed("`soon` is no number of microseconds".to_owned())
-    );
+fn a_run_s_watchdog_time_that_is_no_number_is_refused_at_its_field() {
+    let Err(why) = crate::program::tests::read("a:b", "run-watched", &["a.service", "soon"]) else {
+        panic!("`soon` is no number of microseconds");
+    };
+    assert!(why.contains("a number of microseconds"), "{why}");
 }
 
 #[test]
@@ -529,8 +524,8 @@ fn a_path_is_asked_of_the_filesystem_and_can_fail() {
     };
     assert!(why.contains("is not there"), "{why}");
     assert!(
-        !matches!(about(&claim("path-is", &[&path, "socket"])), Answer::Ok(_)),
-        "a kind this daemon does not know is not a pass"
+        crate::program::tests::read("area:facet", "path-is", &[&path, "socket"]).is_err(),
+        "a kind of path this daemon does not know is no claim"
     );
 }
 
@@ -621,7 +616,7 @@ fn a_disc_claim_is_answered_by_the_disc_s_mount() {
     // Asked here as every claim is: the disc's own answer, never a kind
     // this daemon does not know -- under a directory nothing can be
     // written to, so that nothing is mounted, whoever runs the test.
-    let Answer::Failed(why) = about(&claim(crate::disc::KIND, &["/proc/nowhere"])) else {
+    let Answer::Failed(why) = about(&claim("udf-read-only", &["/proc/nowhere"])) else {
         panic!("written nowhere");
     };
     assert!(why.contains("disc.iso could not be written"), "{why}");
@@ -635,25 +630,20 @@ fn a_disc_claim_is_answered_by_the_disc_s_mount() {
 fn what_a_start_wrote_is_answered_by_its_own_kind() {
     // Whatever this host holds at the record's place: the same answer.
     assert_eq!(
-        about(&claim(crate::written::KIND, &["/etc/machine-id"])),
-        crate::written::about(crate::written::KIND, &["/etc/machine-id"]).expect("its kind")
+        about(&claim("writes-declared", &["/etc/machine-id"])),
+        crate::written::about(&["/etc/machine-id".to_owned()])
     );
 }
 
-/// Requirement M3.150 (`journal`): a journal's claim is asked as every
-/// claim is, by the journal's own answer -- here to fields the line
-/// format does not have (docs/boot/testd.md), so that no journal is
-/// read, whoever runs the test.
+/// Requirement M3.150 (`journal`): a journal's claim with fields the
+/// line format does not have (docs/boot/testd.md) is no claim -- refused
+/// where the line is read, so that no journal is read, whoever runs the
+/// test.
 #[test]
-fn a_journal_claim_is_answered_by_the_journal_s_reader() {
+fn a_journal_claim_with_fields_the_format_does_not_have_is_refused() {
     for kind in ["journal", "journal-not"] {
-        assert_eq!(
-            about(&claim(kind, &["u.service"])),
-            Answer::Failed(
-                "a journal claim with 1 field(s): a unit, a severity, an identifier and a \
-                     text are asked"
-                    .to_owned()
-            ),
+        assert!(
+            crate::program::tests::read("area:facet", kind, &["u.service"]).is_err(),
             "{kind}"
         );
     }
@@ -670,13 +660,8 @@ fn a_claim_that_no_enforcer_refused_anything_is_answered_by_the_daemon_s_own_rea
         !answer.detail().contains("this daemon does not understand"),
         "{answer:?}"
     );
-    assert_eq!(
-        about(&claim("nothing-refused", &["x"])),
-        Answer::Failed(
-            "this daemon does not understand a \"nothing-refused\" claim with 1 field(s)"
-                .to_owned()
-        )
-    );
+    // With a field it does not take, it is no claim.
+    assert!(crate::program::tests::read("area:facet", "nothing-refused", &["x"]).is_err());
 }
 
 #[test]
@@ -773,14 +758,13 @@ fn room_is_compared_with_its_bound_and_said_with_both_values_where_it_fails() {
         assert!(answer.fails(), "{answer:?}");
         assert!(answer.detail().ends_with(&format!("bytes, not {expected}")));
     }
-    assert_eq!(
-        about(&claim("memory-available", &["many", "at-least"])),
-        Answer::Failed("\"many\" \"at-least\" are no bytes and bound".to_owned())
-    );
-    assert_eq!(
-        about(&claim("memory-available", &["1", "at-most"])),
-        Answer::Failed("\"1\" \"at-most\" are no bytes and bound".to_owned())
-    );
+    // No bytes, or no bound: no claim, refused where its line is read.
+    for fields in [["many", "at-least"], ["1", "at-most"]] {
+        assert!(
+            crate::program::tests::read("area:facet", "memory-available", &fields).is_err(),
+            "{fields:?}"
+        );
+    }
     let Answer::Failed(why) = about(&claim(
         "space-available",
         &["/nonexistent/x", "1", "at-least"],
@@ -795,7 +779,7 @@ fn a_claim_about_the_arc_is_answered_by_its_own_module() {
     // Oracle: docs/boot/testd.md's `arc-limits`, one share from 1 to 100.
     assert_eq!(
         about(&claim("arc-limits", &["0"])),
-        Answer::Failed("\"0\" is no share from 1 to 100".to_owned())
+        Answer::Failed("0 is no share from 1 to 100".to_owned())
     );
 }
 
@@ -843,8 +827,8 @@ fn the_memory_available_is_read_in_bytes_from_the_kernel_s_kibibytes() {
 fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
     // Technique: partition -- each speaker, a bare answer and a compared
     // one. Oracle: the specification's answer line, read by its one
-    // definition (atomos_test_world::answer).
-    use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
+    // definition (atomos_test_answer).
+    use atomos_test_answer::{Answer as Line, Speaker, Verdict};
     let claim = claim("file-equals", &["/etc/hostname", "gw01"]);
     let took = std::time::Duration::from_millis(7);
     let compared = Answer::compared(
@@ -1609,8 +1593,11 @@ fn an_absence_is_not_shown_by_a_journal_read_that_left_a_file_out_every_time() {
         "echo 'present'; echo 'An error was encountered while opening journal file or \
              directory /run/log/journal/x, ignoring file: Permission denied' >&2",
     );
-    let absent = super::about_a_command("command-excludes", &["absent", &journalctl])
-        .expect("a claim about a command");
+    let absent = super::asked_check(
+        "area:facet",
+        &claim("command-excludes", &["absent", &journalctl]).check,
+        &Asking::default(),
+    );
     let super::Answer::Failed(why) = absent else {
         panic!("an absence held on an incomplete read: {absent:?}")
     };
@@ -1618,8 +1605,11 @@ fn an_absence_is_not_shown_by_a_journal_read_that_left_a_file_out_every_time() {
         why.contains("left a journal file out in each of its 3 reads"),
         "{why}"
     );
-    let present = super::about_a_command("command-contains", &["present", &journalctl])
-        .expect("a claim about a command");
+    let present = super::asked_check(
+        "area:facet",
+        &claim("command-contains", &["present", &journalctl]).check,
+        &Asking::default(),
+    );
     assert!(matches!(present, super::Answer::Ok(_)), "{present:?}");
 }
 
@@ -1864,11 +1854,17 @@ fn a_test_of_steps_and_its_acts_are_the_run_s_by_the_world_s_own_words() {
 
     for kind in [STEPS, RESTART, DISTURB, UPGRADE] {
         assert!(
-            matches!(super::of_the_run(kind), Some(Answer::Elsewhere(_))),
+            matches!(
+                super::asked_check(
+                    "area:facet",
+                    &crate::program::tests::sample(kind),
+                    &Asking::default()
+                ),
+                Answer::Elsewhere(_)
+            ),
             "{kind}"
         );
     }
-    assert_eq!(super::of_the_run("file-exists"), None);
 }
 
 #[test]
@@ -1941,7 +1937,11 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "disturb",
         "upgrade",
     ] {
-        let Answer::Elsewhere(who) = about(&claim(kind, &["a", "b"])) else {
+        let Answer::Elsewhere(who) = super::asked_check(
+            "area:facet",
+            &crate::program::tests::sample(kind),
+            &Asking::default(),
+        ) else {
             panic!("{kind} is not a question for the machine itself");
         };
         assert!(!who.is_empty(), "and it says whose question it is");
@@ -1994,12 +1994,9 @@ fn a_claim_about_what_is_not_built_is_asked_and_is_never_a_failure() {
     );
     let cramped = claim("unbuilt", &["why", "memory-available", "1", "less-than"]);
     assert_eq!(about(&cramped), Answer::Unbuilt("why".to_owned()));
-    // And one with nothing inside it is a claim the two halves disagree
-    // about.
-    assert!(matches!(
-        about(&claim("unbuilt", &["why"])),
-        Answer::Failed(_)
-    ));
+    // And one with nothing inside it is no claim: refused where its line
+    // is read.
+    assert!(crate::program::tests::read("area:facet", "unbuilt", &["why"]).is_err());
 }
 
 /// Verifies: M4.283 (a provoking claim's line, the coordinator's ruling
@@ -2007,37 +2004,28 @@ fn a_claim_about_what_is_not_built_is_asked_and_is_never_a_failure() {
 /// a claim; a declaration of no enforcer's). Oracle: docs/boot/testd.md's
 /// `provoking`.
 #[test]
-fn a_provoking_claim_without_a_refusal_or_a_claim_inside_it_fails() {
-    assert_eq!(
-        about(&claim("provoking", &["seccomp", "errno", "socket"])),
-        Answer::Failed("a provoking claim with no refusal or no claim inside it".to_owned())
-    );
-    assert_eq!(
-        about(&claim(
-            "provoking",
-            &["nobody", "errno", "socket", "path-is", "/", "anything"]
-        )),
-        Answer::Failed(
-            "a provoking claim declares no enforcer's refusal: nobody errno socket".to_owned()
-        )
-    );
+fn a_provoking_claim_without_a_refusal_or_a_claim_inside_it_is_refused() {
+    let read = |fields: &[&str]| crate::program::tests::read("a:b", "provoking", fields);
+    assert!(read(&["seccomp", "errno", "socket"]).is_err());
+    let Err(why) = read(&["nobody", "errno", "socket", "path-is", "/", "anything"]) else {
+        panic!("nobody is no enforcer");
+    };
+    assert!(why.contains("an enforcer"), "{why}");
 }
 
 /// Verifies: a claim asked once a unit's start is over, which holds no
-/// claim inside it, fails before anything is waited for. Technique:
-/// example. Oracle: docs/boot/testd.md's `once-started`.
+/// claim inside it, is refused where its line is read, before anything is
+/// waited for. Technique: example. Oracle: docs/boot/testd.md's
+/// `once-started`.
 #[test]
 fn a_claim_asked_once_a_unit_s_start_is_over_with_no_claim_inside_it_fails() {
-    assert_eq!(
-        about(&claim(
+    assert!(
+        crate::program::tests::read(
+            "a:b",
             atomos_test_world::patience::ONCE_STARTED,
             &["a.timer", "200"]
-        )),
-        Answer::Failed(
-            "once-started takes a unit, its seconds and a claim inside it, not [\"a.timer\", \
-             \"200\"]"
-                .to_owned()
         )
+        .is_err()
     );
 }
 
@@ -2045,16 +2033,13 @@ fn a_claim_asked_once_a_unit_s_start_is_over_with_no_claim_inside_it_fails() {
 fn a_kind_this_daemon_has_never_heard_of_is_not_quietly_ignored() {
     // Which is what the two halves disagreeing about the format looks
     // like, and it is worth seeing.
-    let Answer::Failed(why) = about(&claim("something-new", &["a"])) else {
-        panic!("an unknown kind is not a pass");
+    let Err(why) = crate::program::tests::read("area:facet", "something-new", &["a"]) else {
+        panic!("an unknown kind is no claim");
     };
-    assert!(why.contains("does not understand"), "{why}");
+    assert!(why.contains("is no kind of claim"), "{why}");
 
     // The right kind with the wrong number of fields is the same thing.
-    assert!(matches!(
-        about(&claim("file-contains", &["only-a-path"])),
-        Answer::Failed(_)
-    ));
+    assert!(crate::program::tests::read("area:facet", "file-contains", &["only-a-path"]).is_err());
 }
 
 /// What a clock makes of a request.
@@ -2215,7 +2200,7 @@ fn a_page_claim_s_request_content_is_asked_by_its_digest_alone_whatever_its_leng
     // digest of the base64 is, and every other field stands as written.
     use std::time::Duration;
 
-    use atomos_test_world::answer::{Answer as Line, Speaker};
+    use atomos_test_answer::{Answer as Line, Speaker};
 
     let password = "dummy-correct-horse-2";
     let body = format!("{{\"user\":\"admin\",\"password\":\"{password}\"}}");
@@ -2237,24 +2222,30 @@ fn a_page_claim_s_request_content_is_asked_by_its_digest_alone_whatever_its_leng
     };
     let digest = Said::content(base64.as_bytes(), atomos_cryptography::digest::content).written();
     let line = |kind: &str, fields: Vec<String>| {
+        let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
         let claim = Claim {
-            id: "web:login".to_owned(),
             origin: "pages:3".to_owned(),
-            live: true,
-            kind: kind.to_owned(),
-            fields,
+            ..crate::program::tests::claimed("web:login", kind, &fields)
         };
         Answer::Ok(value("200")).line(Speaker::Prober, &claim, (None, Duration::ZERO, 1), &OWN)
     };
     for kind in ["http", "http-not", "http-node", "http-node-not"] {
-        let said = line(kind, fields(&base64));
+        // A node's claim names its JSONPath query after the content.
+        let with = |content: &str| {
+            let mut fields = fields(content);
+            if kind.starts_with("http-node") {
+                fields.push("$.ok".to_owned());
+            }
+            fields
+        };
+        let said = line(kind, with(&base64));
         assert!(
             !said.contains(&base64) && !said.contains(password),
             "{said}"
         );
         assert_eq!(
             Line::read(&said).and_then(|line| line.asked),
-            Some(Said::Whole(fields(&digest).join("\t"))),
+            Some(Said::Whole(with(&digest).join("\t"))),
             "{kind}"
         );
     }
@@ -2280,14 +2271,15 @@ fn every_answer_line_says_its_kind_what_was_asked_its_raw_answer_and_when() {
     // its kind, its fields as what was asked, and its time.
     use std::time::Duration;
 
-    use atomos_test_world::answer::{Answer as Line, Speaker};
+    use atomos_test_answer::{Answer as Line, Speaker};
 
     let claim = Claim {
-        id: "system:hostname/live".to_owned(),
         origin: "hostname:4".to_owned(),
-        live: true,
-        kind: "file-equals".to_owned(),
-        fields: vec!["/etc/hostname".to_owned(), "gw".to_owned()],
+        ..crate::program::tests::claimed(
+            "system:hostname/live",
+            "file-equals",
+            &["/etc/hostname", "gw"],
+        )
     };
     let (took, at) = (Duration::from_millis(2), 1_798_134_594_000);
     let line = |answer: &Answer| {
@@ -2326,8 +2318,8 @@ fn every_answer_line_says_its_kind_what_was_asked_its_raw_answer_and_when() {
     }
     // A question longer than a value said whole is said by its digest.
     let long = Claim {
-        fields: vec!["x".repeat(300)],
-        ..claim.clone()
+        origin: "hostname:4".to_owned(),
+        ..crate::program::tests::claimed("system:hostname/live", "timezone", &[&"x".repeat(300)])
     };
     let read = Line::read(&Answer::Ok(content("1")).line(
         Speaker::Machine,
@@ -2638,12 +2630,10 @@ fn a_kernel_setting_s_claim_is_answered_from_the_kernel_s_own_proc_sys() {
 /// came before it.
 #[test]
 fn what_came_before_an_answer_is_said_after_its_reason() {
-    use atomos_test_world::answer::{Answer as Line, Speaker};
+    use atomos_test_answer::{Answer as Line, Speaker};
 
     use super::{Answer, value};
-    let claim = crate::claim::read("a:b\t4\tx:1\tcommand-succeeds\tfalse\n")
-        .0
-        .remove(0);
+    let claim = crate::program::tests::claimed("a:b", "command-succeeds", &["false"]);
     let reason = |answer: &Answer, before: &str| {
         Line::read(&answer.line_after(
             Speaker::Prober,
@@ -2838,9 +2828,64 @@ fn an_error_of_the_system_fails_a_claim_as_it_turned_the_asker_away() {
     }
 }
 
+#[test]
+fn a_claim_whose_reader_finds_nothing_fails_naming_what_is_missing() {
+    // Partition over the readers of the machine's own state, each asked
+    // for something no host has -- a file, a unit that is no service, a
+    // media type, a directory of fonts -- so that nothing on the host
+    // is changed or decides the answer. Oracle: docs/boot/testd.md, a
+    // claim whose subject is not there fails and says so; never a pass.
+    let about_check =
+        |claim: &Claim| super::asked_check(&claim.id, &claim.check, &Asking::default());
+    let gone = "/nonexistent/atomos-made-up";
+    let fonts = "/nonexistent/atomos-made-up-fonts";
+    for (kind, fields, said) in [
+        (
+            "file-mode",
+            &[gone, "644"][..],
+            format!("{gone} is not there"),
+        ),
+        (
+            "file-owner",
+            &[gone, "root"],
+            format!("{gone} is not there"),
+        ),
+        (
+            "file-group",
+            &[gone, "root"],
+            format!("{gone} is not there"),
+        ),
+        ("file-equals", &[gone, "x"], format!("{gone} is not there")),
+        (
+            "memory-peak",
+            &["atomos-made-up", "1024"],
+            "`atomos-made-up` is no service's unit".to_owned(),
+        ),
+        (
+            "default-application",
+            &["x-atomos/made-up", "org.atomos.MadeUp.desktop"],
+            "x-atomos/made-up opens in nothing".to_owned(),
+        ),
+    ] {
+        assert_eq!(
+            about_check(&claim(kind, fields)),
+            Answer::Failed(said),
+            "{kind}"
+        );
+    }
+    let Answer::Failed(why) = about_check(&claim("font-scripts", &[fonts])) else {
+        panic!("fonts that are not there draw a script");
+    };
+    assert!(
+        why.starts_with(&format!("0 faces beneath {fonts}: ")),
+        "{why}"
+    );
+}
+
 /// Each kind a module of its own answers is reached through the one
-/// dispatch, and its answer is the module's: a claim of each that
-/// cannot hold here, failed with the module's reason.
+/// dispatch, and its answer is the module's: a claim of each that cannot
+/// hold here, failed with the module's reason -- where the machine the
+/// test runs on decides the reason, failed all the same.
 #[test]
 fn the_kinds_of_the_daemon_s_own_modules_are_answered_through_the_dispatch() {
     for (kind, fields, why) in [
@@ -2851,19 +2896,11 @@ fn the_kinds_of_the_daemon_s_own_modules_are_answered_through_the_dispatch() {
         ),
         (
             "capabilities",
-            &["x.service", "zz"],
-            "\"zz\" is no capability set",
+            &["atomos-no-such.service", "0000000000000000"],
+            "atomos-no-such.service",
         ),
-        (
-            "fully-named",
-            &["guest", "x", "y"],
-            "\"guest\" is no machine's name",
-        ),
-        (
-            "sshd-reads",
-            &["hostkey"],
-            "[\"hostkey\"] are no keywords each with a value",
-        ),
+        ("fully-named", &["host", "atomos-nobody", "invalid"], ""),
+        ("sshd-reads", &["hostkey", "/atomos-nowhere"], ""),
         (
             "time-source-answers",
             &["atomos-nowhere.invalid"],
@@ -2880,9 +2917,8 @@ fn the_kinds_of_the_daemon_s_own_modules_are_answered_through_the_dispatch() {
             "atomos-none0 is not there",
         ),
     ] {
-        let Answer::Failed(said) = about(&claim(kind, fields)) else {
-            panic!("{kind} cannot hold here");
-        };
-        assert!(said.starts_with(why), "{kind}: {said}");
+        let answer = about(&claim(kind, fields));
+        assert!(answer.fails(), "{kind} cannot hold here: {answer:?}");
+        assert!(answer.detail().starts_with(why), "{kind}: {answer:?}");
     }
 }

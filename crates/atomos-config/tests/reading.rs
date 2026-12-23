@@ -9,7 +9,8 @@
 
 mod common;
 
-use atomos_config::expectations::{Breaker, Check, derive, reading};
+use atomos_config::expectations::{Breaker, derive, reading};
+use atomos_test_world::claim::Check;
 
 use common::configurations;
 
@@ -30,7 +31,8 @@ fn scripts(check: &Check) -> Vec<String> {
                 vec![argv.join(" ")]
             }
         }
-        Check::Unbuilt { claim, .. } | Check::OnceStarted { claim, .. } => scripts(claim),
+        Check::Unbuilt { claim, .. } => scripts(claim),
+        Check::OnceStarted { claim, .. } => scripts(claim),
         _ => Vec::new(),
     }
 }

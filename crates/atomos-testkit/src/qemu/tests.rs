@@ -23,6 +23,11 @@ use super::{
     card, credential, deeper_than_an_address, described, enclosing, esp, failing, journalled,
     manufactured, manufacturing_took, plain, prepared, prepared_in, serial_number, user_network,
 };
+use transcribing::nothing_reserved;
+
+pub(in crate::qemu) use transcribing::{
+    ended_before_its_line, failed_saying, running_having_said, transcribed,
+};
 
 /// A caller in a source file of its own, beside this one: the name of a
 /// workspace is made of its caller's file (`#[track_caller]`), which a
@@ -31,6 +36,13 @@ use super::{
 /// lie in a directory named for it, `qemu/tests/`.
 mod called {
     include!("called.rs");
+}
+
+/// The machines these tests hold as having said something, and their
+/// daemons' transcripts, in a source file of their own beside this one,
+/// included as `called` is.
+mod transcribing {
+    include!("transcribing.rs");
 }
 
 /// The names of the phases on `test`'s own track of the timeline in
@@ -521,18 +533,6 @@ fn a_machine_judged_by_its_journal_fails_its_test_at_its_end_on_a_refusal_or_a_g
     }
 }
 
-/// A machine whose QEMU ended before it opened its serial line, as
-/// [`Machine::start`] returns one, that said `said` first.
-pub(in crate::qemu) fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
-    having_said(workspace, said, ended_at_once())
-}
-
-/// A machine's reservation where no broker is named: nothing asked.
-fn nothing_reserved() -> atomos_qemu::reservation::Reservation {
-    use atomos_qemu::reservation::{Beside, Reservation};
-    Reservation::taken((0, Beside::Held), None, None).expect("nothing asked")
-}
-
 /// The file `machine`'s transcript port ends in, which every machine of
 /// these tests has.
 fn transcript_file(machine: &Machine) -> std::path::PathBuf {
@@ -541,63 +541,6 @@ fn transcript_file(machine: &Machine) -> std::path::PathBuf {
         .file
         .clone()
         .expect("its transcript's file")
-}
-
-/// A machine whose QEMU is `guest`, that said `said` on its console -- and
-/// in its daemon's transcript each daemon's line of it, from its `TESTD `
-/// on: the last one, where it has not ended, a record begun.
-fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Child) -> Machine {
-    let serial = workspace.join("serial.log");
-    std::fs::write(&serial, said).expect("what it said");
-    let transcript = workspace.join(super::TRANSCRIPT);
-    std::fs::write(&transcript, "").expect("its transcript");
-    for line in said.split_inclusive('\n') {
-        let Some(at) = line.find(super::DAEMON) else {
-            continue;
-        };
-        if let Some(whole) = line[at..].strip_suffix('\n') {
-            transcribed(&transcript, &format!("{whole}\n"));
-        } else {
-            // Begun: a head that says more than has come.
-            let number = records_in(&transcript) + 1;
-            let begun = &line[at..];
-            atomos_append::Log::open(&transcript)
-                .and_then(|mut log| {
-                    log.append(format!("{number} {} {begun}", begun.len() + 1).as_bytes())
-                })
-                .expect("begun");
-        }
-    }
-    // Read on the harness's line, its own line beside it, asked on the
-    // line to its daemon, as a machine of a test image is.
-    let described = atomos_qemu::machine::Machine {
-        ports: vec![asked(workspace)],
-        ..super::described_with_a_harness_line(workspace)
-    };
-    let launched =
-        atomos_qemu::launch::Launched::adopted(guest, &described, &workspace.join(super::QEMU_LOG))
-            .expect("adopted");
-    Machine {
-        monitors: None,
-        launched,
-        transcript: super::appended::Appended {
-            file: Some(transcript),
-            from: 0,
-        },
-        secure_boot: (Verdict::Enabled, workspace.join("enrolled.vars.fd")),
-        picture: workspace.join("screen.ppm"),
-        _held: (
-            atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
-            nothing_reserved(),
-        ),
-        journal: super::appended::Appended {
-            file: Some(workspace.join("journal.export")),
-            from: 0,
-        },
-        records: crate::qemu::Records::Console,
-        provoked: None,
-        excused: Vec::new(),
-    }
 }
 
 /// The daemon's end of the line `machine` asks it on: a listener of the
@@ -811,39 +754,15 @@ fn a_serial_number_no_disk_answers_with_fails_the_test() {
     let _ = serial_number("");
 }
 
-/// How many whole records the transcript at `file` holds.
-fn records_in(file: &Path) -> usize {
-    atomos_test_world::transcript::read(&std::fs::read(file).unwrap_or_default())
-        .map_or(0, |read| read.said().lines().count())
-}
-
-/// `text` written on the transcript at `file` as its daemon writes it: a
-/// record each line, numbered on from those there.
-pub(in crate::qemu) fn transcribed(file: &Path, text: &str) {
-    let records: String = atomos_test_world::transcript::lines(text)
-        .zip(records_in(file) + 1..)
-        .map(|(line, number)| atomos_test_world::transcript::record(number as u64, line))
-        .collect();
-    // Made where it is not there yet, and appended to by the one leaf.
-    std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(file)
-        .and_then(|_| atomos_append::Log::open(file))
-        .and_then(|mut log| log.append(records.as_bytes()))
-        .expect("transcribed");
-}
-
 /// Verifies: REQ-TEST-3. Technique: state transitions -- a running
 /// machine whose daemon is within its first round, dropped, and one whose
-/// power the test cut. Oracle: `atomos_test_world::lost`'s strict rule: only
+/// power the test cut. Oracle: `atomos_test_answer::lost`'s strict rule: only
 /// what a test does on purpose writes the word -- a drop none, so that the
 /// round left open is red; a cut of the power the word that accounts for
 /// it.
 #[test]
 fn a_dropped_machine_leaves_its_open_round_red_and_one_whose_power_was_cut_does_not() {
-    use atomos_test_world::{lost, transcript};
+    use atomos_test_answer::{lost, transcript};
     let judged = |at: &std::path::Path| {
         let file = at.join(super::TRANSCRIPT);
         let read = transcript::read(&std::fs::read(&file).expect("its transcript")).expect("whole");
@@ -865,26 +784,6 @@ fn a_dropped_machine_leaves_its_open_round_red_and_one_whose_power_was_cut_does_
     let cut = tempfile::tempdir().expect("a directory of the test's own");
     running_having_said(cut.path(), answer).cut_power();
     assert_eq!(judged(cut.path()), Ok(()));
-}
-
-/// A machine whose QEMU still runs -- a process of the test's own that
-/// sleeps, stopped as the machine is dropped -- that said `said`.
-pub(in crate::qemu) fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
-    let sleeping = crate::run::command("sleep")
-        .arg("60")
-        .spawn()
-        .expect("it runs");
-    having_said(workspace, said, sleeping)
-}
-
-/// What a test failed saying, a panic's message.
-pub(in crate::qemu) fn failed_saying<T: std::fmt::Debug>(test: impl FnOnce() -> T) -> String {
-    let payload = std::panic::catch_unwind(std::panic::AssertUnwindSafe(test))
-        .expect_err("the wait failed the test");
-    payload
-        .downcast_ref::<String>()
-        .cloned()
-        .expect("a message of words")
 }
 
 /// The breaker of the transcript (2026-12-29): a summary the kernel printed
@@ -909,7 +808,7 @@ fn a_summary_torn_on_the_console_is_read_whole_and_one_really_cut_is_red() {
     .expect("written");
     std::fs::write(
         workspace.path().join(super::TRANSCRIPT),
-        atomos_test_world::transcript::record(1, summary),
+        atomos_test_answer::transcript::record(1, summary),
     )
     .expect("written");
     assert_eq!(machine.said().transcript().as_str(), format!("{summary}\n"));

@@ -41,11 +41,11 @@
 
 use atomos_brake::kept::NAME;
 use atomos_program_manifest::{AddressFamily, Capability, Executes};
+use atomos_port::Port;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::devices::Device;
-use super::firewall::Port;
 use super::observation::Metrics;
 use super::removed::{Removed, ServicePorts};
 use super::units::{ACCOUNT_NAME, Program, named};
@@ -1005,7 +1005,7 @@ impl Service {
     /// the capability that binds one.
     #[must_use]
     pub fn binds_privileged(&self) -> bool {
-        self.ports().any(|(port, _)| port.number < PRIVILEGED)
+        self.ports().any(|(port, _)| port.number.get() < PRIVILEGED)
     }
 
     /// Whether it runs as root ([`Service::root`]).

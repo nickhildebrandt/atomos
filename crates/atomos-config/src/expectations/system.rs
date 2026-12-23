@@ -10,6 +10,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_test_world::claim::Argv;
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, MachineName, Origin, Outcome, Why};
@@ -890,6 +891,6 @@ fn origin_of<T>(field: Option<&Spanned<T>>, name: &str) -> Origin {
     field.map_or_else(|| Origin::defaulted(name), |v| Origin::placed(name, v))
 }
 
-fn argv(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|p| (*p).to_owned()).collect()
+fn argv<const N: usize>(parts: &[&str; N]) -> Argv {
+    Argv::from(*parts)
 }

@@ -73,7 +73,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <command>`: the tiers `validate`, `test` and `publish`, `validate times`, `component verify`, `setup` and `doctor`, and `build manual`, `build desktop`, `build site` and `build oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-suites`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-task-grammar`, `atomos-terminal-text`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-suites`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-task-grammar`, `atomos-terminal-text`, `atomos-test-answer`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-task-grammar` | the command line of `cargo xtask` and of `atomos-manual-build`, declared once as data in the one reader's model: the tree both programs read their words by, the words its choices take and the types its arguments are read as, none of the work its commands name (amendment of 2026-12-31) | `atomos-arguments`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-programs`, `atomos-version`; `thiserror` |
 | `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long beneath a command tree declared as data, from which the help, the completion and the surface are written; `cargo xtask`'s tree and the conformance checks over it (decision 0285; amendment of 2026-12-29) | `thiserror` |
@@ -103,7 +103,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-suites` | the public test collections' one table (decision 0442), which the upstream watch reads for each collection's newer version: a leaf on the table's reader and the one reader of a URI reference | `atomos-hexadecimal`, `atomos-tsv`, `atomos-uri`; `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans; and the schema's reference grown by classes of desks, which the bench counts (amendment of 2026-12-31) | `atomos-checksum`, `atomos-yaml`; `serde`, `thiserror` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28); the workspace's one seeded generator, `random::Seeded`, moved from `atomos-cryptography` so that the flakes' draws and the statistics' tests take it too (amendment of 2026-12-29); the one bounded read of a file or a stream, `bounded` (amendment of 2026-12-31) | `atomos-checksum`; `bitflags`, `libc`, `thiserror` |
-| `atomos-test-world` | the line formats `atomos test` and the prober share and the audit record: one definition for both sides, by which the bench reads a test daemon's transcript (what a run is handed, unpacked by the one decoder, in `atomos-test-handed` since the amendment of 2026-12-30) | `atomos-hexadecimal`; `thiserror` |
+| `atomos-test-answer` | the answer line every test daemon says of a claim, the one escaping of a field every line of a test shares, and a test daemon's transcript: one definition for both sides, which `cargo xtask claims` reads a run's answers with and the bench a test daemon's transcript; the claims it answers are `atomos-test-world`'s, which the driver does not link (amendment of 2026-12-29) | `atomos-hexadecimal`; `thiserror` |
 | `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`; `thiserror` |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
 | `atomos-checksum` | the CRCs and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs, the flakes' seed and the synthetic project's fingerprint are hashed by (amendments of 2026-12-26 and 2026-12-29) | nothing |
@@ -1542,6 +1542,33 @@ development dependency. With the flag the tool asks Cargo once a crate:
 against 23.5 s without it and stage 1's bound of 230 s for its whole
 tier -- the reason of the amendment before, that the job leaves the
 commit tier, where C-DEPS-4 judges every key of every manifest.
+
+## Amendment of 2026-12-29: the answer line a leaf of its own (M0.240, block claimtyped2)
+
+The typed claims of `atomos-test-world` read a claim of a unit's lines
+with the journal's own severities (`atomos-journal`), and `atomos-journal`
+links `atomos-syscall`: with them in it, the crate the driver read a run's
+answers through would have brought `atomos-syscall` into the driver's
+closure, which this decision keeps out so that the commit-msg hook builds
+while the product does not. Neither linking it, nor a second definition of
+the severities beside the journal's, is right (the coordinator's ruling on
+decision 0200, 2026-12-29, option (c)). So the answer line -- `Answer`,
+`PREFIX`, `Verdict` and the rest of its format -- moved out of
+`atomos-test-world` into `atomos-test-answer`, a leaf on
+`atomos-hexadecimal` and `thiserror` alone, with the one escaping of a field every line of a test shares, which the line
+needs and the world and the claims file use, and with the daemon's
+transcript (`atomos_test_answer::transcript`), the numbered records its
+lines travel to their judge in, and the word and the judge of a machine
+the test ended (`atomos_test_answer::lost`), which the driver's claims job
+and bench read; what a claim asked is said in it by
+`atomos_test_world::claim::asked`, the claims' own. The driver
+links `atomos-test-answer` and no longer `atomos-test-world`; every other
+reader -- the test daemon, `atomos test`, the test kit, `atomos-test-world`
+itself -- takes the line from it too, one path for one thing, with no
+re-export. `atomos-test-world`'s row leaves this table and
+`atomos-test-answer`'s takes its place; a test of `atomos-conformance`
+holds the driver's closure, as the workspace's manifests make it, free of
+`atomos-syscall`.
 
 ## Amendment of 2026-12-30: a refusal of callgrind's file at its place (M15.144, block countownpart)
 

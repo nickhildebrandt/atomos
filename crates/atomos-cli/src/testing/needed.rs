@@ -211,4 +211,30 @@ mod tests {
             ),
         );
     }
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: relation (what
+    /// is missing here, against what is absent of the needed files).
+    /// What is missing for a machine here: each needed file that is not
+    /// there, said by its path, and nothing but the firmware's and KVM's
+    /// requirements and a clock that is none atomos knows.
+    #[test]
+    fn what_is_missing_here_is_each_needed_file_absent_and_nothing_else() {
+        let missing = super::missing();
+        for (path, _) in super::absent(&super::NEEDED) {
+            assert!(
+                missing
+                    .iter()
+                    .any(|said| said.contains(&format!("{path} is not there"))),
+                "{path} not said: {missing:?}"
+            );
+        }
+        for said in &missing {
+            assert!(
+                said.starts_with("test.firmware: ")
+                    || said.starts_with("test.kvm: ")
+                    || super::Clock::chosen().is_err_and(|why| &why == said),
+                "{said}"
+            );
+        }
+    }
 }

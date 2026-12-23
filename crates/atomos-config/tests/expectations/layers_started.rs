@@ -5,7 +5,7 @@
 //! `spawns` over a stand-in of the kernel's accounting, and a claim out of
 //! its time reading what its unended start waits on.
 
-use atomos_test_world::answer::{HOSTED, Taken};
+use atomos_test_answer::{HOSTED, Taken};
 
 use super::floor_prelude;
 

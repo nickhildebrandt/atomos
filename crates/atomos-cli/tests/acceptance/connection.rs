@@ -52,7 +52,7 @@ use std::time::{Duration, Instant};
 
 use atomos_config::expectations::SSH_POLICY;
 use atomos_config::openings::{Limit, Of};
-use atomos_config::schema::firewall::Protocol;
+use atomos_port::Protocol;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::evidence::{Phase, phase};
 use atomos_testkit::qemu::{Machine, Said, plain};

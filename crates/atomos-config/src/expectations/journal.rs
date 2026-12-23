@@ -24,6 +24,8 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
+use atomos_test_world::claim::Argv;
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, answers, quoted, reading,
 };
@@ -49,14 +51,16 @@ const LOGS: &str = "/var/log";
 /// earlier ones -- held to `held`: a script that fails where it does not hold.
 fn in_effect(key: &str, held: &str) -> Check {
     Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "sh".to_owned(),
-            "-c".to_owned(),
-            format!(
-                "value=$(systemd-analyze cat-config systemd/journald.conf | sed -n 's/^{key}=//p' \
+            vec![
+                "-c".to_owned(),
+                format!(
+                    "value=$(systemd-analyze cat-config systemd/journald.conf | sed -n 's/^{key}=//p' \
                  | tail -n 1) && {held}"
-            ),
-        ],
+                ),
+            ],
+        ),
     }
 }
 
@@ -96,17 +100,15 @@ const SAID_AT_BOOT: &str = "what journald said when it started, which stays in t
 
 /// What journald has said about itself this boot: where it keeps the journal
 /// and how much of it.
-fn journald_said() -> Vec<String> {
-    [
+fn journald_said() -> Argv {
+    Argv::from([
         "journalctl",
         "--boot",
         "--unit",
         "systemd-journald.service",
         "--output",
         "cat",
-    ]
-    .map(str::to_owned)
-    .to_vec()
+    ])
 }
 
 /// What the journal claims: no log file of its own beside it, kept on the pool
@@ -330,14 +332,16 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: on_the_pool.clone(),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx noexec",
-                    quoted(DIRECTORY)
-                ),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx noexec",
+                        quoted(DIRECTORY)
+                    ),
+                ],
+            ),
         },
     });
     out.push(synchronised_at_stop(on_the_pool.clone()));
@@ -369,16 +373,18 @@ fn synchronised_at_stop(origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "stop=$(systemctl show -P ExecStop {FLUSH} | sed -n 's/^.* argv\\[\\]=\\([^;]*\\) ;.*$/\\1/p') \
-                     && test \"$stop\" = {} && test \"$(sed -n 's/^ExecStop=//p' {PACKAGE_UNITS}/{FLUSH})\" = {}",
-                    quoted(&synchronised),
-                    quoted(&shipped),
-                ),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "stop=$(systemctl show -P ExecStop {FLUSH} | sed -n 's/^.* argv\\[\\]=\\([^;]*\\) ;.*$/\\1/p') \
+                         && test \"$stop\" = {} && test \"$(sed -n 's/^ExecStop=//p' {PACKAGE_UNITS}/{FLUSH})\" = {}",
+                        quoted(&synchronised),
+                        quoted(&shipped),
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -398,22 +404,24 @@ fn boot_kept(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "mark=\"kept $(cat /proc/sys/kernel/random/uuid)\"; \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "mark=\"kept $(cat /proc/sys/kernel/random/uuid)\"; \
                      echo \"$mark\" | systemd-cat -t atomos-claim && journalctl --sync && {}",
-                    super::reading::says_line(
-                        &format!(
-                            "--directory={} --boot --quiet --output=cat --identifier=atomos-claim",
-                            quoted(DIRECTORY)
-                        ),
-                        "\"$mark\"",
-                        super::reading::LATE
-                    )
-                ),
-            ],
+                        super::reading::says_line(
+                            &format!(
+                                "--directory={} --boot --quiet --output=cat --identifier=atomos-claim",
+                                quoted(DIRECTORY)
+                            ),
+                            "\"$mark\"",
+                            super::reading::LATE
+                        )
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -476,11 +484,12 @@ fn read_by_whom(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "mark=$(cat /proc/sys/kernel/random/uuid) && \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "mark=$(cat /proc/sys/kernel/random/uuid) && \
                      echo \"system $mark\" | systemd-cat -t atomos-claim && \
                      echo \"own $mark\" | {own_person} systemd-cat -t atomos-claim && \
                      echo \"other $mark\" | {other_person} systemd-cat -t atomos-claim && \
@@ -488,11 +497,12 @@ fn read_by_whom(origin: Origin) -> Expectation {
                      seen=$({own_person} {}) && printf '%s\\n' \"$seen\" | grep -qx \"own $mark\" && \
                      {{ ! printf '%s\\n' \"$seen\" | grep -q -e \"system $mark\" -e \"other $mark\" \
                      || {{ echo \"a person read what is not theirs: $seen\" >&2; exit 1; }}; }}",
-                    super::reading::read(&read),
-                    own_person = person(own),
-                    other_person = person(other),
-                ),
-            ],
+                        super::reading::read(&read),
+                        own_person = person(own),
+                        other_person = person(other),
+                    ),
+                ],
+            ),
         },
     }
 }

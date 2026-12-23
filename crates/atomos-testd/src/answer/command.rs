@@ -4,15 +4,15 @@
 //! answer -- which an attack's command is answered by too, once what it
 //! takes may be taken ([`super::attack`]).
 
-use super::{Answer, Ran, content, ended, output_of, with_command};
+use atomos_test_world::claim::Argv;
+
+use super::{Answer, Ran, content, ended, output_of, with_command, words};
 
 /// Whether `argv` ends well: the claim of a command that succeeds, and of
 /// an attack.
-pub(super) fn succeeded(argv: &[&str]) -> Answer {
-    if argv.is_empty() {
-        return Answer::Failed("no command to run".to_owned());
-    }
-    match output_of(argv) {
+pub(super) fn succeeded(argv: &Argv) -> Answer {
+    let argv = words(argv);
+    match output_of(&argv) {
         // What it said, printed and complained of: what it was judged by.
         Ok(ran) if ran.worked => Answer::Ok(content(&ran.said)),
         // How it ended and what it said whole -- the reason a claim gives,
@@ -21,7 +21,7 @@ pub(super) fn succeeded(argv: &[&str]) -> Answer {
         // the answer's `asked=` says too (roadmap M0.649).
         Ok(Ran { status, said, .. }) => {
             let ended = ended(&format!("exited with {status}"), &said);
-            Answer::Failed(with_command(&ended, argv))
+            Answer::Failed(with_command(&ended, &argv))
         }
         Err(why) => why.into(),
     }

@@ -356,7 +356,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "ask" => Some(Command::Round),
             "break" => Some(Command::Breaking),
             "reboot" => Some(Command::Reboot),
-            atomos_test_world::answer::ALONE => Some(Command::Alone),
+            atomos_test_answer::ALONE => Some(Command::Alone),
             "quorum" => Some(Command::Quorum),
             "full" => Some(Command::Full),
             "tracked" => Some(Command::ReadOut(ReadOut::Tracked)),
@@ -404,7 +404,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             }
             Some(Command::At(network.to_owned(), address.parse().ok()?))
         }
-        Some((atomos_test_world::answer::LEASE, word)) => crate::dhcp::Leasing::named(word)
+        Some((atomos_test_answer::LEASE, word)) => crate::dhcp::Leasing::named(word)
             .map(|leasing| Command::Lease(Leased::Answering(leasing))),
         Some(("open", rest)) => {
             let (id, name) = rest.split_once(' ')?;
@@ -441,8 +441,8 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 "ask" => Some(Command::Ask(id)),
                 "beyond" => Some(Command::Beyond(id)),
                 "restart" => Some(Command::Step(StepCommand::Restart(id))),
-                atomos_test_world::answer::STATE => Some(Command::State(id)),
-                atomos_test_world::answer::READY => Some(Command::Ready(id)),
+                atomos_test_answer::STATE => Some(Command::State(id)),
+                atomos_test_answer::READY => Some(Command::Ready(id)),
                 "abandon" => Some(Command::Abandon(id)),
                 "reloaded" => Some(Command::Reloaded(id)),
                 _ => None,

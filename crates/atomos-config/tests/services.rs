@@ -10,13 +10,14 @@ mod common;
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
+use atomos_config::expectations::{Breaker, Stopped, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::protocols::{Assignment, CATALOGUE, Family, Judgement, Spoken};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_config::schema::secret_floor::SecretField;
-use atomos_test_world::answer::Outcome;
+use atomos_port::{Port, Protocol};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Check, Level};
 
 use common::claims::claim;
 use common::projects::on;
@@ -812,7 +813,7 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
     );
     assert!(matches!(&confined.breaker, Breaker::Commands {
             breaks,
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
             ..
         } if breaks.contains("ProtectSystem=no")));
 }

@@ -10,16 +10,9 @@ use atomos_program_manifest::facts::POLICY_PROFILES;
 
 use crate::answer::{Answer, value};
 
-/// The kind of the claim it answers.
-pub(crate) const KIND: &str = "profile-enforced";
-
-/// `profile-enforced` asked with `fields`: none where they are not a
-/// profile's name.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, [profile]) => Some(answered(std::fs::read(POLICY_PROFILES), profile)),
-        _ => None,
-    }
+/// `profile-enforced`, asked of the profile named `profile`.
+pub(crate) fn about(profile: &str) -> Answer {
+    answered(std::fs::read(POLICY_PROFILES), profile)
 }
 
 /// The answer the kernel's list as it was read gives: why it was not read,
@@ -59,7 +52,7 @@ fn judged(listed: &str, profile: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use super::{KIND, about, answered, judged};
+    use super::{about, answered, judged};
     use crate::answer::{Answer, value};
 
     /// A machine's list: the profile, one whose name begins with it, one
@@ -120,12 +113,14 @@ mod tests {
     }
 
     /// Verifies: M4.9. Technique: partition. Oracle: specification: the
-    /// kind with one field is this claim's; any other is not.
+    /// machine's own list is read, and a profile no machine loads holds on
+    /// none of them, whether the list is there to read or not.
     #[test]
-    fn the_claim_is_asked_with_one_name_alone() {
-        assert_eq!(about(KIND, &[]), None);
-        assert_eq!(about(KIND, &["a", "b"]), None);
-        assert_eq!(about("mount-option", &["a"]), None);
+    fn the_machine_s_own_list_is_asked() {
+        assert!(
+            matches!(about("atomos-nowhere"), Answer::Failed(_)),
+            "a profile no machine loads held"
+        );
     }
 
     /// Verifies: M4.9. Technique: partition. Oracle: specification: the
@@ -145,7 +140,5 @@ mod tests {
                 if why.starts_with("/sys/kernel/security/apparmor/profiles was not read: ")),
             "{not_read:?}"
         );
-        // And asked of this machine's own list, read or not: answered.
-        assert!(about(KIND, &["atomos-zfs-arc"]).is_some());
     }
 }

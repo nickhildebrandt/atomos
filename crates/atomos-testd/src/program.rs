@@ -11,17 +11,18 @@ use std::process::ExitCode;
 
 use atomos_arguments::{FromArgument, Invocation, USAGE, Unreadable};
 use atomos_monotonic::Monotonic;
-use atomos_test_world::answer::THE_ATTACK_ROUND;
+use atomos_test_answer::THE_ATTACK_ROUND;
+use atomos_test_world::claim;
 use atomos_testd::command_line::{self, Hexadecimal, Parsed};
 
 use crate::answer::Asking;
 use crate::{
-    accessibility_bus, alone, answer, asked, attacks, breaking, claim, confinement, credentials,
-    devices, dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures, full, horizon,
-    ingress, io_uring, journal, manager, mapping, measured, memory, network_state, nts,
-    opened_beneath, opening, page, page_asked, probe, profiles, provider, quorum, radios,
-    read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager, settling,
-    signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units,
+    accessibility_bus, alone, answer, asked, attacks, breaking, confinement, credentials, devices,
+    dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress,
+    io_uring, journal, manager, mapping, measured, memory, network_state, nts, opened_beneath,
+    opening, page, page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded,
+    resident_pages, resolver, rest_trace, rounds, scanners, service_manager, settling, signer,
+    sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units,
     unsynchronised, usurped, warned, way, woken, written,
 };
 
@@ -146,7 +147,7 @@ fn verify(path: &str) -> ExitCode {
     // A test's steps, and each step, are the run's to ask, one by one in the
     // test's own world (decision 0277 §3): never in a round, nor broken in
     // the breaking run.
-    let rounded = claim::in_rounds(&claims);
+    let rounded = rounds::in_rounds(&claims);
     // Each operator's test asked with the files it places in place, placed
     // just before and removed after (roadmap M3.151). What coming up took is
     // said by the machine under test, never by the prober, whose machine is
@@ -373,7 +374,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         asked::Command::State(unit) => line.transcript.say(&alone::state(line.alone, &unit)),
         asked::Command::Ready(unit) => {
             reply(
-                atomos_test_world::answer::READY,
+                atomos_test_answer::READY,
                 &unit,
                 alone::ready(line.alone, &unit),
                 line.transcript,
@@ -805,7 +806,7 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
         // the manner its argument says, while a client asks beside it
         // (decision 0086).
         ["flood-discoveries"] => probe::starvation::flood_discoveries(
-            one(invocation, 0)?,
+            one::<atomos_testd::values::Flood>(invocation, 0)?.0,
             probe::starvation::packet_socket,
             (
                 &probe::starvation::STARVATION,
@@ -1130,7 +1131,7 @@ const NOTHING_ASKED: &str =
 /// once by `say`, and no claim held, none failed.
 fn first_round(
     claims: &[claim::Claim],
-    (unreadable, failing, attacking, unasked): (&[claim::Unreadable], &str, bool, bool),
+    (unreadable, failing, attacking, unasked): (&[claim::Error], &str, bool, bool),
     (clock, watch): (&impl atomos_monotonic::Clock, &taken::Watch),
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
     in_full: InFull,
@@ -1190,7 +1191,7 @@ fn said_broken(id: &str, came: Result<(answer::Outcome, bool), String>) -> Strin
 /// how many did not pass: failed, or not judged.
 pub(crate) fn round(
     claims: &[claim::Claim],
-    (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
+    (unreadable, failing, attacking): (&[claim::Error], &str, bool),
     (clock, watch): (&impl atomos_monotonic::Clock, &taken::Watch),
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
     in_full: InFull,
@@ -1201,7 +1202,7 @@ pub(crate) fn round(
     // one run while the machine settles (roadmap M19.47).
     let asking = Asking::default();
     for bad in unreadable {
-        say(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
+        say(&format!("TESTD failed <line {}>\t{bad}", bad.line()));
     }
 
     // What a file says does not change while the machine settles; what the
@@ -1216,7 +1217,7 @@ pub(crate) fn round(
         _ => settling::Standing::Settled,
     };
     let unsettled = |claim: &claim::Claim, answer: &answer::Answer| {
-        claim.live
+        claim.live()
             && !atomos_test_world::selection::any_names(failing, &claim.id)
             && standing(answer) != settling::Standing::Settled
     };
@@ -1363,12 +1364,12 @@ fn asked_once(
             ));
         }
         None => transcript.say(
-            &atomos_test_world::answer::Answer {
+            &atomos_test_answer::Answer {
                 reason: "not asked: no such claim".to_owned(),
                 at: Some(answer::now()),
-                ..atomos_test_world::answer::Answer::new(
-                    atomos_test_world::answer::Speaker::Machine,
-                    atomos_test_world::answer::Verdict::Failed,
+                ..atomos_test_answer::Answer::new(
+                    atomos_test_answer::Speaker::Machine,
+                    atomos_test_answer::Verdict::Failed,
                     id,
                     "-",
                 )
@@ -1392,7 +1393,7 @@ fn told(
 ) -> String {
     let full = in_full(claim, answer);
     full.as_ref().unwrap_or(answer).line_after(
-        atomos_test_world::answer::Speaker::Machine,
+        atomos_test_answer::Speaker::Machine,
         claim,
         (None, took, crate::answer::now()),
         hosted,
@@ -1446,6 +1447,7 @@ pub(crate) mod tests {
     use atomos_journal::Priority;
     use atomos_journal::message::journal::CONNECTION_NOT_ACCEPTED;
     use atomos_monotonic::{Moved, Now as _};
+    use atomos_test_world::claim::{self, Check, Claim};
     use atomos_testd::command_line::COMMAND_LINE;
     use atomos_testkit::command_line::started;
 
@@ -1532,7 +1534,7 @@ pub(crate) mod tests {
     #[test]
     fn the_line_takes_a_step_s_acts_and_refuses_what_is_none_of_the_machine_s() {
         let claims =
-            crate::claim::read("links:carries/ber-ham\t4\tlinks.between:3\tfile-exists\t/\n").0;
+            claim::read("links:carries/ber-ham\t4\tlinks.between:3\tpath-is\t/\tdirectory\n").0;
         let restarted = RefCell::new(Vec::new());
         let restart = |unit: &str| {
             restarted.borrow_mut().push(unit.to_owned());
@@ -1684,8 +1686,348 @@ pub(crate) mod tests {
     }
 
     /// Every final answer told as it is: what the round's tests tell.
-    fn as_it_is(_: &crate::claim::Claim, _: &Answer) -> Option<Answer> {
+    fn as_it_is(_: &Claim, _: &Answer) -> Option<Answer> {
         None
+    }
+
+    /// The claim `id` of `kind` with `fields`, a test's, at level 3, read
+    /// from its line as the daemon reads the claims file: why not, where
+    /// the line is no claim.
+    pub(crate) fn read(id: &str, kind: &str, fields: &[&str]) -> Result<Claim, String> {
+        let line = [id, "3", "tests:1", kind]
+            .iter()
+            .chain(fields)
+            .map(|field| atomos_test_answer::escape(field))
+            .collect::<Vec<_>>()
+            .join("\t");
+        let (mut claims, unreadable) = atomos_test_world::claim::read(&line);
+        match unreadable.first() {
+            Some(error) => Err(error.to_string()),
+            None => Ok(claims.remove(0)),
+        }
+    }
+
+    /// The claim `id` of `kind` with `fields`, a test's: a line no claim
+    /// is fails the test.
+    pub(crate) fn claimed(id: &str, kind: &str, fields: &[&str]) -> Claim {
+        read(id, kind, fields).unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    /// A claim of each kind, by its word and its fields as the line format
+    /// of docs/boot/testd.md writes them: what the daemon and its breaker
+    /// are asked of.
+    pub(crate) const SAMPLES: &[(&str, &[&str])] = &[
+        ("file-equals", &["/etc/hostname", "gw"]),
+        ("file-contains", &["/etc/hostname", "gw"]),
+        ("memory-available", &["1073741824", "at-least"]),
+        ("space-available", &["/var", "1073741824", "less-than"]),
+        ("arc-limits", &["50"]),
+        ("memory-share", &["/sys/block/zram0/disksize", "49", "51"]),
+        ("capabilities", &["chrony.service", "0000000002000000"]),
+        ("fully-named", &["host", "gw01", "office.example.com"]),
+        (
+            "sshd-reads",
+            &["hostkey", "/run/a/key", "hostkeyagent", "/run/a/socket"],
+        ),
+        ("time-source-answers", &["gw.home.arpa"]),
+        ("kea-serves-not", &["external"]),
+        ("link-held", &["lan", "carrier", "global"]),
+        (
+            "routed",
+            &["192.0.2.1", "-", "-", "-", "wan", "-", "-", "-"],
+        ),
+        ("sent-refused", &["wan", "192.0.2.1"]),
+        ("path-is", &["/etc/hostname", "file"]),
+        ("symlink-ends-with", &["/etc/localtime", "Europe/Berlin"]),
+        ("command-contains", &["gw", "hostname"]),
+        ("command-excludes", &["absent", "journalctl"]),
+        ("command-succeeds", &["true"]),
+        ("attack", &["workload", "true"]),
+        ("command-refused", &["denied", "cat", "/etc/shadow"]),
+        ("port-open", &["private", "tcp/22", "private"]),
+        ("port-closed", &["uplink", "udp/123", "private"]),
+        ("file-mode", &["/etc/shadow", "640"]),
+        ("file-acl", &["/var/log/journal", "group:adm:r-x"]),
+        ("mode-from-source", &["/etc/motd", "files/motd"]),
+        ("file-owner", &["/etc/shadow", "root"]),
+        ("file-group", &["/etc/shadow", "shadow"]),
+        ("password-locked", &["root"]),
+        (
+            "tree-matches-source",
+            &["/etc/skel", "files/skel", "dotfiles"],
+        ),
+        ("file-matches-source", &["/etc/motd", "files/motd"]),
+        ("ntp-answers", &["127.0.0.1"]),
+        ("nts-time", &["office", "time.example", "4460"]),
+        ("routes", &["office", "uplink"]),
+        ("forwards-port", &["uplink", "office", "tcp/443"]),
+        ("echo-answered", &["private"]),
+        ("echo-unanswered", &["uplink"]),
+        ("echoed", &["office", "uplink"]),
+        ("not-echoed", &["voice", "uplink"]),
+        ("synproxied", &["uplink", "tcp/443", "7"]),
+        ("window-scaled", &["uplink", "tcp/443", "7"]),
+        ("unspoofed", &["uplink", "office", "tcp/443"]),
+        ("bogon-refused", &["uplink", "tcp/443"]),
+        ("xdp-verdicts", &[]),
+        ("xdp-attached", &["office"]),
+        ("xdp-judged", &["office", "10", "10"]),
+        ("xdp-uncarried", &["office", "4094"]),
+        ("xdp-served", &["office"]),
+        (
+            "dhcp-restarted",
+            &[
+                "office.10",
+                "down",
+                "up",
+                "stop",
+                "start",
+                "office",
+                "192.0.2.1",
+                "stop-office",
+                "start-office",
+            ],
+        ),
+        ("xdp-late-port", &["office", "office", "guests"]),
+        ("xdp-vlan-remade", &["office", "remake"]),
+        ("bpf-unheld", &[]),
+        (
+            "hardware-seen",
+            &["atomos-hardware.service", "/var/lib/atomos/hardware"],
+        ),
+        ("memory-peak", &["k3s.service", "1073741824"]),
+        ("dhcp-flood-withstood", &["office", "made-up"]),
+        ("dhcp-alone", &["voice", "office"]),
+        (
+            "reflected",
+            &["mdns", "office", "guests", "udp/5353@192.0.2.7", "-"],
+        ),
+        ("reflected-under-flood", &["office", "guests", "tcp/631"]),
+        ("answered-afar", &["uplink", "tcp/443"]),
+        (
+            "resolves",
+            &[
+                "office",
+                "office",
+                "gw.office.example",
+                "192.0.2.1",
+                "plain",
+            ],
+        ),
+        (
+            "resolves-not",
+            &["guests", "office", "gw.office.example", "-", "dnssec"],
+        ),
+        (
+            "http",
+            &[
+                "office",
+                "office",
+                "https://wiki.example.org/health",
+                "200",
+                "10",
+                "GET",
+                "-",
+                "-",
+                "-",
+            ],
+        ),
+        (
+            "http-not",
+            &[
+                "guests",
+                "office",
+                "https://wiki.example.org/",
+                "200",
+                "10",
+                "GET",
+                "-",
+                "-",
+                "-",
+            ],
+        ),
+        (
+            "http-node",
+            &[
+                "office",
+                "office",
+                "https://wiki.example.org/health",
+                "200",
+                "10",
+                "GET",
+                "-",
+                "-",
+                "-",
+                "status",
+                "up",
+            ],
+        ),
+        (
+            "http-node-not",
+            &[
+                "guests",
+                "office",
+                "https://wiki.example.org/health",
+                "200",
+                "10",
+                "GET",
+                "-",
+                "-",
+                "-",
+                "status",
+            ],
+        ),
+        ("tls", &["office", "office", "wiki.example", "443"]),
+        ("tls-not", &["guests", "office", "wiki.example", "443"]),
+        ("journal", &["k3s.service", "err", "-", "started"]),
+        ("journal-not", &["k3s.service", "-", "-", "panic"]),
+        ("clocked", &["office", "office"]),
+        ("not-clocked", &["guests", "office"]),
+        ("apart", &["office"]),
+        (
+            "name-held",
+            &[
+                "office",
+                "gw.office.example",
+                "02:00:00:00:00:02",
+                "02:00:00:00:00:01",
+            ],
+        ),
+        (
+            "name-refused",
+            &["office", "gw.office.example", "02:00:00:00:00:01"],
+        ),
+        ("leased", &["office", "any"]),
+        ("not-leased", &["guests", "any"]),
+        ("exposed", &["office", "office", "tcp/443"]),
+        ("exposed-not", &["office", "office", "tcp/23,udp/69"]),
+        ("encrypted", &["office", "office", "tcp/8443"]),
+        ("encrypted-not", &["office", "office", "tcp/80"]),
+        ("audited", &["office", "office", "ssh"]),
+        ("audited-not", &["guests", "office", "ssh"]),
+        ("ssh-audited", &["office", "office"]),
+        ("ssh-identified", &["office", "office"]),
+        (
+            "tls-audited",
+            &["office", "vault.example", "office", "4460", "nts", "strict"],
+        ),
+        ("latency", &["private", "private", "tcp/443", "5"]),
+        ("latency-not", &["guests", "private", "tcp/443", "5"]),
+        ("joined", &["uplink", "laptop"]),
+        ("joined-out", &["uplink", "laptop"]),
+        ("logs-in", &["office", "admin"]),
+        ("greets", &["office", "admin", "Welcome\n"]),
+        ("kept", &["example.org"]),
+        ("answers-for", &["office", "192.0.2.9"]),
+        ("answers-not-for", &["office", "192.0.2.9"]),
+        ("reached-apart", &["office", "tcp/443"]),
+        ("no-route", &["guests", "private"]),
+        ("artefact", &["installer"]),
+        ("timezone", &["Europe/Berlin"]),
+        ("keymap", &["de"]),
+        ("machine-id-kept", &[]),
+        ("udf-read-only", &["/run"]),
+        ("wires-encrypted", &["tcp/22=ssh;over-tls;-"]),
+        ("no-private-keys", &["/usr"]),
+        ("unbuilt", &["the installer", "file-mode", "/etc/x", "644"]),
+        ("no-log-files", &["/var/log", "/var/log/journal"]),
+        (
+            "default-application",
+            &["text/html", "org.atomos.Browser.desktop"],
+        ),
+        ("manual-page", &["/usr/share/doc/atomos/index.html"]),
+        ("font-scripts", &["/usr/share/fonts"]),
+        (
+            "mount-option",
+            &["/sys/fs/cgroup", "cgroup2", "favordynmods"],
+        ),
+        ("writes-declared", &["/etc/machine-id"]),
+        ("sockets-attributed", &["wireguard/office", "51820"]),
+        ("listeners-declared", &["office", "provider", "22,443"]),
+        ("unit-active", &["greeter.service"]),
+        ("unit-inactive", &["greeter.service"]),
+        ("unit-steady", &["greeter.service"]),
+        (
+            "unit-listens",
+            &["greeter.service", "tcp/8080", "http/8080"],
+        ),
+        ("pool-service-runs", &["data", "atomos-scrub-data.service"]),
+        (
+            "translated",
+            &[
+                "gtk40",
+                "GTK 4.18.6",
+                "de_DE.UTF-8",
+                "-",
+                "Cancel",
+                "0000000000000000000000000000000000000000000000000000000000000000",
+            ],
+        ),
+        ("steps", &["check", "act"]),
+        ("restart", &["k3s.service"]),
+        ("disturb", &["network"]),
+        ("upgrade", &["the machine"]),
+        ("nothing-refused", &[]),
+        ("kernel-setting", &["net.ipv4.ip_forward", "0"]),
+        ("kernel-setting-not", &["net.ipv4.ip_forward", "1"]),
+        ("answers-anew", &["wiki.office.example.com", "192.0.2.10"]),
+        ("run-watched", &["unbound.service", "30000000"]),
+        (
+            "names-reloaded",
+            &[
+                "office",
+                "atomos-reloaded.office.example.com",
+                "02:00:00:00:4e:06",
+            ],
+        ),
+        (
+            "provoking",
+            &[
+                "seccomp",
+                "errno",
+                "socket",
+                "file-equals",
+                "/etc/hostname",
+                "gw",
+            ],
+        ),
+        ("devices-translated", &[]),
+        ("profile-enforced", &["usr.sbin.unbound"]),
+        ("neighbour-told", &["office", "office"]),
+        ("neighbour-untold", &["office", "guests"]),
+        ("wireguard-listens", &["wg0", "51820", "51821"]),
+        ("wireguard-keyed", &["wg0"]),
+        ("wireguard-peer", &["wg0", "-", "among", "10.0.0.0/24"]),
+        ("isolation-leak-said", &["office", "192.0.2.1"]),
+        ("proven", &["office", "tcp/22"]),
+        ("mounts-held", &["/", "beneath", "-", "nosuid,nodev"]),
+        ("nothing-raised", &["/home"]),
+        (
+            "pods-tasks",
+            &["gw", "kubepods", "4", "8", "27", "13", "110", "573440"],
+        ),
+        ("resolved-here", &["example.com", "192.0.2.1"]),
+        (
+            "resolved-over-tls",
+            &["192.0.2.53", "dns.example.com", "example.com", "192.0.2.1"],
+        ),
+        (
+            "lease-aside",
+            &["lab", "uplink", "192.0.2.1", "-", "-", "-"],
+        ),
+        (
+            "once-started",
+            &["chrony.service", "60", "file-equals", "/etc/hostname", "gw"],
+        ),
+    ];
+
+    /// The sample claim of `kind`.
+    pub(crate) fn sample(kind: &str) -> Check {
+        let (_, fields) = SAMPLES
+            .iter()
+            .find(|(word, _)| *word == kind)
+            .unwrap_or_else(|| panic!("no sample of a {kind} claim"));
+        claimed("a:b", kind, fields).check
     }
 
     /// A round over `claims`, each answered by `answers` from its id and how
@@ -1699,11 +2041,11 @@ pub(crate) mod tests {
         (failing, attacking): (&str, bool),
         answers: impl Fn(&str, usize, &Moved) -> Answer,
     ) -> (Vec<bool>, usize, Vec<String>, std::time::Duration) {
-        let (claims, unreadable) = crate::claim::read(claims);
+        let (claims, unreadable) = claim::read(claims);
         let clock = Moved::new();
         let started = clock.now();
         let asked = RefCell::new(Vec::<String>::new());
-        let ask = |claim: &crate::claim::Claim, _: &Asking| {
+        let ask = |claim: &claim::Claim, _: &Asking| {
             let before = asked.borrow().iter().filter(|id| **id == claim.id).count();
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
@@ -1841,11 +2183,10 @@ pub(crate) mod tests {
     /// is said with the time its run took, never a re-ask's moment.
     #[test]
     fn a_failure_answered_by_its_kept_run_is_said_with_that_run_s_time() {
-        let (claims, _) = crate::claim::read(
-            "storage:scrubs\t3\tstorage:-\tpool-service-runs\tdata\ta.service\n",
-        );
+        let (claims, _) =
+            claim::read("storage:scrubs\t3\tstorage:-\tpool-service-runs\tdata\ta.service\n");
         let clock = Moved::new();
-        let ask = |_: &crate::claim::Claim, asking: &Asking| {
+        let ask = |_: &claim::Claim, asking: &Asking| {
             if let Some((answer, _)) = asking.ran("a.service") {
                 return answer;
             }
@@ -1868,7 +2209,7 @@ pub(crate) mod tests {
         let took: Vec<Option<u64>> = said
             .into_inner()
             .iter()
-            .filter_map(|line| atomos_test_world::answer::Answer::read(line))
+            .filter_map(|line| atomos_test_answer::Answer::read(line))
             .map(|answer| answer.took)
             .collect();
         assert_eq!(took, [u64::try_from(DAEMON_PAUSE.as_millis()).ok()]);
@@ -1892,8 +2233,8 @@ pub(crate) mod tests {
         )
         .expect("written");
         let watch = crate::taken::Watch::under(root.path(), false);
-        let (claims, unreadable) = crate::claim::read(
-            "a:held\t1\ta:-\tfile-exists\t/\nb:failed\t1\tb:-\tfile-exists\t/\n",
+        let (claims, unreadable) = claim::read(
+            "a:held\t1\ta:-\tpath-is\t/\tdirectory\nb:failed\t1\tb:-\tpath-is\t/\tdirectory\n",
         );
         let said = RefCell::new(Vec::<String>::new());
         let say = |line: &str| said.borrow_mut().push(line.to_owned());
@@ -1901,7 +2242,7 @@ pub(crate) mod tests {
             &claims,
             (&unreadable, "", false),
             (&Moved::new(), &watch),
-            |claim: &crate::claim::Claim, _: &Asking| match claim.id.as_str() {
+            |claim: &claim::Claim, _: &Asking| match claim.id.as_str() {
                 "a:held" => Answer::Ok(crate::answer::content("")),
                 _ => Answer::Failed("why".to_owned()),
             },
@@ -1909,10 +2250,10 @@ pub(crate) mod tests {
             None,
             &say,
         );
-        let lines: Vec<atomos_test_world::answer::Answer> = said
+        let lines: Vec<atomos_test_answer::Answer> = said
             .into_inner()
             .iter()
-            .filter_map(|line| atomos_test_world::answer::Answer::read(line))
+            .filter_map(|line| atomos_test_answer::Answer::read(line))
             .collect();
         let [held, failed] = lines.as_slice() else {
             panic!("two answers: {lines:?}");
@@ -1929,8 +2270,8 @@ pub(crate) mod tests {
         // One claim held, one not judged: the round is not passed, and the
         // unjudged one -- whose proof the machine does not hold to be asked
         // again for -- is asked once, as a failure told failing is.
-        let claims = "system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n\
-                      networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n";
+        let claims = "system:hostname\t2\tsystem:-\tpath-is\t/etc/hostname\tfile\n\
+                      networks:up/private\t3\tnetworks:1\txdp-attached\tprivate\n";
         let (held, failed, asked, _) = round_of(claims, ("", false), |id, _, _| match id {
             "networks:up/private" => Answer::Unjudged("not made: before it".to_owned()),
             _ => Answer::Ok(crate::answer::value("synchronised")),
@@ -1952,7 +2293,7 @@ pub(crate) mod tests {
             processes: root.path().join("proc"),
             groups: root.path().join("cgroup"),
         });
-        let (claims, unreadable) = crate::claim::read("checks:it\t1\tchecks:-\tfile-exists\t/\n");
+        let (claims, unreadable) = claim::read("checks:it\t1\tchecks:-\tpath-is\t/\tdirectory\n");
         let said = RefCell::new(Vec::<String>::new());
         let say = |line: &str| said.borrow_mut().push(line.to_owned());
         let clock = Moved::new();
@@ -1960,7 +2301,7 @@ pub(crate) mod tests {
             &claims,
             (&unreadable, "", false),
             (&clock, &own_hardware()),
-            |_: &crate::claim::Claim, _: &Asking| Answer::Ok(crate::answer::content("")),
+            |_: &claim::Claim, _: &Asking| Answer::Ok(crate::answer::content("")),
             as_it_is,
             Some(&measuring),
             &say,
@@ -1986,8 +2327,8 @@ pub(crate) mod tests {
         // the walk of the filesystem after it takes longer than the machine
         // is given; the window counts from the end of the pass, so the clock
         // is asked again and holds.
-        let claims = "time:synchronised\t4\ttime:-\tclock-synchronised\n\
-                      hardening:no_private_keys\t2\thardening:-\tfile-exists\t/\n";
+        let claims = "time:synchronised\t4\ttime:-\tcommand-succeeds\tchronyc\n\
+                      hardening:no_private_keys\t2\thardening:-\tpath-is\t/\tanything\n";
         let (held, failed, asked, _) =
             round_of(claims, ("", false), |id, before, clock| match id {
                 "time:synchronised" if before == 0 => Answer::Failed("states , reach ,".to_owned()),
@@ -2018,10 +2359,10 @@ pub(crate) mod tests {
         // operator's test are each asked once; the live claim that never
         // holds is asked once a pause for the whole window, and said as it
         // last answered. The operator's test is asked last.
-        let claims = "networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n\
-                      tests:reach\t4\ttests:1\tcommand\ttrue\n\
-                      system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n\
-                      dns:reaches/9.9.9.9\t4\tdns:-\tresolves\t9.9.9.9\n\
+        let claims = "networks:up/private\t3\tnetworks:1\txdp-attached\tprivate\n\
+                      tests:reach\t4\ttests:1\tcommand-succeeds\ttrue\n\
+                      system:hostname\t2\tsystem:-\tpath-is\t/etc/hostname\tfile\n\
+                      dns:reaches/9.9.9.9\t4\tdns:-\tresolves\tlan\tlan\t9.9.9.9\t-\tplain\n\
                       broken\n";
         let (held, failed, asked, took) = round_of(claims, ("dns:", false), |id, before, _| {
             Answer::Failed(format!("{id} no, {before}"))
@@ -2052,8 +2393,8 @@ pub(crate) mod tests {
         // made again. Not asked, none is made, and each is said to be the
         // round's: neither held nor failed.
         let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\ttrue\n\
-                      tests:reach\t4\ttests:1\tcommand\ttrue\n\
-                      system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n";
+                      tests:reach\t4\ttests:1\tcommand-succeeds\ttrue\n\
+                      system:hostname\t2\tsystem:-\tpath-is\t/etc/hostname\tfile\n";
         let (held, failed, asked, took) = round_of(claims, ("", true), |id, _, _| {
             if id == "exhaustion:fork_bomb" {
                 Answer::Failed("the base stalled".to_owned())
@@ -2085,15 +2426,15 @@ pub(crate) mod tests {
     /// summary's form (docs/boot/testd.md, "What it says").
     #[test]
     fn a_start_that_asks_no_round_asks_nothing_and_says_so_and_another_asks_its_round() {
-        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\ttrue\n\
-                      tests:reach\t4\ttests:1\tcommand\ttrue\n\
-                      system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n";
-        let (claims, unreadable) = crate::claim::read(claims);
+        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\ttrue\n\
+                      tests:reach\t4\ttests:1\tcommand-succeeds\ttrue\n\
+                      system:hostname\t2\tsystem:-\tpath-is\t/etc/hostname\tfile\n";
+        let (claims, unreadable) = claim::read(claims);
         let started = |unasked| {
             let clock = Moved::new();
             let begun = clock.now();
             let asked = RefCell::new(Vec::<String>::new());
-            let ask = |claim: &crate::claim::Claim, _: &Asking| {
+            let ask = |claim: &claim::Claim, _: &Asking| {
                 asked.borrow_mut().push(claim.id.clone());
                 Answer::Ok(crate::answer::content(""))
             };
@@ -2141,8 +2482,8 @@ pub(crate) mod tests {
         // the whole minute, for an answer that could only move from
         // `unbuilt` to `ok`. Asked once, and the round over with its first
         // pass.
-        let claims = "backup:endpoint\t3\tbackup:-\tunbuilt\tnot built\tlink-up\tx\n\
-                      tests:reach\t4\ttests:1\tcommand\ttrue\n";
+        let claims = "backup:endpoint\t3\tbackup:-\tunbuilt\tnot built\txdp-attached\tx\n\
+                      tests:reach\t4\ttests:1\tcommand-succeeds\ttrue\n";
         let (held, failed, asked, took) = round_of(claims, ("", false), |id, _, _| {
             if id == "backup:endpoint" {
                 Answer::Unbuilt("not built".to_owned())
@@ -2161,8 +2502,8 @@ pub(crate) mod tests {
         // The window is kept open for the claim that fails while the
         // machine arrives -- what settling exists for -- and the claim about
         // unbuilt work is asked once more as it ends, holding by then.
-        let claims = "networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n\
-                      backup:endpoint\t3\tbackup:-\tunbuilt\tnot built\tlink-up\tx\n";
+        let claims = "networks:up/private\t3\tnetworks:1\txdp-attached\tprivate\n\
+                      backup:endpoint\t3\tbackup:-\tunbuilt\tnot built\txdp-attached\tx\n";
         let (held, failed, asked, took) =
             round_of(claims, ("", false), |id, before, _| match (id, before) {
                 ("networks:up/private", 0..=4) => Answer::Failed("no carrier".to_owned()),
@@ -2186,12 +2527,11 @@ pub(crate) mod tests {
         // a claim that runs a unit is answered by its one run in the round
         // -- never started at each ask, which met systemd's start limit --
         // and the next round is an asking of its own and runs it again.
-        let (claims, _) = crate::claim::read(
-            "storage:scrubs\t3\tstorage:-\tpool-service-runs\tdata\ta.service\n",
-        );
+        let (claims, _) =
+            claim::read("storage:scrubs\t3\tstorage:-\tpool-service-runs\tdata\ta.service\n");
         let clock = Moved::new();
         let (asks, runs) = (std::cell::Cell::new(0usize), std::cell::Cell::new(0usize));
-        let ask = |_: &crate::claim::Claim, asking: &Asking| {
+        let ask = |_: &claim::Claim, asking: &Asking| {
             asks.set(asks.get() + 1);
             if let Some((answer, _)) = asking.ran("a.service") {
                 return answer;
@@ -2229,7 +2569,7 @@ pub(crate) mod tests {
     #[test]
     fn one_claim_is_asked_once_by_its_id_and_none_that_is_not_there() {
         let (claims, _) =
-            crate::claim::read("links:carries/ber-ham\t4\tlinks.between:3\tfile-exists\t/\n");
+            claim::read("links:carries/ber-ham\t4\tlinks.between:3\tpath-is\t/\tdirectory\n");
         // Said on the daemon's line: that it holds, and that the other is
         // none of the machine's.
         let transcript = crate::transcript::Transcript::default();

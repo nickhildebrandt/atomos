@@ -997,6 +997,28 @@ fn logged(tpm: &Tpm) -> Result<File, std::io::Error> {
     File::options().create(true).append(true).open(tpm.log())
 }
 
+/// Say beside a machine's transcript that the test ended the machine on
+/// purpose: `word`, the word's line, appended to `beside`, the file of the
+/// machine's words, which its harness alone writes. What the word is, how
+/// it is written and where the file lies are `atomos_test_answer::lost`'s
+/// (its `Ended::written` and `ended_beside`); this is the one writer of
+/// the file, for the test kit's machines and `atomos test`'s alike.
+///
+/// # Errors
+///
+/// The file that could not be opened or written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's words of the machines it ended, appended as it ends them: no state of a machine (§5d rule 52)"
+)]
+pub fn ended_said(beside: &Path, word: &str) -> Result<(), std::io::Error> {
+    File::options()
+        .create(true)
+        .append(true)
+        .open(beside)?
+        .write_all(format!("{word}\n").as_bytes())
+}
+
 /// `tpm`, living as `life` says, [`manufactured`] within `patience`, and
 /// `swtpm` started on the socket bound for it -- handed as its standard
 /// input, so that QEMU can connect the moment it starts -- with nothing of

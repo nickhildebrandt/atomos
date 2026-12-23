@@ -24,12 +24,15 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_port::{Port, Protocol};
 use atomos_syscall::net::filter::{self as socket_filter, Filter, Instruction};
 use atomos_syscall::net::{AddressFamily, SocketType, eth, ipproto};
+use atomos_test_world::claim::WindowScale;
 use atomos_testd::segment::{self, Segment};
 
 use super::connecting::{
-    AT_ONCE, at_once, connected, connecting_filter, crowded, first_for, handed_on_to, holding,
+    AT_ONCE, at_once, connected, connecting_filter, first_for, handed_on_to, held_to_a_crowd,
+    holding,
 };
 use super::dhcp::Runner;
 use super::speaking::{SPOKEN_TRIES, Spoken, speaking_filter, spoke};
@@ -83,10 +86,6 @@ pub(crate) const FLOOD: Flood = Flood {
 /// forged sources, and nothing else the prober asks spends what the guard
 /// allows it. No forged SYN is sent from it ([`never_forged`]).
 const SHARED: Ipv4Addr = Ipv4Addr::new(5, 1, 255, 80);
-
-/// The largest window scale there is (RFC 7323, 2.3): a shift of 14, a
-/// window of up to 2^30 bytes.
-const LARGEST_SCALE: u8 = 14;
 
 /// The source a SYN no internet sender has is sent from: of TEST-NET-1
 /// (RFC 5737), which IANA's registry of special-purpose addresses lists as
@@ -306,16 +305,6 @@ fn flooded(printed: &str) -> Result<Flooded, String> {
     }
 }
 
-/// The window scale a claim names, `written`: a shift of 0 to
-/// [`LARGEST_SCALE`] -- or why it is none.
-fn window_scale(written: &str) -> Result<u8, String> {
-    written
-        .parse()
-        .ok()
-        .filter(|scale| *scale <= LARGEST_SCALE)
-        .ok_or_else(|| format!("{written} is no window scale, 0 to {LARGEST_SCALE}"))
-}
-
 /// What `watch-segments` said it saw, read back: the segment, or none --
 /// or why what it said is neither.
 fn seen(printed: &str) -> Result<Option<Segment>, String> {
@@ -507,19 +496,21 @@ impl Prober {
     pub(super) fn facing(
         &self,
         network: &str,
-        written: &str,
+        port: Port,
     ) -> Result<(&Side, Ipv4Addr, SocketAddrV4, String), String> {
         let (side, machine) = self.approach(network, network)?;
         let Some(own) = self.own.get(network).copied() else {
             return Err(format!("the prober has no address of its own on {network}"));
         };
-        let Some(port) = written
-            .strip_prefix("tcp/")
-            .and_then(|number| number.parse().ok())
-        else {
-            return Err(format!("{written} is no TCP port"));
-        };
-        Ok((side, own, SocketAddrV4::new(machine, port), itself()?))
+        if port.protocol != Protocol::Tcp {
+            return Err(format!("{} is no TCP port", port.written()));
+        }
+        Ok((
+            side,
+            own,
+            SocketAddrV4::new(machine, port.number.get()),
+            itself()?,
+        ))
     }
 
     /// Whether the port at the machine's address on `network` answers an
@@ -555,14 +546,14 @@ impl Prober {
     pub(super) fn synproxied(
         &self,
         network: &str,
-        port: &str,
-        (scale, crowd): (&str, &str),
+        port: Port,
+        (scale, crowd): (WindowScale, u32),
         runner: Runner<'_>,
     ) -> Answer {
         let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
-        let (scale, crowd) = match (window_scale(scale), crowded(crowd)) {
-            (Ok(scale), Ok(crowd)) => (scale, crowd),
-            (Err(why), _) | (_, Err(why)) => return unasked(why),
+        let crowd = match held_to_a_crowd(crowd) {
+            Ok(crowd) => crowd,
+            Err(why) => return unasked(why),
         };
         let (side, own, machine, program) = match self.facing(network, port) {
             Ok(facing) => facing,
@@ -603,7 +594,7 @@ impl Prober {
                 "the flood's own clients' addresses could not be taken off the prober's wire on \
                  {network} again: {why}"
             )),
-            (Ok(flooded), Ok(())) => synproxy_held(machine, flooded, (scale, crowd)),
+            (Ok(flooded), Ok(())) => synproxy_held(machine, flooded, (scale.get(), crowd)),
             (Err(why), Ok(())) => Answer::Failed(why),
         }
     }
@@ -619,15 +610,12 @@ impl Prober {
     pub(super) fn window_scaled(
         &self,
         network: &str,
-        port: &str,
-        scale: &str,
+        port: Port,
+        scale: WindowScale,
         (runner, from): (Runner<'_>, u16),
     ) -> Answer {
         let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
-        let scale = match window_scale(scale) {
-            Ok(scale) => scale,
-            Err(why) => return unasked(why),
-        };
+        let scale = scale.get();
         let (side, own, machine, program) = match self.facing(network, port) {
             Ok(facing) => facing,
             Err(why) => return unasked(why),
@@ -685,7 +673,7 @@ impl Prober {
     pub(super) fn unspoofed(
         &self,
         (network, posed): (&str, &str),
-        port: &str,
+        port: Port,
         (runner, from): (Runner<'_>, u16),
     ) -> Answer {
         let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
@@ -763,7 +751,7 @@ impl Prober {
     pub(super) fn bogon_refused(
         &self,
         network: &str,
-        port: &str,
+        port: Port,
         (runner, from): (Runner<'_>, u16),
     ) -> Answer {
         let exposed = |side: &Side| side.network.exposed();
@@ -800,7 +788,7 @@ impl Prober {
     pub(super) fn answered_afar(
         &self,
         network: &str,
-        port: &str,
+        port: Port,
         (runner, from): (Runner<'_>, u16),
     ) -> Answer {
         let anywhere = |_: &Side| true;
@@ -847,7 +835,7 @@ impl Prober {
     /// came of it. Asked by `runner`, from ports `from` and the one after it.
     fn held(
         &self,
-        (network, port): (&str, &str),
+        (network, port): (&str, Port),
         (runner, from): (Runner<'_>, u16),
         (source, stands, unreached): HeldSource<'_>,
     ) -> Result<(Option<Segment>, SocketAddrV4), Answer> {
@@ -1226,6 +1214,8 @@ mod tests {
 
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_ip_address::globally_reachable;
+    use atomos_port::Port;
+    use atomos_test_world::claim::WindowScale;
     use atomos_testd::segment::{self, ACK, RST, SYN, Segment};
     use atomos_testkit::timeout::Timeout;
 
@@ -1235,7 +1225,7 @@ mod tests {
         AFAR, ANSWERED_WITHIN, AT_ONCE, BOGON, FLOOD, Flood, Flooded, PROXY_WINDOW, SHARED, Spoken,
         SynAcks, connected, first_for, flood_syns, flooded, flooded_from, forged, forgery,
         never_forged, one_try, packet_receiver, raw_sender, seen, send_syn, sent_once, source_port,
-        synproxy_held, tried, watch_segments, watching, window_scale,
+        synproxy_held, tried, watch_segments, watching,
     };
     use crate::answer::{Answer, value};
 
@@ -1245,8 +1235,10 @@ mod tests {
     /// The prober's own address on the office, and the machine's there.
     const OFFICE_OWN: Ipv4Addr = Ipv4Addr::new(10, 20, 0, 9);
     const OFFICE_MACHINE: Ipv4Addr = Ipv4Addr::new(10, 20, 0, 5);
+    /// The SYN proxy's window scale the claims ask.
+    const SEVEN: WindowScale = WindowScale::of(7);
     /// A flood's claim's scale and crowd, as asked and as held to.
-    const ASKED: (&str, &str) = ("7", "20");
+    const ASKED: (WindowScale, u32) = (SEVEN, 20);
     const HELD_TO: (u8, u32) = (7, 20);
     /// The speaking client's hand-on as flood-syns says it.
     const SPOKE: Duration = Duration::from_micros(1_250);
@@ -1485,19 +1477,6 @@ mod tests {
             assert_eq!(
                 crate::program::tests::reached(&argv[handed + 1..], "/testd"),
                 ["send-syn"]
-            );
-        }
-    }
-
-    #[test]
-    fn a_window_scale_is_a_shift_of_0_to_14_or_not_asked_for() {
-        assert_eq!(window_scale("0"), Ok(0));
-        assert_eq!(window_scale("7"), Ok(7));
-        assert_eq!(window_scale("14"), Ok(14));
-        for written in ["15", "-1", "seven", "", "256"] {
-            assert_eq!(
-                window_scale(written),
-                Err(format!("{written} is no window scale, 0 to 14"))
             );
         }
     }
@@ -1768,7 +1747,8 @@ mod tests {
         let prober = prober(SERVING);
         let ran = Ran::new(|_: &str| Ok("21 81234 5003117 812 0 340 7 1250 2500\n".to_owned()));
         assert_eq!(
-            prober.synproxied("uplink", "tcp/443", ASKED, &|argv: &[&str]| ran.run(argv)),
+            prober.synproxied("uplink", Port::tcp(443), ASKED, &|argv: &[&str]| ran
+                .run(argv)),
             Answer::Ok(value("21 81234 5003117 812 0 340 7 1250 2500"))
         );
         let program = super::itself().expect("the test's own program");
@@ -1787,8 +1767,12 @@ mod tests {
         );
         // The claim's scale is the one held to.
         assert_eq!(
-            prober.synproxied("uplink", "tcp/443", ("9", "20"), &|argv: &[&str]| ran
-                .run(argv)),
+            prober.synproxied(
+                "uplink",
+                Port::tcp(443),
+                (WindowScale::of(9), 20),
+                &|argv: &[&str]| ran.run(argv)
+            ),
             Answer::Failed(
                 "tcp/443 at 198.18.0.10: the SYN proxy announces a window scale of 7, not 9; \
                  81234 forged SYNs were sent in 5.0 s, and 812 SYN-ACKs of the SYN proxy's, 0 of \
@@ -1817,26 +1801,19 @@ mod tests {
                 }
             });
             assert_eq!(
-                prober.synproxied("uplink", "tcp/443", ASKED, &|argv: &[&str]| failing
+                prober.synproxied("uplink", Port::tcp(443), ASKED, &|argv: &[&str]| failing
                     .run(argv)),
                 Answer::Failed(why.to_owned())
             );
             assert_eq!(failing.asked().len(), 3, "the address taken off again");
         }
         for (network, port, asked, why) in [
-            ("lab", "tcp/443", ASKED, "no wire is on lab"),
-            ("uplink", "udp/443", ASKED, "udp/443 is no TCP port"),
-            ("uplink", "tcp/https", ASKED, "tcp/https is no TCP port"),
+            ("lab", Port::tcp(443), ASKED, "no wire is on lab"),
+            ("uplink", Port::udp(443), ASKED, "udp/443 is no TCP port"),
             (
                 "uplink",
-                "tcp/443",
-                ("15", "20"),
-                "15 is no window scale, 0 to 14",
-            ),
-            (
-                "uplink",
-                "tcp/443",
-                ("7", "0"),
+                Port::tcp(443),
+                (SEVEN, 0),
                 "0 is no crowd, 1 to 256 connections",
             ),
         ] {
@@ -1848,7 +1825,8 @@ mod tests {
         let mut ownless = super::super::tests::standing(prober.sides.clone());
         ownless.targets.clone_from(&prober.targets);
         assert_eq!(
-            ownless.synproxied("uplink", "tcp/443", ASKED, &|argv: &[&str]| ran.run(argv)),
+            ownless.synproxied("uplink", Port::tcp(443), ASKED, &|argv: &[&str]| ran
+                .run(argv)),
             Answer::Unasked("not asked: the prober has no address of its own on uplink".to_owned())
         );
     }
@@ -1866,7 +1844,7 @@ mod tests {
             }
         });
         assert_eq!(
-            prober.synproxied("uplink", "tcp/443", ASKED, &|argv: &[&str]| unheld
+            prober.synproxied("uplink", Port::tcp(443), ASKED, &|argv: &[&str]| unheld
                 .run(argv)),
             Answer::Unasked(
                 "not asked: 5.1.255.80/32: RTNETLINK answers: Operation not permitted".to_owned()
@@ -1885,7 +1863,8 @@ mod tests {
             }
         });
         assert_eq!(
-            prober.synproxied("uplink", "tcp/443", ASKED, &|argv: &[&str]| kept.run(argv)),
+            prober.synproxied("uplink", Port::tcp(443), ASKED, &|argv: &[&str]| kept
+                .run(argv)),
             Answer::Failed(
                 "the flood's own clients' addresses could not be taken off the prober's wire on \
                  uplink again: 5.1.255.80/32: RTNETLINK answers: Cannot assign requested address"
@@ -1914,8 +1893,8 @@ mod tests {
         assert_eq!(
             prober.window_scaled(
                 "uplink",
-                "tcp/443",
-                "7",
+                Port::tcp(443),
+                SEVEN,
                 (&|argv: &[&str]| listened.run(argv), 2000)
             ),
             Answer::Ok(value(
@@ -1966,28 +1945,22 @@ mod tests {
             assert_eq!(
                 prober.window_scaled(
                     "uplink",
-                    "tcp/443",
-                    "7",
+                    Port::tcp(443),
+                    SEVEN,
                     (&|argv: &[&str]| answering.run(argv), 2000)
                 ),
                 Answer::Failed(why)
             );
         }
-        for (network, port, scale, why) in [
-            ("lab", "tcp/443", "7", "no wire is on lab"),
-            ("uplink", "tcp/https", "7", "tcp/https is no TCP port"),
-            (
-                "uplink",
-                "tcp/443",
-                "seven",
-                "seven is no window scale, 0 to 14",
-            ),
+        for (network, port, why) in [
+            ("lab", Port::tcp(443), "no wire is on lab"),
+            ("uplink", Port::udp(443), "udp/443 is no TCP port"),
         ] {
             assert_eq!(
                 prober.window_scaled(
                     network,
                     port,
-                    scale,
+                    SEVEN,
                     (&|argv: &[&str]| listened.run(argv), 2000)
                 ),
                 Answer::Unasked(format!("not asked: {why}"))
@@ -1998,8 +1971,8 @@ mod tests {
             let answering = Ran::new(move |_: &str| Ok(said.clone()));
             prober.window_scaled(
                 "uplink",
-                "tcp/443",
-                "7",
+                Port::tcp(443),
+                SEVEN,
                 (&|argv: &[&str]| answering.run(argv), 2000),
             )
         };
@@ -2040,7 +2013,7 @@ mod tests {
         assert_eq!(
             prober.unspoofed(
                 ("uplink", "office"),
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| dropped.run(argv), 2000)
             ),
             Answer::Ok(value("no answer on office within 3 s"))
@@ -2064,7 +2037,7 @@ mod tests {
         assert_eq!(
             prober.unspoofed(
                 ("uplink", "office"),
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| answered.run(argv), 2000)
             ),
             Answer::Failed(
@@ -2084,7 +2057,7 @@ mod tests {
         assert_eq!(
             prober.unspoofed(
                 ("uplink", "office"),
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| broken.run(argv), 2000)
             ),
             Answer::Failed("watch-segments: a packet socket: Operation not permitted".to_owned())
@@ -2099,7 +2072,7 @@ mod tests {
         assert_eq!(
             prober.unspoofed(
                 ("uplink", "office"),
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| dead.run(argv), 2000)
             ),
             Answer::Unasked(
@@ -2114,7 +2087,7 @@ mod tests {
         assert_eq!(
             prober.unspoofed(
                 ("uplink", "office"),
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| untold.run(argv), 2000)
             ),
             Answer::Unasked(
@@ -2126,11 +2099,11 @@ mod tests {
         for (posed, port, why) in [
             (
                 "lab",
-                "tcp/443",
+                Port::tcp(443),
                 "the prober stands on lab with no address of its own, or the machine's there is \
                  not known",
             ),
-            ("office", "tcp/0x1bb", "tcp/0x1bb is no TCP port"),
+            ("office", Port::udp(443), "udp/443 is no TCP port"),
         ] {
             assert_eq!(
                 prober.unspoofed(
@@ -2166,7 +2139,7 @@ mod tests {
         assert_eq!(
             prober.bogon_refused(
                 "uplink",
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| refused.run(argv), 2000)
             ),
             Answer::Ok(value("no answer within 3 s"))
@@ -2190,7 +2163,7 @@ mod tests {
         assert_eq!(
             prober.bogon_refused(
                 "uplink",
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| answered.run(argv), 2000)
             ),
             Answer::Failed(
@@ -2203,7 +2176,11 @@ mod tests {
         // Taken away whatever came of it, and said where it could not be.
         let kept = ran(Some(0), false);
         assert_eq!(
-            prober.bogon_refused("uplink", "tcp/443", (&|argv: &[&str]| kept.run(argv), 2000)),
+            prober.bogon_refused(
+                "uplink",
+                Port::tcp(443),
+                (&|argv: &[&str]| kept.run(argv), 2000)
+            ),
             Answer::Failed(
                 "192.0.2.66 could not be taken off the prober's wire on uplink again: RTNETLINK \
                  answers: Cannot assign requested address"
@@ -2222,7 +2199,7 @@ mod tests {
         assert_eq!(
             prober.bogon_refused(
                 "uplink",
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| unwatched.run(argv), 2000)
             ),
             Answer::Failed("watch-segments: no command".to_owned())
@@ -2250,14 +2227,18 @@ mod tests {
         assert_eq!(
             prober.bogon_refused(
                 "uplink",
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| unheld.run(argv), 2000)
             ),
             Answer::Unasked("not asked: RTNETLINK answers: Operation not permitted".to_owned())
         );
         let dead = Ran::new(|_: &str| Ok("none\n".to_owned()));
         assert_eq!(
-            prober.bogon_refused("uplink", "tcp/443", (&|argv: &[&str]| dead.run(argv), 2000)),
+            prober.bogon_refused(
+                "uplink",
+                Port::tcp(443),
+                (&|argv: &[&str]| dead.run(argv), 2000)
+            ),
             Answer::Unasked(
                 "not asked: tcp/443 at 198.18.0.10 did not answer an honest SYN from 198.18.0.1"
                     .to_owned()
@@ -2272,12 +2253,20 @@ mod tests {
             (self::prober(SERVING), "office"),
         ] {
             assert_eq!(
-                prober.bogon_refused(network, "tcp/443", (&|argv: &[&str]| dead.run(argv), 2000)),
+                prober.bogon_refused(
+                    network,
+                    Port::tcp(443),
+                    (&|argv: &[&str]| dead.run(argv), 2000)
+                ),
                 Answer::Unasked(elsewhere.replace("{network}", network))
             );
         }
         assert_eq!(
-            prober.bogon_refused("lab", "tcp/443", (&|argv: &[&str]| dead.run(argv), 2000)),
+            prober.bogon_refused(
+                "lab",
+                Port::tcp(443),
+                (&|argv: &[&str]| dead.run(argv), 2000)
+            ),
             Answer::Unasked("not asked: no wire is on lab".to_owned())
         );
     }
@@ -2305,7 +2294,7 @@ mod tests {
         assert_eq!(
             prober.answered_afar(
                 "uplink",
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| answered.run(argv), 2000)
             ),
             Answer::Ok(value(
@@ -2334,7 +2323,7 @@ mod tests {
         assert_eq!(
             prober.answered_afar(
                 "uplink",
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| reset.run(argv), 2000)
             ),
             Answer::Refused(
@@ -2348,7 +2337,7 @@ mod tests {
         assert_eq!(
             prober.answered_afar(
                 "uplink",
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| silent.run(argv), 2000)
             ),
             Answer::Silent(format!(
@@ -2364,7 +2353,7 @@ mod tests {
         assert_eq!(
             self::prober(Stand::Client).answered_afar(
                 "uplink",
-                "tcp/443",
+                Port::tcp(443),
                 (&|argv: &[&str]| dead.run(argv), 2000)
             ),
             Answer::Unasked(
@@ -2964,20 +2953,16 @@ mod tests {
     #[test]
     fn the_five_kinds_are_the_prober_s_and_asked_from_the_network_they_name() {
         let prober = standing(Vec::new());
-        for (kind, fields) in [
-            ("synproxied", &["lan", "tcp/443", "7", "20"][..]),
-            ("window-scaled", &["lan", "tcp/443", "7"][..]),
-            ("unspoofed", &["lan", "office", "tcp/22"][..]),
-            ("bogon-refused", &["lan", "tcp/443"][..]),
-            ("answered-afar", &["lan", "tcp/443"][..]),
+        for line in [
+            "synproxied\tlan\ttcp/443\t7\t20",
+            "window-scaled\tlan\ttcp/443\t7",
+            "unspoofed\tlan\toffice\ttcp/22",
+            "bogon-refused\tlan\ttcp/443",
+            "answered-afar\tlan\ttcp/443",
         ] {
-            let claim = crate::claim::Claim {
-                id: kind.to_owned(),
-                live: true,
-                origin: "-".to_owned(),
-                kind: kind.to_owned(),
-                fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-            };
+            let (mut claims, _) = atomos_test_world::claim::read(&format!("id\t3\t-\t{line}"));
+            let claim = claims.remove(0);
+            let kind = claim.check.word();
             assert_eq!(
                 prober.answered(&claim, false),
                 Some(Answer::Unasked("not asked: no wire is on lan".to_owned())),

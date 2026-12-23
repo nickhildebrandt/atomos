@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use anyhow::Error;
-use atomos_test_world::answer::Speaker;
+use atomos_test_answer::Speaker;
 use atomos_test_world::endurance;
 
 use super::super::qemu::{self, Asked};

@@ -10,6 +10,7 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_test_world::claim::Speaks;
 use atomos_uri::{Authority, Host};
 
 use super::dhcp::Waiter;
@@ -118,28 +119,29 @@ impl Prober {
     }
 
     /// The TLS server for `name` on `port` at the machine's address on `on`,
-    /// audited from `network` by the instance's root, met as `how` says.
+    /// audited from `network` by the instance's root, met as what it
+    /// `speaks` asks, with or without the exception the project `excepted`
+    /// for the name.
     /// Without the root it is audited all the same, but for its chain.
     pub(super) fn as_an_auditor(
         &self,
         (network, on): (&str, &str),
         name: &str,
-        port: &str,
-        how: (&str, &str),
+        port: u16,
+        (speaks, excepted): (Speaks, bool),
     ) -> Answer {
-        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
-        let Ok(port) = port.parse::<u16>() else {
-            return unasked(format!("{port:?} is no port"));
-        };
         match self.approach(network, on) {
             Ok((from, address)) => tls_audited(
                 &from.namespace,
                 (address, port),
                 name,
                 self.instance_root().ok(),
-                how,
+                (
+                    speaks.written(),
+                    if excepted { "excepted" } else { "strict" },
+                ),
             ),
-            Err(why) => unasked(why),
+            Err(why) => Answer::Unasked(format!("not asked: {why}")),
         }
     }
 }
@@ -359,6 +361,8 @@ fn checked(printed: &str, complained: &str, worked: bool, called: &str) -> Resul
 mod tests {
     use std::cell::RefCell;
     use std::time::Duration;
+
+    use atomos_test_world::claim::Speaks;
 
     use super::super::dhcp::Waiter;
     use super::super::tests::{Done, on_lan, ran};
@@ -619,8 +623,8 @@ mod tests {
 
     /// Requirement: M3.226 -- an audit the prober cannot make is not
     /// asked, and says why: no outcome of the machine's. Technique: a
-    /// prober on no wire, and a port that is no number. Oracle: the
-    /// prober's "not asked" (docs/boot/testd.md, `outcome=`).
+    /// prober on no wire. Oracle: the prober's "not asked"
+    /// (docs/boot/testd.md, `outcome=`).
     #[test]
     fn an_audit_the_prober_cannot_make_is_not_asked() {
         let prober = crate::probe::tests::standing_nowhere();
@@ -630,8 +634,7 @@ mod tests {
         let unwaited = |_: Duration| panic!("an audit not asked waits for nothing");
         for answer in [
             prober.audited_by(("lan", "lan"), ("ssh", true), (&never, &unwaited)),
-            prober.as_an_auditor(("lan", "lan"), "shop.example", "443", ("page", "strict")),
-            prober.as_an_auditor(("lan", "lan"), "shop.example", "https", ("page", "strict")),
+            prober.as_an_auditor(("lan", "lan"), "shop.example", 443, (Speaks::Dot, false)),
         ] {
             assert!(
                 matches!(&answer, Answer::Unasked(why) if why.starts_with("not asked: ")),

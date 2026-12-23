@@ -141,7 +141,7 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
             broke.trim_end(),
             format!(
                 "TESTD broke {claim} {}",
-                atomos_test_world::answer::Outcome::Otherwise.word()
+                atomos_test_answer::Outcome::Otherwise.word()
             )
         );
         let asked = machine.asked_once(&claim, patience);

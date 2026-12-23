@@ -12,10 +12,11 @@ use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
 use atomos_ip_address::Family;
+use atomos_port::{Port, Protocol};
 
 use crate::expectations::Origin;
 use crate::schema::Config;
-use crate::schema::firewall::{Protocol, Route, parse_port};
+use crate::schema::firewall::Route;
 use crate::schema::networks::{Internet, Network, Role, Served};
 use crate::schema::update::RECEIVE_PORT;
 
@@ -70,7 +71,7 @@ pub enum Of {
 ///
 /// ```compile_fail
 /// use atomos_config::openings::{Of, Opening, WIREGUARD};
-/// use atomos_config::schema::firewall::Protocol;
+/// use atomos_port::Protocol;
 /// // STD-SEC-53: an SSH opening with a tunnel's limit is no opening.
 /// let _ = Opening {
 ///     from: "uplink".to_owned(),
@@ -223,8 +224,8 @@ impl Opening {
         let reflector = self.of == Of::Reflector;
         let standby = self.of == Of::Dhcp && standby(config);
         let own_protocol = matches!(self.of, Of::Service(_)) && self.protocol == Protocol::Udp;
-        let narrowed =
-            crate::threats::narrowed_on(config, &self.from, self.protocol, self.port).is_some();
+        let narrowed = Port::new(self.protocol, self.port)
+            .is_some_and(|port| crate::threats::narrowed_on(config, &self.from, port).is_some());
         !(one_peer || standby || own_protocol || narrowed || reflector)
     }
 
@@ -1078,7 +1079,7 @@ impl Of {
             }
             (Self::WireGuard(_), _) => Ports::Written {
                 at: "the access's `port`",
-                unwritten: Unwritten::Port(crate::schema::wireguard::DEFAULT_PORT),
+                unwritten: Unwritten::Port(crate::schema::wireguard::DEFAULT_PORT.get()),
             },
             (Self::Link(_), _) => Ports::Written {
                 at: "the link's `port`",
@@ -1629,7 +1630,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         for (port, spoken) in service.ports() {
             for network in &service.reachable_from {
                 out.push(Opening::new(
-                    (network.value.clone(), port.protocol, port.number),
+                    (network.value.clone(), port.protocol, port.number.get()),
                     asked_for(&service.name.value, &spoken.value),
                     Of::Service(service.name.value.clone()),
                     Origin::placed("services.reachable_from", network),
@@ -1671,7 +1672,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                 (
                     public.name.value.clone(),
                     Protocol::Udp,
-                    access.port_or_default(),
+                    access.port_or_default().get(),
                 ),
                 format!("WireGuard into {}", access.network.value),
                 Of::WireGuard(access.network.value.clone()),
@@ -1682,7 +1683,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         // on, where this end is the one that dials (Q-274).
         for link in &config.links {
             out.push(Opening::new(
-                (public.name.value.clone(), Protocol::Udp, link.port),
+                (public.name.value.clone(), Protocol::Udp, link.port.get()),
                 format!("WireGuard link {} to {}", link.name, link.peer.name),
                 Of::Link(link.name.clone()),
                 Origin::in_the_project("links.name", Some(link.entered)),
@@ -1836,10 +1837,10 @@ pub fn carried(route: &Route) -> Option<Vec<(Protocol, u16)>> {
     for port in route
         .ports
         .iter()
-        .filter_map(|port| parse_port(&port.value))
+        .filter_map(|port| Port::read(&port.value))
     {
-        if !out.contains(&(port.protocol, port.number)) {
-            out.push((port.protocol, port.number));
+        if !out.contains(&(port.protocol, port.number.get())) {
+            out.push((port.protocol, port.number.get()));
         }
     }
     Some(out)

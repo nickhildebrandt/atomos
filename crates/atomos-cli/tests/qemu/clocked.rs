@@ -1292,7 +1292,7 @@ fn a_claim_that_needs_the_clock_unset_leaves_it_where_it_found_it() {
         broke.trim_end(),
         format!(
             "TESTD broke {ASKS_THE_CLOCK_UNSET} {}",
-            atomos_test_world::answer::Outcome::Otherwise.word()
+            atomos_test_answer::Outcome::Otherwise.word()
         )
     );
     let broken = machine.asked_once(ASKS_THE_CLOCK_UNSET, patience);
