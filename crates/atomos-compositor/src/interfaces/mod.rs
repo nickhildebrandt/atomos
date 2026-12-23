@@ -95,9 +95,13 @@ pub const JUDGED_WITHIN: Duration = Duration::from_secs(REPLY_TIMEOUT.as_secs() 
 /// object with calls that need no judgment holds no frame back.
 pub const BATCH: usize = 64;
 
-/// The longest opening the connection and taking the name take together,
-/// on their own thread: the session's bus answers within milliseconds.
-pub const OPENING: Duration = Duration::from_secs(1);
+/// The longest opening the connection and taking the name take together:
+/// as long as any caller of the bus waits for a reply, [`REPLY_TIMEOUT`]
+/// (decision 0219, amended 2026-12-23). A bound of liveness alone: the
+/// opening runs on a thread of its own ([`start`]) and holds no frame, so
+/// a bus slow at a loaded login still gives the session its interfaces,
+/// and only a bus silent all that while leaves it without them, said.
+pub const OPENING: Duration = REPLY_TIMEOUT;
 
 /// The longest a message waits to be written to the bus's socket, the
 /// compositor's thread with it.
@@ -268,10 +272,17 @@ impl Interfaces {
     /// answer in time, [`Error::Taken`] where another connection holds the
     /// name.
     pub fn open(address: &str, callers: Callers) -> Result<Self, Error> {
+        Self::opened(address, callers, OPENING)
+    }
+
+    /// [`Interfaces::open`] within `within`: the one way they are opened,
+    /// its bound named apart so that a test holds that the bound ends the
+    /// wait without waiting [`OPENING`] out.
+    fn opened(address: &str, callers: Callers, within: Duration) -> Result<Self, Error> {
         let start = Instant::now();
-        let mut connection = Connection::open(address, OPENING)?;
+        let mut connection = Connection::open(address, within)?;
         let answer =
-            connection.request_name(NAME, DO_NOT_QUEUE, OPENING.saturating_sub(start.elapsed()))?;
+            connection.request_name(NAME, DO_NOT_QUEUE, within.saturating_sub(start.elapsed()))?;
         if answer != PRIMARY_OWNER {
             return Err(Error::Taken { answer });
         }
@@ -821,17 +832,20 @@ fn unknown_object(call: &Message, path: &str) -> Result<Message, message::Error>
 mod tests {
     use std::collections::BTreeMap;
     use std::num::NonZeroU32;
-    use std::time::Duration;
+    use std::os::unix::net::UnixListener;
+    use std::time::{Duration, Instant};
 
-    use atomos_dbus::connection::REPLY_TIMEOUT;
+    use atomos_dbus::connection::{self, REPLY_TIMEOUT};
     use atomos_dbus::message::Message;
     use atomos_error::said;
 
     use super::{
-        FAILED, INVALID_ARGS, JUDGED_WITHIN, JUDGING, Judged, Judging, LIMITS_EXCEEDED, Question,
-        Unanswered, between, busy, from_the_bus, introspected, milliseconds,
+        Error, FAILED, INVALID_ARGS, Interfaces, JUDGED_WITHIN, JUDGING, Judged, Judging,
+        LIMITS_EXCEEDED, OPENING, Question, Unanswered, between, busy, from_the_bus, introspected,
+        milliseconds,
     };
     use crate::capture::{self, Asked};
+    use crate::interfaces::callers::Callers;
     use crate::interfaces::screenshot::Unanswerable;
 
     /// A call of `sender`.
@@ -902,6 +916,35 @@ mod tests {
         assert_eq!(JUDGED_WITHIN.as_secs(), 12);
         assert_eq!(REPLY_TIMEOUT.as_secs(), 25);
         assert!(JUDGED_WITHIN.saturating_mul(2) <= REPLY_TIMEOUT);
+    }
+
+    #[test]
+    fn the_opening_waits_as_long_as_any_caller_of_the_bus_waits() {
+        assert_eq!(OPENING, REPLY_TIMEOUT);
+        assert_eq!(OPENING.as_secs(), 25);
+    }
+
+    #[test]
+    fn a_bus_that_never_answers_is_given_up_when_the_opening_s_bound_ends() {
+        // A stand-in bus: the kernel accepts the connection into its queue,
+        // and nothing ever reads or answers it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("bus");
+        let _silent = UnixListener::bind(&path).expect("bound");
+        let within = Duration::from_millis(200);
+        let start = Instant::now();
+        let failed = Interfaces::opened(
+            &format!("unix:path={}", path.display()),
+            Callers::machine(),
+            within,
+        )
+        .expect_err("a silent bus opens nothing");
+        // Ended by the bound, and not before it.
+        assert!(
+            matches!(failed, Error::Bus(connection::Error::TimedOut(given)) if given == within),
+            "{failed:?}"
+        );
+        assert!(start.elapsed() >= within, "{:?}", start.elapsed());
     }
 
     #[test]
