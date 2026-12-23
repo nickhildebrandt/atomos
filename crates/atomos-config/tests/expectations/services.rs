@@ -34,9 +34,11 @@ fn every_daemon_is_measured_where_it_runs() {
     // at boot, NetworkManager where there are networks, Unbound where one is
     // served, and Kea and the service naming its leases where one is handed
     // addresses, and the fetcher of the DNS threat feeds and its loader where
-    // the resolver asks upstream: each held under its ceiling, and running
-    // -- smartd where it runs, real hardware, which its own claim knows, and
-    // the two that run once and end not at all.
+    // the resolver asks upstream, and the unit that sizes the connection
+    // table where the machine carries other machines' connections: each
+    // held under its ceiling, and running -- smartd where it runs, real
+    // hardware, which its own claim knows, and the two that run once and
+    // end not at all.
     let confined = |blocks: &str, source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
@@ -63,7 +65,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-ingress.service",
             "atomos-ingress@private.service",
             "NetworkManager.service",
-            "unbound.service"
+            "unbound.service",
+            "atomos-connection-table.service"
         ]
     );
     let pooled = HOME.replace(
@@ -88,7 +91,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "NetworkManager.service",
             "unbound.service",
             "atomos-kea@private.service",
-            "atomos-lease-names.service"
+            "atomos-lease-names.service",
+            "atomos-connection-table.service"
         ]
     );
     let pooled_claims = claims_on(&pooled, COHERENT);
@@ -98,6 +102,8 @@ fn every_daemon_is_measured_where_it_runs() {
             .any(|expectation| expectation.id == format!("hardening:running/{unit}"))
     };
     assert!(running("atomos-kea@private.service"), "and running");
+    // The table's sizing stays active once it wrote its two files.
+    assert!(running("atomos-connection-table.service"));
     // The clients' teller runs; the ingress program's oneshots are done.
     assert!(running("atomos-ingress-clients.service"));
     assert!(!running("atomos-ingress.service"));
