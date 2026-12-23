@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants"
 
+# A network of a test process's own, entered by the target's `main` before
+# any thread is made (network_namespace).
+[[test]]
+name = "network_namespace"
+harness = false
+
 [dependencies]
 # A package's files told apart by kind, as the build's reader of its data.tar
 # gives them, and the ZIP archives the scan's tests are published, by
@@ -24,6 +30,9 @@ atomos-cryptography = { workspace = true }
 # The bus's GUID, as its broker is handed one, and a connection to it,
 # greeted, by atomos's own client.
 atomos-dbus = { workspace = true }
+# DNS's wire format (decision 0271): the queries the stand-in resolvers of
+# a network of a test's own read, and their answers (network_namespace).
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # What a program is linked against, from its ELF header. §5 permits exactly
 # this edge, and only here: atomos-testkit holds the harness, so it may
@@ -51,6 +60,14 @@ flate2 = { workspace = true }
 # The feeds published current at a moment, each dated as its publisher
 # writes a date: RFC 3339, NVD's in its own zone, and HTTP's.
 jiff = { workspace = true }
+# The harness of a `harness = false` target whose tests run in a network of
+# their own, entered before any thread is made (decision 0104).
+libtest-mimic = { workspace = true }
+# The two requests that make a network of a test's own -- the loopback up,
+# an address on it -- in the kernel's route netlink messages, by the crates
+# the atomos Network Manager writes its own with (decision 0121).
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their
 # paths (the shallow module). The testkit is a development dependency of

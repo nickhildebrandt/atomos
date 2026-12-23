@@ -40,6 +40,8 @@
 //! And the builds a test runs weighed below the test and its machines, and the
 //! load a timed bound met: [`contention`]; and a boot held to a bound by
 //! the kernel's clock, a failure naming its slowest stretch: [`timed`].
+//! And a network of a test process's own, the loopback alone, with the
+//! world's resolvers stood in for on it: [`network_namespace`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -60,6 +62,7 @@ pub mod journal_files;
 pub mod linked;
 pub mod listening;
 pub mod measured;
+pub mod network_namespace;
 pub mod oracle;
 pub mod own_time;
 pub mod pairwise;
