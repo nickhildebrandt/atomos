@@ -40,8 +40,10 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # `merge_cargo_locks`, `merge_fold_sides`, `read_bless_list`), the
 # hardware task's command line, a claim's record and a machine's identity
 # (`read_hardware_record`, decision 0263), what the release's signer and
-# its lane read (`read_release_statements`, decision 0115), and what the
-# deps stage reads (`read_deps_inputs`).
+# its lane read (`read_release_statements`, decision 0115), what the
+# deps stage reads (`read_deps_inputs`), and the router's continuous
+# testing's results and the tables its finds are returned in
+# (`read_mutation_results`, `read_continuous_tables`).
 atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
@@ -1356,6 +1358,14 @@ path = "targets/judge_ci_times.rs"
 [[bin]]
 name = "read_tool_list"
 path = "targets/read_tool_list.rs"
+
+[[bin]]
+name = "read_mutation_results"
+path = "targets/read_mutation_results.rs"
+
+[[bin]]
+name = "read_continuous_tables"
+path = "targets/read_continuous_tables.rs"
 
 [[bin]]
 name = "list_git_index"

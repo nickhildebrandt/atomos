@@ -40,6 +40,9 @@
 //!   agree ([`crate::release`], decision 0115);
 //! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
+//! - `cargo xtask continuous import <results>` and `continuous record
+//!   ...` -- the router's finds brought back ([`crate::continuous`]), with
+//!   its own exit codes;
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
 //! - `cargo xtask hardware <command> ...` -- the hardware test harness on
@@ -122,6 +125,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
         "schedule" => crate::schedule::main(rest),
+        "continuous" => crate::continuous::main(rest),
         "frametrace" => crate::frametrace::main(rest),
         "hardware" => crate::hardware::main(rest),
         "release" => crate::release::main(rest),
@@ -179,6 +183,9 @@ fn usage() -> String {
          \x20                    and signed only where they agree (decision 0115)\n\
          \x20 schedule [list | run <job> | check <job> | install]\n\
          \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
+         \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
+         \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
+         \x20                    and a campaign recorded (0 nothing new, 4 something found)\n\
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\
