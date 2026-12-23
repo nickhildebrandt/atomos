@@ -188,7 +188,9 @@ use acceptance::projects::{
     APART, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
     with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
-use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, refused_by_key};
+use acceptance::rights::{
+    RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,
+};
 use acceptance::slots::on_the_esp;
 use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
@@ -718,114 +720,125 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
 // --- the administrators' rights --------------------------------------------
 
 #[test]
-fn an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it() {
+fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_declared() {
     // Decision 0096 on a running machine: tester holds `full`, dora
-    // `diagnostics` on `bounded`, erin `diagnostics` on `elsewhere` alone.
-    // Logged in as the diagnostics principal, dora is told the machine's
-    // state, and refused the command she asks for and a terminal; erin,
-    // whose right reaches another machine, is let in neither as the
-    // principal nor as anybody; ada, a user of the machine with no right,
-    // is not let in as the principal. The principal's claims answered at
-    // boot here are each broken and mended in the gateway's breaking run.
+    // `diagnostics` on `bounded`. A right admits an administrator to what
+    // reads the machine from afar and makes no account at it: the accounts
+    // with a login are those bounded declares, sshd lets in exactly
+    // `ssh.users`, dora's key is refused as each declared account and for
+    // a name no declaration makes -- sshd's journal saying of that very
+    // connection that there is no such user -- and ada still logs in.
     let at = workspace();
-    let mut diagnosing = None;
+    let mut dora = None;
     // The memory its image recommends: a machine of a project with an
-    // administrator is held to the minimum (decision 0099).
+    // administrator is held to the minimum (decision 0099). Its maker has
+    // logged in as ada and as root before it answers.
     let (machine, port, ada) =
         a_machine_of_its_project_to_log_in_to(&at, machine::mebibytes(2048), |project| {
-            diagnosing = Some(admitted_to_diagnose(project));
+            dora = Some(admitted_to_diagnose(project));
         });
-    let diagnosing = diagnosing.expect("the administrators admitted");
-    let said = plain(&machine.said());
-    for claim in PRINCIPAL_CLAIMS {
+    let dora = dora.expect("the administrator admitted");
+    let root = at.join("keys/ssh-root");
+
+    // The accounts with a login: root and ada, as bounded declares them,
+    // and Debian's `sync`, whose shell, /bin/sync, flushes the disks and
+    // ends. Every other account's shell refuses.
+    let (ended, passwd) = logged_in_as("root", port, &root, "getent passwd");
+    assert!(ended, "root could not read the accounts: {passwd}");
+    let logins: Vec<&str> = passwd
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split(':').collect();
+            let [name, _, _, _, _, _, shell] = fields.as_slice() else {
+                return None;
+            };
+            (!matches!(
+                *shell,
+                "/usr/sbin/nologin" | "/bin/false" | "/usr/bin/false"
+            ))
+            .then_some(*name)
+        })
+        .collect();
+    eprintln!("the accounts with a login: {logins:?}");
+    assert_eq!(logins, ["root", "sync", "ada"], "{passwd}");
+    // sshd, as it reads its configuration for a connection: `ssh.users`
+    // alone, in its order.
+    let (ended, read) = logged_in_as(
+        "root",
+        port,
+        &root,
+        "sshd -T -C user=ada,host=client,addr=10.0.2.2",
+    );
+    assert!(ended, "sshd did not say its configuration: {read}");
+    let allowed: Vec<&str> = read
+        .lines()
+        .filter_map(|line| line.strip_prefix("allowusers "))
+        .flat_map(str::split_whitespace)
+        .collect();
+    eprintln!("sshd -T allowusers: {allowed:?}");
+    assert_eq!(allowed, ["ada", "root"], "{read}");
+
+    // dora's key, for a name no declaration makes, through a connection
+    // whose source port is known: refused by key, as sshd refuses any.
+    let (denied, said, source) = refused_through_a_relay(RETIRED_PRINCIPAL, port, &dora);
+    eprintln!(
+        "dora as {RETIRED_PRINCIPAL}, source port {source}: {}",
+        said.trim()
+    );
+    assert!(
+        denied,
+        "dora was not refused as {RETIRED_PRINCIPAL}: {said}"
+    );
+    // And as each declared account: no key of hers is on the machine.
+    for user in ["ada", "root"] {
         assert!(
-            reported(&said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(&said)
+            refused_by_key(user, port, &dora),
+            "dora was not refused as {user}"
         );
     }
-
-    // dora: the state, said by the principal's program and nothing else.
-    let (ended, state) = logged_in_as(DIAGNOSTICS, port, &diagnosing.here, "");
-    assert!(ended, "dora was not told the state: {state}");
-    assert!(
-        state
-            .lines()
-            .any(|line| line.split_whitespace().eq(["machine", "bounded"])),
-        "{state}"
-    );
-    // A command she asks for is refused by the program, whatever it is.
-    let (ended, refused) = logged_in_as(DIAGNOSTICS, port, &diagnosing.here, "id -u");
-    assert!(
-        !ended && refused.contains("refused: a command"),
-        "{refused}"
-    );
-    assert!(!refused.lines().any(|line| line.trim() == "0"), "{refused}");
-    // And no terminal: asked for one, sshd says so and gives none.
-    let tty = atomos_testkit::run::command("ssh")
-        .args(["-tt", "-i"])
-        .arg(&diagnosing.here)
-        .args([
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/dev/null",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=10",
-            "-p",
-            &port.to_string(),
-            &format!("{DIAGNOSTICS}@127.0.0.1"),
-        ])
-        .stdin(std::process::Stdio::null())
-        .output()
-        .expect("ssh runs; the effect stage checks that it is installed");
-    let told = String::from_utf8_lossy(&tty.stderr);
-    assert!(told.contains("PTY allocation request failed"), "{told}");
-
-    // erin, whose right is held on another machine: no key of hers is here.
-    for user in [DIAGNOSTICS, "ada", "root"] {
-        assert!(
-            refused_by_key(user, port, &diagnosing.elsewhere),
-            "erin was not refused as {user}"
-        );
-    }
-    // ada, a user of the machine and no administrator, is herself alone.
-    assert!(
-        refused_by_key(DIAGNOSTICS, port, &ada),
-        "ada was not refused as the principal"
-    );
-    // And dora is let in still: the refusals were sshd's, of those keys. Each
-    // cost the address they came from five seconds of `PerSourcePenalties`
-    // (the ssh module's): four of them, and sshd drops every connection
-    // from 10.0.2.2 -- QEMU's user network gives it to all of them -- until
-    // the penalty ends ("activating ipv4 penalty of 19 seconds", the effect
-    // stage, 688b27f96), so dora is asked again until it has.
+    // ada logs in still: the refusals were sshd's, of that key. Each cost
+    // the address they came from `PerSourcePenalties` (the ssh module's),
+    // and QEMU's user network gives 10.0.2.2 to every connection, so ada is
+    // asked again until the penalty has ended.
     let deadline = std::time::Instant::now() + Timeout::Start.duration();
-    let state = loop {
-        let (ended, state) = logged_in_as(DIAGNOSTICS, port, &diagnosing.here, "");
+    loop {
+        let (ended, said) = logged_in_as("ada", port, &ada, "id -un");
         if ended {
-            break state;
+            assert_eq!(said.trim(), "ada");
+            break;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "dora was not let in after them, past the penalty: {state}\n{}",
+            "ada was not let in after them, past the penalty: {said}\n{}",
             tail(&plain(&machine.said()))
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): dora let in once sshd's PerSourcePenalties penalty on 10.0.2.2 has ended, asked again every two seconds; the event it should wait on instead: the penalty's end at the length sshd says in its `activating ipv4 penalty of N seconds` line, read once from the journal, after which the login is asked once"
+            reason = "debt (ci/pauses.tsv): ada let in once sshd's PerSourcePenalties penalty on 10.0.2.2 has ended, asked again every two seconds; the event it should wait on instead: the penalty's end at the length sshd says in its `activating ipv4 penalty of N seconds` line, read once from the journal, after which the login is asked once"
         )]
         std::thread::sleep(Duration::from_secs(2));
-    };
+    }
+    // sshd's journal of this boot: that connection, by its source port,
+    // was for a user the machine does not have.
+    let wanted = format!("Invalid user {RETIRED_PRINCIPAL} from 10.0.2.2 port {source}");
+    let (ended, journal) = logged_in_as(
+        "root",
+        port,
+        &root,
+        "journalctl -b -q --no-pager -o cat -u ssh.service",
+    );
+    assert!(ended, "root could not read sshd's journal: {journal}");
+    let connection: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains(&format!(" port {source}")))
+        .collect();
+    eprintln!(
+        "sshd's journal of that connection:\n{}",
+        connection.join("\n")
+    );
     assert!(
-        state
-            .lines()
-            .any(|line| line.split_whitespace().eq(["machine", "bounded"])),
-        "{state}"
+        connection.contains(&wanted.as_str()),
+        "{wanted:?} is not in sshd's journal:\n{journal}"
     );
     drop(machine);
 }

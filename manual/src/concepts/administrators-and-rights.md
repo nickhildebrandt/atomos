@@ -95,24 +95,14 @@ difference, and the next owner's write keeps it.
 
 ## What each machine does with it
 
-Each machine is built knowing every administrator and what they hold *on
-that machine*. Two things reach the machine today:
+Each machine is built knowing the project's administrators by name. What
+reaches the machine today is who signs an update: a machine takes a new
+version only if an administrator holding `full` signed it, and the list of
+their keys, `/etc/atomos/administrators`, is in the image.
 
-- **Who signs an update.** A machine takes a new version only if an
-  administrator holding `full` signed it. The list of their keys,
-  `/etc/atomos/administrators`, is in the image.
-- **Who may look.** Where a machine's SSH server is on and an administrator
-  holds `diagnostics` there -- or `full` -- they log in as
-  `atomos-diagnostics`. That account accepts exactly their keys, from a file
-  of root's that the build writes from the list, and each only until the day
-  it expires: a key that signs nothing any more opens nothing either, on a
-  machine still running an older image too. Its shell is one program,
-  which prints the machine's name, version, kernel, uptime, load, memory,
-  systemd's state and every failed unit, and refuses any command a client
-  sends. OpenSSH runs a forced program through the account's shell, so the
-  program *is* the shell, as `git-shell` is for Git. A machine where nobody
-  holds `diagnostics` has no such account, and its claims check that `sshd`
-  lets nobody in as it.
+No right is a login. An administrator holding `diagnostics` on a machine
+has no account and no key on it: the machine's SSH server lets in exactly
+the accounts its configuration names, whatever the administrators hold.
 
 ## The vault belongs to the owners
 
@@ -137,9 +127,9 @@ contract needs, and let their key expire when the contract ends.
 - `rollout`, `enrol` and `lock` are signed into the list, and the velocity
   brake asks the list who may co-sign an act; the places that enforce them
   arrive with the Management Server's rollouts, enrolment and lock command.
-- The `atomos-diagnostics` account accepts the administrators' own keys. Once
-  the atomos CA is built, it signs short-lived certificates whose
-  principals come from the same list.
+- `diagnostics` admits an administrator to the machine's attested report,
+  read from afar over atomos's own TLS; the report arrives with the
+  Management Server's fleet view and `atomos status`.
 - The vault has one group of recipients. When a scoped right first needs a
   secret, each distinct scope gets a compartment of its own, sealed to its
   holders and the owners.
