@@ -10,12 +10,13 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_modules::systemd::person;
+use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{BACKGROUND, SLACK, as_ada, settled};
+use super::desktop::{SLACK, as_ada, every_app_stopped, settled};
 use super::login::{logged_in, logged_in_as};
 
 /// The portal's unit, as the image will have it from atomos's portal (roadmap
@@ -234,22 +235,7 @@ pub(crate) fn only_the_portal_takes_a_picture(
     // done -- a run of this test found the screen changed across them --
     // so that the screen is the background alone, before the flash and
     // after it.
-    let units: Vec<String> = atomos_config::schema::desktop::APPS
-        .iter()
-        .map(|app| format!("app-{}.service", app.identifier))
-        .collect();
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user stop {}", units.join(" ")),
-        "the apps could not be stopped",
-    );
-    let before = settled(machine, "no app on the screen");
-    assert!(
-        before.share_of(BACKGROUND, 2) > 0.99,
-        "the screen is not the compositor's background alone: mostly {:?}",
-        before.commonest()
-    );
+    let before = every_app_stopped(machine, port, key);
 
     the_portal_s_picture_flashes(machine, port, (key, root), &before, pictures);
 }

@@ -340,6 +340,7 @@ dependencies = [
  "atomos-node",
  "atomos-oci",
  "atomos-output",
+ "atomos-palette",
  "atomos-password-policy",
  "atomos-peer",
  "atomos-pools",
@@ -477,6 +478,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kiosk-options",
  "atomos-motion",
+ "atomos-palette",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1513,6 +1515,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-palette"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-password-policy"
 version = "0.1.0"
 dependencies = [
@@ -1685,6 +1691,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-palette",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
