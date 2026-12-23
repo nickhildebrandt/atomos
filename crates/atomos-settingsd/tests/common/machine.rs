@@ -17,13 +17,14 @@ use atomos_dbus::value::Value;
 use atomos_journal::notify::Supervisor;
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
+use atomos_testkit::bus::{Service, answer};
+use atomos_testkit::logind::{Inhibitor, Logind};
 use atomos_testkit::timeout::Timeout;
 
 use super::Journal;
 use super::bus::{self, Bus};
 use super::compositor::{Compositor, Offered, Order};
-use super::logind::{self, Said};
-use super::peer::{Peer, Reply};
+use super::logind::{self, Losses, Lost, Said};
 use super::power::Power;
 
 /// The daemon's waits in a test: a fifth of a second shown, the power
@@ -103,20 +104,22 @@ impl Setup {
 pub(crate) struct Machine {
     /// The daemon's journal.
     pub(crate) journal: Journal,
-    /// What logind and systemd say, changed as the test has them change.
-    pub(crate) said: Said,
-    /// logind and systemd.
-    pub(crate) logind: Peer,
+    /// logind.
+    pub(crate) logind: Logind,
+    /// systemd.
+    pub(crate) systemd: Service,
+    /// The loss logind's next `SetBrightness` causes, where one is to come.
+    pub(crate) losses: Losses,
     /// The notification server, where there is one.
-    pub(crate) notifications: Option<Peer>,
+    pub(crate) notifications: Option<Service>,
     /// The power service, where it is there.
     pub(crate) power: Option<Power>,
     /// The compositor.
     pub(crate) compositor: Compositor,
     /// A client of the daemon on the session bus.
     pub(crate) client: Connection,
-    /// The machine's directory: its backlights and the power service's
-    /// socket.
+    /// The machine's directory: its devices by class -- the backlights
+    /// beneath `backlight` -- and the power service's socket.
     pub(crate) directory: tempfile::TempDir,
     daemon: Option<JoinHandle<Result<Infallible, Error>>>,
     /// The system bus.
@@ -152,16 +155,18 @@ impl Machine {
             .prefix("atomos-settingsd-")
             .tempdir()
             .expect("a directory of the test's own");
-        let backlights = directory.path().join("backlights");
+        let classes = directory.path().join("classes");
+        let backlights = classes.join("backlight");
         std::fs::create_dir_all(&backlights).expect("the backlights' directory");
         for (name, kind, max, level) in &setup.backlights {
             super::backlight(&backlights, name, kind, *max, *level);
         }
-        setup.said.backlights.clone_from(&backlights);
+        setup.said.logind.classes = Some(classes);
         let system = bus::logind_and_systemd_s_bus();
         let session = bus::the_person_s_session_bus();
-        let said = setup.said.clone();
-        let logind = logind::start(&system, setup.said);
+        let losses = Losses::default();
+        let logind = logind::logind(&system, &setup.said, &losses);
+        let systemd = logind::systemd(&system, &setup.said);
         let notifications = setup.notifications.then(|| notification_server(&session));
         let power_place = directory.path().join("power");
         let power = setup.power.then(|| Power::start(&power_place));
@@ -209,8 +214,9 @@ impl Machine {
         };
         Self {
             journal,
-            said,
             logind,
+            systemd,
+            losses,
             notifications,
             power,
             compositor,
@@ -244,38 +250,41 @@ impl Machine {
     /// logind's block inhibitors made `inhibitors` -- what each holds
     /// back, and whose -- and its `BlockInhibited` announced.
     pub(crate) fn inhibit(&self, inhibitors: &[(&str, u32)]) {
-        let mut held = self.said.inhibitors.lock().expect("the inhibitors");
-        *held = inhibitors
-            .iter()
-            .map(|(what, uid)| ((*what).to_owned(), *uid))
-            .collect();
-        let words: Vec<&str> = inhibitors.iter().map(|(what, _)| *what).collect();
-        drop(held);
-        self.logind.emit(logind::manager_changed(
-            "BlockInhibited",
-            words.join(":").into(),
-        ));
+        self.logind.set_inhibitors(
+            inhibitors
+                .iter()
+                .map(|(what, uid)| Inhibitor::block(what, *uid))
+                .collect(),
+        );
+    }
+
+    /// The next `SetBrightness` answered behind a flood that loses `lost`.
+    pub(crate) fn lose(&self, lost: Lost) {
+        *self.losses.lock().expect("the loss") = Some(lost);
+    }
+
+    /// The backlight `name`'s directory.
+    fn backlight(&self, name: &str) -> std::path::PathBuf {
+        self.directory
+            .path()
+            .join("classes")
+            .join("backlight")
+            .join(name)
     }
 
     /// The panel's level set to `level` by another than the daemon -- keys
     /// the firmware handles --, written whole at once as the kernel's
     /// attribute is.
     pub(crate) fn moved(&self, name: &str, level: u32) {
-        let place = self.directory.path().join("backlights").join(name);
+        let place = self.backlight(name);
         std::fs::write(place.join("brightness.new"), format!("{level}\n")).expect("the level");
         std::fs::rename(place.join("brightness.new"), place.join("brightness")).expect("the level");
     }
 
     /// The panel's level, as its file says it.
     pub(crate) fn level(&self, name: &str) -> u32 {
-        let text = std::fs::read_to_string(
-            self.directory
-                .path()
-                .join("backlights")
-                .join(name)
-                .join("brightness"),
-        )
-        .expect("the level");
+        let text =
+            std::fs::read_to_string(self.backlight(name).join("brightness")).expect("the level");
         text.trim().parse().expect("a number")
     }
 
@@ -305,7 +314,7 @@ impl Machine {
     pub(crate) fn notified(&self, member: &str) -> Vec<Vec<Value>> {
         self.notifications
             .as_ref()
-            .map_or_default(|server| server.calls(member))
+            .map_or_default(|server| server.bodies(member))
     }
 }
 
@@ -322,16 +331,13 @@ impl Drop for Machine {
 
 /// A notification server on `bus`: each notification given the next
 /// number, each withdrawal answered.
-fn notification_server(bus: &Bus) -> Peer {
-    let next = Arc::new(AtomicU32::new(1));
-    Peer::start(
-        bus,
-        &["org.freedesktop.Notifications"],
-        Box::new(
-            move |call: &Message| match call.member().map(ToString::to_string).as_deref() {
-                Some("Notify") => Reply::Values(vec![next.fetch_add(1, Ordering::Relaxed).into()]),
-                _ => Reply::Values(Vec::new()),
-            },
-        ),
-    )
+fn notification_server(bus: &Bus) -> Service {
+    let next = AtomicU32::new(1);
+    Service::start(bus, &["org.freedesktop.Notifications"], move |call| {
+        let body = match call.member().map(AsRef::as_ref) {
+            Some("Notify") => vec![next.fetch_add(1, Ordering::Relaxed).into()],
+            _ => Vec::new(),
+        };
+        vec![answer(call, body)]
+    })
 }
