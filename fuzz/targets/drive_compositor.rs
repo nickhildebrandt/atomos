@@ -27,9 +27,10 @@
 //! surface of a mapped window, popup or layer surface has a role**: the
 //! root its own, each beneath it a subsurface's. What the desktop changed
 //! is told to the shell's components after each dispatch, as the session
-//! tells it (`Desktop::tell_shell`), so that the protocol's own server --
-//! `atomos_shell_v1` bound by a component -- is driven with the windows'
-//! changes as well as with its requests.
+//! tells it (`Desktop::tell_shell`: a piece where the connection has room),
+//! so that the protocol's own server -- `atomos_shell_v1` bound by a
+//! component -- is driven with the windows' changes as well as with its
+//! requests.
 //!
 //! And **a protocol error on `atomos_shell_v1` is the one its specification
 //! names, for a request it names**: `invalid_value`, after a `set_overview`
@@ -320,7 +321,7 @@ impl Driven {
         let mut driven = Self {
             display,
             desktop,
-            clients: Clients::new().expect("the deadline's thread"),
+            clients: Clients::new().expect("the deadline's thread and the waker's epoll instance"),
             client: Client::connecting(),
             role: None,
         };
@@ -370,7 +371,10 @@ impl Driven {
                 panic!("a handler failed: {cause}");
             }
         }
-        self.desktop.tell_shell();
+        let handle = self.display.handle();
+        let clients = &self.clients;
+        self.desktop
+            .tell_shell(|client| clients.room(&handle, client));
         let _flushed = self.display.flush_clients();
         let _callbacks = self.desktop.take_callbacks();
         let _said = self.desktop.take_said();
