@@ -138,6 +138,10 @@ fn rewritten() {
     until("the reading again is refused", || {
         buses.refusals() > refusals
     });
+    // Every reading the change asked for refused and taken in, not only
+    // the first: a page's reading after the refusal is lifted would read
+    // the name.
+    buses.answered();
     buses.person_refusing(false);
     let other = directory.path().join("other.png");
     square(&other, 300, 300);

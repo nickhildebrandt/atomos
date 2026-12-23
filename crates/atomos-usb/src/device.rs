@@ -176,6 +176,10 @@ mod tests {
         let mut asked = 0;
         let answered = soft_reset(Duration::from_millis(1), |_, timeout| {
             asked += 1;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the case's subject: a stall that takes the whole timeout, as a device that never answers does"
+            )]
             std::thread::sleep(timeout);
             Err(Errno::PIPE)
         });

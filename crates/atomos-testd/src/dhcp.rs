@@ -286,6 +286,10 @@ mod tests {
         let path = taken.clone();
         std::thread::spawn(move || super::served(&socket, at, (OFFERED, &path)));
         let mut reply = [0u8; 1500];
+        // The address is written as the acknowledgement left, which the
+        // client may hear first; the server reads its next message only
+        // once it is written, so the answer to a discover after the request
+        // is the event that it was.
         for (kind, with, then) in [
             (Kind::Discover, &[][..], Kind::Offer),
             (
@@ -293,6 +297,7 @@ mod tests {
                 &[(option::REQUESTED_ADDRESS, [10, 100, 0, 10])][..],
                 Kind::Ack,
             ),
+            (Kind::Discover, &[][..], Kind::Offer),
         ] {
             asking
                 .send_to(&client(kind, with).bytes(), (Ipv4Addr::LOCALHOST, port))
@@ -303,16 +308,7 @@ mod tests {
             let answer = message::read(&reply[..length]).expect("a DHCP message");
             assert_eq!(answer.kind, then, "{kind}");
         }
-        // Written as the acknowledgement left, which the client may hear
-        // first.
-        let mut written = String::new();
-        for _ in 0..100 {
-            written = std::fs::read_to_string(&taken).unwrap_or_default();
-            if !written.is_empty() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
+        let written = std::fs::read_to_string(&taken).expect("the address written");
         assert_eq!(written, "10.100.0.10\n");
     }
 

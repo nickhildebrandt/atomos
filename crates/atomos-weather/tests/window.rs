@@ -17,19 +17,21 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_kit::layout as widths;
 use atomos_desktop_testkit::harness::{Harness, Test};
+// The app's tests read the state a wait ended on, before what else was
+// ready by then is run.
 use atomos_desktop_testkit::{accessibility, layout, picture};
-use atomos_testkit::timeout::Timeout;
 use atomos_weather::application::{self, Sources};
 use atomos_weather::clock::Clock;
 use atomos_weather::forecasts::Service;
 use atomos_weather::settings::{self, keys as setting};
 use atomos_weather::window::Window;
 use jiff::Timestamp;
+
+pub(crate) use atomos_desktop_testkit::main_loop::{settled, until_unsettled as until};
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -169,12 +171,6 @@ pub(crate) fn window(view: &str) -> Window {
     window_with(&in_oslo(view))
 }
 
-/// Runs the main context until nothing is pending.
-pub(crate) fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
 /// Activates an action of a widget, by its detailed name.
 pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&glib::Variant>) {
     widget
@@ -260,20 +256,6 @@ pub(crate) fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, id: &str) 
         .find(|widget| widget.buildable_id().as_deref() == Some(id))
         .and_downcast::<T>()
         .unwrap_or_else(|| panic!("no {id} of the type {}", T::static_type().name()))
-}
-
-/// Runs the main context until `done`, an answer's bound at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{what} did not happen in time"
-        );
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 /// Runs the main context until a toast of the window says `words`.

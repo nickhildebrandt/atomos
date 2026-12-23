@@ -349,6 +349,12 @@ pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
     let server = Arc::new(crate::dns::presented((&certificate, &key))?);
     let listener =
         TcpListener::bind(at).map_err(|error| format!("{at}: {}", atomos_error::said(&error)))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the accept loop's backoff (atomos_journal::accepting): a process out of \
+                  descriptors is let time pass before it accepts again, and nothing says when a \
+                  descriptor is closed"
+    )]
     conversing(
         listener.incoming(),
         (at, &server),

@@ -179,9 +179,16 @@ fn changed_on_disk() {
     let window = window();
     let (page, _) = opened(&window, scratch.path(), "watched.txt", b"before\n");
     let document = page.document();
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    std::fs::write(scratch.path().join("watched.txt"), "after\n")
+    // Another program's write, its time set apart from the time read --
+    // the clock may not have moved on since -- before the file is closed.
+    let mut changed = std::fs::File::create(scratch.path().join("watched.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::io::Write::write_all(&mut changed, b"after\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    changed
+        .set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drop(changed);
     until("the change being noticed", || {
         document.externally_modified()
     });

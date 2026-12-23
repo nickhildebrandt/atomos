@@ -436,6 +436,10 @@ impl Served {
         let used = self.timed_turn();
         self.busy += used;
         if self.busy >= quota::DISPATCH_TIME / 4 {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the case's pacing: a dispatch window's wait once a quarter of the budget is used, as a client within its quota writes"
+            )]
             std::thread::sleep(quota::DISPATCH_WINDOW);
             self.busy = Duration::ZERO;
         }
@@ -839,6 +843,10 @@ fn a_client_that_writes_in_bursts_is_ended_once_they_use_the_budget_within_the_w
     let first = served.timed_turn();
     assert!(first < quota::DISPATCH_TIME, "{first:?}");
     assert_eq!(served.clients.take_dropped(), []);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the case's subject: bursts a quarter of a second apart, the spacing the window is for"
+    )]
     std::thread::sleep(Duration::from_millis(250));
     served.turn().expect("a turn");
     hostile.write_all(&burst).expect("written");
@@ -1162,6 +1170,10 @@ fn a_client_in_bursts_on_a_loaded_machine_is_ended_by_its_own_time_in_the_window
             break;
         }
         assert_eq!(dropped, []);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the case's subject: bursts a quarter of a second apart, the spacing the window is for"
+        )]
         std::thread::sleep(Duration::from_millis(250));
         served.turn().expect("a turn");
     }
@@ -1260,6 +1272,10 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
     let burst = additions(FIRST, 1500).concat();
     hostile.write_all(&burst).expect("written");
     served.turn().expect("a turn");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the case's subject: the window falling back, a window and an eighth without a turn"
+    )]
     std::thread::sleep(quota::DISPATCH_WINDOW + quota::DISPATCH_WINDOW / 8);
     assert!(still_served(&mut served, &mut hostile, FIRST + 1));
     for _ in 0..2 {

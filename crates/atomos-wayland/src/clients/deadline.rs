@@ -490,6 +490,10 @@ mod tests {
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
         let ours = Arc::new(ours);
         let dispatch = deadline.arm(Arc::clone(&ours)).expect("armed");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the case's subject: a dispatch held still for four budgets, past its own"
+        )]
         std::thread::sleep(budget * 4);
         assert_eq!(deadline.disarm(&dispatch).shut, None);
         theirs.write_all(b"x").expect("the socket is open");
@@ -514,6 +518,10 @@ mod tests {
                 asleep.elapsed() < Timeout::Answer.duration(),
                 "the thread never slept"
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the deadline thread asleep, its slot looked at every budget; the event it should wait on instead: a condition variable the thread signals as it goes to sleep, waited on within the bound"
+            )]
             std::thread::sleep(budget);
         }
         let (ours, _theirs) = UnixStream::pair().expect("a pair");

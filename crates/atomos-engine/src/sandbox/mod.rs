@@ -1160,6 +1160,12 @@ impl std::io::Read for Waiting<'_> {
                 // Nobody has opened it for writing yet: the inside does as it
                 // starts, a few milliseconds from now.
                 Ok(0) if !self.waits && !self.ended.load(std::sync::atomic::Ordering::Acquire) => {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/polls.tsv): a poll of the pipe's first writer and of the inside's end; the \
+                                  events would be poll(2) on the pipe, which says nothing until a \
+                                  writer came, beside the inside's pidfd"
+                    )]
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
                 // Somebody has, and has nothing yet: from here on a read waits
@@ -1632,6 +1638,11 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     // The layer below, as it is before the programs run: theirs is the one
     // above, and this one is asked again once they are done (M15.6).
     let below = Fingerprint::of(&base).map_err(at)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the kernel's coarse clock let pass two ticks, so that a change after the \
+                  fingerprint shows in a file's change time, which no event says"
+    )]
     std::thread::sleep(Fingerprint::SETTLE);
 
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;

@@ -773,6 +773,40 @@ fn unreadable(app: &App, path: &str) -> Vec<gio::RegistrationId> {
         .collect()
 }
 
+/// Runs the main context until what `app` sent before now has reached the
+/// shell's bus and been taken in: `app` is pinged from that bus, and its
+/// answer comes after them -- the bus hands a connection's messages on in
+/// the order it sent them -- and then what the answers' dispatch made
+/// ready is run.
+fn answered_through(app: &App) {
+    let name = app
+        .connection()
+        .unique_name()
+        .unwrap_or_else(|| panic!("the provider's connection has no name"));
+    let pinged: Rc<RefCell<Option<Result<(), String>>>> = Rc::default();
+    let kept = pinged.clone();
+    bus().call(
+        Some(&name),
+        "/",
+        "org.freedesktop.DBus.Peer",
+        "Ping",
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        // The bus's own bound.
+        -1,
+        gio::Cancellable::NONE,
+        move |answer| {
+            kept.replace(Some(answer.map(drop).map_err(|error| said(&error))));
+        },
+    );
+    until("the provider's ping answered", || pinged.borrow().is_some());
+    if let Some(Err(why)) = pinged.take() {
+        panic!("the provider's ping: {why}");
+    }
+    settled();
+}
+
 fn a_late_or_unreadable_answer_is_passed_over() {
     let (state, _) = state();
     let provided = state.provided();
@@ -805,7 +839,9 @@ fn a_late_or_unreadable_answer_is_passed_over() {
             .iter()
             .any(|(method, first)| method == "GetResultMetas" && first.contains("broken"))
     });
-    settled();
+    // Their answer taken in, not only asked for: the descriptions that do
+    // not read are refused, and nothing is shown.
+    answered_through(&files);
     assert_eq!(provided.sections().n_items(), 0);
     // Items that do not read are passed over, those held kept.
     provided.set_items(Kind::LiveItems, CLOCKS, vec![timer()]);

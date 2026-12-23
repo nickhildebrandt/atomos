@@ -598,6 +598,10 @@ pub(crate) fn exchanged(
         };
         changed.notify_all();
         // The device scanning, outside the lock.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the fake device's own pacing: the time its answer is set to take, a scan's, which the case asks for"
+        )]
         std::thread::sleep(answer.after);
         let written = reader
             .get_mut()
@@ -1410,6 +1414,10 @@ mod tests {
                 started.elapsed() < Timeout::Answer.duration(),
                 "the ninth never came"
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a poll of the scanner's state until the ninth request waits; the event is a condition variable the scanner signals as a request starts waiting"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         drop(kept);

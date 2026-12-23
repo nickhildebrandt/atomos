@@ -101,6 +101,11 @@ impl Board {
             let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
             std::thread::spawn(move || {
                 while !stop.load(Ordering::Acquire) {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the indicator's next frame and the time it shows, drawn each \
+                                  tick: an animation's period, which no event marks"
+                    )]
                     std::thread::sleep(TICK);
                     let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
                     if !state.paused && !state.lines.is_empty() {
@@ -295,6 +300,7 @@ fn rendered(look: Look, line: &Line, spinner: &str, width: usize) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::io::Write;
+    use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
@@ -383,6 +389,42 @@ pub(crate) mod tests {
         (board, kept)
     }
 
+    /// Bytes written, kept as [`Kept`] keeps them, each write told on a
+    /// channel: what a test waits on for the board to draw.
+    struct Told {
+        kept: Kept,
+        writes: Sender<()>,
+    }
+
+    impl Write for Told {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            let written = self.kept.write(bytes)?;
+            // A test that no longer listens has its answer already.
+            let _ = self.writes.send(());
+            Ok(written)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.kept.flush()
+        }
+    }
+
+    /// [`board`], each of its writes told on the channel returned.
+    fn told_board(width: usize) -> (Board, Kept, Receiver<()>) {
+        let kept = Kept::default();
+        let (writes, told) = std::sync::mpsc::channel();
+        let board = Board::new(
+            true,
+            Look::new(false),
+            Box::new(Told {
+                kept: kept.clone(),
+                writes,
+            }),
+            Box::new(move || width),
+        );
+        (board, kept, told)
+    }
+
     fn step(name: &str) -> Line {
         Line::Step {
             place: "[3/9]".to_owned(),
@@ -465,31 +507,37 @@ pub(crate) mod tests {
 
     #[test]
     fn the_indicator_and_the_time_move_on_their_own() {
-        let (board, kept) = board(60);
+        let (board, kept, told) = told_board(60);
         board.add(step("Squash the root filesystem"), None);
-        let before = kept.0.lock().unwrap_or_else(PoisonError::into_inner).len();
-        // The ticker's drawing waited for, a tick at a time, for a minute
-        // at most -- never a pause it must have drawn within, which a loaded
-        // machine's scheduler outlasts.
-        let drawn = (0..600).any(|_| {
-            std::thread::sleep(TICK);
-            kept.0.lock().unwrap_or_else(PoisonError::into_inner).len() > before
-        });
-        assert!(drawn, "drawn again without anything said");
+        // What the line's adding wrote is told already: the ticker alone
+        // writes after it, and where it drew in between, it draws again.
+        while told.try_recv().is_ok() {}
+        // The ticker's drawing waited for, for a minute at most --
+        // `Timeout::Start`'s, which this crate's tests do not reach -- never
+        // a pause it must have drawn within, which a loaded machine's
+        // scheduler outlasts.
+        let drawn = told.recv_timeout(TICK * 600);
+        assert_eq!(drawn, Ok(()), "drawn again without anything said");
         assert_eq!(seen(&kept).len(), 1, "and still one line");
     }
 
     #[test]
     fn a_question_has_the_terminal_to_itself() {
-        let (board, kept) = board(60);
+        let (board, kept, told) = told_board(60);
         board.add(step("Open the vault"), None);
         let asked = board.suspended(|| {
             let screen = seen(&kept);
             assert!(screen.iter().all(String::is_empty), "{screen:?}");
-            std::thread::sleep(Duration::from_millis(250));
-            seen(&kept).iter().all(String::is_empty)
+            // What was written to take the board away is told already;
+            // nothing is written after it within two ticks and a half.
+            while told.try_recv().is_ok() {}
+            told.recv_timeout(Duration::from_millis(250))
         });
-        assert!(asked, "nothing drawn while it was asked");
+        assert_eq!(
+            asked,
+            Err(RecvTimeoutError::Timeout),
+            "nothing drawn while it was asked"
+        );
         assert!(seen(&kept)[0].contains("Open the vault"));
     }
 

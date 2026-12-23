@@ -115,6 +115,12 @@ impl Qmp {
                         why: error,
                     });
                 }
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/polls.tsv): a poll of QEMU's monitor socket while QEMU starts; the event would \
+                              be none needed: a socket bound and listening, made here and handed \
+                              to QEMU as its monitor's descriptor, is connected to at once"
+                )]
                 Err(_) => std::thread::sleep(Duration::from_millis(100)),
             }
         };

@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -29,6 +29,7 @@ use atomos_sound_recorder::settings;
 use atomos_sound_recorder::window::Window;
 use atomos_testkit::timeout::Timeout;
 
+pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
 pub(crate) use common::elements::{
     TONE, asked, kept_tone, missing, no_source, posted, silence, tone, unreadable,
 };
@@ -246,24 +247,6 @@ pub(crate) fn window_with(places: &Places, microphones: &[Plugged]) -> Window {
         recordings.len() == expected && recordings.iter().all(|recording| recording.duration() > 0)
     });
     window
-}
-
-/// Runs the main context until nothing is pending.
-pub(crate) fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    settled();
 }
 
 /// Every widget under `root`, depth first.

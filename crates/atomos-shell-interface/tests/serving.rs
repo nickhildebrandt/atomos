@@ -12,13 +12,13 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::until_unsettled as until;
 use atomos_shell_interface::interface::{
     Call, DATE_MENU_XML, GET_ITEMS, ITEMS_CHANGED, Interface, LIVE_ITEMS_XML,
 };
 use atomos_shell_interface::items;
 use atomos_shell_interface::serving::Served;
 use atomos_shell_model::provided::{Action, Button, DATE_MENU, Item, LIVE_ITEMS, Time};
-use atomos_testkit::timeout::Timeout;
 use gio::prelude::*;
 
 /// Where the tests serve.
@@ -52,21 +52,6 @@ fn connection() -> gio::DBusConnection {
         gio::Cancellable::NONE,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
-/// Runs the main context until `done`, or fails the test past the
-/// answer's bound.
-fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{what} did not happen in time"
-        );
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 /// `GetItems` of `interface` asked of `provider` from `client`.

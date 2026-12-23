@@ -9,13 +9,14 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::{Read as _, Seek as _, Write as _};
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::waited;
 use atomos_shell::connection::{self, Request, Shell};
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Area, Changes, Desktop};
@@ -166,6 +167,43 @@ impl World {
             let _ = self.display.flush_clients();
             let context = glib::MainContext::default();
             while context.iteration(false) {}
+        }
+    }
+
+    /// Pumps until `done` holds of the world, within `bound`: woken by what the
+    /// display's clients send -- its poll descriptor, watched on the main
+    /// context -- and by what the main context runs for the client.
+    fn pumped_until(&mut self, what: &str, bound: Timeout, done: impl Fn(&Self) -> bool) {
+        let descriptor = self.display.backend().poll_fd().as_raw_fd();
+        // A watch that fires once and is set again: one left ready until
+        // the display reads its clients would keep `pump`'s run of the
+        // main context from ending.
+        let watch: RefCell<Option<(glib::SourceId, Rc<Cell<bool>>)>> = RefCell::new(None);
+        let world = RefCell::new(self);
+        let held = waited(bound, || {
+            world.borrow_mut().pump();
+            if done(&world.borrow()) {
+                return true;
+            }
+            if watch.borrow().as_ref().is_none_or(|(_, fired)| fired.get()) {
+                let fired = Rc::new(Cell::new(false));
+                let firing = fired.clone();
+                let id =
+                    glib_unix::unix_fd_add_local(descriptor, glib::IOCondition::IN, move |_, _| {
+                        firing.set(true);
+                        glib::ControlFlow::Break
+                    });
+                watch.replace(Some((id, fired)));
+            }
+            false
+        });
+        if let Some((id, fired)) = watch.take()
+            && !fired.get()
+        {
+            id.remove();
+        }
+        if let Err(missed) = held {
+            panic!("{what} {}", atomos_error::said(&missed));
         }
     }
 }
@@ -322,15 +360,9 @@ fn an_ended_connection() {
         height: 10,
     };
     shell.request(&Request::OverviewAreas(negative, Area::default()));
-    world.pump();
-    for _ in 0..50 {
-        if lost.get() {
-            break;
-        }
-        world.pump();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    assert!(lost.get(), "the connection's end was not heard");
+    world.pumped_until("the connection's end heard", Timeout::Answer, |_| {
+        lost.get()
+    });
     // Ended, a request goes nowhere.
     shell.request(&Request::SetOverview(true));
 }
@@ -575,14 +607,14 @@ fn a_component_process_ends_with_its_connection() {
     // which it asks for before GTK opens a window -- and runs while the
     // compositor's end is open; it ends when the end is closed, said to the
     // journal.
-    let deadline = std::time::Instant::now() + Timeout::Start.duration();
-    while world.server.bound == 0 && std::time::Instant::now() < deadline {
-        world.pump();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    world.pumped_until(
+        "the component binding the global",
+        Timeout::Start,
+        |world| world.server.bound > 0,
+    );
     assert_eq!(
         world.server.bound, 1,
-        "the component never bound the global"
+        "the component bound the global more than once"
     );
     let running = waitid_pidfd(&child, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
