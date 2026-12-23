@@ -995,7 +995,11 @@ fn bootable(
             .rescue
             .as_ref()
             .map(|shell| shell.program.as_slice()),
-        (config.target.value == Target::Vm, &named),
+        deliver::Booted {
+            virtual_machine: config.target.value == Target::Vm,
+            screen: config.desktop.is_some(),
+            verity: &named,
+        },
         deliver::Testable {
             claims: &claims,
             networks: &networks,
@@ -1312,6 +1316,7 @@ fn fit_out(
     crate::reflect::written(config, rootfs, delivery.reflect)?;
     crate::manual::written(config, rootfs, delivery.manual)?;
     crate::desktop::written(config, rootfs, delivery.desktop)?;
+    crate::desktop::consoles_written(config, rootfs, delivery.init)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)

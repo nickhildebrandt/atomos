@@ -18,7 +18,12 @@
 //! keeps no key but the chord `--administrator-key CHORD` names, and turns
 //! every monitor off after `--blank-after SECONDS` without input where
 //! that is given; both come before `--kiosk`. The keyboard's layout is the
-//! machine's, as `/etc/default/keyboard` says it. Its standard input, where
+//! machine's, as `/etc/default/keyboard` says it. On a DRM device it
+//! takes the screen through the handover frame
+//! (decision 0269) -- black, with the firmware's logo where the firmware
+//! drew it, as `/sys/firmware/acpi/bgrt` describes it -- and reveals its
+//! content once a client draws; asked to stop, it conceals the content
+//! again before it ends. Its standard input, where
 //! it is a virtual terminal, is the session's console, on which a switch of
 //! the virtual terminal is made (`console`). It serves Wayland on the first
 //! free `wayland-N` under `$XDG_RUNTIME_DIR`, a kiosk on `wayland-0`, and
@@ -47,6 +52,7 @@ use std::process::ExitCode;
 
 use atomos_compositor::console::VirtualTerminal;
 use atomos_compositor::ending;
+use atomos_compositor::firmware_logo;
 use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::keyboard::{self, Keyboard};
@@ -199,6 +205,7 @@ fn run() -> Result<(), Error> {
         keyboard: machine_keyboard()?,
         profile: asked.profile,
         bus: asked.bus,
+        firmware: None,
     };
     match asked.screen {
         Screen::Headless => {
@@ -213,6 +220,11 @@ fn run() -> Result<(), Error> {
         Screen::Device(path) => {
             let seat = Seat::new(Logind::connect(None)?)?;
             let (card, number) = seat.take_device(&path)?;
+            // The screen was the firmware's, or another session's.
+            let serving = Serving {
+                firmware: Some(PathBuf::from(firmware_logo::DIRECTORY)),
+                ..serving
+            };
             serve(Kms::new(card, &path, number)?, serving, Some(seat))
         }
     }
@@ -241,6 +253,9 @@ struct Serving {
     profile: Profile,
     /// The session's bus, where the environment named one.
     bus: Option<String>,
+    /// The directory of the firmware's BGRT, for a screen the firmware or
+    /// another session handed over: a DRM device's (decision 0269).
+    firmware: Option<PathBuf>,
 }
 
 /// Serves Wayland on `screen`, its keys read by `serving`'s keyboard from
@@ -261,6 +276,7 @@ fn serve<S: session::Screen + 'static>(
         keyboard,
         profile,
         bus,
+        firmware,
     } = serving;
     let shown: Vec<String> = screen
         .heads()
@@ -279,6 +295,12 @@ fn serve<S: session::Screen + 'static>(
     let (priority, line) = session.serve_dmabuf();
     say(priority, &line);
     session.set_console(VirtualTerminal::standard_input().map_err(Error::Console)?);
+    // The screen is taken through the handover frame (decision 0269), which
+    // waits for the shell, a desktop's client of its own; a desktop without
+    // one, and a kiosk, whose program its own unit starts, start none, and
+    // reveal the content from the first frame.
+    let awaits_a_client = matches!(&profile, Profile::Desktop { shell: Some(_) });
+    session.take_screen_from(firmware.as_deref(), awaits_a_client, now_us()?);
     // A kiosk's program finds the compositor at a name of its own, the
     // first, as its unit names it.
     let (socket, serving) = match &profile {

@@ -8,13 +8,18 @@
 //! draws is the scene's to find ([`crate::scene`]): only what changed since
 //! the frame its buffer holds, and nothing hidden under an opaque window. A
 //! capture draws the same elements but the flash, whole
-//! ([`crate::capture`]). Effects and shadows come with the shell
+//! ([`crate::capture`]). Over all of it, where it covers anything, the
+//! handover frame (decision 0269): black, and the firmware's logo where the
+//! firmware drew it, each at the share it covers, so that the frame and the
+//! content cross-fade. Effects and shadows come with the shell
 //! (`docs/desktop/ports/compositor.md`).
 
 use atomos_graphics::{Colour, Rect, Size};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 
-use crate::desktop::{Desktop, Drawn};
+use crate::desktop::handover::Cover;
+use crate::desktop::{Desktop, Drawn, translucent};
+use crate::scene::region::intersection;
 use crate::scene::{Content, Element};
 
 /// What shows where no window is, until the shell draws a background:
@@ -24,7 +29,8 @@ pub const BACKGROUND: Colour = Colour::opaque(atomos_palette::BACKGROUND);
 
 /// The elements of `area` of `desktop`'s logical space on an output of
 /// `size` -- whose top left corner `area`'s is -- bottom to top: its
-/// windows, a capture's flash over them where one shows, and the pointer.
+/// windows, a capture's flash over them where one shows, the pointer, and
+/// the handover frame over all of it where it covers anything.
 #[must_use]
 pub fn elements(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<Element<'_>> {
     let mut elements = windows(desktop, size, area);
@@ -36,7 +42,94 @@ pub fn elements(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<
         ));
     }
     elements.extend(cursor(desktop, size, area));
+    if let Some(cover) = desktop.handover_frame() {
+        elements.extend(handover(&cover, size, area.location));
+    }
     elements
+}
+
+/// The black of the handover frame.
+pub const HANDOVER_BLACK: Colour = Colour {
+    red: 0.0,
+    green: 0.0,
+    blue: 0.0,
+    alpha: 1.0,
+};
+
+/// The elements of `cover` on the output of `size` whose top left corner
+/// is `origin` in the logical space: black at the share it covers
+/// everywhere but where the logo goes, and the logo, where it is on this
+/// output, at the same share. Each pixel is the content and the handover
+/// frame mixed once, never darkened twice: nothing black is drawn under the
+/// logo. Covering all, the black is opaque, and what it hides is not drawn.
+fn handover<'a>(cover: &Cover<'a>, size: Size, origin: Point<Logical>) -> Vec<Element<'a>> {
+    let whole = Rect::of(size);
+    let black = translucent(HANDOVER_BLACK, cover.coverage);
+    let logo = cover.logo.and_then(|(texture, place)| {
+        let place = rect(place, origin);
+        intersection(place, whole).map(|_| (texture, place))
+    });
+    let bands = logo.map_or_else(|| vec![whole], |(_, place)| around(whole, place));
+    let mut elements: Vec<Element<'a>> = bands
+        .into_iter()
+        .map(|band| fill(band, black, whole))
+        .collect();
+    if let Some((texture, place)) = logo {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a share between 0 and 1, a channel's precision is enough"
+        )]
+        let alpha = cover.coverage.clamp(0.0, 1.0) as f32;
+        elements.push(Element {
+            content: Content::Texture {
+                texture,
+                source: Rect::of(texture.size()),
+            },
+            destination: place,
+            clip: whole,
+            alpha,
+        });
+    }
+    elements
+}
+
+/// The parts of `whole` outside `inner`: the bands above and below it, and
+/// those beside it, none empty -- what of `whole` the logo leaves.
+fn around(whole: Rect, inner: Rect) -> Vec<Rect> {
+    let (end_x, end_y) = (width(whole), height(whole));
+    let (top, bottom) = (
+        inner.y.clamp(0, end_y),
+        inner.y.saturating_add(height(inner)).clamp(0, end_y),
+    );
+    let (left, right) = (
+        inner.x.clamp(0, end_x),
+        inner.x.saturating_add(width(inner)).clamp(0, end_x),
+    );
+    let band = |x: i32, y: i32, to_x: i32, to_y: i32| Rect {
+        x,
+        y,
+        width: u32::try_from(to_x - x).unwrap_or_default(),
+        height: u32::try_from(to_y - y).unwrap_or_default(),
+    };
+    [
+        band(0, 0, end_x, top),
+        band(0, bottom, end_x, end_y),
+        band(0, top, left, bottom),
+        band(right, top, end_x, bottom),
+    ]
+    .into_iter()
+    .filter(|band| band.width > 0 && band.height > 0)
+    .collect()
+}
+
+/// A rectangle's width, as a coordinate.
+fn width(rect: Rect) -> i32 {
+    i32::try_from(rect.width).unwrap_or(i32::MAX)
+}
+
+/// A rectangle's height, as a coordinate.
+fn height(rect: Rect) -> i32 {
+    i32::try_from(rect.height).unwrap_or(i32::MAX)
 }
 
 /// The elements of every window's surfaces of `desktop` on `area` of its
@@ -124,7 +217,7 @@ mod tests {
     use atomos_graphics::Rect;
     use atomos_wayland::geometry::{Point, Rectangle, Size};
 
-    use super::{rect, shifted};
+    use super::{around, rect, shifted};
 
     #[test]
     fn a_place_becomes_the_same_rectangle_of_pixels() {
@@ -163,5 +256,55 @@ mod tests {
         );
         let on_primary = shifted(flashed, Point::default());
         assert_eq!((on_primary.x, on_primary.y), (1930, 15));
+    }
+
+    fn sides(rect: &Rect) -> (i32, i32, u32, u32) {
+        (rect.x, rect.y, rect.width, rect.height)
+    }
+
+    #[test]
+    fn around_a_logo_four_bands_cover_the_rest_of_the_output_once() {
+        let whole = Rect {
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 50,
+        };
+        let logo = Rect {
+            x: 40,
+            y: 20,
+            width: 10,
+            height: 5,
+        };
+        let bands: Vec<_> = around(whole, logo).iter().map(sides).collect();
+        assert_eq!(
+            bands,
+            [
+                (0, 0, 100, 20),
+                (0, 25, 100, 25),
+                (0, 20, 40, 5),
+                (50, 20, 50, 5)
+            ]
+        );
+        let area: u32 = bands.iter().map(|(_, _, w, h)| w * h).sum();
+        assert_eq!(area + 10 * 5, 100 * 50, "every pixel once, the logo's none");
+        // A logo against the corner leaves two bands, none empty.
+        let corner = Rect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 5,
+        };
+        let bands: Vec<_> = around(whole, corner).iter().map(sides).collect();
+        assert_eq!(bands, [(0, 5, 100, 45), (10, 0, 90, 5)]);
+        // One that reaches past the output's edge leaves the rest of it.
+        let past = Rect {
+            x: 95,
+            y: 45,
+            width: 10,
+            height: 10,
+        };
+        let bands: Vec<_> = around(whole, past).iter().map(sides).collect();
+        assert_eq!(bands, [(0, 0, 100, 45), (0, 45, 95, 5)]);
     }
 }
