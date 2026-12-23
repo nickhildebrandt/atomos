@@ -1568,11 +1568,13 @@ fn the_invitation_ends_when_its_time_is_up_or_bluez_hides_the_machine() {
     let bus = started();
     let mock = Mock::start(&bus, Pairing::Compare(1));
     let mut bluetooth = opened(&bus);
-    // Its time up: the agent goes, though BlueZ said nothing.
+    // Its time up: the agent goes, though BlueZ said nothing. Its time is
+    // counted from before it is made: the invitation's clock starts inside
+    // `visible`, so a start taken after the call could see it end early.
+    let started = std::time::Instant::now();
     bluetooth
         .visible(&hci0(), Duration::from_secs(1))
         .expect("visible");
-    let started = std::time::Instant::now();
     while registered(&mock) {
         assert!(
             started.elapsed() < PATIENCE,
