@@ -230,6 +230,11 @@ pub struct Service {
     /// Units whose reload it follows (`ReloadPropagatedFrom=`): reloaded,
     /// by [`Service::reload`], each time one of them is, while it runs.
     pub reloaded_with: Vec<String>,
+    /// Units started when it fails for good (`OnFailure=`): once it is
+    /// `failed` -- a restart's start limit reached among the ways --, not
+    /// at each crash a restart answers, which a service that restarts
+    /// passes without the failed state (`RestartMode=direct`).
+    pub on_failure: Vec<String>,
     /// Paths whose filesystems it cannot run without: it starts once what is
     /// mounted there is, and not on the layer underneath. A state directory
     /// kept on a dataset is the case (Q-093).
@@ -579,6 +584,16 @@ pub enum Root {
     /// copy are root's, as the keyring that opens the vault is;
     /// `systemd-creds` works as root alone.
     VaultPassphrase,
+    /// What puts every virtual console back on the screen of a desktop
+    /// machine, whose kernel line keeps them off it until the compositor
+    /// shows the session (decision 0269), where a failure would leave the
+    /// firmware's logo standing: emergency and rescue mode, and a session
+    /// failed for good. The framebuffer's device is root's until udev
+    /// gives it to the video group, and emergency mode runs where the boot
+    /// failed -- before udev did, it may be --, where no user of the moment
+    /// opens it. The one call it makes asks no capability, and it runs to
+    /// its end.
+    Consoles,
 }
 
 impl Root {
@@ -600,7 +615,11 @@ impl Root {
                 "it asks whether the process behind a question is still there, by the number \
                  the question gives",
             ),
-            Self::Storage | Self::HostKey | Self::Update | Self::VaultPassphrase => None,
+            Self::Storage
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles => None,
         }
     }
 
@@ -609,7 +628,11 @@ impl Root {
     pub(super) fn local_sockets(self) -> bool {
         match self {
             Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
-            Self::Storage | Self::HostKey | Self::Update | Self::VaultPassphrase => false,
+            Self::Storage
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles => false,
         }
     }
 
@@ -646,6 +669,11 @@ impl Root {
                 "keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the \
                  passphrase and its sealed copy are root's, as the keyring's, never a user's of \
                  the moment, whose uid the next service is given"
+            }
+            Self::Consoles => {
+                "puts the consoles back on the screen where a failure would leave the \
+                 firmware's logo there: the framebuffer's device is root's until udev gives it \
+                 to its group, which a failed boot may not have reached"
             }
         }
     }
@@ -986,6 +1014,10 @@ pub enum Device {
     /// `/dev/ttyS0`: the first serial line, which a passphrase is asked on
     /// beside the console.
     SerialLine,
+    /// `/dev/fb0`, to write: the first framebuffer, which the virtual
+    /// consoles are put back on (decision 0269) -- the one call asked of
+    /// it, `FBIOPUT_CON2FBMAP`, needs no more of it.
+    Framebuffer,
 }
 
 impl Device {
@@ -999,6 +1031,7 @@ impl Device {
             Self::Zfs => &["/dev/zfs rw"],
             Self::Disks => &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
             Self::SerialLine => &["/dev/ttyS0 rw"],
+            Self::Framebuffer => &["/dev/fb0 w"],
             Self::Slot(slot) => {
                 let links = atomos_config::schema::update::SLOT_LINKS;
                 return vec![
@@ -1192,6 +1225,7 @@ impl Service {
             bound_to: Vec::new(),
             part_of: Vec::new(),
             reloaded_with: Vec::new(),
+            on_failure: Vec::new(),
             mounts: Vec::new(),
             conditions: Vec::new(),
             standard_error: Output::Journal,
@@ -1460,6 +1494,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("After", &service.after),
         ("Before", &before),
         ("RequiresMountsFor", &service.mounts),
+        ("OnFailure", &service.on_failure),
     ] {
         if !units.is_empty() {
             let _ = writeln!(out, "{directive}={}", units.join(" "));
@@ -1583,6 +1618,12 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     commands(out, service);
     let _ = writeln!(out, "Restart={}", service.restart.directive());
+    // What fails for good alone starts [`Service::on_failure`]: a crash a
+    // restart answers passes no failed state (`RestartMode=direct`), and
+    // so starts none of them.
+    if !service.on_failure.is_empty() && !matches!(service.restart, Restart::Never) {
+        let _ = writeln!(out, "RestartMode=direct");
+    }
     let waits = match service.restart {
         Restart::Backing(backoff) => {
             let _ = writeln!(out, "RestartForceExitStatus={}", backoff.status);

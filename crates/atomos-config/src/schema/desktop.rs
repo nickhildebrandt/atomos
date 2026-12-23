@@ -88,6 +88,28 @@ pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
 /// again because an Apache crate depends on none of the GPL's (CONTRIBUTING
 /// §11), and held equal to it by Files's test.
 pub const FILES_THUMBNAILER: &str = "/usr/libexec/atomos/atomos-files-thumbnailer";
+/// `atomos-init`, as a machine with a desktop session carries it in its
+/// root: run by [`CONSOLES_UNIT`] with [`CONSOLES_WORD`], it puts every
+/// console back on the screen that the kernel's line keeps them off
+/// (decision 0269), so that a failure never leaves the firmware's logo
+/// standing. `atomos_init::boot::IN_THE_ROOT`, written here again for the
+/// build and held equal to it by the build's test.
+pub const CONSOLES_PROGRAM: &str = "/usr/lib/atomos/atomos-init";
+
+/// The word [`CONSOLES_PROGRAM`] is run with:
+/// `atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`, held equal to it alike.
+pub const CONSOLES_WORD: &str = "consoles-onto-the-screen";
+
+/// The unit that runs it, as root, where a failure starts it: emergency
+/// and rescue mode, and the desktop's session once it failed for good.
+/// `atomos_init::boot::CONSOLES_UNIT`, held equal to it alike.
+pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
+
+/// The units systemd's emergency and rescue modes run their shell in, over
+/// each of which the desktop's module lays a drop-in that starts
+/// [`CONSOLES_UNIT`] before it. `atomos_init::slot::RESCUE_UNITS`, held
+/// equal to it by the build's test.
+pub const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
 
 /// The Archive Manager's archive reader, as the image carries it: the
 /// confined helper that parses each archive the app opens, in a process of

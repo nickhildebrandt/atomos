@@ -91,6 +91,8 @@ pub(crate) const CREATE_BLOB: libc::Ioctl = read_write(0xBD, size_of::<CreateBlo
 pub(crate) const DESTROY_BLOB: libc::Ioctl = read_write(0xBE, size_of::<DestroyBlob>());
 /// `DRM_IOCTL_MODE_ADDFB2`.
 pub(crate) const ADD_FRAMEBUFFER: libc::Ioctl = read_write(0xB8, size_of::<FramebufferCommand>());
+/// `DRM_IOCTL_MODE_CLOSEFB` (Linux 6.8).
+pub(crate) const CLOSE_FRAMEBUFFER: libc::Ioctl = read_write(0xD0, size_of::<CloseFramebuffer>());
 /// `DRM_IOCTL_MODE_CREATE_DUMB`: the tests' buffers, which a device without
 /// a renderer, vkms, scans out.
 #[cfg(test)]
@@ -300,6 +302,14 @@ pub(crate) struct CreateDumb {
     pub(crate) handle: u32,
     pub(crate) pitch: u32,
     pub(crate) size: u64,
+}
+
+/// `struct drm_mode_closefb`.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct CloseFramebuffer {
+    pub(crate) fb_id: u32,
+    pub(crate) pad: u32,
 }
 
 /// `struct drm_mode_destroy_dumb`.
@@ -815,6 +825,18 @@ pub(crate) fn prime_fd_to_handle(
         )
     })
     .map(drop)
+}
+
+/// `ioctl(DRM_IOCTL_MODE_CLOSEFB)`.
+pub(crate) fn close_framebuffer(card: BorrowedFd<'_>, framebuffer: u32) -> Result<(), Errno> {
+    let mut request = CloseFramebuffer {
+        fb_id: framebuffer,
+        pad: 0,
+    };
+    // SAFETY: SC-2; SC-4 -- a `struct drm_mode_closefb` of two integers,
+    // borrowed for the call, which the kernel only reads; SC-7, the request
+    // it is defined with.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), CLOSE_FRAMEBUFFER, &raw mut request) }).map(drop)
 }
 
 /// `ioctl(DRM_IOCTL_GEM_CLOSE)`.
