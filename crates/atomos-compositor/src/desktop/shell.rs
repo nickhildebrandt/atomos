@@ -53,13 +53,19 @@ pub enum ShellSurface {
     /// The window switcher's popup: its own size, centred, shown only
     /// while the switcher chooses, never focused.
     Switcher,
+    /// The close dialog: its own size, centred over the window with the
+    /// focus whose client does not answer, stacked directly above it, and
+    /// shown only then, with the keyboard that window would have had
+    /// (`liveness`).
+    CloseDialog,
     /// A notification's banner: centred below the top bar, never focused.
     Notifications,
 }
 
 impl ShellSurface {
     /// The part the windows of a connection of `role` play: the shell's
-    /// top bar, overview, switcher and banners each their own; none for a
+    /// top bar, overview, switcher, close dialog and banners each their
+    /// own; none for a
     /// role whose windows are placed as any program's -- the greeter's one
     /// window, and whatever window the lock screen, the launcher or the
     /// input method shows. One match over every role, so that a role added
@@ -70,6 +76,7 @@ impl ShellSurface {
             ShellRole::Panel => Some(Self::Panel),
             ShellRole::Overview => Some(Self::Overview),
             ShellRole::Switcher => Some(Self::Switcher),
+            ShellRole::CloseDialog => Some(Self::CloseDialog),
             ShellRole::Notifications => Some(Self::Notifications),
             ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod => {
                 None
@@ -117,6 +124,8 @@ pub enum ShellChange {
         /// The index of the chosen.
         chosen: u32,
     },
+    /// The window the close dialog is shown over, or none.
+    CloseDialog(Option<WindowNumber>),
     /// Where the overview draws a window; a rectangle of no size where it
     /// draws it nowhere.
     Slot {
@@ -153,7 +162,8 @@ impl ShellChange {
             (Self::Focus(_), Self::Focus(_))
             | (Self::Workspaces { .. }, Self::Workspaces { .. })
             | (Self::Overview(_), Self::Overview(_))
-            | (Self::Switcher { .. }, Self::Switcher { .. }) => true,
+            | (Self::Switcher { .. }, Self::Switcher { .. })
+            | (Self::CloseDialog(_), Self::CloseDialog(_)) => true,
             _ => false,
         }
     }
@@ -239,6 +249,7 @@ impl Desktop {
         state.push(ShellChange::Focus(self.active_number()));
         state.push(ShellChange::Overview(self.management.overview.shown));
         state.push(self.told_switcher());
+        state.push(ShellChange::CloseDialog(self.close_dialog_window()));
         // The slots while the overview is open alone: left, it keeps those
         // its windows move back from, which the shell has no use for.
         if self.management.overview.shown {
@@ -296,9 +307,9 @@ impl Desktop {
     }
 
     /// Asks the client of the window numbered `window` to close it.
-    pub fn close_window(&self, window: WindowNumber) {
-        if let Some(index) = self.id_of(window).and_then(|id| self.index_of(&id)) {
-            self.windows[index].toplevel.send_close();
+    pub fn close_window(&mut self, window: WindowNumber) {
+        if let Some(id) = self.id_of(window) {
+            self.close(&id);
         }
     }
 
@@ -405,6 +416,20 @@ impl Desktop {
         }
     }
 
+    /// Records the window the close dialog is shown over for the shell,
+    /// where it changed; the dialog's component, shown, is asked whether
+    /// it answers.
+    pub(super) fn tell_close_dialog(&mut self) {
+        let shown = self.close_dialog_window();
+        if self.management.told_close_dialog != shown {
+            self.management.told_close_dialog = shown;
+            if shown.is_some() {
+                self.want_part_answer(ShellSurface::CloseDialog);
+            }
+            self.record(ShellChange::CloseDialog(shown));
+        }
+    }
+
     /// Records the focus for the shell, where it changed.
     pub(super) fn tell_focus(&mut self) {
         let focus = ShellChange::Focus(self.active_number());
@@ -434,6 +459,7 @@ impl Desktop {
     /// nothing while none is bound, so that the changes recorded for
     /// another reader stay its own.
     pub fn tell_shell(&mut self, room: impl FnMut(&ClientId) -> usize) {
+        self.tell_close_dialog();
         if !self.shell.is_bound() {
             return;
         }
@@ -510,6 +536,9 @@ fn tell(
         ShellChange::Focus(window) => shell.focus(window.map_or(0, |window| window.0)),
         ShellChange::Workspaces { count, active } => shell.workspaces(count, active),
         ShellChange::Overview(shown) => shell.overview(shown),
+        ShellChange::CloseDialog(window) => {
+            shell.close_dialog(window.map_or(0, |window| window.0));
+        }
         ShellChange::Switcher { windows, chosen } => shell.switcher(Switching {
             windows: windows.into_iter().map(|window| window.0).collect(),
             chosen,
@@ -606,6 +635,14 @@ impl ShellHandler for Desktop {
         strip: Option<protocol::Area>,
     ) {
         Self::set_overview_areas(self, rectangle(windows), rectangle(strip));
+    }
+
+    fn wait_for_window(&mut self, window: u32) {
+        self.wait_for(WindowNumber(window), self.dispatched_us);
+    }
+
+    fn force_quit_window(&mut self, window: u32) {
+        self.force_quit(WindowNumber(window));
     }
 }
 
@@ -742,8 +779,8 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_s_four_parts_are_their_roles_and_every_other_role_plays_none() {
-        // Partition of every role: the four whose windows are parts of the
+    fn the_shell_s_five_parts_are_their_roles_and_every_other_role_plays_none() {
+        // Partition of every role: the five whose windows are parts of the
         // shell, each its own part, and the rest, placed as any program's.
         use atomos_wayland_protocols::role::ShellRole;
 
@@ -754,6 +791,7 @@ mod tests {
                 ShellRole::Panel => Some(ShellSurface::Panel),
                 ShellRole::Overview => Some(ShellSurface::Overview),
                 ShellRole::Switcher => Some(ShellSurface::Switcher),
+                ShellRole::CloseDialog => Some(ShellSurface::CloseDialog),
                 ShellRole::Notifications => Some(ShellSurface::Notifications),
                 ShellRole::Lock
                 | ShellRole::Greeter

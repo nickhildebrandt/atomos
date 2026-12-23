@@ -16,7 +16,7 @@
 //! the clients already connected never notice.
 
 use std::io;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -26,13 +26,28 @@ use atomos_event_loop::{
 };
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
-use wayland_server::ListeningSocket;
+use atomos_syscall::net::sockopt::socket_peerpidfd;
+use wayland_server::{BindError, ListeningSocket};
 
 /// What the socket hands the compositor.
 #[derive(Debug)]
 pub enum Accepted {
-    /// A client connected.
-    Client(UnixStream),
+    /// A client connected: its end of the connection, and a pidfd of the
+    /// process that connected, as the kernel named it when the connection
+    /// was accepted (`SO_PEERPIDFD`) -- what the compositor ends the client's
+    /// program by, at the person's word, whatever has taken its process ID
+    /// since. `None` where the kernel names none: the process ended before
+    /// its connection was accepted. Only a connection made by `connect(2)`
+    /// names its maker: both ends of a pair from `socketpair(2)` name the
+    /// process that made the pair, so a client the compositor connected
+    /// itself is never one of these (mutter#4038 ended gnome-shell itself
+    /// so).
+    Client {
+        /// The connection.
+        stream: UnixStream,
+        /// The process that connected.
+        process: Option<OwnedFd>,
+    },
     /// Connections are accepted again after a run of failures: the line
     /// that says so.
     Resumed((Priority, String)),
@@ -131,7 +146,8 @@ impl<L: Listener> Accepting<L> {
                 if let Some(said) = self.backoff.accepted(&self.name) {
                     callback(Accepted::Resumed(said));
                 }
-                callback(Accepted::Client(stream));
+                let process = socket_peerpidfd(&stream).ok();
+                callback(Accepted::Client { stream, process });
                 None
             }
             Ok(None) => Some(PostAction::Continue),
