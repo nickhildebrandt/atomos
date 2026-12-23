@@ -1,0 +1,2 @@
+crates/a/src/lib.rs	waits	sites: 1	owner: o	until: 2027-01-31	row: M0.87	p
+impl A for S { fn w(&self) { #[expect(clippy::disallowed_methods, reason = "debt (ci/polls.tsv): p")] f(); } }

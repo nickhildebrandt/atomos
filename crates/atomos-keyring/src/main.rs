@@ -710,6 +710,11 @@ fn hold(
             "the system bus: {}; asked again in a second",
             atomos_error::said(&error)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the system bus's return; the event would be its socket put back \
+                      in /run/dbus, which inotify(7) says, and systemd listening on it"
+        )]
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }

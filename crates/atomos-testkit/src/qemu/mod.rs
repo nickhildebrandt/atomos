@@ -521,6 +521,10 @@ impl Machine {
                 "{}",
                 crate::timed::unanswered(line, patience, said.get(from..).unwrap_or_default())
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a poll of what the serial line said until a round is in it; the event is the reader thread's word on a channel as it appends a line"
+            )]
             std::thread::sleep(Duration::from_millis(200));
         }
     }
@@ -640,19 +644,14 @@ impl Machine {
     /// is something the caller has to be able to show.
     #[must_use]
     pub fn finished(&mut self, patience: Duration) -> String {
-        let deadline = Instant::now() + patience;
-        loop {
-            let ended = matches!(self.guest.try_wait(), Ok(Some(_)) | Err(_));
-            if ended {
-                // Its TPM with it, so that the next machine of the same
-                // workspace finds the TPM's state unlocked.
-                self.tpm.iter_mut().for_each(stopped);
-            }
-            if ended || Instant::now() > deadline {
-                return self.said();
-            }
-            std::thread::sleep(Duration::from_millis(200));
+        // QEMU's end waited for on its pidfd, until the patience is spent.
+        let _ = crate::processes::ended_within(self.guest.id(), patience);
+        if matches!(self.guest.try_wait(), Ok(Some(_)) | Err(_)) {
+            // Its TPM with it, so that the next machine of the same
+            // workspace finds the TPM's state unlocked.
+            self.tpm.iter_mut().for_each(stopped);
         }
+        self.said()
     }
 
     /// Wait until the machine has said any one of these, and return what it
@@ -686,6 +685,10 @@ impl Machine {
             {
                 return said;
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a poll of what the serial line said until a marker is in it; the event is the reader thread's word on a channel as it appends a line"
+            )]
             std::thread::sleep(Duration::from_millis(200));
         }
     }
@@ -730,6 +733,10 @@ impl Machine {
             if ended || whole.contains(HALTED) || Instant::now() > deadline {
                 return said;
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a poll of what the serial line said until it is enough; the event is the reader thread's word on a channel as it appends a line"
+            )]
             std::thread::sleep(Duration::from_millis(200));
         }
     }
@@ -764,6 +771,10 @@ fn socket_opened(program: &str, socket: &Path, patience: Duration) {
     while !crate::accepting::accepts(socket) {
         // Asked again after a moment, and given up on only where it still
         // does not accept once the patience is spent.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the kit's timed wait for a program to listen on its socket: the kernel says nothing when a socket starts to listen, so whether it accepts is asked again"
+        )]
         std::thread::sleep(Duration::from_millis(20));
         assert!(
             crate::accepting::accepts(socket) || Instant::now() < until,
@@ -1431,6 +1442,10 @@ fn connected(
                     atomos_error::said(&error)
                 )
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the kit's timed wait for QEMU to listen on its serial socket: the kernel says nothing when a socket starts to listen, so the connection is tried again"
+            )]
             Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
         }
     }
@@ -1634,11 +1649,11 @@ mod tests {
             .stdout(std::process::Stdio::null())
             .spawn()
             .expect("this binary runs");
-        let until = std::time::Instant::now() + crate::timeout::Timeout::Answer.duration();
-        while !crate::listening::ended(child.id()) {
-            assert!(std::time::Instant::now() < until, "it never ended");
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        assert_eq!(
+            crate::processes::ended_within(child.id(), crate::timeout::Timeout::Answer.duration()),
+            Ok(true),
+            "it never ended"
+        );
         child
     }
 

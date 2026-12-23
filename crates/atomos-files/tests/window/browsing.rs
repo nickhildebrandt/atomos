@@ -20,6 +20,7 @@ use atomos_desktop_kit::location::{Mode, PathBar};
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::{layout, motion};
 use atomos_files::application::Machine;
 use atomos_files::browser::{self, State};
@@ -137,16 +138,6 @@ fn typed(window: &Window, text: &str) -> bool {
     settled();
     loaded(window);
     path_bar.mode() == Mode::Path
-}
-
-/// Runs the main context for `duration`, without waiting for anything.
-fn ran_for(duration: Duration) {
-    let end = std::time::Instant::now() + duration;
-    let context = glib::MainContext::default();
-    while std::time::Instant::now() < end {
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 /// The window's history: back, forward, up and home, the buttons enabled
@@ -784,6 +775,10 @@ fn watched() {
     // again for it, and keeps its selection.
     std::fs::write(inner.join("six.txt"), "6").unwrap_or_else(|error| panic!("{}", said(&error)));
     // A pause the change is seen in, well within the settling.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the folder's monitor to see the change; the event would be the browser's word that a reading again is scheduled, which it does not give"
+    )]
     std::thread::sleep(Duration::from_millis(60));
     settled();
     went(&window, Location::Folder(root.path().to_path_buf()));
@@ -797,6 +792,10 @@ fn watched() {
     // Closed while its reading again waits.
     std::fs::write(inner.join("five.txt"), "5").unwrap_or_else(|error| panic!("{}", said(&error)));
     // A pause the change is seen in, well within the settling.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the folder's monitor to see the change; the event would be the browser's word that a reading again is scheduled, which it does not give"
+    )]
     std::thread::sleep(Duration::from_millis(60));
     settled();
     window.destroy();
@@ -1134,6 +1133,10 @@ fn unread_table() {
     loaded(&window);
     let sidebar: Sidebar = part(&window, "sidebar");
     // A pause in which the table is read: nothing is to be listed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the sidebar's reading of a mount table that is not there to end; the event would be the sidebar's word that its reading ended, which it does not give"
+    )]
     std::thread::sleep(Duration::from_millis(300));
     settled();
     assert_eq!(titles(&sidebar).len(), 6);
@@ -1248,6 +1251,10 @@ fn pages_shown(window: &Window) -> Rc<RefCell<Vec<String>>> {
 /// context, so that the read ends meanwhile and both are dispatched
 /// together, the second's first.
 fn past_the_delay() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the loading page's delay to pass with the main context idle, so that the read's end and the delay are dispatched together; the event would be the delay's timer on a clock the test moves, which the browser does not take"
+    )]
     std::thread::sleep(atomos_desktop_kit::operations::DELAY + browser::SETTLE);
     settled();
 }
@@ -1301,9 +1308,8 @@ fn unthumbnailed() {
     let window = window_at(Location::Folder(root.path().to_path_buf()), |settings| {
         let _ = settings.set_boolean(setting::THUMBNAILS, false);
     });
-    // A pause in which a thumbnail would be made: none is to be.
-    std::thread::sleep(Duration::from_millis(300));
-    settled();
+    // A window in which a thumbnail would be made: none is to be.
+    ran_for(Duration::from_millis(300));
     let item = window
         .browser()
         .items()

@@ -154,6 +154,10 @@ impl Hosted {
             Arc::clone(&hosted.connections),
         );
         let thread = std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a refused accept's backoff: while no descriptor is free (EMFILE) the listener stays readable, and nothing says when one is free"
+            )]
             serving.accepting(
                 listener
                     .incoming()
@@ -627,6 +631,10 @@ impl Serving {
                     u32::try_from(chunk.len()).unwrap_or(u32::MAX),
                     u32::try_from(rate).unwrap_or(u32::MAX).max(1),
                 );
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the fault's subject: a slow server, which sends its body at the rate the fault names"
+                )]
                 std::thread::sleep(Duration::from_secs(1) * sent / rate);
             }
         }

@@ -30,7 +30,8 @@ use atomos_testkit::timeout::Timeout;
 /// names; `outstanding` waits for that mark, and then passes or, told to
 /// linger, runs until it is ended -- so that which ends first is never a
 /// race of the machine's load -- or, told to wait, says its process's ID
-/// and waits for the file its environment names; every other passes.
+/// through the named pipe its environment names, with `.started`, and
+/// waits for the file its environment names; every other passes.
 const LEGACY: &str = r#"#!/bin/bash
 stage=$1
 echo "== $stage"
@@ -48,7 +49,7 @@ case "$stage" in
         fi ;;
     outstanding)
         if [ -n "$ATOMOS_FIXTURE_WAIT" ]; then
-            echo "$$" > "$ATOMOS_FIXTURE_WAIT.part" && mv "$ATOMOS_FIXTURE_WAIT.part" "$ATOMOS_FIXTURE_WAIT.started"
+            echo "$$" > "$ATOMOS_FIXTURE_WAIT.started"
             while [ ! -e "$ATOMOS_FIXTURE_WAIT" ]; do sleep 0.02; done
             exit 0
         fi
@@ -201,21 +202,22 @@ fn with_its_log(
     let wait = directory.path().join("go");
     let environment = [("ATOMOS_FIXTURE_WAIT".to_owned(), wait.display().to_string())];
     let started = PathBuf::from(format!("{}.started", wait.display()));
+    atomos_testkit::told::pipe(&started);
     std::thread::scope(|scope| {
         let running = scope.spawn(|| ran(&root, &run, &[Stage::Outstanding], &environment, false));
-        let deadline = Instant::now() + Timeout::Start.duration();
-        while !started.exists() {
-            assert!(
-                Instant::now() < deadline,
-                "the stage did not start within a minute"
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let stage = std::fs::read_to_string(&started).expect("the stage's ID");
+        let stage = atomos_testkit::told::told("the stage's ID", &started, Timeout::Start);
         // What the stage said is relayed by now, or soon: then its log
         // is changed under it.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the run's look at the stage's log, which relays what the stage said, before the log is changed under it; the event it should wait on instead: the run's read of the log closed, inotify's IN_CLOSE_NOWRITE on it, which atomos_syscall's watch flags do not offer yet"
+        )]
         std::thread::sleep(Duration::from_millis(200));
         meanwhile(&run.join("outstanding-legacy.log"));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the run's look at the changed log while the stage still runs, before the stage is let go; the event it should wait on instead: the run's own word of each look -- a look that finds no log opens nothing, so no watch of the file tells it -- which the run does not give yet"
+        )]
         std::thread::sleep(Duration::from_millis(200));
         if released {
             std::fs::write(&wait, "").expect("written");
@@ -343,6 +345,10 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     let bound = Instant::now() + Timeout::Answer.duration();
     while kill_process_group(group, Signal::from_raw(0)) != Err(Errno::SRCH) {
         assert!(Instant::now() < bound, "a process of its group lived on");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the end of every process of the stage's group, the group signalled with 0 every 10 ms; the event it should wait on instead: a pidfd for each member the stage says, each readable within the bound"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
     // The run's events say the deadline it started with, and how it ended.

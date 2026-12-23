@@ -1702,6 +1702,12 @@ mod tests {
                 std::time::Instant::now() < until,
                 "the second never blocked on the lock"
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a wait where the kernel says nothing: the second taker listed \
+                          blocked on the lock in /proc/locks, a listing the kernel announces by \
+                          no event, so the list is read again"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(

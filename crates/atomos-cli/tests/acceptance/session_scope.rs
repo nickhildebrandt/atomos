@@ -154,6 +154,10 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
             "root could not log in:\n{}",
             tail(&plain(&kiosk.machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): root's login over ssh after the boot, asked again every three seconds; the event it should wait on instead: sshd's readiness as the guest says it -- `Started ssh.service`, its unit's READY=1, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once) -- after which the login is asked once"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     }
     let until = std::time::Instant::now() + Timeout::Boot.duration();
@@ -175,6 +179,10 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
             "the kiosk is not running (unit, sessions, chromium processes): {state}\n{}",
             tail(&plain(&kiosk.machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the kiosk running -- its unit active, the account's session, a chromium process -- asked again over ssh every two seconds; the event it should wait on instead: the unit's start and logind's SessionNew for the account on the system bus, watched by one `busctl monitor` over a single ssh session"
+        )]
         std::thread::sleep(Duration::from_secs(2));
     }
     kiosk

@@ -160,6 +160,10 @@ impl Daemon {
                 "the PulseAudio socket did not accept in time: {}",
                 self.log()
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): PulseAudio's socket accepting, a connect tried every 20 ms; the event it should wait on instead: the socket's creation in its directory, inotify's IN_CREATE, then one connect"
+            )]
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -252,6 +256,10 @@ impl Drop for Device {
         }
         let deadline = Instant::now() + Timeout::Answer.duration();
         while matches!(self.child.try_wait(), Ok(None)) && Instant::now() < deadline {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the daemon's end after `quit`, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         }
         let _ = self.child.kill();

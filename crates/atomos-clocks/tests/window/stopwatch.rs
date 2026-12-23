@@ -34,6 +34,7 @@ use atomos_clocks_model::stopwatch::{Kept, LAP_LIMIT, LIMIT, Named, State};
 use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::picture;
 use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
@@ -562,11 +563,19 @@ fn redrawn() {
         time(&item)
     );
     assert!(page.is_ticking());
+    // Shown, the page drew the time at once; on its frames it draws it
+    // again as the time runs.
+    clock.advance(SECOND);
+    assert!(
+        frames(&window, || item.seconds() == "06"),
+        "the running stopwatch's page was not redrawn on its frames: {}",
+        time(&item)
+    );
     act(&page, "stopwatch.primary", None);
     assert!(!page.is_ticking());
     clock.advance(SECOND);
     some_frames(&window);
-    assert_eq!(item.seconds(), "05", "a paused stopwatch is not redrawn");
+    assert_eq!(item.seconds(), "06", "a paused stopwatch is not redrawn");
     act(&page, "stopwatch.primary", None);
     assert!(page.is_ticking());
     let other = window
@@ -907,12 +916,7 @@ fn unreadable() {
     let face = window.stopwatch();
     assert_eq!(face.stopwatches().len(), 1);
     assert_eq!(first(&window).state(), State::Reset);
-    let mut waited = std::time::Duration::ZERO;
-    while waited < atomos_clocks::stopwatch_face::SETTLE * 2 {
-        settled();
-        std::thread::sleep(TENTH);
-        waited += TENTH;
-    }
+    ran_for(SETTLE * 2);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("stopwatches")).ok(),
         Some("not a variant".to_owned())
@@ -951,6 +955,10 @@ fn no_boot() {
     let mut waited = std::time::Duration::ZERO;
     while waited < TENTH * 5 {
         settled();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the three reads of the boot's identity and the file to fail; the event would be the face's word that its reading ended, which it does not give"
+        )]
         std::thread::sleep(TENTH);
         waited += TENTH;
     }
@@ -1017,12 +1025,7 @@ fn clipboard_text(widget: &impl IsA<gtk::Widget>) -> Option<String> {
 /// Runs the main context for twice the time the changes settle in: what a
 /// write that is not to happen would be made in.
 fn settles_twice() {
-    let mut waited = Duration::ZERO;
-    while waited < SETTLE * 2 {
-        settled();
-        std::thread::sleep(TENTH);
-        waited += TENTH;
-    }
+    ran_for(SETTLE * 2);
 }
 
 /// A page outside a window: without a stopwatch its controls and its menu
@@ -1236,6 +1239,10 @@ fn write_begun_on(held: &glib::MainContext) {
         while !held.pending() {
             assert!(Instant::now() < deadline, "the write did not begin in time");
             context.iteration(false);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the write's first step to complete onto the held context; the event would be that context's own wakeup, which a wait on the default context does not see"
+            )]
             std::thread::sleep(TENTH / 10);
         }
     })
@@ -1271,10 +1278,25 @@ fn written_in_turn() {
         !path.exists(),
         "the second change waits for the first write"
     );
-    until("the stopwatches written", || {
+    // The write's steps go to `held`, which the test runs itself: a wait on
+    // the default context is not woken by them.
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    loop {
         ran_dry(&held);
-        face.is_written()
-    });
+        if face.is_written() {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the stopwatches were not written in time"
+        );
+        glib::MainContext::default().iteration(false);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the write's steps on the held context, which the test runs itself, to end; the event would be that context's own wakeup, which a wait on the default context does not see"
+        )]
+        std::thread::sleep(TENTH / 10);
+    }
     assert_eq!(names_kept(&path), ["Coffee"]);
     window.destroy();
 }

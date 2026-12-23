@@ -196,6 +196,11 @@ fn served(context: &Context, found: &mut [(&Attachment, Assessed)], patience: Du
         if !waiting || started.elapsed() >= patience {
             break;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "Kea's packet socket on the network is looked for each second: the kernel \
+                      sends no event when a process opens one, and Kea says nothing of it"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
     for (attachment, assessed) in found.iter_mut() {
@@ -690,6 +695,12 @@ mod tests {
         sockets(&context, &[]);
         let packets = context.packets.clone();
         let late = std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): Kea's socket is made late, after the first look \
+                          found none; the event it should wait on instead: the assessment's first read \
+                          of the list of packet sockets, which inotify's IN_CLOSE_NOWRITE says"
+            )]
             std::thread::sleep(Duration::from_millis(300));
             std::fs::write(
                 &packets,

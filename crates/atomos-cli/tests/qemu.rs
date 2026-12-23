@@ -809,6 +809,10 @@ fn an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it() {
             "dora was not let in after them, past the penalty: {state}\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): dora let in once sshd's PerSourcePenalties penalty on 10.0.2.2 has ended, asked again every two seconds; the event it should wait on instead: the penalty's end at the length sshd says in its `activating ipv4 penalty of N seconds` line, read once from the journal, after which the login is asked once"
+        )]
         std::thread::sleep(Duration::from_secs(2));
     };
     assert!(

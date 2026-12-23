@@ -113,6 +113,10 @@ pub(crate) fn host_keys_at(port: u16, kinds: &str, patience: Duration) -> Vec<St
         }
         // Thirty new connections a minute is what the firewall lets a client
         // make; a scan every three seconds stays well under it.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): sshd's answer to ssh-keyscan, scanned again every three seconds to stay under the firewall's thirty connections a minute; the event it should wait on instead: sshd's readiness as the guest says it -- `Started ssh.service`, its unit's READY=1, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once) -- after which one scan is made"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     }
 }
@@ -150,6 +154,10 @@ pub(crate) fn said_times(
         if said.matches(text).count() >= times || std::time::Instant::now() > until {
             return said;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): a text said a number of times on the serial console, the console's log read again every quarter second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        )]
         std::thread::sleep(Duration::from_millis(250));
     }
 }

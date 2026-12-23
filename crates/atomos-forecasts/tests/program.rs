@@ -440,12 +440,22 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
     let mut open = Client::connect(&socket, 1 << 16).expect("a client");
     let began = std::time::Instant::now();
     std::thread::scope(|scope| {
-        let running = scope.spawn(|| serve(&listener, &service, short, &said.journal()));
+        // The run's end, said by its thread as it comes.
+        let (ended, end) = std::sync::mpsc::channel();
+        let (listener, service, said) = (&listener, &service, &said);
+        let running = scope.spawn(move || {
+            serve(listener, service, short, &said.journal());
+            let _ = ended.send(());
+        });
         let reply = asked(&mut open, &precise("Held"));
         assert_eq!(reply.error.as_deref(), Some("org.atomos.Forecasts.NotHeld"));
-        // Past its longest, it ends only once the call open ends.
-        std::thread::sleep(short.longest * 2);
-        assert!(!running.is_finished());
+        // Past its longest, it ends only once the call open ends: no end
+        // within twice its longest, the window the claim is about.
+        assert_eq!(
+            end.recv_timeout(short.longest * 2),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout),
+            "the run ended with a call open"
+        );
         drop(open);
         running.join().expect("served");
     });

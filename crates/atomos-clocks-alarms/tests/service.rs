@@ -12,10 +12,12 @@
 //! the service runs (decision 0104); the bus is the harness's private one,
 //! and the notification server on it is the test's.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_clocks_alarms::bell::{Bell, Sink};
@@ -41,9 +43,6 @@ use gio::prelude::*;
 
 /// A second, the unit the tests move their clocks and spans by.
 const SECOND: Duration = Duration::from_secs(1);
-
-/// A millisecond, the unit of the spans the tests read a clock in.
-const MILLISECOND: Duration = Duration::from_millis(1);
 
 /// A day, after which the tests' alarm, set for every day, rings again.
 const DAY: Duration = Duration::from_hours(24);
@@ -335,18 +334,63 @@ fn the_alarm(engine: &Engine) -> Alarm {
         .unwrap_or_else(|| panic!("the alarm is held"))
 }
 
-/// Runs the main context until `done`, for `bound` at most.
+/// The end of a wait on the main context: a source attached to it that,
+/// once `after` passed, marks the time as out and so wakes the context's
+/// poll; destroyed with the wait, so that no later wait is woken by it.
+struct Bound {
+    /// Whether the time is out.
+    out: Arc<AtomicBool>,
+    /// The source that marks it.
+    source: glib::Source,
+}
+
+impl Bound {
+    /// The bound `after` this long, attached to the main context.
+    fn after(after: Duration) -> Self {
+        let out = Arc::new(AtomicBool::new(false));
+        let marked = Arc::clone(&out);
+        let source = glib::timeout_source_new(after, None, glib::Priority::DEFAULT, move || {
+            marked.store(true, Ordering::Relaxed);
+            glib::ControlFlow::Break
+        });
+        source.attach(Some(&glib::MainContext::default()));
+        Self { out, source }
+    }
+
+    /// Whether the time is out.
+    fn passed(&self) -> bool {
+        self.out.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for Bound {
+    fn drop(&mut self) {
+        // Safe on a source that fired already, as removing it by its id is
+        // not.
+        self.source.destroy();
+    }
+}
+
+/// Runs the main context until `done`, for `bound` at most: between checks
+/// it blocks in the context's poll, woken by the dispatch that changes
+/// what `done` reads, or by the bound's end -- never a pause.
 fn until(what: &str, bound: Timeout, mut done: impl FnMut() -> bool) {
     let context = glib::MainContext::default();
-    let began = Instant::now();
+    let end = Bound::after(bound.duration());
     while !done() {
-        assert!(
-            began.elapsed() < bound.duration(),
-            "{what} within {:?}",
-            bound.duration()
-        );
-        context.iteration(false);
-        std::thread::sleep(5 * MILLISECOND);
+        assert!(!end.passed(), "{what} within {:?}", bound.duration());
+        context.iteration(true);
+    }
+}
+
+/// Runs the main context for `window`, a span whose end is what the test
+/// waits for: what the sources do within it is done, and the wait ends
+/// with it.
+fn run_for(window: Duration) {
+    let context = glib::MainContext::default();
+    let end = Bound::after(window);
+    while !end.passed() {
+        context.iteration(true);
     }
 }
 
@@ -1064,13 +1108,7 @@ impl Broker {
         let Some(connection) = &self.connection else {
             panic!("no connection to read");
         };
-        let context = glib::MainContext::default();
-        let end = Instant::now() + 2 * wake::GAP;
-        while Instant::now() < end {
-            if !context.iteration(false) {
-                std::thread::sleep(wake::GAP / 20);
-            }
-        }
+        run_for(2 * wake::GAP);
         let mut bytes = [0_u8; 16];
         connection
             .receive(&mut bytes, gio::Cancellable::NONE)
@@ -1151,6 +1189,10 @@ fn a_refused_wake_is_kept_and_one_that_could_not_be_sent_is_asked_again() {
     assert!(waker.is_connected());
     // The broker gone before the service heard of it: the next wake, sent
     // at once, fails, and is asked of the broker back a while later.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the waker's quiet time, a gap after its last message on the monotonic clock, let pass so that the next wake is sent at once; the event would be the waker's clock in the test's hands, which the waker does not take"
+    )]
     std::thread::sleep(wake::GAP);
     broker.hang_up();
     waker.ask(Some(2 * MINUTE));
@@ -1169,9 +1211,7 @@ fn a_broker_not_there_yet_is_reached_by_a_later_try_with_the_wake_wanted_then() 
     waker.ask(None);
     waker.ask(Some(2 * MINUTE));
     // The try at the retry fails too, and the wait doubles.
-    until("the try at the retry", Timeout::Answer, || {
-        began.elapsed() > wake::RETRY + wake::GAP
-    });
+    run_for((wake::RETRY + wake::GAP).saturating_sub(began.elapsed()));
     assert!(!waker.is_connected(), "still no broker to reach");
     let mut broker = Broker::in_directory(directory);
     broker.accepted();
@@ -1654,11 +1694,23 @@ fn the_program_rings_a_timer_with_no_clocks_open_and_then_exits() {
             .spawn()
             .unwrap_or_else(|error| panic!("{}", said(&error))),
     ));
-    let mut answered = None;
-    until("the program on the bus", Timeout::Start, || {
-        answered = asked(&connection, interface::NAME, "Get", None).ok();
-        answered.is_some()
-    });
+    // On the bus once it owns its name, which GApplication asks for after
+    // it registered its objects.
+    let appeared = Rc::new(Cell::new(false));
+    let watch = gio::bus_watch_name_on_connection(
+        &connection,
+        interface::NAME,
+        gio::BusNameWatcherFlags::NONE,
+        glib::clone!(
+            #[strong]
+            appeared,
+            move |_, _, _| appeared.set(true)
+        ),
+        |_, _| (),
+    );
+    until("the program on the bus", Timeout::Start, || appeared.get());
+    gio::bus_unwatch_name(watch);
+    asked(&connection, interface::NAME, "Get", None).unwrap_or_else(|why| panic!("{why}"));
     let record = records::dictionary(&timer_record(1));
     asked(
         &connection,

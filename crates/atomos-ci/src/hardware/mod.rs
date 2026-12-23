@@ -854,6 +854,10 @@ fn waited(remote: &Remote, unit: &str, started: Instant, within: Duration) -> Re
                 within,
             });
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the remote unit's end over ssh every POLL; the event would be one ssh session waiting on the unit (systemctl --wait), started again only where the machine was lost"
+        )]
         std::thread::sleep(POLL);
     }
 }
@@ -1094,6 +1098,10 @@ fn returned(reboot: &Reboot, before: &Identity, started: Instant) -> Result<Iden
                 ),
             });
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a product's pacing: a rebooting machine says nothing to the host when it is back, so a connection is tried again every POLL until the reboot's bound"
+        )]
         std::thread::sleep(POLL);
     }
 }

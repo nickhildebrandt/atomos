@@ -47,6 +47,13 @@ fn reaches(pid: u32, state: State) {
     let deadline = Instant::now() + Timeout::Answer.duration();
     while read_stat(pid).state != state {
         assert!(Instant::now() < deadline, "{pid} never reached {state:?}");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the child stopped or running again, its stat read \
+                      every 5 ms; the event it should wait on instead: waitid's report of the stop \
+                      and the continue (WSTOPPED, WCONTINUED), which atomos-syscall-process does \
+                      not yet name"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     }
 }

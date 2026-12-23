@@ -728,6 +728,11 @@ fn noted() -> Arc<AtomicI32> {
                 taken.store(signal.as_raw(), Ordering::SeqCst);
                 return;
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/polls.tsv): a poll of the signals noted; the event would be the signal itself, read \
+                          from a descriptor the handler writes to"
+            )]
             std::thread::sleep(run::LOOK);
         }
     });
