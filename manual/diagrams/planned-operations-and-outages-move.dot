@@ -11,7 +11,7 @@ digraph "How a project moves to a new, smaller cluster" {
     edge [class="planned"];
 
     subgraph cluster_old {
-        label="The old cluster, five servers (planned)";
+        label="The old cluster, five machines (planned)";
         class="atomos";
         old_databases [label="Databases\nthe primaries", class="store planned"];
         old_objects [label="S3 store\nthe objects", class="store planned"];
@@ -19,7 +19,7 @@ digraph "How a project moves to a new, smaller cluster" {
     }
 
     subgraph cluster_new {
-        label="The new cluster, three servers (planned)";
+        label="The new cluster, three machines (planned)";
         class="atomos";
         new_databases [label="Replica clusters\nfollowing the primaries", class="store planned"];
         new_objects [label="S3 store\nreceiving the objects", class="store planned"];

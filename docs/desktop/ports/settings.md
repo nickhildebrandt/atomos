@@ -2,8 +2,8 @@
 
 The porting specification of `atomos-system-settings` and
 `atomos-system-settings-model` ([the playbook](../porting.md), step 0.2),
-for the first slice of roadmap M22.18: the shell and the pages a laptop
-needs daily. [Decision 0217](../../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md)
+for the first slice of roadmap M22.18: the shell and the pages a person
+needs daily on the test laptop's hardware. [Decision 0217](../../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md)
 says which service owns each page's setting; this page says what of
 upstream each part ports, what it drops and what it improves.
 
@@ -264,7 +264,7 @@ without Night Light, which 23 and 10 older catalogues still translate.
   are not measured yet.
 - The Network page cannot say that a cable is unplugged until the
   Network Manager's link model carries the carrier (M21.35).
-- The desktop image does not carry accountsservice yet (decision 0241,
+- An image with a desktop session does not carry accountsservice yet (decision 0241,
   open): until it does, the Users page says that its service does not
   answer.
 - The Date & Time page shows whether the clock is synchronised, not yet

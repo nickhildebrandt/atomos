@@ -36,9 +36,9 @@ machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
 >   volumes decided on 2026-12-18 (LUKS2 at the client) went with Ceph.
 > - **The early key's halt**: a key that does not open no longer halts the
 >   machine; it keeps running without secrets and raises an alarm (Q-499,
->   owner, voice 2026-12-16), for machines whose place needs no PIN. Under
->   the PIN (Q-585) the early key opens with the TPM and the PIN where the
->   place is `open`; the passphrase and the hypervisor's credential named
+>   owner, voice 2026-12-16), for machines whose declared protection needs
+>   no PIN. Under the PIN (Q-585) the early key opens with the TPM and the
+>   PIN where `physical_access` is `open`; the passphrase and the hypervisor's credential named
 >   below went already with 0063.
 
 > **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
@@ -82,6 +82,13 @@ machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
 > a dependency of a Debian package" no longer applies. The measurements
 > below stay as history. Until stage B2 the images carry Debian's kernel
 > and the module built as written below.
+
+> **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of
+> machine cannot be known and nothing is built on it): the risk analysis
+> asks for a pool's redundancy by what the machine runs and how it is
+> reached, no longer "where the machine's role asks for it"; raidz2 is for
+> pools of many disks, not "for larger servers"; and the amendment of
+> 2026-12-20 names the declared `physical_access`, not the machine's place.
 
 ## Context
 
@@ -219,7 +226,8 @@ initramfs needs no ZFS and no key is unlocked early.
 - **An image that needs no local pool gets no ZFS** (Q-344): one whose
   data is all on Ceph, or a stateless one.
 - **The risk analysis checks integrity and redundancy in every respect**:
-  a pool without redundancy where the machine's role asks for it, memory
+  a pool without redundancy where what the machine runs and how it is
+  reached ask for it, memory
   without ECC, the ARC's share of memory, visible metadata of an encrypted
   pool, Microsoft's certificates beside the operator's in db.
 
@@ -243,7 +251,7 @@ initramfs needs no ZFS and no key is unlocked early.
 - The trade between checksums and speed disappears: PostgreSQL, a VM's
   disk and etcd keep their checksums on every machine.
 - The mirror gains a grown-up failure mode -- resilver, fault states,
-  `zed` -- and raidz2 for larger servers; backups gain atomic snapshots
+  `zed` -- and raidz2 for pools of many disks; backups gain atomic snapshots
   and raw, encrypted sends.
 - atomos carries the OpenZFS version itself: watching its advisories, its
   support window and its migrations is atomos's work, which Debian's

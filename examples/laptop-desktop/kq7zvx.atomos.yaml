@@ -76,4 +76,4 @@ packages:
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: de  # the console's layout, and the desktop's
 locale: de_DE.UTF-8  # the person's language and formats
-sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

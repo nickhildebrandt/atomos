@@ -34,8 +34,9 @@ stayed. Now:
 | Every login together | A drop-in, `user.slice.d/20-atomos-logins.conf` | A quarter of the memory, `MemoryMax=25%`; none of it in swap, `MemorySwapMax=0` |
 | Each login's `/tmp`, `/var/tmp` and `/dev/shm` | `pam_namespace`: a tmpfs of its own on each, in the login's own namespace, gone with it | A tenth of the memory each; nothing run from it |
 
-**Where a seat session makes what the machine shows its work**, a quarter
-starved it. A seat session is a desktop session or a kiosk -- whatever the
+**What the bound is follows from what the machine runs.** Where it runs a
+seat session, a quarter starved it. A seat session is a desktop session or a
+kiosk -- whatever the
 machine's screen, keyboard and pointer are given to, logind's session with a
 seat -- one fact that two blocks say, `desktop` and `kiosk`, which the check
 step refuses together (`atomos_config::seat::SeatSession`). A desktop's

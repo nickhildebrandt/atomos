@@ -94,7 +94,7 @@ tests. What the desktop image carries for that, and what it leaves out:
 | Left out | Why |
 | --- | --- |
 | the build toolchains, QEMU and the test oracles | stage 3 runs on `atomos-build4`; the runner image carried them for its own release loop ([M0.21](roadmap.md)'s amendment of 2026-12-20) |
-| the release page (nginx on port 80) | a machine that runs a service never sleeps, and a laptop must; where releases are published is not yet stated ([M2.14](roadmap.md)) |
+| the release page (nginx on port 80) | a machine that runs a service never sleeps, and this image allows sleep; where releases are published is not yet stated ([M2.14](roadmap.md)) |
 
 **The release key is no safer in a runner of its own.** The release lane's
 key script sealed its two halves with `systemd-creds encrypt

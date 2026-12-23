@@ -47,7 +47,7 @@ divides the permitted downtime by ten:
 | 99.99 % (four nines) | 52.6 minutes | 4.3 minutes |
 | 99.999 % (five nines) | 5.26 minutes | 26 seconds |
 
-A single restart of a server takes a few minutes, so four nines leave room
+A single restart of a machine takes a few minutes, so four nines leave room
 for about one unplanned restart a year, and five nines for none that a
 person has to notice. A figure of five nines is therefore a statement that
 no failure ever waits for a person: something must detect it and act on it
@@ -79,7 +79,7 @@ failures:
 A(parallel) = 1 - (1 - A1) x (1 - A2)
 ```
 
-Two servers of 99 % each, either of which suffices, give 99.99 %: two
+Two machines of 99 % each, either of which suffices, give 99.99 %: two
 nines become four. This is the whole promise of redundancy, and it rests
 on one word in the formula's condition, *independent*.
 
@@ -87,7 +87,7 @@ on one word in the formula's condition, *independent*.
 
 ## Failure domains
 
-Two servers that share a power feed both stop when the feed fails. Two
+Two machines that share a power feed both stop when the feed fails. Two
 disks bought in the same batch, written in the same pattern, wear out in
 the same month. Two routers running the same software meet the same bug
 on the same packet. Failures like these are *correlated*, and the parallel
@@ -98,7 +98,7 @@ A **failure domain** is a set of parts that one fault can take down
 together. Failure domains nest:
 
 - a **disk**, inside
-- a **server**, with its power supply, memory and network cards, inside
+- a **machine**, with its power supply, memory and network cards, inside
 - a **rack** or room, with its power feed, its cooling and its switch,
   inside
 - a **site**, with its building, its uplinks to the internet and its
@@ -108,9 +108,9 @@ together. Failure domains nest:
 {{#diagram availability-and-failure-domains}}
 
 Redundancy only protects against a failure if the copies sit in different
-domains at the level of that failure. A mirror of two disks in one server
-survives a lost disk and nothing larger. Two servers in one rack survive a
-lost server, but not a failed power feed. A second site survives a fire,
+domains at the level of that failure. A mirror of two disks in one machine
+survives a lost disk and nothing larger. Two machines in one rack survive a
+lost machine, but not a failed power feed. A second site survives a fire,
 and is the only thing that does.
 
 Not every failure domain is physical. Software is a failure domain: two
@@ -163,7 +163,7 @@ Systems arrange their spares in a few standard ways:
 Planned downtime counts too. A service that has to stop for every update
 loses more time to updates than to failures. Two system slots, of which an
 update writes the one not running, turn an update into a restart, and a
-second server turns the restart into nothing.
+second machine turns the restart into nothing.
 
 ## Caveats
 
@@ -180,7 +180,7 @@ second server turns the restart into nothing.
   fail, and a failover that fires when nothing was wrong is an outage of
   its own. Many large outages are caused by the mechanism meant to prevent
   them.
-- **Nines are measured somewhere.** A server that is up while its only
+- **Nines are measured somewhere.** A machine that is up while its only
   uplink is down is unavailable to every user. An honest figure is
   measured from where the users are, over a period long enough to hold a
   few failures.
@@ -202,7 +202,7 @@ second server turns the restart into nothing.
   [Image-based and stateless](../../concepts/image-based-and-stateless.md)
   explains.
 - Volumes that do not replicate themselves are copied by atomos to another
-  server of their site and to other sites, as
+  machine of their site and to other sites, as
   [Replication and failover](../../concepts/replication-and-failover.md)
   explains.
 

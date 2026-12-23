@@ -38,36 +38,54 @@ default) · **Research:** atomos-coordination
 > `restart-awaits-pin` (question 3a). The design is research
 > `storage-design.md` §7; roadmap M8.21 builds it.
 
+> **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of
+> machine cannot be known and nothing is built on it): `physical_access`
+> says which protection is in force -- who can physically reach the
+> machine --, never where it stands or what kind of machine it is. The
+> owner's quotation above stands as he said it; read with this decision,
+> "laptops, publicly reachable" is a device anyone can reach (`open`), and
+> "server room, office with access control" a device only the persons an
+> access control admits can reach (`restricted`, `controlled`). "Servers
+> included" is every device; "the place is the user's to set" is the
+> protection the user declares; "machines at different places are
+> different images" is machines under different protections; "the field
+> router's degraded path" is that of a machine that serves networks. The
+> table below, the context, "for servers above all", "whoever holds a
+> laptop" and "the field, transit" are restated by the protection.
+> Whether `atomos init` asks for the field and whether an absent field
+> stays refused are unchanged here.
+
 ## Context
 
 Every machine's vault opens by its TPM (decision 0063), so a machine starts
-by itself -- for servers above all, which is why F36 said "no PIN" on
+by itself, which is why F36 said "no PIN" on
 2026-12-13. A TPM alone protects against a disk taken out of the machine,
-not against the machine taken whole: whoever holds a laptop starts it, and
-reaches its login screen with the vault open. Whether that matters depends
-on where the device stands, and atomos's risk analysis (Q-338) had no fact
-to weigh it by.
+not against the machine taken whole: whoever holds the machine starts it,
+and reaches its login screen with the vault open. Whether that matters
+depends on who can physically reach the device, and atomos's risk analysis
+(Q-338) had no fact to weigh it by.
 
 ## Decision
 
-**TPM and PIN is an unlock option for every device, servers included --
+**TPM and PIN is an unlock option for every device --
 never the default.** The vault's unlock is a choice with a convenient
 default: `tpm`, or `tpm_and_pin`.
 
-**A machine's entry in the project says how physically secured it is**, a
-fact of the world in three levels, written beside its `site`:
+**A machine's entry in the project says which physical-access protection
+is in force for it** -- who can physically reach it --, a fact of the world
+in three levels, written beside its `site`:
 
-| Value | Where the device stands |
+| Value | Who can physically reach the device |
 | --- | --- |
-| `restricted` | a server room or a data centre |
-| `controlled` | an access-controlled office |
-| `open` | anywhere anyone can reach it: a laptop, the field, transit, a public place |
+| `restricted` | only the few persons an access control admits to it by name |
+| `controlled` | only the persons an access control admits, such as everyone who works on the premises |
+| `open` | anyone: no access control is in force |
 
 **The risk analysis decides by it.** `open` with `unlock: tpm` raises a
-warning that recommends the PIN, names both remedies (the PIN, or saying
-where the device stands) and can be acknowledged. `restricted` and
-`controlled` raise nothing. A server standing in an office is described as
-such, and the analysis follows.
+warning that recommends the PIN, names both remedies (the PIN, or
+declaring the protection in force) and can be acknowledged. `restricted` and
+`controlled` raise nothing. A machine is described by the protection in
+force for it, whatever it runs, and the analysis follows.
 
 **The builder's, under the rulebook (§11b):** the three spellings above,
 and that an absent field means `open` -- the conservative assumption, said
@@ -82,10 +100,10 @@ required, at the cost that such a VM cannot start unattended.
 
 ## Alternatives
 
-- **No PIN anywhere** (F36 as first said): a stolen laptop starts and
+- **No PIN anywhere** (F36 as first said): a stolen machine starts and
   shows its login with the vault open.
 - **A PIN by device class** ("laptops get a PIN"): Q-344 forbids device
-  classes; where the device stands is the fact, whatever it is.
+  classes; the declared protection is the fact, whatever the device is.
 - **A PIN always required on `open`**: a refusal where a warning
   suffices; Q-338 says the analysis warns, never forbids by blanket rule.
 - **A numeric scale or more levels**: three are what the owner named, and
