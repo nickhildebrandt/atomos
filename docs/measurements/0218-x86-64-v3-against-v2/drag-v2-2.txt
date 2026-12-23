@@ -1,0 +1,17 @@
+
+running 1 test
+test a_slider_drag_is_timed_in_the_processor_time_of_its_threads ... | Slider | proxy 2560, 1 thread | 4 threads (busiest thread) | wall | drag proxy 1280, 1 thread | 2 threads (busiest thread) |
+|---|---|---|---|---|---|
+| none (the decoding and the encoding) | 15.6 ms | 6.8 ms | 6.8 ms | 4.2 ms | 2.1 ms |
+| exposure | 18.0 ms | 6.3 ms | 6.3 ms | 4.6 ms | 2.7 ms |
+| white balance | 17.3 ms | 5.0 ms | 5.0 ms | 4.7 ms | 3.1 ms |
+| saturation | 42.3 ms | 11.0 ms | 11.1 ms | 10.9 ms | 5.7 ms |
+| vibrance | 66.2 ms | 16.7 ms | 16.8 ms | 16.0 ms | 8.0 ms |
+| colour mix | 83.4 ms | 21.0 ms | 21.1 ms | 20.7 ms | 10.4 ms |
+| tone and every colour slider | 92.8 ms | 23.7 ms | 23.9 ms | 23.6 ms | 12.1 ms |
+| sharpen | 25.7 ms | 6.6 ms | 6.6 ms | 5.9 ms | 2.9 ms |
+| vignette | 18.3 ms | 4.6 ms | 4.7 ms | 4.5 ms | 2.4 ms |
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 115.11s
+
