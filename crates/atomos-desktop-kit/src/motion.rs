@@ -17,7 +17,7 @@
 //! | [`FadeOut`]: what goes -- a passing label, a flash's white | fade out | [`DURATION`], libadwaita's `ease` | [`FadeOut::play`] |
 //! | [`Move`]: a thing to another place -- a view paged, a marker to the next item | move | [`DURATION`], libadwaita's ease-out cubic | [`Move::play`] |
 //! | [`FLASH`]: a surface flashed -- a console's bell on its header | lit at once, back | [`DURATION`], libadwaita's `ease` | the kit's stylesheet, by the class [`FLASH`] |
-//! | [`Pulse`]: a state that asks to be seen -- a paused time | dim and full by turns, until it stops | [`PULSE`] each way, libadwaita's `ease` | [`Pulse::play`] |
+//! | [`Pulse`]: a state that asks to be seen -- a paused time | from full to dim and back by turns, until it stops | [`PULSE`] each way, libadwaita's `ease` | [`Pulse::play`] |
 //! | A control's state -- hovered, pressed | libadwaita's stylesheet's | libadwaita's | libadwaita; no app's stylesheet sets a transition or an animation |
 //! | [`Transition::Instant`]: a control's face (Start becomes Pause), or a size a breakpoint chooses | none | none | [`instant`] on a `gtk::Stack` |
 //!
@@ -375,9 +375,11 @@ impl Move {
     }
 }
 
-/// A state that asks to be seen -- a paused time -- dimmed to [`DIM`] and
-/// brought back to full by turns, [`PULSE`] each way on libadwaita's
-/// `ease`, until it is stopped.
+/// A state that asks to be seen -- a paused time -- dimmed from full to
+/// [`DIM`] and brought back to full by turns, [`PULSE`] each way on
+/// libadwaita's `ease`, until it is stopped. It starts from full, as the
+/// widget stands where it does not pulse, so that its first frame is no
+/// jump, and it ends at full however it ends.
 #[derive(Debug)]
 pub struct Pulse(Opacity);
 
@@ -385,9 +387,19 @@ impl Pulse {
     /// The pulse of `widget`, played by [`Pulse::play`].
     #[must_use]
     pub fn new(widget: &impl IsA<gtk::Widget>) -> Self {
-        let opacity = Opacity::new(widget.as_ref(), (DIM, 1.0), PULSE);
+        let widget = widget.as_ref();
+        let opacity = Opacity::new(widget, (1.0, DIM), PULSE);
         opacity.animation.set_repeat_count(0);
         opacity.animation.set_alternate(true);
+        // An endless animation ends only where libadwaita skips it --
+        // animations off, the widget hidden -- and a skip sets the value
+        // of whichever way the turn it lands in goes: the widget whole
+        // instead, as where the pulse is stopped.
+        opacity.animation.connect_done(glib::clone!(
+            #[weak]
+            widget,
+            move |_| widget.set_opacity(1.0)
+        ));
         Self(opacity)
     }
 

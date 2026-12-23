@@ -6,9 +6,10 @@
 //! from its first frame and takes none from the view going, given back
 //! however the crossfades follow one another; a reload's fade, at once
 //! where animations are off; a fade out, a move and a pulse, each at once
-//! or not at all where animations are off; the curves, libadwaita's own;
-//! and the frames each transition draws, with the app's work for each,
-//! recorded and said.
+//! or not at all where animations are off, a pulse's turn bounded by its
+//! curve and by its dim as GTK holds an opacity, in eight bits; the
+//! curves, libadwaita's own; and the frames each transition draws, with
+//! the app's work for each, recorded and said.
 
 #[path = "common/waiting.rs"]
 mod waiting;
@@ -18,7 +19,9 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::motion::{self, DIM, DURATION, FadeOut, Move, Pulse, Reload, Transition};
+use atomos_desktop_kit::motion::{
+    self, DIM, DURATION, FadeOut, Move, PULSE, Pulse, Reload, Transition,
+};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{motion as recording, picture};
 use atomos_motion::Curve;
@@ -40,6 +43,7 @@ fn main() -> ExitCode {
         Test::new("a_reload_fades_the_view_in_or_shows_it_at_once", reload),
         Test::new("a_fade_out_shows_whole_and_fades_away", fade_out),
         Test::new("a_move_moves_a_property_and_stops_where_it_is", moved),
+        Test::new("gtk_holds_an_opacity_in_eight_bits", eight_bits),
         Test::new("a_pulse_dims_by_turns_until_it_stops", pulse),
         Test::new("the_curves_are_libadwaita_s_own", curves),
         Test::new("the_flash_is_the_kit_s_stylesheet_s", flash),
@@ -249,9 +253,12 @@ fn fade_out() {
                 let flash = flash.clone();
                 move || flash.opacity()
             },
-            || ended.get() == 2,
+            |_| ended.get() == 2,
         );
-        assert!(drawn.windows(2).all(|pair| pair[1] <= pair[0]), "{drawn:?}");
+        assert!(
+            drawn.windows(2).all(|pair| pair[1].1 <= pair[0].1),
+            "{drawn:?}"
+        );
         assert!(exactly(flash.opacity(), 0.0));
         // Stopped while it plays, it is whole again, and no end is said,
         // nor in the frames after.
@@ -284,9 +291,12 @@ fn moved() {
                 let adjustment = adjustment.clone();
                 move || adjustment.value()
             },
-            || exactly(adjustment.value(), 90.0),
+            |_| exactly(adjustment.value(), 90.0),
         );
-        assert!(drawn.windows(2).all(|pair| pair[1] >= pair[0]), "{drawn:?}");
+        assert!(
+            drawn.windows(2).all(|pair| pair[1].1 >= pair[0].1),
+            "{drawn:?}"
+        );
         // Stopped after its first frame, wherever that drew it, it stays
         // where it is in the frames after.
         move_.play(90.0, 0.0);
@@ -300,26 +310,28 @@ fn moved() {
     window.destroy();
 }
 
-/// What `read` gives at each frame of `widget`'s clock from now until
-/// `done` holds: a motion's values as its frames draw them, by frames and
-/// not by the time between them.
+/// Each frame `widget`'s clock draws from now until `done` holds of the
+/// frames drawn: its time, in microseconds, and what `read` gives once it
+/// is painted -- a motion's
+/// values as its frames draw them, by frames and not by the time between
+/// them. Read after the paint, not in a tick: GTK calls a widget's newest
+/// tick callback first, before the animation's own, which would read each
+/// frame's value from the frame before.
 #[track_caller]
 fn traced(
     widget: &impl IsA<gtk::Widget>,
     what: &str,
     read: impl Fn() -> f64 + 'static,
-    done: impl Fn() -> bool,
-) -> Vec<f64> {
+    done: impl Fn(&[(i64, f64)]) -> bool,
+) -> Vec<(i64, f64)> {
+    let clock = widget.frame_clock().expect("a shown widget's clock");
     let drawn = Rc::new(RefCell::new(Vec::new()));
-    let tick = widget.add_tick_callback({
+    let painted = clock.connect_after_paint({
         let drawn = Rc::clone(&drawn);
-        move |_, _| {
-            drawn.borrow_mut().push(read());
-            glib::ControlFlow::Continue
-        }
+        move |clock| drawn.borrow_mut().push((clock.frame_time(), read()))
     });
-    awaited(what, done);
-    tick.remove();
+    awaited(what, || done(&drawn.borrow()));
+    clock.disconnect(painted);
     drawn.take()
 }
 
@@ -338,21 +350,136 @@ fn framed(widget: &impl IsA<gtk::Widget>, count: u32) {
     tick.remove();
 }
 
+/// The opacity GTK holds for `opacity`: set on a widget and read back.
+fn held(opacity: f64) -> f64 {
+    let probe = gtk::Label::new(None);
+    probe.set_opacity(opacity);
+    probe.opacity()
+}
+
+/// GTK keeps a widget's opacity in eight bits, `round(opacity * 255)`, and
+/// gives back that step over 255: 55 %, 140.25 steps, is held as 140, a
+/// quarter of a step below [`DIM`]. A bound on an opacity GTK gives back is
+/// that opacity as GTK holds it; none and whole are held exactly.
+fn eight_bits() {
+    for opacity in [0.0, DIM, 1.0] {
+        assert!(
+            exactly(held(opacity), (opacity * 255.0).round() / 255.0),
+            "{opacity} held as {}",
+            held(opacity)
+        );
+    }
+    assert!(exactly(held(DIM), 140.0 / 255.0));
+    assert!(held(DIM) < DIM);
+}
+
+/// The fade's curve at its steepest, per its whole time: over each
+/// thousandth of it, the grid libadwaita's whole milliseconds of a
+/// [`PULSE`] fall on.
+fn steepest() -> f64 {
+    (0..1000)
+        .map(|step| {
+            let (from, to) = (f64::from(step) / 1000.0, f64::from(step + 1) / 1000.0);
+            (Curve::Fade.at(to) - Curve::Fade.at(from)) * 1000.0
+        })
+        .fold(0.0, f64::max)
+}
+
+/// The most a pulse's opacity can change between two frames `elapsed`
+/// microseconds apart, its curve's slope at most `steepest`: that slope
+/// over the time and the millisecond libadwaita counts its time in, across
+/// the pulse's range, with the thousandth the curve is libadwaita's to
+/// (`curves`) at each frame, and a step of GTK's eight bits for the two
+/// frames' rounding.
+fn reach(steepest: f64, elapsed: i64) -> f64 {
+    let elapsed = f64::from(i32::try_from(elapsed).expect("frames within half an hour"));
+    let time = (elapsed / 1000.0 + 1.0) / f64::from(PULSE);
+    (1.0 - DIM) * steepest.mul_add(time, 2e-3) + 1.0 / 255.0
+}
+
 fn pulse() {
     let time = gtk::Label::new(Some("00:42"));
     let window = holding(&time);
     let pulse = Pulse::new(&time);
-    // Animations off, as "reduce animation" has them: no pulse.
+    // Animations off, as "reduce animation" has them: no pulse, the time
+    // whole.
     pulse.play();
     assert!(!pulse.is_playing());
-    pulse.stop();
     assert!(exactly(time.opacity(), 1.0));
     recording::animated(|| {
+        // The clock's time before it is asked, no later than the time
+        // libadwaita starts the pulse at.
+        let asked = time
+            .frame_clock()
+            .expect("a shown widget's clock")
+            .frame_time();
         pulse.play();
         assert!(pulse.is_playing());
-        awaited("the time dims", || time.opacity() < 0.9);
-        assert!(time.opacity() >= DIM - f64::EPSILON);
+        // Traced until it has dimmed below half the way to DIM and a turn
+        // and a half has passed.
+        let half = f64::midpoint(DIM, 1.0);
+        let turn = i64::from(PULSE) * 1000;
+        let mut drawn = vec![(asked, time.opacity())];
+        drawn.extend(traced(
+            &time,
+            "a turn and a half of the pulse",
+            {
+                let time = time.clone();
+                move || time.opacity()
+            },
+            |drawn| {
+                drawn.iter().any(|&(_, opacity)| opacity < half)
+                    && drawn
+                        .last()
+                        .is_some_and(|&(at, _)| at - asked >= turn * 3 / 2)
+            },
+        ));
+        // Whole on the frame it is asked, and every frame between DIM, as
+        // GTK holds it, and whole.
+        assert!(exactly(drawn[0].1, 1.0), "{drawn:?}");
+        let dim = held(DIM);
+        assert!(
+            drawn
+                .iter()
+                .all(|&(_, opacity)| (dim..=1.0).contains(&opacity)),
+            "{drawn:?}"
+        );
+        // In its first two turns -- libadwaita counts whole milliseconds
+        // from a start no earlier than `asked` -- each frame draws it no
+        // brighter than the one before down to its trough, and no dimmer
+        // after.
+        let first: Vec<f64> = drawn
+            .iter()
+            .take_while(|&&(at, _)| at - asked < 2 * turn - 1000)
+            .map(|&(_, opacity)| opacity)
+            .collect();
+        let trough = first
+            .iter()
+            .enumerate()
+            .min_by(|(_, one), (_, other)| one.total_cmp(other))
+            .map_or(0, |(index, _)| index);
+        assert!(
+            first[..=trough].windows(2).all(|pair| pair[1] <= pair[0])
+                && first[trough..].windows(2).all(|pair| pair[1] >= pair[0]),
+            "{drawn:?}"
+        );
+        // No jump, the first frame's neither: from frame to frame no more
+        // than its curve goes in the time between them.
+        let steepest = steepest();
+        assert!(
+            drawn.windows(2).all(|pair| {
+                (pair[1].1 - pair[0].1).abs() <= reach(steepest, pair[1].0 - pair[0].0)
+            }),
+            "{drawn:?}"
+        );
         // Asked again, it goes on.
+        pulse.play();
+        assert!(pulse.is_playing());
+        // Hidden, it ends, the time whole.
+        time.set_visible(false);
+        assert!(!pulse.is_playing());
+        assert!(exactly(time.opacity(), 1.0));
+        time.set_visible(true);
         pulse.play();
         assert!(pulse.is_playing());
         pulse.stop();
