@@ -126,6 +126,14 @@ fn credentials() -> Credentials {
     }
 }
 
+/// A connection accepted and judged, as of no unit: its `Hello` is
+/// answered once it is.
+fn connected(broker: &mut Broker) -> atomos_bus::broker::PeerId {
+    let peer = broker.connect(credentials());
+    broker.identify(peer, Ok(atomos_bus::identity::Identity::default()));
+    peer
+}
+
 /// One run: four connections registered, then the records.
 fn exercise(data: &[u8]) {
     let mut broker = Broker::new(Options {
@@ -143,7 +151,7 @@ fn exercise(data: &[u8]) {
     let mut peers = Vec::with_capacity(PEERS);
     let mut streams = vec![Vec::new(); PEERS];
     for _ in 0..PEERS {
-        let peer = broker.connect(credentials());
+        let peer = connected(&mut broker);
         let mut hello = Message::method_call("/org/freedesktop/DBus", "Hello")
             .and_then(|hello| hello.with_interface("org.freedesktop.DBus"))
             .and_then(|hello| hello.with_destination("org.freedesktop.DBus"))
@@ -170,7 +178,7 @@ fn exercise(data: &[u8]) {
         let peer = peers[which];
         if record & 0x80 != 0 {
             broker.hang_up(peer);
-            peers[which] = broker.connect(credentials());
+            peers[which] = connected(&mut broker);
             streams[which].clear();
             rest = after;
         } else {
@@ -195,7 +203,7 @@ fn exercise(data: &[u8]) {
                 .iter()
                 .position(|each| *each == ended)
                 .expect("the bus ends one of the connections, once");
-            peers[place] = broker.connect(credentials());
+            peers[place] = connected(&mut broker);
             streams[place].clear();
         }
         within_budget(&broker, &peers, data.len());

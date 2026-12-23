@@ -12,9 +12,10 @@
 //! `dbus-daemon` on every bus, the per-app policy inside it. The broker is
 //! pure in `dbus-broker`'s sense: it reads no file and starts no process;
 //! what it needs it is handed -- its listening socket, its GUID, the
-//! machine's ID, who may monitor it -- by its launcher, which comes with
-//! the policy (M22.37). Until then this crate is the library its program,
-//! its tests, its transcripts' replay and its fuzz target link.
+//! machine's ID, who may monitor it -- by its launcher, `atomos-bus-launch`
+//! (M22.37), over the controller. The program is `src/main.rs`; this
+//! library is what it, its launcher, the tests, the transcripts' replay,
+//! the fuzz targets and the testkit's bus link.
 //!
 //! - [`broker`]: the core, without a socket -- bytes in, bytes out --
 //!   with the ownership policy and each connection's budget its launcher
@@ -25,7 +26,15 @@
 //! - [`replies`]: the replies a bus waits for, bound to caller, serial
 //!   and callee.
 //! - [`event_loop`]: the one thread that moves bytes between the sockets
-//!   and the broker.
+//!   and the broker, run by its supervisor.
+//! - [`identity`]: who a connection is, judged before its `Hello` is
+//!   answered.
+//! - [`controller`]: what the launcher and the broker say to each other.
+//! - [`program`]: the broker's program, confined, supervised by its
+//!   launcher.
+//! - [`launcher`]: the launcher's work, `atomos-bus-launch`'s: the socket
+//!   from systemd, the bus compiled, the broker started, each connection
+//!   judged.
 //!
 //! ## The standard
 //!
@@ -37,7 +46,11 @@
 #![forbid(unsafe_code)]
 
 pub mod broker;
+pub mod controller;
 pub mod event_loop;
+pub mod identity;
+pub mod launcher;
 pub mod matches;
 pub mod names;
+pub mod program;
 pub mod replies;

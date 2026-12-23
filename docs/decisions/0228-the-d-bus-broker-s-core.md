@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-21 · **Status:** accepted. The broker design's
 row B2, assigned as M22.36, is built here. The process, its launcher and its
-policy come with B3. · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
+policy come with B3 (amended 2026-12-23: the program, its launcher, the
+controller, identity at connect and the broker's confinement built,
+"The program and its launcher" below). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
 0150](0150-atomos-dbus.md) · [measurement
 0162](../measurements/0162-the-broker-s-in-place-body-check.md) · Q-590 ·
 **Amended by:**
@@ -223,7 +225,9 @@ Two methods wait for B5's activation:
 - `UpdateActivationEnvironment` is refused with `NotSupported`.
 
 `ReloadConfig` succeeds, because there is nothing to reload until the
-launcher's policy exists.
+launcher's policy exists (amended 2026-12-23: it is answered once the
+launcher has compiled the policy again and handed it in, "The program and
+its launcher" below).
 
 ### Credentials
 
@@ -327,12 +331,151 @@ socket takes it.
 
 | What | Row |
 |---|---|
-| The broker's program, its launcher and controller, the policy compiler, visibility, and the broker confining itself (Landlock with no path, its own seccomp list) | M22.37, B3 |
+| The policy compiler, visibility, the app's profile and names bound to units (the program, its launcher and controller, identity at connect and the broker's confinement are built, amended 2026-12-23) | M22.37, B3 |
 | Quotas per principal: an outbox that grows without bound for a reader that never reads, match rules and names per connection | M22.38, B4 |
 | Activation through systemd, `StartServiceByName` and `UpdateActivationEnvironment`, the units, the images' switch | M22.39, B5 |
 | More transcripts, the driver cases of `dbus-daemon`'s and `dbus-broker`'s suites, breakers, a performance gate, QEMU claims | M22.40, B6 |
 | A monitor's rule `destination=':1.N'` held to the connection a well-known destination resolves to, as `dbus-daemon` holds it; the bus compares the name the message carries | M22.40, B6 |
 | The wait on `epoll(7)` | M22.36's amendment, after decision 0149 lands |
+
+## The program and its launcher (amended 2026-12-23, M22.37 part 1)
+
+Block buslauncher1 built the broker's program, its launcher, the
+controller between them, each connection's identity at connect and the
+broker's confinement, as research `dbus-broker.md` §3 and §4.1 cut them.
+The policy's compiler of the image's files (part 2) and visibility, the
+app's profile and the names bound to units (part 3) are still M22.37's.
+
+- **Two programs, as `dbus-broker` has.** `atomos-bus` is the broker's
+  program (`src/main.rs`); `atomos-bus-launch`, a crate of its own, is the
+  launcher's, one line that runs `atomos_bus::launcher`. Both are
+  installed in `/usr/libexec/atomos/`; the launcher starts the broker
+  from there. The launcher's work is in the broker's library, beside the
+  constructor of a bus's options and the judgment of a connection, so
+  that the broker's own tests drive it with the broker they built.
+- **The launcher.** It takes the bus's listening socket by systemd's
+  protocol, read by atomos's own code (`launcher::listening`, as
+  `sd_listen_fds(3)` reads `LISTEN_PID`, `LISTEN_FDS` and
+  `LISTEN_FDNAMES`; exactly one socket), draws the GUID, reads the
+  machine's ID (`/etc/machine-id`), and compiles the bus's options for its
+  scope (`atomos-bus-launch system|session [--monitored]`) with the one
+  constructor, `Options::of(Scope, Instance)`: P2's monitoring, decision
+  0240's `Unlisted` by scope and `Limits::system()`/`session()`;
+  `--monitored` is a test image's bus. A bus a test runs in its own
+  process (`atomos_testkit::bus`) is compiled by the same constructor.
+- **The broker started confined.** The launcher starts the broker with
+  `pidfd_spawn(3)` through `atomos_confinement::launch`, its end of a
+  socket pair at descriptor 3 and the journal's stream as standard error,
+  no argument, no variable but where coverage counts. Before it reads a
+  byte, the broker confines itself by decision 0139's layers: its limits
+  (an address space of 16 GiB, files grown as its unit lets them --
+  its journal is the one file it can write, and a journal its unit makes
+  a file never ends the bus --, the descriptors its unit gives it up to
+  65 536, no bound of processor time a bus reaches, no
+  dump, and `SIGKILL` when the launcher's starting thread ends), every
+  capability dropped -- its three sets and, where it may, its bounding
+  set (0139's layer 2, amended in by this block's review, finding 1) --,
+  no new privileges and undumpable, Landlock handling every right of ABI 6 with
+  no path granted, and its own seccomp list, `data/system-calls`, the
+  trace of its reference work (`tests/program.rs`, `ATOMOS_BLESS=1`):
+  nineteen calls, two of them margins -- `exit_group`, and
+  `clock_gettime` for a clock source with no vDSO reading -- and
+  `shutdown` traced from a client that reads no more (found missing by
+  the block's review: the first trace had no failed write, and such a
+  client would have ended the broker). It holds no capability,
+  whatever it was started with: a test reads `CapEff: 0`,
+  `NoNewPrivs: 1` and `Seccomp: 2` from the kernel for the broker its
+  launcher starts, and every one of the five capability sets nought for
+  a broker started as the root of a user namespace, every capability
+  held -- as a launcher run as root would start it.
+- **The controller: D-Bus messages, peer to peer, one closed set.** The
+  pair is a D-Bus connection without a bus (`atomos-dbus`'s
+  `PeerConnection`, its client side `PeerConnection::client` added for a
+  socket a program is handed): the launcher authenticates the broker, and
+  each says what it says as a signal of `de.ts13.atomos.Bus.Controller1`
+  on `/de/ts13/atomos/Bus/Controller`. The launcher sends `Start` (the
+  listening socket, the GUID, the machine's ID and the policy; once,
+  first), `Configure` (the policy compiled again), `Identified` and
+  `Unidentified`; the broker sends `Connected` (a connection's number, its
+  user and its process's pidfd) and `ReloadAsked`. Anything else ends the
+  end that reads it. The version is in the interface's name: a change is a
+  new interface, never a message read two ways.
+- **Identity at connect, before `Hello` is answered.** Each connection
+  authenticates while its identity is judged; its first message waits,
+  and its socket is not read further, until the verdict comes. The broker
+  hands the launcher the pidfd it took (`SO_PEERPIDFD`); the launcher
+  judges it with `atomos_bus::identity::placed` (the in-process bus with
+  `judged`, over it) -- `atomos-peer`'s
+  `unit::system`, the one reader of a process's control group (decision
+  0216): the unit of the system's manager whose own group holds the
+  process, fail closed -- and hands the `Identity` back. A connection
+  whose process the kernel cannot name, one `atomos-peer` cannot place
+  (the process ended while it was judged), and one whose verdict does not
+  come within 10 s (below the 25 s a client waits for its `Hello`) is
+  ended alone, `Ending::Unidentified`, and the bus goes on: CVE-2026-16730's
+  rule again. **The machine's processes stay visible to the launcher**
+  (the coordinator's ruling of 2026-12-23 on the block's review, finding
+  2): it reads `/proc/<pid>/cgroup` of every connection's process, any
+  user's, which a unit's `ProtectProc=invisible` (`hidepid=`) hides --
+  every connection of another user would be refused, and the bus would
+  serve nobody else. Its unit keeps them visible as the keyring's does
+  (no `ProtectProc=`, `ProcSubset=pid` kept, no PID namespace of its own)
+  and says why as `X-AtomosMachinePIDs=`, the words
+  `atomos_bus::launcher::MACHINE_PROCESSES`, where the image's audit
+  reads it -- 07-busimages1 writes the unit. A launcher from whom they are
+  hidden refuses to start (`EX_CONFIG`, 78), saying so, rather than serve
+  a bus of its own user alone; a test runs it under a `/proc` mounted
+  `hidepid=invisible`, in a user and PID namespace of two users. Reading
+  a process's group by its pidfd alone (`PIDFD_GET_INFO`, Linux 6.13)
+  ends the exception for the launcher and the keyring both: roadmap
+  M22.309. `GetConnectionCredentials` keeps the specification's keys,
+  `ProcessFD` among them, and adds none: services judge a caller by the
+  pidfd with `atomos-peer`, one identity path (the research's foreign
+  keys stay unverified, §9.6).
+- **The supervisor.** The event loop is run by a `Supervisor`: the
+  program's is its launcher over the controller; a test's bus has
+  `event_loop::Local`, which judges each connection in its own process by
+  the same function. The loop tells the supervisor each connection
+  accepted, ended and hung up -- each call refused for access before the
+  connection's end, so that the refusal is said with its unit even where
+  the client leaves in the same round -- and asks it after each round, so
+  that a verdict's deadline bounds the wait.
+- **Neither end of the controller waits on the other.** At most 64
+  connections wait for their verdict at once (`event_loop::AWAITING`);
+  while they do, the listening socket rests and the next connections wait
+  in its queue. With one report and one verdict a connection, and one
+  `ReloadAsked` with the launcher until its `Configure` comes, what is in
+  flight either way stays below a socket's buffer: neither program ever
+  blocks writing while the other does, and a burst of connections cannot
+  stall the bus or end it (found by the block's review: an unbounded burst
+  filled both buffers, and both ends timed out).
+- **Reload.** `ReloadConfig` and the launcher's `SIGHUP` make the launcher
+  compile the policy again and hand it over; the call is answered once
+  the broker has it (`Broker::configure`), as `dbus-broker` answers it, so
+  that a call made after the answer meets the new policy. A name owned, a
+  monitor and a rule are kept. A connection holds at most as many waiting
+  as it may wait for replies. Calls made while the launcher compiles
+  are answered together by the one `Configure`.
+- **One life.** The broker ends when its launcher's end of the controller
+  closes, and the launcher's starting thread ends it by `SIGKILL` besides;
+  the launcher ends with `EX_SOFTWARE` (70) once the broker has, for its
+  unit to start the bus again, and with nought on `SIGTERM` or `SIGINT`,
+  ending the broker first. A message of no part of the set, or a second
+  `Start`, ends the broker with `EX_PROTOCOL` (76).
+- **The journal.** The broker says each connection it ends, with why, and
+  each call it refuses `AccessDenied`, naming the connection, its unit and
+  its user; the launcher says the bus served, each reload and the broker's
+  end.
+
+What this does not do yet, and where it is: the compiler of the image's
+policy files (06-buslauncher2), names bound to their units and the app's
+profile and visibility (06-buslauncher), quotas per principal (M22.38),
+activation -- the launcher's `StartUnit` on the system manager for a
+person's app (the roadmap's item 3a), which waits for the one typed client
+of systemd (block systemdclient) and the one name of an app's unit (block
+appunitname) -- and the images' units (M22.39). The broker reads the
+launcher's verdict and keeps it; nothing judges a message by it before
+part 2.
 
 ## The alternatives
 
