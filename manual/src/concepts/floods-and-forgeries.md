@@ -115,9 +115,9 @@ completed keeps its entry for at most two minutes, the tracker's
 `syn_sent` timeout. atomos lets the SYNs below every threshold of a machine
 together hold at most a sixteenth of its connection table, as much as one
 client's forwarded connections may hold of it. The table's size is the
-machine's own (below), so `atomos-init` works the thresholds out at every
-start, as it works out the table, and writes them to a file the ruleset
-includes:
+machine's own (below), so `atomos-connection-table`, a unit's program,
+works the thresholds out at every start, as it works out the table, and
+writes them to a file the ruleset includes:
 
 ```text
 threshold = table / 16 / 120 s / public TCP ports, never below 1

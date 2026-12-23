@@ -1,0 +1,43 @@
+[package]
+name = "atomos-connection-table"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "service"
+
+[dependencies]
+atomos-error = { workspace = true }
+# A share of the machine's memory, read from the image's file and worked
+# out in whole bytes, as the ARC's most is.
+atomos-hardware = { workspace = true }
+atomos-journal = { workspace = true }
+# The memory the kernel counts, by sysinfo(2): ProcSubset=pid shows the
+# unit no /proc/meminfo.
+atomos-syscall = { workspace = true }
+# The kernel's answer where it does not say the memory.
+atomos-syscall-process = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
+# The size held between the least and the most for any memory (CONTRIBUTING section 7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (CONTRIBUTING 5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

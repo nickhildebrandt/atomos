@@ -1096,7 +1096,13 @@ which made the owner's one namespace of Q-417 -- `atomos.ts13.de` and
 `de.ts13.atomos`, spelled once -- a leaf on nothing, `atomos-namespace`,
 whose typed name is what a Varlink service serves and a program asks a
 bus for, so that a name atomos coins is built from it and a standard's
-names its standard.
+names its standard;
+and the PID 1 scope of 2026-12-23 (docs/boot/atomos-init.md, "What PID 1
+does"), which took out of PID 1 what a unit or a generator can do: the
+connection table's arithmetic a leaf of its own, `atomos-connection-table`,
+which its sizing unit runs and the ruleset's loader shares, and the drop-ins
+of a version on trial a systemd generator of its own,
+`atomos-trial-generator`, which runs before any unit with nothing else in it.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1125,7 +1131,9 @@ can test.
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
-| `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
+| `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, written to OpenZFS at every start (decision 0054) |
+| `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
+| `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-forecasts` | The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
@@ -1308,7 +1316,8 @@ inherited from the workspace, each by the crate it is:
   the kit and its modules are one unit, and a module can no longer be added
   beside the others without changing the kit (decision 0311).
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
+- `atomos-init`, `atomos-pools`, `atomos-connection-table`,
+  `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
@@ -1320,9 +1329,23 @@ inherited from the workspace, each by the crate it is:
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
   it reads every disk's with, on `atomos-hardware`, whose one definition of
-  what carries a disk it holds a member to (decision 0099), and on
-  `atomos-journal`. It runs on the target, as the units that create and
-  import a pool ask it.
+  what carries a disk it holds a member to (decision 0099) and whose share
+  of the memory the ARC's most is worked out by, on `atomos-syscall`, whose
+  `sysinfo(2)` counts the memory, and on `atomos-journal`. It runs on the
+  target, as the units that create and import a pool, and the ARC's unit,
+  ask it.
+- `atomos-connection-table` depends on `atomos-hardware`, whose share of
+  the memory the table is sized by, as the ARC's most is, and on
+  `atomos-syscall` for the memory the kernel counts, with
+  `atomos-syscall-process` for the kernel's answer where it does not; the
+  ruleset's loader
+  (roadmap M21.19) will reach the same arithmetic. It runs on the target,
+  as its unit asks it before `systemd-sysctl` and the ruleset.
+- `atomos-trial-generator` depends on `atomos-init`, whose names of
+  systemd-boot's variables, of the ESP's places and of a UKI's count, whose
+  one reader of a boot's state on trial, and whose reading of which unit
+  stops the machine, PID 1 reads the same boot by. systemd runs it before
+  any unit.
 - `atomos-image` depends on `atomos-init`, whose code reads and writes an
   ESP in place -- FAT32, its long names, the disk it goes through: PID 1
   repairs the ESP it booted from with it before it mounts the volume, and
@@ -2391,7 +2414,8 @@ declares neither is refused by the table's test, and so is an installed
 program that does not link `atomos-version` ([decision
 0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
 program lives is its role's**, atomos's own rule: one a unit, D-Bus
-activation or the session's supervisor starts is a service, in
+activation, the session's supervisor or systemd as a generator starts is a
+service, in
 `/usr/lib/atomos`; one only another program of atomos's starts is a
 helper, in `/usr/libexec/atomos` (the Filesystem Hierarchy Standard 3.0,
 §4.7, gives `/usr/libexec` that purpose; the split between the two is
@@ -4278,7 +4302,7 @@ asking is mandatory:
 | A `NetworkManager` keyfile, when the network phase writes them (Q-052) | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong; Debian's, pinned (decision 0077) |
 | A Debian package name this project can ask for | `apt-cache show` against a real package index — a name without a `Version:` record is a typo, and a typo in a package list is a build that fails after it has already fetched a base image and installed half a system |
 | The module blocklist | The kernel's own `modules.builtin` and `modules.dep` — no blocked module is built in, where the kernel's refusal by name never meets it, and nothing that depends on a blocked module was left out |
-| Every `modprobe.d` file atomos writes, and the one atomos-init writes of the ARC's share | `modprobe --showconfig` with the file — every line is said back as written: kmod drops a backslash, which garbled a shell's expression once |
+| Every `modprobe.d` file atomos writes | `modprobe --showconfig` with the file — every line is said back as written: kmod drops a backslash, which garbled a shell's expression once |
 | A GUID partition table | `partx --show` — the partitions are where the table says |
 | A table another system's tool wrote, with the slots added (decision 0061) | `sfdisk --verify`, and `sfdisk --dump` saying every partition it held as it did before |
 | An ESP another system made, atomos's files written into it | `fsck.fat -n` finds nothing wrong, and `mtype` reads atomos's files and the other system's as they are |
@@ -7906,10 +7930,13 @@ pool or a dataset, what removes the journal's files once the security
 evidence's period (`retention.security_evidence`) has passed, from journald's
 directories, which are root's (decision 0295), what keeps the SSH host key
 sealed to the TPM, the keyring and its early half, which hold the vault's
-keys (Q-115, Q-399), systemd's password agent on the serial line, and the
-updater's units, whose slots, ESP, TPM and firmware variables are root's.
-Root adds ownership and nothing else; its powers stay the capabilities it is
-granted, under the whole baseline, and it opens no socket of any family
+keys (Q-115, Q-399), systemd's password agent on the serial line, the
+updater's units, whose slots, ESP, TPM and firmware variables are root's, and
+what sizes one of the kernel's tables by the machine's memory at every start
+-- the ARC's most, the connection table -- whose module parameter and image
+files are root's and ask no capability, so that it holds none. Root adds
+ownership and nothing else; its powers stay the capabilities it is granted,
+under the whole baseline, and it opens no socket of any family
 (`RestrictAddressFamilies=none`) but where its case answers or asks over a
 local one and says why -- the keyring, its early half and the password agent,
 `AF_UNIX` alone, never the network. systemd and

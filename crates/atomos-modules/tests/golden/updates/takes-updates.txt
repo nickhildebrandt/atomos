@@ -76,6 +76,7 @@ atomos-time:!:::::::
 atomos-time-serve:!:::::::
 atomos-receive:!:::::::
 atomos-ingress:!:::::::
+== /etc/systemd/system-generators/atomos-trial-generator  link to /usr/lib/atomos/atomos-trial-generator, 0777, 0:0
 == /etc/systemd/system/atomos-update-brake-clock.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-brake-clock service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -754,7 +755,7 @@ ENV{DEVTYPE}=="partition", ENV{ID_PART_ENTRY_TYPE}=="4f68bce3-e8cd-4db1-96e7-fbc
 ENV{ATOMOS_SLOT}=="?*", SYMLINK+="disk/atomos/$env{ATOMOS_SLOT}"
 LABEL="atomos_slots_end"
 == /usr/lib/atomos/on-trial.conf  file, 0644, 0:0
-# Written by atomos: a drop-in atomos-init lays over units, /usr/lib/atomos/on-trial.conf.
+# Written by atomos: a drop-in atomos-trial-generator lays over units, /usr/lib/atomos/on-trial.conf.
 # Changes here are replaced on the next build; change the configuration instead.
 # A version on trial (decision 0067): a unit that stops the machine when it
 # fails starts it again instead, a try counted off, until systemd-boot starts
@@ -762,7 +763,7 @@ LABEL="atomos_slots_end"
 [Unit]
 FailureAction=reboot
 == /usr/lib/atomos/rescued-on-trial.conf  file, 0644, 0:0
-# Written by atomos: a drop-in atomos-init lays over units, /usr/lib/atomos/rescued-on-trial.conf.
+# Written by atomos: a drop-in atomos-trial-generator lays over units, /usr/lib/atomos/rescued-on-trial.conf.
 # Changes here are replaced on the next build; change the configuration instead.
 # A version on trial (decision 0067) in emergency or rescue mode starts the
 # machine again, a try counted off, rather than wait for a person.
