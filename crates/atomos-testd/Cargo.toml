@@ -95,6 +95,10 @@ atomos-https = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs).
 atomos-modules = { workspace = true }
+# The reflector itself (roadmap M5.68): the prober's own SSDP reading,
+# ports and flood budget checked against the reflector's, written apart so
+# that the oracle never agrees with a fault by sharing it.
+atomos-reflect = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039),
 # Debian's programs the oracles ask, laid over the machine's (decision 0077),
 # and a server an oracle starts, on a port proven its own.

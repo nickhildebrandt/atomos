@@ -374,6 +374,11 @@ atomos-escl = { path = "../crates/atomos-escl" }
 # A multicast DNS answer as the scan service's browse reads it
 # (`read_mdns_message`, decision 0224).
 atomos-mdns = { path = "../crates/atomos-mdns" }
+# The reflector of mDNS and SSDP (decision 0284): its table
+# (`read_reflect_table`), an SSDP message (`read_ssdp_message`), and the
+# multicast DNS and SSDP reflectors held to the allowed set (`reflect_mdns`,
+# `reflect_ssdp`).
+atomos-reflect = { path = "../crates/atomos-reflect" }
 # A call on the scan service's socket (`read_scanner_call`, decision 0224).
 atomos-scand = { path = "../crates/atomos-scand" }
 # The Document Scanner's draft index (`read_document_scanner_draft`) and a
@@ -1216,6 +1221,22 @@ path = "targets/read_escl_location.rs"
 [[bin]]
 name = "read_mdns_message"
 path = "targets/read_mdns_message.rs"
+
+[[bin]]
+name = "read_reflect_table"
+path = "targets/read_reflect_table.rs"
+
+[[bin]]
+name = "read_ssdp_message"
+path = "targets/read_ssdp_message.rs"
+
+[[bin]]
+name = "reflect_mdns"
+path = "targets/reflect_mdns.rs"
+
+[[bin]]
+name = "reflect_ssdp"
+path = "targets/reflect_ssdp.rs"
 
 [[bin]]
 name = "read_scanner_call"

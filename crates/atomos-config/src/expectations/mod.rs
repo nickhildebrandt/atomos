@@ -41,6 +41,7 @@ mod nss;
 mod operator_tests;
 mod packages;
 pub mod reading;
+mod reflect;
 mod services;
 mod ssh;
 mod state;
@@ -63,9 +64,10 @@ pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DHCP_EXPOSURE,
     DYNDNS_EXPOSURE, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE,
     INGRESS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, PERSON_UNITS,
-    RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS,
-    ZED_EXPOSURE, udisks_mount_options,
+    REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE,
+    SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE,
+    THREATS_SETS_EXPOSURE, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS, ZED_EXPOSURE,
+    udisks_mount_options,
 };
 pub use health::CRASH_STORE;
 pub use networks::{
@@ -568,6 +570,43 @@ pub enum Check {
         /// How its frames are sent.
         flood: Flood,
     },
+    /// What a device on `announcer` announces of itself by `protocol`
+    /// reaches the clients of `listener` through the machine's reflector
+    /// (roadmap M5.68) only where they may reach what it announces: `seen`,
+    /// announced there, is passed into `listener`, re-sent from the
+    /// machine's address on it -- by multicast DNS with its service's SRV,
+    /// TXT and the target's A record, by SSDP its announcement and its
+    /// answer to a search asked from `listener` -- and `unseen`, announced
+    /// beside it, is not; by SSDP an Internet Gateway Device announced at
+    /// `seen`'s port is never passed either.
+    ///
+    /// Asked as devices on the two networks meet: what the reflector's
+    /// table allows says only what it should pass.
+    Reflected {
+        /// The discovery protocol announced by.
+        protocol: Discovery,
+        /// The network the announcements are made on.
+        announcer: String,
+        /// The network whose clients listen, and search.
+        listener: String,
+        /// What is announced and is to be passed, if anything is.
+        seen: Option<Announced>,
+        /// What is announced and is not to be passed, if anything is.
+        unseen: Option<Announced>,
+    },
+    /// A flood of multicast DNS announcements of `announced` from one
+    /// device on `announcer` is passed into `listener` no more often than
+    /// the reflector's budget for one sender lets through (roadmap M5.68),
+    /// and at least once, while another device's announcement of it during
+    /// the flood is still passed.
+    ReflectedUnderFlood {
+        /// The network the flood is sent on.
+        announcer: String,
+        /// The network the reflections are heard on.
+        listener: String,
+        /// What both devices announce, which the listener may reach.
+        announced: Announced,
+    },
     /// A handshake from afar -- an address of the internet's beyond the
     /// network, which the prober holds there for the while -- to this
     /// machine's address on one of its several ways out, is answered by
@@ -1018,6 +1057,52 @@ impl Flood {
             Self::MadeUp => "made-up",
             Self::SpoofedSource => "spoofed-source",
             Self::DoubleTagged => "double-tagged",
+        }
+    }
+}
+
+/// A discovery protocol the reflector passes between networks
+/// ([`Check::Reflected`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Discovery {
+    /// Multicast DNS with DNS-SD (RFC 6762, RFC 6763).
+    Mdns,
+    /// SSDP (`UPnP` Device Architecture 2.0, section 1).
+    Ssdp,
+}
+
+impl Discovery {
+    /// How the wire writes it: `mdns` or `ssdp`, as the reflector's
+    /// instances are named.
+    #[must_use]
+    pub fn written(self) -> &'static str {
+        match self {
+            Self::Mdns => "mdns",
+            Self::Ssdp => "ssdp",
+        }
+    }
+}
+
+/// A service a device announces in a [`Check::Reflected`]: at `port`, and
+/// at `host` -- a machine of the project's -- or, where `None`, at the
+/// announcing device's own address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Announced {
+    /// The port it is announced at; by SSDP a TCP port, its `LOCATION`'s.
+    pub port: Port,
+    /// The address it is announced at, where it is not the announcer's
+    /// own.
+    pub host: Option<String>,
+}
+
+impl Announced {
+    /// How the wire writes it: the port, `tcp/631`, and where it names a
+    /// host, `@` and the address after it: `tcp/22@10.0.1.20`.
+    #[must_use]
+    pub fn written(&self) -> String {
+        match &self.host {
+            Some(host) => format!("{}@{host}", self.port.written()),
+            None => self.port.written(),
         }
     }
 }
@@ -1544,6 +1629,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(media::derive(config));
     out.extend(firewall::derive(config));
     out.extend(ingress::derive(config));
+    out.extend(reflect::derive(config));
     out.extend(operator_tests::derive(config));
     out.extend(asks::derive(config));
     out.extend(links::derive(config));

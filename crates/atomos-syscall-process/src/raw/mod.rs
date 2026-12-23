@@ -226,6 +226,11 @@ mod tests {
             // logind's switch asks polkit, which no image ships until polkit
             // 128 ships (roadmap M22.15, decision 0244).
             "vt_activate",
+            // a socket bound to its card, `SO_BINDTODEVICE`: the card's
+            // name as the option's value, zeroed and read back (decision
+            // 0284).
+            "Zeroable for [c_char; IFNAMSIZ]",
+            "OptionValue for [c_char; IFNAMSIZ]",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

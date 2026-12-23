@@ -9,7 +9,7 @@
 //! Two writers of one list would be two lists.
 
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
+use crate::schema::firewall::{Protocol, Route, parse_port};
 use crate::schema::networks::{Internet, Network, Role};
 use crate::schema::update::RECEIVE_PORT;
 
@@ -44,6 +44,11 @@ pub enum Of {
     /// The lease updates and heartbeats of a router pair's DHCP servers
     /// (decision 0128), from the partner's address alone: the address.
     Failover(String),
+    /// The reflector of multicast DNS and SSDP (roadmap M5.68): what it
+    /// hears on a network that takes part in a pair
+    /// ([`crate::reflection::networks`]), and the answers to the searches it
+    /// sends into an announcing one ([`REFLECTOR_SEARCH_PORT`]).
+    Reflector,
 }
 
 /// One port, on one network, for one reason.
@@ -66,6 +71,17 @@ pub struct Opening {
 /// The port SSH answers on. Not configurable: a non-standard port is
 /// obscurity, and the firewall already decides who may reach it.
 pub const SSH_PORT: u16 = 22;
+
+/// The port the SSDP reflector sends its searches from, on each network
+/// whose announcements it reflects, and the answers come back to: an SSDP
+/// device answers a search at the port it came from (UDA 2.0 section
+/// 1.3.3), and the connection tracker takes no answer from a device's own
+/// address for the reply to a search sent to the group, so the port is
+/// opened there. Above Linux's ephemeral range, 32768 to 60999
+/// (`net.ipv4.ip_local_port_range`), so that nothing else on the router is
+/// handed it as its source port and answered there; and the reflector's
+/// alone.
+pub const REFLECTOR_SEARCH_PORT: u16 = 61_900;
 
 /// IPv6's link-local addresses: the neighbours on one link, which no router
 /// forwards. What an opening narrowed to its network's subnet accepts of
@@ -295,10 +311,51 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         }
     }
 
+    out.extend(reflected(config));
+
     out.sort();
     out.dedup();
     out
 }
+
+/// What the reflector hears (roadmap M5.68): multicast DNS and SSDP on each
+/// network that takes part in a pair, and the answers to its searches on
+/// each one whose announcements it reflects -- nothing where nothing is
+/// reflected, where it is not installed.
+fn reflected(config: &Config) -> Vec<Opening> {
+    let pairs = crate::reflection::pairs(config);
+    let mut out = Vec::new();
+    for network in crate::reflection::networks_of(config, &pairs) {
+        for (port, because) in [
+            (MDNS_PORT, "the reflector's multicast DNS"),
+            (SSDP_PORT, "the reflector's SSDP"),
+        ] {
+            out.push(Opening {
+                from: network.name.clone(),
+                protocol: Protocol::Udp,
+                port,
+                because: because.to_owned(),
+                of: Of::Reflector,
+            });
+        }
+        if pairs.iter().any(|pair| pair.announcer == network.name) {
+            out.push(Opening {
+                from: network.name,
+                protocol: Protocol::Udp,
+                port: REFLECTOR_SEARCH_PORT,
+                because: "the answers to the SSDP searches the reflector sends".to_owned(),
+                of: Of::Reflector,
+            });
+        }
+    }
+    out
+}
+
+/// Multicast DNS's port (RFC 6762 section 3).
+pub const MDNS_PORT: u16 = 5353;
+
+/// SSDP's port (UDA 2.0 section 1.1.2).
+pub const SSDP_PORT: u16 = 1900;
 
 /// One client of a network whose clients are kept apart reaching a machine
 /// of the project on it, through this machine, its provider (Q-492): what
@@ -341,6 +398,31 @@ impl Hairpin {
     }
 }
 
+/// What `route` carries (Q-255): `None` for every TCP and UDP port, as a
+/// route naming no `ports` permits, else the ports it names, each once, in
+/// the order it names them. The one reading of a route's ports: the
+/// firewall's forward chain and the reflector's pairs (decision 0284) both
+/// take it, so that what crosses and what is announced across never
+/// drift apart.
+#[must_use]
+pub fn carried(route: &Route) -> Option<Vec<(Protocol, u16)>> {
+    if route.ports.is_empty() {
+        return None;
+    }
+    let mut out: Vec<(Protocol, u16)> = Vec::new();
+    // Level one accepted every port, so each one parses.
+    for port in route
+        .ports
+        .iter()
+        .filter_map(|port| parse_port(&port.value))
+    {
+        if !out.contains(&(port.protocol, port.number)) {
+            out.push((port.protocol, port.number));
+        }
+    }
+    Some(out)
+}
+
 /// What this machine lets through from one client of a network it provides
 /// to another, where the network keeps its clients apart (Q-492): each
 /// opening of every machine of the project on it, at that machine's address
@@ -375,4 +457,30 @@ pub fn hairpins(config: &Config) -> Vec<Hairpin> {
     out.sort();
     out.dedup();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::carried;
+    use crate::schema::firewall::{Protocol, Route};
+
+    #[test]
+    fn a_port_a_route_names_twice_is_carried_once_in_the_order_written() {
+        // Technique: boundary value -- a port written twice in one entry,
+        // which a project's assembly refuses ("is written twice in one
+        // entry") and the entry as read still holds. Oracle: `carried`'s
+        // contract, the one reading the forward chain and the reflector's
+        // pairs share: each port once, in the order the route names them;
+        // none for a route that names none, every port.
+        let route = |text: &str| -> Route {
+            atomos_yaml::read(text).unwrap_or_else(|error| panic!("{}", crate::parser_said(&error)))
+        };
+        assert_eq!(
+            carried(&route(
+                "from: a\nto: c\nports: [tcp/631, udp/5353, tcp/631]\n"
+            )),
+            Some(vec![(Protocol::Tcp, 631), (Protocol::Udp, 5353)])
+        );
+        assert_eq!(carried(&route("from: a\nto: c\n")), None);
+    }
 }

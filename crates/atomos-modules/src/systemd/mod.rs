@@ -880,6 +880,10 @@ pub enum Network {
     /// sockets -- what a DHCP server is, which answers a client that has no
     /// address yet on the interface it asked on. No IPv6.
     Link,
+    /// The network over IPv4 alone: the machine's network namespace, local
+    /// sockets and IPv4's -- what a service of the networks atomos serves
+    /// reaches, which are IPv4 alone (Q-570). No IPv6, and no packet socket.
+    Ipv4,
 }
 
 /// A capability a service was granted.
@@ -1019,9 +1023,12 @@ pub enum SystemCalls {
     /// the backup's units that reach the network, though a receive takes
     /// ZFS's delegated power to mount (Q-454).
     Mount,
-    /// `@privileged`: what needs a capability -- changing users, the
-    /// clock, the swap, loading a module -- refused to a service of root's
-    /// that holds keys and was granted none: the keyring's.
+    /// `@privileged`: what needs a capability -- changing users or groups,
+    /// the clock, the swap, loading a module, `bpf` -- refused to a service
+    /// that was granted none: the keyring's, a service of root's that holds
+    /// keys, and the reflector of multicast DNS and SSDP, which parses what
+    /// every client of a network sends (network-isolation research section
+    /// 5.2), so that no such call is even made.
     Privileged,
     /// `@resources`: changing what the kernel grants a process -- its
     /// limits, its priority, its memory's placement -- refused likewise.
@@ -1361,7 +1368,7 @@ impl Restart {
 impl Network {
     /// Whether it reaches anything over IP.
     fn reaches_ip(self) -> bool {
-        matches!(self, Self::Internet | Self::Link)
+        matches!(self, Self::Internet | Self::Link | Self::Ipv4)
     }
 
     /// The address families a service may open a socket in.
@@ -1374,6 +1381,7 @@ impl Network {
             Self::Internet => "AF_UNIX AF_INET AF_INET6",
             Self::Kernel => "AF_NETLINK",
             Self::Link => "AF_UNIX AF_INET AF_PACKET",
+            Self::Ipv4 => "AF_UNIX AF_INET",
         }
     }
 }

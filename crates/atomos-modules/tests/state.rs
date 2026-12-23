@@ -22,7 +22,7 @@ mod common;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 /// The project of the machine that runs everything: a site, a network it
-/// hands addresses out on, an uplink, a `WireGuard` network, a receiver its
+/// hands addresses out on, its printers' network, an uplink, a `WireGuard` network, a receiver its
 /// journal is shipped to, and a second machine whose pool holds the
 /// backups.
 const PROJECT: &str = "\
@@ -39,6 +39,9 @@ networks:
     range: 192.168.10.0/24
     vlan: 10
     dhcp: 192.168.10.100-192.168.10.199
+  - name: printers
+    range: 192.168.20.0/24
+    vlan: 20
   - name: uplink
     internet: exposed
   - name: remote
@@ -55,8 +58,9 @@ machines:
     instances: one
 ";
 
-/// The machine that runs everything: a router with a pool, a kiosk on its
-/// screen, a service of the operator's, its accounts, keys and name.
+/// The machine that runs everything: a router with a pool, whose staff reach
+/// its printers (which the reflector reflects), a kiosk on its screen, a
+/// service of the operator's, its accounts, keys and name.
 const EVERYTHING: &str = "\
 keyboard: de
 locale: de_DE.UTF-8
@@ -65,11 +69,17 @@ packages: [htop]
 networks:
   - network: staff
     role: provider
+  - network: printers
+    role: provider
   - network: remote
     role: provider
   - network: uplink
     role: consumer
     address: dhcp
+firewall:
+  routes:
+    - from: staff
+      to: printers
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 vault:

@@ -37,6 +37,14 @@ centrally, the design pending) · **Research:** atomos-coordination
 >   their claim reads `mstpctl`, not the kernel flag. Roadmap M5.43 carries
 >   the fix.
 
+> **Amended 2026-12-22** (reflect block, roadmap M5.68; Q-492). "SSDP and
+> UPnP are not relayed" no longer holds for SSDP: the owner decided on
+> 2026-12-16 (Q-492, voice ~13:55) that SSDP is reflected one way exactly
+> as mDNS is, which [decision 0284](0284-mdns-and-ssdp-reflected-one-way.md)
+> builds -- by `atomos-reflect`, a program of its own, not `atomos-node`
+> (Q-497). UPnP's Internet Gateway Device stays never relayed, in either
+> direction.
+
 ## Context
 
 A network today names one socket, shared through VLANs, and nothing

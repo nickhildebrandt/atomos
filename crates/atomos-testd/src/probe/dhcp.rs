@@ -317,6 +317,18 @@ pub(super) struct Client {
     made: String,
 }
 
+impl Client {
+    /// Its namespace, where what it sends is sent from.
+    pub(super) fn namespace(&self) -> &str {
+        &self.namespace
+    }
+
+    /// Its card, in its namespace.
+    pub(super) fn card(&self) -> &str {
+        &self.card
+    }
+}
+
 /// The client asking from `hardware`, beside the wire in `namespace`, made
 /// afresh: whatever a run before left of it taken away first. Its card is
 /// made, and its namespace named, by its hardware address -- `ask` and its

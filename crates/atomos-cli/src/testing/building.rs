@@ -1436,6 +1436,7 @@ mod tests {
             update: Some(&other),
             threats: Some(&other),
             ingress: Some(&other),
+            reflect: Some(&other),
             manual: Some(&other),
             desktop: Some(&other),
             cache: Some(&other),
@@ -1462,11 +1463,14 @@ mod tests {
                 prober.update,
                 prober.threats,
                 prober.ingress,
+                prober.reflect,
                 prober.manual,
                 prober.desktop,
                 prober.settings
             ),
-            (None, None, None, None, None, None, None, None, None, None)
+            (
+                None, None, None, None, None, None, None, None, None, None, None
+            )
         );
         assert!(!prober.new_policy_key);
     }

@@ -208,7 +208,7 @@ fn answered_here(
         traffic::read(&capture, &mut captured)
             .map_err(|why| anyhow!("{}: {why}", file.display()))?;
     }
-    let found = traffic::findings(&captured, &machine);
+    let found = traffic::findings(&captured, &machine, &traffic::provided(&carried.networks));
     let answer = if found.is_empty() {
         Answer::Held
     } else {

@@ -74,6 +74,18 @@ fn ingress_program(
         .transpose()
 }
 
+/// `atomos-reflect`, for a machine that reflects multicast DNS and SSDP
+/// between the networks it provides, one way along its routes (roadmap
+/// M5.68): nothing for one that reflects nothing.
+fn reflect_program(
+    config: &atomos_config::schema::Config,
+    named: Option<&PathBuf>,
+) -> Result<Option<Vec<u8>>> {
+    (!atomos_config::reflection::pairs(config).is_empty())
+        .then(|| crate::shipped_program(named, crate::REFLECT))
+        .transpose()
+}
+
 /// The atomos Manual's HTML, for a machine with a desktop session, where
 /// every app's Help opens its page (M12.16): nothing for one without.
 fn manual_tree(
@@ -149,8 +161,9 @@ struct Ready {
     display: String,
     read: Read,
     /// The init, `atomos-update` where the machine takes updates,
-    /// `atomos-feeds` where it fetches feeds, and `atomos-ingress`
-    /// where it attaches the XDP program.
+    /// `atomos-feeds` where it fetches feeds, `atomos-ingress` where it
+    /// attaches the XDP program, and `atomos-reflect` where it reflects
+    /// mDNS and SSDP.
     booted: Booted,
     /// `atomos-pools`, which creates the machine's pools at its first
     /// start, for a machine with a pool (Q-370).
@@ -199,13 +212,16 @@ struct Signing {
 /// The programs a build puts into the image beside the system: the init
 /// that becomes PID 1, `atomos-update`, for a machine that takes the
 /// versions its administrators push (decision 0098), `atomos-feeds`, for one
-/// that fetches feeds (decisions 0089 and 0092), and `atomos-ingress`, for one
-/// with an interface to attach the XDP program to (decision 0086).
+/// that fetches feeds (decisions 0089 and 0092), `atomos-ingress`, for one
+/// with an interface to attach the XDP program to (decision 0086), and
+/// `atomos-reflect`, for one that reflects mDNS and SSDP between the
+/// networks it provides (roadmap M5.68).
 struct Booted {
     init: Vec<u8>,
     update: Option<Vec<u8>>,
     threats: Option<Vec<u8>>,
     ingress: Option<Vec<u8>>,
+    reflect: Option<Vec<u8>>,
     /// The atomos Manual, for a machine with a desktop session (M12.16).
     manual: Option<atomos_engine::manual::Manual>,
     /// The atomos Desktop, for a machine with a desktop session (M12.1).
@@ -531,6 +547,7 @@ fn ready(
                 update: update_program(config, asked.update)?,
                 threats: threats_program(config, asked.threats)?,
                 ingress: ingress_program(config, asked.ingress)?,
+                reflect: reflect_program(config, asked.reflect)?,
                 manual: manual_tree(config, asked.manual)?,
                 desktop: desktop_tree(config, asked.desktop)?,
             };
@@ -787,6 +804,7 @@ fn delivery<'a>(
         threats: booted.threats.as_deref(),
         prover: crate::proof::handed(proving),
         ingress: booted.ingress.as_deref(),
+        reflect: booted.reflect.as_deref(),
         manual: booted.manual.as_ref(),
         desktop: booted.desktop.as_ref(),
         crates,
@@ -1553,6 +1571,7 @@ mod tests {
             (crate::POOLS, "--pools"),
             (crate::THREATS, "--threats"),
             (crate::INGRESS, "--ingress"),
+            (crate::REFLECT, "--reflect"),
             (crate::NODE, "--node"),
         ] {
             let error = crate::shipped_program(None, program).expect_err("not beside a test");
@@ -1688,6 +1707,59 @@ mod tests {
         );
         assert_eq!(
             super::ingress_program(&bare, Some(&missing)).expect("none"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_nothing_is_not() {
+        // Technique: equivalence partitioning on whether the configuration
+        // reflects. Oracle: the reflection's rule (R1) -- a route between
+        // two provided, wired, internet-less networks is a pair -- and the
+        // build's: the program is read where a pair exists, and nothing is
+        // asked of the command line where none does.
+        let blocks = "name: home\ndomain: home.arpa\nnetworks:\n  - name: lan\n    range: \
+                      192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
+                      192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
+        let router = |routes: &str| {
+            atomos_config::recommended::machine(
+                blocks,
+                "gw",
+                &format!(
+                    "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
+                     provider\n  - network: printers\n    role: provider\n{routes}"
+                ),
+            )
+            .expect("the machine assembles")
+        };
+        let reflecting = router("firewall:\n  routes:\n    - from: lan\n      to: printers\n");
+        let unrouted = router("");
+        let paired = |config: &atomos_config::schema::Config| {
+            atomos_config::reflection::pairs(config)
+                .into_iter()
+                .map(|pair| (pair.announcer, pair.listener))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            paired(&reflecting),
+            [("printers".to_owned(), "lan".to_owned())]
+        );
+        assert_eq!(paired(&unrouted), []);
+        let program = std::path::PathBuf::from("/bin/true");
+        assert_eq!(
+            super::reflect_program(&reflecting, Some(&program)).expect("read"),
+            Some(std::fs::read(&program).expect("a program"))
+        );
+        // Not there: said, naming it.
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-reflect");
+        let said = super::reflect_program(&reflecting, Some(&missing)).expect_err("missing");
+        assert!(
+            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-reflect"),
+            "{}",
+            atomos_error::said(said.as_ref())
+        );
+        assert_eq!(
+            super::reflect_program(&unrouted, Some(&missing)).expect("none"),
             None
         );
     }
@@ -2321,6 +2393,7 @@ mod tests {
             update: Some(Vec::new()),
             threats: Some(Vec::new()),
             ingress: Some(Vec::new()),
+            reflect: None,
             manual: None,
             desktop: None,
         };

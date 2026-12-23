@@ -782,7 +782,8 @@ fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origi
 /// resolver and the clock, and DHCP, which the prober asks as a client asks
 /// (a server answers at the client's port, never the scanner's): a port that
 /// answers nothing it is not asked in its own protocol, as `WireGuard`'s, is
-/// to a scanner a port that is closed.
+/// to a scanner a port that is closed -- and so is one only a group's
+/// address is listened on at, as the reflector's are.
 fn answering(config: &Config) -> Vec<Expectation> {
     use crate::openings::Of;
     let openings = crate::openings::openings(config);
@@ -811,6 +812,12 @@ fn answering(config: &Config) -> Vec<Expectation> {
                 .filter(|opening| {
                     !(matches!(opening.of, Of::Service(_)) && opening.protocol == Protocol::Udp)
                 })
+                // The reflector's sockets are bound to their groups'
+                // addresses, 224.0.0.251:5353 and 239.255.255.250:1900, and
+                // hear nothing sent to the machine's own: asked there, the
+                // ports are closed. Its search port answers nothing it did
+                // not ask for first.
+                .filter(|opening| opening.of != Of::Reflector)
                 // A service narrowed to countries answers no scanner at the
                 // prober's address, which no country holds (decision 0092):
                 // `services:narrowed/` asks it refused.
