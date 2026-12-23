@@ -221,9 +221,7 @@ mod builtins {
     ///
     /// By default aliased to `equalto` and `==`.
     pub(crate) fn is_eq(value: &Value, other: &Value) -> Result<bool, Error> {
-        ok!(crate::undefined::assert_defined(value));
-        ok!(crate::undefined::assert_defined(other));
-        Ok(*value == *other)
+        crate::value::equal(value, other)
     }
 
     /// Test version of `!=`.
@@ -305,8 +303,8 @@ mod builtins {
     ///
     /// This is useful when combined with [`select`](crate::filters::select).
     pub(crate) fn is_in(value: &Value, other: &Value) -> Result<bool, Error> {
-        ok!(crate::undefined::assert_defined(value));
         ok!(crate::undefined::assert_defined(other));
+        ok!(crate::undefined::assert_valid(value));
         ops::contains(other, value).map(|found| found.is_true())
     }
 

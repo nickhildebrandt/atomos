@@ -28,6 +28,17 @@ pub(crate) fn assert_defined(value: &Value) -> Result<(), Error> {
     }
 }
 
+/// A value that holds an error refused with it, where an undefined one goes
+/// through: what is only looked for, as `x in []`, which Python answers
+/// without comparing `x` to anything.
+#[inline]
+pub(crate) fn assert_valid(value: &Value) -> Result<(), Error> {
+    match value.0 {
+        ValueRepr::Invalid(_) => value.clone().validate().map(drop),
+        _ => Ok(()),
+    }
+}
+
 /// Whether a value is true, [refused](assert_defined) where undefined.
 #[inline]
 pub(crate) fn is_true(value: &Value) -> Result<bool, Error> {
