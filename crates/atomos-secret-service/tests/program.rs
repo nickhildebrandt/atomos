@@ -670,6 +670,62 @@ fn a_caller_that_leaves_takes_its_sessions_and_the_socket_takes_so_many_people()
     );
 }
 
+/// A caller's sessions close when the bus says its name left, and on
+/// nobody else's word: a stranger's `NameOwnerChanged` saying so -- to
+/// everyone, to the provider by name (which no match rule stops), and so
+/// saying it is the bus's (a sender the bus writes over) -- closes none of
+/// them.
+#[test]
+fn a_caller_s_sessions_close_on_the_bus_s_word_alone() {
+    let bus = watched_bus();
+    let mut monitor = Monitor::of(&bus);
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let _provider = Provider::start(
+        places(directory.path(), &bus),
+        machine(),
+        &bus,
+        &mut monitor,
+    );
+    let mut caller = connected(&bus);
+    let (session, _) = encrypted(&mut caller);
+    let caller_s = caller.unique_name().to_string();
+    let mut stranger = connected(&bus);
+    let left = || {
+        Message::signal(BUS_PATH, BUS, "NameOwnerChanged").and_then(|signal| {
+            signal.with_body(vec![
+                caller_s.as_str().into(),
+                caller_s.as_str().into(),
+                "".into(),
+            ])
+        })
+    };
+    let forged = [
+        left(),
+        left().and_then(|signal| signal.with_destination(NAME)),
+        left()
+            .and_then(|signal| signal.with_destination(NAME))
+            .and_then(|signal| signal.with_sender(BUS)),
+    ];
+    for message in forged {
+        stranger
+            .send(&message.expect("a signal"), PATIENCE)
+            .expect("sent");
+        // Routed once the bus answers the stranger's next call: it handles
+        // a connection's messages in their order, so the provider reads
+        // each before the caller's call below.
+        stranger
+            .name_owner(NAME, PATIENCE)
+            .expect("the bus answers");
+    }
+    let close = method(
+        &session,
+        "org.freedesktop.Secret.Session",
+        "Close",
+        Vec::new(),
+    );
+    assert_eq!(on_the_bus(&mut caller, &close), Vec::<Value>::new());
+}
+
 /// A blocking copy of `connection`'s socket, to write raw bytes into.
 fn raw(connection: &PeerConnection) -> UnixStream {
     let stream = UnixStream::from(connection.as_fd().try_clone_to_owned().expect("a copy"));

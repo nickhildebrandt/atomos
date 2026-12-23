@@ -374,6 +374,52 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
     );
 }
 
+/// logind's name changing hands is the bus's to say: a stranger's
+/// `NameOwnerChanged` saying logind left -- to everyone, to every
+/// connection by name past every match rule, and so saying it is the
+/// bus's (a sender the bus writes over) -- is not taken, and logind's own
+/// signal after it is.
+#[test]
+fn logind_s_leaving_said_by_anybody_but_the_bus_is_not_taken() {
+    let bus = system_bus();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    let mut impostor = Connection::open(bus.address(), ANSWER).expect("another connection");
+    let gone = || {
+        Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+            .and_then(|gone| {
+                gone.with_body(vec!["org.freedesktop.login1".into(), "".into(), "".into()])
+            })
+            .expect("a signal")
+    };
+    impostor.send(&gone(), ANSWER).expect("sent to all");
+    for name in unique_names(&mut impostor) {
+        let addressed = gone().with_destination(&name).expect("addressed");
+        impostor.send(&addressed, ANSWER).expect("sent by name");
+        let claimed = gone()
+            .with_destination(&name)
+            .and_then(|gone| gone.with_sender(BUS))
+            .expect("addressed");
+        impostor
+            .send(&claimed, ANSWER)
+            .expect("sent by name as the bus");
+    }
+    routed(&mut impostor);
+    // logind's own, last.
+    fake.say(Say::Pause("pause"));
+    let read = changes(&mut logind, 1);
+    assert!(
+        matches!(
+            &read[..],
+            [Change::Paused {
+                kind: Pausing::Asked,
+                ..
+            }]
+        ),
+        "only logind's: {read:?}"
+    );
+}
+
 #[test]
 fn a_logind_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
     // The name is asked for while the first holds it, and answered "it
