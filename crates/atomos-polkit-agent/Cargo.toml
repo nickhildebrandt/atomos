@@ -8,12 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 carried = false
 data = ["catalogue"]
+domain = "desktop/session/polkit-agent"
 role = "service"
 
 # The agent on a bus of the test's own, its polkitd and its helper the
