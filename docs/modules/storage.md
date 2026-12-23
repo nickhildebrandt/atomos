@@ -52,7 +52,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf` and the ARC's share, `/etc/atomos/zfs-arc-share`; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
+| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed; where one holds a person's home, `/etc/tmpfiles.d/atomos-homes.conf`, `d /home/<person> 0700 <person> <person> -` |
 
 ## Prerequisites
@@ -488,12 +488,20 @@ reason: half caches the pools, and half is left to what the machine runs,
 whose own caches a cache that grows into all of it would push out.
 
 The image does not know the machine's memory, so it carries the share,
-`/etc/atomos/zfs-arc-share`, and [atomos-init](../boot/atomos-init.md) works
-it out in bytes from `/proc/meminfo`'s `MemTotal` before systemd starts,
-writing `/etc/modprobe.d/atomos-zfs.conf` as one `options zfs
-zfs_arc_max=<bytes>` line — and `/etc/modules-load.d/atomos-zfs.conf` loads
-the module early, so that it is loaded so before anything imports a pool.
-What the kernel's command line gives the module is given after it.
+`/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service` works it out in
+bytes at every start: `atomos-pools arc` reads the share and the memory the
+kernel counts (`sysinfo(2)`, the `MemTotal` of `/proc/meminfo`) and writes
+the number to OpenZFS's parameter, `/sys/module/zfs/parameters/zfs_arc_max`,
+which OpenZFS takes at run time as it takes one at the module's load. The
+unit runs once `/etc/modules-load.d/atomos-zfs.conf` has loaded the module
+and before any pool is created or imported, as root holding no capability,
+the parameter the one path it may write (the unit module's `Root::Sizing`).
+Its failure fails no import: the ARC keeps OpenZFS's own most, said, and the
+claim `storage:arc` finds it. It is held under the sizing units' ceiling,
+`hardening:confined/atomos-zfs-arc.service`, and stays active once it wrote
+the parameter, `hardening:running/atomos-zfs-arc.service`. Nothing of it is
+PID 1's
+([atomos-init](../boot/atomos-init.md#what-pid-1-does)).
 
 No `modprobe.d` file atomos writes holds a shell's expression: kmod reads a
 backslash there as an escape and drops it, and an `install` command that
@@ -699,7 +707,7 @@ What was decided:
 | Each place the flagship keeps state in -- Kea's leases, the threat feeds' -- a `d` rule of its own in `/etc/tmpfiles.d/atomos-state.conf`, its path, mode, owner and group the state model's place, its mount among the local filesystems the rule is applied after; a pool that keeps no service's state writes none; an owner said as no account, group and octal mode refused. Oracle: `systemd-tmpfiles --dry-run` reads the rule in a root of the test's own and would make each place, and refuses it where the root has no such account (`systemd_tmpfiles_reads_the_owners_of_the_kept_places`) | Decision 0094: a place is its service's though no unit of it started -- a network whose card is absent starts no Kea |
 | The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools <pool> <disks> <layout> <internal|external>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
 | The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone and no `ReadWritePaths=`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool> <internal|external>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; each dataset of no key made `zfs create -u`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
-| ZFS loaded at boot, its ARC's `install` line at 50 % | The ARC derived |
+| ZFS loaded at boot; the ARC's unit early, after modules-load and before every pool's creation and import, `atomos-pools arc`, root with no capability, `ReadWritePaths=` OpenZFS's parameter alone; the share at 50 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the keyring, `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
 | An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` and `sealed:` of the same, root, keeping the sealed key before it makes a dataset `-u`, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
 | The first pool's reservations: `atomos-pool-reserve-<pool>` early, a oneshot of a minute requiring and after the import — and the early key's unit, which makes its datasets, on an encrypted pool — `CAP_SYS_ADMIN` and `/dev/zfs`, enabled for `local-fs.target`, reserving the journal's dataset a tenth of the pool, the runtime vault's 64 MiB, Kea's leases' 32 MiB and the threat zones' 128 MiB; room said as no number refused | Q-287: the journal outlives a full pool |
@@ -785,8 +793,8 @@ of the moment is given, as one that made it would have; mended by giving it
 back to its owner at its mode (`chown`, `chmod`). And
 once, `storage:hostid` (the C library's host ID is the machine ID's last group
 of eight digits that is not nought, broken by another in `/etc/hostid`),
-`storage:arc` (`zfs_arc_max` as the load worked it out, broken by writing
-nought), `storage:zed_said` (`zed` in this boot's journal), and what OpenZFS
+`storage:arc` (`c_max` of the ARC's statistics as the ARC's unit works it
+out, broken by writing a most 64 MiB below it to its parameter, as OpenZFS takes no notice of a nought), `storage:zed_said` (`zed` in this boot's journal), and what OpenZFS
 ships for a person at the console ([zfs](zfs.md#what-it-ships-and-what-it-leaves-out),
 Q-055, R-108): `storage:manual` (`man -w zpool zfsprops`, broken by a page
 moved aside), `storage:compatibility` (a pool on a file of memory made with

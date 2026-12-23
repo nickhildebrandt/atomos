@@ -344,15 +344,23 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
     assert!(
         matches!(&hostid.breaker, Breaker::Commands { breaks, .. } if breaks.contains("/etc/hostid"))
     );
-    // The ARC's share as the module was loaded with it, worked out as the
-    // load works it out.
-    let Check::CommandSucceeds { argv } = &claim(&pooled, "storage:arc").check else {
+    // The ARC's share as OpenZFS holds the ARC to it, `c_max`, worked out
+    // as the ARC's unit works it out; broken and mended by its parameter.
+    let arc = claim(&pooled, "storage:arc");
+    let Check::CommandSucceeds { argv } = &arc.check else {
         panic!("a yes or no");
     };
     assert!(argv[2].contains("* 1024 * 50 / 100"), "{argv:?}");
     assert!(
-        argv[2].contains("/sys/module/zfs/parameters/zfs_arc_max"),
+        argv[2].contains("/proc/spl/kstat/zfs/arcstats") && argv[2].contains("c_max"),
         "{argv:?}"
+    );
+    assert!(
+        matches!(&arc.breaker, Breaker::Commands { breaks, mends }
+            if breaks.contains("- 67108864 )) > /sys/module/zfs/parameters/zfs_arc_max")
+                && mends.contains("/sys/module/zfs/parameters/zfs_arc_max")),
+        "{:?}",
+        arc.breaker
     );
     let Check::CommandOutputContains { argv, needle } = &claim(&pooled, "storage:zed_said").check
     else {

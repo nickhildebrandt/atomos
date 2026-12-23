@@ -179,6 +179,18 @@ pub enum Command {
         #[arg(long)]
         reflect: Option<PathBuf>,
 
+        /// The generator that lays a version on trial's drop-ins over the units
+        /// that stop the machine, for a machine of a project that admits an
+        /// administrator. Defaults to `atomos-trial-generator` beside this program.
+        #[arg(long)]
+        trial_generator: Option<PathBuf>,
+
+        /// The program that sizes the connection table by the machine's memory,
+        /// for a machine that carries other machines' connections. Defaults to
+        /// `atomos-connection-table` beside this program.
+        #[arg(long)]
+        connection_table: Option<PathBuf>,
+
         /// The atomos Manual's HTML, for a machine with a desktop session,
         /// where every app's Help opens its page. Defaults to `manual`
         /// beside this program.
@@ -403,6 +415,18 @@ pub enum Command {
         /// beside this program.
         #[arg(long)]
         reflect: Option<PathBuf>,
+
+        /// The generator that lays a version on trial's drop-ins over the units
+        /// that stop the machine, for a machine of a project that admits an
+        /// administrator. Defaults to `atomos-trial-generator` beside this program.
+        #[arg(long)]
+        trial_generator: Option<PathBuf>,
+
+        /// The program that sizes the connection table by the machine's memory,
+        /// for a machine that carries other machines' connections. Defaults to
+        /// `atomos-connection-table` beside this program.
+        #[arg(long)]
+        connection_table: Option<PathBuf>,
 
         /// The atomos Manual's HTML, for a machine with a desktop session,
         /// where every app's Help opens its page. Defaults to `manual`
@@ -1167,6 +1191,18 @@ pub struct PublishArguments {
     #[arg(long)]
     pub reflect: Option<PathBuf>,
 
+    /// The generator that lays a version on trial's drop-ins over the units
+    /// that stop the machine, for a machine of a project that admits an
+    /// administrator. Defaults to `atomos-trial-generator` beside this program.
+    #[arg(long)]
+    pub trial_generator: Option<PathBuf>,
+
+    /// The program that sizes the connection table by the machine's memory,
+    /// for a machine that carries other machines' connections. Defaults to
+    /// `atomos-connection-table` beside this program.
+    #[arg(long)]
+    pub connection_table: Option<PathBuf>,
+
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page. Defaults to `manual` beside this
     /// program.
@@ -1425,6 +1461,18 @@ pub struct TestArguments {
     /// program.
     #[arg(long)]
     pub reflect: Option<PathBuf>,
+
+    /// The generator that lays a version on trial's drop-ins over the units
+    /// that stop the machine, for a machine of a project that admits an
+    /// administrator. Defaults to `atomos-trial-generator` beside this program.
+    #[arg(long)]
+    pub trial_generator: Option<PathBuf>,
+
+    /// The program that sizes the connection table by the machine's memory,
+    /// for a machine that carries other machines' connections. Defaults to
+    /// `atomos-connection-table` beside this program.
+    #[arg(long)]
+    pub connection_table: Option<PathBuf>,
 
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page. Defaults to `manual` beside this
@@ -1711,6 +1759,18 @@ pub enum Pins {
         /// beside this program.
         #[arg(long)]
         reflect: Option<PathBuf>,
+
+        /// The generator that lays a version on trial's drop-ins over the units
+        /// that stop the machine, for a machine of a project that admits an
+        /// administrator. Defaults to `atomos-trial-generator` beside this program.
+        #[arg(long)]
+        trial_generator: Option<PathBuf>,
+
+        /// The program that sizes the connection table by the machine's memory,
+        /// for a machine that carries other machines' connections. Defaults to
+        /// `atomos-connection-table` beside this program.
+        #[arg(long)]
+        connection_table: Option<PathBuf>,
 
         /// The atomos Manual's HTML, for a machine with a desktop session,
         /// where every app's Help opens its page. Defaults to `manual`

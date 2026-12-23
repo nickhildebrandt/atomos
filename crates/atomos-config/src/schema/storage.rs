@@ -137,6 +137,11 @@ pub const ENCRYPTION: &str = "aes-256-gcm";
 /// what the pools go through.
 pub const ZED: &str = "zfs-zed.service";
 
+/// The unit that writes the ARC's most at every start, once ZFS is loaded
+/// and before any pool is created or imported (decision 0054): one name for
+/// the storage module that writes it and the exposure ceiling that holds it.
+pub const ARC_UNIT: &str = "atomos-zfs-arc.service";
+
 /// The unit that creates the pool `pool` at the machine's first start
 /// (Q-370): on the partitions the build or the installer marked as its
 /// members, once `atomos-init` found every one there and empty; and at every

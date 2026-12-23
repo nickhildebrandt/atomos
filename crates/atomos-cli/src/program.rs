@@ -468,6 +468,8 @@ fn tested(
         threats,
         ingress,
         reflect,
+        trial_generator,
+        connection_table,
         manual,
         desktop,
         keys,
@@ -501,6 +503,8 @@ fn tested(
             threats: threats.as_ref(),
             ingress: ingress.as_ref(),
             reflect: reflect.as_ref(),
+            trial_generator: trial_generator.as_ref(),
+            connection_table: connection_table.as_ref(),
             manual: manual.as_ref(),
             desktop: desktop.as_ref(),
             cache: cache.as_ref(),
@@ -728,34 +732,25 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), 
 /// and each tested where it asks for that -- with the reminders reading the
 /// configuration gave said either way.
 fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
-    let Command::Build {
-        config,
-        output: named,
-        init,
-        cache,
-        cache_size,
-        keys,
-        settings,
-        fresh,
-        for_a_test,
-        testd,
-        report,
-        leave_out,
-        keyring,
-        dyndns,
-        node,
-        pools,
-        update,
-        threats,
-        ingress,
-        reflect,
-        manual,
-        desktop,
-        from_record,
-        locked,
-        new_pcr_policy_key,
-        recipes_only,
-    } = asked
+    let (
+        Some(building),
+        Command::Build {
+            config,
+            output: named,
+            cache,
+            cache_size,
+            fresh,
+            for_a_test,
+            testd,
+            report,
+            leave_out,
+            from_record,
+            locked,
+            new_pcr_policy_key,
+            recipes_only,
+            ..
+        },
+    ) = (Where::asked(asked), asked)
     else {
         anyhow::bail!("atomos build was not asked for");
     };
@@ -794,28 +789,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
             places.iter().try_for_each(|place| {
                 build_and_test(
                     place,
-                    (
-                        &Where {
-                            output: named.as_ref(),
-                            init: init.as_ref(),
-                            keyring: keyring.as_ref(),
-                            dyndns: dyndns.as_ref(),
-                            node: node.as_ref(),
-                            pools: pools.as_ref(),
-                            update: update.as_ref(),
-                            threats: threats.as_ref(),
-                            ingress: ingress.as_ref(),
-                            reflect: reflect.as_ref(),
-                            manual: manual.as_ref(),
-                            desktop: desktop.as_ref(),
-                            cache: cache.as_ref(),
-                            cache_size: *cache_size,
-                            keys: keys.as_ref(),
-                            settings: settings.as_ref(),
-                            new_policy_key: *new_pcr_policy_key,
-                        },
-                        command,
-                    ),
+                    (&building, command),
                     Inputs {
                         fresh: *fresh,
                         record: from_record.as_ref(),
@@ -862,9 +836,12 @@ pub(crate) struct Where<'a> {
     pub(crate) ingress: Option<&'a PathBuf>,
     /// The program that reflects mDNS and SSDP.
     pub(crate) reflect: Option<&'a PathBuf>,
+    /// The generator that lays a version on trial's drop-ins.
+    pub(crate) trial_generator: Option<&'a PathBuf>,
+    /// The program that sizes the connection table by the memory.
+    pub(crate) connection_table: Option<&'a PathBuf>,
     /// The atomos Manual's HTML.
     pub(crate) manual: Option<&'a PathBuf>,
-
     /// The atomos Desktop's programs and data.
     pub(crate) desktop: Option<&'a PathBuf>,
     /// The cache.
@@ -879,6 +856,59 @@ pub(crate) struct Where<'a> {
     /// (`--new-pcr-policy-key`): never otherwise, since a machine sealed to
     /// the one that was there opens nothing under another (decision 0065).
     pub(crate) new_policy_key: bool,
+}
+
+impl<'a> Where<'a> {
+    /// Where `atomos build` reads from and writes to, as `asked` says: none
+    /// for any other command.
+    fn asked(asked: &'a Command) -> Option<Self> {
+        let Command::Build {
+            output,
+            init,
+            cache,
+            cache_size,
+            keys,
+            settings,
+            keyring,
+            dyndns,
+            node,
+            pools,
+            update,
+            threats,
+            ingress,
+            reflect,
+            trial_generator,
+            connection_table,
+            manual,
+            desktop,
+            new_pcr_policy_key,
+            ..
+        } = asked
+        else {
+            return None;
+        };
+        Some(Self {
+            output: output.as_ref(),
+            init: init.as_ref(),
+            keyring: keyring.as_ref(),
+            dyndns: dyndns.as_ref(),
+            node: node.as_ref(),
+            pools: pools.as_ref(),
+            update: update.as_ref(),
+            threats: threats.as_ref(),
+            ingress: ingress.as_ref(),
+            reflect: reflect.as_ref(),
+            trial_generator: trial_generator.as_ref(),
+            connection_table: connection_table.as_ref(),
+            manual: manual.as_ref(),
+            desktop: desktop.as_ref(),
+            cache: cache.as_ref(),
+            cache_size: *cache_size,
+            keys: keys.as_ref(),
+            settings: settings.as_ref(),
+            new_policy_key: *new_pcr_policy_key,
+        })
+    }
 }
 
 /// How a build takes its inputs: from the cache where it keeps them or
@@ -1083,6 +1113,14 @@ pub(crate) const INGRESS: &str = "atomos-ingress";
 /// And the one that reflects multicast DNS and SSDP between the networks a
 /// router provides, one way along its routes (roadmap M5.68).
 pub(crate) const REFLECT: &str = "atomos-reflect";
+
+/// And the generator that lays a version on trial's drop-ins over the
+/// units that stop the machine (decision 0067).
+pub(crate) const TRIAL_GENERATOR: &str = "atomos-trial-generator";
+
+/// And the one that sizes the connection table by the machine's memory
+/// (measurement 0097).
+pub(crate) const CONNECTION_TABLE: &str = "atomos-connection-table";
 
 /// Where a release puts the atomos Manual's HTML beside this program: a
 /// link, in the Debian package, to the directory it is installed in.

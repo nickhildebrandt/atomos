@@ -319,6 +319,10 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
                 .then_some(program.as_slice()),
             reflect: (!atomos_config::reflection::pairs(&config).is_empty())
                 .then_some(program.as_slice()),
+            trial_generator: config.published.is_some().then_some(program.as_slice()),
+            connection_table: atomos_config::filtering::connection_share(&config)
+                .is_some()
+                .then_some(program.as_slice()),
             manual: None,
             desktop: None,
             crates: &atomos_engine::sbom::crates::Lists::new(),

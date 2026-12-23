@@ -706,7 +706,7 @@ fn what_is_filtered_before_the_connection_tracker_is_said_where_it_is_derived() 
     assert!(
         proxy
             .because
-            .contains("atomos-init derives from the table at every start"),
+            .contains("atomos-connection-table derives from the table at every start"),
         "{proxy:?}"
     );
     assert_eq!(
