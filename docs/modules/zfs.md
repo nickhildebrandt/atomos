@@ -67,7 +67,8 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
    size, its SHA-256 and the signed list of checksums (OpenZFS's
    `zfs-<version>.sha256.asc`, verified against the release key by its
    pin), and kept with the downloads; then one sandbox run of fixed
-   commands, no shell: unpack, `configure`, `make`, `make install-strip`,
+   commands, no shell: unpack, `configure` (its run state in `zed`'s
+   runtime directory, below), `make`, `make install-strip`,
    `strip --strip-debug` of the two modules taken from the build tree --
    never through `modules_install`, whose signing with a key that is not
    there fails and goes on -- and the tree removed, so only the results leave
@@ -82,6 +83,37 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
 
 The step's own key in the step cache adds the db certificate's digest: a
 machine signed with another key installs the same kept result signed anew.
+
+**OpenZFS's run-state directory is `zed`'s runtime directory**
+(`--runstatedir=/run/zfs-zed`): `/run` is read-only around `zed`, and the
+directory is the one systemd makes for it ([storage](storage.md)), so
+OpenZFS's own `zfs-zed.service` starts it by its own command, `zed -F`.
+Every use of the run-state directory in OpenZFS 2.4.5's tree, and where it
+lands:
+
+| User | There |
+| --- | --- |
+| `zed`'s process ID and state (`cmd/zed/zed.h`) | `/run/zfs-zed/zed.pid`, `/run/zfs-zed/zed.state` |
+| The list `history_event-zfs-list-cacher.sh`, a script `zed` runs, stages before it replaces a pool's `/etc/zfs/zfs-list.cache` file | `/run/zfs-zed/zfs-list.cache@<pool>`, within `zed`'s confinement; never reached, since no machine has the list cache and the script ends at its first check |
+| `zed(8)`'s FILES | the two paths above, as `zed` uses them |
+| `pam_zfs_key`'s session counters, by default | `/run/zfs-zed/pam_zfs_key`, in `zed`'s directory: no PAM stack of atomos's names the module ([below](#what-it-ships-and-what-it-leaves-out)); a stack that did would give it its own with the module's `runstatedir=` argument |
+| The SysV init script | not built (`--disable-sysvinit`) |
+
+`libzfs` reads none of it. Apart from it, `zed.rc`'s `ZED_RUNDIR` and
+`ZED_LOCKDIR` (`/var/run` and `/var/lock`, set in `zed-functions.sh`, not by
+the build) are read only by `zed_rate_limit` and by `all-debug.sh`: of the
+scripts enabled, by `data-notify.sh` alone, once `ZED_NOTIFY_DATA` is set,
+which atomos leaves unset; every event is said in the journal
+(`all-syslog.sh`).
+
+**A rule for the block that puts `pam_zfs_key` into a PAM stack** (the
+coordinator, 2026-12-23): the stack's line passes the module a
+`runstatedir=` of its own, a directory under `/run` that is not `zed`'s.
+The default the build gives it lies in `zed`'s runtime directory, which is
+not there before `zed` has started -- the module makes only the last
+component, so its session counter fails and a dataset's key is never
+unloaded at the last logout -- and which belongs to another unit once it
+is. Today no stack names the module (the profile is left out, below).
 
 ## What it ships, and what it leaves out
 
@@ -153,10 +185,10 @@ is `atomos-init`'s ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
 
 | Test | Level | What it proves |
 | --- | --- | --- |
-| `zfs::tests` (unit) | L1 | One step on a machine with a pool, none without; the result built once and kept, or installed from the store without a build; every refusal says what it was doing; the package ships the signed, compressed modules and what it should, and leaves out what it should; without a db key the modules unsigned, and the package says so; the recipe's commands; the key the same for the same inputs and another for any other (property) |
+| `zfs::tests` (unit) | L1 | One step on a machine with a pool, none without; the result built once and kept, or installed from the store without a build; every refusal says what it was doing; the package ships the signed, compressed modules and what it should, and leaves out what it should; without a db key the modules unsigned, and the package says so; the recipe's commands, its run state in `zed`'s runtime directory among them; the key the same for the same inputs and another for any other (property) |
 | `deb::tests` (unit) | L1 | The package's `control` paragraph, its tar headers, its `ar` layout, the same bytes twice |
 | `atomos-engine` `tests/facility.rs` | L1 | The environment's packages closed over what they need from the verified indexes, and held to; OpenZFS's own signed list of checksums believed under its key and nothing else; a source from the store or fetched and held to its hash; a result kept and found whole, and one whole result of builds that keep it at once; a step's result kept apart by the key that signed it |
-| `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
+| `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; `zed`, its script and its manual page name `/run/zfs-zed`; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
 | `a_machine_with_a_pool_loads_the_openzfs_its_build_signed` (QEMU) | L4 | Under Secure Boot with only the firmware's keys, `modprobe zfs` loads it, its signer is the db certificate, nothing is tainted as unsigned, and `zpool version` names the same release for the programs and the module |
 
 ## Pitfalls
