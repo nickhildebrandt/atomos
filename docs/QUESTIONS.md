@@ -10,6 +10,38 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
+## Q-650 -- How do the patent-pool codecs follow the consent when every program is built once?
+
+The owner's, open (2026-12-23). [Decision
+0318](decisions/0318-one-build-for-every-image.md) builds every program
+once (D-20261223-0852-2, 08:52). [Decision
+0118](decisions/0118-one-consent-for-everything-proprietary.md) ties the
+codecs under patent pools to the project's `proprietary` consent, and at
+05:50 the owner kept Chromium's H.264 and AAC to it with "one build with,
+one without" (D-20261223-0550). In Chromium (`proprietary_codecs`) and in
+Mesa (`video-codecs`, compiled into libgallium beside OpenGL), the codecs
+are build switches: under 0318 each consent value would be a second build.
+Where the codecs are files of their own -- GStreamer's plugins, a
+decoder library -- the consent stays per file and nothing is asked.
+
+- **(a) One build with the codecs, for every image.** The consent then
+  governs only the separate files. Every image distributes the codecs,
+  including where the project said `false`, which 0118 forbids.
+- **(b) A program of its own name.** For example "Chromium with H.264",
+  built once beside the plain one and carried by a consenting image alone:
+  0318 point 3 allows it. Costs a second Chromium build and test each
+  release. For Mesa it means a second graphics stack under its own name.
+- **(c) One build without the codecs, for every image.** In the browser,
+  sites that serve H.264 alone play no video; VP9 and AV1 play. Mesa
+  decodes H.264 and HEVC in hardware nowhere; the consented software
+  decoders play them.
+
+Recommended: (b) for Chromium, which keeps 0118 and D-20261223-0550 within
+0318; (c) for Mesa's hardware decoding, since a second graphics stack
+costs more than software decoding of two formats on a consenting machine.
+No recipe builds either variant until this is answered (03-chromiumbuild,
+05-mesarecipe).
+
 ## Settled
 
 | | Decision, and where it now lives |
