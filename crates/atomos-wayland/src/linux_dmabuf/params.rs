@@ -3,7 +3,6 @@
 //! `zwp_linux_buffer_params_v1`: the planes a client adds one by one, and
 //! the buffer it asks to be made of them, checked as the protocol has it.
 
-use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,14 +11,12 @@ use atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_buffer_params_v1::
     self, Error, Flags, ZwpLinuxBufferParamsV1,
 };
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
-use wayland_server::backend::ClientId;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, New, Resource};
 
 use super::{Dmabuf, DmabufHandler, DmabufState, Format, Served};
-use crate::compositor::exhausted;
+use crate::descriptors::{DescriptorHandler, Descriptors, Kept};
 use crate::geometry::{Buffer, Size};
 use crate::locking::locked;
-use crate::quota;
 
 /// Why a buffer fails where the compositor imports no DMA-BUF any more.
 const NOT_IMPORTING: &str = "the compositor imports no DMA-BUF";
@@ -182,62 +179,21 @@ pub fn check_params(
     })
 }
 
-/// How many planes each client holds, added to a params object or in a
-/// buffer made of them: each is a descriptor the compositor keeps open.
-pub(crate) type Holdings = Mutex<HashMap<ClientId, usize>>;
-
-/// One plane of [`quota::DMABUF_PLANES`] its client holds; given back when
-/// it goes.
-#[derive(Debug)]
-struct Holding {
-    served: Arc<Served>,
-    client: ClientId,
-}
-
-impl Holding {
-    /// One more plane for `client`, where it holds fewer than it may.
-    fn new(served: &Arc<Served>, client: ClientId) -> Option<Self> {
-        let mut holdings = locked(&served.holdings);
-        let held = holdings.entry(client.clone()).or_default();
-        if *held >= quota::DMABUF_PLANES {
-            return None;
-        }
-        *held += 1;
-        Some(Self {
-            served: Arc::clone(served),
-            client,
-        })
-    }
-}
-
-impl Drop for Holding {
-    fn drop(&mut self) {
-        // Its client's count is there: this plane is in it.
-        let mut holdings = locked(&self.served.holdings);
-        let left = holdings.get_mut(&self.client).map(|held| {
-            *held -= 1;
-            *held
-        });
-        if left == Some(0) {
-            holdings.remove(&self.client);
-        }
-    }
-}
-
-/// One plane of a buffer: its DMA-BUF and where in it the plane lies.
+/// One plane of a buffer: its DMA-BUF, kept and counted against its
+/// client's [`crate::quota::DESCRIPTORS`] while the plane lives, and where
+/// in it the plane lies.
 #[derive(Debug)]
 pub struct Plane {
-    fd: OwnedFd,
+    fd: Kept<OwnedFd>,
     offset: u32,
     stride: u32,
-    _held: Holding,
 }
 
 impl Plane {
     /// Its DMA-BUF.
     #[must_use]
     pub const fn fd(&self) -> &OwnedFd {
-        &self.fd
+        self.fd.get()
     }
 
     /// Where it begins, in bytes from its DMA-BUF's start.
@@ -296,6 +252,7 @@ where
     D: Dispatch<ZwpLinuxBufferParamsV1, ParamsData>
         + Dispatch<WlBuffer, Dmabuf>
         + DmabufHandler
+        + DescriptorHandler
         + 'static,
 {
     fn request(
@@ -318,10 +275,9 @@ where
             } => {
                 let modifier = u64::from(modifier_hi) << 32 | u64::from(modifier_lo);
                 add(
-                    client,
+                    (state.descriptors(), client, handle),
                     params,
                     data,
-                    handle,
                     (fd, index),
                     (offset, stride, modifier),
                 );
@@ -358,7 +314,7 @@ where
                 offset: adding.plane.offset,
                 stride: adding.plane.stride,
                 modifier: adding.modifier,
-                length: atomos_syscall::dmabuf::length(&adding.plane.fd),
+                length: atomos_syscall::dmabuf::length(adding.plane.fd()),
             })
         });
         let checked = check_params(
@@ -413,13 +369,12 @@ where
 
 /// `zwp_linux_buffer_params_v1.add`: the plane `fd` at `index`, kept
 /// where the params object is unused, the index free and in range, its
-/// modifier every other plane's (from version 5), and its client holds
-/// fewer planes than it may.
+/// modifier every other plane's (from version 5), and its client, `client`
+/// of `handle`, keeps fewer descriptors than it may in `descriptors`.
 fn add(
-    client: &Client,
+    (descriptors, client, handle): (&Descriptors, &Client, &DisplayHandle),
     params: &ZwpLinuxBufferParamsV1,
     data: &ParamsData,
-    handle: &DisplayHandle,
     (fd, index): (OwnedFd, u32),
     (offset, stride, modifier): (u32, u32, u64),
 ) {
@@ -452,21 +407,11 @@ fn add(
         );
         return;
     }
-    let Some(held) = Holding::new(&data.served, client.id()) else {
-        exhausted(
-            client,
-            handle,
-            "a client held more DMA-BUF planes than it may",
-        );
+    let Some(fd) = descriptors.keep_or_end(client, handle, fd) else {
         return;
     };
     *place = Some(Adding {
-        plane: Plane {
-            fd,
-            offset,
-            stride,
-            _held: held,
-        },
+        plane: Plane { fd, offset, stride },
         modifier,
     });
 }
@@ -728,64 +673,6 @@ mod tests {
                         prop_assert!(u64::from(plane.offset) + u64::from(plane.stride) * rows <= length);
                     }
                 }
-            }
-        }
-    }
-
-    mod holdings {
-        //! A client holds at most `quota::DMABUF_PLANES` planes, each given
-        //! back as it goes, whatever it adds and drops: the bound's
-        //! property test.
-
-        use std::collections::HashMap;
-        use std::os::unix::net::UnixStream;
-        use std::sync::Arc;
-
-        use proptest::prelude::*;
-        use wayland_server::Display;
-        use wayland_server::backend::ClientId;
-
-        use crate::linux_dmabuf::params::Holding;
-        use crate::linux_dmabuf::{Format, FormatTable, Served};
-        use crate::locking::locked;
-        use crate::quota;
-
-        proptest! {
-            #![proptest_config(atomos_testkit::properties::configuration())]
-            #[test]
-            fn a_client_holds_its_planes_up_to_the_bound_and_no_count_outlives_them(
-                steps in prop::collection::vec((0usize..2, prop::bool::weighted(0.8)), 0..1000),
-            ) {
-                let display = Display::<()>::new().expect("a display");
-                let mut handle = display.handle();
-                let mut sockets = Vec::new();
-                let mut clients: Vec<ClientId> = Vec::new();
-                for _ in 0..2 {
-                    let (theirs, ours) = UnixStream::pair().expect("a socket pair");
-                    clients.push(handle.insert_client(theirs, Arc::new(())).expect("a client").id());
-                    sockets.push(ours);
-                }
-                let table = FormatTable::new([Format { fourcc: 1, modifier: 0 }]).expect("a table");
-                let served = Arc::new(Served::new(table, None));
-                let mut held: Vec<Vec<Holding>> = vec![Vec::new(), Vec::new()];
-                for (client, adding) in steps {
-                    if adding {
-                        let taken = Holding::new(&served, clients[client].clone());
-                        prop_assert_eq!(taken.is_some(), held[client].len() < quota::DMABUF_PLANES);
-                        held[client].extend(taken);
-                    } else {
-                        held[client].pop();
-                    }
-                    let expected: HashMap<ClientId, usize> = clients
-                        .iter()
-                        .zip(&held)
-                        .filter(|(_, planes)| !planes.is_empty())
-                        .map(|(id, planes)| (id.clone(), planes.len()))
-                        .collect();
-                    prop_assert_eq!(&*locked(&served.holdings), &expected);
-                }
-                held.clear();
-                prop_assert!(locked(&served.holdings).is_empty());
             }
         }
     }

@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 
 use atomos_wayland::compositor::{CompositorHandler, CompositorState};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
+use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, SeatHandler, SeatState};
 use atomos_wayland::selection::SelectionHandler;
@@ -48,6 +49,7 @@ fn is_input_method(client: &Client) -> bool {
 pub(crate) struct Typist {
     pub(crate) compositor: CompositorState,
     pub(crate) shm: ShmState,
+    pub(crate) descriptors: Descriptors,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
     pub(crate) seat: SeatState,
@@ -95,6 +97,7 @@ impl Typist {
         Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
+            descriptors: Descriptors::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             text_input: TextInputState::new::<Self>(handle),
@@ -150,6 +153,12 @@ impl DataDeviceHandler for Typist {
     fn drag_ended(&mut self) {}
 
     fn drag_refused(&mut self, _origin: &ServerSurface, _serial: Serial) {}
+}
+
+impl DescriptorHandler for Typist {
+    fn descriptors(&self) -> &Descriptors {
+        &self.descriptors
+    }
 }
 
 impl SeatHandler for Typist {
