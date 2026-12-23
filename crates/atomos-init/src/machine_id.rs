@@ -6,7 +6,8 @@
 //! order: ask the firmware's variable which partition the UKI came from, load
 //! the drivers that could show the disk it is on -- the image's own, by the
 //! aliases its kernel's modules declare -- find the partition by reading each
-//! disk's GPT, mount it, and read the ID there or make one.
+//! disk's GPT, mount it where the running machine finds it, and read the ID
+//! there or make one.
 //!
 //! **Never a reason to stop the boot.** A machine that cannot keep its ID
 //! starts with one systemd makes for the boot, which is what every machine
@@ -82,11 +83,17 @@ pub(crate) enum Error {
         /// What the system said.
         why: std::io::Error,
     },
-    /// The ESP could not be let go of.
-    #[error("unmounting {}: {why}", partition.display())]
+    /// The ESP could not be let go of once its ID could not be kept on it.
+    #[error(
+        "{unkept}; and {} stays at {}, as unmounting it failed: {why}",
+        partition.display(),
+        esp::RUNNING_AT
+    )]
     StillMounted {
         /// Its device.
         partition: PathBuf,
+        /// Why the ID could not be kept on it.
+        unkept: Box<Error>,
         /// What the system said.
         why: std::io::Error,
     },
@@ -202,16 +209,19 @@ pub(crate) fn keep(lower: &Path, root: &Path) -> Option<(Booted, String)> {
     let (said, priority, esp) = match kept(lower, root) {
         Ok(Kept::Read { id, booted }) => (
             format!(
-                "atomos-init: the machine ID is {id}, kept on {}\n",
-                booted.partition
+                "atomos-init: the machine ID is {id}, kept on {}, which is at {} for the machine\n",
+                booted.partition,
+                esp::RUNNING_AT
             ),
             Info,
             Some((booted, id)),
         ),
         Ok(Kept::Made { id, booted }) => (
             format!(
-                "atomos-init: the machine ID is {id}, made now and kept on {}\n",
-                booted.partition
+                "atomos-init: the machine ID is {id}, made now and kept on {}, which is at {} for \
+                 the machine\n",
+                booted.partition,
+                esp::RUNNING_AT
             ),
             Info,
             Some((booted, id)),
@@ -233,9 +243,6 @@ pub(crate) fn keep(lower: &Path, root: &Path) -> Option<(Booted, String)> {
         ),
     };
     crate::say(priority, &said);
-    if let Some((booted, _)) = &esp {
-        for_the_machine(root, &booted.partition);
-    }
     esp
 }
 
@@ -255,38 +262,6 @@ pub(crate) fn other_esps(booted: &Booted) -> Vec<PathBuf> {
                 .filter_map(move |number| node(&disk, number))
         })
         .collect()
-}
-
-/// The ESP at `partition`, the ID kept on it, mounted again under `root` at
-/// [`esp::RUNNING_AT`] for the running machine, which keeps the GUID of each
-/// pool it creates there (Q-370), and where an update writes its UKI and
-/// `systemd-bless-boot` marks a counted one good (decision 0061) -- and
-/// said. One that is not is said too, and is never a
-/// reason to stop: a machine without it creates no pool and imports none,
-/// and says so then.
-fn for_the_machine(root: &Path, partition: &str) {
-    use atomos_journal::Priority::{Info, Warning};
-    let at = root.join(esp::RUNNING_AT.trim_start_matches('/'));
-    let mounted = std::fs::create_dir_all(&at)
-        .and_then(|()| sys::mount_inert(partition, &at, "vfat", esp::RUNNING_OPTIONS));
-    let (said, priority) = match mounted {
-        Ok(()) => (
-            format!(
-                "atomos-init: {partition} is at {} for the machine\n",
-                esp::RUNNING_AT
-            ),
-            Info,
-        ),
-        Err(why) => (
-            format!(
-                "atomos-init: {partition} is not at {} for the machine, which creates no pool \
-                 and imports none without it: {why}\n",
-                esp::RUNNING_AT
-            ),
-            Warning,
-        ),
-    };
-    crate::say(priority, &said);
 }
 
 /// A class's device named from its ID (Q-273), under `root`: the `?` of the
@@ -406,7 +381,8 @@ fn named(root: &Path) -> Result<Option<String>, Error> {
     Ok(Some(name))
 }
 
-/// The ID, read or made, written to the new root's `/etc/machine-id`.
+/// The ID, read or made, written to the new root's `/etc/machine-id`; the
+/// ESP it is kept on left mounted at [`esp::RUNNING_AT`] under `root`.
 fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
     let release = std::fs::read_to_string("/proc/sys/kernel/osrelease")
         .map_err(|why| Error::Release { why })?;
@@ -431,30 +407,47 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
             .map(|counted| counted.name),
     };
     repaired(&partition, &started);
-    let mounted = Path::new(esp::MOUNTED_AT);
-    std::fs::create_dir_all(mounted).map_err(|why| Error::Unmade {
-        path: mounted.to_owned(),
+    // Mounted once, where the running machine finds it (decision 0061):
+    // every read-write mount marks the volume as held for writing in its
+    // boot sector until it is let go, so one mount writes that sector half
+    // as often as two, and on a volume a cut power left marked the kernel
+    // warns once.
+    let at = root.join(esp::RUNNING_AT.trim_start_matches('/'));
+    std::fs::create_dir_all(&at).map_err(|why| Error::Unmade {
+        path: at.clone(),
         why,
     })?;
-    if let Err(error) = sys::mount(&partition.display().to_string(), mounted, "vfat", "") {
+    if let Err(error) = sys::mount_inert(
+        &partition.display().to_string(),
+        &at,
+        "vfat",
+        esp::RUNNING_OPTIONS,
+    ) {
         return Err(Error::Unmounted {
             partition,
             why: error,
         });
     }
-    let read_or_made = read_or_make(&mounted.join(esp::ID_FILE));
-    // Let go before anything else is said: what was written is on the disk
-    // once the filesystem is unmounted, and not before.
-    let unmounted = sys::unmount(mounted);
-    let (id, made) = read_or_made?;
-    if let Err(why) = unmounted {
-        return Err(Error::StillMounted { partition, why });
-    }
-
-    let etc = root.join("etc/machine-id");
-    if let Err(why) = std::fs::write(&etc, format!("{id}\n")) {
-        return Err(Error::Unwritten { path: etc, why });
-    }
+    let kept = read_or_make(&at).and_then(|(id, made)| {
+        let etc = root.join("etc/machine-id");
+        std::fs::write(&etc, format!("{id}\n"))
+            .map(|()| (id, made))
+            .map_err(|why| Error::Unwritten { path: etc, why })
+    });
+    let (id, made) = match kept {
+        Ok(kept) => kept,
+        Err(error) => {
+            // Nothing of the machine's is kept on an ESP its ID is not.
+            return Err(match sys::unmount(&at) {
+                Ok(()) => error,
+                Err(why) => Error::StillMounted {
+                    partition,
+                    unkept: Box::new(error),
+                    why,
+                },
+            });
+        }
+    };
     let booted = Booted {
         partition: partition.display().to_string(),
         unique: wanted,
@@ -605,9 +598,12 @@ fn each_forgotten(
     done
 }
 
-/// The ID in the file, or a new one written there where there is no file;
-/// and whether it was made.
-fn read_or_make(file: &Path) -> Result<(String, bool), Error> {
+/// The ID on the ESP mounted at `at`, or a new one written there where there
+/// is no file, on the disk before this returns -- the file, the directory
+/// made for it and the table that gives it room -- as the ESP stays mounted
+/// for the running machine; and whether it was made.
+fn read_or_make(at: &Path) -> Result<(String, bool), Error> {
+    let file = &at.join(esp::ID_FILE);
     match std::fs::read(file) {
         Ok(content) => esp::machine_id(&content)
             .map(|id| (id, false))
@@ -638,6 +634,9 @@ fn read_or_make(file: &Path) -> Result<(String, bool), Error> {
             })?;
             written
                 .write_all(format!("{id}\n").as_bytes())
+                // Everything of the volume written out, and then, by the
+                // file's own sync, past the disk's cache.
+                .and_then(|()| Ok(atomos_syscall::fs::syncfs(&written)?))
                 .and_then(|()| written.sync_all())
                 .map_err(|why| Error::Unwritten {
                     path: file.to_owned(),
@@ -985,7 +984,9 @@ mod tests {
     use atomos_init::esp::medium::Medium;
     use atomos_init::esp::shared::Shared;
 
-    use super::{Modules, Priority, each_forgotten, esp, read_variable, repairs};
+    use super::{
+        Error, Modules, Priority, each_forgotten, esp, read_or_make, read_variable, repairs,
+    };
 
     /// The size of the ESP the tests make.
     const BYTES: u64 = 1 << 30;
@@ -1236,6 +1237,49 @@ mod tests {
                 std::io::Error::from(atomos_syscall_process::Errno::NOENT)
             )),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn an_id_is_made_where_there_is_none_read_after_and_a_file_that_is_no_id_left_as_it_is() {
+        // Q-130 on an ESP's directory: none there, one made and written
+        // whole, which the next read finds; a file that is no machine ID
+        // refused and left as it is -- and, where the ESP it is on cannot
+        // be let go of either, both said, the first cause first.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-machine-id-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let file = at.join(esp::ID_FILE);
+        let (made, fresh) = read_or_make(at).expect("made");
+        assert!(fresh, "an ID was found where there was none");
+        assert_eq!(
+            esp::machine_id(&std::fs::read(&file).expect("written")),
+            Some(made.clone())
+        );
+        assert_eq!(read_or_make(at).expect("read"), (made, false));
+
+        std::fs::write(&file, b"not a machine ID\n").expect("written");
+        let refused = read_or_make(at).expect_err("no ID");
+        assert!(matches!(refused, Error::NotAnId { .. }), "{refused:?}");
+        assert_eq!(
+            std::fs::read(&file).expect("there"),
+            b"not a machine ID\n",
+            "the file was changed"
+        );
+        let held = Error::StillMounted {
+            partition: "/dev/vda1".into(),
+            unkept: Box::new(refused),
+            why: std::io::Error::from_raw_os_error(16),
+        };
+        assert_eq!(
+            atomos_error::said(&held),
+            format!(
+                "{} is not a machine ID, and is left as it is; and /dev/vda1 stays at /efi, as \
+                 unmounting it failed: Device or resource busy (os error 16)",
+                file.display()
+            )
         );
     }
 }

@@ -23,6 +23,10 @@
 //!   zeros nobody needs to hold.
 //! - **No free-space bookkeeping.** Clusters are handed out in order, once.
 //!
+//! - **Written clean.** A volume written here was never held, and says so
+//!   where a reader looks ([`State`]): what a volume records of how it was
+//!   last let go is read back from a disk by [`crate::read::esp`].
+//!
 //! - **In the disk's own sectors.** A FAT's sector is the disk's logical
 //!   sector ([`sector::Size`]): 512 bytes, or 4096 on a disk of native
 //!   4096-byte sectors, where a FAT of 512 is one no reader mounts. A
@@ -645,9 +649,71 @@ fn components(path: &str) -> Result<(String, Vec<String>), Error> {
     ))
 }
 
+/// Where a FAT32 boot sector keeps the state byte: `BS_Reserved1`, at 0x41
+/// (fatgen103, "FAT32 Structure Starting at Offset 36").
+const STATE_BYTE: usize = 0x41;
+
+/// The state byte's bit a read-write mount sets and a clean unmount clears.
+const HELD_FOR_WRITING: u8 = 0x01;
+
+/// `FAT[1]`'s bit that is set while the volume is shut down cleanly:
+/// fatgen103's `ClnShutBitMask` for FAT32, bit 27.
+const CLEAN_SHUTDOWN: u32 = 0x0800_0000;
+
+/// `FAT[1]`'s bit that is set while no disk error was met: fatgen103's
+/// `HrdErrBitMask` for FAT32, bit 26.
+const NO_DISK_ERROR: u32 = 0x0400_0000;
+
+/// What a FAT32 volume records of how it was last let go, in the two places
+/// Microsoft's FAT specification (fatgen103) gives it: the boot sector's
+/// `BS_Reserved1` byte, which Linux's driver keeps as the volume's state,
+/// and the clean-shutdown and disk-error bits of the second entry of its
+/// table, `FAT[1]`. Read by [`crate::read::esp`]; a volume this writes is
+/// [`State::CLEAN`].
+///
+/// Linux's driver sets the state byte's lowest bit when it mounts a volume
+/// read-write and clears it when it lets the volume go; a volume it finds
+/// with the bit set it warns about at that mount ("Volume was not properly
+/// unmounted") and leaves set from then on, for a checker to clear. The
+/// specification has a driver clear `FAT[1]`'s clean-shutdown bit while it
+/// holds the volume and set it again when it lets it go. Both say the same
+/// of the volume: something held it for writing and was cut off before it
+/// let go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct State {
+    /// The boot sector's state byte says a read-write mount still holds the
+    /// volume: one that was never unmounted, or one Linux found so.
+    pub held_for_writing: bool,
+    /// `FAT[1]` says the volume was not shut down cleanly.
+    pub shut_down_uncleanly: bool,
+    /// `FAT[1]` says a disk error was met on it.
+    pub disk_error: bool,
+}
+
+impl State {
+    /// A volume let go cleanly, with no disk error met: as a writer of a
+    /// whole volume leaves it, and every clean unmount.
+    pub const CLEAN: Self = Self {
+        held_for_writing: false,
+        shut_down_uncleanly: false,
+        disk_error: false,
+    };
+
+    /// The state of the volume whose boot sector's first 512 bytes are
+    /// `boot` and whose table's second entry is `second_entry`.
+    #[must_use]
+    pub fn of(boot: &[u8; 512], second_entry: u32) -> Self {
+        Self {
+            held_for_writing: boot[STATE_BYTE] & HELD_FOR_WRITING != 0,
+            shut_down_uncleanly: second_entry & CLEAN_SHUTDOWN == 0,
+            disk_error: second_entry & NO_DISK_ERROR == 0,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{CLUSTER, Counted, FIRST_CLUSTER, RESERVED, TABLES, geometry};
+    use super::{CLUSTER, Counted, FIRST_CLUSTER, RESERVED, State, TABLES, geometry};
     use crate::sector;
 
     #[test]
@@ -712,5 +778,66 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A FAT32 boot sector as fatgen103 lays one out, its state byte
+    /// `state`: the fields this reads, and the signature.
+    fn boot(state: u8) -> [u8; 512] {
+        let mut boot = [0u8; 512];
+        boot[0x40] = 0x80;
+        boot[0x41] = state;
+        boot[0x42] = 0x29;
+        boot[510] = 0x55;
+        boot[511] = 0xAA;
+        boot
+    }
+
+    #[test]
+    fn a_volume_let_go_cleanly_reads_clean() {
+        // fatgen103: FAT[1] of a FAT32 volume is 0x0FFFFFFF as a format
+        // writes it, both high bits set; BS_Reserved1 nought.
+        assert_eq!(State::of(&boot(0x00), 0x0FFF_FFFF), State::CLEAN);
+        // The reserved top four bits are no part of it.
+        assert_eq!(State::of(&boot(0x00), 0xFFFF_FFFF), State::CLEAN);
+    }
+
+    #[test]
+    fn each_mark_of_a_volume_not_let_go_is_read_where_the_specification_puts_it() {
+        // The lowest bit of the state byte, the one Linux's driver sets;
+        // the byte's other bits are no part of it.
+        let held = State::of(&boot(0x01), 0x0FFF_FFFF);
+        assert_eq!(
+            held,
+            State {
+                held_for_writing: true,
+                ..State::CLEAN
+            }
+        );
+        assert_eq!(State::of(&boot(0x02), 0x0FFF_FFFF), State::CLEAN);
+        // ClnShutBitMask, bit 27, cleared.
+        assert_eq!(
+            State::of(&boot(0x00), 0x07FF_FFFF),
+            State {
+                shut_down_uncleanly: true,
+                ..State::CLEAN
+            }
+        );
+        // HrdErrBitMask, bit 26, cleared.
+        assert_eq!(
+            State::of(&boot(0x00), 0x0BFF_FFFF),
+            State {
+                disk_error: true,
+                ..State::CLEAN
+            }
+        );
+        let every = State::of(&boot(0x01), 0x03FF_FFFF);
+        assert_eq!(
+            every,
+            State {
+                held_for_writing: true,
+                shut_down_uncleanly: true,
+                disk_error: true,
+            }
+        );
     }
 }
