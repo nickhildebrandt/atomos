@@ -624,9 +624,29 @@ DMA-BUF is judged before it is imported, because Mesa's software
 rasteriser maps it and reads it as far as its planes say: a descriptor that
 is no DMA-BUF, or planes that reach past their buffer, are refused, never
 read (`docs/desktop/ports/compositor.md`, F-17). The descriptors an app may
-have the compositor hold are bounded (`quota::DMABUF_PLANES`), and the
-session's unit lets the compositor hold the planes of 256 apps at that
-bound open (`LimitNOFILE=66560`).
+have the compositor keep, its pools and its planes together, are bounded
+(`quota::DESCRIPTORS`, 256), and so are its connections: 16 a process or
+a sandboxed app's instance, 256 in all, of which the last 32 are kept for
+the shell's own parts, so that the lock screen connects whatever the apps
+hold. A program that forks counts each child as a process of its own, so
+one that forks a few times can still take the apps' whole share and keep
+the other apps from connecting until its children end; the shell's parts
+keep theirs. Counting an app's processes together, by its unit, is planned
+(roadmap M22.313). A connection past a bound is closed at once; an app's
+refusal is said at most once in ten seconds, with how many were refused
+meanwhile and by which bound, and those left unsaid are said once the ten
+seconds have passed though no refusal follows; a part of the shell's is
+said always. The
+session's unit lets the compositor open every descriptor those bounds
+allow and its own 1024 besides (`LimitNOFILE=154624`), derived from the
+bounds rather than written as a number, so that no app can fill the
+compositor's table by what these bounds count. One road is still open: the
+descriptors a client sends beside messages that take none, which the
+protocol library queues uncounted. 300 such messages leave 8,401
+descriptors held, and once the table is full another client's next
+descriptor arrives closed: at a limit of 256 descriptors, an innocent
+client's surfaces are never made. Counting them against the same bound is
+planned (roadmap M22.5).
 
 **A crash is never a way past the lock.** The session's unit is started
 again whenever its compositor ends, so the compositor keeps whether its

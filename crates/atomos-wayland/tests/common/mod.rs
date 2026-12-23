@@ -216,6 +216,51 @@ impl World<Server> {
         self.acknowledge(&popup.xdg_surface, serial.into());
         popup
     }
+
+    /// Asserts that `neighbour` makes a pool and a surface and is drawn:
+    /// its surface committed with a buffer of the pool, whose pixels the
+    /// compositor reads back as it reads them at a frame.
+    pub(crate) fn assert_neighbour_drawn(&mut self, neighbour: &mut Neighbour) {
+        let handle = neighbour.queue.handle();
+        let registry = neighbour.connection.display().get_registry(&handle, ());
+        self.neighbour_heard(neighbour);
+        let compositor: WlCompositor = bound(
+            &neighbour.heard,
+            &registry,
+            &handle,
+            compositor::COMPOSITOR_VERSION,
+        );
+        let shm: WlShm = bound(&neighbour.heard, &registry, &handle, 1);
+        // Two pixels of 4 bytes, counted up from 1.
+        let file = memory(8);
+        std::os::unix::fs::FileExt::write_all_at(&file, &[1, 2, 3, 4, 5, 6, 7, 8], 0)
+            .expect("the pixels written");
+        let pool = shm.create_pool(file.as_fd(), 8, &handle, ());
+        let buffer = pool.create_buffer(0, 2, 1, 8, wl_shm::Format::Xrgb8888, &handle, ());
+        let surface = compositor.create_surface(&handle, ());
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        self.neighbour_heard(neighbour);
+        assert!(neighbour.connection.protocol_error().is_none());
+        let surface_on_server: atomos_wayland_protocols::wayland::server::wl_surface::WlSurface =
+            neighbour
+                .client
+                .object_from_protocol_id(&self.handle(), surface.id().protocol_id())
+                .expect("the server holds the neighbour's surface");
+        assert!(
+            self.server.committed.contains(&surface_on_server),
+            "the neighbour's surface was committed"
+        );
+        let buffer_on_server: atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer =
+            neighbour
+                .client
+                .object_from_protocol_id(&self.handle(), buffer.id().protocol_id())
+                .expect("the server holds the neighbour's buffer");
+        let mut pixels = Vec::new();
+        atomos_wayland::shm::read_rows(&buffer_on_server, None, &mut pixels)
+            .expect("the neighbour's pixels read");
+        assert_eq!(pixels, [1, 2, 3, 4, 5, 6, 7, 8]);
+    }
 }
 
 impl<S: Served> World<S> {
@@ -687,7 +732,12 @@ impl<S: Served> World<S> {
 }
 
 /// The global `I` the registry offered, bound at `version`.
-fn bound<I>(heard: &Heard, registry: &WlRegistry, queue: &QueueHandle<Heard>, version: u32) -> I
+pub(crate) fn bound<I>(
+    heard: &Heard,
+    registry: &WlRegistry,
+    queue: &QueueHandle<Heard>,
+    version: u32,
+) -> I
 where
     I: Proxy + 'static,
     Heard: Dispatch<I, ()>,
