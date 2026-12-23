@@ -17,7 +17,12 @@
 //! until the claim's time is up; reads the record it said ([`record`]),
 //! takes the unit and its two files away, and keeps the record in the
 //! machine's trend file with when, on which boot of which image, by which
-//! harness and with which status the program ended.
+//! harness and with which status the program ended, and what drew the
+//! machine's frames: the renderer the session's compositor last named in
+//! that boot's journal, or `unknown`. A claim that judges a GPU's frames --
+//! a pointer's or a touchpad's way to the screen -- fails where they were
+//! drawn in software, and a figure of one is invalid where nothing named
+//! the renderer ([`record::judged`]).
 //!
 //! `reboot` is the claim the driver asks itself, because the harness does
 //! not outlive it: the machine restarted -- the reason written to its
@@ -758,6 +763,26 @@ fn identity(remote: &Remote, connect: Duration, within: Duration) -> Result<Iden
     Ok(remote::read(&text(&said))?)
 }
 
+/// What drew the machine's frames in its boot `boot`, as the session's
+/// compositor last said it in that boot's journal ([`record::renderer`]):
+/// [`record::UNKNOWN`] where the journal cannot be read -- the boot gone,
+/// or the machine not answering -- never another boot's word.
+fn renderer_of(remote: &Remote, boot: &str) -> String {
+    let boot = format!("--boot={boot}");
+    let unit = format!("--unit={}", record::SESSION_UNIT);
+    step(
+        remote,
+        CONNECT,
+        &["journalctl", "--quiet", &boot, &unit, "--output=cat"],
+        None,
+        STEP,
+    )
+    .map_or_else(
+        |_| record::UNKNOWN.to_owned(),
+        |said| record::renderer(&text(&said)),
+    )
+}
+
 /// The trend file `named`, or the machine `host`'s default.
 fn trend_of(named: Option<&Path>, host: &str) -> Result<PathBuf, Fault> {
     if let Some(named) = named {
@@ -902,6 +927,7 @@ fn asked(run: &Run) -> Result<Row, Fault> {
             errors: text(&errors),
             source,
         })?;
+    let renderer = renderer_of(remote, &before.boot);
     Ok(Row {
         time: now(),
         machine: remote.destination.clone(),
@@ -909,12 +935,20 @@ fn asked(run: &Run) -> Result<Row, Fault> {
         image: before.image,
         harness: Some(version),
         status: Some(status),
+        renderer,
         record,
     })
 }
 
-/// `row` kept in the trend and said: the status the run ends with.
-fn kept(row: &Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
+/// `row` kept in the trend and said, its record judged by what drew the
+/// machine's frames first ([`record::judged`]): the status the run ends
+/// with. The harness's status is held to the verdict the harness wrote.
+fn kept(row: Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
+    let written = row.record.verdict;
+    let row = Row {
+        record: record::judged(row.record, &row.renderer),
+        ..row
+    };
     let path = match trend_of(named, host) {
         Ok(path) => path,
         Err(fault) => {
@@ -936,17 +970,17 @@ fn kept(row: &Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
     for evidence in &record.evidence {
         output.note(evidence);
     }
-    if let Err(source) = record::append(&path, row) {
+    if let Err(source) = record::append(&path, &row) {
         let fault = Fault::Trend { path, source };
         output.error(&atomos_error::said(&fault));
         return fault.status();
     }
     output.note(&format!("kept in {}", path.display()));
     match row.status {
-        Some(status) if status != i32::from(record.verdict.harness_status()) => {
+        Some(status) if status != i32::from(written.harness_status()) => {
             output.error(&format!(
                 "the harness ended with status {status}, which a record {} does not end with",
-                record.verdict.word()
+                written.word()
             ));
             1
         }
@@ -957,7 +991,7 @@ fn kept(row: &Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
 /// `run` asked: its status.
 fn ran(run: &Run, output: &Output) -> u8 {
     match asked(run) {
-        Ok(row) => kept(&row, run.trend.as_deref(), run.remote.host(), output),
+        Ok(row) => kept(row, run.trend.as_deref(), run.remote.host(), output),
         Err(fault) => {
             output.error(&atomos_error::said(&fault));
             fault.status()
@@ -1131,6 +1165,7 @@ fn rebooting(reboot: &Reboot) -> Result<Row, Fault> {
     let row = |record: Record, boot: String, image: Option<String>| Row {
         time: now(),
         machine: remote.destination.clone(),
+        renderer: renderer_of(remote, &boot),
         boot,
         image,
         harness: None,
@@ -1301,7 +1336,7 @@ fn came_back(
 /// `reboot` made: its status.
 fn rebooted(reboot: &Reboot, output: &Output) -> u8 {
     match rebooting(reboot) {
-        Ok(row) => kept(&row, reboot.trend.as_deref(), reboot.remote.host(), output),
+        Ok(row) => kept(row, reboot.trend.as_deref(), reboot.remote.host(), output),
         Err(fault) => {
             output.error(&atomos_error::said(&fault));
             fault.status()

@@ -43,7 +43,10 @@
 //! needs to be. A GPU with no render node, none the compositor can open,
 //! or one Mesa draws on only in software -- a virtio GPU without virgl --
 //! draws on the card's own open -- with the GPU's driver where Mesa has
-//! one for the card, in software otherwise --, and says which.
+//! one for the card, in software otherwise. Either way it says one line,
+//! `draws with <renderer> on <node>`, ending `, on the GPU` or, as a
+//! warning, `, in software`, which the hardware harness's driver keeps in
+//! each trend row.
 //!
 //! The pointer is on each head's cursor plane where every head has one
 //! ([`cursor`]), and no frame draws it: each move is carried by the
@@ -452,38 +455,28 @@ impl Kms {
         let _virtual = drm::set_client_capability(&card, ClientCapability::CursorPlaneHotspot);
         let uevents = udev::open(udev::DRM).map_err(refused("be watched for hot plugs"))?;
         let mut said = Vec::new();
-        let renderer = match render_node(path) {
-            Some((path, node)) => match on_the_render_node(node) {
-                Ok(renderer) => {
-                    said.push((
-                        Priority::Info,
-                        format!("draws with {} on {}", renderer.name(), path.display()),
-                    ));
-                    renderer
-                }
+        let (renderer, drawn_on) = match render_node(path) {
+            Some((node_path, node)) => match on_the_render_node(node) {
+                Ok(renderer) => (renderer, node_path),
                 Err(error) => {
                     said.push((
                         Priority::Warning,
                         format!(
                             "cannot draw on {}, so draws on the card's own open: {}",
-                            path.display(),
+                            node_path.display(),
                             atomos_error::said(&error)
                         ),
                     ));
-                    on_the_card(&card)?
+                    (on_the_card(&card)?, path.to_owned())
                 }
             },
-            None => on_the_card(&card)?,
+            None => (on_the_card(&card)?, path.to_owned()),
         };
-        if renderer.is_software() {
-            said.push((
-                Priority::Warning,
-                format!(
-                    "draws in software, with {}: every frame costs the processor",
-                    renderer.name()
-                ),
-            ));
-        }
+        said.push(drawn_with(
+            renderer.name(),
+            renderer.is_software(),
+            &drawn_on,
+        ));
         let (cursor_width, cursor_height) = cursor::plane_size(&card);
         let mut kms = Self {
             heads: Vec::new(),
@@ -1195,6 +1188,39 @@ fn on_the_card(card: &File) -> Result<Renderer, Error> {
     renderer_on(node)
 }
 
+/// What every line naming the renderer the frames are drawn with begins
+/// with: said once as the screen is opened, whichever node the renderer is
+/// on. The hardware harness's driver (`cargo xtask hardware`) reads the last
+/// such line of the session's unit into every trend row, so that a figure
+/// measured on a machine says what drew its frames.
+const DRAWS_WITH: &str = "draws with ";
+
+/// How a GPU's own driver's line ends: after the renderer's name and node.
+const ON_THE_GPU: &str = ", on the GPU";
+
+/// How a software rasteriser's line ends, before why that is a warning.
+const IN_SOFTWARE: &str = ", in software";
+
+/// The line that names the renderer `name` drawing on the DRM node
+/// `node`, a software rasteriser where `software`: a warning then, as every
+/// frame costs the processor.
+fn drawn_with(name: &str, software: bool, node: &Path) -> (Priority, String) {
+    if software {
+        (
+            Priority::Warning,
+            format!(
+                "{DRAWS_WITH}{name} on {}{IN_SOFTWARE}: every frame costs the processor",
+                node.display()
+            ),
+        )
+    } else {
+        (
+            Priority::Info,
+            format!("{DRAWS_WITH}{name} on {}{ON_THE_GPU}", node.display()),
+        )
+    }
+}
+
 /// What the device's refusal `source` of what it was asked, `what`, is to
 /// the session: [`session::Error::Away`] where it refused for want of DRM's
 /// master -- `EACCES`, as the kernel's `drm_ioctl_permit` answers an open
@@ -1230,10 +1256,40 @@ fn timing(mode: &Mode) -> Timing {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use atomos_journal::Priority;
     use atomos_syscall_process::Errno;
 
-    use super::{all_or_none, refusal, render_name, still_there};
+    use super::{all_or_none, drawn_with, refusal, render_name, still_there};
     use crate::session;
+
+    #[test]
+    fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
+        // The two forms the hardware harness's driver reads (DRAWS_WITH): a
+        // GPU's driver as information, a software rasteriser as a warning,
+        // each naming the node the frames are drawn on.
+        assert_eq!(
+            drawn_with(
+                "Mesa Intel(R) Graphics (ADL GT2)",
+                false,
+                Path::new("/dev/dri/renderD128")
+            ),
+            (
+                Priority::Info,
+                "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            drawn_with("softpipe", true, Path::new("/dev/dri/card1")),
+            (
+                Priority::Warning,
+                "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor"
+                    .to_owned()
+            )
+        );
+    }
 
     #[test]
     fn the_render_node_is_told_from_a_gpu_s_other_nodes() {
