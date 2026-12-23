@@ -6,7 +6,8 @@
 
 #[expect(
     dead_code,
-    reason = "`run` and a summary read back: this target makes its directories itself"
+    reason = "`run`, a summary read back, a page's commands and a golden copy: this target \
+              makes its directories itself"
 )]
 mod common;
 
@@ -259,7 +260,11 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    assert!(said.contains("said it already"), "{said}");
+    assert_eq!(
+        common::summary::report_line(&said, ".gitignore"),
+        "said it already",
+        "{said}"
+    );
     assert_eq!(
         std::fs::read_to_string(at.join(".gitignore")).expect("there"),
         gitignore,
@@ -329,4 +334,200 @@ fn the_project_s_consent_is_asked_and_never_given_for_anybody() {
     assert!(project.contains("\nproprietary: false\n"), "{project}");
     let (ok, said) = run(&at, &["--yes", "validate"], &[]);
     assert!(!ok && said.contains("proprietary-left-out"), "{said}");
+}
+
+/// The copy of a new project's `AGENTS.md` the manual shows, in its
+/// tutorial's project: every project's is held to it.
+const AGENTS_COPY: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../manual/listings/get-started/first-image/AGENTS.md"
+);
+
+#[test]
+fn a_new_project_s_agents_md_is_the_manual_s_copy_and_names_commands_the_command_line_takes() {
+    // REQ: decision 0277 §10 (F4) -- every new project's AGENTS.md, from
+    // one source with the manual, naming the loop's commands. Technique:
+    // a golden copy for the file (the manual's, which a page shows), and
+    // every command it names, in blocks and prose alike, put to the
+    // grammar. Oracle: the manual's copy, and `atomos_cli::command`, the
+    // parser the program parses with.
+    let (_parent, at) = named_directory("agents");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--people=4",
+            "--mail",
+            "ada@example.org",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert_eq!(
+        common::summary::report_line(&said, "AGENTS.md"),
+        "written: the loop and the limits for agents",
+        "{said}"
+    );
+    let written = std::fs::read_to_string(at.join("AGENTS.md")).expect("written");
+    let mode = std::fs::metadata(at.join("AGENTS.md"))
+        .expect("there")
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o644, "read by whoever reads the project");
+    common::golden::held(
+        Path::new(AGENTS_COPY),
+        "the AGENTS.md atomos init writes",
+        &written,
+    );
+    let named = common::command_lines::shown_on_page("AGENTS.md", &written);
+    let wrong: Vec<String> = named
+        .iter()
+        .filter_map(common::command_lines::refused)
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // The loop's two commands of decision 0277 §10's interface are among
+    // them, and the one an agent never runs is named as such.
+    let commands: Vec<String> = named
+        .iter()
+        .map(|command| {
+            command
+                .words
+                .iter()
+                .take(2)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    for name in ["atomos validate", "atomos test", "atomos publish"] {
+        assert!(
+            commands.iter().any(|command| command == name),
+            "{name}: {commands:?}"
+        );
+    }
+}
+
+#[test]
+fn a_person_s_agents_md_keeps_what_they_wrote_and_gains_the_loop_and_the_limits_after_it() {
+    // REQ: "a file atomos changes keeps what a person wrote" (the schema's
+    // README) for the project's AGENTS.md (decision 0277 §10). Technique:
+    // the partition of a project directory that holds a person's
+    // AGENTS.md already. Oracle: the rule itself -- their bytes first and
+    // whole, then the manual's copy.
+    let (_parent, at) = named_directory("theirs");
+    let theirs = "# Our conventions\n\nFormat with `cargo fmt` before every commit.\n";
+    std::fs::write(at.join("AGENTS.md"), theirs).expect("written");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--people=4",
+            "--mail",
+            "ada@example.org",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert_eq!(
+        common::summary::report_line(&said, "AGENTS.md"),
+        "the loop and the limits for agents added after what it says",
+        "{said}"
+    );
+    let written = std::fs::read_to_string(at.join("AGENTS.md")).expect("there");
+    let copy = std::fs::read_to_string(AGENTS_COPY).expect("the manual's copy");
+    assert_eq!(written, format!("{theirs}\n{copy}"));
+}
+
+#[test]
+fn the_configuration_s_words_agents_md_names_are_the_ones_validate_reads() {
+    // REQ: decision 0277 §10 -- the limits an agent keeps name a test
+    // turned round, `holds: false`, and an `acknowledge` entry; before 1.0
+    // a renamed key is refused at its line (decision 0082), and an agent
+    // told a former word would be misled. Technique: each word written as
+    // the file names it into a project `atomos init` made -- a project that
+    // takes nothing proprietary, whose warning wants an acknowledgement.
+    // Oracle: `atomos validate`, which refuses the project until the entry
+    // is there and then takes it whole.
+    let (_parent, at) = named_directory("words");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--proprietary=false",
+            "--people=4",
+            "--mail",
+            "ada@example.org",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let named = std::fs::read_to_string(at.join("AGENTS.md")).expect("written");
+    for word in ["`holds: false`", "`acknowledge`"] {
+        assert!(named.contains(word), "{word}:\n{named}");
+    }
+    let machine = at.join("words.atomos.yaml");
+    let mut text = std::fs::read_to_string(&machine).expect("written");
+    text.push_str(
+        "\ntests:\n  - name: telnet-gone\n    file: /usr/sbin/telnetd\n    holds: false\n",
+    );
+    std::fs::write(&machine, text).expect("written");
+    let (ok, said) = run(&at, &["--yes", "validate"], &[]);
+    assert!(!ok && said.contains("proprietary-left-out"), "{said}");
+    // The entry as the refusal proposes it, with the digest of the facts
+    // it answers.
+    let digest = said
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("digest: "))
+        .unwrap_or_else(|| panic!("the refusal proposes an entry: {said}"));
+    let project = at.join("atomos.project.yaml");
+    let text = format!(
+        "{}\nacknowledge:\n  - warning: proprietary-left-out\n    digest: {digest}\n    \
+         because: the project admits free software alone\n",
+        std::fs::read_to_string(&project).expect("written")
+    );
+    std::fs::write(&project, text).expect("written");
+    let (ok, said) = run(&at, &["--yes", "validate"], &[]);
+    assert!(ok, "{said}");
+}
+
+#[test]
+fn the_manual_s_agent_guide_shows_the_copy_every_project_s_agents_md_is_held_to() {
+    // REQ: decision 0277 §10 with the brief's "one source shared with the
+    // manual's page, so the two never disagree" (the coordinator's ruling
+    // of 2026-12-23, (a)): the guide shows the loop and the limits as the
+    // file every project gets.
+    // Technique: the guide's blocks read by the manual's one reader of
+    // them. Oracle: the path the guide includes, resolved as mdBook
+    // resolves it from the page, is the copy `atomos init` is held to.
+    let page = Path::new(common::manual::MANUAL).join("src/guides/testing/work-as-an-agent.md");
+    let included: Vec<PathBuf> = common::manual::blocks(&page)
+        .iter()
+        .filter(|block| block.fenced && block.language() == Some("text"))
+        .filter_map(|block| {
+            block
+                .text
+                .trim()
+                .strip_prefix("{{#include ")
+                .and_then(|rest| rest.strip_suffix("}}"))
+                .map(|path| page.parent().expect("its directory").join(path.trim()))
+        })
+        .collect();
+    let copy = Path::new(AGENTS_COPY)
+        .canonicalize()
+        .expect("the copy is there");
+    assert_eq!(
+        included
+            .iter()
+            .filter_map(|path| path.canonicalize().ok())
+            .collect::<Vec<_>>(),
+        [copy],
+        "{}: one block showing the copy, whole",
+        page.display()
+    );
 }
