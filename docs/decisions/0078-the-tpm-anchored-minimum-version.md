@@ -8,6 +8,30 @@ place, the last version proven and marked good")
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. Where this record says the clock "chrony set", read the clock the time service set: the kernel marks it synchronised only through the time service's steerer, from sources that met the quorum (or the hypervisor's clock), and the units that judge by the clock ask the kernel (`atomos-time wait`, `atomos_config::schema::time::waited`) where they asked `chronyc waitsync`. The judgements themselves stand as written.
 
+> **Amended 2026-12-23** (roadmap M9.77; the owner's rule of 2026-12-23
+> 07:20, D-20261223-0720-2: no mark file between two of atomos's
+> programs): the root hash the running system was verified against
+> (check 5, `Machine::root_hash`) is no longer a file `atomos-init` writes
+> at `/run/atomos-init/root-hash` and the writer and the reporter are
+> shown. `atomos-init` makes the verified root's device with the
+> device-mapper identifier (`uuid`) `ATOMOS-VERITY-<root hash>`, from the
+> same reading of the image's own command line its table is loaded with
+> (`atomos_init::verity::Root::identifier`); the kernel never changes a
+> `uuid` once set, and shows it at `/sys/block/<device>/dm/uuid`, where
+> `atomos-update` reads it (`atomos_init::verity::identifier::read`). Of
+> the three sources weighed (measurement
+> [0227](../measurements/0227-where-the-running-root-hash-is-read.md),
+> Debian's 6.12.122 kernel), it is the only one that widens no sandbox:
+> the table (`DM_TABLE_STATUS`) needs `CAP_SYS_ADMIN` and the
+> device-mapper's control device, and `/proc/cmdline` needs `/proc` shown
+> whole (`ProcSubset=pid` hides it); `/sys` every unit already sees
+> read-only. The writer and the reporter lose the `/run/atomos-init` bind;
+> the other readers through `Machine::runs` -- the floor's check, the raise
+> and the hardware's unit -- change nothing in their sandboxes. What they
+> read is the kernel's, not another program's file, and forging it now
+> needs `CAP_SYS_ADMIN` (renaming the device and making another), where
+> the file was any root process's to write.
+
 ## Context
 
 Q-383 (the owner, 2026-12-12): once a new image has passed its boot
