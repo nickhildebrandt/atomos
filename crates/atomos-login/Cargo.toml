@@ -8,6 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password for every way in -- the greeter, a lock screen, and root's programs through pam_exec -- each account's wait after failures, and the person's session started"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+carried = false
+role = "service"
+
 [dependencies]
 # The persons' lines of passwd(5), read by the one reader of them
 # (decision 0290).

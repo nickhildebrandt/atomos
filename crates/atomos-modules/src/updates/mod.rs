@@ -61,7 +61,7 @@ use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
@@ -113,6 +113,21 @@ impl Module for Updates {
 
     fn package_units(&self) -> &'static [&'static str] {
         DECIDED
+    }
+
+    /// `atomos-update`, everyone's to run, as the receiver runs it as an
+    /// account of its own.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::UPDATE,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a machine of a project that admits an administrator, who signs
+    /// and pushes its versions (decisions 0067 and 0098).
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        config.published.is_some()
     }
 
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {

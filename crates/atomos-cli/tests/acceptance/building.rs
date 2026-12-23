@@ -45,16 +45,20 @@ pub(crate) fn shipped(program: &str) -> PathBuf {
     path
 }
 
-/// `--<option> <program>` for every program a release puts beside `atomos`
-/// that `atomos <command>` is handed ([`released::every_program`]), each as
-/// it ships ([`shipped`]). Every program, whatever the machine carries: what
+/// `--program <name>=<path>` for every program a release puts beside
+/// `atomos` that `atomos <command>` is handed ([`released::every_program`]),
+/// each as it ships ([`shipped`]). Every program, whatever the machine carries: what
 /// a machine needs of them is the command's to work out, and one not handed
 /// is looked for beside the tests' `atomos` -- alone in a directory of its
 /// own ([`released::alone`]), where there is none.
 pub(crate) fn every_program(command: &str) -> Vec<std::ffi::OsString> {
     released::every_program(command)
         .into_iter()
-        .flat_map(|(option, program)| [format!("--{option}").into(), shipped(program).into()])
+        .flat_map(|program| {
+            let mut named = std::ffi::OsString::from(format!("{program}="));
+            named.push(shipped(program));
+            ["--program".into(), named]
+        })
         .collect()
 }
 
