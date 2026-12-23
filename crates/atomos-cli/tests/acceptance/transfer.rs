@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Text passed between two apps of a desktop machine (roadmap M22.5, the
+//! compositor's porting record D-10): copied in one and pasted in the
+//! other, selected in one and pasted in the other by the middle button,
+//! and dragged from one into the other -- each by the person's own key or
+//! click on the machine's screen, as the compositor grants a selection
+//! and a drag. The receiving app is the Text Editor, which keeps the text
+//! of a new document as a draft a few seconds after each change: the
+//! draft is what the test reads back.
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::screen::{Button, click, drag, hold_button, point};
+use atomos_testkit::timeout::Timeout;
+
+use super::booted::tail;
+use super::desktop::{PARKED, SCREEN, as_ada, settled};
+
+/// What the Calculator shows as [`super::desktop::the_overview_and_the_switcher`]
+/// leaves it: 6 x 7 worked out.
+const ANSWER: &str = "42";
+
+/// Where the Calculator, as that leaves it, shows the answer.
+const THE_ANSWER: (u32, u32) = (862, 320);
+
+/// The Text Editor's unit.
+const TEXT_EDITOR: &str = "app-de.ts13.atomos.TextEditor.service";
+
+/// The Text Editor's session and drafts, kept aside before the step starts
+/// it and put back once it is stopped, so that the steps after -- Files
+/// opening a note in it, held to a reference picture -- find the Text
+/// Editor as it was, without the draft pasted into here. The copy's name
+/// is none `drafted` reads.
+const KEEP_STATE: &str = "d=~/.local/share/de.ts13.atomos.TextEditor && rm -rf \"$d.kept\" && \
+     { [ ! -e \"$d\" ] || cp -a \"$d\" \"$d.kept\"; }";
+const RESTORE_STATE: &str = "d=~/.local/share/de.ts13.atomos.TextEditor && rm -rf \"$d\" && \
+     { [ ! -e \"$d.kept\" ] || mv \"$d.kept\" \"$d\"; }";
+
+/// An empty part of the Text Editor's header bar, its window centred as it
+/// opens, and where it is moved to: off the Calculator, to the lower left.
+const HEADER: (u32, u32) = (500, 276);
+const MOVED_TO: (u32, u32) = (200, 500);
+
+/// Points in the Text Editor's text, once moved: the middle button pastes
+/// at one, the drag drops at the other.
+const PASTED_AT: (u32, u32) = (340, 700);
+const DROPPED_AT: (u32, u32) = (340, 650);
+
+/// How far the pointer is first moved with the button held: past GTK's
+/// threshold of 8 pixels, at which it starts a drag.
+const NUDGE: u32 = 24;
+
+/// The steps the pointer then takes to where the drag is dropped, each a
+/// motion of its own.
+const STEPS: u32 = 16;
+
+/// The answer passes from the Calculator to the Text Editor three ways,
+/// each read back from the Text Editor's draft: copied by Control+C, which
+/// the Calculator has the keyboard for, and pasted by Control+V in the
+/// Text Editor, started after; selected by a double click in the
+/// Calculator and pasted by a click of the middle button in the Text
+/// Editor's text; and dragged from the Calculator, where it is still
+/// selected, and dropped in the Text Editor's text. The Text Editor is
+/// stopped after.
+pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &Path) {
+    machine
+        .press_together(&["ctrl", "c"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let before = settled(machine, "the Calculator's answer copied");
+    as_ada(
+        port,
+        key,
+        &format!("{KEEP_STATE} && systemctl --user start {TEXT_EDITOR}"),
+        "the Text Editor could not be started",
+    );
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    loop {
+        if settled(machine, "the Text Editor") != before {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the Text Editor drew no window\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    drag(&mut monitor(machine), HEADER, MOVED_TO, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = settled(machine, "the Text Editor moved");
+    // The clipboard: the Text Editor has the keyboard since it opened.
+    machine
+        .press_together(&["ctrl", "v"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let held = drafted(machine, port, key, 0, "the copied answer pasted");
+    // The primary selection.
+    click(&mut monitor(machine), THE_ANSWER, SCREEN, Button::Left, 2)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = settled(machine, "the Calculator's answer selected");
+    click(&mut monitor(machine), PASTED_AT, SCREEN, Button::Middle, 1)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let held = drafted(
+        machine,
+        port,
+        key,
+        held,
+        "the selected answer pasted by the middle button",
+    );
+    dragged(machine);
+    drafted(
+        machine,
+        port,
+        key,
+        held,
+        "the selected answer dragged and dropped",
+    );
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop {TEXT_EDITOR} && {RESTORE_STATE}"),
+        "the Text Editor could not be stopped",
+    );
+    // The pointer parked again where the arranged apps left it, off the
+    // windows the steps after draw and compare.
+    point(&mut monitor(machine), PARKED, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = settled(machine, "the Text Editor gone");
+}
+
+/// The answer, still selected in the Calculator, dragged to the Text
+/// Editor's text and dropped there, paced as a person drags: the button
+/// held past the toolkit's threshold until the compositor says the drag
+/// began -- GTK asks for it once it has read the motion, which under
+/// software rendering comes a second or more late, and a drag asked for
+/// after the release is refused, as Mutter refuses it -- then moved over
+/// the Text Editor, and let go only once the screen is still there, the
+/// Text Editor having read where the drag is and taken it.
+fn dragged(machine: &Machine) {
+    let began = drags_begun(machine);
+    // Pointed at the answer and let rest, then pressed there.
+    point(&mut monitor(machine), THE_ANSWER, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    std::thread::sleep(Duration::from_millis(40));
+    hold_button(&mut monitor(machine), Button::Left, true)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let start = (THE_ANSWER.0 + NUDGE, THE_ANSWER.1);
+    point(&mut monitor(machine), start, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let deadline = Instant::now() + Timeout::Start.duration();
+    while drags_begun(machine) == began {
+        assert!(
+            Instant::now() < deadline,
+            "the drag of the selected answer never began; what the compositor said of \
+             drags:\n{}",
+            drags_said(machine)
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    for step in 1..=STEPS {
+        let between = |from: u32, to: u32| {
+            let moved = (i64::from(to) - i64::from(from)) * i64::from(step) / i64::from(STEPS);
+            u32::try_from(i64::from(from) + moved).unwrap_or(to)
+        };
+        let at = (
+            between(start.0, DROPPED_AT.0),
+            between(start.1, DROPPED_AT.1),
+        );
+        point(&mut monitor(machine), at, SCREEN)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    let _ = settled(machine, "the drag over the Text Editor");
+    hold_button(&mut monitor(machine), Button::Left, false)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// How many drags the compositor said began, by the console.
+fn drags_begun(machine: &Machine) -> usize {
+    plain(&machine.said()).matches("a drag began").count()
+}
+
+/// Every line of the console that tells of a drag: the compositor's
+/// journal says each begun, refused, dropped or cancelled.
+fn drags_said(machine: &Machine) -> String {
+    plain(&machine.said())
+        .lines()
+        .filter(|line| line.contains("a drag "))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// QMP, asked anew for each use: it takes one client at a time.
+fn monitor(machine: &Machine) -> atomos_qemu::monitor::Qmp {
+    machine
+        .monitor()
+        .unwrap_or_else(|error| panic!("QMP: {}", atomos_error::said(&error)))
+}
+
+/// How long the Text Editor's draft stays alike before it is taken as
+/// saved: twice the delay of 3 s the Text Editor saves a draft after its
+/// first change by, so that a paste that landed late is in it.
+const SAVED: Duration = Duration::from_secs(6);
+
+/// Waits until the Text Editor's newest draft holds the answer more often
+/// than the `before` times it held it and has stayed alike for [`SAVED`],
+/// and returns how often it holds it then. Each way of passing the answer
+/// is so proven by a paste of its own, however often a paste before it
+/// landed: the Text Editor repeats a key it reads late on its own, past its
+/// delay of 500 ms, so that one Control+V may paste twice.
+fn drafted(machine: &Machine, port: u16, key: &Path, before: usize, what: &str) -> usize {
+    let deadline = Instant::now() + Timeout::Start.duration();
+    let mut last = (String::new(), Instant::now());
+    loop {
+        let draft = draft(port, key);
+        let held = draft.matches(ANSWER).count();
+        if draft != last.0 {
+            last = (draft.clone(), Instant::now());
+        }
+        if held > before && last.1.elapsed() >= SAVED {
+            println!("{what}: the draft holds {draft:?}");
+            return held;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{what}: the Text Editor's draft holds {draft:?}, the answer {held} time(s), not \
+             more than {before}; what the compositor said of drags:\n{}\n{}",
+            drags_said(machine),
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The Text Editor's newest draft, empty while it has saved none.
+fn draft(port: u16, key: &Path) -> String {
+    as_ada(
+        port,
+        key,
+        "newest=$(find \"$HOME\" -path '*/de.ts13.atomos.TextEditor/drafts/*' -type f \
+         -printf '%T@ %p\\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-); \
+         [ -z \"$newest\" ] || cat \"$newest\"",
+        "the Text Editor's drafts could not be read",
+    )
+}

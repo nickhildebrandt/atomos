@@ -105,6 +105,9 @@ pub enum Role {
     LayerSurface,
     /// The lock screen on one output (`ext_session_lock_surface_v1`).
     LockSurface,
+    /// The image a drag shows under the pointer, a surface of the client
+    /// that started it (`wl_data_device.start_drag`).
+    DragIcon,
 }
 
 /// A surface already had another role than the one it was given.
@@ -741,6 +744,10 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
         && crate::viewporter::pre_commit(surface)
 }
 
+/// `wl_display.error`'s `invalid_method`, "method doesn't exist on the
+/// specified interface or malformed request", as wayland.xml numbers it.
+pub(crate) const INVALID_METHOD: u32 = 1;
+
 /// `wl_display.error`'s `no_memory`, as wayland.xml numbers it:
 /// `wayland-server` hands out no type for the display object's errors.
 pub(crate) const NO_MEMORY: u32 = 2;
@@ -756,6 +763,13 @@ pub(crate) const IMPLEMENTATION: u32 = 3;
 /// the client, which then never learns why.
 pub(crate) fn exhausted(client: &Client, handle: &DisplayHandle, why: &str) {
     post_display_error(&client.id(), handle, NO_MEMORY, why);
+}
+
+/// Ends `client` with `wl_display.invalid_method`: a request whose argument
+/// is malformed beyond what its type allows -- a mime type no type can be
+/// -- where its own interface names no error for it.
+pub(crate) fn malformed(client: &Client, handle: &DisplayHandle, why: &str) {
+    post_display_error(&client.id(), handle, INVALID_METHOD, why);
 }
 
 /// Ends `client` with `wl_display.implementation`: the compositor found

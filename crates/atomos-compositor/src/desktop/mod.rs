@@ -48,7 +48,9 @@
 //! area (`layers`); while the session is locked, nothing but its lock
 //! screen shows or takes input (`lock`). A token lets one client hand the
 //! focus to another (`activation`), and a sandbox's clients connect through
-//! a socket of their own (`sandbox`).
+//! a socket of their own (`sandbox`). Copy and paste is granted for a
+//! client's own input, and a drag follows the pointer to the surface under
+//! it, its icon drawn there (`transfer`).
 
 mod activation;
 mod chrome;
@@ -66,6 +68,7 @@ mod popup;
 mod sandbox;
 mod shell;
 mod switcher;
+mod transfer;
 mod transition;
 mod window;
 mod workspace;
@@ -84,7 +87,7 @@ use atomos_wayland::compositor::{
     Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Role, buffer_size,
     layers, role, surface_tree, with_state,
 };
-use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
+use atomos_wayland::data_device::DataDeviceState;
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
@@ -92,6 +95,7 @@ use atomos_wayland::layer_shell::{Layer, LayerShellState};
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
 use atomos_wayland::output::Output;
 use atomos_wayland::presentation::PresentationState;
+use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
@@ -107,9 +111,9 @@ use atomos_wayland::xdg::{
 use atomos_wayland::{
     delegate_activation, delegate_compositor, delegate_data_device, delegate_fractional_scale,
     delegate_input_method, delegate_layer_shell, delegate_linux_dmabuf, delegate_output,
-    delegate_presentation, delegate_seat, delegate_security_context, delegate_session_lock,
-    delegate_shm, delegate_text_input, delegate_viewporter, delegate_virtual_keyboard,
-    delegate_xdg_shell,
+    delegate_presentation, delegate_primary_selection, delegate_seat, delegate_security_context,
+    delegate_session_lock, delegate_shm, delegate_text_input, delegate_viewporter,
+    delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3;
@@ -437,8 +441,8 @@ impl Desktop {
             .collect();
         let _compositor = CompositorState::new::<Self>(display).compositor_global();
         let _shm = ShmState::new::<Self>(display).global();
-        // GTK 4 asks for a data device manager before it shows a window; a
-        // selection is offered once the clipboard is served (D-10).
+        // The clipboard and drag and drop: public, the clipboard offered to
+        // the client with the keyboard's focus alone (`transfer`, D-10).
         let _data_device = DataDeviceState::new::<Self>(display).global();
         // A surface's crop and scale, its preferred fractional scale and the
         // times frames are shown at: public globals GTK 4 uses where they
@@ -475,7 +479,7 @@ impl Desktop {
             seat.keymap(),
             Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
         );
-        Self {
+        let desktop = Self {
             xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
             seat,
             text_input: TextInputState::new::<Self>(display),
@@ -519,7 +523,12 @@ impl Desktop {
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
             profile: Profile::Desktop,
-        }
+        };
+        // The primary selection: public, offered as the clipboard is
+        // (`transfer`, D-10). Made last, so that every global before it is
+        // announced at the place it had.
+        let _primary_selection = PrimarySelectionState::new::<Self>(display).global();
+        desktop
     }
 
     /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
@@ -761,7 +770,7 @@ impl Desktop {
     }
 
     /// Every surface the next frame shows, by its id: each tree placed,
-    /// and the pointer's image where a client set it.
+    /// a drag's icon, and the pointer's image where a client set it.
     fn shown_surfaces(&self) -> Vec<ObjectId> {
         self.placed()
             .into_iter()
@@ -769,6 +778,7 @@ impl Desktop {
                 Placed::Surface { root, .. } => Some(root),
                 Placed::Fill { .. } | Placed::Close { .. } => None,
             })
+            .chain(self.drag_icon().map(|(icon, _)| icon))
             .chain(self.pointer.cursor_surface())
             .flat_map(|surface| surface_tree(&surface))
             .map(|(surface, _)| surface.id())
@@ -1119,7 +1129,7 @@ impl Desktop {
     /// geometry, a popover's shadow stopped at a hard edge, and each corner
     /// showed a square of it (the live demo, 2026-12-21). Bounded, so that
     /// no client's menu covers another window further than its shadow
-    /// reaches (D-8).
+    /// reaches (D-8). A drag's icon comes last, above every window.
     pub fn visible(&self, area: Rectangle<Logical>) -> impl Iterator<Item = Drawn<'_>> {
         let output = area;
         self.placed()
@@ -1161,6 +1171,13 @@ impl Desktop {
                     }
                 }
             })
+            .chain(
+                // A drag's icon, above every window and under the pointer;
+                // it takes no input, so is in no list `pick` reads.
+                self.drag_icon().into_iter().flat_map(move |(icon, at)| {
+                    self.drawn_tree(&icon, at, None, None, output, alpha(1.0))
+                }),
+            )
     }
 
     /// The textures of `root`'s tree, its window geometry's corner at `at`,
@@ -1665,6 +1682,10 @@ impl CompositorHandler for Desktop {
                 let delta = with_state(surface, |state| state.buffer_delta.take()).flatten();
                 self.cursor_committed(surface, delta);
             }
+            Some(Role::DragIcon) => {
+                let delta = with_state(surface, |state| state.buffer_delta.take()).flatten();
+                self.drag_icon_committed(surface, delta);
+            }
             _ => {}
         }
         if self.damaged {
@@ -1707,8 +1728,6 @@ impl CompositorHandler for Desktop {
         }
     }
 }
-
-impl DataDeviceHandler for Desktop {}
 
 impl XdgShellHandler for Desktop {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
@@ -1921,6 +1940,7 @@ delegate_linux_dmabuf!(Desktop);
 delegate_output!(Desktop);
 delegate_xdg_shell!(Desktop);
 delegate_data_device!(Desktop);
+delegate_primary_selection!(Desktop);
 delegate_seat!(Desktop);
 delegate_text_input!(Desktop);
 delegate_input_method!(Desktop);

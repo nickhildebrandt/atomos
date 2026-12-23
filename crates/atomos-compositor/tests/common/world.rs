@@ -119,6 +119,17 @@ pub(crate) struct Told {
     pub(crate) preferred_scale: Option<u32>,
     /// The activation tokens told, in order.
     pub(crate) tokens: Vec<String>,
+    /// Each clipboard selection the data devices were told of, in order.
+    pub(crate) selections: Vec<Option<wayland_client::protocol::wl_data_offer::WlDataOffer>>,
+    /// Each primary selection the primary selection devices were told of.
+    pub(crate) primary_selections: Vec<
+        Option<atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,
+    >,
+    /// The offer of the drag that entered last, if it carried one.
+    pub(crate) drag_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    /// Each `send` the client's sources were asked for: the mime type and
+    /// the descriptor to write the data to.
+    pub(crate) sends: Vec<(String, std::os::fd::OwnedFd)>,
 }
 
 /// What a presentation feedback was told.

@@ -17,4 +17,5 @@ pub(crate) mod logind;
 pub(crate) mod manager;
 pub(crate) mod screen;
 pub(crate) mod shell;
+pub(crate) mod transfer;
 pub(crate) mod world;

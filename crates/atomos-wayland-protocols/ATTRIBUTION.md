@@ -77,6 +77,8 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   below.
 - `protocols/linux-dmabuf-v1.xml`, from wayland-protocols: Copyright ©
   2014, 2015 Collabora, Ltd.
+- `protocols/primary-selection-unstable-v1.xml`, from wayland-protocols:
+  Copyright © 2015, 2016 Red Hat.
 
 The input method's two protocols and wlr-layer-shell come from wlroots,
 whose `protocol/` directory carries them and no release of wayland or

@@ -4,6 +4,7 @@
 //! handler of the crate and delegates each protocol to it, as a compositor
 //! does.
 
+use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
 use atomos_wayland::access::{self, Privilege};
@@ -17,10 +18,12 @@ use atomos_wayland::layer_shell::{LayerShellHandler, LayerShellState, LayerSurfa
 use atomos_wayland::linux_dmabuf::{Dmabuf, DmabufHandler, DmabufState, Format, FormatTable};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::presentation::PresentationState;
+use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{
     CursorImage, KeymapFile, Modifiers, Repeat, SeatData, SeatHandler, SeatState,
 };
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
+use atomos_wayland::selection::SelectionHandler;
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::{LockSurface, SessionLockState, SessionLocker};
 use atomos_wayland::shell::{Area, ShellHandler, ShellState};
@@ -31,7 +34,6 @@ use atomos_wayland::virtual_keyboard::{VirtualKeyboardHandler, VirtualKeyboardMa
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
-use atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
@@ -140,6 +142,15 @@ pub(crate) fn screen() -> Output {
     )
 }
 
+/// What the test's compositor answers a selection or a drag asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Grants {
+    /// Granted, as for the client's own input.
+    Input,
+    /// Refused, as for a serial of no input of the client's.
+    Nothing,
+}
+
 /// The compositor of the tests: every handler, each call it is told of kept
 /// for the test to read.
 pub(crate) struct Server {
@@ -171,8 +182,21 @@ pub(crate) struct Server {
     pub(crate) requests: Vec<WindowRequest>,
     /// Which requests it acts on: by default every one.
     pub(crate) acting: fn(&WindowRequest) -> bool,
-    /// Each selection a client asked for, in order.
-    pub(crate) selections: Vec<Option<WlDataSource>>,
+    /// `zwp_primary_selection_device_manager_v1`.
+    pub(crate) primary_selection: PrimarySelectionState,
+    /// Whether a selection or a drag asked for is granted: the
+    /// compositor's answer to whether the serial names the client's input.
+    pub(crate) grants: Grants,
+    /// Each client and serial a selection was asked for with, in order.
+    pub(crate) selection_grants: RefCell<Vec<(ClientId, Serial)>>,
+    /// Each client, origin and serial a drag was asked for with, in order.
+    pub(crate) drag_grants: RefCell<Vec<(ClientId, WlSurface, Serial)>>,
+    /// How often a drag began.
+    pub(crate) drags_started: usize,
+    /// How often a drag ended by itself, its source gone.
+    pub(crate) drags_ended: usize,
+    /// How often a drag was refused.
+    pub(crate) drags_refused: usize,
     /// Each cursor a client asked for, in order.
     pub(crate) cursors: Vec<CursorImage>,
     /// Each grab a popup asked for, with its serial, in order: granted.
@@ -260,6 +284,7 @@ impl Served for Server {
             shm: ShmState::new::<Self>(handle),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
+            primary_selection: PrimarySelectionState::new::<Self>(handle),
             output,
             serials,
             created: Vec::new(),
@@ -272,7 +297,12 @@ impl Served for Server {
             popups_destroyed: Vec::new(),
             requests: Vec::new(),
             acting: |_| true,
-            selections: Vec::new(),
+            grants: Grants::Input,
+            selection_grants: RefCell::new(Vec::new()),
+            drag_grants: RefCell::new(Vec::new()),
+            drags_started: 0,
+            drags_ended: 0,
+            drags_refused: 0,
             cursors: Vec::new(),
             grabs: Vec::new(),
             layer_shell,
@@ -365,9 +395,33 @@ impl SeatHandler for Server {
     }
 }
 
+impl SelectionHandler for Server {
+    fn grants_selection(&self, client: &ClientId, serial: Serial) -> bool {
+        self.selection_grants
+            .borrow_mut()
+            .push((client.clone(), serial));
+        self.grants == Grants::Input
+    }
+}
+
 impl DataDeviceHandler for Server {
-    fn selection_requested(&mut self, source: Option<WlDataSource>) {
-        self.selections.push(source);
+    fn grants_drag(&self, client: &ClientId, origin: &WlSurface, serial: Serial) -> bool {
+        self.drag_grants
+            .borrow_mut()
+            .push((client.clone(), origin.clone(), serial));
+        self.grants == Grants::Input
+    }
+
+    fn drag_started(&mut self) {
+        self.drags_started += 1;
+    }
+
+    fn drag_ended(&mut self) {
+        self.drags_ended += 1;
+    }
+
+    fn drag_refused(&mut self, _origin: &WlSurface, _serial: Serial) {
+        self.drags_refused += 1;
     }
 }
 
@@ -406,12 +460,14 @@ impl DmabufHandler for Server {
 }
 
 /// A compositor that keeps every handler's default: what the crate does when
-/// the compositor asks to be told only what it must.
+/// the compositor asks to be told only what it must. It grants no selection
+/// and no drag.
 pub(crate) struct Quiet {
     pub(crate) compositor: CompositorState,
     pub(crate) shm: ShmState,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
+    pub(crate) primary_selection: PrimarySelectionState,
     pub(crate) seat: SeatState,
     pub(crate) committed: usize,
     pub(crate) layer_shell: LayerShellState,
@@ -427,6 +483,7 @@ impl Served for Quiet {
             shm: ShmState::new::<Self>(handle),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
+            primary_selection: PrimarySelectionState::new::<Self>(handle),
             seat: seat::<Self>(handle, serials.clone()),
             committed: 0,
             layer_shell: LayerShellState::new::<Self>(handle, serials.clone()),
@@ -441,7 +498,23 @@ impl CompositorHandler for Quiet {
     }
 }
 
-impl DataDeviceHandler for Quiet {}
+impl SelectionHandler for Quiet {
+    fn grants_selection(&self, _client: &ClientId, _serial: Serial) -> bool {
+        false
+    }
+}
+
+impl DataDeviceHandler for Quiet {
+    fn grants_drag(&self, _client: &ClientId, _origin: &WlSurface, _serial: Serial) -> bool {
+        false
+    }
+
+    fn drag_started(&mut self) {}
+
+    fn drag_ended(&mut self) {}
+
+    fn drag_refused(&mut self, _origin: &WlSurface, _serial: Serial) {}
+}
 
 impl SeatHandler for Quiet {
     fn cursor_image(&mut self, _image: CursorImage) {}
@@ -469,6 +542,7 @@ macro_rules! served {
         atomos_wayland::delegate_output!($state);
         atomos_wayland::delegate_xdg_shell!($state);
         atomos_wayland::delegate_data_device!($state);
+        atomos_wayland::delegate_primary_selection!($state);
         atomos_wayland::delegate_seat!($state);
         atomos_wayland::delegate_presentation!($state);
         atomos_wayland::delegate_viewporter!($state);

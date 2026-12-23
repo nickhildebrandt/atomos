@@ -76,6 +76,7 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter::interface(),
         atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1::interface(),
         atomos_wayland_protocols::wlr_layer_shell::server::zwlr_layer_shell_v1::ZwlrLayerShellV1::interface(),
+        atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1::interface(),
     ]
 }
 
@@ -112,6 +113,9 @@ pub struct Driver {
     next_id: u32,
     /// The globals the run binds.
     bound: Vec<&'static Interface>,
+    /// What the client was sent and has not yet been read as whole
+    /// events: a message may come in parts.
+    incoming: Vec<u8>,
 }
 
 /// One message, as it is framed on the wire, and the descriptors that go
@@ -196,6 +200,7 @@ impl Driver {
                 .into_iter()
                 .filter(|global| globals.contains(&global.name))
                 .collect(),
+            incoming: Vec::new(),
         };
         driver.bind_globals();
         Ok(driver)
@@ -470,7 +475,8 @@ impl Driver {
     }
 
     /// The display dispatched and flushed, and what the client was sent
-    /// read and dropped.
+    /// read: the objects its events make held, those they destroy let go,
+    /// the rest dropped, descriptors closed.
     fn pump(&mut self) {
         // A dispatch error is the backend's own about a client it ended,
         // which `ending` reads.
@@ -479,12 +485,95 @@ impl Driver {
         let mut buffer = [0u8; 4096];
         loop {
             match recvmsg(&self.socket, &mut buffer, RecvFlags::DONTWAIT) {
-                Ok(received) if received.length > 0 => {}
+                Ok(received) if received.length > 0 => {
+                    self.incoming.extend_from_slice(&buffer[..received.length]);
+                }
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
                 Ok(_) | Err(_) => break,
             }
         }
+        self.read_events();
     }
+
+    /// Each whole event of what came in read, as a client's library reads
+    /// it: the object a `new_id` names held -- an offer the compositor
+    /// makes, which the client may then ask of -- with the interface the
+    /// event makes and its sender's version, and an object a destructor
+    /// event names let go. An event of an object the client does not hold
+    /// is passed over by its size.
+    fn read_events(&mut self) {
+        while let Some(header) = self.incoming.get(..HEADER) {
+            let sender = word_at(header, 0);
+            let sized = word_at(header, 4);
+            let size = usize::try_from(sized >> 16).unwrap_or(usize::MAX);
+            if size < HEADER {
+                // Never written by the backend: nothing after it can be
+                // framed.
+                self.incoming.clear();
+                return;
+            }
+            let Some(body) = self.incoming.get(HEADER..size) else {
+                return;
+            };
+            let opcode = usize::try_from(sized & 0xFFFF).unwrap_or(usize::MAX);
+            let held = self.objects.iter().find(|held| held.id == sender).copied();
+            if let Some(event) = held.and_then(|held| held.interface.events.get(opcode)) {
+                let made = new_ids(event.signature, body);
+                if let (Some(held), Some(child)) = (held, event.child_interface) {
+                    for id in made {
+                        self.objects.push(Held {
+                            id,
+                            interface: child,
+                            version: held.version,
+                        });
+                    }
+                }
+                if event.is_destructor {
+                    self.objects.retain(|other| other.id != sender);
+                }
+            }
+            self.incoming.drain(..size);
+        }
+    }
+}
+
+/// The word at `offset` of `bytes`, nought where they end before it.
+fn word_at(bytes: &[u8], offset: usize) -> u32 {
+    bytes
+        .get(offset..offset.saturating_add(4))
+        .and_then(|word| <[u8; 4]>::try_from(word).ok())
+        .map_or(0, u32::from_ne_bytes)
+}
+
+/// The ids an event's `body`, of `signature`, names as new objects: each
+/// argument's place found by its type -- a word for a number, an object or
+/// a new id, a length and the padded bytes for a string or an array,
+/// nothing for a descriptor, which comes beside the bytes.
+fn new_ids(signature: &[ArgumentType], body: &[u8]) -> Vec<u32> {
+    let mut made = Vec::new();
+    let mut offset = 0;
+    for argument in signature {
+        match argument {
+            ArgumentType::NewId => {
+                made.push(word_at(body, offset));
+                offset = offset.saturating_add(4);
+            }
+            ArgumentType::Str(_) | ArgumentType::Array => {
+                let length = usize::try_from(word_at(body, offset)).unwrap_or(usize::MAX);
+                offset = offset
+                    .saturating_add(4)
+                    .saturating_add(length.saturating_add(3) & !3);
+            }
+            ArgumentType::Fd => {}
+            ArgumentType::Int
+            | ArgumentType::Uint
+            | ArgumentType::Fixed
+            | ArgumentType::Object(_) => {
+                offset = offset.saturating_add(4);
+            }
+        }
+    }
+    made
 }
 
 /// A message to object `id`: its header, then `body`.
@@ -551,8 +640,83 @@ fn descriptor(pick: u8) -> Option<OwnedFd> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ACT_BASE, Driver, Ending};
+    use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
+    use atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice;
+    use wayland_server::Resource as _;
+    use wayland_server::backend::protocol::ArgumentType;
+
+    use super::{ACT_BASE, Driver, Ending, Held, frame, new_ids};
     use crate::access::Access;
+
+    /// An event's arguments found by their types: a string's and an
+    /// array's padded bytes passed over, a descriptor taking none, and the
+    /// new id after them read.
+    #[test]
+    fn an_event_s_new_id_is_found_past_every_kind_of_argument() {
+        let mut body = vec![3, 0, 0, 0, b'a', b'b', 0, 0];
+        body.extend([5, 0, 0, 0, 1, 2, 3, 4, 5, 0, 0, 0]);
+        body.extend([7, 0, 0, 0]);
+        body.extend(42u32.to_ne_bytes());
+        let signature = [
+            ArgumentType::Str(wayland_server::backend::protocol::AllowNull::No),
+            ArgumentType::Array,
+            ArgumentType::Fd,
+            ArgumentType::Int,
+            ArgumentType::NewId,
+        ];
+        assert_eq!(new_ids(&signature, &body), [42]);
+        // A body cut short reads as nought where it ends.
+        assert_eq!(new_ids(&signature, &body[..4]), [0]);
+    }
+
+    /// What the client is sent is read as a client's library reads it: an
+    /// offer a device is sent held, with the device's version, a callback
+    /// let go once done, an event of an object not held passed over, a
+    /// message in parts read once whole, and a size no message has ending
+    /// the reading.
+    #[test]
+    fn the_objects_the_compositor_makes_are_held_and_those_it_ends_let_go() {
+        let mut driver = Driver::new(Access::Public, &["wl_compositor"]).expect("the harness");
+        let held = driver.objects.len();
+        driver.objects.push(Held {
+            id: 50,
+            interface: WlDataDevice::interface(),
+            version: 3,
+        });
+        driver.objects.push(Held {
+            id: 51,
+            interface: WlCallback::interface(),
+            version: 1,
+        });
+        // wl_data_device.data_offer of a new offer, 0xff000000.
+        let offer = frame(50, 0, &0xFF00_0000u32.to_ne_bytes());
+        // wl_callback.done, its destructor.
+        let done = frame(51, 0, &7u32.to_ne_bytes());
+        // An event of an object the client never held.
+        let stray = frame(999, 0, &[]);
+        driver.incoming.extend(&stray);
+        driver.incoming.extend(&offer[..6]);
+        driver.read_events();
+        assert_eq!(driver.incoming.len(), 6, "a message in parts waits");
+        driver.incoming.extend(&offer[6..]);
+        driver.incoming.extend(&done);
+        driver.read_events();
+        assert_eq!(driver.incoming, Vec::<u8>::new());
+        let interfaces: Vec<(u32, &str, u32)> = driver.objects[held..]
+            .iter()
+            .map(|held| (held.id, held.interface.name, held.version))
+            .collect();
+        assert_eq!(
+            interfaces,
+            [(50, "wl_data_device", 3), (0xFF00_0000, "wl_data_offer", 3)]
+        );
+        // A size shorter than a header: nothing after it can be framed.
+        driver.incoming.extend([1, 0, 0, 0, 0, 0, 4, 0]);
+        driver.incoming.extend(&done);
+        driver.read_events();
+        assert_eq!(driver.incoming, Vec::<u8>::new());
+        assert_eq!(driver.objects.len(), held + 2);
+    }
 
     /// A window made, committed, configured and its configure
     /// acknowledged: the objects are, in the order the client holds them,
@@ -609,6 +773,72 @@ mod tests {
             Ending::Ended(Some(("xdg_surface".to_owned(), 4)))
         );
         assert!(driver.is_still_serving());
+    }
+
+    /// The seeds of `drive_selections` reach what each is named for: an
+    /// offer held and received from, a primary selection offered again once
+    /// the focus came back, a drag dropped and finished -- a finish before
+    /// its drop would end the client -- and one left and cancelled.
+    #[test]
+    fn the_selection_seeds_reach_their_states() {
+        let seed = |name: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/drive_selections/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let selections = || {
+            Driver::new(
+                Access::Public,
+                &[
+                    "wl_compositor",
+                    "wl_seat",
+                    "wl_data_device_manager",
+                    "zwp_primary_selection_device_manager_v1",
+                ],
+            )
+            .expect("the harness")
+        };
+        let held = |driver: &Driver, interface: &str| {
+            driver
+                .objects
+                .iter()
+                .filter(|held| held.interface.name == interface)
+                .count()
+        };
+        let copy = seed("a-copy-offered-and-received.bin");
+        let (received, let_go) = copy.split_at(copy.len() - 2);
+        let mut driver = selections();
+        assert_eq!(driver.run(received), Ending::Served);
+        assert_eq!(held(&driver, "wl_data_offer"), 1);
+        assert_eq!(driver.run(let_go), Ending::Served);
+        assert_eq!(held(&driver, "wl_data_offer"), 0);
+        let mut driver = selections();
+        let primary = seed("a-primary-selection-offered-and-received.bin");
+        assert_eq!(driver.run(&primary), Ending::Served);
+        // The first offer kept, the second let go.
+        assert_eq!(held(&driver, "zwp_primary_selection_offer_v1"), 1);
+        let dropped = seed("a-drag-dropped-and-finished.bin");
+        let drop = dropped
+            .iter()
+            .position(|byte| *byte == ACT_BASE + 6)
+            .expect("the drop");
+        let (dragging, finished) = dropped.split_at(drop);
+        let mut driver = selections();
+        assert_eq!(driver.run(dragging), Ending::Served);
+        assert!(driver.harness().seat.is_dragging());
+        assert_eq!(held(&driver, "wl_data_offer"), 1);
+        assert_eq!(driver.run(finished), Ending::Served);
+        assert!(!driver.harness().seat.is_dragging());
+        let cancelled = seed("a-drag-left-and-cancelled.bin");
+        let (going, cancel) = cancelled.split_at(cancelled.len() - 1);
+        let mut driver = selections();
+        assert_eq!(driver.run(going), Ending::Served);
+        assert!(driver.harness().seat.is_dragging());
+        assert_eq!(held(&driver, "wl_data_offer"), 2);
+        assert_eq!(driver.run(cancel), Ending::Served);
+        assert!(!driver.harness().seat.is_dragging());
     }
 
     /// The seeds of `drive_viewporter`, `drive_presentation` and

@@ -78,6 +78,8 @@ fn a_panel_sees_the_layer_shell_and_a_public_client_does_not() {
         "wp_fractional_scale_manager_v1",
         "wp_presentation",
         "xdg_activation_v1",
+        "wl_data_device_manager",
+        "zwp_primary_selection_device_manager_v1",
     ] {
         assert!(public.iter().any(|held| held == served), "{public:?}");
     }

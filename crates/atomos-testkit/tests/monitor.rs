@@ -255,3 +255,46 @@ fn a_key_is_held_down_and_let_go_as_its_own_events() {
     assert!(screen::hold(&mut qmp, "nosuchcard", true).is_err());
     assert_eq!(fake.commands().len(), 1);
 }
+
+#[test]
+fn a_button_is_held_let_go_and_clicked_as_qmp_documents_it() {
+    let fake = Fake::start("buttons");
+    let moved = |x: u32, y: u32| {
+        format!(
+            r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"abs","data":{{"axis":"x","value":{x}}}}},{{"type":"abs","data":{{"axis":"y","value":{y}}}}}]}}}}"#
+        )
+    };
+    let button = |name: &str, down: bool| {
+        format!(
+            r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"btn","data":{{"down":{down},"button":"{name}"}}}}]}}}}"#
+        )
+    };
+    let mut qmp = monitor::Qmp::connect(&fake.socket).expect("QMP");
+    // Held down and let go where the pointer is, as a key is held.
+    screen::hold_button(&mut qmp, screen::Button::Left, true).expect("held");
+    screen::hold_button(&mut qmp, screen::Button::Left, false).expect("let go");
+    assert_eq!(
+        fake.commands(),
+        [button("left", true), button("left", false)]
+    );
+    // Clicked twice with the middle button: moved, then pressed and let
+    // go each time.
+    screen::click(
+        &mut qmp,
+        (1280, 800),
+        (1280, 800),
+        screen::Button::Middle,
+        2,
+    )
+    .expect("clicked");
+    assert_eq!(
+        fake.commands(),
+        [
+            moved(32767, 32767),
+            button("middle", true),
+            button("middle", false),
+            button("middle", true),
+            button("middle", false)
+        ]
+    );
+}
