@@ -3,15 +3,17 @@
 //! A file as the repository's rules read it (`atomos-conformance`, decision
 //! 0200): a Rust source of the CI's own crates -- its bytes parsed as Rust,
 //! its syntax tree visited by every rule, and a file that is no Rust the
-//! rules can read a finding of its own -- the gtk-rs macros' list, and a
-//! module's page, read as CommonMark by the docs rules; and the same bytes
-//! stand as a member's manifest, its crate root and its `raw` module, so that
-//! the rules of decision 0286 read them too: the manifests' keys, a root's
-//! attributes, a precondition's definition and its `SAFETY:` comments.
-//! Whoever changes the checkout writes them. Whatever they are, the rules
-//! answer with findings, each in a file of the tree or at a named place of a
-//! rule that the tree does not hold (D8) -- a docs rule's page, a deps rule's manifest or
-//! `CONTRIBUTING.md` -- and never stop.
+//! rules can read a finding of its own -- the gtk-rs macros' list, a
+//! module's page, read as CommonMark by the docs rules, and the bench's
+//! scenarios and its list of accepted slowdowns, as §10's rule reads
+//! them; and the same bytes stand as a member's manifest, its crate root
+//! and its `raw` module, so that the rules of decision 0286 read them too:
+//! the manifests' keys, a root's attributes, a precondition's definition
+//! and its `SAFETY:` comments. Whoever changes the checkout writes them.
+//! Whatever they are, the rules answer with findings, each in a file of the
+//! tree or at a named place of a rule that the tree does not hold (D8) -- a
+//! docs rule's page, a deps rule's manifest or `CONTRIBUTING.md` -- and
+//! never stop.
 //!
 //! Under AFL, which builds with `--cfg fuzzing`, proc-macro2 places every
 //! token at the start of the file, so what the order rules make of a
@@ -22,11 +24,13 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 6] = [
+const PATHS: [&str; 8] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-fuzzed/Cargo.toml",
     "crates/atomos-fuzzed/src/lib.rs",
     "crates/atomos-fuzzed/src/raw.rs",
+    "crates/atomos-ci/src/bench/scenario.rs",
+    "ci/bench-accepted.tsv",
     "ci/gtk-macros.tsv",
     "docs/modules/fuzzed.md",
 ];

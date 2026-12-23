@@ -17,6 +17,9 @@ atomos-config = { workspace = true }
 # dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
 thiserror = { workspace = true }
+# A recipe's span on a command's timeline, entered where every module
+# builds from source or takes what was built (roadmap M15.49).
+tracing = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it

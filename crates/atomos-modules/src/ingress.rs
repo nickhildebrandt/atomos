@@ -93,7 +93,7 @@ use atomos_ingress::xdp::layout::{
 use atomos_ingress::xdp::{Attachment, Protection};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::facility::{Facility, Package};
+use atomos_modulekit::facility::{Facility, Made, Package, recipe};
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::Rootfs;
@@ -266,12 +266,12 @@ impl Ingress {
             Error::sandboxed(ID, "naming the environment's packages", refusal)
         })?;
         let key = key(self.cache_epoch(), &packages, pinned);
-        let (results, from) = if let Some(results) = facility.built(&key) {
-            (results, "kept")
-        } else {
-            let results = compiled(facility, (&named, &packages), build, pinned)?;
-            facility.keep(&key, &results);
-            (results, "compiled")
+        let (results, made) = recipe(facility, &key, || {
+            compiled(facility, (&named, &packages), build, pinned)
+        })?;
+        let from = match made {
+            Made::Kept => "kept",
+            Made::Built => "compiled",
         };
         let Some(object) = results.read(&format!("/{COMPILED}")) else {
             return Err(unsupported(format!(

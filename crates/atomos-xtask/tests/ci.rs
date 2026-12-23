@@ -235,6 +235,7 @@ impl Fixture {
             ("docs/planning/roadmap.md", "# Roadmap\n"),
             ("docs/decisions/README.md", DECISIONS),
             ("docs/measurements/README.md", "# Measurements\n"),
+            ("ci/bench-accepted.tsv", "# no slowdown accepted\n"),
         ] {
             fixture.write(path, text);
         }

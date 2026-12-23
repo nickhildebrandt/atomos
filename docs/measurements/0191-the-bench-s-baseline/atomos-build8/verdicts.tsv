@@ -1,0 +1,9 @@
+scenario	pass	measure	before_median_s	candidate_median_s	factor	low	high	confidence	least	verdict	gate
+laptop-cold	first	wall	104.577	89.894	0.8304	0.5804	1.1315	0.9913	0.03	same	said
+laptop-cold	first	cpu	302.760	297.765	0.9694	0.8905	1.0582	0.9913	0.03	same	held
+laptop-warm	first	wall	2.683	2.693	1.0067	0.9681	1.0617	0.9917	0.10	same	said
+laptop-warm	first	cpu	9.840	9.745	0.9950	0.9787	1.0410	0.9917	0.10	same	held
+lobby-cold	first	wall	64.440	56.172	0.8791	0.5908	1.1952	0.9913	0.03	same	said
+lobby-cold	first	cpu	243.410	226.000	0.9706	0.8520	1.0986	0.9913	0.03	same	held
+lobby-warm	first	wall	2.765	2.472	0.9627	0.6551	1.5750	0.9917	0.10	same	said
+lobby-warm	first	cpu	7.965	7.880	0.9936	0.9593	1.1802	0.9917	0.10	same	held

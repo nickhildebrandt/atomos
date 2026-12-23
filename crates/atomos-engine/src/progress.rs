@@ -98,6 +98,56 @@ pub struct Silent;
 
 impl Progress for Silent {}
 
+/// What a stage is, for whoever times a build by its phases (roadmap
+/// M15.49): the phase of the work, and for a step of the plan the module
+/// that does it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Whether the sandbox can be made, asked before anything is fetched.
+    Check,
+    /// The archive and what the steps download: the signed release files,
+    /// the package indexes read, the rescue shell, the pinned downloads.
+    Fetch,
+    /// A step of the plan, by the module that does it: its packages
+    /// resolved, installed and configured, or its recipe built.
+    Step(&'static str),
+    /// The tree made ready to ship: the kernel taken out, the vault put in,
+    /// the tree audited, its packages recorded, the package tooling taken
+    /// out.
+    Assemble,
+    /// The tree compressed.
+    Pack,
+    /// The initramfs and the unified kernel image put together, and signed.
+    Boot,
+    /// The unified kernel image written.
+    Output,
+}
+
+impl Kind {
+    /// The phase's word, as a timeline names it.
+    #[must_use]
+    pub fn phase(self) -> &'static str {
+        match self {
+            Self::Check => "check",
+            Self::Fetch => "fetch",
+            Self::Step(_) => "step",
+            Self::Assemble => "assemble",
+            Self::Pack => "pack",
+            Self::Boot => "boot",
+            Self::Output => "output",
+        }
+    }
+
+    /// The module that does the stage, for a step of the plan.
+    #[must_use]
+    pub fn module(self) -> Option<&'static str> {
+        match self {
+            Self::Step(module) => Some(module),
+            _ => None,
+        }
+    }
+}
+
 /// Every stage of one build, in the order it goes through them, known before
 /// the first begins.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +155,8 @@ pub struct Stages {
     names: Vec<String>,
     /// Each stage's limit, in the same order.
     bounds: Vec<Bound>,
+    /// What each stage is, in the same order.
+    kinds: Vec<Kind>,
     at: At,
 }
 
@@ -140,13 +192,16 @@ impl Stages {
     /// `atomos-node`, whose certificate it gives it, or not.
     pub(crate) fn of(plan: &Plan, (vaulted, dyndns, node): (bool, bool, bool)) -> Self {
         let mut listed = Listed::default();
-        let mut next = |name: &str, limit| listed.phase(name.to_owned(), limit);
+        let mut next = |name: &str, kind, limit| listed.phase(name.to_owned(), kind, limit);
         let sandbox = plan
             .installs()
-            .then(|| next("Check build sandbox", limits::SANDBOX));
-        let release = next("Verify signed Debian archive release", limits::RELEASE);
-        let indexes = next("Read package indexes", limits::INDEXES);
-        let rescue = next("Fetch rescue shell (busybox-static)", limits::RESCUE);
+            .then(|| next("Check build sandbox", Kind::Check, limits::SANDBOX));
+        let [release, indexes, rescue] = [
+            ("Verify signed Debian archive release", limits::RELEASE),
+            ("Read package indexes", limits::INDEXES),
+            ("Fetch rescue shell (busybox-static)", limits::RESCUE),
+        ]
+        .map(|(name, limit)| next(name, Kind::Fetch, limit));
         let wanted = plan.downloads();
         let downloads = (!wanted.is_empty()).then(|| {
             let names: Vec<&str> = wanted.iter().map(|(wanted, _)| wanted.name).collect();
@@ -156,6 +211,7 @@ impl Stages {
                 .fold(0, u64::saturating_add);
             next(
                 &format!("Pin downloads: {}", names.join(", ")),
+                Kind::Fetch,
                 limits::DOWNLOADS.and(std::time::Duration::from_secs(bytes.div_ceil(1 << 20))),
             )
         });
@@ -167,39 +223,52 @@ impl Stages {
                 .as_ref()
                 .map_or_default(|declared| format!(", from {declared}"));
             listed.add(
-                step.summary.clone(),
+                (step.summary.clone(), Kind::Step(planned.module)),
                 format!("step {:?} (module {}{from})", step.summary, planned.module),
                 step.limit,
             );
         }
-        let mut next = |name: &str, limit| listed.phase(name.to_owned(), limit);
-        let kernel = next("Extract kernel for boot image", limits::KERNEL);
-        let vault = vaulted.then(|| {
-            next(
-                match (dyndns, node) {
-                    (true, true) => {
-                        "Install the vault, the keyring that opens it, atomos-dyndns and \
-                         atomos-node"
-                    }
-                    (true, false) => {
-                        "Install the vault, the keyring that opens it and atomos-dyndns"
-                    }
-                    (false, true) => "Install the vault, the keyring that opens it and atomos-node",
-                    (false, false) => "Install the vault and the keyring that opens it",
-                },
-                limits::VAULT,
-            )
-        });
-        let audit = next("Audit root filesystem for shipping", limits::AUDIT);
-        let inventory = next("Record installed packages", limits::INVENTORY);
-        let tooling = next("Remove package tooling", limits::TOOLING);
-        let pack = next("Compress root filesystem (squashfs, zstd)", limits::PACK);
-        let boot = next("Assemble initramfs and unified kernel image", limits::BOOT);
-        let outputs = next("Write unified kernel image", limits::OUTPUT);
-        let Listed { names, bounds } = listed;
+        let mut next = |name: &str, kind, limit| listed.phase(name.to_owned(), kind, limit);
+        let kernel = next(
+            "Extract kernel for boot image",
+            Kind::Assemble,
+            limits::KERNEL,
+        );
+        let vault = vaulted.then(|| next(vault_named(dyndns, node), Kind::Assemble, limits::VAULT));
+        let [audit, inventory, tooling, pack, boot, outputs] = [
+            (
+                "Audit root filesystem for shipping",
+                Kind::Assemble,
+                limits::AUDIT,
+            ),
+            (
+                "Record installed packages",
+                Kind::Assemble,
+                limits::INVENTORY,
+            ),
+            ("Remove package tooling", Kind::Assemble, limits::TOOLING),
+            (
+                "Compress root filesystem (squashfs, zstd)",
+                Kind::Pack,
+                limits::PACK,
+            ),
+            (
+                "Assemble initramfs and unified kernel image",
+                Kind::Boot,
+                limits::BOOT,
+            ),
+            ("Write unified kernel image", Kind::Output, limits::OUTPUT),
+        ]
+        .map(|(name, kind, limit)| next(name, kind, limit));
+        let Listed {
+            names,
+            bounds,
+            kinds,
+        } = listed;
         Self {
             names,
             bounds,
+            kinds,
             at: At {
                 sandbox,
                 release,
@@ -230,9 +299,29 @@ impl Stages {
         &self.bounds
     }
 
+    /// What each stage is, in the order of [`Stages::names`].
+    #[must_use]
+    pub fn kinds(&self) -> &[Kind] {
+        &self.kinds
+    }
+
     /// Where each stage is among them.
     pub(crate) fn at(&self) -> &At {
         &self.at
+    }
+}
+
+/// The stage that puts the vault and the keyring in, named for what comes
+/// with them: `atomos-dyndns`, whose secret the keyring gives it, and
+/// `atomos-node`, whose certificate it gives it.
+fn vault_named(dyndns: bool, node: bool) -> &'static str {
+    match (dyndns, node) {
+        (true, true) => {
+            "Install the vault, the keyring that opens it, atomos-dyndns and atomos-node"
+        }
+        (true, false) => "Install the vault, the keyring that opens it and atomos-dyndns",
+        (false, true) => "Install the vault, the keyring that opens it and atomos-node",
+        (false, false) => "Install the vault and the keyring that opens it",
     }
 }
 
@@ -241,20 +330,22 @@ impl Stages {
 struct Listed {
     names: Vec<String>,
     bounds: Vec<Bound>,
+    kinds: Vec<Kind>,
 }
 
 impl Listed {
-    /// One more stage, which a report calls `what`: its place.
-    fn add(&mut self, name: String, what: String, limit: Limit) -> usize {
+    /// One more stage, of a kind, which a report calls `what`: its place.
+    fn add(&mut self, (name, kind): (String, Kind), what: String, limit: Limit) -> usize {
         self.bounds.push(Bound { what, limit });
+        self.kinds.push(kind);
         self.names.push(name);
         self.names.len() - 1
     }
 
     /// One more of the build's own phases.
-    fn phase(&mut self, name: String, limit: Limit) -> usize {
+    fn phase(&mut self, name: String, kind: Kind, limit: Limit) -> usize {
         let what = format!("stage {name:?}");
-        self.add(name, what, limit)
+        self.add((name, kind), what, limit)
     }
 }
 

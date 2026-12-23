@@ -73,7 +73,7 @@ use std::io::Write as _;
 use atomos_config::schema::Config;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::facility::{Facility, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package, Pinned, recipe};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
@@ -335,12 +335,12 @@ impl Module for Zfs {
             .packages(&named)
             .map_err(refused("naming the environment's packages"))?;
         let key = key(self.cache_epoch(), &kernel, &packages);
-        let (results, from) = if let Some(results) = facility.built(&key) {
-            (results, "kept")
-        } else {
-            let results = built(facility, (&named, &packages), build)?;
-            facility.keep(&key, &results);
-            (results, "built")
+        let (results, made) = recipe(facility, &key, || {
+            built(facility, (&named, &packages), build)
+        })?;
+        let from = match made {
+            Made::Kept => "kept",
+            Made::Built => "built",
         };
         let compiled = started.elapsed();
         let package = packaged(facility, &results, &kernel)?;

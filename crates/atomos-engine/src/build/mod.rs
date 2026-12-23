@@ -688,6 +688,8 @@ fn booting(
 
 /// `bytes` signed with the build's db key (Q-137).
 fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
+    // The signing's phase on a command's timeline (roadmap M15.49).
+    let _signing = tracing::info_span!("sign").entered();
     delivery.signer.sign(bytes).map_err(Error::from)
 }
 

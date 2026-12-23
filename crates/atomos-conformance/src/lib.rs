@@ -72,6 +72,10 @@
 //!   error ([`errors`](self));
 //! - **C-UNSAFE-2** (§3), every precondition of an exception crate held by
 //!   a running test ([`preconditions`](self));
+//! - **§10**, the slowdowns the bench accepts: every line of
+//!   `ci/bench-accepted.tsv` as its head says -- a scenario of the bench's,
+//!   a factor above 1, the commit of `main` in full, why, and a row of the
+//!   roadmap ([`accepted`]), whose reading of the list the bench shares.
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
@@ -111,6 +115,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod accepted;
 mod catalogue;
 mod change;
 pub mod commits;
@@ -332,8 +337,8 @@ pub struct Rule {
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential,
-    /// no secret printed, the desktop's one motion, no conflict's marker
-    /// and an index's id naming one row.
+    /// no secret printed, the desktop's one motion, no conflict's marker,
+    /// an index's id naming one row, and the bench's accepted slowdowns.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -357,6 +362,7 @@ pub const RULES: &[Rule] = &[
     markers::RULE,
     records::RULE,
     catalogue::RULE,
+    accepted::RULE,
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
@@ -469,7 +475,8 @@ mod tests {
                 "\u{a7}13",
                 "C-FORM-1",
                 "C-FORM-2",
-                "C-ERROR-1"
+                "C-ERROR-1",
+                "\u{a7}10"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
@@ -690,7 +697,10 @@ mod tests {
         ) {
             let mut tree = Tree::new();
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
-            tree.insert("crates/atomos-ci/src/bytes.rs", bytes);
+            tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
+            tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);
+            tree.insert("ci/bench-accepted.tsv", text.as_bytes());
+            tree.insert("docs/planning/roadmap.md", text.as_bytes());
             tree.insert("docs/modules/any.md", text.as_bytes());
             // The gtk-rs macros' list, which R6.5 finds absent otherwise.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
@@ -702,6 +712,7 @@ mod tests {
                 prop_assert!(
                     finding.path.starts_with("crates/")
                         || finding.path.starts_with("docs/")
+                        || finding.path == "ci/bench-accepted.tsv"
                         || deps
                             .iter()
                             .any(|place| !place.is_empty() && finding.path.starts_with(place))
