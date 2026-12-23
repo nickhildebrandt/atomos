@@ -17,8 +17,10 @@
 //!   none of its templates or code giving one of its own;
 //! - its [`activation`]: its desktop entry and its application as every
 //!   launcher reaches them on the bus;
-//! - and, last, its window at the smallest size, 360 by 294, with nothing
-//!   GTK warns of, and its [`sidebar`] there, collapsed.
+//! - its window at the smallest size, 360 by 294, with nothing GTK warns
+//!   of, and its [`sidebar`] there, collapsed;
+//! - and, last, as they change the window's state, the [`properties`] its
+//!   live objects declare, each change told (R6.6).
 //!
 //! An app whose departure waits for a later step asserts the exact list
 //! this returns, and says why beside it.
@@ -29,7 +31,9 @@ use atomos_desktop_kit::layout::{CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program::Program;
 use gtk::prelude::*;
 
-use crate::{activation, keys, layout, location, manual, menu, motion, operations, sidebar};
+use crate::{
+    activation, keys, layout, location, manual, menu, motion, operations, properties, sidebar,
+};
 
 /// What breaks the rulebook in the app `program` describes: `application`
 /// made of it, `window` its main window as it first opens, and
@@ -80,5 +84,6 @@ pub fn violations(
     ));
     found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
     found.extend(sidebar::violations(window, true));
+    found.extend(properties::violations(window));
     found
 }
