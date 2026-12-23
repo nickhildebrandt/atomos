@@ -802,10 +802,8 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/disks.rs | critical | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md); [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | lays out each disk in the logical sectors of where it goes; a wrong layout leaves a machine unbootable |
 | crates/atomos-engine/src/download.rs | critical | Q-372; REQ-SIGN-30 | publishers' unsigned downloads held to the digest the lock list pins; a fault takes a file other than the one pinned |
 | crates/atomos-engine/src/facility.rs | critical | [0056](../decisions/0056-the-build-sandbox-a-central-facility.md); REQ-SIGN-33; REQ-SIGN-35; REQ-SIGN-36; REQ-SIGN-37 | what a module building from source is given, the verified indexes and the operator's Secure Boot db key among it; a fault hands the key to the wrong step |
-| crates/atomos-engine/src/fetcher.rs | major | [0089](../decisions/0089-dns-threat-feeds.md); [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | puts atomos-feeds into an image that fetches feeds |
 | crates/atomos-engine/src/images.rs | critical | Q-142 | an OCI image a registry serves, taken by its digest; a fault takes an image other than the one named |
 | crates/atomos-engine/src/index.rs | critical | Q-084; REQ-SIGN-27; REQ-SIGN-28 | each package's SHA-256 from Debian's signed Packages index; a wrong checksum accepts a package other than the signed one |
-| crates/atomos-engine/src/ingress.rs | major | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | puts atomos-ingress into an image; the units are the module's |
 | crates/atomos-engine/src/integrity.rs | critical | M15.6; [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); REQ-PERM-43; REQ-PERM-44 | holds what the packages installed to what they say they install, owners and modes among it; a false pass ships a tree the packages did not make |
 | crates/atomos-engine/src/keys.rs | critical | CONTRIBUTING §13 | the cache key over parent, epoch, module and inputs; a key that misses an input serves a step's result the inputs would not produce |
 | crates/atomos-engine/src/layer.rs | critical | CONTRIBUTING §13 | a step's result as bytes, checked against its hash where read and applied to the image; a fault silently changes the image |
@@ -830,7 +828,6 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/progress.rs | major | [0023](../decisions/0023-the-command-line-shows-and-says.md) | what a build says while it runs |
 | crates/atomos-engine/src/proof.rs | critical | [0078](../decisions/0078-the-tpm-anchored-minimum-version.md); Q-325; REQ-SIGN-107 | the manifest that proves the version a build built for the rollback floor; a wrong proof admits an older version |
 | crates/atomos-engine/src/recorded.rs | major | Q-328; M2.7 | a build from an earlier record; a fault refuses or changes the rebuild, found by the comparison |
-| crates/atomos-engine/src/reflect.rs | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | the reflector put into the image of a machine that reflects; a fault fails the build, visibly |
 | crates/atomos-engine/src/rescue.rs | critical | Q-094; REQ-BOOT-29, x29 | the rescue shell every initramfs carries, opened by the kernel command line; a shell reachable without its guard gives root to whoever boots the machine |
 | crates/atomos-engine/src/resolve.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | which packages and in which order from the verified indexes; a fault refuses the build |
 | crates/atomos-engine/src/run.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | does what the plan says, step by step; a failure is named |
@@ -843,11 +840,9 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/snapshot.rs | critical | Q-328; REQ-SIGN-32 | release files of a recorded state held to it |
 | crates/atomos-engine/src/store.rs | major | CONTRIBUTING §13 | asks the cache before and after a step; a fault costs a rebuild |
 | crates/atomos-engine/src/supply.rs | critical | Q-083; Q-328; REQ-SIGN-27; REQ-SIGN-28; REQ-SIGN-31 | the release files and indexes the packages come from, each held to its verified hash; a fault installs from an unverified index |
-| crates/atomos-engine/src/time.rs | major | [0207](../decisions/0207-the-time-service.md) | puts the time service's program into every image; a fault is an image without it, visible at its build |
 | crates/atomos-engine/src/tooling.rs | major | Q-402; M15.29 | takes package tooling out of a finished image; a leftover is found by the audit |
 | crates/atomos-engine/src/tree.rs | major | M12.16 | lays a directory the release built into an image whole |
 | crates/atomos-engine/src/units.rs | major | [0064](../decisions/0064-the-package-free-image.md) | the service units as systemd loads them, for the audit; a fault refuses an image |
-| crates/atomos-engine/src/updater.rs | critical | [0067](../decisions/0067-atomos-writes-its-own-updates.md); [0098](../decisions/0098-versions-pushed-without-a-management-server.md); REQ-UPDATE-1 | puts `atomos-update` into every image that takes updates |
 | crates/atomos-engine/src/upstream.rs | critical | Q-079; REQ-SIGN-1; REQ-SIGN-2; REQ-SIGN-3; REQ-SIGN-4; REQ-SIGN-5; REQ-SIGN-6; REQ-SIGN-7 | fetches and verifies the archive's release files and their dates |
 | crates/atomos-engine/src/variables.rs | major | CONTRIBUTING §14b | resolves every variable once before the build |
 | crates/atomos-engine/src/watchdog.rs | major | [0051](../decisions/0051-every-step-has-a-time-limit.md); Q-303 | holds every stage within its limit; a hang is ended and said |
@@ -1414,6 +1409,7 @@ at the rates that measurement assumes.
 | crates/atomos-power/ | major | [0202](../decisions/0202-atomos-s-own-power-service.md); Q-631 | the power profiles written to the hardware; an error leaves a wrong profile, visibly, and the person chooses again |
 | crates/atomos-power/src/seat.rs | major | REQ-PERM-149 | the user in front of the first seat |
 | crates/atomos-pppoe/ | major | [0145](../decisions/0145-the-pppoe-client.md); M21.9 | PPPoE's and PPP's codec and negotiation automaton, of frames from the provider's line outside the trust boundary; a misread frame is dropped |
+| crates/atomos-programs/ | major | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md); M15.101 | the one table of atomos's programs: each program's place, data and needs, and which an image carries; a fault lays a program in the wrong place or leaves it out, visible at the build and in the record |
 | crates/atomos-provider-simulator/ | major | Q-157; [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the provider `atomos test` dials, test code linked into atomos's command line; a failure fails the operator's test visibly |
 | crates/atomos-publicsuffix/ | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0207](../decisions/0207-the-time-service.md) | the Public Suffix List, read once for every crate that judges a domain; its critical module is named |
 | crates/atomos-publicsuffix/src/lib.rs | critical | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0207](../decisions/0207-the-time-service.md) | refuses a domain on the Public Suffix List; a fault lets a network make the machine resolve its names under a domain anybody can register |

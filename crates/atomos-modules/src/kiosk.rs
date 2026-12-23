@@ -85,7 +85,6 @@
 
 use std::collections::BTreeMap;
 
-use atomos_config::schema::desktop::COMPOSITOR;
 use atomos_config::schema::kiosk::{
     Display, Listed, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT, WATCHDOG,
 };
@@ -664,7 +663,7 @@ fn compositor(shown: &Shown<'_>) -> Service {
     let mut start = vec![
         "/usr/bin/env".to_owned(),
         format!("XDG_RUNTIME_DIR=/run/{STATE}"),
-        COMPOSITOR.to_owned(),
+        atomos_programs::COMPOSITOR.path.to_owned(),
     ];
     if let Some(key) = &shown.administrator_key {
         start.extend(["--administrator-key".to_owned(), key.clone()]);

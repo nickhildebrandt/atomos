@@ -6,28 +6,27 @@
 //!
 //! What it holds, each from where the workspace keeps it:
 //!
-//! - **the internal programs** ([`INTERNAL_PROGRAMS`]) under
-//!   `/usr/lib/atomos` -- the compositor, the broker that wakes the machine,
-//!   the Clocks' alarm service and the Secret Service -- and
-//!   `/usr/libexec/atomos` -- the helpers apps start, Files's thumbnailer
-//!   and the Archive Manager's archive reader -- and **every app of the
-//!   kit** ([`APPS`]) under `/usr/bin`: the release's own programs, as
-//!   cargo built them into the target directory -- the compositor into
-//!   [`COMPOSITOR_PROFILE`]'s directory, every other one into
-//!   [`RELEASE_PROFILE`]'s -- never built here;
-//! - each app's **desktop entry**, `usr/share/applications/<id>.desktop`,
+//! - **every program the Desktop root takes**
+//!   ([`atomos_programs::desktop`]) -- its session's services, the kit's
+//!   apps and what each needs -- where its role puts it: the release's own
+//!   programs, as cargo built them into the target directory, each into its
+//!   profile's directory (the compositor's unwinding one, every other
+//!   `release`), never built here;
+//! - and of each program the data its crate declares: its **desktop entry**, `usr/share/applications/<id>.desktop`,
 //!   its `data/<id>.desktop.in` with every language `po/LINGUAS` ships
 //!   merged in as `msgfmt --desktop` merges them ([`entry`]);
-//! - each app's **message catalogues**, the MO file of every language
+//! - its **message catalogues**, the MO file of every language
 //!   `po/LINGUAS` ships at `usr/share/locale/<language>/LC_MESSAGES/<domain>.mo`,
 //!   written by `atomos-gettext` (decision 0105) -- the domain is the
-//!   app's program's name, as each app's `messages::DOMAIN` says;
-//! - each app's **icons**, its `data/icons/hicolor` as it is, under
+//!   program's name, as each app's `messages::DOMAIN` says;
+//! - its **icons**, its `data/icons/hicolor` as it is, under
 //!   `usr/share/icons/hicolor`;
-//! - each app's **settings schema** at [`SCHEMAS`], which GLib reads from
+//! - its **settings schema** at [`SCHEMAS`], which GLib reads from
 //!   there by `GSETTINGS_SCHEMA_DIR`; the release's shell step
 //!   (`ci/release-flags.sh`'s `release_desktop`) compiles them beside, as
-//!   the one program the bundle needs is GLib's compiler (§3).
+//!   the one program the bundle needs is GLib's compiler (§3);
+//! - its **D-Bus activation file**, `data/<id>.service`, where the session
+//!   bus reads it.
 //!
 //! An app's **AppStream metadata** (`data/<id>.metainfo.xml.in`) is not
 //! in it: it is what a software centre reads, an image has none, and no
@@ -42,8 +41,9 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_config::schema::desktop::{APPS, COMPOSITOR, INTERNAL_PROGRAMS, SCHEMAS};
+use atomos_config::schema::desktop::SCHEMAS;
 use atomos_output::{Output, Summary};
+use atomos_programs::{Datum, Program};
 
 /// Why the bundle could not be made.
 #[derive(Debug, thiserror::Error)]
@@ -107,24 +107,6 @@ pub(crate) struct Laid {
 /// The mode of a program in the bundle.
 const PROGRAM: u32 = 0o755;
 
-/// The cargo profile the compositor is built with: `release`, unwinding, so
-/// that a client whose request fails a handler is ended alone (the
-/// workspace's `Cargo.toml`, roadmap M22.8). A panic strategy is a
-/// profile's, never a package's; `ci/release-flags.sh` builds it so.
-pub(crate) const COMPOSITOR_PROFILE: &str = "release-compositor";
-
-/// The cargo profile every other program of the desktop is built with.
-pub(crate) const RELEASE_PROFILE: &str = "release";
-
-/// The cargo profile the desktop's program `name` is built with.
-fn profile(name: &str) -> &'static str {
-    if Path::new(COMPOSITOR).file_name() == Some(name.as_ref()) {
-        COMPOSITOR_PROFILE
-    } else {
-        RELEASE_PROFILE
-    }
-}
-
 /// The mode of everything else.
 const DATA: u32 = 0o644;
 
@@ -143,8 +125,9 @@ pub(crate) fn build(
 ) -> Result<(), Error> {
     let route = output.route("Build the desktop");
     let gathered = route.add(format!(
-        "Gather the internal programs and the kit's apps from {}, each from its profile's \
-         directory, with the apps' entries, catalogues, icons and schemas",
+        "Gather the programs the Desktop root takes from {}, each from its profile's \
+         directory, with the entries, catalogues, icons, schemas and activation files their \
+         crates declare",
         target.display()
     ));
     let written = route.add(format!("Write them into {}", into.display()));
@@ -167,49 +150,66 @@ pub(crate) fn build(
 }
 
 /// The bundle: every file by its path under the image's root, relative --
-/// the programs from `target`, cargo's target directory, each app's data
-/// from its crate under `crates`, the workspace's directory of crates.
+/// the programs the Desktop root takes from `target`, cargo's target
+/// directory, and each one's data from its crate under `crates`, the
+/// workspace's directory of crates.
 pub(crate) fn tree(crates: &Path, target: &Path) -> Result<BTreeMap<PathBuf, Laid>, Error> {
+    tree_of(&atomos_programs::desktop(), crates, target)
+}
+
+/// [`tree`], of `programs`.
+fn tree_of(
+    programs: &[&'static Program],
+    crates: &Path,
+    target: &Path,
+) -> Result<BTreeMap<PathBuf, Laid>, Error> {
     let mut tree = BTreeMap::new();
-    for internal in INTERNAL_PROGRAMS.map(Path::new) {
-        let name = named(internal);
-        tree.insert(relative(internal), program(target, profile(&name), &name)?);
-    }
-    for app in APPS {
-        let crate_dir = crates.join(app.program);
+    for laid in programs {
+        tree.insert(
+            relative(Path::new(laid.path)),
+            program(target, laid.profile, laid.name)?,
+        );
+        let crate_dir = crates.join(laid.package);
         let data = crate_dir.join("data");
-        tree.insert(
-            PathBuf::from("usr/bin").join(app.program),
-            program(target, profile(app.program), app.program)?,
-        );
-        let languages = catalogues(&crate_dir.join("po"))?;
-        let template = read_text(&data.join(format!("{}.desktop.in", app.identifier)))?;
-        tree.insert(
-            PathBuf::from(format!("usr/share/applications/{}.desktop", app.identifier)),
-            data_file(entry::merged(&template, &languages).into_bytes()),
-        );
-        for (language, catalogue) in &languages {
+        let identifier = laid.identifier.unwrap_or_default();
+        let languages = if laid.carries(Datum::Catalogue) {
+            catalogues(&crate_dir.join("po"))?
+        } else {
+            Vec::new()
+        };
+        if let Some(place) = laid.entry() {
+            let template = read_text(&data.join(format!("{identifier}.desktop.in")))?;
             tree.insert(
-                PathBuf::from(format!(
-                    "usr/share/locale/{language}/LC_MESSAGES/{}.mo",
-                    app.program
-                )),
-                data_file(catalogue.mo()),
+                relative(Path::new(&place)),
+                data_file(entry::merged(&template, &languages).into_bytes()),
             );
         }
-        let icons = data.join("icons/hicolor");
-        for icon in files_under(&icons)? {
-            let path = icons.join(&icon);
+        tree.extend(languages.iter().filter_map(|(language, catalogue)| {
+            laid.catalogue(language)
+                .map(|place| (relative(Path::new(&place)), data_file(catalogue.mo())))
+        }));
+        if laid.carries(Datum::Icons) {
+            let icons = data.join("icons/hicolor");
+            for icon in files_under(&icons)? {
+                let path = icons.join(&icon);
+                tree.insert(
+                    relative(Path::new(atomos_programs::ICONS)).join(&icon),
+                    data_file(read(&path)?),
+                );
+            }
+        }
+        if let Some(schema) = laid.schema() {
             tree.insert(
-                PathBuf::from("usr/share/icons/hicolor").join(&icon),
-                data_file(read(&path)?),
+                relative(Path::new(SCHEMAS)).join(&schema),
+                data_file(read(&data.join(&schema))?),
             );
         }
-        let schema = format!("{}.gschema.xml", app.identifier);
-        tree.insert(
-            relative(Path::new(SCHEMAS)).join(&schema),
-            data_file(read(&data.join(&schema))?),
-        );
+        if let Some(place) = laid.activation() {
+            tree.insert(
+                relative(Path::new(&place)),
+                data_file(read(&data.join(format!("{identifier}.service")))?),
+            );
+        }
     }
     Ok(tree)
 }
@@ -345,12 +345,6 @@ fn relative(path: &Path) -> PathBuf {
     path.strip_prefix("/").unwrap_or(path).to_owned()
 }
 
-/// A path's last name.
-fn named(path: &Path) -> String {
-    path.file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
-}
-
 /// A file read.
 fn read(path: &Path) -> Result<Vec<u8>, Error> {
     std::fs::read(path).map_err(failed("reading", path))
@@ -378,16 +372,26 @@ fn failed(doing: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> Er
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
-    use atomos_config::schema::desktop::{APPS, COMPOSITOR, INTERNAL_PROGRAMS, SCHEMAS};
+    use atomos_config::schema::desktop::SCHEMAS;
+    use atomos_programs::{Datum, Program, Role, desktop};
 
-    use super::{
-        COMPOSITOR_PROFILE, DATA, Error, PROGRAM, RELEASE_PROFILE, entry, languages, profile, tree,
-        write,
-    };
+    use super::{DATA, Error, PROGRAM, entry, languages, tree, tree_of, write};
+
+    /// The apps the Desktop root takes.
+    fn apps() -> Vec<&'static Program> {
+        desktop()
+            .into_iter()
+            .filter(|program| program.role == Role::App)
+            .collect()
+    }
+
+    /// An app's identifier.
+    fn identifier(app: &Program) -> &'static str {
+        app.identifier.expect("an app's identifier")
+    }
 
     /// The workspace's directory of crates, each app's data in its own.
     fn crates() -> PathBuf {
@@ -398,21 +402,10 @@ pub(crate) mod tests {
     /// each in its profile's directory: each a few bytes of its own name.
     pub(crate) fn programs() -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let unwinding = directory.path().join(COMPOSITOR_PROFILE);
-        let release = directory.path().join(RELEASE_PROFILE);
-        std::fs::create_dir(&unwinding).expect("made");
-        std::fs::create_dir(&release).expect("made");
-        for internal in INTERNAL_PROGRAMS {
-            let name = Path::new(internal).file_name().expect("its name");
-            let made = if internal == COMPOSITOR {
-                &unwinding
-            } else {
-                &release
-            };
-            std::fs::write(made.join(name), name.as_encoded_bytes()).expect("written");
-        }
-        for app in APPS {
-            std::fs::write(release.join(app.program), app.program).expect("written");
+        for program in desktop() {
+            let profile = directory.path().join(program.profile);
+            std::fs::create_dir_all(&profile).expect("made");
+            std::fs::write(profile.join(program.name), program.name).expect("written");
         }
         directory
     }
@@ -422,23 +415,20 @@ pub(crate) mod tests {
     /// `fr`, which it does not.
     fn small_workspace() -> tempfile::TempDir {
         let workspace = tempfile::tempdir().expect("a directory of the test's own");
-        for app in APPS {
-            let crate_dir = workspace.path().join("crates").join(app.program);
+        for app in apps() {
+            let crate_dir = workspace.path().join("crates").join(app.package);
             let icons = crate_dir.join("data/icons/hicolor/scalable/apps");
             std::fs::create_dir_all(&icons).expect("made");
             std::fs::create_dir_all(crate_dir.join("po")).expect("made");
-            std::fs::write(icons.join(format!("{}.svg", app.identifier)), "<svg/>")
+            std::fs::write(icons.join(format!("{}.svg", identifier(app))), "<svg/>")
                 .expect("written");
             std::fs::write(
-                crate_dir.join(format!("data/{}.desktop.in", app.identifier)),
-                format!(
-                    "[Desktop Entry]\nName={}\nExec={}\n",
-                    app.program, app.program
-                ),
+                crate_dir.join(format!("data/{}.desktop.in", identifier(app))),
+                format!("[Desktop Entry]\nName={}\nExec={}\n", app.name, app.name),
             )
             .expect("written");
             std::fs::write(
-                crate_dir.join(format!("data/{}.gschema.xml", app.identifier)),
+                crate_dir.join(format!("data/{}.gschema.xml", identifier(app))),
                 "<schemalist/>",
             )
             .expect("written");
@@ -450,11 +440,30 @@ pub(crate) mod tests {
                     format!(
                         "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
                          msgid \"{}\"\nmsgstr \"{language} {}\"\n",
-                        app.program, app.program
+                        app.name, app.name
                     ),
                 )
                 .expect("written");
             }
+        }
+        for laid in desktop()
+            .into_iter()
+            .filter(|laid| laid.carries(Datum::Activation))
+        {
+            let data = workspace
+                .path()
+                .join("crates")
+                .join(laid.package)
+                .join("data");
+            std::fs::create_dir_all(&data).expect("made");
+            std::fs::write(
+                data.join(format!(
+                    "{}.service",
+                    laid.identifier.expect("an identifier")
+                )),
+                "[D-BUS Service]\n",
+            )
+            .expect("written");
         }
         workspace
     }
@@ -464,40 +473,53 @@ pub(crate) mod tests {
         let workspace = small_workspace();
         let programs = programs();
         let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
-        for path in INTERNAL_BY_NAME {
-            let internal = &tree[&PathBuf::from(path)];
-            let name = path.rsplit('/').next().unwrap_or_default();
+        // Every internal program where its role puts it: the services under
+        // usr/lib/atomos, the helpers under usr/libexec/atomos.
+        for laid in desktop().into_iter().filter(|laid| laid.role != Role::App) {
+            let internal = &tree[&PathBuf::from(&laid.path[1..])];
             assert_eq!(
                 (internal.mode, internal.contents.as_slice()),
-                (PROGRAM, name.as_bytes())
+                (PROGRAM, laid.name.as_bytes())
+            );
+        }
+        // Each activation file a program declares, as its crate holds it.
+        let activated: Vec<&Program> = desktop()
+            .into_iter()
+            .filter(|laid| laid.carries(Datum::Activation))
+            .collect();
+        for laid in &activated {
+            let place = laid.activation().expect("an activation file");
+            assert_eq!(
+                tree[&PathBuf::from(&place[1..])].contents,
+                b"[D-BUS Service]\n"
             );
         }
         let schemas = PathBuf::from(SCHEMAS.trim_start_matches('/'));
-        for app in APPS {
-            let program = &tree[&PathBuf::from("usr/bin").join(app.program)];
+        for app in apps() {
+            let program = &tree[&PathBuf::from("usr/bin").join(app.name)];
             assert_eq!(
                 (program.mode, program.contents.as_slice()),
-                (PROGRAM, app.program.as_bytes())
+                (PROGRAM, app.name.as_bytes())
             );
-            let entry =
-                &tree[&PathBuf::from(format!("usr/share/applications/{}.desktop", app.identifier))];
+            let entry = &tree[&PathBuf::from(format!(
+                "usr/share/applications/{}.desktop",
+                identifier(app)
+            ))];
             assert_eq!(entry.mode, DATA);
             assert_eq!(
                 String::from_utf8_lossy(&entry.contents),
                 format!(
                     "[Desktop Entry]\nName[de]=de {0}\nName={0}\nExec={0}\n",
-                    app.program
+                    app.name
                 )
             );
             // German, which LINGUAS ships, as atomos-gettext writes it;
             // French, which it does not, nowhere.
             let po = workspace
                 .path()
-                .join(format!("crates/{}/po/de.po", app.program));
-            let mo = &tree[&PathBuf::from(format!(
-                "usr/share/locale/de/LC_MESSAGES/{}.mo",
-                app.program
-            ))];
+                .join(format!("crates/{}/po/de.po", app.package));
+            let mo =
+                &tree[&PathBuf::from(format!("usr/share/locale/de/LC_MESSAGES/{}.mo", app.name))];
             assert_eq!(
                 mo.contents,
                 atomos_gettext::read(&std::fs::read(po).expect("read"))
@@ -506,82 +528,27 @@ pub(crate) mod tests {
             );
             assert!(!tree.contains_key(&PathBuf::from(format!(
                 "usr/share/locale/fr/LC_MESSAGES/{}.mo",
-                app.program
+                app.name
             ))));
             let icon = &tree[&PathBuf::from(format!(
                 "usr/share/icons/hicolor/scalable/apps/{}.svg",
-                app.identifier
+                identifier(app)
             ))];
             assert_eq!(
                 (icon.mode, icon.contents.as_slice()),
                 (DATA, b"<svg/>".as_slice())
             );
             assert_eq!(
-                tree[&schemas.join(format!("{}.gschema.xml", app.identifier))].contents,
+                tree[&schemas.join(format!("{}.gschema.xml", identifier(app)))].contents,
                 b"<schemalist/>"
             );
         }
-        // Exactly these, by name: the internal programs and the five files
-        // of each app -- a program dropped, added or swapped in the
-        // configuration fails here, where a count would not.
-        let expected: BTreeSet<PathBuf> = INTERNAL_BY_NAME
-            .iter()
-            .map(PathBuf::from)
-            .chain(APPS_BY_NAME.iter().flat_map(|(program, identifier)| {
-                [
-                    format!("usr/bin/{program}"),
-                    format!("usr/share/applications/{identifier}.desktop"),
-                    format!("usr/share/locale/de/LC_MESSAGES/{program}.mo"),
-                    format!("usr/share/icons/hicolor/scalable/apps/{identifier}.svg"),
-                    format!("{}/{identifier}.gschema.xml", schemas.display()),
-                ]
-                .map(PathBuf::from)
-            }))
-            .collect();
-        assert_eq!(tree.keys().cloned().collect::<BTreeSet<_>>(), expected);
-    }
-
-    /// The internal programs the desktop lays, by name -- the test's own
-    /// oracle for `INTERNAL_PROGRAMS`, the one list the bundle, the
-    /// packaging, the release's flags and the package check read: the
-    /// compositor, the broker that wakes the machine, the alarm service, the
-    /// Secret Service and the grant of realtime scheduling, and the helpers
-    /// apps start, Files's thumbnailer and the Archive Manager's archive
-    /// reader.
-    const INTERNAL_BY_NAME: [&str; 7] = [
-        "usr/lib/atomos/atomos-compositor",
-        "usr/lib/atomos/atomos-wake",
-        "usr/lib/atomos/atomos-clocks-alarms",
-        "usr/lib/atomos/atomos-secret-service",
-        "usr/lib/atomos/atomos-realtime",
-        "usr/libexec/atomos/atomos-files-thumbnailer",
-        "usr/libexec/atomos/atomos-archive-reader",
-    ];
-
-    /// The desktop's apps, by name: each one's program and identifier.
-    const APPS_BY_NAME: [(&str, &str); 10] = [
-        ("atomos-text-editor", "de.ts13.atomos.TextEditor"),
-        ("atomos-calculator", "de.ts13.atomos.Calculator"),
-        ("atomos-clocks", "de.ts13.atomos.Clocks"),
-        ("atomos-sound-recorder", "de.ts13.atomos.SoundRecorder"),
-        ("atomos-archive-manager", "de.ts13.atomos.ArchiveManager"),
-        ("atomos-system-settings", "de.ts13.atomos.SystemSettings"),
-        ("atomos-files", "de.ts13.atomos.Files"),
-        ("atomos-console", "de.ts13.atomos.Console"),
-        ("atomos-camera", "de.ts13.atomos.Camera"),
-        ("atomos-system-monitor", "de.ts13.atomos.SystemMonitor"),
-    ];
-
-    #[test]
-    fn the_desktop_s_programs_are_exactly_these_by_name() {
-        // The configuration's lists, held to the names in their order: an
-        // entry dropped, added or swapped fails, as the release's list and
-        // the bundle follow them.
+        // Every program, four files more of each app and each activation
+        // file: nothing else.
         assert_eq!(
-            INTERNAL_PROGRAMS.map(|path| path.trim_start_matches('/')),
-            INTERNAL_BY_NAME
+            tree.len(),
+            desktop().len() + apps().len() * 4 + activated.len()
         );
-        assert_eq!(APPS.map(|app| (app.program, app.identifier)), APPS_BY_NAME);
     }
 
     /// The fewest languages an app of the workspace ships: each shipped 35
@@ -595,19 +562,19 @@ pub(crate) mod tests {
         let programs = programs();
         let tree = tree(&crates, programs.path()).expect("gathered");
         let mut catalogues = 0;
-        for app in APPS {
+        for app in apps() {
             // The domain each app binds is its program's name: what the
             // catalogues are named by.
             let messages =
-                std::fs::read_to_string(crates.join(format!("{}/src/messages.rs", app.program)))
+                std::fs::read_to_string(crates.join(format!("{}/src/messages.rs", app.package)))
                     .expect("the app's messages");
             assert!(
-                messages.contains(&format!("pub const DOMAIN: &str = \"{}\";", app.program)),
+                messages.contains(&format!("pub const DOMAIN: &str = \"{}\";", app.name)),
                 "{} binds another domain",
-                app.program
+                app.name
             );
             let shipped = languages(
-                &std::fs::read_to_string(crates.join(format!("{}/po/LINGUAS", app.program)))
+                &std::fs::read_to_string(crates.join(format!("{}/po/LINGUAS", app.package)))
                     .expect("LINGUAS"),
             );
             // Every language that ships: its catalogue, and the entry's
@@ -618,7 +585,7 @@ pub(crate) mod tests {
             assert!(
                 shipped.len() >= FLOOR,
                 "{} ships {} languages, under {FLOOR}",
-                app.program,
+                app.name,
                 shipped.len()
             );
             catalogues += shipped.len();
@@ -626,14 +593,17 @@ pub(crate) mod tests {
                 assert!(
                     tree.contains_key(&PathBuf::from(format!(
                         "usr/share/locale/{language}/LC_MESSAGES/{}.mo",
-                        app.program
+                        app.name
                     ))),
                     "{} in {language}",
-                    app.program
+                    app.name
                 );
             }
             let entry = String::from_utf8(
-                tree[&PathBuf::from(format!("usr/share/applications/{}.desktop", app.identifier))]
+                tree[&PathBuf::from(format!(
+                    "usr/share/applications/{}.desktop",
+                    identifier(app)
+                ))]
                     .contents
                     .clone(),
             )
@@ -641,17 +611,14 @@ pub(crate) mod tests {
             for language in &shipped {
                 assert!(entry.contains(&format!("\nName[{language}]=")), "{entry}");
             }
+            assert!(entry.contains(&format!("\nExec={}", app.name)), "{entry}");
             assert!(
-                entry.contains(&format!("\nExec={}", app.program)),
-                "{entry}"
-            );
-            assert!(
-                entry.contains(&format!("\nIcon={}\n", app.identifier)),
+                entry.contains(&format!("\nIcon={}\n", identifier(app))),
                 "{entry}"
             );
             for icon in [
-                format!("scalable/apps/{}.svg", app.identifier),
-                format!("symbolic/apps/{}-symbolic.svg", app.identifier),
+                format!("scalable/apps/{}.svg", identifier(app)),
+                format!("symbolic/apps/{}-symbolic.svg", identifier(app)),
             ] {
                 assert!(
                     tree.contains_key(&PathBuf::from("usr/share/icons/hicolor").join(&icon)),
@@ -661,7 +628,10 @@ pub(crate) mod tests {
         }
         // A language ships once its catalogue is complete (the rulebook,
         // R9): every app's floor, over all of them.
-        assert!(catalogues >= FLOOR * APPS.len(), "{catalogues} catalogues");
+        assert!(
+            catalogues >= FLOOR * apps().len(),
+            "{catalogues} catalogues"
+        );
     }
 
     #[test]
@@ -854,44 +824,29 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_release_s_shell_step_names_the_same_programs_and_schema_directory() {
-        // ci/release-flags.sh, which the effect stage and the release step
-        // build the programs by, the package check finds each in the place
-        // it names, and the schemas are compiled in: one list, the
-        // configuration's, each program in the directory the tree lays it
-        // in.
+    fn the_release_s_shell_step_reads_the_table_s_programs_and_this_schema_directory() {
+        // Requirement: ci/release-flags.sh, which the effect stage and the
+        // release step build the programs by, the package check finds each
+        // in the place it names, and the schemas are compiled in, reads
+        // the one table of programs -- its derived lines, which
+        // atomos-programs' own test holds to the table -- and compiles the
+        // schemas where the build lays them. Technique: an inspection of
+        // the script (what the function prints is held to
+        // atomos_programs::desktop() by atomos-cli's released.rs, which runs
+        // it). Oracle: the table's file and SCHEMAS.
         let flags = std::fs::read_to_string(Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../ci/release-flags.sh"
         )))
         .expect("the release's flags");
-        // Each line one quoted word of printf's after its format: the
-        // program, its place, and the profile it is built with -- the
-        // compositor's unwinding, which no other program's is.
-        let listed: Vec<&str> = flags
+        let listed = flags
             .split("release_desktop_programs() {")
             .nth(1)
-            .and_then(|rest| rest.split('}').next())
-            .expect("release_desktop_programs")
-            .split('\'')
-            .skip(3)
-            .step_by(2)
-            .collect();
-        let named: Vec<String> = INTERNAL_PROGRAMS
-            .iter()
-            .map(|internal| {
-                let (place, name) = internal.rsplit_once('/').expect("a path");
-                format!("{name} {} {}", place.trim_start_matches('/'), profile(name))
-            })
-            .chain(
-                APPS.iter()
-                    .map(|app| format!("{} usr/bin {}", app.program, profile(app.program))),
-            )
-            .collect();
-        assert_eq!(listed, named);
-        assert_eq!(
-            listed.first(),
-            Some(&"atomos-compositor usr/lib/atomos release-compositor")
+            .and_then(|rest| rest.split("\n}").next())
+            .expect("release_desktop_programs");
+        assert!(
+            listed.contains("crates/atomos-programs/programs.tsv"),
+            "{listed}"
         );
         assert!(
             flags.contains(&format!("schemas=\"$into{SCHEMAS}\"")),
@@ -906,10 +861,10 @@ pub(crate) mod tests {
         // to the one atomos writes, byte for byte.
         let crates = crates();
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        for app in APPS {
-            let crate_dir = crates.join(app.program);
-            let template = crate_dir.join(format!("data/{}.desktop.in", app.identifier));
-            let written = scratch.path().join(format!("{}.desktop", app.identifier));
+        for app in apps() {
+            let crate_dir = crates.join(app.package);
+            let template = crate_dir.join(format!("data/{}.desktop.in", identifier(app)));
+            let written = scratch.path().join(format!("{}.desktop", identifier(app)));
             let status = atomos_testkit::run::command("msgfmt")
                 .arg("--desktop")
                 .arg("--template")
@@ -929,8 +884,89 @@ pub(crate) mod tests {
                 ),
                 std::fs::read_to_string(&written).expect("written"),
                 "{}",
-                app.identifier
+                identifier(app)
             );
         }
+    }
+
+    /// A service of the session of the test's own: a catalogue, a schema
+    /// and an activation file, no entry and no icons.
+    const SERVICE: Program = Program {
+        name: "atomos-example",
+        package: "atomos-example",
+        role: Role::Service,
+        path: "/usr/lib/atomos/atomos-example",
+        identifier: Some("de.ts13.atomos.Example"),
+        data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
+        session: true,
+        needs: &[],
+        carried: true,
+        profile: "release",
+    };
+
+    #[test]
+    fn an_internal_program_is_gathered_with_its_catalogue_schema_and_activation_file() {
+        // Requirement: an internal program and an app are gathered in one
+        // shape, each kind of data its crate declares (archreview-r3's
+        // addendum, for the session's services). Technique: an example of
+        // a service with every kind but an entry and icons. Oracle: the
+        // D-Bus Specification's place of an activation file, GNU gettext's
+        // of a catalogue, and the desktop's schema directory.
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let crate_dir = workspace.path().join("crates/atomos-example");
+        std::fs::create_dir_all(crate_dir.join("data")).expect("made");
+        std::fs::create_dir_all(crate_dir.join("po")).expect("made");
+        std::fs::write(crate_dir.join("po/LINGUAS"), "de\n").expect("written");
+        std::fs::write(
+            crate_dir.join("po/de.po"),
+            "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
+             msgid \"a\"\nmsgstr \"b\"\n",
+        )
+        .expect("written");
+        std::fs::write(
+            crate_dir.join("data/de.ts13.atomos.Example.gschema.xml"),
+            "<schemalist/>",
+        )
+        .expect("written");
+        std::fs::write(
+            crate_dir.join("data/de.ts13.atomos.Example.service"),
+            "[D-BUS Service]\n",
+        )
+        .expect("written");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::create_dir(target.path().join("release")).expect("made");
+        std::fs::write(target.path().join("release/atomos-example"), "example").expect("written");
+        let tree = tree_of(&[&SERVICE], &workspace.path().join("crates"), target.path())
+            .expect("gathered");
+        let schemas = SCHEMAS.trim_start_matches('/');
+        assert_eq!(
+            tree.iter()
+                .map(|(path, laid)| (path.to_string_lossy().into_owned(), laid.mode))
+                .collect::<Vec<_>>(),
+            [
+                ("usr/lib/atomos/atomos-example".to_owned(), PROGRAM),
+                (
+                    "usr/share/dbus-1/services/de.ts13.atomos.Example.service".to_owned(),
+                    DATA
+                ),
+                (
+                    "usr/share/locale/de/LC_MESSAGES/atomos-example.mo".to_owned(),
+                    DATA
+                ),
+                (
+                    format!("{schemas}/de.ts13.atomos.Example.gschema.xml"),
+                    DATA
+                ),
+            ]
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            tree[&PathBuf::from("usr/share/dbus-1/services/de.ts13.atomos.Example.service")]
+                .contents,
+            b"[D-BUS Service]\n"
+        );
     }
 }
