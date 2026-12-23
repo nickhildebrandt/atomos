@@ -2224,7 +2224,15 @@ leaves a derive list as written, and its `group_imports` is unstable, which
     what no build writes changes the value so made. A field the writer adds
     then reaches every test (stage 3 at 0dd5b3f5 found a record written by
     hand that said nothing of what its image needs, and the installer
-    refused it).
+    refused it). Every YAML file outside `fuzz/` lies beneath a place of
+    the YAML differential -- `PLACES` in atomos-yaml's `tests/corpus.rs`,
+    each `"../../<path>"`, the one list the test reads its files through
+    and its trigger (M0.27) -- so that `make-fixtures.sh`, which freezes
+    every YAML file outside `fuzz/`, freezes its readings anew with no edit
+    by hand (M0.183); a new YAML file elsewhere names its narrowest
+    directory there. **Enforcement:** the lint stage's repository rule
+    §5d.32 (`atomos-conformance`, decision 0200), over the index;
+    `tests/repository.rs` holds the working tree's crates to it alike.
 33. **A test that asks a program** is `#[ignore = "an oracle: needs
     <programs>, and the mechanism stage runs it"]`, word for word, and sits
     with its topic: there is no `*_oracle.rs`. The one other reason is a
@@ -4639,7 +4647,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9) and an index's id naming one row (§8): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9) and an index's id naming one row (§8): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, and only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | licences, advisories -- against the local advisory snapshot, never fetched -- unused and banned dependencies | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |

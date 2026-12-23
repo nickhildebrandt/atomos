@@ -10,15 +10,20 @@
 #
 # Each file is listed by its path from the repository's root with the
 # SHA-256 of its content and what the former parser read: the value as JSON,
-# its keys in order, or the reason it refused the file. Fuzzing corpora are
-# left out: they are inputs made to be refused, not configurations. The
-# files atomos-yaml reads otherwise on purpose -- a YAML 1.1 word, a plain
-# value over several lines -- are kept under "by_design" by hand, each with
-# the refusal atomos-yaml gives instead, and carried over from the file this
+# its keys in order, or the reason it refused the file. The files are every
+# tracked YAML file outside fuzz/: the fuzzing corpora hold inputs made to be
+# refused, not configurations. Each lies beneath a place the test names --
+# PLACES in tests/corpus.rs, the one list of them -- by the lint stage's
+# repository rule §5d.32 (atomos-conformance, M0.183), which reads
+# that list and every such file, so the test reads each file frozen here and
+# a change to one runs it (M0.27), with no edit by hand. The files
+# atomos-yaml reads otherwise on purpose -- a YAML 1.1 word, a plain value
+# over several lines -- are kept under "by_design" by hand, each with the
+# refusal atomos-yaml gives instead, and carried over from the file this
 # script replaces.
 #
-# Run it from anywhere; with the registry's crates at hand, cargo's own
-# CARGO_NET_OFFLINE=true reads them without the network.
+# Run it from anywhere, on the tree as it is; with the registry's crates at
+# hand, cargo's own CARGO_NET_OFFLINE=true reads them without the network.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(git -C "$here" rev-parse --show-toplevel)"
@@ -64,9 +69,9 @@ fn main() {
 }
 EOF
 
-git -C "$root" ls-files -z -- '*.yaml' '*.yml' ':!:fuzz/' |
-    CARGO_TARGET_DIR="$work/target" cargo run --quiet --release \
-        --manifest-path "$work/Cargo.toml" -- "$root" >"$work/readings.jsonl"
+git -C "$root" ls-files -z -- '*.yaml' '*.yml' ':!:fuzz/' >"$work/paths"
+CARGO_TARGET_DIR="$work/target" cargo run --quiet --release \
+    --manifest-path "$work/Cargo.toml" -- "$root" <"$work/paths" >"$work/readings.jsonl"
 
 python3 -I - "$root" "$work/readings.jsonl" "$here/readings.json" <<'EOF'
 import hashlib, json, os, sys
