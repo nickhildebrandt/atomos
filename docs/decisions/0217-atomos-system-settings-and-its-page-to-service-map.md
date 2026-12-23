@@ -9,12 +9,26 @@ for Sound, Users, the clock's synchronisation and the layouts' names) · roadmap
 M22.18, M22.20, M22.75, M22.76, M22.77, M22.78, M22.124, M22.125,
 M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.md`](../desktop/ports/settings.md) ·
 **Amended by:** [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md); [0302](0302-what-a-machine-says-of-itself.md) (proposed: About in two parts)
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
 (Q-417): the interfaces the pages read, now `de.ts13.atomos.NetworkManager` and `de.ts13.atomos.Power` -- built from atomos's one namespace, `de.ts13.atomos`, and
 the former name read nowhere (decision 0082).
+
+> **Amended 2026-12-23** by [decision 0302](0302-what-a-machine-says-of-itself.md)
+> (proposed; the owner, voice, 2026-12-23 03:22 and 03:24, decided that
+> About shows what `atomos status` shows and that Settings is split into
+> atomos and hardware likewise; the two parts' sources below are the study
+> statusview's proposal, which 0302 records): About has two parts. Its
+> atomos part reads `atomos-node`'s status socket (`de.ts13.atomos.Status`), the
+> one service that owns what it shows, at the person's tier: every verdict,
+> the machine's public facts. Its Hardware part reads the hardware library
+> (`atomos-hardware`) directly, since no service owns the hardware's facts;
+> for that part, the rule "through the one service that owns it" below is
+> amended. The About row of the table below is superseded by this note
+> (roadmap M22.254). The open point on who may follow the networks stays
+> open.
 
 ## Context
 
