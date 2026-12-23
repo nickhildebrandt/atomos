@@ -106,6 +106,10 @@ pub fn live_item(item: &glib::Object, position: u32) -> gtk::Widget {
     content.append(&label);
     let section = gio::Menu::new();
     for (index, held) in (0_u32..).zip(item.item().buttons) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a button another app provides to the panel, in that app's own words (ci/owners.tsv)"
+        )]
         let row = gio::MenuItem::new(Some(&held.label), None);
         row.set_action_and_target_value(
             Some(RUN_LIVE_ACTION),

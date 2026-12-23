@@ -14,6 +14,7 @@
 
 use adw::prelude::*;
 use atomos_clocks_model::text::Text;
+use atomos_desktop_kit::label;
 use atomos_gettext::Message;
 
 use crate::messages;
@@ -76,10 +77,8 @@ pub fn offer_undo(
         return None;
     };
     let title = counted(message, count);
-    let toast = adw::Toast::builder()
-        .title(title)
-        .button_label(messages::translated(messages::UNDO))
-        .build();
+    let toast = adw::Toast::builder().title(title).build();
+    label::set_toast_button(&toast, messages::UNDO, messages::translated);
     let undone = std::rc::Rc::new(std::cell::Cell::new(false));
     toast.connect_button_clicked(glib::clone!(
         #[strong]

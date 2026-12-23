@@ -64,8 +64,8 @@ msgstr "ق_ص"
 msgid "_Copy"
 msgstr "ان_سخ"
 
-msgid "Rena_me…"
-msgstr "غيّر الا_سم…"
+msgid "Rena_me"
+msgstr "غيّر الا_سم"
 
 msgid "Mo_ve to Trash"
 msgstr "ا_نقل إلى المهملات"
@@ -73,8 +73,8 @@ msgstr "ا_نقل إلى المهملات"
 msgid "_Restore From Trash"
 msgstr "ا_ستعد من المهملات"
 
-msgid "_Delete Permanently…"
-msgstr "اح_ذف نهائيا…"
+msgid "_Delete Permanently"
+msgstr "اح_ذف نهائيا"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,8 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_مجلد جديد…"
+msgid "New _Folder"
+msgstr "_مجلد جديد"
 
 msgid "_Paste"
 msgstr "أل_صق"
@@ -91,7 +91,7 @@ msgstr "أل_صق"
 msgid "Select _All"
 msgstr "حدِّد ال_كل"
 
-msgid "Empty _Trash…"
+msgid "Empty _Trash"
 msgstr "أفرغ ال_مهملات"
 
 msgid "Files"
@@ -118,8 +118,8 @@ msgstr "منظور القائمة"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "أ_فرغ المهملات…"
+msgid "_Empty Trash"
+msgstr "أ_فرغ المهملات"
 
 msgid "Content View"
 msgstr "عرض المحتوى"
@@ -486,9 +486,6 @@ msgstr "أأفرغ المهملات؟"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "ستحذف كل العناصر الموجودة في المهملات نهائيا."
-
-msgid "Empty _Trash"
-msgstr "أفرغ ال_مهملات"
 
 msgid "Emptying Trash"
 msgstr "إفراغ المهملات"

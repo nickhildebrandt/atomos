@@ -24,6 +24,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label;
 use atomos_text_editor_model::session::{self as model, Size};
 
 use crate::document::Document;
@@ -421,7 +422,7 @@ impl Windows {
             Some(&translated(messages::SESSION_UNSAVED)),
             Some(&unkept.told()),
         );
-        dialog.add_response("close", &translated(messages::CLOSE));
+        label::add_responses(&dialog, &[("close", messages::CLOSE)], translated);
         dialog.present(Some(&window));
     }
 }

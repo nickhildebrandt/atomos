@@ -144,23 +144,23 @@ msgstr ""
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause…"
-msgstr "_Tatari…"
+msgid "_Pause"
+msgstr "_Tatari"
 
 msgid "_Resume"
 msgstr "_Tīmata Anō"
 
-msgid "_End…"
+msgid "_End"
 msgstr ""
 
-msgid "_Force Stop…"
-msgstr "_Uruhi kia Kāti…"
+msgid "_Force Stop"
+msgstr "_Uruhi kia Kāti"
 
 msgid "Search processes and users"
 msgstr ""
 
 msgctxt "interface"
-msgid "_End Process…"
+msgid "_End Process"
 msgstr ""
 
 msgid "More Actions"
@@ -283,23 +283,14 @@ msgstr[1] "Kāti Rangitahi %d Tukanga Kua Tīpakohia?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_Force Stop"
-msgstr "_Uruhi kia Kāti"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_End"
 msgstr ""
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr ""
-
-msgid "_Pause"
-msgstr "_Tatari"
 
 msgid "Name"
 msgstr "Ingoa"

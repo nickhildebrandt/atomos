@@ -144,24 +144,24 @@ msgstr "_Bellek Eşlemler"
 msgid "_Open Files"
 msgstr "_Açık Dosyalar"
 
-msgid "_Pause…"
-msgstr "_Duraklat…"
+msgid "_Pause"
+msgstr "_Duraklat"
 
 msgid "_Resume"
 msgstr "_Sürdür"
 
-msgid "_End…"
-msgstr "_Sonlandır…"
+msgid "_End"
+msgstr "_Sonlandır"
 
-msgid "_Force Stop…"
-msgstr "_Durmaya Zorla…"
+msgid "_Force Stop"
+msgstr "_Durmaya Zorla"
 
 msgid "Search processes and users"
 msgstr "Süreç ve kullanıcı ara"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Süreci _Sonlandır…"
+msgid "_End Process"
+msgstr "Süreci _Sonlandır"
 
 msgid "More Actions"
 msgstr "Daha Çok İşlem"
@@ -280,23 +280,14 @@ msgstr[0] "Seçili %d Süreç Geçici Olarak Durdurulsun Mu?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Süreçleri durmaya zorlamak veri yitimine, çökmeye ve sistem hatalarına neden olabilir"
 
-msgid "_Force Stop"
-msgstr "_Durmaya Zorla"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Süreçlerin sonlandırılması veri yitimine, çökmeye ve sistem hatalarına neden olabilir"
-
-msgid "_End"
-msgstr "_Sonlandır"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Süreçlerin durdurulması (duraklatılması) veri yitimine, çökmeye ve sistem hatalarına neden olabilir"
-
-msgid "_Pause"
-msgstr "_Duraklat"
 
 msgid "Name"
 msgstr "Ad"

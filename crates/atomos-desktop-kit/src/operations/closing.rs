@@ -44,7 +44,7 @@ use adw::subclass::prelude::*;
 
 use super::operation_row::OperationRow;
 use super::{Operation, Operations};
-use crate::translation;
+use crate::{label, translation};
 
 /// The answer that lets the work run on.
 pub const KEEP: &str = "keep";
@@ -156,9 +156,16 @@ impl Operations {
     /// Asks `window`'s question about `writing`, over it.
     fn ask(&self, window: &gtk::Window, writing: &[Operation]) {
         let dialog = adw::AlertDialog::new(None, None);
-        dialog.add_responses(&[(BACK, ""), (CANCEL, ""), (KEEP, "")]);
-        dialog.set_response_label(BACK, &self.words(&translation::BACK));
-        dialog.set_response_label(KEEP, &self.words(&translation::KEEP_RUNNING));
+        // Cancel's label is counted: `worded` gives it its count.
+        label::add_responses(
+            &dialog,
+            &[
+                (BACK, translation::BACK),
+                (CANCEL, translation::CANCEL_OPERATIONS),
+                (KEEP, translation::KEEP_RUNNING),
+            ],
+            |message| self.words(&message),
+        );
         dialog.set_response_appearance(CANCEL, adw::ResponseAppearance::Destructive);
         dialog.set_response_appearance(KEEP, adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some(KEEP));
@@ -214,10 +221,9 @@ impl Operations {
             &translation::CLOSING_BODY,
             count,
         ));
-        dialog.set_response_label(
-            CANCEL,
-            &translation::counted(domain, &translation::CANCEL_OPERATIONS, count),
-        );
+        label::set_response_label(dialog, CANCEL, translation::CANCEL_OPERATIONS, |message| {
+            translation::counted(domain, &message, count)
+        });
     }
 
     /// Takes `operation`, ended, out of the question's rows, where one

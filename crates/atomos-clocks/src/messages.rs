@@ -17,6 +17,7 @@
 
 use atomos_clocks_interface::messages as service;
 use atomos_clocks_model::text::Text;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 use atomos_places::Name;
@@ -33,7 +34,7 @@ pub const CLOCKS: Message = Message::new("Clocks");
 pub const SUMMARY: Message =
     Message::new("Clocks for world times, plus alarms, stopwatch and a timer");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("_About Clocks");
+pub const ABOUT: Label = Label::new("_About Clocks");
 
 /// The option `--version`.
 pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
@@ -53,7 +54,7 @@ pub const TIMER: Message = Message::new("Timer");
 /// The title of the alarm setup that edits an alarm.
 pub const EDIT_ALARM: Message = Message::new("Edit Alarm");
 /// The alarm setup's confirmation where it edits an alarm.
-pub const DONE: Message = Message::new("_Done");
+pub const DONE: Label = Label::new("_Done");
 
 /// The toast after an alarm is set, `%s` the time until it rings.
 pub const ALARM_SET: Message = Message::new("Alarm set for %s from now");
@@ -87,7 +88,7 @@ pub const FASTEST: Message = Message::new("Fastest");
 /// The mark of a stopwatch's slowest lap.
 pub const SLOWEST: Message = Message::new("Slowest");
 /// The toast's button that brings what was deleted back.
-pub const UNDO: Message = Message::new("_Undo");
+pub const UNDO: Label = Label::new("_Undo");
 /// The toast after world clocks are deleted.
 pub const WORLD_CLOCKS_DELETED: Message =
     Message::counted("%s world clock deleted", "%s world clocks deleted");
@@ -132,58 +133,64 @@ pub const LAPS_NOT_WRITTEN: Message = Message::new("The laps could not be writte
 /// The shortcuts dialog's first section.
 pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
 /// The help's shortcut.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
+pub const SHORTCUT_HELP: Label = Label::in_context(SHORTCUTS, "Show Help");
 /// The main menu's shortcut.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open Menu");
+pub const SHORTCUT_MENU: Label = Label::in_context(SHORTCUTS, "Open Menu");
 /// The shortcuts dialog's own shortcut.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard Shortcuts");
+pub const SHORTCUT_SHORTCUTS: Label = Label::in_context(SHORTCUTS, "Keyboard Shortcuts");
 /// Closing the window's shortcut (new in the port: upstream's dialog did
 /// not list it).
-pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close Window");
+pub const SHORTCUT_CLOSE: Label = Label::in_context(SHORTCUTS, "Close Window");
 /// Quitting's shortcut.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
+pub const SHORTCUT_QUIT: Label = Label::in_context(SHORTCUTS, "Quit");
 /// The next section's shortcut.
-pub const SHORTCUT_NEXT: Message = Message::in_context(SHORTCUTS, "Go to the Next Section");
+pub const SHORTCUT_NEXT: Label = Label::in_context(SHORTCUTS, "Go to the Next Section");
 /// The previous section's shortcut.
-pub const SHORTCUT_PREVIOUS: Message = Message::in_context(SHORTCUTS, "Go to the Previous Section");
+pub const SHORTCUT_PREVIOUS: Label = Label::in_context(SHORTCUTS, "Go to the Previous Section");
 /// The world section's shortcut.
-pub const SHORTCUT_WORLD: Message = Message::in_context(SHORTCUTS, "Go to the World Section");
+pub const SHORTCUT_WORLD: Label = Label::in_context(SHORTCUTS, "Go to the World Section");
 /// The alarms section's shortcut.
-pub const SHORTCUT_ALARMS: Message = Message::in_context(SHORTCUTS, "Go to the Alarms Section");
+pub const SHORTCUT_ALARMS: Label = Label::in_context(SHORTCUTS, "Go to the Alarms Section");
 /// The stopwatch section's shortcut.
-pub const SHORTCUT_STOPWATCH: Message =
-    Message::in_context(SHORTCUTS, "Go to the Stopwatch Section");
+pub const SHORTCUT_STOPWATCH: Label = Label::in_context(SHORTCUTS, "Go to the Stopwatch Section");
 /// The timer section's shortcut.
-pub const SHORTCUT_TIMER: Message = Message::in_context(SHORTCUTS, "Go to the Timer Section");
+pub const SHORTCUT_TIMER: Label = Label::in_context(SHORTCUTS, "Go to the Timer Section");
 /// Selecting every item of the face shown (decision 0267).
-pub const SHORTCUT_SELECT_ALL: Message = Message::in_context(SHORTCUTS, "Select All");
+pub const SHORTCUT_SELECT_ALL: Label = Label::in_context(SHORTCUTS, "Select All");
 /// Deleting the items selected.
-pub const SHORTCUT_DELETE_SELECTED: Message =
-    Message::in_context(SHORTCUTS, "Delete the Selected Items");
+pub const SHORTCUT_DELETE_SELECTED: Label =
+    Label::in_context(SHORTCUTS, "Delete the Selected Items");
 /// The world clocks' section.
 pub const SECTION_WORLD: Message = Message::in_context(SHORTCUTS, "World Clocks");
 /// Adding a world clock.
-pub const SHORTCUT_ADD_CLOCK: Message = Message::in_context(SHORTCUTS, "Add a World Clock");
+pub const SHORTCUT_ADD_CLOCK: Label = Label::in_context(SHORTCUTS, "Add a World Clock");
 /// The alarms' section.
 pub const SECTION_ALARM: Message = Message::in_context(SHORTCUTS, "Alarm");
 /// Adding an alarm.
-pub const SHORTCUT_ADD_ALARM: Message = Message::in_context(SHORTCUTS, "Add an Alarm");
+pub const SHORTCUT_ADD_ALARM: Label = Label::in_context(SHORTCUTS, "Add an Alarm");
 /// The stopwatch's section.
 pub const SECTION_STOPWATCH: Message = Message::in_context(SHORTCUTS, "Stopwatch");
 /// Escape on a stopwatch's page: it stops a running stopwatch and clears
 /// a stopped one. Upstream listed it as "Pause All" (F27); on the list of
 /// stopwatches Escape does pause them all ([`SHORTCUT_TIMER_ESCAPE`]'s
 /// title).
-pub const SHORTCUT_STOPWATCH_ESCAPE: Message = Message::in_context(SHORTCUTS, "Reset");
+pub const SHORTCUT_STOPWATCH_ESCAPE: Label = Label::in_context(SHORTCUTS, "Reset");
 /// Adding a stopwatch.
-pub const SHORTCUT_NEW_STOPWATCH: Message = Message::in_context(SHORTCUTS, "New Stopwatch");
+pub const SHORTCUT_NEW_STOPWATCH: Label = Label::in_context(SHORTCUTS, "New Stopwatch");
 /// The timers' section.
 pub const SECTION_TIMER: Message = Message::in_context(SHORTCUTS, "Timer");
 /// The timers' Escape: it pauses every running timer. Upstream listed it as
 /// "Reset" (F27).
-pub const SHORTCUT_TIMER_ESCAPE: Message = Message::in_context(SHORTCUTS, "Pause All");
+pub const SHORTCUT_TIMER_ESCAPE: Label = Label::in_context(SHORTCUTS, "Pause All");
 /// Starting a new timer.
-pub const SHORTCUT_NEW_TIMER: Message = Message::in_context(SHORTCUTS, "New Timer");
+pub const SHORTCUT_NEW_TIMER: Label = Label::in_context(SHORTCUTS, "New Timer");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 3] = [ABOUT, UNDO, DONE];
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -192,7 +199,7 @@ pub fn all() -> Vec<Message> {
     vec![
         CLOCKS,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         OPTION_VERSION,
         ADD_WORLD_CLOCK,
         NEW_ALARM,
@@ -200,7 +207,7 @@ pub fn all() -> Vec<Message> {
         EDIT_TIMER,
         TIMER,
         EDIT_ALARM,
-        DONE,
+        DONE.message(),
         // The alarm service's notifications' messages, whose domain is this
         // program's (decision 0138).
         service::ALARM,
@@ -221,7 +228,7 @@ pub fn all() -> Vec<Message> {
         LAPS,
         FASTEST,
         SLOWEST,
-        UNDO,
+        UNDO.message(),
         WORLD_CLOCKS_DELETED,
         ALARMS_DELETED,
         STOPWATCHES_DELETED,
@@ -241,29 +248,29 @@ pub fn all() -> Vec<Message> {
         EXPORT_LAPS,
         LAPS_NOT_WRITTEN,
         SECTION_GENERAL,
-        SHORTCUT_HELP,
-        SHORTCUT_MENU,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_CLOSE,
-        SHORTCUT_QUIT,
-        SHORTCUT_NEXT,
-        SHORTCUT_PREVIOUS,
-        SHORTCUT_WORLD,
-        SHORTCUT_ALARMS,
-        SHORTCUT_STOPWATCH,
-        SHORTCUT_TIMER,
-        SHORTCUT_SELECT_ALL,
-        SHORTCUT_DELETE_SELECTED,
+        SHORTCUT_HELP.message(),
+        SHORTCUT_MENU.message(),
+        SHORTCUT_SHORTCUTS.message(),
+        SHORTCUT_CLOSE.message(),
+        SHORTCUT_QUIT.message(),
+        SHORTCUT_NEXT.message(),
+        SHORTCUT_PREVIOUS.message(),
+        SHORTCUT_WORLD.message(),
+        SHORTCUT_ALARMS.message(),
+        SHORTCUT_STOPWATCH.message(),
+        SHORTCUT_TIMER.message(),
+        SHORTCUT_SELECT_ALL.message(),
+        SHORTCUT_DELETE_SELECTED.message(),
         SECTION_WORLD,
-        SHORTCUT_ADD_CLOCK,
+        SHORTCUT_ADD_CLOCK.message(),
         SECTION_ALARM,
-        SHORTCUT_ADD_ALARM,
+        SHORTCUT_ADD_ALARM.message(),
         SECTION_STOPWATCH,
-        SHORTCUT_STOPWATCH_ESCAPE,
-        SHORTCUT_NEW_STOPWATCH,
+        SHORTCUT_STOPWATCH_ESCAPE.message(),
+        SHORTCUT_NEW_STOPWATCH.message(),
         SECTION_TIMER,
-        SHORTCUT_TIMER_ESCAPE,
-        SHORTCUT_NEW_TIMER,
+        SHORTCUT_TIMER_ESCAPE.message(),
+        SHORTCUT_NEW_TIMER.message(),
     ]
 }
 

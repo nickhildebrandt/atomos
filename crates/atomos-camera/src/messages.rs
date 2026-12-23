@@ -12,6 +12,7 @@
 //! in its own listing ([`atomos_camera_model::text::messages`]).
 
 use atomos_camera_model::text;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 
@@ -26,7 +27,7 @@ pub const CAMERA: Message = Message::new("Camera");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("Take pictures and videos");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("_About Camera");
+pub const ABOUT: Label = Label::new("_About Camera");
 
 /// The shutter in the picture mode: its tooltip and accessible name.
 pub const TAKE_PICTURE: Message = Message::new("Take Picture");
@@ -90,35 +91,41 @@ pub const OPTION_VERSION: Message = Message::new("Print version information and 
 /// The shortcuts dialog's first section.
 pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
 /// `app.shortcuts`.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Show Shortcuts");
+pub const SHORTCUT_SHORTCUTS: Label = Label::in_context(SHORTCUTS, "Show Shortcuts");
 /// F10, the main menu.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Main Menu");
+pub const SHORTCUT_MENU: Label = Label::in_context(SHORTCUTS, "Main Menu");
 /// `app.help` (new in the port: upstream has no help).
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
+pub const SHORTCUT_HELP: Label = Label::in_context(SHORTCUTS, "Show Help");
 /// `window.close`.
-pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUTS, "Close Window");
+pub const SHORTCUT_CLOSE_WINDOW: Label = Label::in_context(SHORTCUTS, "Close Window");
 /// `app.quit`.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
+pub const SHORTCUT_QUIT: Label = Label::in_context(SHORTCUTS, "Quit");
 /// The shortcuts dialog's section of the camera.
 pub const SECTION_CAMERA: Message = Message::in_context(SHORTCUTS, "Camera");
 /// `win.mode::picture`.
-pub const SHORTCUT_PICTURE_MODE: Message = Message::in_context(SHORTCUTS, "Picture Mode");
+pub const SHORTCUT_PICTURE_MODE: Label = Label::in_context(SHORTCUTS, "Picture Mode");
 /// `win.mode::video`.
-pub const SHORTCUT_RECORDING_MODE: Message = Message::in_context(SHORTCUTS, "Recording Mode");
+pub const SHORTCUT_RECORDING_MODE: Label = Label::in_context(SHORTCUTS, "Recording Mode");
 /// `win.shutter`.
-pub const SHORTCUT_SHUTTER: Message =
-    Message::in_context(SHORTCUTS, "Take Picture or Start Recording");
+pub const SHORTCUT_SHUTTER: Label = Label::in_context(SHORTCUTS, "Take Picture or Start Recording");
 /// `app.preferences`, as upstream's shortcuts window names it.
-pub const SHORTCUT_PREFERENCES: Message =
-    Message::in_context("Shortcut window description", "Open Preferences");
+pub const SHORTCUT_PREFERENCES: Label =
+    Label::in_context("Shortcut window description", "Open Preferences");
 /// `win.guidelines`.
-pub const SHORTCUT_GUIDELINES: Message =
-    Message::in_context(SHORTCUTS, "Show/Hide Composition Guidelines");
+pub const SHORTCUT_GUIDELINES: Label =
+    Label::in_context(SHORTCUTS, "Show/Hide Composition Guidelines");
 /// The shortcuts dialog's section of the gallery.
 pub const SECTION_GALLERY: Message = Message::in_context(SHORTCUTS, "Gallery");
 /// `win.gallery` (new in the port: upstream's key opened and closed a
 /// gallery of its own).
-pub const SHORTCUT_GALLERY: Message = Message::in_context(SHORTCUTS, "Open Last Capture");
+pub const SHORTCUT_GALLERY: Label = Label::in_context(SHORTCUTS, "Open Last Capture");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 1] = [ABOUT];
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -127,7 +134,7 @@ pub fn all() -> Vec<Message> {
     vec![
         CAMERA,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         TAKE_PICTURE,
         START_RECORDING,
         STOP_RECORDING,
@@ -148,19 +155,19 @@ pub fn all() -> Vec<Message> {
         NO_SESSION_BUS,
         OPTION_VERSION,
         SECTION_GENERAL,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_MENU,
-        SHORTCUT_PREFERENCES,
-        SHORTCUT_HELP,
-        SHORTCUT_CLOSE_WINDOW,
-        SHORTCUT_QUIT,
+        SHORTCUT_SHORTCUTS.message(),
+        SHORTCUT_MENU.message(),
+        SHORTCUT_PREFERENCES.message(),
+        SHORTCUT_HELP.message(),
+        SHORTCUT_CLOSE_WINDOW.message(),
+        SHORTCUT_QUIT.message(),
         SECTION_CAMERA,
-        SHORTCUT_PICTURE_MODE,
-        SHORTCUT_RECORDING_MODE,
-        SHORTCUT_SHUTTER,
-        SHORTCUT_GUIDELINES,
+        SHORTCUT_PICTURE_MODE.message(),
+        SHORTCUT_RECORDING_MODE.message(),
+        SHORTCUT_SHUTTER.message(),
+        SHORTCUT_GUIDELINES.message(),
         SECTION_GALLERY,
-        SHORTCUT_GALLERY,
+        SHORTCUT_GALLERY.message(),
     ]
 }
 
