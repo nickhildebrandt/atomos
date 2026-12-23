@@ -27,9 +27,15 @@
 //!   person's trash by its descriptor.
 //!
 //! The portals that wait for a person -- the file chooser, opening a link
-//! or a file -- answer through request objects and need the desktop's
-//! dialogs, its launcher and the document store; they come with roadmap
-//! M22.98 and M22.43.
+//! or a file, a location allowed, a screen picked -- answer through request
+//! objects ([`request`]), and those that serve a caller over time keep
+//! session objects ([`session`]): one module each, which every asking
+//! portal calls, its path, token and owner [`handle`]'s. No asking portal
+//! is served yet: the file chooser and opening a link or a file need the
+//! desktop's dialogs, its launcher and the document store (roadmap M22.98
+//! and M22.43), the others the permission service (M22.175); until one is,
+//! no request or session lives, and a call of a request's or a session's
+//! own methods at its path finds no object.
 //!
 //! ## The process
 //!
@@ -41,13 +47,16 @@
 
 #![forbid(unsafe_code)]
 
+pub mod call;
 pub mod caller;
 pub mod dconf;
 pub mod gvariant;
 pub mod gvdb;
+pub mod handle;
 pub mod request;
 pub mod schemas;
 pub mod service;
+pub mod session;
 pub mod settings;
 pub mod trash;
 
