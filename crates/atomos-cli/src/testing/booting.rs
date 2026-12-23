@@ -1654,7 +1654,7 @@ mod tests {
         std::fs::write(&path, uki_of("")).expect("written");
         let mut carried = super::super::carried(&path).expect("carried");
         carried.fitted = true;
-        carried.vault = Some(super::Unlock::Tpm);
+        carried.vault = Some(atomos_config::schema::vault::Unlock::Tpm);
         let keys = tempfile::tempdir().expect("a keys directory");
         crate::testing::enrolling::tests::a_db_key(keys.path());
         let enrolled =
