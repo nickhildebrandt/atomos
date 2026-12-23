@@ -86,7 +86,7 @@ its disk is failing is one nobody hears from until it has.
 ## Prerequisites
 
 [`apt`](apt.md) installs `smartmontools`; [`systemd-unit`](systemd-unit.md)
-writes the drop-in (`systemd::harden`) and the link (`systemd::enable`);
+writes the drop-in (`systemd::harden`) and the link (`systemd::presets::enable`);
 [`system-file`](system-file.md) writes the two files.
 
 ## What it decides

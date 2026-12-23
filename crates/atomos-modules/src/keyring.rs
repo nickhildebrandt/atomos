@@ -187,7 +187,7 @@ impl Module for Keyring {
         let runtime = step.inputs.get(RUNTIME).map(String::as_str) == Some(KEPT);
         let early = step.inputs.get(EARLY_POOL).map(String::as_str);
         for service in services(way, runtime, early) {
-            systemd::install(build.image, &service)?;
+            systemd::install(build.image, ID, &service)?;
         }
         Ok(())
     }
@@ -521,10 +521,10 @@ fn sealed_to_the_tpm(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
         unit.environment
             .insert(TCTI.0.to_owned(), TCTI.1.to_owned());
     }
-    systemd::install(image, &directory)?;
-    systemd::install(image, &open)?;
-    systemd::install(image, &seal)?;
-    systemd::install(image, &mark)?;
+    systemd::install(image, ID, &directory)?;
+    systemd::install(image, ID, &open)?;
+    systemd::install(image, ID, &seal)?;
+    systemd::install(image, ID, &mark)?;
     if step.inputs.get(BARRIER_INPUT).map(String::as_str) == Some("laid here") {
         systemd::hold_the_pcr_barrier(image, step)?;
     }
@@ -750,7 +750,7 @@ mod tests {
     fn installed(way: Unlock, runtime: bool, early: Option<&str>) -> Rootfs {
         let mut image = Rootfs::new();
         for service in services(way, runtime, early) {
-            crate::systemd::install(&mut image, &service).unwrap_or_else(|error| {
+            crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(
                     "the {} unit is written: {}",
                     service.name,

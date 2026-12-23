@@ -539,9 +539,10 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
             .after
             .push(atomos_config::schema::vault::KEYRING_UNIT.to_owned());
     }
-    systemd::install(build.image, &fetcher)?;
+    systemd::install(build.image, ID, &fetcher)?;
     systemd::timer(
         build.image,
+        ID,
         &systemd::Timer {
             service: FETCHER,
             description: "Fetch the threat feeds every quarter of an hour",
@@ -579,6 +580,7 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
     groups.insert(0, unbound::ACCOUNT.to_owned());
     systemd::install(
         build.image,
+        ID,
         &Service {
             kind: Kind::Oneshot,
             start_before: vec![take(CHANGED)],
@@ -598,6 +600,7 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
     )?;
     systemd::watch(
         build.image,
+        ID,
         &systemd::Watch {
             service: LOADER,
             description: "Tell the resolver of each DNS threat feed the fetcher changed",
@@ -624,6 +627,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
     let (groups, writable) = taking();
     systemd::install(
         build.image,
+        ID,
         &Service {
             kind: Kind::Oneshot,
             user: User::Fixed(SETS.to_owned()),
@@ -655,6 +659,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
     )?;
     systemd::watch(
         build.image,
+        ID,
         &systemd::Watch {
             service: SETS,
             description: "Fill the firewall's sets again once the fetcher changed a list",

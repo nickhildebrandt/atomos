@@ -109,7 +109,9 @@ impl Packages for Chooses {
     }
 }
 
-/// A sandbox that runs nothing and hands the image straight back.
+/// A sandbox that runs nothing and hands the image straight back, with
+/// what dpkg would unpack of the packages it is handed that a test of the
+/// image reads ([`super::installed_into`]).
 ///
 /// Every image installs at least one package -- the firewall is always on and
 /// `nftables` is not in the root -- so every build needs a sandbox, and a
@@ -118,7 +120,8 @@ impl Packages for Chooses {
 pub(crate) struct Nothing;
 
 impl Sandbox for Nothing {
-    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        super::installed_into(image, &handed(grant.commands()));
         Ok(())
     }
 
@@ -192,6 +195,7 @@ impl Facility for StandIn {
 
 /// A sandbox that installs nothing and keeps every command it was asked to
 /// run, in order: what a module asked apt for is a question of what it asked.
+/// The tree it hands back as [`Nothing`] does.
 ///
 /// It keeps them as it was asked, one list of commands each time, so that a
 /// test reads them back as the question needs: command by command, word by
@@ -230,8 +234,9 @@ impl Recording {
 }
 
 impl Sandbox for Recording {
-    fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
+        super::installed_into(image, &handed(commands));
         self.asked().push(commands.to_vec());
         Ok(())
     }
