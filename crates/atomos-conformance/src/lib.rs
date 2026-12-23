@@ -48,6 +48,13 @@
 //!   libadwaita's animations or easings or a curve of its own, and no
 //!   stylesheet but the kit's sets a transition or an animation
 //!   ([`motion`](self));
+//! - **§7a.1**, **§7a.2** and **§7a.10**, the specification of
+//!   requirements: every page of `docs/specification/` one table in rule
+//!   1's form, each requirement an EARS sentence citing sources the
+//!   repository holds; every source of the inventory resolved and mapped to
+//!   the requirements it yields or to why it yields none; every crate and
+//!   every module of a crate with critical code levelled by path
+//!   ([`specification`]);
 //! - **§8 records**, the records are level: no two rows of the questions, the
 //!   decisions' and the measurements' indices or the roadmap's milestones
 //!   begin with one id; one number a rule of each of the rulebook's
@@ -152,6 +159,7 @@ mod programs;
 mod records;
 pub mod secret_scan;
 mod secrets;
+pub mod specification;
 pub mod syntax;
 mod unsafety;
 mod yaml_corpus;
@@ -222,6 +230,18 @@ impl Tree {
             .range::<str, _>((std::ops::Bound::Included(place), std::ops::Bound::Unbounded))
             .next()
             .is_some_and(|(path, _)| path.starts_with(place))
+    }
+
+    /// Whether the tree holds `path`: a file or a link of that path, or,
+    /// for a path that ends in `/`, a directory -- some file beneath it
+    /// ([`Self::holds_under`]).
+    #[must_use]
+    pub fn holds(&self, path: &str) -> bool {
+        if path.ends_with('/') {
+            self.holds_under(path)
+        } else {
+            self.files.contains_key(path) || self.links.contains(path)
+        }
     }
 
     /// How many files and links the tree holds.
@@ -354,8 +374,9 @@ pub struct Rule {
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential,
-    /// no secret printed, the desktop's one motion, no conflict's marker,
-    /// an index's id naming one row, and the bench's accepted slowdowns.
+    /// no secret printed, the desktop's one motion, the specification of
+    /// requirements, no conflict's marker, an index's id naming one row,
+    /// and the bench's accepted slowdowns.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -376,6 +397,9 @@ pub const RULES: &[Rule] = &[
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
+    specification::pages::RULE,
+    specification::sources::RULE,
+    specification::levels::RULE,
     markers::RULE,
     records::RULE,
     catalogue::RULE,
@@ -491,6 +515,9 @@ mod tests {
                 "\u{a7}5d.32",
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
+                "\u{a7}7a.1",
+                "\u{a7}7a.2",
+                "\u{a7}7a.10",
                 "\u{a7}9",
                 "\u{a7}8 records",
                 "\u{a7}13",
