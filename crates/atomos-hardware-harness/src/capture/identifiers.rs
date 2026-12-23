@@ -43,20 +43,20 @@ use crate::machine::Machine;
 pub const BUS: &str = "/run/dbus/system_bus_socket";
 
 /// `wpa_supplicant`'s name on the bus and its root object.
-const SUPPLICANT: &str = "fi.w1.wpa_supplicant1";
+pub(super) const SUPPLICANT: &str = "fi.w1.wpa_supplicant1";
 
 /// `wpa_supplicant`'s root object.
-const SUPPLICANT_PATH: &str = "/fi/w1/wpa_supplicant1";
+pub(super) const SUPPLICANT_PATH: &str = "/fi/w1/wpa_supplicant1";
 
 /// How long the bus and the supplicant are given to answer, on a machine.
-const ANSWER: Duration = Duration::from_secs(2);
+pub(super) const ANSWER: Duration = Duration::from_secs(2);
 
 /// The UIDs of people, as systemd counts them (decision 0122): Debian's
 /// `adduser`'s and `systemd-homed`'s.
 const PEOPLE: std::ops::RangeInclusive<u32> = 1_000..=60_513;
 
 /// What the bus says where no program holds a name.
-const NOBODY: [&str; 2] = [
+pub(super) const NOBODY: [&str; 2] = [
     "org.freedesktop.DBus.Error.ServiceUnknown",
     "org.freedesktop.DBus.Error.NameHasNoOwner",
 ];
@@ -513,9 +513,9 @@ fn keys<D: Read + Write>(
                 .is_ok_and(|major| major.trim() == "2")
         });
     if version_two {
-        let made = open(&machine.path(tpm::DEVICE))
-            .map_err(tpm::Error::Reached)
-            .and_then(|mut device| tpm::endorsement_keys(&mut device));
+        let made = open(&machine.path(tpm::command::DEVICE))
+            .map_err(tpm::command::Error::Reached)
+            .and_then(|mut device| tpm::command::endorsement_keys(&mut device));
         match made {
             Ok(made) => {
                 for key in made {
@@ -525,18 +525,22 @@ fn keys<D: Read + Write>(
             Err(error) => {
                 gathered.unread(
                     Kind::EndorsementKey,
-                    tpm::DEVICE,
+                    tpm::command::DEVICE,
                     atomos_error::said(&error),
                 );
             }
         }
     }
-    if let Some(public) = gathered.bytes(machine, Kind::EndorsementKey, tpm::STORAGE_ROOT_KEY) {
-        match tpm::read(&public) {
+    if let Some(public) = gathered.bytes(
+        machine,
+        Kind::EndorsementKey,
+        tpm::command::STORAGE_ROOT_KEY,
+    ) {
+        match tpm::command::read(&public) {
             Ok(key) => gathered.found(Kind::EndorsementKey, Value::Key(key)),
             Err(error) => gathered.unread(
                 Kind::EndorsementKey,
-                tpm::STORAGE_ROOT_KEY,
+                tpm::command::STORAGE_ROOT_KEY,
                 atomos_error::said(&error),
             ),
         }
@@ -719,7 +723,7 @@ fn supplicant(
 }
 
 /// The object paths of an `ao`.
-fn paths(value: &BusValue) -> Vec<String> {
+pub(super) fn paths(value: &BusValue) -> Vec<String> {
     value.array().map_or_else(Vec::new, |array| {
         array
             .items()
@@ -736,7 +740,10 @@ fn paths(value: &BusValue) -> Vec<String> {
 ///
 /// [`connection::Error::Unexpected`] where it is anything else: what the
 /// check would look for is not known.
-fn bytes_of(value: &BusValue, property: &'static str) -> Result<Vec<u8>, connection::Error> {
+pub(super) fn bytes_of(
+    value: &BusValue,
+    property: &'static str,
+) -> Result<Vec<u8>, connection::Error> {
     value
         .array()
         .and_then(|array| {
@@ -1020,7 +1027,7 @@ mod tests {
             &[
                 ("/sys/class/tpm/tpm0/tpm_version_major", b"2\n"),
                 ("/dev/tpmrm0", b""),
-                (tpm::STORAGE_ROOT_KEY, b"\x00"),
+                (tpm::command::STORAGE_ROOT_KEY, b"\x00"),
             ],
         );
         let unread = gathered(&machine).unread;
@@ -1028,7 +1035,7 @@ mod tests {
         assert_eq!(unread[0].kind, Kind::EndorsementKey);
         assert_eq!(unread[0].source, "/dev/tpmrm0");
         assert_eq!(unread[0].why, "the TPM's answer ends before its header");
-        assert_eq!(unread[1].source, tpm::STORAGE_ROOT_KEY);
+        assert_eq!(unread[1].source, tpm::command::STORAGE_ROOT_KEY);
         // A TPM 1.2 is asked nothing.
         let directory = tempfile::tempdir().expect("a directory");
         let machine = laid_out(
@@ -1093,7 +1100,7 @@ mod tests {
             directory.path(),
             &[("/sys/class/tpm/tpm0/tpm_version_major", b"2\n")],
         );
-        let mut public = tpm::Template::Rsa.public();
+        let mut public = tpm::command::Template::Rsa.public();
         let length = public.len();
         for (index, byte) in public[length - 256..].iter_mut().enumerate() {
             *byte = u8::try_from(index).expect("a byte");
@@ -1103,7 +1110,7 @@ mod tests {
         created.extend(u16::try_from(public.len()).expect("small").to_be_bytes());
         created.extend(&public);
         let found = super::gathered_through(&machine, |path| {
-            assert_eq!(path, machine.path(tpm::DEVICE));
+            assert_eq!(path, machine.path(tpm::command::DEVICE));
             Ok(Answering {
                 // The ECC key refused with TPM_RC_CURVE: the chip has no
                 // P-256, and the RSA key is the one gathered.

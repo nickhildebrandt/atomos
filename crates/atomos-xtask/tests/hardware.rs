@@ -1349,12 +1349,13 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
     assert_eq!(status, Some(1), "{errors}");
     assert!(!case.log().contains(".tar"), "{}", case.log());
     let case = Case::new("old");
-    let (status, _, errors) = case.run(&["capture", "--machine", "m", "--program", "/p", "camera"]);
+    let (status, _, errors) =
+        case.run(&["capture", "--machine", "m", "--program", "/p", "weather"]);
     assert_eq!(status, Some(3));
     assert!(
         errors.contains(
-            "no capture is called \"camera\" (firmware, display, frames, input, power, kms, \
-             suspend or gestures)"
+            "no capture is called \"weather\" (firmware, display, frames, input, power, kms, \
+             suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
         ),
         "{errors}"
     );

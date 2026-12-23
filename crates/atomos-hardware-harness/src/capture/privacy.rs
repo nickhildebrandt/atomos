@@ -589,6 +589,108 @@ impl Check {
             })
             .min_by_key(|finding| (finding.offset, finding.kind, finding.form))
     }
+
+    /// `bytes` with every identifier of the machine taken out, and where
+    /// each was: what a topic keeps of a source that holds the machine's
+    /// identifiers by its nature -- a boot entry's partition and network
+    /// address, the GPT the TPM's event log measured, systemd's record of
+    /// the machine id -- where the check would otherwise refuse the whole
+    /// of it.
+    ///
+    /// Each place a pattern finds is written over, its length kept so that
+    /// what holds it still reads: a pattern of text -- ASCII, or UTF-16LE --
+    /// by `0` for each letter and digit, its punctuation and UTF-16's
+    /// noughts left as they are (`3c:52:82:0a:bc:de` becomes
+    /// `00:00:00:00:00:00`); a pattern of bytes by noughts. Overwriting one
+    /// pattern can leave another that overlapped it whole; the passes go on
+    /// until none is found, and the check finds nothing in what they leave.
+    #[must_use]
+    pub fn scrubbed(&self, bytes: &[u8]) -> (Vec<u8>, Vec<Finding>) {
+        let mut scrubbed = bytes.to_vec();
+        let mut taken = Vec::new();
+        while self.found(&scrubbed).is_some() {
+            let mut folded = scrubbed.to_ascii_lowercase();
+            for pattern in &self.patterns {
+                let haystack = if pattern.folded { &folded } else { &scrubbed };
+                let places: Vec<usize> = memmem::find_iter(haystack, &pattern.bytes).collect();
+                for offset in places {
+                    let place = offset..offset + pattern.bytes.len();
+                    pattern.written_over(&mut scrubbed[place.clone()]);
+                    folded[place.clone()].copy_from_slice(&scrubbed[place].to_ascii_lowercase());
+                    taken.push(Finding {
+                        kind: pattern.kind,
+                        form: pattern.form,
+                        offset,
+                    });
+                }
+            }
+        }
+        (scrubbed, taken)
+    }
+}
+
+/// What a scrub wrote over, said by kind: how many places each kind was
+/// found at -- a place, not an identifier: one identifier is found again
+/// wherever a source repeats it, and in each form it is written in --,
+/// never a value. None where it wrote over nothing.
+#[must_use]
+pub fn places_said(taken: &[Finding]) -> Option<String> {
+    let counted: Vec<String> = Kind::ALL
+        .iter()
+        .filter_map(|kind| {
+            let count = taken.iter().filter(|finding| finding.kind == *kind).count();
+            (count > 0).then(|| format!("{} in {}", kind.word(), places(count)))
+        })
+        .collect();
+    (!counted.is_empty()).then(|| {
+        format!(
+            "written over where the check found an identifier of the machine, in {}: {}",
+            places(taken.len()),
+            counted.join(", ")
+        )
+    })
+}
+
+/// `count` places, said as English counts them.
+fn places(count: usize) -> String {
+    if count == 1 {
+        "1 place".to_owned()
+    } else {
+        format!("{count} places")
+    }
+}
+
+impl Pattern {
+    /// `place`, where the pattern was found, written over: a pattern of
+    /// text -- ASCII a byte a character, UTF-16LE two -- each character by
+    /// `0` but for ASCII punctuation and spaces, which keep its shape (a
+    /// MAC's colons, a UUID's dashes); a pattern of bytes -- whatever its
+    /// bytes happen to read as -- or text already all noughts and
+    /// punctuation, by noughts.
+    fn written_over(&self, place: &mut [u8]) {
+        let wide = self.form == Form::Utf16;
+        // Text is what is searched without regard to case; a pattern of
+        // bytes is searched as it is, whatever its bytes happen to read as.
+        let text = self.folded;
+        let mut changed = false;
+        if text {
+            for character in place.chunks_mut(if wide { 2 } else { 1 }) {
+                let ascii = character[1..].iter().all(|byte| *byte == 0);
+                let left = ascii
+                    && (character[0].is_ascii_punctuation()
+                        || character[0] == b' '
+                        || character[0] == b'0');
+                if !left {
+                    character[0] = b'0';
+                    character[1..].fill(0);
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            place.fill(0);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -945,6 +1047,27 @@ mod tests {
         assert!(pattern[0].is_folded());
     }
 
+    #[test]
+    fn what_a_scrub_wrote_over_is_said_by_kind_and_place_never_by_value() {
+        let finding = |kind, offset| Finding {
+            kind,
+            form: Form::Guid,
+            offset,
+        };
+        assert_eq!(super::places_said(&[]), None);
+        assert_eq!(
+            super::places_said(&[
+                finding(Kind::PartitionUuid, 3),
+                finding(Kind::Mac, 9),
+                finding(Kind::PartitionUuid, 40),
+            ])
+            .as_deref(),
+            Some(
+                "written over where the check found an identifier of the machine, in 3 places: MAC address in 1 place, partition UUID in 2 places"
+            )
+        );
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Wherever a pattern of an identifier is put into other bytes, the
@@ -967,5 +1090,119 @@ mod tests {
             let finding = Check::of(&[identifier]).expect("searchable").found(&haystack);
             prop_assert!(finding.is_some_and(|finding| finding.offset <= before.len()));
         }
+
+        /// Whatever pattern is put among other bytes, what the scrub leaves
+        /// is as long, the check finds nothing in it, and the bytes before
+        /// the pattern that no pattern reaches are as they were.
+        #[test]
+        fn a_scrub_leaves_nothing_the_check_finds_and_keeps_the_length(
+            mac in proptest::collection::vec(any::<u8>(), 6),
+            before in proptest::collection::vec(any::<u8>(), 0..64),
+            after in proptest::collection::vec(any::<u8>(), 0..64),
+            choice in any::<prop::sample::Index>(),
+        ) {
+            let Some(identifier) = Identifier::new(Kind::Mac, Value::Bytes(mac)) else {
+                return Ok(());
+            };
+            let patterns = identifier.patterns();
+            let pattern = choice.get(&patterns);
+            let mut haystack = before.clone();
+            haystack.extend_from_slice(pattern.bytes());
+            haystack.extend_from_slice(&after);
+            let check = Check::of(&[identifier]).expect("searchable");
+            let (scrubbed, taken) = check.scrubbed(&haystack);
+            prop_assert_eq!(scrubbed.len(), haystack.len());
+            prop_assert_eq!(check.found(&scrubbed), None);
+            prop_assert!(!taken.is_empty());
+            let first = taken.iter().map(|finding| finding.offset).min().unwrap_or(0);
+            prop_assert_eq!(&scrubbed[..first], &haystack[..first]);
+        }
+    }
+
+    #[test]
+    fn a_scrub_writes_text_over_by_noughts_and_bytes_by_nought_bytes() {
+        let mac = identifier(
+            Kind::Mac,
+            Value::Bytes(vec![0x3c, 0x52, 0x82, 0x0a, 0xbc, 0xde]),
+        );
+        let partition = identifier(
+            Kind::PartitionUuid,
+            Value::Uuid([
+                0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x47, 0x89, 0x8a, 0xbc, 0xde, 0xf0, 0x12, 0x34,
+                0x56, 0x78,
+            ]),
+        );
+        let check = Check::of(&[mac, partition]).expect("searchable");
+        let mut source = b"address 3C:52:82:0A:BC:DE, ".to_vec();
+        source.extend(
+            "wide 3c52820abcde"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        );
+        source.extend(b" hd ");
+        source.extend([
+            0xd4, 0xc3, 0xb2, 0xa1, 0xf6, 0xe5, 0x89, 0x47, 0x8a, 0xbc, 0xde, 0xf0, 0x12, 0x34,
+            0x56, 0x78,
+        ]);
+        source.extend(b" end");
+        let (scrubbed, taken) = check.scrubbed(&source);
+        let mut wanted = b"address 00:00:00:00:00:00, ".to_vec();
+        wanted.extend(
+            "wide 000000000000"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        );
+        wanted.extend(b" hd ");
+        wanted.extend([0; 16]);
+        wanted.extend(b" end");
+        assert_eq!(scrubbed, wanted);
+        let mut kinds: Vec<(Kind, Form)> = taken
+            .iter()
+            .map(|finding| (finding.kind, finding.form))
+            .collect();
+        kinds.sort();
+        assert_eq!(
+            kinds,
+            [
+                (Kind::Mac, Form::Utf16),
+                (Kind::Mac, Form::HexColons),
+                (Kind::PartitionUuid, Form::Guid),
+            ]
+        );
+        assert_eq!(
+            check.scrubbed(b"nothing of it"),
+            (b"nothing of it".to_vec(), Vec::new())
+        );
+        // A name of letters beyond ASCII, as UEFI writes it: every
+        // character becomes a nought, none of them is left.
+        let person = identifier(Kind::UserName, Value::Text("J\u{fc}rgen".to_owned()));
+        let check = Check::of(&[person]).expect("searchable");
+        let wide: Vec<u8> = "<J\u{fc}rgen>"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let (scrubbed, taken) = check.scrubbed(&wide);
+        assert_eq!(
+            scrubbed,
+            "<000000>"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect::<Vec<u8>>()
+        );
+        assert_eq!(taken.len(), 1);
+        // A MAC whose raw bytes happen to read as printable text, as a
+        // boot entry's MAC node holds it: every byte a nought, none of its
+        // punctuation-looking bytes kept.
+        let printable = identifier(Kind::Mac, Value::Bytes(b"A-B.C:".to_vec()));
+        let check = Check::of(&[printable]).expect("searchable");
+        assert_eq!(check.scrubbed(b"<A-B.C:>").0, b"<\0\0\0\0\0\0>".to_vec());
+        // Text a letter-for-nought scrub would leave as it was -- noughts
+        // and punctuation alone -- is written over by nought bytes.
+        let noughts = identifier(Kind::DiskSerial, Value::Text("00-00-00".to_owned()));
+        let check = Check::of(&[noughts]).expect("searchable");
+        assert_eq!(
+            check.scrubbed(b"<00-00-00>").0,
+            b"<\0\0\0\0\0\0\0\0>".to_vec()
+        );
     }
 }
