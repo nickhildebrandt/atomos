@@ -123,16 +123,20 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
         atomos_error::said(&updater.free_slot().expect_err("nameless"))
             .contains("dev/disk/atomos/a points at /")
     );
-    // The root hash the system was verified against, as atomos-init
-    // recorded it -- whatever the UKIs on the ESP name, or none there.
-    assert_eq!(updater.root_hash().expect("recorded"), common::RUNNING_ROOT);
+    // The root hash the system was verified against, as the kernel shows
+    // the identifier atomos-init made the verified root with -- whatever the
+    // UKIs on the ESP name, or none there. (`runs_from` made the device
+    // again after it was taken away above, and without an identifier:
+    // atomos-init's is given back first.)
+    machine.booted(&common::RUNNING_ROOT);
+    assert_eq!(updater.root_hash().expect("shown"), common::RUNNING_ROOT);
     std::fs::remove_dir_all(machine.path("efi/EFI/Linux")).expect("removed");
-    assert_eq!(updater.root_hash().expect("recorded"), common::RUNNING_ROOT);
-    // A record that is not one, or one that does not read.
-    machine.write(atomos_init::slot::ROOT_HASH, "xyz\n");
+    assert_eq!(updater.root_hash().expect("shown"), common::RUNNING_ROOT);
+    // An identifier that names none, or one that does not read.
+    machine.write(common::IDENTIFIED, "xyz\n");
     assert!(matches!(updater.root_hash(), Err(Error::Unrooted { .. })));
-    std::fs::remove_file(machine.path(atomos_init::slot::ROOT_HASH)).expect("removed");
-    std::fs::create_dir(machine.path(atomos_init::slot::ROOT_HASH)).expect("a directory");
+    std::fs::remove_file(machine.path(common::IDENTIFIED)).expect("removed");
+    std::fs::create_dir(machine.path(common::IDENTIFIED)).expect("a directory");
     assert!(matches!(updater.root_hash(), Err(Error::Read { .. })));
 }
 

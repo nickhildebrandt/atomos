@@ -56,6 +56,10 @@ pub(crate) const VERITY_SECTORS: u64 = 64;
 /// The root hash of the system that runs.
 pub(crate) const RUNNING_ROOT: [u8; 32] = [0x11; 32];
 
+/// Where the kernel shows the identifier of the verified root's device
+/// (`dm/uuid`), which names the root hash it was verified against.
+pub(crate) const IDENTIFIED: &str = "sys/class/block/dm-0/dm/uuid";
+
 /// The policy the floor's unit worked out for the record on the start of
 /// the tests' machine: a digest of `TPM2_PolicyPCR`, standing for the PCR 7
 /// its firmware measured.
@@ -585,9 +589,12 @@ impl Machine {
     }
 
     /// The verified root, as the kernel shows it: the device-mapper's
-    /// device `root`, reading the partitions `beneath`.
+    /// device `root`, reading the partitions `beneath` -- and still made
+    /// with the identifier [`Machine::booted`] gave it.
     pub(crate) fn runs_from(&self, beneath: &[&str]) {
-        let _ = std::fs::remove_dir_all(self.path("sys/class/block/dm-0"));
+        let slaves = self.path("sys/class/block/dm-0/slaves");
+        let _ = std::fs::remove_dir_all(&slaves);
+        let _ = std::fs::remove_file(&slaves);
         self.write("sys/class/block/dm-0/dev", "253:0\n");
         self.write("sys/class/block/dm-0/dm/name", "root\n");
         std::fs::create_dir_all(self.path("sys/class/block/dm-0/slaves")).expect("made");
@@ -695,11 +702,16 @@ impl Machine {
     }
 
     /// The root hash the running system was verified against, `root_hash`,
-    /// as `atomos-init` records it.
+    /// as the kernel shows the identifier `atomos-init` made the verified
+    /// root with ([`IDENTIFIED`]).
     pub(crate) fn booted(&self, root_hash: &[u8; 32]) {
         self.write(
-            atomos_init::slot::ROOT_HASH,
-            atomos_init::slot::root_hash(&hex::encode(root_hash)),
+            IDENTIFIED,
+            format!(
+                "{}{}\n",
+                atomos_init::verity::identifier::PREFIX,
+                hex::encode(root_hash)
+            ),
         );
     }
 
@@ -764,7 +776,8 @@ impl Machine {
         // which an update wrote (decision 0097).
         self.ledger_holding(RUNNING);
         self.write(&format!("efi/{}", disk::boot_image(RUNNING)), running_uki());
-        // The system it was verified against, as atomos-init records it.
+        // The system it was verified against, as the kernel shows the
+        // identifier atomos-init made the verified root with.
         self.booted(&RUNNING_ROOT);
         // Its hardware, as `atomos-update hardware` records it: more than
         // any version of the tests needs.

@@ -24,7 +24,8 @@
 //!    a newer version's name, its own manifest renamed with it, is the
 //!    version its manifest names, and refused as such;
 //! 5. its root hash is the one the running system was verified against,
-//!    as `atomos-init` recorded it from what it gave dm-verity
+//!    as the kernel shows the identifier `atomos-init` made the verified
+//!    root with from what it gave dm-verity
 //!    ([`crate::machine::Machine::root_hash`]) -- an older UKI started under
 //!    a newer version's name beside that version's manifest starts another
 //!    system;
