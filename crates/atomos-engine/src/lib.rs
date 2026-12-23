@@ -11,6 +11,7 @@
 pub mod audit;
 pub mod bootstrap;
 pub mod build;
+pub mod carried;
 pub mod deb;
 pub mod deliver;
 mod der;
