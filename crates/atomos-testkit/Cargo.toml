@@ -133,6 +133,10 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# The firmware's event log of a machine's start read, replayed against the
+# PCRs it read and PCR 7 predicted across a Secure Boot certificate update
+# (archreview-r28, R28-3).
+atomos-attestation = { workspace = true }
 # The configuration of the machine whose finished build a guest installs,
 # read as the build reads it, for what its record says the image needs.
 atomos-config = { workspace = true }
