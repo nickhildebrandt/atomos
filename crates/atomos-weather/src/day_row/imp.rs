@@ -62,7 +62,7 @@ impl ObjectSubclass for DayRow {
 impl ObjectImpl for DayRow {
     fn constructed(&self) {
         self.parent_constructed();
-        crate::menu_button::name_toggle(&self.parts_button);
+        atomos_desktop_kit::accessible::name_toggle(&self.parts_button);
     }
 }
 

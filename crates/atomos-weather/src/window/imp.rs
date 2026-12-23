@@ -71,9 +71,6 @@ pub struct Window {
     /// The place's page's places popover.
     #[template_child]
     pub(super) places_popover: TemplateChild<PlacesPopover>,
-    /// The main menu's button.
-    #[template_child]
-    pub(super) menu_button: TemplateChild<gtk::MenuButton>,
     /// The trends.
     #[template_child]
     pub(super) trends: TemplateChild<gtk::ListBox>,
@@ -178,7 +175,6 @@ impl Default for Window {
             welcome_popover: TemplateChild::default(),
             places_button: TemplateChild::default(),
             places_popover: TemplateChild::default(),
-            menu_button: TemplateChild::default(),
             trends: TemplateChild::default(),
             forecast_stack: TemplateChild::default(),
             hourly_scroller: TemplateChild::default(),
