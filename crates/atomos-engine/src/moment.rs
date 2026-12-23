@@ -96,7 +96,8 @@ pub fn of_version(text: &str) -> Option<SystemTime> {
 }
 
 /// As snapshot.debian.org names an import of an archive, and the backup a
-/// snapshot (Q-454): `20261121T093758Z`.
+/// snapshot (Q-454): `20261121T093758Z`, the spelling
+/// [`atomos_config::schema::backup::Moment`] reads.
 #[must_use]
 pub fn stamped(moment: SystemTime) -> String {
     let (year, month, day, hour, minute, second) = parts(moment);
@@ -104,22 +105,14 @@ pub fn stamped(moment: SystemTime) -> String {
 }
 
 /// The moment snapshot.debian.org's name of an import names, as
-/// [`stamped`] writes one. None for anything else.
+/// [`stamped`] writes one: what the one reader of the spelling,
+/// [`atomos_config::schema::backup::Moment`], takes -- its shape, a second of
+/// the calendar, from 1970. None for anything else.
 #[must_use]
 pub fn of_stamp(text: &str) -> Option<SystemTime> {
-    let digits = |range: std::ops::Range<usize>| {
-        text.get(range)
-            .filter(|field| field.bytes().all(|byte| byte.is_ascii_digit()))?
-            .parse::<u64>()
-            .ok()
-    };
-    if text.len() != 16 || text.get(8..9) != Some("T") || !text.ends_with('Z') {
-        return None;
-    }
+    text.parse::<atomos_config::schema::backup::Moment>().ok()?;
+    let digits = |range: std::ops::Range<usize>| text.get(range)?.parse::<u64>().ok();
     let (hour, minute, second) = (digits(9..11)?, digits(11..13)?, digits(13..15)?);
-    if hour > 23 || minute > 59 || second > 59 {
-        return None;
-    }
     let days = days_since_1970(digits(0..4)?, digits(4..6)?, digits(6..8)?)?;
     Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
 }
@@ -257,6 +250,7 @@ mod tests {
             "20261121T096058Z",
             "20261121T093760Z",
             "20261131T093758Z",
+            "19691231T235959Z",
             "20261121T093758ZZ",
             "",
         ] {

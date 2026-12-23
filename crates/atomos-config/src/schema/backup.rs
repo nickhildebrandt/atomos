@@ -12,14 +12,27 @@
 //! `backup` says how often and how long, and nothing else; its absence is
 //! its defaults.
 //!
+//! What crosses the network between a machine and its hub is lines of one
+//! grammar, each with one reader and one writer here: the request a client
+//! asks the backup's endpoint ([`Request`]) and the list the endpoint
+//! answers ([`List`], [`Listed`]); a restore order ([`Order`]) names its
+//! pool and its moments by the same rules. A dataset is named one way
+//! ([`Dataset`]), a moment one way ([`Moment`]), and what one reader takes
+//! the writer writes again as the very text it read.
+//!
 //! [Q-454]: ../../../../docs/QUESTIONS.md
 //! [decision 0058]: ../../../../docs/decisions/0058-the-backup-role.md
+
+use std::fmt;
+use std::num::NonZeroU64;
+use std::str::FromStr;
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
-use super::units::Duration;
+use super::storage::LONGEST_POOL_NAME;
+use super::units::{Duration, Malformed, NAME, is_name};
 use crate::error::{Error, Location};
 
 /// How often atomos recommends a machine is backed up, in days: every day
@@ -360,23 +373,581 @@ pub fn public_file(entry: &str) -> String {
 /// restore orders into, and the build reads them from ([`Order`]).
 pub const ORDER_FILE: &str = "restore.order";
 
-/// What a moment of the backup's is written as, after [`SNAPSHOT_PREFIX`]:
-/// `YYYYMMDDTHHMMSSZ`, in UTC.
-#[must_use]
-pub fn is_moment(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    bytes.len() == 16
-        && bytes[8] == b'T'
-        && bytes[15] == b'Z'
-        && bytes[..8]
+/// The longest value a user property of ZFS's holds, in bytes: OpenZFS
+/// refuses one of `ZAP_MAXVALUELEN` (8192) bytes or more (`E2BIG`), and a
+/// snapshot's signature is kept in one ([`SIGNED`]).
+pub const LONGEST_PROPERTY: usize = 8191;
+
+/// A moment of the backup's, as a snapshot's name says it after
+/// [`SNAPSHOT_PREFIX`] and a restore order names itself:
+/// `YYYYMMDDTHHMMSSZ`, in UTC, as `date -u +%Y%m%dT%H%M%SZ` writes it. Its
+/// text is of one width, so that moments sort as they follow each other.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Moment(String);
+
+impl Moment {
+    /// The name of the backup's snapshot, or of its bookmark, taken at it:
+    /// [`SNAPSHOT_PREFIX`] and the moment.
+    #[must_use]
+    pub fn snapshot(&self) -> String {
+        format!("{SNAPSHOT_PREFIX}{}", self.0)
+    }
+
+    /// The moment the name of a snapshot or bookmark of the backup's says.
+    fn of_snapshot(name: &str) -> Option<Self> {
+        name.strip_prefix(SNAPSHOT_PREFIX)?.parse().ok()
+    }
+}
+
+impl FromStr for Moment {
+    type Err = Malformed;
+
+    /// Eight digits, `T`, six digits and `Z`, of a second the calendar
+    /// has: the 30th of February, the 13th month or the 24th hour is none.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        let bytes = text.as_bytes();
+        let shaped = bytes.len() == 16
+            && bytes[8] == b'T'
+            && bytes[15] == b'Z'
+            && bytes[..8]
+                .iter()
+                .chain(&bytes[9..15])
+                .all(u8::is_ascii_digit);
+        if shaped && is_dated(bytes) {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(Malformed {
+                expected: "a moment of the calendar from 1970, YYYYMMDDTHHMMSSZ, in UTC",
+            })
+        }
+    }
+}
+
+/// The first year a moment may name: the Unix clock's, which counts from
+/// 1970 -- no snapshot, import or order is older.
+pub const FIRST_YEAR: u32 = 1970;
+
+/// Whether the digits of a moment `YYYYMMDDTHHMMSSZ` name a second of the
+/// Gregorian calendar, in UTC as `date -u` writes one: a year from
+/// [`FIRST_YEAR`], a month from 1 to 12, a day of that month -- the 29th of
+/// February in a leap year alone -- an hour below 24 and a minute and a
+/// second below 60.
+fn is_dated(bytes: &[u8]) -> bool {
+    let number = |digits: &[u8]| {
+        digits
             .iter()
-            .chain(&bytes[9..15])
-            .all(u8::is_ascii_digit)
+            .fold(0_u32, |number, digit| number * 10 + u32::from(digit - b'0'))
+    };
+    let year = number(&bytes[..4]);
+    if year < FIRST_YEAR {
+        return false;
+    }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match number(&bytes[4..6]) {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    (1..=days).contains(&number(&bytes[6..8]))
+        && number(&bytes[9..11]) < 24
+        && number(&bytes[11..13]) < 60
+        && number(&bytes[13..15]) < 60
+}
+
+impl fmt::Display for Moment {
+    /// `20261215T020000Z`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// Whether `text` has the shape of a pool's name: the one grammar of names
+/// ([`is_name`]), [`LONGEST_POOL_NAME`] characters at most -- the shape
+/// every pool the configuration lets be named has, and so every pool a
+/// backup's line may name.
+fn is_pool(text: &str) -> bool {
+    is_name(text, LONGEST_POOL_NAME)
+}
+
+/// A dataset of the backup's as the machine names it, in either scope of
+/// the endpoint: `<pool>/<dataset>`, a dataset right below the pool's root,
+/// each part a name by the one grammar ([`is_name`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Dataset {
+    /// The pool.
+    pool: String,
+    /// The dataset's name below the pool's root.
+    name: String,
+}
+
+impl Dataset {
+    /// The pool it is of.
+    #[must_use]
+    pub fn pool(&self) -> &str {
+        &self.pool
+    }
+
+    /// Its name below the pool's root.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+impl FromStr for Dataset {
+    type Err = Malformed;
+
+    /// A pool's name, `/`, and a dataset's name.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        match text.split_once('/') {
+            Some((pool, name)) if is_pool(pool) && is_name(name, NAME) => Ok(Self {
+                pool: pool.to_owned(),
+                name: name.to_owned(),
+            }),
+            _ => Err(Malformed {
+                expected: "a dataset, <pool>/<dataset>, each a name",
+            }),
+        }
+    }
+}
+
+impl fmt::Display for Dataset {
+    /// `data/files`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}/{}", self.pool, self.name)
+    }
+}
+
+/// A snapshot's or a bookmark's GUID, as `zfs get -p guid` says it: a
+/// whole number of 64 bits in decimal, without a leading zero, and never
+/// zero, which ZFS gives nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Guid(NonZeroU64);
+
+impl Guid {
+    /// The number it is.
+    #[must_use]
+    pub fn number(self) -> u64 {
+        self.0.get()
+    }
+}
+
+impl FromStr for Guid {
+    type Err = Malformed;
+
+    /// Decimal digits, the first of them not `0`, up to 2^64 - 1.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        text.strip_prefix(|first: char| first.is_ascii_digit() && first != '0')
+            .filter(|rest| rest.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|_| text.parse().ok())
+            .map(Self)
+            .ok_or(Malformed {
+                expected: "a GUID, a whole number from 1 to 18446744073709551615 without a \
+                           leading zero",
+            })
+    }
+}
+
+impl fmt::Display for Guid {
+    /// `9216473215066402315`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.0)
+    }
+}
+
+/// A snapshot's signature as the list carries it and [`SIGNED`] keeps it:
+/// the armoured SSHSIG `ssh-keygen -Y sign` makes, its armour's lines taken
+/// away and the rest joined -- standard base64, padded, written as it is
+/// written again, and short enough for a user property
+/// ([`LONGEST_PROPERTY`]). Whether it is the machine's is the check's to
+/// verify; the list only carries it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Signature(String);
+
+impl FromStr for Signature {
+    type Err = Malformed;
+
+    /// Base64 of one or more bytes, as [`atomos_cryptography::base64`]
+    /// writes it.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        let written = !text.is_empty()
+            && text.len() <= LONGEST_PROPERTY
+            && atomos_cryptography::base64::decode(text)
+                .is_ok_and(|bytes| atomos_cryptography::base64::encode(&bytes) == text);
+        if written {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(Malformed {
+                expected: "a signature, standard base64 of fewer than 8192 bytes",
+            })
+        }
+    }
+}
+
+impl fmt::Display for Signature {
+    /// The base64, whole.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// What a client asks the backup's endpoint, as `SSH_ORIGINAL_COMMAND`
+/// carries it: a line of words, one space apart.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    /// `list`: each backup snapshot of the scope's datasets with its GUID
+    /// and its signature, and on a machine each bookmark with its GUID
+    /// ([`List`]).
+    List,
+    /// `send <pool>/<dataset> <snapshot> [<guid>]`: the snapshot as a raw
+    /// stream, whole, or from the bookmark or snapshot whose GUID is given.
+    Send {
+        /// The dataset, as the machine names it.
+        dataset: Dataset,
+        /// The moment of the snapshot, whose name is
+        /// [`Moment::snapshot`]'s.
+        moment: Moment,
+        /// The GUID the stream goes on from: none for a stream whole.
+        from: Option<Guid>,
+    },
+}
+
+/// Why a line is no request the endpoint answers: in the words the endpoint
+/// refuses it with.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unrequested {
+    /// Words not one space apart, or a space before the first or after the
+    /// last: a line of no one writing, whatever its words.
+    #[error("its words are not one space apart, with none before or after")]
+    Spaced,
+    /// A first word that is no request's, or none.
+    #[error("{} is no request it answers", asked_word(.0))]
+    Unanswered(String),
+    /// `list` with words after it.
+    #[error("list takes nothing")]
+    ListArity,
+    /// `send` with fewer than two words after it, or more than three.
+    #[error("send takes a dataset, a snapshot and a GUID")]
+    SendArity,
+    /// A dataset that is none.
+    #[error("{} is no dataset of the scope", printable(.0))]
+    NoDataset(String),
+    /// A snapshot that is none of the backup's.
+    #[error("{} is no snapshot of the backup's", printable(.0))]
+    NoSnapshot(String),
+    /// A GUID that is none.
+    #[error("{} is no GUID", printable(.0))]
+    NoGuid(String),
+}
+
+/// Whether a line's words are not one space apart, or a space stands before
+/// the first or after the last: what no line of the backup's grammar is.
+fn is_spaced(line: &str) -> bool {
+    line.starts_with(' ') || line.ends_with(' ') || line.contains("  ")
+}
+
+/// The word a request was asked with, as a refusal says it: `nothing` for
+/// none.
+fn asked_word(word: &str) -> String {
+    if word.is_empty() {
+        "nothing".to_owned()
+    } else {
+        printable(word)
+    }
+}
+
+/// A word of a client's as a refusal says it: as it is where it is printable
+/// ASCII, which every request it answers is, and every other character
+/// escaped as Rust writes it, so that a word read with a line feed or an
+/// escape sequence in it writes no line of its own into a journal.
+fn printable(word: &str) -> String {
+    word.chars()
+        .map(|character| {
+            if character.is_ascii_graphic() {
+                character.to_string()
+            } else {
+                character.escape_default().to_string()
+            }
+        })
+        .collect()
+}
+
+impl Request {
+    /// The request `line` asks, or why it asks none.
+    ///
+    /// # Errors
+    ///
+    /// What about the line is no request, in the order its words come.
+    pub fn read(line: &str) -> Result<Self, Unrequested> {
+        if is_spaced(line) {
+            return Err(Unrequested::Spaced);
+        }
+        let mut words = line.split(' ');
+        let asked = words.next().unwrap_or_default();
+        let given: Vec<&str> = words.collect();
+        match (asked, &given[..]) {
+            ("list", []) => Ok(Self::List),
+            ("list", _) => Err(Unrequested::ListArity),
+            ("send", [dataset, snapshot]) => Self::send(dataset, snapshot, None),
+            ("send", [dataset, snapshot, from]) => Self::send(dataset, snapshot, Some(from)),
+            ("send", _) => Err(Unrequested::SendArity),
+            (word, _) => Err(Unrequested::Unanswered(word.to_owned())),
+        }
+    }
+
+    /// A send of `dataset`'s `snapshot`, from `from`.
+    fn send(dataset: &str, snapshot: &str, from: Option<&str>) -> Result<Self, Unrequested> {
+        Ok(Self::Send {
+            dataset: dataset
+                .parse()
+                .map_err(|_| Unrequested::NoDataset(dataset.to_owned()))?,
+            moment: Moment::of_snapshot(snapshot)
+                .ok_or_else(|| Unrequested::NoSnapshot(snapshot.to_owned()))?,
+            from: from
+                .map(|from| {
+                    from.parse()
+                        .map_err(|_| Unrequested::NoGuid(from.to_owned()))
+                })
+                .transpose()?,
+        })
+    }
+
+    /// The request's line, as [`Request::read`] reads it back.
+    #[must_use]
+    pub fn line(&self) -> String {
+        match self {
+            Self::List => "list".to_owned(),
+            Self::Send {
+                dataset,
+                moment,
+                from: None,
+            } => format!("send {dataset} {}", moment.snapshot()),
+            Self::Send {
+                dataset,
+                moment,
+                from: Some(from),
+            } => format!("send {dataset} {} {from}", moment.snapshot()),
+        }
+    }
+}
+
+/// A line of the backup's list: a snapshot, or, from a machine, a bookmark.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Listed {
+    /// `<pool>/<dataset>@<snapshot> <guid> <signature|->`.
+    Snapshot {
+        /// The dataset, as the machine names it.
+        dataset: Dataset,
+        /// The moment it was taken at.
+        moment: Moment,
+        /// Its GUID.
+        guid: Guid,
+        /// Its signature: none where the snapshot keeps none, `-`.
+        signature: Option<Signature>,
+    },
+    /// `<pool>/<dataset>#<snapshot> <guid>`.
+    Bookmark {
+        /// The dataset, as the machine names it.
+        dataset: Dataset,
+        /// The moment of the snapshot it marks.
+        moment: Moment,
+        /// The GUID of the snapshot it marks.
+        guid: Guid,
+    },
+}
+
+/// Why a line is none of the backup's list.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unlisted {
+    /// Neither of the two shapes a line has.
+    #[error(
+        "not `<pool>/<dataset>@atomos-<moment> <guid> <signature|->` or \
+         `<pool>/<dataset>#atomos-<moment> <guid>`"
+    )]
+    Unshaped,
+    /// Words not one space apart, or a space before the first or after the
+    /// last.
+    #[error("its words are not one space apart, with none before or after")]
+    Spaced,
+    /// A dataset that is none.
+    #[error("{0:?} is not a dataset as the machine names it, <pool>/<dataset>")]
+    NoDataset(String),
+    /// A snapshot's or bookmark's name that is none of the backup's.
+    #[error("{0:?} is not a name of the backup's, atomos-YYYYMMDDTHHMMSSZ")]
+    NoSnapshot(String),
+    /// A GUID that is none.
+    #[error("{0:?} is not a GUID, a whole number from 1 without a leading zero")]
+    NoGuid(String),
+    /// A signature that is none: not quoted, as it may be long.
+    #[error("its signature is neither `-` nor standard base64 of fewer than 8192 bytes")]
+    NoSignature,
+}
+
+impl Listed {
+    /// The snapshot or bookmark `line` lists, or why it lists none.
+    ///
+    /// # Errors
+    ///
+    /// What about the line is none of the list's: its shape first, then its
+    /// fields in their order.
+    pub fn read(line: &str) -> Result<Self, Unlisted> {
+        if is_spaced(line) {
+            return Err(Unlisted::Spaced);
+        }
+        let words: Vec<&str> = line.split(' ').collect();
+        // A snapshot's line has three words and names it after `@`; a
+        // bookmark's has two and names it after `#`.
+        let (named, guid, signed) = match words[..] {
+            [named, guid, signed] => (named, guid, Some(signed)),
+            [named, guid] => (named, guid, None),
+            _ => return Err(Unlisted::Unshaped),
+        };
+        let separator = if signed.is_some() { '@' } else { '#' };
+        let (dataset, name) = named.split_once(separator).ok_or(Unlisted::Unshaped)?;
+        let dataset: Dataset = dataset
+            .parse()
+            .map_err(|_| Unlisted::NoDataset(dataset.to_owned()))?;
+        let moment =
+            Moment::of_snapshot(name).ok_or_else(|| Unlisted::NoSnapshot(name.to_owned()))?;
+        let guid: Guid = guid
+            .parse()
+            .map_err(|_| Unlisted::NoGuid(guid.to_owned()))?;
+        Ok(match signed {
+            None => Self::Bookmark {
+                dataset,
+                moment,
+                guid,
+            },
+            Some("-") => Self::Snapshot {
+                dataset,
+                moment,
+                guid,
+                signature: None,
+            },
+            Some(signed) => Self::Snapshot {
+                dataset,
+                moment,
+                guid,
+                signature: Some(signed.parse().map_err(|_| Unlisted::NoSignature)?),
+            },
+        })
+    }
+
+    /// The line, as [`Listed::read`] reads it back.
+    #[must_use]
+    pub fn line(&self) -> String {
+        match self {
+            Self::Snapshot {
+                dataset,
+                moment,
+                guid,
+                signature,
+            } => format!(
+                "{dataset}@{} {guid} {}",
+                moment.snapshot(),
+                signature
+                    .as_ref()
+                    .map_or_else(|| "-".to_owned(), ToString::to_string)
+            ),
+            Self::Bookmark {
+                dataset,
+                moment,
+                guid,
+            } => format!("{dataset}#{} {guid}", moment.snapshot()),
+        }
+    }
+}
+
+/// Whose endpoint answered a list: what it may hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sender {
+    /// A machine's, scope `own`: its snapshots and its bookmarks.
+    Machine,
+    /// The hub's, scope `returned <machine>`: what it received of that
+    /// machine, snapshots alone -- a hub keeps no bookmark of the backup's.
+    Hub,
+}
+
+/// The backup's list, as an endpoint answers `list`: a line each
+/// ([`Listed`]), each ended by a line feed, oldest first by dataset; none
+/// where nothing is snapshotted yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct List {
+    /// Its lines, in the order the endpoint gave them.
+    pub entries: Vec<Listed>,
+}
+
+/// Why an answer to `list` is none of the backup's lists.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Mislisted {
+    /// Its last line is not ended: an answer cut short.
+    #[error("its last line has no end, as an answer cut short has none")]
+    Unended,
+    /// A line that is none of the list's.
+    #[error("its line {number} is no line of a backup's list")]
+    Line {
+        /// The line, from one.
+        number: usize,
+        /// What about it.
+        #[source]
+        why: Unlisted,
+    },
+    /// A bookmark in the hub's list.
+    #[error("its line {number} is a bookmark, which only a machine lists")]
+    Bookmark {
+        /// The line, from one.
+        number: usize,
+    },
+}
+
+impl List {
+    /// The list `text` is, as `sender`'s endpoint answers it, or why it is
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// Its first line that is none of the list's, or an answer cut short.
+    pub fn read(text: &str, sender: Sender) -> Result<Self, Mislisted> {
+        let Some(lines) = text.strip_suffix('\n') else {
+            return if text.is_empty() {
+                Ok(Self {
+                    entries: Vec::new(),
+                })
+            } else {
+                Err(Mislisted::Unended)
+            };
+        };
+        let mut entries = Vec::new();
+        for (index, line) in lines.split('\n').enumerate() {
+            let number = index + 1;
+            let listed = Listed::read(line).map_err(|why| Mislisted::Line { number, why })?;
+            if sender == Sender::Hub && matches!(listed, Listed::Bookmark { .. }) {
+                return Err(Mislisted::Bookmark { number });
+            }
+            entries.push(listed);
+        }
+        Ok(Self { entries })
+    }
+
+    /// The list's text, as [`List::read`] reads it back.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let mut text = String::new();
+        for listed in &self.entries {
+            text.push_str(&listed.line());
+            text.push('\n');
+        }
+        text
+    }
 }
 
 /// A pool's restore order, as `atomos restore` writes it and an image
 /// carries it: a line `restore <pool> <order> <moment>` or `confirm <pool>
-/// <order>`, the order named by the moment it was given ([`is_moment`]).
+/// <order>`, the order named by the moment it was given ([`Moment`]), the
+/// pool's name and each moment by the rules the backup's other lines
+/// follow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Order {
     /// Put the pool's backups as of `moment` -- or the newest -- in the
@@ -385,16 +956,16 @@ pub enum Order {
         /// The pool.
         pool: String,
         /// The order's name.
-        order: String,
+        order: Moment,
         /// The moment, or `None` for the newest the hub holds.
-        moment: Option<String>,
+        moment: Option<Moment>,
     },
     /// Destroy what the restore `order` replaced.
     Confirm {
         /// The pool.
         pool: String,
         /// The restore order confirmed.
-        order: String,
+        order: Moment,
     },
 }
 
@@ -410,6 +981,11 @@ pub enum Unordered {
     /// A moment that is none.
     #[error("{0:?} is not a moment, YYYYMMDDTHHMMSSZ")]
     NoMoment(String),
+}
+
+/// A restore's moment as an order says it: `newest` where it names none.
+fn newest_or(moment: Option<&Moment>) -> String {
+    moment.map_or_else(|| "newest".to_owned(), ToString::to_string)
 }
 
 impl Order {
@@ -428,7 +1004,7 @@ impl Order {
     pub fn carried(&self) -> String {
         match self {
             Self::Restore { order, moment, .. } => {
-                format!("restore {order} {}", moment.as_deref().unwrap_or("newest"))
+                format!("restore {order} {}", newest_or(moment.as_ref()))
             }
             Self::Confirm { order, .. } => format!("confirm {order}"),
         }
@@ -442,10 +1018,7 @@ impl Order {
                 pool,
                 order,
                 moment,
-            } => format!(
-                "restore {pool} {order} {}",
-                moment.as_deref().unwrap_or("newest")
-            ),
+            } => format!("restore {pool} {order} {}", newest_or(moment.as_ref())),
             Self::Confirm { pool, order } => format!("confirm {pool} {order}"),
         }
     }
@@ -457,19 +1030,12 @@ impl Order {
     /// What about the line is not an order.
     pub fn read(line: &str) -> Result<Self, Unordered> {
         let words: Vec<&str> = line.split(' ').collect();
-        let named = |word: &str| -> Result<String, Unordered> {
-            if is_moment(word) {
-                Ok(word.to_owned())
-            } else {
-                Err(Unordered::NoMoment(word.to_owned()))
-            }
+        let named = |word: &str| -> Result<Moment, Unordered> {
+            word.parse()
+                .map_err(|_| Unordered::NoMoment(word.to_owned()))
         };
         let pool = |word: &str| -> Result<String, Unordered> {
-            if !word.is_empty()
-                && word
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-            {
+            if is_pool(word) {
                 Ok(word.to_owned())
             } else {
                 Err(Unordered::NoPool(word.to_owned()))
@@ -727,9 +1293,20 @@ pub fn invalid(
 #[cfg(test)]
 mod tests {
     use super::{
-        Order, calendar, host_entry, is_moment, pull_entry, receive_account, restore_entry,
-        signer_entry,
+        Dataset, Guid, LONGEST_PROPERTY, List, Listed, Mislisted, Moment, Order, Request, Sender,
+        Signature, Unlisted, Unrequested, calendar, host_entry, pull_entry, receive_account,
+        restore_entry, signer_entry,
     };
+
+    /// A signature as the snapshots' program keeps it: `ssh-keygen -Y sign`
+    /// over a snapshot's line, by a key made for this alone, its armour taken
+    /// away.
+    const SIGNED: &str = "U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg+i76qsecC5O9EeN/H4w9YyOJDjCcCorrqNHKQcEn8pMAAAANYXRvbW9zLWJhY2t1cAAAAAAAAAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEDgS6akbGrCEp/axc8g9VhWxoHC3NzQdWod23jdNve44Bi9vEpBlPmlUkOHNUKV/lTacNE8fADWXpK9Y/shnPcD";
+
+    /// What a refusal says, whole.
+    fn said(refusal: &impl std::error::Error) -> String {
+        atomos_error::said(refusal)
+    }
 
     #[test]
     fn a_backup_every_few_days_starts_on_the_first_and_every_so_many_days_after() {
@@ -747,21 +1324,457 @@ mod tests {
         assert_eq!(receive_account(2), "atomos-receive-2");
     }
 
+    /// Verifies: REQ-BACKUP-9. Technique: boundary, partition. Oracle:
+    /// specification -- the Gregorian calendar's months, their days and the
+    /// leap rule, the Unix clock's first year, the day's hours, minutes and
+    /// seconds, and the width and letters of `date -u +%Y%m%dT%H%M%SZ`.
     #[test]
-    fn a_moment_is_utc_to_the_second_as_a_snapshot_s_name_says_it() {
-        assert!(is_moment("20261215T020000Z"));
+    fn a_moment_is_a_second_of_the_calendar_as_a_snapshot_s_name_says_it() {
+        let moment: Moment = "20261215T020000Z".parse().expect("a moment");
+        assert_eq!(moment.to_string(), "20261215T020000Z");
+        assert_eq!(moment.snapshot(), "atomos-20261215T020000Z");
+        for dated in [
+            "20260101T000000Z",
+            "20261231T235959Z",
+            "20260430T120000Z",
+            "20260228T120000Z",
+            "20240229T120000Z",
+            "20000229T120000Z",
+            "19700101T000000Z",
+            "19700102T000000Z",
+            "99991231T235959Z",
+        ] {
+            assert_eq!(
+                dated.parse::<Moment>().map(|moment| moment.to_string()),
+                Ok(dated.to_owned())
+            );
+        }
         for not in [
             "",
             "20261215T020000",
-            "20261215 020000Z",
-            "2026121xT020000Z",
-            "20261215T02000aZ",
             "20261215T020000Z0",
+            "20261215 020000Z",
+            "20261215T020000z",
+            "2026121/T020000Z",
+            "2026121:T020000Z",
+            "20261215T02000/Z",
+            "20261215T02000:Z",
+            "20260001T000000Z",
+            "20261301T000000Z",
+            "20260100T000000Z",
+            "20261232T000000Z",
+            "20260431T000000Z",
+            "20260229T000000Z",
+            "21000229T000000Z",
+            "19691231T235959Z",
+            "20261215T240000Z",
+            "20261215T026000Z",
+            "20261215T020060Z",
         ] {
-            assert!(!is_moment(not), "{not:?}");
+            let refused = not.parse::<Moment>().expect_err(not);
+            assert_eq!(
+                said(&refused),
+                "expected a moment of the calendar from 1970, YYYYMMDDTHHMMSSZ, in UTC"
+            );
         }
     }
 
+    /// Verifies: REQ-BACKUP-1, REQ-BACKUP-6. Technique: partition, boundary.
+    /// Oracle: specification -- a dataset right below its pool's root
+    /// (docs/modules/backup.md), each part by the one grammar of names, a
+    /// pool's 32 characters at most (Q-370) and a dataset's 63.
+    #[test]
+    fn a_dataset_is_a_pool_s_name_and_a_name_right_below_its_root() {
+        let longest_pool = format!("p{}", "0".repeat(31));
+        let longest_name = format!("d{}", "0".repeat(62));
+        for (text, pool, name) in [
+            ("data/files", "data", "files"),
+            ("tank/atomos-journal", "tank", "atomos-journal"),
+            (
+                &format!("{}/{}", &longest_pool[..31], &longest_name[..62]),
+                &longest_pool[..31],
+                &longest_name[..62],
+            ),
+            (
+                &format!("{longest_pool}/{longest_name}"),
+                &longest_pool[..],
+                &longest_name[..],
+            ),
+        ] {
+            let dataset: Dataset = text.parse().expect(text);
+            assert_eq!((dataset.pool(), dataset.name()), (pool, name));
+            assert_eq!(dataset.to_string(), text);
+        }
+        for not in [
+            "data",
+            "data/",
+            "/files",
+            "data/files/more",
+            "Data/files",
+            "data/Files",
+            "1data/files",
+            "data-/files",
+            "data/files-",
+            &format!("{longest_pool}0/files"),
+            &format!("data/{longest_name}0"),
+        ] {
+            let refused = not.parse::<Dataset>().expect_err(not);
+            assert_eq!(
+                said(&refused),
+                "expected a dataset, <pool>/<dataset>, each a name"
+            );
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-1, REQ-BACKUP-6. Technique: boundary,
+    /// partition. Oracle: specification -- the unsigned 64-bit integers from
+    /// 1, as `zfs get -p guid` prints them: decimal, without a leading zero
+    /// or a sign.
+    #[test]
+    fn a_guid_is_a_whole_number_of_64_bits_written_one_way() {
+        for (text, number) in [
+            ("1", 1),
+            ("2", 2),
+            ("18446744073709551614", u64::MAX - 1),
+            ("18446744073709551615", u64::MAX),
+        ] {
+            let guid: Guid = text.parse().expect(text);
+            assert_eq!(guid.number(), number);
+            assert_eq!(guid.to_string(), text);
+        }
+        for not in [
+            "",
+            "0",
+            "01",
+            "+1",
+            "-1",
+            "1a",
+            " 1",
+            "18446744073709551616",
+        ] {
+            let refused = not.parse::<Guid>().expect_err(not);
+            assert!(said(&refused).starts_with("expected a GUID"), "{not:?}");
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-6. Technique: boundary, partition. Oracle:
+    /// specification -- RFC 4648 section 4's base64, padded, in one writing,
+    /// shorter than OpenZFS's `ZAP_MAXVALUELEN` (8192) of a user property.
+    #[test]
+    fn a_signature_is_base64_written_one_way_that_a_user_property_holds() {
+        let longest = "A".repeat(LONGEST_PROPERTY - LONGEST_PROPERTY % 4);
+        for text in [SIGNED, "QQ==", &longest, &longest[4..]] {
+            let signature: Signature = text.parse().expect(text);
+            assert_eq!(signature.to_string(), text);
+        }
+        for not in [
+            "",
+            "QQ",
+            "QR==",
+            "QQ==QQ==",
+            "Q-_A",
+            "QUJD\nREVG",
+            &"A".repeat(LONGEST_PROPERTY + 1),
+        ] {
+            let refused = not.parse::<Signature>().expect_err(not);
+            assert_eq!(
+                said(&refused),
+                "expected a signature, standard base64 of fewer than 8192 bytes"
+            );
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-1, REQ-BACKUP-7. Technique: partition, syntax.
+    /// Oracle: specification -- each production of the request
+    /// (docs/modules/backup.md), its line written again as itself.
+    #[test]
+    fn each_request_the_endpoint_answers_reads_as_it_is_written() {
+        let dataset: Dataset = "data/files".parse().expect("a dataset");
+        let moment: Moment = "20261215T020000Z".parse().expect("a moment");
+        for (line, request) in [
+            ("list", Request::List),
+            (
+                "send data/files atomos-20261215T020000Z",
+                Request::Send {
+                    dataset: dataset.clone(),
+                    moment: moment.clone(),
+                    from: None,
+                },
+            ),
+            (
+                "send data/files atomos-20261215T020000Z 9216473215066402315",
+                Request::Send {
+                    dataset,
+                    moment,
+                    from: Some("9216473215066402315".parse().expect("a GUID")),
+                },
+            ),
+        ] {
+            assert_eq!(Request::read(line), Ok(request.clone()), "{line}");
+            assert_eq!(request.line(), line);
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-1. Technique: partition, syntax. Oracle:
+    /// specification -- the request's grammar, the first of several faults
+    /// said, in the words `send-a-backup` refuses with (atomos-modules,
+    /// `backup/programs.rs`), a client's word printable. The grammar is
+    /// stricter than that program's `set -- $request`: one space between
+    /// words, none before or after, so that a request has one writing, and a
+    /// line of other spaces is refused for its spaces.
+    #[test]
+    fn every_other_request_is_refused_in_the_endpoint_s_words() {
+        for (line, refusal, words) in [
+            (
+                "",
+                Unrequested::Unanswered(String::new()),
+                "nothing is no request it answers",
+            ),
+            (
+                "destroy data/files",
+                Unrequested::Unanswered("destroy".to_owned()),
+                "destroy is no request it answers",
+            ),
+            (
+                " list",
+                Unrequested::Spaced,
+                "its words are not one space apart, with none before or after",
+            ),
+            (
+                "list ",
+                Unrequested::Spaced,
+                "its words are not one space apart, with none before or after",
+            ),
+            (
+                "send  data/files atomos-20261215T020000Z",
+                Unrequested::Spaced,
+                "its words are not one space apart, with none before or after",
+            ),
+            (
+                "list data/files",
+                Unrequested::ListArity,
+                "list takes nothing",
+            ),
+            (
+                "send data/files",
+                Unrequested::SendArity,
+                "send takes a dataset, a snapshot and a GUID",
+            ),
+            (
+                "send data/files atomos-20261215T020000Z 1 2",
+                Unrequested::SendArity,
+                "send takes a dataset, a snapshot and a GUID",
+            ),
+            (
+                "send data atomos-x 0",
+                Unrequested::NoDataset("data".to_owned()),
+                "data is no dataset of the scope",
+            ),
+            (
+                "send data/files 20261215T020000Z 0",
+                Unrequested::NoSnapshot("20261215T020000Z".to_owned()),
+                "20261215T020000Z is no snapshot of the backup's",
+            ),
+            (
+                "send data/files atomos-20261215T020000Z 0",
+                Unrequested::NoGuid("0".to_owned()),
+                "0 is no GUID",
+            ),
+            (
+                "send data/files atomos-20261215T020000Z ",
+                Unrequested::Spaced,
+                "its words are not one space apart, with none before or after",
+            ),
+            (
+                "destroy\n<3>forged",
+                Unrequested::Unanswered("destroy\n<3>forged".to_owned()),
+                "destroy\\n<3>forged is no request it answers",
+            ),
+            (
+                "send data/files\u{1b}[2J atomos-x",
+                Unrequested::NoDataset("data/files\u{1b}[2J".to_owned()),
+                "data/files\\u{1b}[2J is no dataset of the scope",
+            ),
+            (
+                "send data/files atomos-\u{e9} 1",
+                Unrequested::NoSnapshot("atomos-\u{e9}".to_owned()),
+                "atomos-\\u{e9} is no snapshot of the backup's",
+            ),
+            (
+                "send data/files atomos-20261215T020000Z 1\t",
+                Unrequested::NoGuid("1\t".to_owned()),
+                "1\\t is no GUID",
+            ),
+        ] {
+            let refused = Request::read(line).expect_err(line);
+            assert_eq!(refused, refusal, "{line:?}");
+            assert_eq!(said(&refused), words, "{line:?}");
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-6, REQ-BACKUP-7. Technique: partition, syntax.
+    /// Oracle: specification -- each production of a list's line
+    /// (docs/modules/backup.md), a snapshot signed and unsigned and a
+    /// bookmark, its line written again as itself.
+    #[test]
+    fn each_kind_of_line_a_list_has_reads_as_it_is_written() {
+        let dataset: Dataset = "data/files".parse().expect("a dataset");
+        let moment: Moment = "20261215T020000Z".parse().expect("a moment");
+        let guid: Guid = "9216473215066402315".parse().expect("a GUID");
+        for (line, listed) in [
+            (
+                format!("data/files@atomos-20261215T020000Z 9216473215066402315 {SIGNED}"),
+                Listed::Snapshot {
+                    dataset: dataset.clone(),
+                    moment: moment.clone(),
+                    guid,
+                    signature: Some(SIGNED.parse().expect("a signature")),
+                },
+            ),
+            (
+                "data/files@atomos-20261215T020000Z 9216473215066402315 -".to_owned(),
+                Listed::Snapshot {
+                    dataset: dataset.clone(),
+                    moment: moment.clone(),
+                    guid,
+                    signature: None,
+                },
+            ),
+            (
+                "data/files#atomos-20261215T020000Z 9216473215066402315".to_owned(),
+                Listed::Bookmark {
+                    dataset,
+                    moment,
+                    guid,
+                },
+            ),
+        ] {
+            assert_eq!(Listed::read(&line), Ok(listed.clone()), "{line}");
+            assert_eq!(listed.line(), line);
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-6. Technique: partition, syntax. Oracle:
+    /// specification -- the grammar of a list's line (docs/modules/backup.md),
+    /// each field mutated in turn and the shapes' separators swapped, the
+    /// first fault in the fields' order said.
+    #[test]
+    fn a_line_that_is_none_of_the_list_s_is_refused_for_its_first_fault() {
+        for (line, refusal) in [
+            ("", Unlisted::Unshaped),
+            ("data/files@atomos-20261215T020000Z", Unlisted::Unshaped),
+            (
+                "data/files@atomos-20261215T020000Z 1 - x",
+                Unlisted::Unshaped,
+            ),
+            ("data/files@atomos-20261215T020000Z 1", Unlisted::Unshaped),
+            ("data/files#atomos-20261215T020000Z 1 -", Unlisted::Unshaped),
+            ("data/files@atomos-20261215T020000Z  -", Unlisted::Spaced),
+            (" data/files#atomos-20261215T020000Z 1", Unlisted::Spaced),
+            ("data/files#atomos-20261215T020000Z 1 ", Unlisted::Spaced),
+            (
+                "data@atomos-20261215T020000Z 0 x",
+                Unlisted::NoDataset("data".to_owned()),
+            ),
+            (
+                "data/files@20261215T020000Z 0 x",
+                Unlisted::NoSnapshot("20261215T020000Z".to_owned()),
+            ),
+            (
+                "data/files#atomos-20261215T020000Z#x 1",
+                Unlisted::NoSnapshot("atomos-20261215T020000Z#x".to_owned()),
+            ),
+            (
+                "data/files@atomos-20261215T020000Z 01 x",
+                Unlisted::NoGuid("01".to_owned()),
+            ),
+            (
+                "data/files@atomos-20261215T020000Z 1 x",
+                Unlisted::NoSignature,
+            ),
+        ] {
+            assert_eq!(Listed::read(line), Err(refusal), "{line:?}");
+        }
+        for (refusal, words) in [
+            (
+                Unlisted::NoDataset("data\n".to_owned()),
+                "\"data\\n\" is not a dataset as the machine names it, <pool>/<dataset>",
+            ),
+            (
+                Unlisted::NoSnapshot("now".to_owned()),
+                "\"now\" is not a name of the backup's, atomos-YYYYMMDDTHHMMSSZ",
+            ),
+            (
+                Unlisted::NoGuid("01".to_owned()),
+                "\"01\" is not a GUID, a whole number from 1 without a leading zero",
+            ),
+            (
+                Unlisted::Spaced,
+                "its words are not one space apart, with none before or after",
+            ),
+            (
+                Unlisted::NoSignature,
+                "its signature is neither `-` nor standard base64 of fewer than 8192 bytes",
+            ),
+        ] {
+            assert_eq!(said(&refusal), words);
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-6, REQ-BACKUP-7. Technique: partition,
+    /// combinatorial. Oracle: specification -- the answer empty, whole, cut
+    /// short or with a blank line, crossed with its sender: a bookmark from a
+    /// machine alone (docs/modules/backup.md), a list written again as
+    /// itself.
+    #[test]
+    fn a_list_is_read_whole_as_its_sender_may_answer_it() {
+        let snapshot = "data/files@atomos-20261215T020000Z 9216473215066402315 -\n";
+        let bookmark = "data/files#atomos-20261215T020000Z 9216473215066402315\n";
+        let machine = format!("{snapshot}{bookmark}");
+        for (text, sender, entries) in [
+            ("", Sender::Machine, 0),
+            ("", Sender::Hub, 0),
+            (snapshot, Sender::Hub, 1),
+            (&machine[..], Sender::Machine, 2),
+        ] {
+            let list = List::read(text, sender).expect(text);
+            assert_eq!(list.entries.len(), entries);
+            assert_eq!(list.text(), text);
+        }
+        assert_eq!(
+            List::read(&machine, Sender::Hub),
+            Err(Mislisted::Bookmark { number: 2 })
+        );
+        let cut = machine.trim_end_matches('\n');
+        assert_eq!(List::read(cut, Sender::Machine), Err(Mislisted::Unended));
+        let blank = format!("{snapshot}\n");
+        let refused = List::read(&blank, Sender::Machine).expect_err("a blank line");
+        assert_eq!(
+            refused,
+            Mislisted::Line {
+                number: 2,
+                why: Unlisted::Unshaped
+            }
+        );
+        assert!(
+            said(&refused).starts_with("its line 2 is no line of a backup's list: not `"),
+            "{}",
+            said(&refused)
+        );
+        assert_eq!(
+            said(&Mislisted::Unended),
+            "its last line has no end, as an answer cut short has none"
+        );
+        assert_eq!(
+            said(&Mislisted::Bookmark { number: 2 }),
+            "its line 2 is a bookmark, which only a machine lists"
+        );
+    }
+
+    /// Verifies: REQ-BACKUP-8. Technique: partition, boundary. Oracle:
+    /// specification -- the order's grammar as `Order`'s documentation
+    /// states it, its pool and moments by the backup's rules of a pool's name
+    /// and a moment.
     #[test]
     fn a_restore_order_reads_back_as_it_was_written_and_nothing_else_reads() {
         for line in [
@@ -780,8 +1793,18 @@ mod tests {
         for (line, why) in [
             ("restore data 20261215T103000Z", "not `restore"),
             ("restore Data 20261215T103000Z newest", "not a pool's name"),
+            ("restore 1data 20261215T103000Z newest", "not a pool's name"),
+            ("restore data- 20261215T103000Z newest", "not a pool's name"),
+            (
+                "restore p00000000000000000000000000000000 20261215T103000Z newest",
+                "not a pool's name",
+            ),
             ("restore data yesterday newest", "is not a moment"),
             ("restore data 20261215T103000Z 2026", "is not a moment"),
+            (
+                "restore data 20261215T103000Z 20260230T000000Z",
+                "is not a moment",
+            ),
             ("confirm  20261215T103000Z", "not a pool's name"),
             ("confirm data now", "is not a moment"),
             ("forget data 20261215T103000Z", "not `restore"),

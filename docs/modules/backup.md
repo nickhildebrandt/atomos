@@ -116,6 +116,32 @@ gone -- and refuses everything else. The clients hold the one host key they
 accept for each address (`/etc/atomos/backup/known_hosts`,
 `StrictHostKeyChecking=yes`).
 
+**What crosses the network is one grammar**, each line with one reader and
+one writer in Rust (`atomos_config::schema::backup`), fuzzed
+(`read_backup_request`, `read_backup_list`) and read back as the very text
+it was written as: the request, `list` or
+`send <pool>/<dataset> atomos-<moment> [<guid>]`, one space between its
+words; and the list, a line each, each ended by a line feed --
+`<pool>/<dataset>@atomos-<moment> <guid> <signature|->` for a snapshot and,
+from a machine alone, `<pool>/<dataset>#atomos-<moment> <guid>` for a
+bookmark. A dataset is a pool's name and a name right below its root, each
+by the one grammar of names (a pool's 32 characters at most, a dataset's
+63); a moment is `YYYYMMDDTHHMMSSZ`, a second of the calendar in UTC from 1970; a GUID a whole number of 64
+bits from 1, without a leading zero, as `zfs get -p guid` says it; a
+signature the SSHSIG's standard base64, padded, shorter than the 8192 bytes
+a user property holds. A list whose last line has no end -- an answer cut
+short within a line -- is refused, and so is a bookmark in the hub's; an
+answer cut between two lines reads as the lines before, which is why a
+reader judges how the client ended as well. A restore order names its pool
+and its moments by the same rules (`read_restore_order`). The requirements
+are [the specification's](../specification/backup.md). The endpoint, the
+pull and the fetch are shell today and hold the lines to the same grammar
+by their own expressions, looser in places -- runs of spaces, a snapshot
+named by any word after `atomos-` -- and the pull asks for a whole stream
+with a space after the snapshot, which the grammar refuses; their ports to
+Rust write and read every line with these types alone, both sides at once
+(roadmap M10.46).
+
 **The keys are the vault's, and atomos makes them** (`atomos vault rotate`
 makes each anew): `backup_host_<machine>`, the host key each endpoint
 answers with; `backup_pull_<hub>`, the key the hub pulls with;
@@ -270,6 +296,22 @@ than the planner says it, an order of a pool it does not list, a list that
 names the pool's root or a dataset further down, or a key no build read, is
 refused (`tests/build.rs`, the module's own tests). Goldens:
 `backup/hub`, `backup/pulled`.
+
+**The grammar** (`crates/atomos-config/src/schema/backup.rs`, and the
+properties in `crates/atomos-config/tests/properties.rs`): each field at its
+boundaries -- a moment one character short and one past, each month's last
+day and the day after it, the 29th of February by the leap rule, a pool's and a
+dataset's name at their longest and one past, a GUID of 1 and of 2^64 - 1
+and one past, a signature as long as a user property holds and one past --
+and each request, line and list read back as its own text; every other
+request refused in the endpoint's own words, a line for its first fault, a
+list cut short and a bookmark from the hub refused; and, as properties over
+what the grammar allows, every request, list and restore order read and
+written again as it was, every prefix of a list refused unless it ends
+between two lines, a byte of no field's alphabet refused wherever it is put,
+and moments sorting as the times they name. The fuzz targets
+`read_backup_request`, `read_backup_list` and `read_restore_order` hold the
+same of any input.
 
 **The programs, run** (`crates/atomos-modules/src/backup/programs.rs`),
 against a model of `zfs` -- datasets, snapshots, bookmarks, holds,
