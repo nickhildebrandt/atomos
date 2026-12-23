@@ -1250,6 +1250,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-hotplug"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-init",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-https"
 version = "0.1.0"
 dependencies = [

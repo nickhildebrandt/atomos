@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_init::esp;
+use atomos_init::peripherals::drivers::Families;
+use atomos_init::peripherals::search::Search;
 use atomos_init::slot;
 use atomos_journal::Priority;
 use atomos_kernel_modules::builtin::Builtin;
@@ -711,7 +713,12 @@ pub(crate) fn slot_holding(
     let booted = booted_from(modules).ok().flatten();
     let deadline = Instant::now() + PATIENCE;
     let mut loaded = BTreeSet::new();
+    let mut searched = Search::under(Path::new("/sys"), modules.families());
     loop {
+        // USB storage the kernel holds (decision 0310) is admitted to be
+        // looked through, before the drivers its interfaces need are
+        // looked for.
+        say_each(searched.admit());
         for modalias in modaliases() {
             if !esp::holds_storage(&modalias) {
                 continue;
@@ -742,8 +749,12 @@ pub(crate) fn slot_holding(
             }
         }
         let elsewhere = match atomos_init::verity::holding(found, booted.is_some()) {
-            Holding::Found(slot) => return Ok(slot),
+            Holding::Found(slot) => {
+                say_each(searched.withdraw_all_but(&slot.0));
+                return Ok(slot);
+            }
             Holding::Unnamed(slot) => {
+                say_each(searched.withdraw_all_but(&slot.0));
                 crate::say(
                     atomos_journal::Priority::Warning,
                     &format!(
@@ -773,6 +784,13 @@ pub(crate) fn slot_holding(
                       kernel's uevent of a device added, on NETLINK_KOBJECT_UEVENT"
         )]
         std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Each line of the search for the system said to the journal.
+fn say_each(lines: Vec<(atomos_journal::Priority, String)>) {
+    for (priority, line) in lines {
+        crate::say(priority, &format!("atomos-init: {line}\n"));
     }
 }
 
@@ -931,6 +949,25 @@ impl Modules {
         Ok(Self {
             tree: Tree::new(dependencies, soft, aliases, Builtin::default()),
             directory: directory.to_owned(),
+        })
+    }
+
+    /// The drivers of the modules below the directory, by family, for the
+    /// USB devices the search admits (decision 0310); a table the kernel
+    /// does not have matches nothing.
+    pub(crate) fn families(&self) -> Families {
+        Families::read(&self.directory).unwrap_or_else(|unformed| {
+            crate::say(
+                atomos_journal::Priority::Warning,
+                &format!(
+                    "atomos-init: the kernel's tables of its modules in {} are not of their \
+                     form, so no USB disk, hub or keyboard is admitted while the system is looked \
+                     for: {}\n",
+                    self.directory.display(),
+                    atomos_error::said(&unformed)
+                ),
+            );
+            Families::default()
         })
     }
 
