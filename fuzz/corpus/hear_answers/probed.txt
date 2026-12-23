@@ -1,0 +1,1 @@
+[   12.0] TESTD probed failed firewall:ssh [firewall:-]	no answer in 5 s\nfrom tcp/22

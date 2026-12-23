@@ -2,7 +2,8 @@
 
 //! The vault: the way it opens at boot and the secrets it gives.
 
-use atomos_config::expectations::{Check, Level, derive};
+use atomos_config::expectations::derive;
+use atomos_test_world::claim::{Check, Level};
 use indoc::indoc;
 
 use super::check_of;
@@ -52,7 +53,10 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         let Check::CommandSucceeds { argv } = &vault[4].check else {
             panic!("{:?}", vault[4].check);
         };
-        assert_eq!(argv, &["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]);
+        assert_eq!(
+            argv[..],
+            ["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]
+        );
         for expectation in &vault[..3] {
             assert_eq!(
                 expectation.origin.field, "vault.unlock",

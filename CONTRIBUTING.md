@@ -864,7 +864,8 @@ can test.
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
-| `atomos-test-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-world` | What a test image is handed and says back, one definition for both sides of the workspace: the world file `atomos test` hands the prober and the escaped, tab-separated line it shares with the claims; the claims file's kinds of claim, each with its fields; and the words a claim is answered and broken with |
+| `atomos-port` | A port with its protocol, `tcp/443`, one type for both sides of the workspace: the configuration names one, the firewall writes its rules from it, and a claim asks of it; never port 0 |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the files under a place, in a fixed order, the crates a manifest links and the versions the lock pins them at, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
@@ -1299,8 +1300,9 @@ inherited from the workspace, each by the crate it is:
   takes a kept version and a test's run away whole by it, and `cargo
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
-- `atomos-error`, `atomos-mounts` and `atomos-test-world` depend on nothing
-  of this project, and `atomos-journal` on `atomos-error` alone. Both sides
+- `atomos-error`, `atomos-mounts` and `atomos-port` depend on nothing of
+  this project, `atomos-journal` on `atomos-error` alone, and
+  `atomos-test-world` on `atomos-port` alone. Both sides
   need them and no crate both may reach holds what they hold (§5d rule 28):
   every program, `atomos` and `cargo xtask` among them, says an error as
   one line through `atomos-error` -- its last word, a journal line, a
@@ -1311,7 +1313,10 @@ inherited from the workspace, each by the crate it is:
   accept a connection, waited out, as it decides it, which the harness's
   server waits out the same way; `atomos-mounts` is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
-  sandbox, the test daemon and the hardware harness's rollback read.
+  sandbox, the test daemon and the hardware harness's rollback read;
+  `atomos-port` is the one port with its protocol, which the configuration
+  names, the firewall writes its rules from and a claim asks of -- so that
+  no crate of the product reaches the claim protocol's crate for it.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091). It is a store and its collector, and knows

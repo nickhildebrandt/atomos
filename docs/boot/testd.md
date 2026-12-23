@@ -75,7 +75,16 @@ carriage return `\r` (`atomos_test_world::escape`). Nothing else is escaped and
 nothing is quoted, so a parser needs no state beyond "the last character was a
 backslash", and no reader that ends a line at a carriage return too takes a field
 apart. A line ends at a newline and only there: a carriage return a file holds
-unescaped is part of the field it is in.
+unescaped is part of the field it is in. A field a kind has only where the
+claim names it -- an address a name resolves to, a text a page holds -- is the
+kind's last, and absent where there is none. A list -- an argument vector,
+the paths excused -- is the last fields, as many as it has; the ports
+`exposed` names are one field, joined by commas, `-` where there are none.
+
+Each kind, its fields and what each field has to be are defined once, in
+[`atomos-test-world`](../../crates/atomos-test-world/src/claim/mod.rs): the
+build writes the claims with that definition and the daemon and `atomos test`
+read them with it.
 
 | Kind | Fields |
 | --- | --- |
@@ -104,7 +113,7 @@ unescaped is part of the field it is in.
 | `hardware-seen` | the reader's unit and where it records the machine's hardware; the claim is that the unit, started again and waited for, ends well -- the machine held to what the version that runs needs, where a manifest proves it -- and that its record is what the same reader (`atomos_hardware::inventory`) reads of the machine from the daemon, outside the unit's confinement, line for line: a confinement that hides the TPM, the firmware's variables or the disks from the reader makes a record the machine contradicts. Where the unit fails, or records nothing, its last lines of this boot are said (decision 0099); a record that is no absolute path is refused before the unit is started |
 | `wires-encrypted` | none; the claim is that nothing the machine sent on its wires was plaintext but what is so by protocol. Neither daemon sees the wires: each says it is asked elsewhere, and `atomos test` answers it from [what it captured](../cli.md#what-crossed-the-wires) |
 | `path-is` | path, `file`, `directory` or `anything` |
-| `default-application` | media type, desktop entry ID or `-`; the claim is that a file of the type -- a page handed to `GtkUriLauncher` -- opens in that entry, or with `-` in any application installed there (a project's own `mimeapps.list` chose it, Q-528), as GIO resolves it for the system (MIME applications associations 1.0.1): the `mimeapps.list` of `$XDG_CONFIG_DIRS` (`/etc/xdg`) before those of `$XDG_DATA_DIRS/applications` (`/usr/local/share`, `/usr/share`), the first list's default whose entry is installed and can run, else the first entry an `Added Associations` group names, then the entries that declare the type, each where no list of the same or a higher precedence removes it. An entry is installed where a data directory's `applications` holds it, and can run where it is an application not hidden, its `TryExec` is there and the program its `Exec` starts with is an executable file. The answer names the entry, its file, its program and the list whose default it is |
+| `default-application` | media type, then a desktop entry ID where the claim names one; the claim is that a file of the type -- a page handed to `GtkUriLauncher` -- opens in that entry, or, where it names none, in any application installed there (a project's own `mimeapps.list` chose it, Q-528), as GIO resolves it for the system (MIME applications associations 1.0.1): the `mimeapps.list` of `$XDG_CONFIG_DIRS` (`/etc/xdg`) before those of `$XDG_DATA_DIRS/applications` (`/usr/local/share`, `/usr/share`), the first list's default whose entry is installed and can run, else the first entry an `Added Associations` group names, then the entries that declare the type, each where no list of the same or a higher precedence removes it. An entry is installed where a data directory's `applications` holds it, and can run where it is an application not hidden, its `TryExec` is there and the program its `Exec` starts with is an executable file. The answer names the entry, its file, its program and the list whose default it is |
 | `manual-page` | path; the claim is that a page of the atomos Manual's HTML is there whole: the page, every file of the machine's it loads or links to -- each `href` and `src` with no scheme, its query and fragment left off, resolved against the page -- and the search index its `path_to_searchindex_js` names. The answer counts what it loads and names the search index |
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
@@ -133,7 +142,7 @@ unescaped is part of the field it is in.
 | `dhcp-flood-withstood` | network, which Kea serves, and the manner of the flood: `made-up`, `spoofed-source` or `double-tagged`; the claim is that a DHCP starvation takes no more leases than the ingress program's newcomers' budget lets through (decision 0086), that a client with a lease is served during it, and that a new client after it finds a free address. The prober first has a client of its own leased an address, and waits twelve seconds for `atomos-ingress-clients` to know it -- once for as long as it is leased that address and the machine is asked nothing afresh ([below](#asked-on-its-line)); then it sends, for ten seconds, 2,500 made-up hardware addresses a second on its wire, each asking twice -- locally administered, salted afresh for each run, with the broadcast flag set so that every answer comes back to the wire -- and takes every offer to them with a request, counting offers and acknowledgements. A second into the flood its client asks again; after the flood a new client of its own, on a hardware address drawn afresh, asks. It holds where both are leased and the flood took no more leases than one for every two messages the newcomers' budget per port lets through -- 16 at once and 4 a second, over the flood and two seconds after -- with five for the answers still on their way -- and was answered with no more offers than one for every message that budget lets through, and five: on a pool smaller than what a flood let through whole would take, the pool runs out before the leases pass their bound, offers raced for by many flooders (a pool of 51 gave 249 offers and 34 leases with the former `atomos-node` stopped), and the offers say it; the answer says how many discoveries went out, and how many offers and leases came back. `spoofed-source` sends every frame from the hardware address of the prober's client that holds a lease, `02:00:00:00:a7:01`, each still asking for a made-up address in its `chaddr`: the program holds it to one newcomer's budget, 4 at once and 30 a minute, so it may take at most ten leases, while the client, asking for itself, keeps its own budget. `double-tagged` adds a priority tag (VLAN 0) within the tag the prober's card on a tagged network adds, so that the machine's VLAN interface strips a second tag and hands the frame to Kea's socket there as untagged: it is held to the VLAN's newcomers' budget per port, as `made-up` is |
 | `answered-afar` | network, `tcp/<port>`; on one of a machine's several ways out (Q-272), the claim is that a handshake from afar is answered by that way out, whichever is first. After the same control as `unspoofed`'s, the prober, which stands for the provider and the internet behind it on the network, holds `5.1.255.66/32` -- an address of the internet's, globally reachable and of no network of the test's -- on its wire there for the while, sends a SYN from it to the port at the machine's address, and watches three seconds for a SYN-ACK to `5.1.255.66` at the port it sent from; it takes the address away again whatever came of it. It holds where the SYN-ACK comes: the reverse-path check asked the table of the way out the SYN arrived by, and the answer left by it. A network where the prober does not stand for the internet is not asked |
 | `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a TLS server's name; the claim is that `ssh-audit`, or the TLS checker against the server on 443 as it asks a page, trusting the instance's root where the prober has it, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
-| `resolves`, `resolves-not` | network, the network whose address of this machine is asked, the name, an address or `-`, `dnssec` or `plain`; the claim is that the machine's resolver there, asked by `dig` from that network, answers the name with an address -- that one among them, where one is named, and marked authenticated where `dnssec` -- or, `resolves-not`, answers and gives no address, or not that one. A resolver that does not answer at all fails either |
+| `resolves`, `resolves-not` | network, the network whose address of this machine is asked, the name, `dnssec` or `plain`, then an address where the claim names one; the claim is that the machine's resolver there, asked by `dig` from that network, answers the name with an address -- that one among them, where one is named, and marked authenticated where `dnssec` -- or, `resolves-not`, answers and gives no address, or not that one. A resolver that does not answer at all fails either |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
@@ -207,9 +216,13 @@ one the machine was meant to wait for. Ninety, set for Caddy's certificates,
 went with Caddy. A boot whose live claims all hold is answered as soon as they
 do; only one with a claim that keeps failing waits the whole time.
 
-An unknown kind is **not** ignored: it is reported as a claim this daemon does
-not understand, which is what a version mismatch between the two halves looks
-like and is worth seeing.
+A line the daemon cannot read is **not** passed over: a kind there is none of,
+a field fewer or more than its kind has, a field that is not what the kind has
+there -- a level that is not 1 to 4, a port that is not `tcp/<port>` or
+`udp/<port>`, a number that is none -- is said as `TESTD failed <line 7>` with
+the field it stopped at and what was wanted there. That is what a version
+mismatch between the two halves looks like, and it is worth seeing; every
+other line of the file is answered all the same.
 
 ### The networks beside it
 
@@ -533,14 +546,26 @@ a moment is the firewall module's to say, not the daemon's. The kinds nobody ask
 a running machine are not broken at all: `file-matches-source`,
 `mode-from-source`, `tree-matches-source`, `artefact`.
 
-### Two implementations, one specification
+### One definition, and this specification
 
-The build writes this format and `atomos-testd` reads it, and **neither depends
-on the other**: §5 says the programs that run on the target depend on nothing
-from the build side, so they cannot share a type. Both are therefore tested
-against the literal lines in this document rather than against each other — a
-round trip between two halves of one program proves only that it agrees with
-itself.
+The build writes this format and `atomos-testd` reads it with **one
+definition** of it: the kinds of claim as one type, each with its fields, and
+the words of what is said of a claim, in
+[`atomos-test-world`](../../crates/atomos-test-world/src/claim/mod.rs) (archreview
+R20-13). §5 says the programs that run on the target depend on nothing from the
+build side, and the daemon still does not: `atomos-test-world` is no part of
+it -- it depends on `thiserror` and `atomos-port`, the leaf a port with its
+protocol is, alone, and both sides may reach it (§5d rule 28) -- so the
+reader stays as small and as auditable as it was. A claim's type holds no
+line the reader refuses: a command is a program and its arguments, a window
+scale 0 to 14, a port never 0, and a claim not built yet a claim of another
+kind, never one said not built twice. What it gains
+is that the daemon answers every kind by name, one arm each, and a kind the
+build can write that the daemon does not answer is a compile error, not a line
+found at a machine's boot. The definition is still tested against the literal
+lines in this document, not only against itself: a round trip of one
+definition proves that it agrees with itself, these lines that it agrees with
+the specification.
 
 ## What it says
 
@@ -556,8 +581,15 @@ TESTD unbuilt vault:sealed [vault.unlock:-]	the TPM's seal waits for the install
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 
+The id, the origin and what is said after the tab are escaped as the claims'
+fields are, and what is said has no white space at its end, so that a line is
+always one line however many a command printed: `atomos test` reads it back
+with the same definition (`atomos_test_world::answer`), as it reads the
+prober's `TESTD probed` lines and the breaker's `TESTD broken` ones.
+
 A line of the claims file it cannot read is a failure of its own,
-`TESTD failed <line 7>` and why; a claims file it cannot open is
+`TESTD failed <line 7>` and why, its line and field; a claims file it cannot
+open is
 `TESTD nothing <path> could not be read`, and nothing else is said.
 
 The exit status is zero when nothing failed. A claim reported as `elsewhere` is

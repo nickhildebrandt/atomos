@@ -6,9 +6,12 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
+description = "What a test image is handed and says back, one definition for both sides of the workspace: the world file `atomos test` hands the prober and the escaped, tab-separated line it shares with the claims; the claims file's kinds of claim, each with its fields; and the words a claim is answered and broken with"
 
 [dependencies]
+# A port with its protocol, which a claim of a port carries: the one type
+# the configuration and the firewall hold it in (§5d rule 28).
+atomos-port = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

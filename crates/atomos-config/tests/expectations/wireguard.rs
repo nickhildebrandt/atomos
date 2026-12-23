@@ -4,12 +4,13 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_world::claim::{Argv, Check, Level};
 use indoc::indoc;
 
+use super::check_of;
 use super::common::claims::claims_on;
 use super::common::projects::on;
-use super::{argv, check_of};
 
 /// The machine `gw` of a project whose file writes `blocks` first, from its
 /// file `source`.
@@ -268,21 +269,21 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
     assert_eq!(
         check_of(&claims, "wireguard:listens/vpn"),
         Check::CommandOutputContains {
-            argv: argv(&["wg", "show", "vpn", "listen-port"]),
+            argv: Argv::from(["wg", "show", "vpn", "listen-port"]),
             needle: "51821\n".to_owned(),
         }
     );
     assert_eq!(
         check_of(&claims, "wireguard:peer/vpn/sensor-hall"),
         Check::CommandOutputContains {
-            argv: argv(&["wg", "show", "vpn", "allowed-ips"]),
+            argv: Argv::from(["wg", "show", "vpn", "allowed-ips"]),
             needle: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\t10.99.0.2/32\n".to_owned(),
         }
     );
     assert_eq!(
         check_of(&claims, "wireguard:routed/vpn/sensor-hall"),
         Check::CommandOutputContains {
-            argv: argv(&["ip", "-4", "-o", "route", "get", "10.99.0.2"]),
+            argv: Argv::from(["ip", "-4", "-o", "route", "get", "10.99.0.2"]),
             needle: " dev vpn ".to_owned(),
         }
     );
@@ -473,14 +474,14 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     assert_eq!(
         check_of(&claims, "wireguard:listens/headquarters"),
         Check::CommandOutputContains {
-            argv: argv(&["wg", "show", "headquarters-wg", "listen-port"]),
+            argv: Argv::from(["wg", "show", "headquarters-wg", "listen-port"]),
             needle: "51820\n".to_owned(),
         }
     );
     assert_eq!(
         check_of(&claims, "wireguard:routed/headquarters/branch-office"),
         Check::CommandOutputContains {
-            argv: argv(&["ip", "-4", "-o", "route", "get", "192.168.10.201"]),
+            argv: Argv::from(["ip", "-4", "-o", "route", "get", "192.168.10.201"]),
             needle: " dev headquarters-wg ".to_owned(),
         }
     );

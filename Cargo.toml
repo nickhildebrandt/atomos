@@ -38,6 +38,7 @@ members = [
     "crates/atomos-mounts",
     "crates/atomos-yaml",
     "crates/atomos-test-world",
+    "crates/atomos-port",
     "crates/atomos-removal",
     "crates/atomos-epoch",
     "crates/atomos-revision",
@@ -425,6 +426,7 @@ atomos-system-monitor-model = { path = "crates/atomos-system-monitor-model", ver
 atomos-syscall-process = { path = "crates/atomos-syscall-process", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
+atomos-port = { path = "crates/atomos-port", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }

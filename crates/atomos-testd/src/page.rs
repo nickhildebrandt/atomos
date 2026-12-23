@@ -111,7 +111,7 @@ pub(crate) fn stood(text: &str) -> Result<Vec<Stood>, String> {
     text.lines()
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
-            let fields: Vec<String> = line.split('\t').map(crate::claim::unescape).collect();
+            let fields: Vec<String> = line.split('\t').map(atomos_test_world::unescape).collect();
             match fields.split_first() {
                 Some((kind, rest)) if kind == "page" => Stood::read(rest),
                 _ => None,

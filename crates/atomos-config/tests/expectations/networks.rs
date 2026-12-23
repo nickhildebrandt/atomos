@@ -3,11 +3,12 @@
 //! The networks a machine joins or runs: their addresses, ways out and
 //! wireless links, and what answers on each.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::Breaker;
+use atomos_test_world::claim::{Argv, Check};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
-use super::{COHERENT, HOME, argv, check_of, decides};
+use super::{COHERENT, HOME, check_of, decides};
 
 #[test]
 fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_and_no_more() {
@@ -195,7 +196,7 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
         .iter()
         .find(|expectation| expectation.id == "networks:serves_nothing/external")
         .expect("claimed");
-    assert_eq!(claim.level, atomos_config::expectations::Level::Three);
+    assert_eq!(claim.level, atomos_test_world::claim::Level::Three);
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
@@ -484,7 +485,7 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
         assert_eq!(
             check_of(&expectations, &format!("networks:up/{network}")),
             Check::CommandSucceeds {
-                argv: argv(&[
+                argv: Argv::from([
                     "sh",
                     "-c",
                     &format!("ip -o link show dev '{network}' | grep -q LOWER_UP && {address}"),
@@ -836,7 +837,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&together, "networks:isolation/lan"),
         Check::CommandOutputContains {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: Argv::from(["nft", "list", "ruleset"]),
             needle: rule.clone(),
         }
     );
@@ -857,7 +858,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&isolated, "networks:isolation/lan"),
         Check::CommandOutputExcludes {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: Argv::from(["nft", "list", "ruleset"]),
             needle: rule,
         }
     );

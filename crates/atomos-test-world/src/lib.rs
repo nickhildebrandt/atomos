@@ -42,6 +42,14 @@
 //! On the virtual clock the prober asks the world's time a line at a time,
 //! and `atomos test` answers it; that line is held here too ([`clock`]).
 //!
+//! ## The claims, and what is said of them
+//!
+//! The claims file is written in the same line: the build derives each
+//! claim of a configuration as a [`claim::Check`], and the daemon in a test
+//! image, the prober and `atomos test` read it back as one ([`claim`]). What
+//! the daemons say of each claim they ask, and how a claim came out of being
+//! broken, is said and heard by one definition too ([`answer`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -55,6 +63,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod answer;
+pub mod claim;
 pub mod clock;
 
 /// A kind of line the world holds.
@@ -341,6 +351,16 @@ pub fn unescape(field: &str) -> String {
         }
     }
     out
+}
+
+/// `text` as a number written in decimal digits alone -- none of the sign or
+/// the spaces Rust's own reading of a number takes -- where it is one in
+/// range.
+pub(crate) fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
 }
 
 /// The slice every unit of a test's own runs in (see the crate's

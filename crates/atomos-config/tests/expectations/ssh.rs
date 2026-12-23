@@ -2,8 +2,9 @@
 
 //! The ssh block: who may log in, from where, and with which key.
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
-use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_config::expectations::{Breaker, derive};
+use atomos_port::Port;
+use atomos_test_world::claim::{Argv, Check, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -33,12 +34,9 @@ fn reachability_is_claimed_from_both_sides() {
     assert!(matches!(
         reachable.check,
         Check::PortReachableFrom {
-            port: Port {
-                protocol: Protocol::Tcp,
-                number: 22
-            },
+            port,
             ..
-        }
+        } if port == Port::tcp(22)
     ));
 
     let unreachable = expectations
@@ -48,12 +46,9 @@ fn reachability_is_claimed_from_both_sides() {
     assert!(matches!(
         unreachable.check,
         Check::PortNotReachableFrom {
-            port: Port {
-                protocol: Protocol::Tcp,
-                number: 22
-            },
+            port,
             ..
-        }
+        } if port == Port::tcp(22)
     ));
     assert_eq!(
         unreachable.level,
@@ -394,7 +389,7 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         &format!("{outbound}    range: 192.168.1.0/24\n"),
         &source(""),
     );
-    let nft = vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()];
+    let nft = Argv::from(["nft", "list", "ruleset"]);
     for (id, needle) in [
         (
             "firewall:within/home/tcp/22",

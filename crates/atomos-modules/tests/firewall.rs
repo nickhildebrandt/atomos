@@ -1947,7 +1947,8 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
     // the wrong reason or fail on nftables' spelling; this asks nftables, and
     // each claim has to come out the way it would on a machine that did what
     // the configuration says.
-    use atomos_config::expectations::{self, Check};
+    use atomos_config::expectations;
+    use atomos_test_world::claim::Check;
 
     let fixtures = [
         router(),
@@ -2009,7 +2010,7 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
             "fixture {n}: too few claims to mean anything"
         );
 
-        let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| argv.as_slice()).collect();
+        let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| &argv[..]).collect();
         let answers = answered(&written, &format!("claims{n}"), &commands);
         for ((id, argv, asked), (said, status)) in claims.iter().zip(&answers) {
             let holds = match asked {

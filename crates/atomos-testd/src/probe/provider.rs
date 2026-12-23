@@ -8,10 +8,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_dns::name::Name;
+use atomos_test_world::answer::Answer;
 
 use super::world::{certified_apart, on_the_loopback, the_world_s_zone, where_the_world_has};
 use super::{KEEPING, Prober, RUN, run};
-use crate::answer::{Answer, start};
+use crate::answer::start;
 
 impl Prober {
     /// The provider the machine keeps its domain with (Q-135), on the side of

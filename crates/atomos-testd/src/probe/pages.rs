@@ -6,9 +6,10 @@
 use std::time::Duration;
 
 use atomos_cryptography::tls::GROUPS;
+use atomos_test_world::answer::Answer;
 
 use super::Prober;
-use crate::answer::{Answer, output_within};
+use crate::answer::output_within;
 
 /// How curl is asked for a page: its host at the address `resolve` says,
 /// given `limit` seconds, trusting `roots` where it is over TLS and offering
@@ -61,18 +62,12 @@ impl Prober {
         &self,
         (network, on): (&str, &str),
         url: &str,
-        (status, seconds, contains): (&str, &str, Option<&str>),
+        (status, seconds, contains): (u16, u32, Option<&str>),
         should: bool,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
-        let (Some(page), Ok(status), Ok(seconds)) = (
-            crate::page::Page::of(url),
-            status.parse::<u16>(),
-            seconds.parse::<u32>(),
-        ) else {
-            return unasked(format!(
-                "{url:?}, {status:?} and {seconds:?} are no page, status and time"
-            ));
+        let Some(page) = crate::page::Page::of(url) else {
+            return unasked(format!("{url:?} is no page"));
         };
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,

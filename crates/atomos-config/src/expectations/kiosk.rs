@@ -14,6 +14,8 @@
 //! acceptance test's to see: it reads the guest's display, and a machine
 //! cannot look at its own screen from inside.
 
+use atomos_test_world::claim::Argv;
+
 use super::hardening::BASELINE_AS_SYSTEMD_SHOWS;
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted};
 use crate::schema::Config;
@@ -44,12 +46,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=ActiveState".to_owned(),
-                format!("{UNIT}.service"),
-            ],
+                vec![
+                    "show".to_owned(),
+                    "--property=ActiveState".to_owned(),
+                    format!("{UNIT}.service"),
+                ],
+            ),
             needle: "ActiveState=active".to_owned(),
         },
     }];
@@ -78,11 +82,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                showing(account, &program, word.as_deref()),
-            ],
+                vec!["-c".to_owned(), showing(account, &program, word.as_deref())],
+            ),
         },
     });
     out.push(Expectation {
@@ -92,12 +95,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: as_whom.clone(),
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=User".to_owned(),
-                format!("{UNIT}.service"),
-            ],
+                vec![
+                    "show".to_owned(),
+                    "--property=User".to_owned(),
+                    format!("{UNIT}.service"),
+                ],
+            ),
             needle: format!("User={account}\n"),
         },
     });
@@ -141,15 +146,17 @@ fn what_it_may_open(text: bool) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "pid=$(systemctl show --property=MainPID --value {unit}) && [ \"$pid\" -gt 0 ] \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "pid=$(systemctl show --property=MainPID --value {unit}) && [ \"$pid\" -gt 0 ] \
                      && nsenter --target \"$pid\" --mount sh -c '[ -z \"$(find /dev -type b)\" ] && \
                      [ ! -e /dev/mem ] && [ ! -e /dev/kmsg ] && {seen}'"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -169,15 +176,17 @@ fn kept_in_memory_of_its_own() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "[ \"$(stat -f -c %T {state})\" = tmpfs ] && share=$(( $(stat -f -c '%b * %S' \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "[ \"$(stat -f -c %T {state})\" = tmpfs ] && share=$(( $(stat -f -c '%b * %S' \
                      {state}) * 100 / $(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) )) && \
                      [ \"$share\" -ge 9 ] && [ \"$share\" -le 10 ]"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -254,7 +263,7 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     }
 }
@@ -294,7 +303,7 @@ fn hardened(origin: Origin, browser: bool) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     }
 }

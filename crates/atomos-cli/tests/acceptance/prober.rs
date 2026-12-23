@@ -218,29 +218,24 @@ pub(crate) fn the_prober_asked_every_one(
     claims: &[atomos_config::expectations::Expectation],
     prober_said: &str,
 ) {
-    use atomos_config::expectations::Check;
-    let probed: Vec<&str> = reported(prober_said)
+    use atomos_test_world::answer::{Answer, Speaker, Told, heard};
+    use atomos_test_world::claim::Check;
+    let probed: Vec<Told<Answer>> = reported(prober_said)
         .into_iter()
-        .filter_map(|line| line.strip_prefix("TESTD probed "))
+        .filter_map(|line| heard(line, Speaker::Prober))
         .collect();
+    let failed_of = |told: &Told<Answer>| matches!(told.verdict, Answer::Failed(_));
     for (id, _) in UNTRUE {
         assert!(
-            probed
-                .iter()
-                .any(|line| line.starts_with(&format!("failed {id} ["))),
+            probed.iter().any(|told| told.id == *id && failed_of(told)),
             "{id} is not true of the gateway, and the prober did not say so:\n{}",
             tail(prober_said)
         );
     }
     let failed: Vec<String> = probed
         .iter()
-        .filter(|line| {
-            line.starts_with("failed ")
-                && !UNTRUE
-                    .iter()
-                    .any(|(id, _)| line.starts_with(&format!("failed {id} ")))
-        })
-        .map(|line| format!("  {line}"))
+        .filter(|told| failed_of(told) && !UNTRUE.iter().any(|(id, _)| told.id == *id))
+        .map(|told| format!("  {} [{}] {:?}", told.id, told.origin, told.verdict))
         .collect();
     assert!(
         failed.is_empty(),
@@ -275,7 +270,7 @@ pub(crate) fn the_prober_asked_every_one(
         assert!(
             probed
                 .iter()
-                .any(|line| line.starts_with(&format!("ok {id} ["))),
+                .any(|told| told.id == *id && told.verdict.holds()),
             "{id} was not asked by the prober:\n{}",
             tail(prober_said)
         );

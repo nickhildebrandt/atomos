@@ -444,15 +444,19 @@ pub(crate) fn reported(said: &str) -> Vec<&str> {
 /// Whether the claim `claim` held on the boot that `said` it, failing a
 /// boot that answered it not at all.
 pub(crate) fn claim_held(said: &str, claim: &str) -> bool {
-    reported(said)
-        .iter()
-        .find(|line| {
-            line.starts_with(&format!("TESTD ok {claim} "))
-                || line.starts_with(&format!("TESTD failed {claim} "))
+    use atomos_test_world::answer::{Answer, Speaker, Told, heard};
+    said.lines()
+        .filter_map(|line| heard::<Answer>(line, Speaker::Machine))
+        .find(|told: &Told<Answer>| {
+            told.id == claim
+                && matches!(
+                    told.verdict,
+                    Answer::Ok | Answer::Measured(_) | Answer::Failed(_)
+                )
         })
         .map_or_else(
             || panic!("{claim} was not answered:\n{}", tail(said)),
-            |line| line.starts_with("TESTD ok "),
+            |told| told.verdict.holds(),
         )
 }
 

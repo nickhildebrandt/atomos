@@ -216,10 +216,10 @@ pub(crate) fn undisturbed(
 
 /// A check's answer: held where it came to nothing wrong, else failed,
 /// saying why.
-pub(crate) fn answered(checked: Result<(), String>) -> crate::answer::Answer {
+pub(crate) fn answered(checked: Result<(), String>) -> atomos_test_world::answer::Answer {
     match checked {
-        Ok(()) => crate::answer::Answer::Ok,
-        Err(why) => crate::answer::Answer::Failed(why),
+        Ok(()) => atomos_test_world::answer::Answer::Ok,
+        Err(why) => atomos_test_world::answer::Answer::Failed(why),
     }
 }
 
@@ -227,8 +227,9 @@ pub(crate) fn answered(checked: Result<(), String>) -> crate::answer::Answer {
 pub(crate) mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_test_world::answer::Answer;
+
     use super::{Units, answered, kea_of, machine_s_unit, undisturbed, within};
-    use crate::answer::Answer;
     use stand::{AT_ONCE, Looks, Machine, PATIENT};
 
     pub(crate) mod stand {

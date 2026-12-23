@@ -21,10 +21,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_port::Port;
+
 use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};
 use crate::schema::Config;
-use crate::schema::firewall::{Port, Route, Way, parse_port};
+use crate::schema::firewall::{Route, Way};
 use crate::schema::networks::{Isolation, Network, Role};
 
 /// Every firewall check.
@@ -277,7 +279,7 @@ fn ports_of(route: &Route) -> Option<BTreeSet<Port>> {
         route
             .ports
             .iter()
-            .filter_map(|port| parse_port(&port.value))
+            .filter_map(|port| Port::read(&port.value))
             .collect()
     })
 }
@@ -304,7 +306,7 @@ fn each_permission_is_stated_once(path: &str, config: &Config) -> Result<(), Err
         let ports = route
             .ports
             .iter()
-            .filter_map(|written| Some((parse_port(&written.value)?, written)));
+            .filter_map(|written| Some((Port::read(&written.value)?, written)));
         for (port, written) in ports {
             if let Some(there) = carried.insert(port, location(written)) {
                 return Err(pair(

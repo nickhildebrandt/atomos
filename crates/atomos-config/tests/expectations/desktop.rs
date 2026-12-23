@@ -4,7 +4,8 @@
 //! handed to the desktop opens in -- Chromium, the image's browser, or the
 //! one a project's own list of defaults names (Q-528).
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::Breaker;
+use atomos_test_world::claim::Check;
 
 use super::common::claims::claims;
 

@@ -124,8 +124,8 @@ pub(crate) fn reach(config: &Config) -> Factor {
             format!(
                 "{} on {}/{}",
                 opening.because,
-                opening.protocol.word(),
-                opening.port
+                opening.port.protocol.word(),
+                opening.port.number
             )
         })
         .collect();

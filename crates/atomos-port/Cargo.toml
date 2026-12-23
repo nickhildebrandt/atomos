@@ -1,0 +1,15 @@
+[package]
+name = "atomos-port"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A port with its protocol, `tcp/443`, one type for both sides of the workspace: the configuration names one, the firewall writes its rules from it, and a claim asks of it; never port 0"
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

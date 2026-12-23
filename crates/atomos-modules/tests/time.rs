@@ -635,7 +635,8 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
 #[test]
 #[ignore = "an oracle: needs chronyd, chronyc, ip and unshare, and the mechanism stage runs it"]
 fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
-    use atomos_config::expectations::{Check, derive};
+    use atomos_config::expectations::derive;
+    use atomos_test_world::claim::Check;
 
     let temporary = tempfile::Builder::new()
         .prefix("atomos-nts-")

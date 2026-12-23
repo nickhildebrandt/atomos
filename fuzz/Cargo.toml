@@ -195,8 +195,12 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # sends of the client `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
+# A port with its protocol, as the configuration and a claim write one
+# (`read_port`).
+atomos-port = { path = "../crates/atomos-port" }
 # The world file the prober is handed, as both its readers read it
-# (`read_world`), and the world's clock as a line (`read_world_clock`).
+# (`read_world`), the world's clock as a line (`read_world_clock`), the claims
+# file (`read_claims`) and the lines that answer it (`hear_answers`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
@@ -785,6 +789,18 @@ path = "targets/read_world.rs"
 [[bin]]
 name = "read_world_clock"
 path = "targets/read_world_clock.rs"
+
+[[bin]]
+name = "read_claims"
+path = "targets/read_claims.rs"
+
+[[bin]]
+name = "hear_answers"
+path = "targets/hear_answers.rs"
+
+[[bin]]
+name = "read_port"
+path = "targets/read_port.rs"
 
 [[bin]]
 name = "read_xdp_attachment"

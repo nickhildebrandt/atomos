@@ -8,9 +8,11 @@ use std::path::Path;
 
 use atomos_cryptography::tls::GROUPS;
 use atomos_error::said;
+use atomos_port::{Port, Protocol};
+use atomos_test_world::answer::Answer;
 
 use super::{PATIENCE, Prober, RUN};
-use crate::answer::{Answer, output_within};
+use crate::answer::output_within;
 
 /// How OpenSSL's client is asked whether a port speaks TLS at all: its
 /// handshake, whatever the certificate -- naming a site nobody serves, so
@@ -101,7 +103,7 @@ impl Prober {
         &self,
         (network, on): (&str, &str),
         name: &str,
-        port: &str,
+        port: u16,
         should: bool,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
@@ -127,22 +129,22 @@ impl Prober {
     /// from `network`, speaks TLS -- whatever its certificate -- or, where
     /// not `should`, answers in the clear. One that does not answer at all
     /// is neither.
-    pub(super) fn spoken(&self, (network, on): (&str, &str), port: &str, should: bool) -> Answer {
+    pub(super) fn spoken(&self, (network, on): (&str, &str), port: Port, should: bool) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
-        let Some(number) = port.strip_prefix("tcp/") else {
-            return Answer::Failed(format!("not asked: {port:?} is no TCP port"));
-        };
-        let connect = format!("{address}:{number}");
+        if port.protocol != Protocol::Tcp {
+            return Answer::Failed(format!("not asked: {} is no TCP port", port.written()));
+        }
+        let connect = format!("{address}:{}", port.number);
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
         argv.extend(s_client_speaking(&connect));
         let ran = match output_within(&argv, PATIENCE) {
             Ok(ran) => ran,
             Err(why) => return Answer::Failed(why),
         };
-        let asked = format!("{port} at {address} from {network}");
+        let asked = format!("{} at {address} from {network}", port.written());
         // What OpenSSL's client said last, for whoever reads a failure: the
         // line that tells a plaintext reply from a closed connection.
         let heard = ran
@@ -255,11 +257,11 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
 mod tests {
     use std::path::Path;
 
+    use atomos_test_world::answer::Answer;
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Spoke, certificate_answer, s_client_asking, s_client_speaking, spoke};
-    use crate::answer::Answer;
     use crate::probe::ports::{nmap_scanning, open_ports};
 
     #[test]
@@ -508,6 +510,28 @@ mod tests {
         assert_eq!(
             spoke(false, "Connecting to 127.0.0.1\nwrite:errno=104\n"),
             Spoke::Closed
+        );
+    }
+
+    #[test]
+    fn a_client_that_reached_nothing_is_nothing_and_one_answered_otherwise_the_clear() {
+        // Partition of a client that did not finish a handshake: nothing
+        // answered it -- refused, or no route -- or something answered in
+        // no TLS; oracle: the lines OpenSSL's client prints for each.
+        assert_eq!(
+            spoke(
+                false,
+                "40C7:error:8000006F:system library:BIO_connect:Connection refused\nconnect:errno=111\n"
+            ),
+            Spoke::Nothing
+        );
+        assert_eq!(spoke(false, "No route to host\n"), Spoke::Nothing);
+        assert_eq!(
+            spoke(
+                false,
+                "CONNECTED(00000003)\n40C7:error:0A00010B:SSL routines::wrong version number\n"
+            ),
+            Spoke::Clear
         );
     }
 

@@ -22,6 +22,7 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
+use atomos_test_world::claim::Argv;
 use atomos_vault::sealing::{CONTINUOUS, ESCROW, SEALING_KEY};
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted};
@@ -49,14 +50,16 @@ const LOGS: &str = "/var/log";
 /// earlier ones -- held to `held`: a script that fails where it does not hold.
 fn in_effect(key: &str, held: &str) -> Check {
     Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "sh".to_owned(),
-            "-c".to_owned(),
-            format!(
-                "value=$(systemd-analyze cat-config systemd/journald.conf | sed -n 's/^{key}=//p' \
+            vec![
+                "-c".to_owned(),
+                format!(
+                    "value=$(systemd-analyze cat-config systemd/journald.conf | sed -n 's/^{key}=//p' \
                  | tail -n 1) && {held}"
-            ),
-        ],
+                ),
+            ],
+        ),
     }
 }
 
@@ -84,17 +87,15 @@ const SAID_AT_BOOT: &str = "what journald said when it started, which stays in t
 
 /// What journald has said about itself this boot: where it keeps the journal
 /// and how much of it.
-fn journald_said() -> Vec<String> {
-    [
+fn journald_said() -> Argv {
+    Argv::from([
         "journalctl",
         "--boot",
         "--unit",
         "systemd-journald.service",
         "--output",
         "cat",
-    ]
-    .map(str::to_owned)
-    .to_vec()
+    ])
 }
 
 /// What the journal claims: no log file of its own beside it, kept on the pool
@@ -257,14 +258,16 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: on_the_pool.clone(),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx noexec",
-                    quoted(DIRECTORY)
-                ),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx noexec",
+                        quoted(DIRECTORY)
+                    ),
+                ],
+            ),
         },
     });
     out.push(sealed(config, on_the_pool.clone()));
@@ -290,22 +293,24 @@ fn boot_kept(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "mark=\"kept $(cat /proc/sys/kernel/random/uuid)\"; \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "mark=\"kept $(cat /proc/sys/kernel/random/uuid)\"; \
                      echo \"$mark\" | systemd-cat -t atomos-claim && journalctl --sync && {}",
-                    super::reading::says_line(
-                        &format!(
-                            "--directory={} --boot --quiet --output=cat --identifier=atomos-claim",
-                            quoted(DIRECTORY)
-                        ),
-                        "\"$mark\"",
-                        super::reading::LATE
-                    )
-                ),
-            ],
+                        super::reading::says_line(
+                            &format!(
+                                "--directory={} --boot --quiet --output=cat --identifier=atomos-claim",
+                                quoted(DIRECTORY)
+                            ),
+                            "\"$mark\"",
+                            super::reading::LATE
+                        )
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -341,25 +346,24 @@ fn sealed(config: &Config, origin: Origin) -> Expectation {
     let restarted = "systemctl restart systemd-journald && journalctl --rotate";
     let broken = "/run/systemd/journald.conf.d/zz-atomos-broken.conf";
     let check = Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "sh".to_owned(),
-            "-c".to_owned(),
-            format!(
-                "test \"$(readlink {OWN}/{SEALING_KEY})\" = {kept} && \
+            vec![
+                "-c".to_owned(),
+                format!(
+                    "test \"$(readlink {OWN}/{SEALING_KEY})\" = {kept} && \
                  test \"$(stat -c %a:%U {kept})\" = 600:root && \
                  head -n 1 {OWN}/{ESCROW} | grep -qx 'atomos project vault' && {}",
-                every_file_sealed(false),
-                kept = quoted(&format!("{SEALING_DIRECTORY}/{SEALING_KEY}")),
-            ),
-        ],
+                    every_file_sealed(false),
+                    kept = quoted(&format!("{SEALING_DIRECTORY}/{SEALING_KEY}")),
+                ),
+            ],
+        ),
     };
     let check = if config.seals_its_journal() {
         check
     } else {
-        Check::Unbuilt {
-            why: unsealed(config).to_owned(),
-            claim: Box::new(check),
-        }
+        Check::unbuilt(unsealed(config).to_owned(), check)
     };
     Expectation {
         breaker: Breaker::Commands {
@@ -425,15 +429,12 @@ fn never_snapshotted(config: &Config, pool: &str, origin: Origin) -> Expectation
         }));
     }
     let check = Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), held.join(" && ")],
+        argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), held.join(" && ")]),
     };
     let check = if config.seals_its_journal() {
         check
     } else {
-        Check::Unbuilt {
-            why: unsealed(config).to_owned(),
-            claim: Box::new(check),
-        }
+        Check::unbuilt(unsealed(config).to_owned(), check)
     };
     let each = |command: &str| {
         never

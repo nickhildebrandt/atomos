@@ -106,9 +106,8 @@ use atomos_config::filtering::{self, WINDOW_SCALE};
 use atomos_config::openings::Of;
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
-    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, Way,
-    network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
-    route_limit,
+    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Route, Way,
+    network_concurrent_set, network_limit, network_new_set, nft_named_limit, route_limit,
 };
 use atomos_config::schema::networks::{Isolation, Network, Role};
 use atomos_config::schema::units::Rate;
@@ -116,6 +115,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
+use atomos_port::{Port, Protocol};
 use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
@@ -148,11 +148,10 @@ struct Opening {
     /// The logical network it may be reached from, which is also the interface
     /// name once the hardware is assigned.
     from: String,
-    /// `tcp` or `udp`. Nothing else: §12's "everything else is forbidden in
-    /// principle" is kept by there being no way to write anything else.
-    protocol: Protocol,
-    /// The port.
-    port: u16,
+    /// The port, `tcp` or `udp`. Nothing else: §12's "everything else is
+    /// forbidden in principle" is kept by there being no way to write
+    /// anything else.
+    port: Port,
     /// Why it is open, in a few words, for whoever reads the ruleset on a
     /// running machine.
     because: String,
@@ -953,7 +952,7 @@ fn early(config: &Config) -> String {
             out,
             "\t\tiifname \"{}\" meta nfproto ipv4 tcp dport {} {ONLY_SYN} fib daddr . iif type \
              local limit name \"{}\" notrack",
-            opening.network, opening.port, opening.limit
+            opening.network, opening.port.number, opening.limit
         );
     }
     let untracked = filtering::untracked(config);
@@ -969,7 +968,7 @@ fn early(config: &Config) -> String {
         let _ = writeln!(
             out,
             "\t\tiifname \"{}\" udp dport {} fib daddr . iif type local notrack\t# {}",
-            port.network, port.port, port.because
+            port.network, port.port.number, port.because
         );
     }
     out
@@ -1073,7 +1072,7 @@ fn early_output(config: &Config) -> String {
         let _ = writeln!(
             out,
             "\t\toifname \"{}\" udp sport {} notrack\t# {}",
-            port.network, port.port, port.because
+            port.network, port.port.number, port.because
         );
     }
     out.push_str("\t}\n");
@@ -1175,7 +1174,7 @@ fn screened(config: &Config) -> String {
              state {{ invalid, untracked }} synproxy mss {} wscale {WINDOW_SCALE} timestamp \
              sack-perm\t# {}",
             opening.network,
-            opening.port,
+            opening.port.number,
             filtering::PROXIED_MSS,
             opening.because
         );
@@ -1214,8 +1213,8 @@ fn narrowed(config: &Config) -> String {
              \t\tiifname \"{from}\" meta nfproto ipv6 {protocol} dport {port} counter name \
              \"narrowed.{service}\" drop",
             from = opening.from,
-            protocol = opening.protocol.word(),
-            port = opening.port
+            protocol = opening.port.protocol.word(),
+            port = opening.port.number
         );
     }
     out
@@ -1406,20 +1405,17 @@ fn openings(config: &Config) -> Vec<Opening> {
                 _ => None,
             };
             let countries = match &opening.of {
-                Of::Service(_) => atomos_config::threats::narrowed_on(
-                    config,
-                    &opening.from,
-                    opening.protocol,
-                    opening.port,
-                )
-                .map(|service| {
-                    (
-                        atomos_config::threats::country_set(&atomos_config::threats::countries_of(
-                            service,
-                        )),
-                        service.name.value.clone(),
-                    )
-                }),
+                Of::Service(_) => {
+                    { atomos_config::threats::narrowed_on(config, &opening.from, opening.port) }
+                        .map(|service| {
+                            (
+                                atomos_config::threats::country_set(
+                                    &atomos_config::threats::countries_of(service),
+                                ),
+                                service.name.value.clone(),
+                            )
+                        })
+                }
                 _ => None,
             };
             Opening {
@@ -1427,7 +1423,6 @@ fn openings(config: &Config) -> Vec<Opening> {
                 proxied,
                 untracked,
                 from: opening.from,
-                protocol: opening.protocol,
                 port: opening.port,
                 because: opening.because,
                 flood,
@@ -1443,7 +1438,7 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
     // By the protocol, as everywhere: a question over TCP is a handshake and
     // several packets, and counting them all would hold a client to a
     // fraction of the rate.
-    let counting = match opening.protocol {
+    let counting = match opening.port.protocol {
         Protocol::Tcp => Counting::NewConnection,
         Protocol::Udp => Counting::EveryPacket,
     };
@@ -1528,12 +1523,12 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
         Of::Service(service) => (
             format!(
                 "service.{service}.{}{}.{from}",
-                opening.protocol.word(),
-                opening.port
+                opening.port.protocol.word(),
+                opening.port.number
             ),
             Who::Address,
             SERVICE_RATE,
-            match opening.protocol {
+            match opening.port.protocol {
                 Protocol::Tcp => "connections from one client",
                 Protocol::Udp => "packets from one client",
             },
@@ -1729,7 +1724,7 @@ fn written(config: &Config, openings: &[Opening]) -> String {
             Who::Hardware => (format!("update @{set}{SEEN} {{ ether saddr }}"), None),
         };
         for device in reached_over(config, opening) {
-            let (protocol, port) = (opening.protocol.word(), opening.port);
+            let (protocol, port) = (opening.port.protocol.word(), opening.port.number);
             if exposed {
                 // Below the SYN proxy's threshold, and so what a client of a
                 // port under no flood is accepted by; above it, the proxy
@@ -2086,8 +2081,8 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
             let _ = writeln!(
                 out,
                 "\t\tiifname \"{device}\" {} dport {}{new} update @{} {{ {key} limit rate over {} }} drop\t# {}",
-                opening.protocol.word(),
-                opening.port,
+                opening.port.protocol.word(),
+                opening.port.number,
                 opening.flood.set,
                 opening.flood.rate,
                 opening.flood.because
@@ -2098,8 +2093,8 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
                     out,
                     "\t\tiifname \"{device}\" {} dport {}{new} update @{}{SIXTY_FOUR} {{ {key} limit \
                      rate over {} }} drop\t# the same over IPv6, per {per}",
-                    opening.protocol.word(),
-                    opening.port,
+                    opening.port.protocol.word(),
+                    opening.port.number,
                     opening.flood.set,
                     opening.flood.rate,
                 );
@@ -2133,7 +2128,7 @@ fn proven(opening: &Opening) -> String {
         "\t\tiif lo tcp dport {port} ct state new fib saddr type != local update @{set} {{ ip saddr \
          limit rate over {rate} }} drop\t# {because}, once the SYN proxy has checked the \
          handshake\n",
-        port = opening.port,
+        port = opening.port.number,
         set = opening.flood.set,
         rate = opening.flood.rate,
         because = opening.flood.because,
@@ -2295,13 +2290,13 @@ impl Carriage {
         for port in route
             .ports
             .iter()
-            .filter_map(|port| parse_port(&port.value))
+            .filter_map(|port| Port::read(&port.value))
         {
             let ports = match port.protocol {
                 Protocol::Tcp => &mut carriage.tcp,
                 Protocol::Udp => &mut carriage.udp,
             };
-            once(ports, port.number);
+            once(ports, port.number.get());
         }
         carriage
     }

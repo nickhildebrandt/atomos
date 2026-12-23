@@ -39,10 +39,12 @@
 
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
+use std::num::NonZeroU16;
+
+use atomos_port::{Port, Protocol};
 
 use crate::openings::{Of, Opening};
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::Role;
 
 /// The IPv4 ranges no sender on the internet has: every block of the IANA
@@ -158,8 +160,8 @@ pub const PROXIED_MSS: u16 = 1_380;
 pub struct Proxied {
     /// The network the internet reaches into.
     pub network: String,
-    /// The port.
-    pub port: u16,
+    /// The port, a TCP one.
+    pub port: Port,
     /// The named limit its SYNs are kept from the tracker above
     /// ([`handshake_limit`]), whose rate `atomos-init` derives from the
     /// table at every start ([`threshold`]).
@@ -176,7 +178,7 @@ pub fn proxied(config: &Config) -> Vec<Proxied> {
         .into_iter()
         .filter(|opening| is_proxied(config, opening))
         .map(|opening| Proxied {
-            limit: handshake_limit(&opening.from, opening.port),
+            limit: handshake_limit(&opening.from, opening.port.number),
             network: opening.from,
             port: opening.port,
             because: opening.because,
@@ -188,7 +190,7 @@ pub fn proxied(config: &Config) -> Vec<Proxied> {
 /// both -- what `atomos-init` finds in [`HANDSHAKE_LIMITS`] by its
 /// `limit <name> {` line.
 #[must_use]
-pub fn handshake_limit(network: &str, port: u16) -> String {
+pub fn handshake_limit(network: &str, port: NonZeroU16) -> String {
     format!("handshakes.{network}.tcp{port}")
 }
 
@@ -238,7 +240,7 @@ pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
 /// forger's SYN with a cookie that no rule after it lets through.
 #[must_use]
 pub fn is_proxied(config: &Config, opening: &Opening) -> bool {
-    opening.protocol == Protocol::Tcp
+    opening.port.protocol == Protocol::Tcp
         && !matches!(opening.of, Of::Backup(_) | Of::Failover(_))
         && config.is_exposed(&opening.from)
 }
@@ -254,8 +256,8 @@ pub fn is_proxied(config: &Config, opening: &Opening) -> bool {
 pub struct Untracked {
     /// The network the internet reaches into.
     pub network: String,
-    /// The UDP port.
-    pub port: u16,
+    /// The port, a UDP one.
+    pub port: Port,
     /// Why the port is open.
     pub because: String,
 }
@@ -278,7 +280,7 @@ pub fn untracked(config: &Config) -> Vec<Untracked> {
 /// Whether `opening` is kept from the tracker ([`Untracked`]).
 #[must_use]
 pub fn is_untracked(config: &Config, opening: &Opening) -> bool {
-    opening.protocol == Protocol::Udp
+    opening.port.protocol == Protocol::Udp
         && matches!(opening.of, Of::WireGuard(_) | Of::Link(_))
         && config.is_exposed(&opening.from)
 }
@@ -344,7 +346,7 @@ pub fn unfragmented(config: &Config) -> Vec<&str> {
             !openings.iter().any(|opening| {
                 opening.from == *name
                     && (is_proxied(config, opening)
-                        || opening.protocol == Protocol::Udp
+                        || opening.port.protocol == Protocol::Udp
                             && matches!(
                                 opening.of,
                                 Of::Service(_) | Of::WireGuard(_) | Of::Link(_)
@@ -428,6 +430,8 @@ pub const ESTABLISHED_DEFAULT_SECONDS: u32 = 432_000;
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
+
+    use atomos_port::Port;
 
     use super::{
         BOGONS, RECEIVE_BUFFER, RECEIVE_BUFFER_ASKED, WINDOW_SCALE, bogons, globally_reachable,
@@ -522,7 +526,10 @@ mod tests {
 
     #[test]
     fn each_port_s_limit_is_written_at_the_threshold_of_all_of_them() {
-        let limits = [handshake_limit("fibre", 22), handshake_limit("fibre", 443)];
+        let limits = [
+            handshake_limit("fibre", Port::tcp(22).number),
+            handshake_limit("fibre", Port::tcp(443).number),
+        ];
         assert_eq!(
             handshake_limits(131_072, &limits),
             "limit handshakes.fibre.tcp22 {\n\trate over 34/second\n}\n\

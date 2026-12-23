@@ -2,7 +2,7 @@
 
 //! A kiosk and an application: what each shows, on what, and as whom.
 
-use atomos_config::expectations::{Check, Level};
+use atomos_test_world::claim::{Check, Level};
 
 use super::common::claims::claims;
 

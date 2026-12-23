@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The claims, as the daemon that answers them reads them.
+//! The files a test image carries for the daemon that answers its claims
+//! and for the prober: the claims, the networks, the breakers and the world.
 //!
 //! One line per claim, tab-separated, escaped so that a parser needs no state
 //! beyond "the last character was a backslash". The format is written down in
-//! [`docs/boot/testd.md`](../../../../docs/boot/testd.md) and **that document
-//! is the specification**: the daemon has its own parser, because §5 says the
-//! programs that run on the target depend on nothing from the build side, so
-//! the two halves cannot share a type.
-//!
-//! Which means the two halves are tested against the document rather than
-//! against each other. A round trip between them would prove only that this
-//! agrees with itself.
+//! [`docs/boot/testd.md`](../../../../docs/boot/testd.md), which is the
+//! specification, and held in `atomos-test-world`, the one crate both sides
+//! of §5 may reach: a claim is a `Check` there, written by
+//! `atomos_test_world::claim::written` and read back by the daemon, the
+//! prober and `atomos test` as the same type. The tests here hold what this
+//! side writes -- each claim's line, and the files beside it -- to the lines
+//! of the specification.
 
 use atomos_test_world::{Kind, escape, unescape};
 
-use super::{Breaker, Check, Expectation, Level};
+use super::{Breaker, Expectation};
 use crate::schema::Config;
-use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
 
-/// Every claim, as the file the daemon reads.
+/// Every claim, as the file the daemon reads: each a line of
+/// [`atomos_test_world::claim`]'s, which the daemon, the prober and `atomos
+/// test` read back as the same [`Check`](atomos_test_world::claim::Check).
 #[must_use]
 pub fn write(claims: &[Expectation]) -> String {
     let mut out = String::with_capacity(claims.len() * 96);
@@ -29,17 +30,12 @@ pub fn write(claims: &[Expectation]) -> String {
             Some(line) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
             None => format!("{}:-", claim.origin.field),
         };
-        let mut fields = vec![claim.id.clone(), level(claim.level).to_owned(), origin];
-        fields.extend(check(&claim.check));
-
-        out.push_str(
-            &fields
-                .iter()
-                .map(|field| escape(field))
-                .collect::<Vec<_>>()
-                .join("\t"),
-        );
-        out.push('\n');
+        out.push_str(&atomos_test_world::claim::written(
+            &claim.id,
+            claim.level,
+            &origin,
+            &claim.check,
+        ));
     }
     out
 }
@@ -1128,334 +1124,12 @@ fn line(out: &mut String, fields: &[&str]) {
     out.push('\n');
 }
 
-/// How much passing it proves, as one digit.
-fn level(level: Level) -> &'static str {
-    match level {
-        Level::One => "1",
-        Level::Two => "2",
-        Level::Three => "3",
-        Level::Four => "4",
-    }
-}
-
-/// The kind and its fields.
-///
-/// Exhaustive on purpose: a check added to the enumeration and not here is a
-/// compile error rather than a claim that quietly stops being written.
-#[expect(
-    clippy::too_many_lines,
-    reason = "the format's writer: one arm per kind, exhaustive, so that a kind added and not written here is a compile error"
-)]
-fn check(check: &Check) -> Vec<String> {
-    let two = |kind: &str, first: &str, second: &str| {
-        vec![kind.to_owned(), first.to_owned(), second.to_owned()]
-    };
-    let three = |kind: &str, first: &str, second: &str, third: &str| {
-        [kind, first, second, third].map(str::to_owned).to_vec()
-    };
-
-    match check {
-        Check::FileEquals { path, content } => two("file-equals", path, content),
-        Check::FileContains { path, needle } => two("file-contains", path, needle),
-        Check::SymlinkTargetEndsWith { path, suffix } => two("symlink-ends-with", path, suffix),
-        Check::PathIs { path, kind } => two("path-is", path, kind.word()),
-        Check::FileMode { path, bits } => two("file-mode", path, &format!("{bits:o}")),
-        Check::FileOwner { path, owner } => two("file-owner", path, owner),
-        Check::FileAcl { path, entry } => two("file-acl", path, entry),
-        Check::FileGroup { path, group } => two("file-group", path, group),
-        Check::NoPrivateKeyMaterial { root } => vec!["no-private-keys".to_owned(), root.clone()],
-        Check::Unbuilt { why, claim } => {
-            let mut fields = vec!["unbuilt".to_owned(), why.clone()];
-            fields.extend(self::check(claim));
-            fields
-        }
-        Check::NoLogFiles { root, excused } => listed("no-log-files", Some(root), excused),
-        Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
-        Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
-        Check::MachineIdKept => vec!["machine-id-kept".to_owned()],
-        Check::UdfMountedReadOnly { directory } => {
-            vec!["udf-read-only".to_owned(), directory.clone()]
-        }
-        Check::Apart { network } => vec!["apart".to_owned(), network.clone()],
-        // From the prober's own hardware addresses: the last asks, the
-        // first holds the name before it where it is to be held.
-        Check::NameRefused {
-            network,
-            name,
-            asking,
-            holder: Some(holder),
-        } => vec![
-            "name-held".to_owned(),
-            network.clone(),
-            name.clone(),
-            holder.clone(),
-            asking.clone(),
-        ],
-        Check::NameRefused {
-            network,
-            name,
-            asking,
-            holder: None,
-        } => three("name-refused", network, name, asking),
-        Check::WiresEncrypted => vec!["wires-encrypted".to_owned()],
-        Check::CommandOutputContains { argv, needle } => {
-            listed("command-contains", Some(needle), argv)
-        }
-        Check::CommandOutputExcludes { argv, needle } => {
-            listed("command-excludes", Some(needle), argv)
-        }
-        Check::CommandSucceeds { argv } => listed("command-succeeds", None, argv),
-        Check::PortReachableFrom { network, on, port } => {
-            three("port-open", network, &port.written(), on)
-        }
-        Check::PortNotReachableFrom { network, on, port } => {
-            three("port-closed", network, &port.written(), on)
-        }
-        Check::RoutesFrom { from, to } => across("routes", from, to, None),
-        Check::ForwardsPort { from, to, port } => across("forwards-port", from, to, Some(*port)),
-        Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port),
-        Check::Echoed { from, to, answered } => {
-            two(&either(*answered, "echoed", "not-echoed"), from, to)
-        }
-        Check::EchoAnswered { network, answered } => {
-            vec![
-                either(*answered, "echo-answered", "echo-unanswered"),
-                network.clone(),
-            ]
-        }
-        Check::Synproxied {
-            network,
-            port,
-            scale,
-        } => three("synproxied", network, &port.written(), &scale.to_string()),
-        Check::WindowScaled {
-            network,
-            port,
-            scale,
-        } => three(
-            "window-scaled",
-            network,
-            &port.written(),
-            &scale.to_string(),
-        ),
-        Check::Unspoofed {
-            network,
-            forged,
-            port,
-        } => three("unspoofed", network, forged, &port.written()),
-        Check::BogonRefused { network, port } => two("bogon-refused", network, &port.written()),
-        Check::IngressVerdicts => vec!["xdp-verdicts".to_owned()],
-        Check::IngressAttached { interface } => vec!["xdp-attached".to_owned(), interface.clone()],
-        Check::IngressJudged {
-            interface,
-            number,
-            vlan,
-        } => three(
-            "xdp-judged",
-            interface,
-            &number.to_string(),
-            &vlan.to_string(),
-        ),
-        Check::IngressServed { interface } => vec!["xdp-served".to_owned(), interface.clone()],
-        Check::DhcpHeldBack {
-            interface,
-            holding,
-            releasing,
-        } => three("dhcp-held-back", interface, holding, releasing),
-        Check::IngressLatePort {
-            interface,
-            networks,
-        } => listed("xdp-late-port", Some(interface), networks),
-        Check::IngressVlanRemade {
-            interface,
-            remaking,
-        } => two("xdp-vlan-remade", interface, remaking),
-        Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
-        Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
-        Check::DhcpFloodWithstood { network, flood } => {
-            two("dhcp-flood-withstood", network, flood.written())
-        }
-        Check::AnsweredAfar { network, port } => two("answered-afar", network, &port.written()),
-        Check::Resolves(asked) => resolving(asked),
-        Check::Page(asked) => paged(asked),
-        Check::Certified(asked) => certifying(asked),
-        Check::Clocked {
-            network,
-            on,
-            answered,
-        } => two(&either(*answered, "clocked", "not-clocked"), network, on),
-        Check::Leased {
-            network,
-            within,
-            answered,
-        } => two(&either(*answered, "leased", "not-leased"), network, within),
-        Check::Exposed {
-            network,
-            on,
-            ports,
-            answered,
-        } => {
-            let ports: Vec<String> = ports.iter().map(|port| port.written()).collect();
-            let ports = if ports.is_empty() {
-                "-".to_owned()
-            } else {
-                ports.join(",")
-            };
-            three(
-                &either(*answered, "exposed", "exposed-not"),
-                network,
-                on,
-                &ports,
-            )
-        }
-        Check::Encrypted {
-            network,
-            on,
-            port,
-            answered,
-        } => three(
-            &either(*answered, "encrypted", "encrypted-not"),
-            network,
-            on,
-            &port.written(),
-        ),
-        Check::Audited {
-            network,
-            on,
-            target,
-            answered,
-        } => three(
-            &either(*answered, "audited", "audited-not"),
-            network,
-            on,
-            target,
-        ),
-        Check::SshAudited { network, on } => two("ssh-audited", network, on),
-        Check::Latency {
-            network,
-            on,
-            port,
-            within,
-            answered,
-        } => vec![
-            either(*answered, "latency", "latency-not"),
-            network.clone(),
-            on.clone(),
-            port.written(),
-            within.to_string(),
-        ],
-        Check::JoinedAs { network, peer, out } => {
-            two(if *out { "joined-out" } else { "joined" }, network, peer)
-        }
-        Check::TlsAudited(server) => vec![
-            "tls-audited".to_owned(),
-            server.network.clone(),
-            server.name.clone(),
-            server.on.clone(),
-            server.port.to_string(),
-            server.speaks.written().to_owned(),
-        ],
-        Check::Kept { domain } => vec!["kept".to_owned(), domain.clone()],
-        Check::LogsIn { network, account } => two("logs-in", network, account),
-        Check::AnswersFor {
-            network,
-            address,
-            answered,
-        } => two(
-            &either(*answered, "answers-for", "answers-not-for"),
-            network,
-            address,
-        ),
-        Check::FileMatchesSource { path, source } => two("file-matches-source", path, source),
-        Check::FileModeFromSource { path, source } => two("mode-from-source", path, source),
-        Check::TreeMatchesSource {
-            path,
-            source,
-            dot_files,
-        } => {
-            let mut fields = two("tree-matches-source", path, source);
-            fields.push(either(*dot_files, "dotfiles", "no-dotfiles"));
-            fields
-        }
-        Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
-        Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
-        Check::DefaultApplication { media_type, entry } => two(
-            "default-application",
-            media_type,
-            entry.as_deref().unwrap_or("-"),
-        ),
-        Check::ManualPage { path } => vec!["manual-page".to_owned(), path.clone()],
-    }
-}
-
-/// A name asked for from a network: the kind, the network, the network
-/// whose address is asked, the name, the address or `-`, and whether the
-/// answer is to be authenticated.
-fn resolving(asked: &super::NameFrom) -> Vec<String> {
-    vec![
-        either(asked.answered, "resolves", "resolves-not"),
-        asked.network.clone(),
-        asked.on.clone(),
-        asked.name.clone(),
-        asked.address.clone().unwrap_or_else(|| "-".to_owned()),
-        either(asked.dnssec, "dnssec", "plain"),
-    ]
-}
-
-/// A kind, a first field where it has one, and a list after them: a
-/// command's words, the paths excused.
-fn listed(kind: &str, first: Option<&String>, rest: &[String]) -> Vec<String> {
-    let mut fields = vec![kind.to_owned()];
-    fields.extend(first.cloned());
-    fields.extend(rest.iter().cloned());
-    fields
-}
-
-/// A certificate asked for from a network: the kind, the network, the
-/// network whose address is asked, the name and the port.
-fn certifying(asked: &super::CertFrom) -> Vec<String> {
-    vec![
-        either(asked.answered, "tls", "tls-not"),
-        asked.network.clone(),
-        asked.on.clone(),
-        asked.name.clone(),
-        asked.port.to_string(),
-    ]
-}
-
-/// A page asked for from a network: the kind, the network, the network
-/// whose address is asked, the URL, the status, the seconds it is given,
-/// and the text it holds, where it is to hold one -- last, so that no text
-/// is mistaken for none.
-fn paged(asked: &super::PageFrom) -> Vec<String> {
-    let mut fields = vec![
-        either(asked.answered, "http", "http-not"),
-        asked.network.clone(),
-        asked.on.clone(),
-        asked.url.clone(),
-        asked.status.to_string(),
-        asked.seconds.to_string(),
-    ];
-    fields.extend(asked.contains.clone());
-    fields
-}
-
-/// A flag, as the one of its two words it is written as.
-fn either(flag: bool, yes: &str, no: &str) -> String {
-    if flag { yes } else { no }.to_owned()
-}
-
-/// What crosses between two networks, and how: the two networks, and the
-/// port where there is one.
-fn across(kind: &str, from: &str, to: &str, port: Option<Port>) -> Vec<String> {
-    let mut fields = vec![kind.to_owned(), from.to_owned(), to.to_owned()];
-    fields.extend(port.map(Port::written));
-    fields
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::{Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
+    use atomos_port::Port;
+    use atomos_test_world::claim::{Argv, Check, Flood, Level, PathKind, WindowScale};
+
+    use super::super::{Breaker, Expectation, Origin};
     use super::write;
     use crate::error::Error;
     use crate::recommended::on;
@@ -1484,7 +1158,7 @@ mod tests {
         let written = write(&[claim(Check::PortNotReachableFrom {
             network: "guests".to_owned(),
             on: "private".to_owned(),
-            port: crate::schema::firewall::Port::udp(123),
+            port: Port::udp(123),
         })]);
         assert!(
             written.contains("\tport-closed\tguests\tudp/123\tprivate"),
@@ -1542,7 +1216,7 @@ mod tests {
         // The vector is however long it is, so it goes last and nothing after
         // it needs counting.
         let written = write(&[claim(Check::CommandOutputContains {
-            argv: vec!["hostname".to_owned(), "--fqdn".to_owned()],
+            argv: Argv::new("hostname".to_owned(), vec!["--fqdn".to_owned()]),
             needle: "gw01.example".to_owned(),
         })]);
         assert_eq!(
@@ -2193,13 +1867,13 @@ mod tests {
 
     #[test]
     fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
-        let port = crate::schema::firewall::Port::tcp(443);
+        let port = Port::tcp(443);
         let line = |check: Check| write(&[claim(check)]);
         assert!(
             line(Check::Synproxied {
                 network: "uplink".to_owned(),
                 port,
-                scale: 7,
+                scale: WindowScale::of(7),
             })
             .ends_with("\tsynproxied\tuplink\ttcp/443\t7\n")
         );
@@ -2207,7 +1881,7 @@ mod tests {
             line(Check::WindowScaled {
                 network: "uplink".to_owned(),
                 port,
-                scale: 7,
+                scale: WindowScale::of(7),
             })
             .ends_with("\twindow-scaled\tuplink\ttcp/443\t7\n")
         );
@@ -2307,7 +1981,7 @@ mod tests {
         let written = write(&[claim(Check::ForwardsPort {
             from: "private".to_owned(),
             to: "external".to_owned(),
-            port: crate::schema::firewall::Port::tcp(443),
+            port: Port::tcp(443),
         })]);
         assert!(
             written.ends_with("\tforwards-port\tprivate\texternal\ttcp/443\n"),
@@ -2340,7 +2014,7 @@ mod tests {
             claim(Check::DoesNotRouteFrom {
                 from: "private".to_owned(),
                 to: "external".to_owned(),
-                port: Some(crate::schema::firewall::Port::tcp(443)),
+                port: Some(Port::tcp(443)),
             }),
         ]);
         let lines: Vec<&str> = written.lines().collect();
@@ -2390,361 +2064,5 @@ mod tests {
             written.ends_with("file-mode\t/etc/shadow\t640\n"),
             "{written}"
         );
-    }
-
-    /// One of every kind that is about the machine itself.
-    fn of_the_machine() -> Vec<Check> {
-        vec![
-            Check::FileEquals {
-                path: String::new(),
-                content: String::new(),
-            },
-            Check::FileContains {
-                path: String::new(),
-                needle: String::new(),
-            },
-            Check::SymlinkTargetEndsWith {
-                path: String::new(),
-                suffix: String::new(),
-            },
-            Check::FileMode {
-                path: String::new(),
-                bits: 0,
-            },
-            Check::FileOwner {
-                path: String::new(),
-                owner: String::new(),
-            },
-            Check::FileGroup {
-                path: String::new(),
-                group: String::new(),
-            },
-            Check::NoPrivateKeyMaterial {
-                root: String::new(),
-            },
-            Check::NoLogFiles {
-                root: String::new(),
-                excused: Vec::new(),
-            },
-            Check::MachineIdKept,
-            Check::UdfMountedReadOnly {
-                directory: String::new(),
-            },
-            Check::IngressVerdicts,
-            Check::IngressAttached {
-                interface: String::new(),
-            },
-            Check::IngressServed {
-                interface: String::new(),
-            },
-            Check::DhcpHeldBack {
-                interface: String::new(),
-                holding: String::new(),
-                releasing: String::new(),
-            },
-            Check::IngressLatePort {
-                interface: String::new(),
-                networks: Vec::new(),
-            },
-            Check::IngressVlanRemade {
-                interface: String::new(),
-                remaking: String::new(),
-            },
-            Check::IngressJudged {
-                interface: String::new(),
-                number: 0,
-                vlan: 0,
-            },
-            Check::IngressPrivilegeUnheld,
-            Check::HardwareSeen {
-                unit: String::new(),
-                record: String::new(),
-            },
-            Check::WiresEncrypted,
-            Check::Apart {
-                network: String::new(),
-            },
-            Check::Unbuilt {
-                why: String::new(),
-                claim: Box::new(Check::PathIs {
-                    path: String::new(),
-                    kind: PathKind::Anything,
-                }),
-            },
-            Check::CommandOutputContains {
-                argv: Vec::new(),
-                needle: String::new(),
-            },
-            Check::CommandOutputExcludes {
-                argv: Vec::new(),
-                needle: String::new(),
-            },
-            Check::PathIs {
-                path: String::new(),
-                kind: PathKind::Anything,
-            },
-            Check::CommandSucceeds { argv: Vec::new() },
-            Check::TimeZoneIs {
-                zone: String::new(),
-            },
-            Check::ConsoleKeymapIs {
-                layout: String::new(),
-            },
-        ]
-    }
-
-    /// One of every kind that is about a desktop session's machine.
-    fn of_the_desktop() -> Vec<Check> {
-        vec![
-            Check::DefaultApplication {
-                media_type: String::new(),
-                entry: None,
-            },
-            Check::ManualPage {
-                path: String::new(),
-            },
-        ]
-    }
-
-    /// One of every kind that meets a server of its from outside, as a
-    /// client does.
-    fn met_from_outside() -> Vec<Check> {
-        vec![
-            Check::TlsAudited(crate::expectations::TlsFrom {
-                network: String::new(),
-                on: String::new(),
-                name: String::new(),
-                port: 4460,
-                speaks: crate::expectations::Speaks::Nts,
-            }),
-            Check::Latency {
-                network: String::new(),
-                on: String::new(),
-                port: crate::schema::firewall::Port::tcp(22),
-                within: 5,
-                answered: true,
-            },
-            Check::Latency {
-                network: String::new(),
-                on: String::new(),
-                port: crate::schema::firewall::Port::tcp(22),
-                within: 5,
-                answered: false,
-            },
-            Check::Synproxied {
-                network: String::new(),
-                port: crate::schema::firewall::Port::tcp(443),
-                scale: 7,
-            },
-            Check::WindowScaled {
-                network: String::new(),
-                port: crate::schema::firewall::Port::tcp(443),
-                scale: 7,
-            },
-            Check::Unspoofed {
-                network: String::new(),
-                forged: String::new(),
-                port: crate::schema::firewall::Port::tcp(53),
-            },
-            Check::DhcpFloodWithstood {
-                network: String::new(),
-                flood: Flood::MadeUp,
-            },
-            Check::BogonRefused {
-                network: String::new(),
-                port: crate::schema::firewall::Port::tcp(443),
-            },
-            Check::AnsweredAfar {
-                network: String::new(),
-                port: crate::schema::firewall::Port::tcp(22),
-            },
-        ]
-    }
-
-    /// One of every kind that is about the networks around it, or about what
-    /// is beside it.
-    fn around_it() -> Vec<Check> {
-        vec![
-            Check::PortReachableFrom {
-                network: String::new(),
-                on: String::new(),
-                port: crate::schema::firewall::Port::tcp(0),
-            },
-            Check::PortNotReachableFrom {
-                network: String::new(),
-                on: String::new(),
-                port: crate::schema::firewall::Port::tcp(0),
-            },
-            Check::EchoAnswered {
-                network: String::new(),
-                answered: true,
-            },
-            Check::EchoAnswered {
-                network: String::new(),
-                answered: false,
-            },
-            Check::RoutesFrom {
-                from: String::new(),
-                to: String::new(),
-            },
-            Check::ForwardsPort {
-                from: String::new(),
-                to: String::new(),
-                port: crate::schema::firewall::Port::tcp(0),
-            },
-            Check::DoesNotRouteFrom {
-                from: String::new(),
-                to: String::new(),
-                port: None,
-            },
-            Check::SshAudited {
-                network: String::new(),
-                on: String::new(),
-            },
-            Check::JoinedAs {
-                network: String::new(),
-                peer: String::new(),
-                out: false,
-            },
-            Check::JoinedAs {
-                network: String::new(),
-                peer: String::new(),
-                out: true,
-            },
-            Check::Kept {
-                domain: String::new(),
-            },
-            Check::LogsIn {
-                network: String::new(),
-                account: String::new(),
-            },
-            Check::AnswersFor {
-                network: String::new(),
-                address: String::new(),
-                answered: true,
-            },
-            Check::AnswersFor {
-                network: String::new(),
-                address: String::new(),
-                answered: false,
-            },
-            Check::FileMatchesSource {
-                path: String::new(),
-                source: String::new(),
-            },
-            Check::FileModeFromSource {
-                path: String::new(),
-                source: String::new(),
-            },
-            Check::TreeMatchesSource {
-                path: String::new(),
-                source: String::new(),
-                dot_files: true,
-            },
-            Check::ArtefactExists {
-                kind: String::new(),
-            },
-            Check::ClockAnswers {
-                address: String::new(),
-            },
-        ]
-    }
-
-    /// One of every kind only the operator's tests ask (Q-186).
-    fn asked_by_the_operator() -> Vec<Check> {
-        let asked = |answered: bool| crate::expectations::NameFrom {
-            network: String::new(),
-            on: String::new(),
-            name: String::new(),
-            address: None,
-            dnssec: false,
-            answered,
-        };
-        let page = |answered: bool| crate::expectations::PageFrom {
-            network: String::new(),
-            on: String::new(),
-            url: String::new(),
-            status: 200,
-            contains: None,
-            seconds: 10,
-            answered,
-        };
-        [true, false]
-            .into_iter()
-            .flat_map(|answered| {
-                [
-                    Check::Echoed {
-                        from: String::new(),
-                        to: String::new(),
-                        answered,
-                    },
-                    Check::Resolves(asked(answered)),
-                    Check::Page(page(answered)),
-                    Check::Certified(crate::expectations::CertFrom {
-                        network: String::new(),
-                        on: String::new(),
-                        name: String::new(),
-                        port: 443,
-                        answered,
-                    }),
-                    Check::Clocked {
-                        network: String::new(),
-                        on: String::new(),
-                        answered,
-                    },
-                    Check::Leased {
-                        network: String::new(),
-                        within: String::new(),
-                        answered,
-                    },
-                    Check::NameRefused {
-                        network: String::new(),
-                        name: String::new(),
-                        asking: String::new(),
-                        holder: answered.then(String::new),
-                    },
-                    Check::Exposed {
-                        network: String::new(),
-                        on: String::new(),
-                        ports: Vec::new(),
-                        answered,
-                    },
-                    Check::Encrypted {
-                        network: String::new(),
-                        on: String::new(),
-                        port: crate::schema::firewall::Port::tcp(443),
-                        answered,
-                    },
-                    Check::Audited {
-                        network: String::new(),
-                        on: String::new(),
-                        target: String::new(),
-                        answered,
-                    },
-                ]
-            })
-            .collect()
-    }
-
-    #[test]
-    fn every_kind_has_a_name_and_they_are_all_different() {
-        // The enumeration is exhaustive in `check`, so what is left to check
-        // is that two kinds did not end up with one name -- which would make
-        // the daemon read one claim as another.
-        let kinds: Vec<Check> = of_the_machine()
-            .into_iter()
-            .chain(of_the_desktop())
-            .chain(around_it())
-            .chain(met_from_outside())
-            .chain(asked_by_the_operator())
-            .collect();
-        let mut names: Vec<String> = kinds
-            .iter()
-            .map(|check| super::check(check)[0].clone())
-            .collect();
-        let seen = names.len();
-        names.sort();
-        names.dedup();
-        assert_eq!(names.len(), seen, "two kinds share a name: {names:?}");
     }
 }

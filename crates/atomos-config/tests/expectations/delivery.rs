@@ -4,7 +4,8 @@
 
 use std::process::Command;
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Level};
+use atomos_config::expectations::{Breaker, Expectation};
+use atomos_test_world::claim::{Check, Level};
 
 use super::common::claims::claims;
 

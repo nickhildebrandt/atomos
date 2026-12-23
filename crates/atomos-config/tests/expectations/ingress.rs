@@ -3,8 +3,9 @@
 //! Where the XDP ingress program is attached and what it does there,
 //! derived from the networks (decision 0086), and what it claims.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Flood, Level};
+use atomos_config::expectations::{Breaker, Expectation};
 use atomos_ingress::xdp::Protection;
+use atomos_test_world::claim::{Check, Flood, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};

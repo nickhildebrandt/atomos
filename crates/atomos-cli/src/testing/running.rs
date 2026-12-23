@@ -11,13 +11,14 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_cli::arguments::{LeftOut, Report};
 use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
+use atomos_test_world::answer::Broken;
 
 use super::booting::asked_by_both;
 use super::breaking::{broken_by, broken_summary};
 use super::building::{prober, whole};
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
-use super::report::{Answer, Broken};
+use super::report::Answer;
 use super::{
     Asked, Beside, Boot, Carried, disturbing, enrolling, leaving, plan, prober_doubts_itself,
     report, stand_in, summary, traffic,
@@ -44,9 +45,8 @@ fn breaks(asked: &Asked<'_>, carried: &Carried, display: &str, output: &Output) 
 fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<()> {
     if let Some(link) = carried
         .claims
-        .lines()
-        .find_map(|line| line.strip_prefix("links:carries/"))
-        .and_then(|rest| rest.split('\t').next())
+        .iter()
+        .find_map(|claim| claim.id.strip_prefix("links:carries/"))
         .filter(|_| alone)
     {
         bail!(
@@ -86,7 +86,7 @@ pub(super) fn tested(
         Some(prober(&root, asked, &testd, output)?)
     };
     let authority = instance_root(asked.root)?;
-    let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
+    let networks = (carried.tunnels.as_slice(), carried.claims.as_slice());
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
     let stood = stood_for(carried, shadow.as_ref(), (&display, asked.hub))?;
@@ -181,10 +181,7 @@ pub(super) const WIRES: &str = "traffic:encrypted";
 fn capturing(carried: &Carried, left: &BTreeMap<String, String>) -> bool {
     !carried.wires.is_empty()
         && !left.contains_key(WIRES)
-        && carried
-            .claims
-            .lines()
-            .any(|line| line.split('\t').next() == Some(WIRES))
+        && carried.claims.iter().any(|claim| claim.id == WIRES)
 }
 
 /// What the run answers itself: what crossed the wires, from the captures
@@ -276,7 +273,7 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
     output.summary(&broken_summary(display, &broken));
     let wrong = broken
         .iter()
-        .filter(|claim| matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)))
+        .filter(|claim| matches!(claim.verdict, Broken::Held(_) | Broken::Unmended(_)))
         .count();
     if wrong > 0 {
         bail!(
@@ -308,7 +305,9 @@ fn came_back(output: &Output, display: &str, disturbed: &[Disturbed], run: &Path
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{asked_plainly, wire, wired};
+    use atomos_test_world::claim::Check;
+
+    use super::super::tests::{asked_plainly, claimed, wire, wired};
 
     #[test]
     fn an_image_made_for_a_test_already_is_never_broken_and_one_that_ships_is_as_asked() {
@@ -316,10 +315,10 @@ mod tests {
         // made from already, which cannot be made into one that breaks.
         let asking = crate::vault::Asking::new(true);
         let output = atomos_output::Output::new(false);
-        let shipped = wired("", "", Vec::new());
+        let shipped = wired("", &[], Vec::new());
         let fitted = super::super::Carried {
             fitted: true,
-            ..wired("", "", Vec::new())
+            ..wired("", &[], Vec::new())
         };
         let asked = asked_plainly(&asking);
         assert!(super::breaks(&asked, &shipped, "gw.efi", &output));
@@ -335,11 +334,15 @@ mod tests {
     fn an_end_of_a_link_is_tested_only_with_its_project() {
         // The other end of the link answers what it carries: tested alone,
         // it is refused, naming the link; beside its project, it is not.
-        let end = wired(
-            "",
-            "links:carries/berlin-hamburg\tlan\n",
-            vec![wire("52:54:00:00:00:02", "lan")],
+        let carries = claimed(
+            "links:carries/berlin-hamburg",
+            "links.name:3",
+            Check::RoutesFrom {
+                from: "lan".to_owned(),
+                to: "berlin-hamburg".to_owned(),
+            },
         );
+        let end = wired("", &[carries], vec![wire("52:54:00:00:00:02", "lan")]);
         let said = format!(
             "{:#}",
             super::can_be_tested("gw.atomos.yaml", &end, true).expect_err("alone")
@@ -350,7 +353,15 @@ mod tests {
              project's test boots beside it: test the machine as a machine of its project"
         );
         assert!(super::can_be_tested("gw.atomos.yaml", &end, false).is_ok());
-        let alone = wired("", "base:hostname\tgw\n", Vec::new());
+        let hostname = claimed(
+            "base:hostname",
+            "hostname:1",
+            Check::FileEquals {
+                path: "/etc/hostname".to_owned(),
+                content: "gw".to_owned(),
+            },
+        );
+        let alone = wired("", &[hostname], Vec::new());
         assert!(super::can_be_tested("gw.atomos.yaml", &alone, true).is_ok());
     }
 }

@@ -17,6 +17,7 @@
 //! lines in a report and one fact. The name chosen is in each case the one the
 //! category would be useless without.
 
+use atomos_test_world::claim::Argv;
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
@@ -93,7 +94,7 @@ pub(super) fn derive(
                 level: Level::Three,
                 origin: overridden.cloned().unwrap_or(origin),
                 check: Check::CommandOutputContains {
-                    argv: vec!["iw".to_owned(), "reg".to_owned(), "get".to_owned()],
+                    argv: Argv::new("iw".to_owned(), vec!["reg".to_owned(), "get".to_owned()]),
                     needle: format!("country {country}:"),
                 },
             });

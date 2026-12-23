@@ -26,10 +26,10 @@
 //! carries, and nothing here can loosen it (§12, §5b). Its own configuration
 //! file comes through `files`, as every file the operator ships does.
 
+use atomos_port::Port;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::firewall::{Port, parse_port};
 use super::units::{NAME, Program, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
@@ -172,14 +172,14 @@ impl Service {
     pub fn ports(&self) -> impl Iterator<Item = (Port, &Spanned<String>)> {
         self.ports
             .iter()
-            .filter_map(|written| parse_port(&written.value).map(|port| (port, written)))
+            .filter_map(|written| Port::read(&written.value).map(|port| (port, written)))
     }
 
     /// Whether it answers on a port below [`PRIVILEGED`], and so is granted
     /// the capability that binds one.
     #[must_use]
     pub fn binds_privileged(&self) -> bool {
-        self.ports().any(|(port, _)| port.number < PRIVILEGED)
+        self.ports().any(|(port, _)| port.number.get() < PRIVILEGED)
     }
 }
 
@@ -303,7 +303,7 @@ fn no_postgresql_server(path: &str, service: &Service) -> Result<(), Error> {
 /// neither.
 fn ports(path: &str, service: &Service) -> Result<(), Error> {
     for port in &service.ports {
-        if parse_port(&port.value).is_none() {
+        if Port::read(&port.value).is_none() {
             return Err(invalid(
                 path,
                 port,

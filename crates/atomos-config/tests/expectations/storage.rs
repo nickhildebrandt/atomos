@@ -4,12 +4,13 @@
 //! integrity, health and encryption, their datasets mounted -- and what a
 //! machine with a pool is beside them: its host ID, its ARC, and `zed`.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, derive};
+use atomos_config::expectations::{Breaker, Expectation, derive};
 use atomos_config::schema::storage::RECORD;
+use atomos_test_world::claim::{Argv, Check};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
-use super::{argv, built, check_of, decides, inside};
+use super::{built, check_of, decides, inside};
 
 /// One pool of two disks, mirrored, with one dataset.
 const MIRRORED: &str = indoc! {"
@@ -66,11 +67,13 @@ fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
         assert!(argv[2].contains(&asked), "{argv:?}");
         assert!(matches!(carried.breaker, Breaker::Unbreakable(..)));
         let stood_in = Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 argv[0].clone(),
-                argv[1].clone(),
-                argv[2].replace(atomos_config::schema::storage::CHECKER, "atomos-pools"),
-            ],
+                vec![
+                    argv[1].clone(),
+                    argv[2].replace(atomos_config::schema::storage::CHECKER, "atomos-pools"),
+                ],
+            ),
         };
         (
             carried.origin.line,
@@ -105,11 +108,13 @@ fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
     let record = directory.path().join("pools.id");
     std::fs::write(&record, "other 18\ndata 17\n").expect("written");
     let held = Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             argv[0].clone(),
-            argv[1].clone(),
-            argv[2].replace(RECORD, &record.display().to_string()),
-        ],
+            vec![
+                argv[1].clone(),
+                argv[2].replace(RECORD, &record.display().to_string()),
+            ],
+        ),
     };
     assert!(decides(&held, "zpool", "17"));
     // Another GUID -- another pool of its name -- or none: not imported.
@@ -130,7 +135,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
     // a failing device, and the room only by filling the pool.
     let expectations = claims(MIRRORED);
     let active = |what: &str| {
-        argv(&[
+        Argv::from([
             "systemctl",
             "is-active",
             "--quiet",
@@ -138,7 +143,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
         ])
     };
     let runs = |what: &str| {
-        argv(&[
+        Argv::from([
             "sh",
             "-c",
             &format!(

@@ -8,8 +8,9 @@
 //! address on a network, asked from that network, is this and nothing else.
 //! Two writers of one list would be two lists.
 
+use atomos_port::{Port, Protocol};
+
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::{Internet, Network, Role};
 use crate::schema::update::RECEIVE_PORT;
 
@@ -52,10 +53,8 @@ pub struct Opening {
     /// The logical network it may be reached from, which is also the
     /// interface name once the hardware is assigned.
     pub from: String,
-    /// TCP or UDP.
-    pub protocol: Protocol,
-    /// The port.
-    pub port: u16,
+    /// The port, with its protocol.
+    pub port: Port,
     /// Why it is open, in a few words, for whoever reads the ruleset on a
     /// running machine.
     pub because: String,
@@ -97,34 +96,25 @@ fn served(config: &Config) -> Vec<Opening> {
         if network.role.value != Role::Provider {
             continue;
         }
-        for (protocol, port, because, of) in [
+        for (port, because, of) in [
             (
-                Protocol::Udp,
-                53,
+                Port::udp(53),
                 "the resolver this machine runs",
                 Of::Resolver,
             ),
             (
-                Protocol::Tcp,
-                53,
+                Port::tcp(53),
                 "the same, for an answer too long for one packet",
                 Of::ResolverOverTcp,
             ),
             (
-                Protocol::Udp,
-                67,
+                Port::udp(67),
                 "the addresses this machine hands out",
                 Of::Dhcp,
             ),
+            (Port::udp(123), "the clock this machine keeps", Of::Clock),
             (
-                Protocol::Udp,
-                123,
-                "the clock this machine keeps",
-                Of::Clock,
-            ),
-            (
-                Protocol::Tcp,
-                crate::schema::time::NTS_KE,
+                Port::tcp(crate::schema::time::NTS_KE),
                 "the keys of the clock this machine keeps, over NTS",
                 Of::ClockKeys,
             ),
@@ -138,7 +128,6 @@ fn served(config: &Config) -> Vec<Opening> {
             }
             out.push(Opening {
                 from: network.name.value.clone(),
-                protocol,
                 port,
                 because: because.to_owned(),
                 of,
@@ -185,8 +174,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         for network in &ssh.reachable_from.value {
             out.push(Opening {
                 from: network.value.clone(),
-                protocol: Protocol::Tcp,
-                port: SSH_PORT,
+                port: Port::tcp(SSH_PORT),
                 because: "ssh, which this file asked for".to_owned(),
                 of: Of::Ssh,
             });
@@ -197,8 +185,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     for network in pushed_from(config) {
         out.push(Opening {
             from: network.to_owned(),
-            protocol: Protocol::Tcp,
-            port: RECEIVE_PORT,
+            port: Port::tcp(RECEIVE_PORT),
             because: "the versions an administrator pushes, over mutual TLS".to_owned(),
             of: Of::Receiver,
         });
@@ -212,8 +199,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
             for network in &service.reachable_from {
                 out.push(Opening {
                     from: network.value.clone(),
-                    protocol: port.protocol,
-                    port: port.number,
+                    port,
                     because: format!("service {}, which this file asked for", service.name.value),
                     of: Of::Service(service.name.value.clone()),
                 });
@@ -239,8 +225,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         for (network, address) in reached {
             out.push(Opening {
                 from: network,
-                protocol: Protocol::Tcp,
-                port: crate::schema::backup::PORT,
+                port: Port::tcp(crate::schema::backup::PORT),
                 because: format!("the backup's endpoint, for {address} alone"),
                 of: Of::Backup(address),
             });
@@ -255,8 +240,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         for shared in config.failovers() {
             out.push(Opening {
                 from: shared.network.clone(),
-                protocol: Protocol::Tcp,
-                port: crate::project::FAILOVER_PORT,
+                port: Port::tcp(crate::project::FAILOVER_PORT),
                 because: format!(
                     "DHCP failover, for {} at {} alone",
                     pair.partner, shared.partner
@@ -278,8 +262,10 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         for access in &config.wireguard {
             out.push(Opening {
                 from: public.name.value.clone(),
-                protocol: Protocol::Udp,
-                port: access.port_or_default(),
+                port: Port {
+                    protocol: Protocol::Udp,
+                    number: access.port_or_default(),
+                },
                 because: format!("WireGuard into {}", access.network.value),
                 of: Of::WireGuard(access.network.value.clone()),
             });
@@ -289,8 +275,10 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         for link in &config.links {
             out.push(Opening {
                 from: public.name.value.clone(),
-                protocol: Protocol::Udp,
-                port: link.port,
+                port: Port {
+                    protocol: Protocol::Udp,
+                    number: link.port,
+                },
                 because: format!("WireGuard link {} to {}", link.name, link.peer.name),
                 of: Of::Link(link.name.clone()),
             });

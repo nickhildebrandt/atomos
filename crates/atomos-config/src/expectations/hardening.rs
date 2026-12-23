@@ -25,6 +25,8 @@
 
 use std::fmt::Write as _;
 
+use atomos_test_world::claim::Argv;
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
     unit_written,
@@ -370,13 +372,15 @@ fn no_snakeoil() -> Expectation {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                NO_SNAKEOIL.to_owned(),
-                "sh".to_owned(),
-                "/".to_owned(),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    NO_SNAKEOIL.to_owned(),
+                    "sh".to_owned(),
+                    "/".to_owned(),
+                ],
+            ),
         },
     }
 }
@@ -419,16 +423,18 @@ fn helper_layers() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "exec systemd-run --quiet --wait --pipe --collect \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "exec systemd-run --quiet --wait --pipe --collect \
                          --unit={prefix}$$.service --property=DynamicUser=yes \
                          {testd} confinement {layer}",
-                        testd = super::reading::TESTD,
-                    ),
-                ],
+                            testd = super::reading::TESTD,
+                        ),
+                    ],
+                ),
             },
         }
     })
@@ -490,7 +496,7 @@ fn every_daemon(out: &mut Vec<Expectation>) {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     });
 }
@@ -531,7 +537,7 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     });
 }
@@ -585,18 +591,17 @@ fn confinement(config: &Config) -> Vec<Expectation> {
 /// and nothing of it is written, not built.
 fn confined_under(config: &Config, unit: &str, ceiling: u32) -> Check {
     let claim = Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "systemd-analyze".to_owned(),
-            "security".to_owned(),
-            format!("--threshold={ceiling}"),
-            unit.to_owned(),
-        ],
+            vec![
+                "security".to_owned(),
+                format!("--threshold={ceiling}"),
+                unit.to_owned(),
+            ],
+        ),
     };
     match super::dyndns::unbuilt(config).filter(|_| unit == crate::schema::dyndns::UNIT) {
-        Some(why) => Check::Unbuilt {
-            why: why.to_owned(),
-            claim: Box::new(claim),
-        },
+        Some(why) => Check::unbuilt(why.to_owned(), claim),
         None => claim,
     }
 }
@@ -605,19 +610,18 @@ fn confined_under(config: &Config, unit: &str, ceiling: u32) -> Check {
 /// the vault its secret is in is not opened at boot yet, not built.
 fn running(config: &Config, unit: &str) -> Check {
     let claim = Check::CommandOutputContains {
-        argv: vec![
+        argv: Argv::new(
             "systemctl".to_owned(),
-            "show".to_owned(),
-            "--property=ActiveState".to_owned(),
-            unit.to_owned(),
-        ],
+            vec![
+                "show".to_owned(),
+                "--property=ActiveState".to_owned(),
+                unit.to_owned(),
+            ],
+        ),
         needle: "ActiveState=active".to_owned(),
     };
     match super::dyndns::unbuilt(config).filter(|_| unit == crate::schema::dyndns::UNIT) {
-        Some(why) => Check::Unbuilt {
-            why: why.to_owned(),
-            claim: Box::new(claim),
-        },
+        Some(why) => Check::unbuilt(why.to_owned(), claim),
         None => claim,
     }
 }
@@ -775,12 +779,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputExcludes {
-                argv: vec![
+                argv: Argv::new(
                     "sysctl".to_owned(),
-                    "--all".to_owned(),
-                    "--pattern".to_owned(),
-                    format!("^net\\.ipv4\\.conf\\..*\\.{direction}_redirects$"),
-                ],
+                    vec![
+                        "--all".to_owned(),
+                        "--pattern".to_owned(),
+                        format!("^net\\.ipv4\\.conf\\..*\\.{direction}_redirects$"),
+                    ],
+                ),
                 needle: "= 1".to_owned(),
             },
         });
@@ -880,14 +886,16 @@ fn not_periodic(unit: &str) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
                      \"$(systemctl is-enabled {named})\" = disabled"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -1086,8 +1094,8 @@ fn set(key: &str, value: &str) -> Breaker {
     reassigned(key, value)
 }
 
-fn sysctl(key: &str) -> Vec<String> {
-    vec!["sysctl".to_owned(), "-n".to_owned(), key.to_owned()]
+fn sysctl(key: &str) -> Argv {
+    Argv::from(["sysctl", "-n", key])
 }
 
 /// Which kernel modules may load, asked of the kernel and of `modprobe`.
@@ -1168,13 +1176,13 @@ fn modules() -> Vec<Expectation> {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
+                vec!["-c".to_owned(),
                 "configured=$(/usr/sbin/modprobe --showconfig) && ! printf '%s\\n' \"$configured\" \
                  | grep -qE '^(install|blacklist) squashfs( |$)'"
-                    .to_owned(),
-            ],
+                    .to_owned()],
+            ),
         },
     });
     out.extend(module_tree());
@@ -1245,15 +1253,17 @@ fn module_tree() -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "! find {MODULE_TREE} -name '{module}.ko*' | grep -q . && \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "! find {MODULE_TREE} -name '{module}.ko*' | grep -q . && \
                          /usr/sbin/modprobe --config=/dev/null --show-depends {module} 2>&1 \
                          | grep -q 'not found'"
-                    ),
-                ],
+                        ),
+                    ],
+                ),
             },
         });
     }
@@ -1276,7 +1286,7 @@ fn module_tree() -> Vec<Expectation> {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), NEEDS_MET.to_owned()],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), NEEDS_MET.to_owned()]),
         },
     });
 
@@ -1291,85 +1301,90 @@ fn module_tree() -> Vec<Expectation> {
 /// ([`LAST_ON_THE_LINE`], decision 0102).
 fn command_line() -> Vec<Expectation> {
     let said = |start: &str, needle: &str| Check::CommandOutputContains {
-        argv: vec![
+        argv: Argv::new(
             "journalctl".to_owned(),
-            "--dmesg".to_owned(),
-            "--boot".to_owned(),
-            "--output=cat".to_owned(),
-            format!("--grep=^{start}"),
-        ],
+            vec![
+                "--dmesg".to_owned(),
+                "--boot".to_owned(),
+                "--output=cat".to_owned(),
+                format!("--grep=^{start}"),
+            ],
+        ),
         needle: needle.to_owned(),
     };
-    let mut out = vec![
-        kernel_claim(
-            "init_on_alloc",
-            Level::Two,
-            said("mem auto-init: ", "heap alloc:on"),
-        ),
-        kernel_claim(
-            "init_on_free",
-            Level::Two,
-            said("mem auto-init: ", "heap free:on"),
-        ),
-        // A cache merged into another is a link in the slab directory to the
-        // one it was merged into: 124 of them on Debian's kernel as it boots.
-        kernel_claim(
-            "slab_nomerge",
-            Level::Three,
-            Check::CommandOutputExcludes {
-                argv: vec![
-                    "find".to_owned(),
-                    "/sys/kernel/slab".to_owned(),
-                    "-maxdepth".to_owned(),
-                    "1".to_owned(),
-                    "-type".to_owned(),
-                    "l".to_owned(),
-                ],
-                needle: "/sys/kernel/slab/".to_owned(),
-            },
-        ),
-        kernel_claim(
-            "page_alloc_shuffle",
-            Level::Two,
-            reports("/sys/module/page_alloc/parameters/shuffle", "Y"),
-        ),
-        kernel_claim(
-            "vsyscall",
-            Level::Three,
-            Check::CommandOutputExcludes {
-                argv: vec!["cat".to_owned(), "/proc/self/maps".to_owned()],
-                needle: "[vsyscall]".to_owned(),
-            },
-        ),
-        kernel_claim(
-            "iommu_translated",
-            Level::Two,
-            said("iommu: Default domain type: ", "Translated"),
-        ),
-        kernel_claim(
-            "iommu_strict",
-            Level::Two,
-            said("iommu: DMA domain TLB invalidation policy: ", "strict mode"),
-        ),
-        // `dd` writes one byte through its shell's memory file into the first
-        // page the shell mapped read-only -- its program's header -- which
-        // only a forced write reaches. The kernel refuses it as an I/O error;
-        // Debian's own kernel lets it through.
-        kernel_claim(
-            "proc_mem",
-            Level::Three,
-            Check::CommandOutputContains {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+    let mut out =
+        vec![
+            kernel_claim(
+                "init_on_alloc",
+                Level::Two,
+                said("mem auto-init: ", "heap alloc:on"),
+            ),
+            kernel_claim(
+                "init_on_free",
+                Level::Two,
+                said("mem auto-init: ", "heap free:on"),
+            ),
+            // A cache merged into another is a link in the slab directory to the
+            // one it was merged into: 124 of them on Debian's kernel as it boots.
+            kernel_claim(
+                "slab_nomerge",
+                Level::Three,
+                Check::CommandOutputExcludes {
+                    argv: Argv::new(
+                        "find".to_owned(),
+                        vec![
+                            "/sys/kernel/slab".to_owned(),
+                            "-maxdepth".to_owned(),
+                            "1".to_owned(),
+                            "-type".to_owned(),
+                            "l".to_owned(),
+                        ],
+                    ),
+                    needle: "/sys/kernel/slab/".to_owned(),
+                },
+            ),
+            kernel_claim(
+                "page_alloc_shuffle",
+                Level::Two,
+                reports("/sys/module/page_alloc/parameters/shuffle", "Y"),
+            ),
+            kernel_claim(
+                "vsyscall",
+                Level::Three,
+                Check::CommandOutputExcludes {
+                    argv: Argv::new("cat".to_owned(), vec!["/proc/self/maps".to_owned()]),
+                    needle: "[vsyscall]".to_owned(),
+                },
+            ),
+            kernel_claim(
+                "iommu_translated",
+                Level::Two,
+                said("iommu: Default domain type: ", "Translated"),
+            ),
+            kernel_claim(
+                "iommu_strict",
+                Level::Two,
+                said("iommu: DMA domain TLB invalidation policy: ", "strict mode"),
+            ),
+            // `dd` writes one byte through its shell's memory file into the first
+            // page the shell mapped read-only -- its program's header -- which
+            // only a forced write reaches. The kernel refuses it as an I/O error;
+            // Debian's own kernel lets it through.
+            kernel_claim(
+                "proc_mem",
+                Level::Three,
+                Check::CommandOutputContains {
+                    argv: Argv::new(
+                        "sh".to_owned(),
+                        vec!["-c".to_owned(),
                     "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
                      of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1"
-                        .to_owned(),
-                ],
-                needle: "Input/output error".to_owned(),
-            },
-        ),
-    ];
+                        .to_owned()],
+                    ),
+                    needle: "Input/output error".to_owned(),
+                },
+            ),
+        ];
     out.push(ia32());
     out.push(the_line_as_a_whole());
     out.extend(kfence());
@@ -1435,11 +1450,11 @@ fn the_line_as_a_whole() -> Expectation {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: ["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]
-                .into_iter()
-                .chain(KERNEL_COMMAND_LINE.iter().copied())
-                .map(str::to_owned)
-                .collect(),
+            argv: {
+                let mut argv = Argv::from(["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]);
+                argv.extend(KERNEL_COMMAND_LINE.iter().map(|word| (*word).to_owned()));
+                argv
+            },
         },
     }
 }
@@ -1460,7 +1475,7 @@ fn ia32() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "env",
                 "LC_ALL=C",
                 "unshare",
@@ -1470,9 +1485,7 @@ fn ia32() -> Expectation {
                 "exec 2>&1; mount -t tmpfs -o size=1m,mode=0700 atomos-ia32 /mnt || exit; \
                  printf \"$0\" > /mnt/i386 && chmod 700 /mnt/i386 && /mnt/i386; echo \"exit $?\"",
                 A_32_BIT_PROGRAM,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Exec format error".to_owned(),
         },
     }
@@ -1503,13 +1516,8 @@ const LAST_ON_THE_LINE: &str = "set -f; [ -r \"$0\" ] || exit 2; \
 const KFENCE_INTERVAL: &str = "100";
 
 /// What `modprobe` would do for a module, without doing it.
-fn modprobe(module: &str) -> Vec<String> {
-    vec![
-        "/usr/sbin/modprobe".to_owned(),
-        "--dry-run".to_owned(),
-        "--verbose".to_owned(),
-        module.to_owned(),
-    ]
+fn modprobe(module: &str) -> Argv {
+    Argv::from(["/usr/sbin/modprobe", "--dry-run", "--verbose", module])
 }
 
 /// The §12 baseline as systemd reads it for every service unit: the values

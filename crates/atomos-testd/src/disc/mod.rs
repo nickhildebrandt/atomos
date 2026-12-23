@@ -25,11 +25,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_mounts::Mount;
+use atomos_test_world::answer::Answer;
 
-use crate::answer::{Answer, output_within};
-
-/// The kind it answers.
-pub(crate) const KIND: &str = "udf-read-only";
+use crate::answer::output_within;
 
 /// How long a mount or an unmount may take: a loop device set up and a
 /// few dozen sectors of an image read.
@@ -40,14 +38,11 @@ const PATIENCE: Duration = Duration::from_secs(60);
 /// write-protected but explicit read-write mode requested".
 const WRITE_PROTECTED: &str = "write-protected";
 
-/// `udf-read-only` asked with `fields`: the directory the disc is written
-/// to and mounted under, which the claim names -- the machine's runtime
-/// directory, a file system in memory every image has.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, [directory]) => Some(asked(Path::new(directory), &mount, &atomos_mounts::table)),
-        _ => None,
-    }
+/// `udf-read-only` asked of the directory the disc is written to and
+/// mounted under, which the claim names -- the machine's runtime directory,
+/// a file system in memory every image has.
+pub(crate) fn about(directory: &str) -> Answer {
+    asked(Path::new(directory), &mount, &atomos_mounts::table)
 }
 
 /// How a mount is made: `mount` and `umount` run, each with its words.
@@ -288,9 +283,9 @@ mod tests {
     use std::path::Path;
 
     use atomos_mounts::Mount;
+    use atomos_test_world::answer::Answer;
 
-    use super::{KIND, Outcome, about, asked, image, mount, read_back};
-    use crate::answer::Answer;
+    use super::{Outcome, about, asked, image, mount, read_back};
 
     /// A kernel's mounts, as the claim sees them: each `mount` answered as
     /// its field says and each `umount` as `unmount` does, and the table
@@ -710,14 +705,12 @@ mod tests {
     }
 
     #[test]
-    fn the_claim_is_this_kind_with_the_directory_it_names() {
-        assert!(about("udf-read-write", &["/run"]).is_none());
-        assert!(about(KIND, &[]).is_none());
-        assert!(about(KIND, &["/run", "x"]).is_none());
-        // Asked under a directory nothing can be written to: the disc is
-        // not written, and nothing is mounted, whoever runs the test. The
-        // machine's own mounts are the acceptance tests'.
-        let answer = about(KIND, &["/proc/nowhere"]).expect("its kind");
+    fn the_claim_is_asked_under_the_directory_it_names() {
+        // Error guessing: asked under a directory nothing can be written
+        // to, the disc is not written, and nothing is mounted, whoever runs
+        // the test; oracle: the failure names that directory. The machine's
+        // own mounts are the acceptance tests'.
+        let answer = about("/proc/nowhere");
         let Answer::Failed(why) = answer else {
             panic!("written nowhere: {answer:?}");
         };

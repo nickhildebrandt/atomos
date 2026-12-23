@@ -497,7 +497,7 @@ fn each_member_claims_its_failover_and_the_serving_member_alone_its_dhcp() {
             .expect("claimed")
     };
     match check("dhcp:failover/lan") {
-        atomos_config::expectations::Check::CommandOutputContains { argv, needle } => {
+        atomos_test_world::claim::Check::CommandOutputContains { argv, needle } => {
             assert_eq!(needle, "to HOT-STANDBY state");
             assert!(
                 argv.contains(&"--lines=1".to_owned())
@@ -509,7 +509,7 @@ fn each_member_claims_its_failover_and_the_serving_member_alone_its_dhcp() {
         other => panic!("{other:?}"),
     }
     match check("dhcp:failover/lan/handshakes") {
-        atomos_config::expectations::Check::CommandOutputExcludes { argv, needle } => {
+        atomos_test_world::claim::Check::CommandOutputExcludes { argv, needle } => {
             assert_eq!(needle, "HTTP_CONNECTION_HANDSHAKE_FAILED");
             assert!(
                 argv.contains(&"--grep=HTTP_CONNECTION_HANDSHAKE_FAILED".to_owned()),
@@ -529,7 +529,7 @@ fn each_member_claims_its_failover_and_the_serving_member_alone_its_dhcp() {
     let openings = atomos_config::openings::openings(&machines[0]);
     let failover: Vec<&atomos_config::openings::Opening> = openings
         .iter()
-        .filter(|opening| opening.port == project::FAILOVER_PORT)
+        .filter(|opening| opening.port == atomos_port::Port::tcp(project::FAILOVER_PORT))
         .collect();
     assert_eq!(failover.len(), 2, "{failover:?}");
     let partner = &machines[1]

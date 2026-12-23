@@ -14,8 +14,9 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{self, Check, PathKind};
+use atomos_config::expectations;
 use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_test_world::claim::{Check, PathKind};
 
 /// Whether `wanted` -- a name, or an id as a number -- is the name `id` has
 /// in the image's own account or group file, as the daemon on the machine

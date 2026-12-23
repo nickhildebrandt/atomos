@@ -11,6 +11,8 @@
 //! stands for it. That the unit runs, and under its ceiling, is the
 //! hardening's claim (`hardening:confined/atomos-node-journal.service`).
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Why, covered};
 use crate::schema::Config;
 use crate::schema::telemetry::UNIT;
@@ -19,16 +21,14 @@ use crate::schema::telemetry::UNIT;
 const CREDENTIAL: &str = "telemetry-client";
 
 /// The shipper's journal, this boot's.
-fn journal() -> Vec<String> {
-    [
+fn journal() -> Argv {
+    Argv::from([
         "journalctl",
         "--boot",
         &format!("--unit={UNIT}"),
         "--output=cat",
         "--no-pager",
-    ]
-    .map(str::to_owned)
-    .to_vec()
+    ])
 }
 
 /// What the shipper says it ships to, and the certificate it was given --
@@ -66,11 +66,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::declared("telemetry.to", line),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "test".to_owned(),
-                    "-s".to_owned(),
-                    format!("/run/credentials/{UNIT}/{CREDENTIAL}"),
-                ],
+                    vec![
+                        "-s".to_owned(),
+                        format!("/run/credentials/{UNIT}/{CREDENTIAL}"),
+                    ],
+                ),
             },
         },
     ]

@@ -31,7 +31,7 @@ fn a_machine_asks_the_clock_of_the_machine_that_runs_its_network_first() {
             .expect("claimed");
         assert!(asked.origin.in_project, "{asked:?}");
         assert!(
-            matches!(&asked.check, atomos_config::expectations::Check::FileContains { needle, .. }
+            matches!(&asked.check, atomos_test_world::claim::Check::FileContains { needle, .. }
                 if needle == "\nserver gw.lan.office.example.com iburst nts prefer minpoll 4\n"),
             "{asked:?}"
         );

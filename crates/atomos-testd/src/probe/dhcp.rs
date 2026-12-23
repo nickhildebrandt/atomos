@@ -8,10 +8,12 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_test_world::answer::Answer;
+
 use super::lookup::{dug, reversed};
 use super::world::zone;
 use super::{ARRIVING, Prober, RUN, Stand, itself, run};
-use crate::answer::{Answer, Ran, output_within};
+use crate::answer::{Ran, output_within};
 use crate::asked::Service;
 
 /// What a client of busybox's says asking once for an address on the wire
@@ -786,13 +788,14 @@ mod tests {
     use std::fmt::Write as _;
     use std::os::unix::fs::PermissionsExt as _;
 
+    use atomos_test_world::answer::Answer;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
         ASKED_EVERY, BOUND, HANDED_TO, Lease, NAMED_WITHIN, heard, name_refused, range_of, scripts,
         server_in,
     };
-    use crate::answer::{Answer, output_within};
+    use crate::answer::output_within;
 
     /// What `dig` prints of an answer of `addresses` for `name` -- none,
     /// and the name is nobody's.

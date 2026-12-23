@@ -321,6 +321,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-peer",
  "atomos-pools",
+ "atomos-port",
  "atomos-provider-simulator",
  "atomos-qemu",
  "atomos-removal",
@@ -485,6 +486,7 @@ dependencies = [
  "atomos-image",
  "atomos-ingress",
  "atomos-password-policy",
+ "atomos-port",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1268,7 +1270,9 @@ dependencies = [
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",
+ "atomos-port",
  "atomos-template",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-update",
  "atomos-vault",
@@ -1602,6 +1606,13 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-port"
+version = "0.1.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]
@@ -2084,6 +2095,7 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
+ "atomos-port",
  "proptest",
  "thiserror",
 ]
@@ -2107,6 +2119,7 @@ dependencies = [
  "atomos-modules",
  "atomos-mounts",
  "atomos-peer",
+ "atomos-port",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

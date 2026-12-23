@@ -55,6 +55,7 @@
 //! TCP and UDP. Everything else is forbidden in principle, including ICMP from
 //! outside — there is no field for it.
 
+use atomos_port::Port;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -252,76 +253,6 @@ impl<'a> Rated<'a> {
     }
 }
 
-/// A port specification: a protocol and a port number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Port {
-    /// `tcp` or `udp`. Nothing else exists here.
-    pub protocol: Protocol,
-    /// The port number.
-    pub number: u16,
-}
-
-/// The two protocols a route may carry -- and the only two this machine
-/// answers on: §12's "everything else is forbidden in principle" is kept by
-/// there being no way to write anything else.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Protocol {
-    /// TCP.
-    Tcp,
-    /// UDP.
-    Udp,
-}
-
-impl Protocol {
-    /// Its word, as the configuration and nftables write it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Tcp => "tcp",
-            Self::Udp => "udp",
-        }
-    }
-}
-
-impl Port {
-    /// A TCP port.
-    #[must_use]
-    pub fn tcp(number: u16) -> Self {
-        Self {
-            protocol: Protocol::Tcp,
-            number,
-        }
-    }
-
-    /// A UDP port.
-    #[must_use]
-    pub fn udp(number: u16) -> Self {
-        Self {
-            protocol: Protocol::Udp,
-            number,
-        }
-    }
-
-    /// As the configuration writes one: `tcp/443`.
-    #[must_use]
-    pub fn written(self) -> String {
-        format!("{}/{}", self.protocol.word(), self.number)
-    }
-}
-
-/// `tcp/443`.
-#[must_use]
-pub fn parse_port(value: &str) -> Option<Port> {
-    let (protocol, number) = value.split_once('/')?;
-    let protocol = match protocol {
-        "tcp" => Protocol::Tcp,
-        "udp" => Protocol::Udp,
-        _ => return None,
-    };
-    let number: u16 = super::networks::decimal(number)?;
-    (number != 0).then_some(Port { protocol, number })
-}
-
 /// The named limit a route entry's rate is one way, shared by every rule the
 /// entry becomes (Q-095, Q-124): its pair and the way.
 ///
@@ -466,7 +397,7 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
 }
 
 fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), Error> {
-    if parse_port(&port.value).is_some() {
+    if Port::read(&port.value).is_some() {
         return Ok(());
     }
     Err(crate::error::Invalid {

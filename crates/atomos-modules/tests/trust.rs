@@ -4,8 +4,9 @@
 
 mod common;
 
-use atomos_config::expectations::{Breaker, Check, derive};
+use atomos_config::expectations::{Breaker, derive};
 use atomos_config::project::Trust;
+use atomos_test_world::claim::Check;
 use atomos_testkit::timeout::Timeout;
 
 /// What a script says and whether it worked, run as root of a user and mount

@@ -2119,7 +2119,8 @@ fn a_directory_where_the_principal_s_file_goes_fails_the_build_by_that_file_s_na
 
 #[test]
 fn the_principal_is_claimed_where_it_is_served_and_refused_where_it_is_not() {
-    use atomos_config::expectations::{Breaker, Check, Level, derive};
+    use atomos_config::expectations::{Breaker, derive};
+    use atomos_test_world::claim::{Check, Level};
     let claims = derive(&administered(Some("berlin")));
     let keys = claims
         .iter()

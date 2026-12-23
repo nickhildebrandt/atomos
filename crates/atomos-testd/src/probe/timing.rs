@@ -6,8 +6,11 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_port::{Port, Protocol};
+use atomos_test_world::answer::Answer;
+
 use super::{PATIENCE, Prober, itself};
-use crate::answer::{Answer, output_within};
+use crate::answer::output_within;
 
 impl Prober {
     /// Whether the machine's clock, at its address on `on`, answers a time
@@ -49,8 +52,8 @@ impl Prober {
     pub(super) fn waited(
         &self,
         (network, on): (&str, &str),
-        port: &str,
-        within: &str,
+        port: Port,
+        within: u64,
         should: bool,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
@@ -58,9 +61,10 @@ impl Prober {
             Ok(approached) => approached,
             Err(why) => return unasked(why),
         };
-        let (Some(number), Ok(within)) = (port.strip_prefix("tcp/"), within.parse::<u64>()) else {
-            return unasked(format!("{port} within {within}ms is no TCP port and time"));
-        };
+        if port.protocol != Protocol::Tcp {
+            return unasked(format!("{} is no TCP port", port.written()));
+        }
+        let number = port.number.to_string();
         let program = match itself() {
             Ok(program) => program,
             Err(why) => return Answer::Failed(why),
@@ -74,7 +78,7 @@ impl Prober {
             &program,
             "time-connections",
             &at,
-            number,
+            &number,
         ];
         let ran = match output_within(&argv, PATIENCE) {
             Ok(ran) if ran.worked => ran,
@@ -85,7 +89,8 @@ impl Prober {
             return Answer::Failed(format!("no time was said: {:?}", ran.said.trim()));
         };
         let asked = format!(
-            "{port} at {address} from {network} answers in {}.{:03} ms",
+            "{} at {address} from {network} answers in {}.{:03} ms",
+            port.written(),
             micros / 1000,
             micros % 1000
         );
@@ -168,5 +173,31 @@ mod tests {
             "{why}"
         );
         drop(listener);
+    }
+
+    #[test]
+    fn time_connections_refuses_what_is_no_address_and_port() {
+        // Partition of the arguments: too few, too many, and two that are
+        // no address and port; oracle: the program's failure, before any
+        // connection is made.
+        let words = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
+        for refused in [
+            words(&[]),
+            words(&["127.0.0.1"]),
+            words(&["127.0.0.1", "22", "33"]),
+            words(&["nowhere", "22"]),
+            words(&["127.0.0.1", "ssh"]),
+        ] {
+            assert_eq!(
+                super::time_connections(&refused),
+                std::process::ExitCode::FAILURE,
+                "{refused:?}"
+            );
+        }
     }
 }

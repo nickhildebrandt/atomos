@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::Check;
+use atomos_test_world::claim::Check;
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -128,7 +128,7 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     let Check::CommandOutputContains { argv, needle } = &claim.check else {
         panic!("a command claim");
     };
-    assert_eq!(argv, &["iw", "reg", "get"]);
+    assert_eq!(argv[..], ["iw", "reg", "get"]);
     assert_eq!(needle, "country AT:");
 
     // Where the country was written, the claim points at that line, because

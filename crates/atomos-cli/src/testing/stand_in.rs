@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, anyhow};
 use atomos_config::expectations::wire::{Members, StandIn};
 use atomos_image::btrfs::{self, Filesystem, Subvolume, Written};
+use atomos_test_world::claim::Claim;
 
 /// How large each disk is: room for the pool's least, and for what the
 /// image writes to it in a run. Sparse, so the host keeps only what is
@@ -90,17 +91,16 @@ fn disks(mounts: &[StandIn]) -> Vec<Disk<'_>> {
     disks
 }
 
-/// The claims of `claims` -- the claims file, a line each with its id first
-/// -- about a mount the test stands no disk in for, each by its id with why
-/// it is not asked.
-pub(crate) fn unasked(mounts: &[StandIn], claims: &str) -> BTreeMap<String, String> {
+/// The claims of `claims` -- the image's -- about a mount the test stands
+/// no disk in for, each by its id with why it is not asked.
+pub(crate) fn unasked(mounts: &[StandIn], claims: &[Claim]) -> BTreeMap<String, String> {
     let why: Vec<(&str, String)> = mounts
         .iter()
         .filter_map(|mount| Some((mount.path.as_str(), not_stood_in(mount)?)))
         .collect();
     claims
-        .lines()
-        .filter_map(|line| line.split('\t').next())
+        .iter()
+        .map(|claim| claim.id.as_str())
         .filter(|id| id.starts_with("mounts:"))
         .filter_map(|id| {
             let path = &id[id.find('/')?..];
@@ -378,7 +378,9 @@ fn placed(disk: &Path, written: &Written) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use atomos_config::expectations::wire::{Members, StandIn};
+    use atomos_test_world::claim::Check;
 
+    use super::super::tests::claimed;
     use super::{Disk, MEMBER_SIZE, SIZE, disks, made, members, unasked, uuid};
 
     fn stand_in(by_uuid: bool, name: &str, subvolume: Option<&str>, path: &str) -> StandIn {
@@ -442,13 +444,18 @@ mod tests {
                 },
             ]
         );
-        let claims = "mounts:mounted/boot/stick\tL3\tmounts.path:1\n\
-                      mounts:filesystem/boot/stick\tL3\tmounts.uuid:2\n\
-                      mounts:subvolume/var/lib/builds\tL3\tmounts.subvolume:9\n\
-                      mounts:mounted/home\tL3\tmounts.path:3\n\
-                      mounts:mounted/boot/sticker\tL3\tmounts.path:7\n\
-                      system:hostname/boot/stick\tL3\tname:1\n";
-        let unasked = unasked(&mounts, claims);
+        let claims: Vec<_> = [
+            "mounts:mounted/boot/stick",
+            "mounts:filesystem/boot/stick",
+            "mounts:subvolume/var/lib/builds",
+            "mounts:mounted/home",
+            "mounts:mounted/boot/sticker",
+            "system:hostname/boot/stick",
+        ]
+        .into_iter()
+        .map(|id| claimed(id, "mounts.path:1", Check::MachineIdKept))
+        .collect();
+        let unasked = unasked(&mounts, &claims);
         assert_eq!(
             unasked.keys().collect::<Vec<_>>(),
             [

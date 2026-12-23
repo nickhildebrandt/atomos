@@ -280,7 +280,7 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
     let asked = claims(DESKTOP);
     let config = alone(DESKTOP).expect("a desktop session parses");
     let uid = atomos_config::accounts::planned(&config.users)["ada"];
-    let atomos_config::expectations::Check::CommandSucceeds { argv } =
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } =
         &claim(&asked, "memory:desktop/ada").check
     else {
         panic!("the person's claim is a command");

@@ -26,9 +26,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_port::Port;
+use atomos_test_world::answer::{Answer, Broken, Speaker, told};
+use atomos_test_world::claim::{CertFrom, Check, Claim, PageFrom, TlsFrom};
+use atomos_test_world::unescape;
 
-use crate::answer::{self, Answer};
-use crate::claim::{Claim, unescape};
+use crate::answer;
 use crate::systemd;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
@@ -251,32 +254,39 @@ enum ByItsKind {
     Scripted { breaks: String, mends: String },
 }
 
-/// How `kind` breaks a claim with `fields` -- the table of
+/// How `check`'s kind breaks it -- the table of
 /// [the specification](../../../docs/boot/testd.md#how-each-claim-is-broken)
 /// -- or why it says nothing.
-fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
-    Ok(match (kind, fields) {
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per kind of claim, exhaustive, so that a kind added is a compile error \
+              until the breaker says how it is broken or that it is not"
+)]
+fn by_its_kind(check: &Check) -> Result<ByItsKind, String> {
+    Ok(match check {
         // Not built yet, and holding all the same: as the claim inside it.
-        ("unbuilt", [_, inner, rest @ ..]) => return by_its_kind(inner, rest),
-        ("file-equals" | "file-contains", [path, _]) => {
+        Check::Unbuilt { claim, .. } => return by_its_kind(claim),
+        Check::FileEquals { path, .. } | Check::FileContains { path, .. } => {
             ByItsKind::Replaced(PathBuf::from(path), BROKEN)
         }
-        ("path-is", [path, _]) => ByItsKind::MovedAside(PathBuf::from(path)),
-        ("symlink-ends-with", [path, _]) => {
+        Check::PathIs { path, .. } => ByItsKind::MovedAside(PathBuf::from(path)),
+        Check::SymlinkTargetEndsWith { path, .. } => {
             ByItsKind::Relinked(PathBuf::from(path), PathBuf::from("/atomos-broken"))
         }
-        ("file-mode", [path, _]) => ByItsKind::Flipped(PathBuf::from(path)),
-        ("file-owner" | "file-group", [path, _]) => ByItsKind::Reowned(PathBuf::from(path)),
-        ("file-acl", [path, _]) => ByItsKind::Unlisted(PathBuf::from(path)),
-        ("no-private-keys", [root]) => ByItsKind::Planted(
+        Check::FileMode { path, .. } => ByItsKind::Flipped(PathBuf::from(path)),
+        Check::FileOwner { path, .. } | Check::FileGroup { path, .. } => {
+            ByItsKind::Reowned(PathBuf::from(path))
+        }
+        Check::FileAcl { path, .. } => ByItsKind::Unlisted(PathBuf::from(path)),
+        Check::NoPrivateKeyMaterial { root } => ByItsKind::Planted(
             PathBuf::from(root),
             "atomos-broken.key",
             b"-----BEGIN PRIVATE KEY-----\nbroken by a test\n-----END PRIVATE KEY-----\n",
         ),
-        ("no-log-files", [root, ..]) => {
+        Check::NoLogFiles { root, .. } => {
             ByItsKind::Planted(PathBuf::from(root), "atomos-broken.log", BROKEN)
         }
-        ("timezone", [zone]) => {
+        Check::TimeZoneIs { zone } => {
             // A zone whose offset is no other zone's: Chatham, or Kathmandu
             // where Chatham is the zone claimed.
             let other = if zone.ends_with("Chatham") {
@@ -289,33 +299,224 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
                 Path::new("/usr/share/zoneinfo").join(other),
             )
         }
-        ("keymap", [_]) => ByItsKind::Keymap,
-        ("machine-id-kept", []) => ByItsKind::Replaced(
+        Check::ConsoleKeymapIs { .. } => ByItsKind::Keymap,
+        Check::MachineIdKept => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
         ),
-        (
-            kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
-            | "echoed" | "not-echoed" | "http" | "tls" | "tls-audited" | "clocked"
-            | "leased" | "exposed" | "exposed-not" | "encrypted" | "answers-not-for"
-            | "latency"),
-            _,
-        ) => return network_s(kind, fields),
         // An echo, broken as a port is, by the prober's word for it (Q-255):
         // dropped on its way in where it is answered, and let in ahead of
         // atomos's rules, for the kernel to answer, where it is not.
-        (kind @ ("echo-answered" | "echo-unanswered"), [network]) => {
-            let open = if kind == "echo-answered" {
-                "port-open"
+        Check::EchoAnswered {
+            network,
+            answered: true,
+        } => dropped_on_arrival(network, Arriving::Echo)?,
+        Check::EchoAnswered {
+            network,
+            answered: false,
+        } => answered_after_all(network, Arriving::Echo)?,
+        Check::PortReachableFrom { network, on, port } => {
+            // DHCP on the network it serves, which the prober asks as a
+            // client asks: Kea hears that client on a packet socket, before
+            // any rule on the way in does (measurement 0095), so its answers
+            // are dropped on their way out, as an address is.
+            if *port == DHCP_SERVER && network == on {
+                answers_dropped(network)?
             } else {
-                "port-closed"
-            };
-            return network_s(open, &[network, "icmp", network]);
+                dropped_on_arrival(network, Arriving::Port(*port))?
+            }
         }
-        (kind, _) => {
+        // A connection timed, dropped as it arrives: none is made in time.
+        Check::Latency {
+            network,
+            port,
+            answered: true,
+            ..
+        } => dropped_on_arrival(network, Arriving::Port(*port))?,
+        // A port that is to be closed, or to speak TLS, answered in the
+        // clear by the breaker's own.
+        Check::PortNotReachableFrom { network, port, .. }
+        | Check::Encrypted {
+            network,
+            port,
+            answered: true,
+            ..
+        } => answered_after_all(network, Arriving::Port(*port))?,
+        // What answers: one port more than the test names, answered by the
+        // breaker's own -- or, turned round, the first it names.
+        Check::Exposed {
+            network,
+            answered: true,
+            ..
+        } => answered_after_all(network, Arriving::Port(Port::tcp(ANSWERING)))?,
+        Check::Exposed {
+            network,
+            ports,
+            answered: false,
+            ..
+        } => {
+            let first = ports.first().ok_or("no port is named")?;
+            answered_after_all(network, Arriving::Port(*first))?
+        }
+        Check::RoutesFrom { from, to } | Check::ForwardsPort { from, to, .. } => dropped(
+            "forward",
+            &format!("iifname {} oifname {}", device(from)?, device(to)?),
+        ),
+        // A page and a certificate: what asks for them refused on its way
+        // in, at the port each answers on -- where nothing gets through,
+        // nothing is answered.
+        Check::Page(PageFrom {
+            network,
+            url,
+            answered: true,
+            ..
+        }) => {
+            let port = crate::page::Page::of(url)
+                .map(|page| page.port)
+                .ok_or_else(|| format!("{url:?} is no page"))?;
+            refused(network, port)?
+        }
+        Check::Certified(CertFrom {
+            network,
+            port,
+            answered: true,
+            ..
+        })
+        | Check::TlsAudited(TlsFrom { network, port, .. }) => refused(network, *port)?,
+        // A clock and an address: what asks for them dropped on its way
+        // in, at the port each answers on.
+        Check::Clocked {
+            network,
+            answered: true,
+            ..
+        } => dropped(
+            "input",
+            &format!("iifname {} udp dport 123", device(network)?),
+        ),
+        // An address: what the server answers dropped as it leaves.
+        Check::Leased {
+            network,
+            answered: true,
+            ..
+        } => answers_dropped(network)?,
+        Check::Echoed {
+            from,
+            to,
+            answered: true,
+        } => dropped(
+            "forward",
+            &format!(
+                "iifname {} oifname {} icmp type echo-request",
+                device(from)?,
+                device(to)?
+            ),
+        ),
+        Check::Echoed {
+            from,
+            to,
+            answered: false,
+        } => ByItsKind::Scripted {
+            breaks: format!(
+                "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos forward \
+                 iifname {} oifname {} icmp type echo-request accept",
+                device(from)?,
+                device(to)?
+            ),
+            mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
+        },
+        // Let through -- and forwarded at all, on a machine that forwards
+        // nothing, where a rule alone lets nothing cross: a machine on two
+        // networks of other people's.
+        Check::DoesNotRouteFrom { from, to, .. } => ByItsKind::Scripted {
+            breaks: format!(
+                "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
+                 net.ipv4.ip_forward=1 && nft list ruleset > {SAVED_RULESET} && nft insert rule \
+                 inet atomos forward iifname {} oifname {} accept",
+                device(from)?,
+                device(to)?
+            ),
+            mends: format!(
+                "nft flush ruleset && nft -f {SAVED_RULESET} && sysctl -q -w \
+                 net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
+            ),
+        },
+        Check::AnswersFor {
+            network,
+            address,
+            answered: false,
+        } => {
+            let address: std::net::Ipv4Addr = address
+                .parse()
+                .map_err(|_| format!("{address:?} is no address"))?;
+            // The kernel answers a proxy entry only for an address whose
+            // way is through another device than the question came in on.
+            let network = named(network)?;
+            ByItsKind::Scripted {
+                breaks: format!(
+                    "ip route add {address}/32 dev lo && ip neigh add proxy {address} dev {network}"
+                ),
+                mends: format!(
+                    "ip neigh del proxy {address} dev {network} && ip route del {address}/32 dev lo"
+                ),
+            }
+        }
+        Check::Latency {
+            answered: false, ..
+        }
+        | Check::Encrypted {
+            answered: false, ..
+        }
+        | Check::Page(PageFrom {
+            answered: false, ..
+        })
+        | Check::Certified(CertFrom {
+            answered: false, ..
+        })
+        | Check::Clocked {
+            answered: false, ..
+        }
+        | Check::Leased {
+            answered: false, ..
+        }
+        | Check::AnswersFor { answered: true, .. }
+        | Check::CommandOutputContains { .. }
+        | Check::CommandOutputExcludes { .. }
+        | Check::CommandSucceeds { .. }
+        | Check::FileModeFromSource { .. }
+        | Check::TreeMatchesSource { .. }
+        | Check::FileMatchesSource { .. }
+        | Check::ClockAnswers { .. }
+        | Check::Synproxied { .. }
+        | Check::WindowScaled { .. }
+        | Check::Unspoofed { .. }
+        | Check::BogonRefused { .. }
+        | Check::IngressVerdicts
+        | Check::IngressAttached { .. }
+        | Check::IngressJudged { .. }
+        | Check::IngressServed { .. }
+        | Check::DhcpHeldBack { .. }
+        | Check::IngressLatePort { .. }
+        | Check::IngressVlanRemade { .. }
+        | Check::IngressPrivilegeUnheld
+        | Check::HardwareSeen { .. }
+        | Check::DhcpFloodWithstood { .. }
+        | Check::AnsweredAfar { .. }
+        | Check::Resolves(_)
+        | Check::Apart { .. }
+        | Check::NameRefused { .. }
+        | Check::Audited { .. }
+        | Check::SshAudited { .. }
+        | Check::JoinedAs { .. }
+        | Check::LogsIn { .. }
+        | Check::Kept { .. }
+        | Check::ArtefactExists { .. }
+        | Check::UdfMountedReadOnly { .. }
+        | Check::WiresEncrypted
+        | Check::DefaultApplication { .. }
+        | Check::ManualPage { .. } => {
             return Err(format!(
-                "no breaker for a {kind} claim: its module says how to break it, or why it \
-                 cannot"
+                "no breaker for a {} claim: its module says how to break it, or why it cannot",
+                check.word()
             ));
         }
     })
@@ -434,9 +635,29 @@ const OWN_TABLE: &str = "inet atomos_broken";
 /// every other hook: the last a packet socket's frame passes.
 const ANSWERS_TABLE: &str = "netdev atomos_broken";
 
-/// DHCP's server port, as a claim writes it: on the network it serves, the
-/// prober asks it as a client does, never by a scan.
-const DHCP_SERVER: &str = "udp/67";
+/// DHCP's server port: on the network it serves, the prober asks it as a
+/// client does, never by a scan.
+const DHCP_SERVER: Port = Port::udp(67);
+
+/// What a breaker turns away on its way in, or lets in after all: a port,
+/// or an echo, which is none (Q-255).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Arriving {
+    /// What is asked at a port.
+    Port(Port),
+    /// An echo request.
+    Echo,
+}
+
+impl Arriving {
+    /// As nft matches it: `tcp dport 22`, `icmp type echo-request`.
+    fn matched(self) -> String {
+        match self {
+            Self::Port(port) => format!("{} dport {}", port.protocol.word(), port.number),
+            Self::Echo => "icmp type echo-request".to_owned(),
+        }
+    }
+}
 
 /// A network's name, which is its device's: a word of the characters a
 /// device's name has.
@@ -456,40 +677,27 @@ fn device(network: &str) -> Result<String, String> {
     named(network).map(|name| format!("'\"{name}\"'"))
 }
 
-/// A port, as nft matches it: `tcp dport 22`.
-fn port(port: &str) -> Result<String, String> {
-    // The prober's word for an echo, which is no port (Q-255).
-    if port == "icmp" {
-        return Ok("icmp type echo-request".to_owned());
-    }
-    match port.split_once('/') {
-        Some((protocol @ ("tcp" | "udp"), number)) if number.parse::<u16>().is_ok() => {
-            Ok(format!("{protocol} dport {number}"))
-        }
-        _ => Err(format!("{port:?} is no port")),
-    }
-}
-
 /// A port that is to be closed, answered after all, whatever else listens
 /// there: what arrives from the network at it turned to one of the
 /// breaker's own, let in, and answered -- a service that holds the port and
 /// answers nobody from there would leave it closed.
-fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
+fn answered_after_all(network: &str, asked: Arriving) -> Result<ByItsKind, String> {
     let device = device(network)?;
-    let matched = port(asked)?;
-    // An echo, which the kernel answers itself once the ruleset lets it in.
-    if asked == "icmp" {
-        return Ok(ByItsKind::Scripted {
-            breaks: format!(
-                "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos input \
-                 iifname {device} {matched} accept"
-            ),
-            mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
-        });
-    }
-    let protocol = asked
-        .split_once('/')
-        .map_or("tcp", |(protocol, _)| protocol);
+    let matched = asked.matched();
+    let protocol = match asked {
+        Arriving::Port(port) => port.protocol.word(),
+        // An echo, which the kernel answers itself once the ruleset lets it
+        // in.
+        Arriving::Echo => {
+            return Ok(ByItsKind::Scripted {
+                breaks: format!(
+                    "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos input \
+                     iifname {device} {matched} accept"
+                ),
+                mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
+            });
+        }
+    };
     Ok(ByItsKind::Scripted {
         breaks: format!(
             "nft list ruleset > {SAVED_RULESET} && nft add table {OWN_TABLE} && nft add \
@@ -525,130 +733,40 @@ fn answers_dropped(network: &str) -> Result<ByItsKind, String> {
     })
 }
 
-/// How the prober's kinds are broken, from the claim's own fields: a port
-/// or a route dropped in a table of the breaker's own -- or, where a TLS
-/// handshake or a page is asked for, refused with a reset, which the client
-/// hears at once where a drop leaves it waiting out its patience; one atomos
-/// refuses let in ahead of atomos's rules, and the ruleset as it was put
-/// back; an address answered for by a proxy entry.
-fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
-    let ended = |hook: &str, matched: String, verdict: &str| ByItsKind::Scripted {
+/// What arrives from `network` -- at a port, or an echo -- dropped as it
+/// arrives, before anything decides where it goes, in a table of the
+/// breaker's own.
+fn dropped_on_arrival(network: &str, asked: Arriving) -> Result<ByItsKind, String> {
+    Ok(dropped(
+        "prerouting",
+        &format!("iifname {} {}", device(network)?, asked.matched()),
+    ))
+}
+
+/// What `matched` at `hook` dropped, in a table of the breaker's own, and
+/// the table taken away again.
+fn dropped(hook: &str, matched: &str) -> ByItsKind {
+    ByItsKind::Scripted {
         breaks: format!(
             "nft add table {OWN_TABLE} && nft add chain {OWN_TABLE} {hook} '{{ type filter hook \
-             {hook} priority 0; }}' && nft add rule {OWN_TABLE} {hook} {matched} {verdict}"
+             {hook} priority 0; }}' && nft add rule {OWN_TABLE} {hook} {matched} drop"
         ),
         mends: format!("nft delete table {OWN_TABLE}"),
-    };
-    let dropped = |hook: &str, matched: String| ended(hook, matched, "drop");
-    let refused = |network: &str, port: u16| {
-        Ok::<_, String>(ended(
-            "input",
-            format!("iifname {} tcp dport {port}", device(network)?),
-            "reject with tcp reset",
-        ))
-    };
-    Ok(match (kind, fields) {
-        // DHCP on the network it serves, which the prober asks as a client
-        // asks: Kea hears that client on a packet socket, before any rule
-        // on the way in does (measurement 0095), so its answers are dropped
-        // on their way out, as an address is.
-        ("port-open", [network, DHCP_SERVER, on]) if network == on => answers_dropped(network)?,
-        // Dropped as it arrives, before anything decides where it goes: a
-        // port the machine answers on itself. And a connection timed,
-        // dropped the same: none is made in time.
-        ("port-open", [network, asked, _]) | ("latency", [network, _, asked, _]) => dropped(
-            "prerouting",
-            format!("iifname {} {}", device(network)?, port(asked)?),
+    }
+}
+
+/// What asks at TCP `port` from `network` refused with a reset on its way
+/// in: the client hears it at once, where a drop would leave it waiting out
+/// its patience.
+fn refused(network: &str, port: u16) -> Result<ByItsKind, String> {
+    Ok(ByItsKind::Scripted {
+        breaks: format!(
+            "nft add table {OWN_TABLE} && nft add chain {OWN_TABLE} input '{{ type filter hook \
+             input priority 0; }}' && nft add rule {OWN_TABLE} input iifname {} tcp dport {port} \
+             reject with tcp reset",
+            device(network)?
         ),
-        // A port that is to be closed, or to speak TLS, answered in the
-        // clear by the breaker's own.
-        ("port-closed", [network, asked, _]) | ("encrypted", [network, _, asked]) => {
-            answered_after_all(network, asked)?
-        }
-        // What answers: one port more than the test names, answered by the
-        // breaker's own -- or, turned round, the first it names.
-        ("exposed", [network, _, _]) => answered_after_all(network, &format!("tcp/{ANSWERING}"))?,
-        ("exposed-not", [network, _, ports]) => {
-            let first = ports.split(',').next().filter(|port| *port != "-");
-            answered_after_all(network, first.ok_or("no port is named")?)?
-        }
-        ("routes" | "forwards-port", [from, to, ..]) => dropped(
-            "forward",
-            format!("iifname {} oifname {}", device(from)?, device(to)?),
-        ),
-        // A page and a certificate: what asks for them refused on its way
-        // in, at the port each answers on -- where nothing gets through,
-        // nothing is answered.
-        ("http", [network, _, url, ..]) => {
-            let port = crate::page::Page::of(url)
-                .map(|page| page.port)
-                .ok_or_else(|| format!("{url:?} is no page"))?;
-            refused(network, port)?
-        }
-        ("tls", [network, _, _, at]) | ("tls-audited", [network, _, _, _, at, _]) => {
-            let at = at
-                .parse::<u16>()
-                .map_err(|_| format!("{at:?} is no port"))?;
-            refused(network, at)?
-        }
-        // A clock and an address: what asks for them dropped on its way
-        // in, at the port each answers on.
-        ("clocked", [network, _]) => dropped(
-            "input",
-            format!("iifname {} udp dport 123", device(network)?),
-        ),
-        // An address: what the server answers dropped as it leaves.
-        ("leased", [network, _]) => answers_dropped(network)?,
-        ("echoed", [from, to]) => dropped(
-            "forward",
-            format!(
-                "iifname {} oifname {} icmp type echo-request",
-                device(from)?,
-                device(to)?
-            ),
-        ),
-        ("not-echoed", [from, to]) => ByItsKind::Scripted {
-            breaks: format!(
-                "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos forward \
-                 iifname {} oifname {} icmp type echo-request accept",
-                device(from)?,
-                device(to)?
-            ),
-            mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
-        },
-        // Let through -- and forwarded at all, on a machine that forwards
-        // nothing, where a rule alone lets nothing cross: a machine on two
-        // networks of other people's.
-        ("no-route", [from, to, ..]) => ByItsKind::Scripted {
-            breaks: format!(
-                "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && nft list ruleset > {SAVED_RULESET} && nft insert rule \
-                 inet atomos forward iifname {} oifname {} accept",
-                device(from)?,
-                device(to)?
-            ),
-            mends: format!(
-                "nft flush ruleset && nft -f {SAVED_RULESET} && sysctl -q -w \
-                 net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
-            ),
-        },
-        ("answers-not-for", [network, address]) => {
-            let address: std::net::Ipv4Addr = address
-                .parse()
-                .map_err(|_| format!("{address:?} is no address"))?;
-            // The kernel answers a proxy entry only for an address whose
-            // way is through another device than the question came in on.
-            let network = named(network)?;
-            ByItsKind::Scripted {
-                breaks: format!(
-                    "ip route add {address}/32 dev lo && ip neigh add proxy {address} dev {network}"
-                ),
-                mends: format!(
-                    "ip neigh del proxy {address} dev {network} && ip route del {address}/32 dev lo"
-                ),
-            }
-        }
-        (kind, _) => return Err(format!("a {kind} claim of {} field(s)", fields.len())),
+        mends: format!("nft delete table {OWN_TABLE}"),
     })
 }
 
@@ -709,8 +827,7 @@ impl OneByOne {
                 .and_then(|()| scripted(breaks, mends.clone()))
                 .map_err(|why| format!("it could not be broken: {why}"))?,
             None => {
-                let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-                let planned = by_its_kind(&claim.kind, &fields)?;
+                let planned = by_its_kind(&claim.check)?;
                 systemd::forget_starts(&self.manager)
                     .and_then(|()| applied(planned))
                     .map_err(|why| format!("it could not be broken: {why}"))?
@@ -730,31 +847,6 @@ impl OneByOne {
             .ok_or_else(|| "it is not broken".to_owned())?;
         let forgotten = systemd::forget_starts(&self.manager);
         undo.apply().and(forgotten)
-    }
-}
-
-/// How one claim came out of being broken.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Broken {
-    /// It failed while broken and held again once mended: as it should.
-    Failed,
-    /// It held while broken: it proves nothing.
-    Held(String),
-    /// It did not hold again once mended, or could not be broken: the
-    /// breaker is wrong.
-    Unmended(String),
-    /// No breaker, and why.
-    None(String),
-}
-
-impl Broken {
-    fn word(&self) -> &'static str {
-        match self {
-            Self::Failed => "failed",
-            Self::Held(_) => "held",
-            Self::Unmended(_) => "unmended",
-            Self::None(_) => "none",
-        }
     }
 }
 
@@ -782,8 +874,7 @@ fn broken(
         // A kind that says how and a breaking that does not work is a
         // breaker that is wrong, as a module's script that fails is.
         None => {
-            let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            match by_its_kind(&claim.kind, &fields)
+            match by_its_kind(&claim.check)
                 .map(|planned| systemd::forget_starts(manager).and_then(|()| applied(planned)))
             {
                 Ok(Ok(undo)) => undo,
@@ -867,16 +958,9 @@ pub(crate) fn run_over(
             Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
             Broken::None(_) => none += 1,
         }
-        let detail = match &came {
-            Broken::Failed => "",
-            Broken::Held(why) | Broken::Unmended(why) | Broken::None(why) => why,
-        };
-        let separator = if detail.is_empty() { "" } else { "\t" };
         println!(
-            "TESTD broken {} {} [{}]{separator}{detail}",
-            came.word(),
-            claim.id,
-            claim.origin
+            "{}",
+            told(Speaker::Breaker, &claim.id, &claim.origin, &came)
         );
     }
     println!(
@@ -892,22 +976,44 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
+    use atomos_port::Port;
+    use atomos_test_world::answer::{Answer, Broken};
+    use atomos_test_world::claim::{Check, Claim};
+
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, by_its_kind,
+        Arriving, BROKEN, ByItsKind, DHCP_SERVER, Declared, OneByOne, Patience, Undo, broken,
         declared, keymap_broken, run_over,
     };
-    use crate::answer::{self, Answer};
-    use crate::claim::Claim;
+    use crate::answer;
     use crate::systemd::tests::stand_in::Manager;
 
+    #[test]
+    fn what_arrives_is_matched_as_nft_matches_it_from_its_type() {
+        // Equivalence classes: a TCP port, a UDP port, the echo; oracle:
+        // nft's own words for each match (nft(8), "PAYLOAD EXPRESSIONS").
+        // DHCP's server port is the type's, compared as one -- never a
+        // string a claim's writer could spell another way.
+        assert_eq!(Arriving::Port(Port::tcp(22)).matched(), "tcp dport 22");
+        assert_eq!(Arriving::Port(Port::udp(123)).matched(), "udp dport 123");
+        assert_eq!(Arriving::Echo.matched(), "icmp type echo-request");
+        assert_eq!(DHCP_SERVER, Port::udp(67));
+        assert_ne!(DHCP_SERVER, Port::tcp(67));
+    }
+
+    /// The claim `a:b` of `kind` with `fields`.
     fn claim(kind: &str, fields: &[&str]) -> Claim {
-        Claim {
-            id: "a:b".to_owned(),
-            origin: "a:1".to_owned(),
-            live: false,
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        }
+        crate::tests::claimed("a:b", kind, fields)
+    }
+
+    /// How a claim of `kind` with `fields` is broken: why not, where its
+    /// line is no claim, or its kind has no breaker.
+    fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
+        super::by_its_kind(&crate::tests::read("a:b", kind, fields)?.check)
+    }
+
+    /// `claim` asked on this machine, as the daemon asks it.
+    fn asked(claim: &Claim) -> Answer {
+        answer::about(&claim.check)
     }
 
     /// A test's: what is asked here answers at once.
@@ -920,7 +1026,7 @@ mod tests {
     /// a test's pace, before a manager that forgets.
     fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
         let manager = Manager::forgetting();
-        broken(claim, declared, QUICK, &manager.command, &answer::about)
+        broken(claim, declared, QUICK, &manager.command, &asked)
     }
 
     fn scratch(name: &str) -> tempfile::TempDir {
@@ -1135,7 +1241,12 @@ mod tests {
             claim("file-contains", &[&path, "gw"]),
             claim("path-is", &[&path, "file"]),
         ] {
-            assert_eq!(quick(&claim, None), Broken::Failed, "{}", claim.kind);
+            assert_eq!(
+                quick(&claim, None),
+                Broken::Failed,
+                "{}",
+                claim.check.word()
+            );
             assert_eq!(std::fs::read_to_string(&path).expect("put back"), "gw\n");
         }
         let link = at.join("localtime");
@@ -1271,48 +1382,172 @@ mod tests {
         quoted(&SPECIFIED[from..to])
     }
 
+    /// A claim of each kind, by its word and its fields: what the breaker
+    /// is asked of.
+    const SAMPLES: &[(&str, &[&str])] = &[
+        ("file-equals", &["/etc/hostname", "gw"]),
+        ("file-contains", &["/etc/hostname", "gw"]),
+        ("symlink-ends-with", &["/etc/localtime", "Europe/Berlin"]),
+        ("file-mode", &["/etc/shadow", "640"]),
+        ("file-owner", &["/etc/shadow", "root"]),
+        ("file-group", &["/etc/shadow", "shadow"]),
+        ("file-acl", &["/var/log/journal", "group:adm:r-x"]),
+        ("no-private-keys", &["/usr"]),
+        ("no-log-files", &["/var/log", "/var/log/journal"]),
+        ("unbuilt", &["the installer", "file-mode", "/etc/x", "644"]),
+        ("timezone", &["Europe/Berlin"]),
+        ("keymap", &["de"]),
+        ("machine-id-kept", &[]),
+        ("udf-read-only", &["/run"]),
+        ("xdp-verdicts", &[]),
+        ("xdp-attached", &["office"]),
+        ("xdp-judged", &["office", "10", "10"]),
+        ("xdp-served", &["office"]),
+        ("dhcp-held-back", &["office", "hold", "release"]),
+        ("xdp-late-port", &["office", "office", "guests"]),
+        ("xdp-vlan-remade", &["office", "remake"]),
+        ("bpf-unheld", &[]),
+        (
+            "hardware-seen",
+            &["atomos-hardware.service", "/var/lib/atomos/hardware"],
+        ),
+        ("wires-encrypted", &[]),
+        ("path-is", &["/etc/hostname", "file"]),
+        (
+            "default-application",
+            &["text/html", "org.atomos.Browser.desktop"],
+        ),
+        ("manual-page", &["/usr/share/doc/atomos/index.html"]),
+        ("command-contains", &["gw", "hostname"]),
+        ("command-excludes", &["absent", "journalctl"]),
+        ("command-succeeds", &["true"]),
+        ("port-open", &["private", "tcp/22", "private"]),
+        ("port-closed", &["uplink", "udp/123", "private"]),
+        ("echo-answered", &["private"]),
+        ("echo-unanswered", &["uplink"]),
+        ("ntp-answers", &["127.0.0.1"]),
+        ("routes", &["office", "uplink"]),
+        ("forwards-port", &["uplink", "office", "tcp/443"]),
+        ("no-route", &["guests", "private"]),
+        ("echoed", &["office", "uplink"]),
+        ("not-echoed", &["voice", "uplink"]),
+        (
+            "http",
+            &[
+                "office",
+                "office",
+                "https://wiki.example.org/health",
+                "200",
+                "10",
+            ],
+        ),
+        (
+            "http-not",
+            &["guests", "office", "https://wiki.example.org/", "200", "10"],
+        ),
+        ("tls", &["office", "office", "wiki.example", "443"]),
+        ("tls-not", &["guests", "office", "wiki.example", "443"]),
+        ("clocked", &["office", "office"]),
+        ("not-clocked", &["guests", "office"]),
+        ("leased", &["office", "any"]),
+        ("not-leased", &["guests", "any"]),
+        ("apart", &["office"]),
+        (
+            "name-refused",
+            &["office", "gw.office.example", "02:00:00:00:00:01"],
+        ),
+        (
+            "name-held",
+            &[
+                "office",
+                "gw.office.example",
+                "02:00:00:00:00:02",
+                "02:00:00:00:00:01",
+            ],
+        ),
+        ("exposed", &["office", "office", "tcp/443"]),
+        ("exposed-not", &["office", "office", "tcp/23,udp/69"]),
+        ("encrypted", &["office", "office", "tcp/8443"]),
+        ("encrypted-not", &["office", "office", "tcp/80"]),
+        ("latency", &["private", "private", "tcp/443", "5"]),
+        ("latency-not", &["guests", "private", "tcp/443", "5"]),
+        ("synproxied", &["uplink", "tcp/443", "7"]),
+        ("window-scaled", &["uplink", "tcp/443", "7"]),
+        ("unspoofed", &["uplink", "office", "tcp/443"]),
+        ("bogon-refused", &["uplink", "tcp/443"]),
+        ("dhcp-flood-withstood", &["office", "made-up"]),
+        ("answered-afar", &["uplink", "tcp/443"]),
+        ("audited", &["office", "office", "ssh"]),
+        ("audited-not", &["guests", "office", "ssh"]),
+        (
+            "resolves",
+            &[
+                "office",
+                "office",
+                "gw.office.example",
+                "plain",
+                "192.0.2.1",
+            ],
+        ),
+        (
+            "resolves-not",
+            &["guests", "office", "gw.office.example", "dnssec"],
+        ),
+        ("ssh-audited", &["office", "office"]),
+        ("logs-in", &["office", "admin"]),
+        ("kept", &["example.org"]),
+        ("joined", &["uplink", "laptop"]),
+        ("joined-out", &["uplink", "laptop"]),
+        (
+            "tls-audited",
+            &["office", "vault.example", "office", "4460", "nts"],
+        ),
+        ("answers-for", &["office", "192.0.2.9"]),
+        ("answers-not-for", &["office", "192.0.2.9"]),
+        ("file-matches-source", &["/etc/motd", "files/motd"]),
+        ("mode-from-source", &["/etc/motd", "files/motd"]),
+        (
+            "tree-matches-source",
+            &["/etc/skel", "files/skel", "dotfiles"],
+        ),
+        ("artefact", &["installer"]),
+    ];
+
+    /// The sample claim of `kind`.
+    fn sample(kind: &str) -> Check {
+        let (_, fields) = SAMPLES
+            .iter()
+            .find(|(word, _)| *word == kind)
+            .unwrap_or_else(|| panic!("no sample of a {kind} claim"));
+        claim(kind, fields).check
+    }
+
     #[test]
     fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
+        // Technique: decision table, a sample claim of every kind the
+        // specification names; oracle: its table of the kinds broken as
+        // they are.
         let broken = tabled("| Kind | Broken by |");
         let every = tabled("| Kind | Fields |");
         assert!(
             broken.len() > 10 && every.len() > 20,
             "{broken:?} {every:?}"
         );
-        // Fields of every shape a kind's claim has: a path, a network and a
-        // port, a network and an address, a TLS server audited, a connection
-        // timed.
-        let shapes: [&[&str]; 8] = [
-            &["/nowhere"; 5],
-            &["private", "tcp/22", "private", "-", "-"],
-            &["private", "192.0.2.1"],
-            &["private", "private", "wiki.example", "443"],
-            &["private", "private", "tcp/443"],
-            &[
-                "private",
-                "private",
-                "http://wiki.example:8080/",
-                "200",
-                "10",
-            ],
-            &[
-                "private",
-                "wiki.example",
-                "private",
-                "internal",
-                "443",
-                "page",
-            ],
-            &["private", "private", "tcp/443", "5"],
-        ];
+        let sampled: Vec<&str> = SAMPLES.iter().map(|(kind, _)| *kind).collect();
+        assert_eq!(
+            sampled
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>(),
+            every.iter().copied().collect(),
+            "a sample of every kind the specification names, and of no other"
+        );
         for kind in every.iter().filter(|kind| **kind != "unbuilt") {
-            // Planned for, as many fields as a claim of any kind has: what
-            // would be done, and nothing is.
-            let planned = shapes.iter().any(|shape| {
-                (0..=shape.len()).any(|count| by_its_kind(kind, &shape[..count]).is_ok())
-            });
+            let check = sample(kind);
+            assert_eq!(check.word(), *kind);
+            // Planned for: what would be done, and nothing is.
             assert_eq!(
-                planned,
+                super::by_its_kind(&check).is_ok(),
                 broken.contains(kind),
                 "{kind}: broken as it is in the specification, or by its module's line"
             );
@@ -1324,19 +1559,21 @@ mod tests {
 
     #[test]
     fn the_kinds_not_broken_at_all_are_ones_nobody_asks_on_a_running_machine() {
-        // Asked elsewhere -- by the build, not the prober -- and broken by no
-        // kind's breaker.
+        // Technique: equivalence partitioning, a sample of each kind the
+        // specification says is not broken at all; oracle: the daemon's
+        // answer, elsewhere, and the breaker's refusal by the kind's word.
         let broken = tabled("| Kind | Broken by |");
         let unbroken = not_broken_at_all();
         assert_ne!(unbroken, Vec::<&str>::new());
         for kind in unbroken {
+            let check = sample(kind);
             assert!(
-                answer::not_from_here(kind).is_some(),
+                matches!(answer::about(&check), Answer::Elsewhere(_)),
                 "{kind} is answered here"
             );
             assert!(!broken.contains(&kind), "{kind} is broken after all");
             assert_eq!(
-                by_its_kind(kind, &["private", "tcp/22", "private"]).map(|_| ()),
+                super::by_its_kind(&check).map(|_| ()),
                 Err(format!(
                     "no breaker for a {kind} claim: its module says how to break it, or why it \
                      cannot"
@@ -1456,14 +1693,7 @@ mod tests {
             ),
             (
                 "tls-audited",
-                &[
-                    "office",
-                    "vault.example",
-                    "office",
-                    "internal",
-                    "4460",
-                    "nts",
-                ][..],
+                &["office", "vault.example", "office", "4460", "nts"][..],
                 "tcp dport 4460 reject with tcp reset",
             ),
             ("clocked", &["office", "office"][..], "udp dport 123 drop"),
@@ -1579,22 +1809,16 @@ mod tests {
 
         // The breaking run's: neither a script nor a kind's breaking begun.
         let manager = Manager::start(0);
-        let came = broken(
-            &held,
-            Some(&script),
-            QUICK,
-            &manager.command,
-            &answer::about,
-        );
+        let came = broken(&held, Some(&script), QUICK, &manager.command, &asked);
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert!(!marked.exists(), "its breaker was not run");
-        let came = broken(&held, None, QUICK, &manager.command, &answer::about);
+        let came = broken(&held, None, QUICK, &manager.command, &asked);
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         // Broken, and refused before the mending: mended all the same, and
         // a breaker that is wrong.
         let manager = Manager::start(1);
-        let came = broken(&held, None, QUICK, &manager.command, &answer::about);
+        let came = broken(&held, None, QUICK, &manager.command, &asked);
         assert_eq!(
             came,
             Broken::Unmended("systemd did not forget its units' starts: Access denied".to_owned())

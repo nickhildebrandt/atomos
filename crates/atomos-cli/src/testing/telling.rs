@@ -9,9 +9,11 @@ use std::time::Duration;
 
 use anyhow::{Result, bail};
 use atomos_output::{Outcome, Output};
+use atomos_test_world::answer::{Broken, Speaker, heard};
+use atomos_test_world::claim::{Check, Claim};
 
 use super::breaking::A_TEST;
-use super::report::{Answer, Broken};
+use super::report::Answer;
 use super::running::WIRES;
 use super::{Carried, Told, qemu, report};
 
@@ -23,7 +25,7 @@ pub(super) fn operators_step(
     prober: Option<&qemu::Machine<'_>>,
 ) -> Option<usize> {
     prober
-        .filter(|_| report::tests_in(&carried.claims))
+        .filter(|_| carried.claims.iter().any(Claim::operators))
         .map(|_| route.add("Ask the prober the operator's tests it asks, once each"))
 }
 
@@ -37,14 +39,14 @@ pub(super) fn asked_once(
     image_said: &str,
     counting: Option<&Counting>,
 ) -> Result<String> {
-    let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "));
+    let mut telling = Telling::new(output, told_by(Speaker::Prober));
     if let Some(counting) = counting {
         telling = telling.counted(counting);
     }
     let mut said = String::new();
     for id in report::left_to_the_prober(image_said) {
         let line = prober.told(&format!("ask {id}"), A_TEST, |line| {
-            report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+            report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
         })?;
         said.push_str(&line);
         said.push('\n');
@@ -109,13 +111,11 @@ pub(super) fn answered_by_the_machines(
 ) -> usize {
     carried
         .claims
-        .lines()
-        .map(|line| line.split('\t').collect::<Vec<_>>())
-        .filter(|fields| {
-            fields
-                .first()
-                .is_some_and(|id| !left.contains_key(*id) && *id != WIRES)
-                && fields.get(3) != Some(&"artefact")
+        .iter()
+        .filter(|claim| {
+            !left.contains_key(&claim.id)
+                && claim.id != WIRES
+                && !matches!(claim.check, Check::ArtefactExists { .. })
         })
         .count()
 }
@@ -162,10 +162,16 @@ impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
     }
 }
 
-/// What a line of a daemon's answers tells, where it begins with `prefix`:
-/// a claim not asked there is told by whoever asks it.
-pub(super) fn answer_told(line: &str, prefix: &str) -> Option<Told> {
-    let claim = report::answered(line, prefix)?;
+/// What each line of `speaker`'s answers tells, read as [`answer_told`]
+/// reads one: what a [`Telling`] of that speaker is made with.
+pub(super) fn told_by(speaker: Speaker) -> impl Fn(&str) -> Option<Told> {
+    move |line| answer_told(line, speaker)
+}
+
+/// What a line of `speaker`'s answers tells: a claim not asked there is
+/// told by whoever asks it.
+fn answer_told(line: &str, speaker: Speaker) -> Option<Told> {
+    let claim = report::answered(line, speaker)?;
     let (outcome, why) = match claim.answer {
         Answer::Held => (Outcome::Held, String::new()),
         Answer::Failed(why) => (Outcome::Failed, why),
@@ -183,8 +189,8 @@ pub(super) fn answer_told(line: &str, prefix: &str) -> Option<Told> {
 /// What a line of the breaking run tells (Q-230): a claim that failed while
 /// broken and held again once mended is as it should be.
 pub(super) fn broken_told(line: &str) -> Option<Told> {
-    let claim = report::broken(line)?;
-    let (outcome, why) = match claim.broken {
+    let claim = heard::<Broken>(line, Speaker::Breaker)?;
+    let (outcome, why) = match claim.verdict {
         Broken::Failed => (Outcome::Held, String::new()),
         Broken::Held(why) | Broken::Unmended(why) => (Outcome::Failed, why),
         Broken::None(why) => (Outcome::Unbuilt, why),
@@ -205,13 +211,13 @@ pub(super) fn last_said(
     machine: &str,
     waiting_for: &str,
     patience: Duration,
-    prefix: &str,
+    speaker: Speaker,
     mut done: impl FnMut(&str) -> bool,
 ) -> Result<String> {
     let said = running.until(waiting_for, patience, |said| {
-        done(said) || report::could_not(said, prefix).is_some()
+        done(said) || report::could_not(said, speaker).is_some()
     })?;
-    match report::could_not(&said, prefix) {
+    match report::could_not(&said, speaker) {
         Some(why) => bail!("{machine} could ask nothing: {why}"),
         None => Ok(said),
     }
@@ -226,9 +232,11 @@ mod tests {
         // answered again, differently, is told again but not counted again.
         let output = atomos_output::Output::new(false);
         let counting = super::Counting::said(&output, 3);
-        let mut telling =
-            super::Telling::new(&output, |line: &str| super::answer_told(line, "TESTD "))
-                .counted(&counting);
+        let mut telling = super::Telling::new(
+            &output,
+            super::told_by(atomos_test_world::answer::Speaker::Machine),
+        )
+        .counted(&counting);
         telling.heard("TESTD ok a:one [a:1]\nTESTD ok a:two [a:2]\nTESTD ok a:one [a:1]\n");
         assert_eq!(counting.told.get(), 2);
         telling.heard(

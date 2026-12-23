@@ -11,6 +11,8 @@
 //! would give the units their keys, nothing of it is written, and each claim
 //! is said to be not built.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, quoted, reading};
 use crate::schema::Config;
 use crate::schema::backup::{
@@ -56,18 +58,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         }
     }
     // Not built where the vault does not open at boot.
-    if !built {
-        for claim in &mut out {
-            claim.check = Check::Unbuilt {
-                why: UNBUILT.to_owned(),
-                claim: Box::new(std::mem::replace(
-                    &mut claim.check,
-                    Check::CommandSucceeds { argv: Vec::new() },
-                )),
-            };
-        }
+    if built {
+        return out;
     }
-    out
+    out.into_iter()
+        .map(|mut claim| {
+            claim.check = Check::unbuilt(UNBUILT.to_owned(), claim.check);
+            claim
+        })
+        .collect()
 }
 
 /// Where a machine backed up is said to be: its entry in the project file,
@@ -84,7 +83,7 @@ fn held(holding: &Holding) -> Origin {
 /// A script, as `sh -c` runs it.
 fn script(text: String) -> Check {
     Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), text],
+        argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), text]),
     }
 }
 
@@ -445,7 +444,7 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
         level: Level::Four,
         origin: held(holding),
         check: Check::CommandSucceeds {
-            argv: vec!["systemctl".to_owned(), "start".to_owned(), unit],
+            argv: Argv::new("systemctl".to_owned(), vec!["start".to_owned(), unit]),
         },
     }
 }

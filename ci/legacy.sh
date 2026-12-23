@@ -1909,7 +1909,7 @@ check_dependency_direction() {
         # `brake` block is read into (decision 0097).
         # And the YAML every file of a project is written in, read by
         # atomos's own reader (decision 0126): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-port atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1946,7 +1946,9 @@ check_dependency_direction() {
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
+        # And a port with its protocol, as the configuration names one: the
+        # firewall's rules are written from the type (archreview-r20 R20-13).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-port"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -2006,7 +2008,7 @@ check_dependency_direction() {
         # And DNS's messages, read and written by the one codec every
         # client of the machine's speaks (decision 0271): the provider's
         # zone server and the world's resolver.
-        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-port atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -2266,11 +2268,17 @@ check_dependency_direction() {
         # (decision 0200); a journal line's priority, whose serving loop
         # says its failures through that leaf; the kernel's mount table,
         # read; and the world file a test hands the prober with the line
-        # every file it is handed is written in. Leaves but the journal's.
+        # every file it is handed is written in. Leaves but the journal's,
+        # and the world file's, whose claims name ports by atomos-port's.
         "atomos-error:"
         "atomos-journal: atomos-error"
         "atomos-mounts:"
-        "atomos-test-world:"
+        "atomos-test-world: atomos-port"
+        # A port with its protocol, `tcp/443` (archreview-r20 R20-13): the
+        # one type the configuration names a port by, the firewall writes
+        # its rules from and a claim asks of. A leaf, so that no crate of
+        # the product reaches the claim protocol's for it.
+        "atomos-port:"
         # A directory taken away whole (§5d rule 41): the command line's kept
         # versions and test runs, and the oracles' tree. A leaf.
         "atomos-removal:"

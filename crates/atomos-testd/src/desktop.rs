@@ -27,31 +27,31 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use atomos_test_world::answer::Answer;
 use atomos_testd::keyfile::{self, KeyFile};
 
-use crate::answer::Answer;
-
-/// The claims of a desktop session, where `kind` is one.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let root = Path::new("/");
-    Some(match (kind, fields) {
-        ("default-application", [media_type, entry]) => {
-            opens_in(root, &Dirs::of_the_environment(), media_type, entry)
-        }
-        ("manual-page", [page]) => whole(root, page),
-        _ => return None,
-    })
+/// `default-application`: a file of `media_type` opens, on this machine, in
+/// `entry` -- or, where the claim names none, in any application installed
+/// here, as the project's own list chooses it.
+pub(crate) fn default_application(media_type: &str, entry: Option<&str>) -> Answer {
+    opens_in(
+        Path::new("/"),
+        &Dirs::of_the_environment(),
+        media_type,
+        entry,
+    )
 }
 
-/// What the configuration names for an entry where any application
-/// installed on the machine will do: the project's own list chooses it.
-const ANY: &str = "-";
+/// `manual-page`: the page of the manual at `page` is here whole.
+pub(crate) fn manual_page(page: &str) -> Answer {
+    whole(Path::new("/"), page)
+}
 
 /// Whether `media_type` opens in `entry` on the machine under `root` -- in
-/// any application there where `entry` is [`ANY`] -- and what it opens in.
-fn opens_in(root: &Path, dirs: &Dirs, media_type: &str, entry: &str) -> Answer {
+/// any application there where `entry` is none -- and what it opens in.
+fn opens_in(root: &Path, dirs: &Dirs, media_type: &str, entry: Option<&str>) -> Answer {
     match resolved(root, dirs, media_type) {
-        Some(found) if entry == ANY || found.entry == entry => {
+        Some(found) if entry.is_none_or(|entry| found.entry == entry) => {
             Answer::Measured(found.said(media_type))
         }
         Some(found) => Answer::Failed(found.said(media_type)),
@@ -349,8 +349,9 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
-    use super::{ANY, Dirs, Found, about, folded, opens_in, resolved, whole};
-    use crate::answer::Answer;
+    use atomos_test_world::answer::Answer;
+
+    use super::{Dirs, Found, default_application, folded, manual_page, opens_in, resolved, whole};
 
     /// The directories as they are where nothing sets them.
     fn standard() -> Dirs {
@@ -564,7 +565,7 @@ mod tests {
         let root = tempfile::tempdir().expect("a directory");
         let root = root.path();
         let dirs = standard();
-        for entry in ["chromium.desktop", ANY] {
+        for entry in [Some("chromium.desktop"), None] {
             assert_eq!(
                 opens_in(root, &dirs, "text/html", entry),
                 Answer::Failed("text/html opens in nothing".to_owned())
@@ -582,16 +583,16 @@ mod tests {
                     (/usr/share/applications/chromium.desktop), which runs /usr/bin/chromium, the \
                     type's most preferred entry: no list names a default";
         assert_eq!(
-            opens_in(root, &dirs, "text/html", "chromium.desktop"),
+            opens_in(root, &dirs, "text/html", Some("chromium.desktop")),
             Answer::Measured(said.to_owned())
         );
         assert_eq!(
-            opens_in(root, &dirs, "text/html", "firefox.desktop"),
+            opens_in(root, &dirs, "text/html", Some("firefox.desktop")),
             Answer::Failed(said.to_owned())
         );
         // A project's own list chooses: any application there will do.
         assert_eq!(
-            opens_in(root, &dirs, "text/html", ANY),
+            opens_in(root, &dirs, "text/html", None),
             Answer::Measured(said.to_owned())
         );
     }
@@ -658,13 +659,13 @@ mod tests {
     }
 
     #[test]
-    fn the_machine_is_asked_and_what_is_not_a_desktop_claim_is_left() {
-        // This machine, whatever it is, answers; a kind of another is none
-        // of these.
-        assert!(about("default-application", &["application/x-atomos-none", "x"]).is_some());
-        assert!(
-            about("manual-page", &["/nonexistent/page.html"]).is_some_and(|answer| !answer.holds())
+    fn the_machine_is_asked_where_it_is_and_what_is_not_there_does_not_hold() {
+        // Partition: a type nothing on any machine opens, and a page that is
+        // nowhere; oracle: neither holds, asked of this machine's own root.
+        assert_eq!(
+            default_application("application/x-atomos-none", Some("x")),
+            Answer::Failed("application/x-atomos-none opens in nothing".to_owned())
         );
-        assert!(about("path-is", &["/", "anything"]).is_none());
+        assert!(!manual_page("/nonexistent/page.html").holds());
     }
 }

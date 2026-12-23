@@ -171,6 +171,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-ingress",
  "atomos-password-policy",
+ "atomos-port",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -513,6 +514,7 @@ dependencies = [
  "atomos-polkit-agent-model",
  "atomos-pooler",
  "atomos-pools",
+ "atomos-port",
  "atomos-portal",
  "atomos-power",
  "atomos-pppoe",
@@ -779,6 +781,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-modulekit",
  "atomos-node",
+ "atomos-port",
  "atomos-template",
  "atomos-vault",
  "atomos-wake",
@@ -1023,6 +1026,10 @@ dependencies = [
  "atomos-version",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-port"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-portal"
@@ -1302,6 +1309,7 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
+ "atomos-port",
  "thiserror",
 ]
 
@@ -1319,6 +1327,7 @@ dependencies = [
  "atomos-journal",
  "atomos-mounts",
  "atomos-peer",
+ "atomos-port",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

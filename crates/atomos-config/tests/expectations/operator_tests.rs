@@ -3,7 +3,8 @@
 //! The operator's tests (Q-186, Q-254): each kind a claim, from inside
 //! and from outside.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, PACKAGE_LIST};
+use atomos_config::expectations::{Breaker, Expectation, PACKAGE_LIST};
+use atomos_test_world::claim::{Argv, Check, Level};
 
 use super::common::claims::{claims, claims_on};
 use super::common::projects::{alone, on};
@@ -62,9 +63,7 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
     assert_eq!(
         not_there.check,
         Check::CommandSucceeds {
-            argv: ["test", "!", "-e", "/usr/sbin/telnetd"]
-                .map(str::to_owned)
-                .to_vec()
+            argv: Argv::from(["test", "!", "-e", "/usr/sbin/telnetd"])
         }
     );
     // Turned round, it is broken by making it true for a moment.
@@ -156,7 +155,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         Check::PortReachableFrom {
             network: "lan".to_owned(),
             on: "lan".to_owned(),
-            port: atomos_config::schema::firewall::Port::tcp(22)
+            port: atomos_port::Port::tcp(22)
         }
     );
     assert_eq!(
@@ -172,7 +171,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         Check::PortNotReachableFrom {
             network: "dmz".to_owned(),
             on: "lan".to_owned(),
-            port: atomos_config::schema::firewall::Port::tcp(22)
+            port: atomos_port::Port::tcp(22)
         }
     );
     let route = |block: &str| outside_claim(block, "r").check;
@@ -188,7 +187,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         Check::ForwardsPort {
             from: "lan".to_owned(),
             to: "dmz".to_owned(),
-            port: atomos_config::schema::firewall::Port::tcp(443),
+            port: atomos_port::Port::tcp(443),
         }
     );
     assert_eq!(
@@ -196,7 +195,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         Check::DoesNotRouteFrom {
             from: "dmz".to_owned(),
             to: "lan".to_owned(),
-            port: Some(atomos_config::schema::firewall::Port::udp(53))
+            port: Some(atomos_port::Port::udp(53))
         }
     );
     assert_eq!(
@@ -233,7 +232,7 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
     );
     assert_eq!(
         found.check,
-        Check::Resolves(atomos_config::expectations::NameFrom {
+        Check::Resolves(atomos_test_world::claim::NameFrom {
             network: "dmz".to_owned(),
             on: "lan".to_owned(),
             name: "wiki.example.org".to_owned(),
@@ -286,7 +285,7 @@ fn an_operators_page_is_asked_as_a_browser_asks_it() {
     );
     assert_eq!(
         page.check,
-        Check::Page(atomos_config::expectations::PageFrom {
+        Check::Page(atomos_test_world::claim::PageFrom {
             network: "dmz".to_owned(),
             on: "lan".to_owned(),
             url: "https://wiki.example.org/health".to_owned(),
@@ -320,7 +319,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
         claim("  - name: t\n    tls: wiki.example.org:8443\n    network: lan\n    from: dmz\n");
     assert_eq!(
         site.check,
-        Check::Certified(atomos_config::expectations::CertFrom {
+        Check::Certified(atomos_test_world::claim::CertFrom {
             network: "dmz".to_owned(),
             on: "lan".to_owned(),
             name: "wiki.example.org".to_owned(),
@@ -334,7 +333,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
     );
     assert!(matches!(
         claim("  - name: t\n    tls: wiki.example.org\n    from: lan\n").check,
-        Check::Certified(atomos_config::expectations::CertFrom { port: 443, .. })
+        Check::Certified(atomos_test_world::claim::CertFrom { port: 443, .. })
     ));
     let clock = claim("  - name: t\n    ntp: lan\n    from: dmz\n    holds: false\n");
     assert_eq!(
@@ -364,7 +363,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
 
 #[test]
 fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
-    use atomos_config::schema::firewall::Port;
+    use atomos_port::Port;
     let claim = |block: &str| outside_claim(block, "t");
     let exposed = claim("  - name: t\n    reachable: [tcp/443, udp/51820]\n    from: uplink\n");
     assert_eq!(
@@ -463,8 +462,8 @@ fn a_line_an_operators_unit_logs_is_read_after_the_command_by_the_daemon_and_a_c
         panic!("{:?}", check.check);
     };
     assert_eq!(
-        argv,
-        &[
+        argv[..],
+        [
             atomos_config::expectations::reading::TESTD,
             "journal-after",
             "--unit",
@@ -637,7 +636,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
         Check::Latency {
             network: "lan".to_owned(),
             on: "lan".to_owned(),
-            port: atomos_config::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
             within: 5,
             answered: true,
         }

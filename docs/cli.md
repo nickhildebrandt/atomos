@@ -1753,8 +1753,12 @@ size ([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s
 What is asked travels in the image — its UKI carries the claims, its networks
 and what it expects of the world in sections of their own ([the
 UKI](output/uki.md#reading-a-section-back)), and a disk's UKI is read off its
-ESP ([read back](output/disks.md#read-back)). A disk's format is what the file
-is, never what its name ends in. **Nothing is written to the image**: a disk is
+ESP ([read back](output/disks.md#read-back)). The claims are read once, before
+anything boots, with the one definition of them the build wrote them with
+([the test daemon](boot/testd.md#one-definition-and-this-specification)): an
+image with a line there that is no claim -- one an older atomos wrote, or one
+damaged on the way -- is refused, naming the line and the field, and is built
+again. A disk's format is what the file is, never what its name ends in. **Nothing is written to the image**: a disk is
 booted beneath a snapshot QEMU throws away, and a UKI from a disk laid out
 around it -- a virtual machine's pools as partitions of that disk, as the
 installer lays them out.

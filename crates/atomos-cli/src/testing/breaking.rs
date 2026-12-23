@@ -9,8 +9,10 @@ use std::time::Duration;
 
 use anyhow::Result;
 use atomos_output::{Output, Summary};
+use atomos_test_world::answer::{Broken, Speaker, Told, told};
+use atomos_test_world::claim::operators;
 
-use super::report::{Answer, Broken, BrokenClaim};
+use super::report::Answer;
 use super::telling::{Counting, Telling, asked_once, broken_told, last_said, operators_step};
 use super::{ANSWERING, BREAKING, Carried, PROBING, STANDING, qemu, report};
 
@@ -56,7 +58,7 @@ pub(super) fn broken_by(
                 "the prober",
                 "standing on its wires",
                 STANDING,
-                "TESTD probed ",
+                Speaker::Prober,
                 |said| said.contains("TESTD probing"),
             )?;
             Ok::<_, anyhow::Error>(running)
@@ -70,8 +72,8 @@ pub(super) fn broken_by(
             display,
             "the summary of its answers",
             ANSWERING,
-            "TESTD ",
-            |said| report::summed_up(said, "TESTD "),
+            Speaker::Machine,
+            |said| report::summed_up(said, Speaker::Machine),
         )
     })?;
     let prober_said = match (probing, prober_running.as_mut()) {
@@ -81,8 +83,8 @@ pub(super) fn broken_by(
                 "the prober",
                 "the summary of what it asked",
                 PROBING,
-                "TESTD probed ",
-                |said| report::summed_up(said, "TESTD probed "),
+                Speaker::Prober,
+                |said| report::summed_up(said, Speaker::Prober),
             )
         })?,
         _ => String::new(),
@@ -121,11 +123,11 @@ pub(super) fn broken_by(
             display,
             "the summary of what it broke",
             BREAKING,
-            "TESTD broken ",
+            Speaker::Breaker,
             |said| {
                 let since = said.get(from..).unwrap_or_default();
                 telling.heard(since);
-                report::summed_up(since, "TESTD broken ")
+                report::summed_up(since, Speaker::Breaker)
             },
         )?;
         Ok::<_, anyhow::Error>(said.get(from..).unwrap_or_default().to_owned())
@@ -145,7 +147,7 @@ fn each_from_a_network(
     let mut lines = String::new();
     for (id, origin) in asked {
         let came = unless_unbroken(unbroken, id, || broken_from_a_network(image, prober, id))?;
-        let line = report::broken_line(id, origin, &came);
+        let line = told(Speaker::Breaker, id, origin, &came);
         if let Some(told) = broken_told(&line) {
             output.outcome(told.outcome, &counting.next(&told.what), &told.why);
         }
@@ -166,11 +168,11 @@ fn to_break(
     (first, prober_said, image_said): (&str, &str, &str),
 ) -> (BTreeMap<String, String>, Counting) {
     let asked = if from_the_networks {
-        report::held(&format!("{first}{prober_said}"), "TESTD probed ")
+        report::held(&format!("{first}{prober_said}"), Speaker::Prober)
     } else {
         BTreeMap::new()
     };
-    let of = asked.len() + report::held(image_said, "TESTD ").len();
+    let of = asked.len() + report::held(image_said, Speaker::Machine).len();
     (asked, Counting::saying(output, of, "broken"))
 }
 
@@ -252,12 +254,12 @@ fn asked_until(
     let started = std::time::Instant::now();
     // One of the operator's tests is given as long as one may take: a scan
     // of every port, an audit.
-    let once = if report::operators(id) { A_TEST } else { ONCE };
+    let once = if operators(id) { A_TEST } else { ONCE };
     loop {
         let line = prober.told(&format!("ask {id}"), once, |line| {
-            report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+            report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
         })?;
-        let why = match report::answered(&line, "TESTD probed ").map(|claim| claim.answer) {
+        let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.answer) {
             Some(Answer::Held) => None,
             Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(why),
             None => Some(format!("the prober said {line:?}")),
@@ -272,8 +274,8 @@ fn asked_until(
 /// The breaking run in a few rows (Q-239): how many claims failed while
 /// broken and held again once mended, as they should, and each that did not
 /// or that nothing broke, with why.
-pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
-    let count = |kind: fn(&Broken) -> bool| claims.iter().filter(|c| kind(&c.broken)).count();
+pub(super) fn broken_summary(display: &str, claims: &[Told<Broken>]) -> Summary {
+    let count = |kind: fn(&Broken) -> bool| claims.iter().filter(|c| kind(&c.verdict)).count();
     let held = count(|broken| matches!(broken, Broken::Held(_)));
     let unmended = count(|broken| matches!(broken, Broken::Unmended(_)));
     let none = count(|broken| matches!(broken, Broken::None(_)));
@@ -304,9 +306,9 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
             _ => None,
         }),
     ] {
-        let rows: Vec<&BrokenClaim> = claims
+        let rows: Vec<&Told<Broken>> = claims
             .iter()
-            .filter(|claim| which(&claim.broken).is_some())
+            .filter(|claim| which(&claim.verdict).is_some())
             .collect();
         if rows.is_empty() {
             continue;
@@ -316,7 +318,7 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
             summary.row([
                 claim.id.as_str(),
                 claim.origin.as_str(),
-                which(&claim.broken).unwrap_or_default(),
+                which(&claim.verdict).unwrap_or_default(),
             ]);
         }
     }

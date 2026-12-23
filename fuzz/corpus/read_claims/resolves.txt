@@ -1,0 +1,1 @@
+a:b	3	a:1	resolves	lan	lan	gw.lan.example	dnssec	192.0.2.1

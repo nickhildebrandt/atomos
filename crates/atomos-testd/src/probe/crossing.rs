@@ -7,8 +7,11 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use super::{ECHO, Prober, port, run};
-use crate::answer::{Answer, output_within};
+use atomos_port::{Port, Protocol};
+use atomos_test_world::answer::Answer;
+
+use super::{Asked, Prober, run};
+use crate::answer::output_within;
 
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
 /// second apart, each given two seconds -- one answer is enough.
@@ -45,16 +48,23 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
     for written in ports {
         let held =
             |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
-        match port(written) {
-            Some(("tcp", number)) => {
-                let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;
+        match Port::read(written) {
+            Some(Port {
+                protocol: Protocol::Tcp,
+                number,
+            }) => {
+                let listener =
+                    std::net::TcpListener::bind((address, number.get())).map_err(held)?;
                 let socket = format!("{address}:{written}");
                 answering.push(std::thread::spawn(move || {
                     taken(listener.incoming(), &socket, std::thread::sleep);
                 }));
             }
-            Some((_, number)) => {
-                let socket = std::net::UdpSocket::bind((address, number)).map_err(held)?;
+            Some(Port {
+                protocol: Protocol::Udp,
+                number,
+            }) => {
+                let socket = std::net::UdpSocket::bind((address, number.get())).map_err(held)?;
                 answering.push(std::thread::spawn(move || {
                     let mut datagram = [0_u8; 2048];
                     while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
@@ -107,18 +117,17 @@ fn packets_received(shown: &str) -> u64 {
 impl Prober {
     /// Whether a connection from `from` to the prober's own address on `to`,
     /// at `port`, gets through the machine, and whether it should.
-    pub(super) fn crossing(&self, from: &str, to: &str, port: &str, should: bool) -> Answer {
+    pub(super) fn crossing(&self, from: &str, to: &str, asked: Asked, should: bool) -> Answer {
         let (Some(source), Some(own)) = (self.side(from), self.own.get(to)) else {
             return Answer::Failed(format!(
                 "not asked: the prober stands on {from} and {to} not both"
             ));
         };
-        let sent = if port == ECHO {
-            format!("an echo from {from} to {own} on {to}")
-        } else {
-            format!("a connection from {from} to {own} on {to}, port {port},")
+        let sent = match asked {
+            Asked::Echo => format!("an echo from {from} to {own} on {to}"),
+            Asked::Port(_) => format!("a connection from {from} to {own} on {to}, port {asked},"),
         };
-        match Self::reachable(&source.namespace, *own, port) {
+        match Self::reachable(&source.namespace, *own, asked) {
             Ok(crossed) if crossed == should => Answer::Ok,
             Ok(crossed) => Answer::Failed(format!(
                 "{sent} {}",
@@ -244,6 +253,24 @@ mod tests {
         };
         assert_eq!(answer, b"atomos");
         assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn a_port_is_read_as_a_claim_writes_one_and_no_other_way() {
+        // Boundary: port 0, which binds whatever the kernel picks, and a
+        // number with a sign, which `str::parse` takes -- each before a
+        // protocol that is none, so a reader that took the first would
+        // name the second instead; oracle: `Port::read`'s refusal, the
+        // first word named.
+        for written in ["tcp/0", "udp/0", "tcp/+7"] {
+            assert_eq!(
+                listen(
+                    Ipv4Addr::LOCALHOST,
+                    &[written.to_owned(), "sctp/9".to_owned()]
+                ),
+                Err(format!("{written:?} is no port"))
+            );
+        }
     }
 
     #[test]

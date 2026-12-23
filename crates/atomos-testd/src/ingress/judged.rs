@@ -15,26 +15,19 @@
 //! of its cards -- leaves none there.
 
 use atomos_ingress::xdp::loader::source;
+use atomos_test_world::answer::Answer;
 
 use super::Kernel;
 use super::frames::{discovery, made_up, tagged};
 use super::units::answered;
-use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "xdp-judged";
-
-/// `xdp-judged` asked with `fields`: none where they are not an interface,
-/// a network's number and a VLAN.
-pub(crate) fn about(fields: &[&str], kernel: &mut dyn Kernel) -> Option<Answer> {
-    match fields {
-        [interface, number, vlan] => {
-            let number = number.parse().ok()?;
-            let vlan = vlan.parse().ok()?;
-            Some(answered(judged(interface, (number, vlan), kernel)))
-        }
-        _ => None,
-    }
+/// `xdp-judged` asked of `interface`, the network's number and its VLAN.
+pub(crate) fn about(
+    interface: &str,
+    (number, vlan): (u32, u16),
+    kernel: &mut dyn Kernel,
+) -> Answer {
+    answered(judged(interface, (number, vlan), kernel))
 }
 
 /// The frame of the VLAN `vlan` judged as the network numbered `number` on
@@ -68,9 +61,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     use atomos_ingress::xdp::loader::source;
+    use atomos_test_world::answer::Answer;
 
     use super::about;
-    use crate::answer::Answer;
     use crate::ingress::Kernel;
     use crate::ingress::frames::made_up;
 
@@ -140,7 +133,7 @@ mod tests {
     #[test]
     fn a_vlan_s_frame_judged_as_its_network_on_every_card_holds() {
         let mut kernel = bond(Ok(2));
-        assert_eq!(about(&["voice", "2", "30"], &mut kernel), Some(Answer::Ok));
+        assert_eq!(about("voice", (2, 30), &mut kernel), Answer::Ok);
         // A tagged discovery, on each card.
         let tried: Vec<u32> = kernel.tried.iter().map(|(_, at)| *at).collect();
         assert_eq!(tried, [5, 6]);
@@ -154,31 +147,20 @@ mod tests {
     #[test]
     fn a_frame_judged_as_another_network_s_or_unasked_fails() {
         assert_eq!(
-            about(&["voice", "2", "30"], &mut bond(Ok(1))),
-            Some(Answer::Failed(
+            about("voice", (2, 30), &mut bond(Ok(1))),
+            Answer::Failed(
                 "a DHCP discovery tagged 30 arriving on eth1 is judged as none of voice's: the \
                  program recorded nothing of it under the network's number 2"
                     .to_owned()
-            ))
+            )
         );
         assert_eq!(
-            about(&["voice", "2", "30"], &mut bond(Err("no pins".to_owned()))),
-            Some(Answer::Failed("not asked: no pins".to_owned()))
+            about("voice", (2, 30), &mut bond(Err("no pins".to_owned()))),
+            Answer::Failed("not asked: no pins".to_owned())
         );
         assert_eq!(
-            about(&["gone", "2", "30"], &mut bond(Ok(2))),
-            Some(Answer::Failed("not asked: gone is not there".to_owned()))
+            about("gone", (2, 30), &mut bond(Ok(2))),
+            Answer::Failed("not asked: gone is not there".to_owned())
         );
-    }
-
-    #[test]
-    fn asked_with_other_fields_it_is_no_claim_of_this_kind() {
-        for fields in [
-            &["voice", "2"][..],
-            &["voice", "two", "30"],
-            &["voice", "2", "4096000"],
-        ] {
-            assert_eq!(about(fields, &mut bond(Ok(2))), None, "{fields:?}");
-        }
     }
 }

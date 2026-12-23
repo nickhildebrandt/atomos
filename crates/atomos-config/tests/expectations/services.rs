@@ -3,7 +3,8 @@
 //! The daemons a machine runs: measured, confined, and broken by stopping
 //! them.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::Breaker;
+use atomos_test_world::claim::{Argv, Check};
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME};
@@ -117,7 +118,7 @@ fn every_daemon_is_measured_where_it_runs() {
     assert_eq!(
         measured.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "systemd-analyze",
                 "security",
                 &format!(
@@ -125,9 +126,7 @@ fn every_daemon_is_measured_where_it_runs() {
                     atomos_config::expectations::CLOCK_EXPOSURE
                 ),
                 "chrony.service",
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     assert!(

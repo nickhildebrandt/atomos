@@ -163,7 +163,7 @@ The first three, which no question touches (M3.150):
 
 Each is answered by both implementations of the specification where it is
 asked from both sides (testd for `by:`, the prober from a network:
-`docs/boot/testd.md` "Two implementations, one specification"). Breakers:
+`docs/boot/testd.md` "One definition, and this specification"). Breakers:
 `http` and `tls` are broken as today (the port dropped); `tls`'s horizon is
 also broken by judging it at `notAfter - valid_for + 1s`, the first instant
 at which it must fail; `journal` is unbreakable with its reason (a written

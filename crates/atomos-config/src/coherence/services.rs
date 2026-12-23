@@ -4,11 +4,12 @@
 //! each reached from networks the file declares, each port the machine's for one thing alone, its package said
 //! in one place, and its name no account's.
 
+use atomos_port::Port;
+
 use super::Anchor;
 use crate::accounts;
 use crate::error::{Contradiction, Error};
 use crate::openings::{Of, Opening};
-use crate::schema::firewall::Port;
 use crate::schema::services::Service;
 use crate::schema::{Config, at as location};
 
@@ -144,9 +145,7 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
         return Ok(());
     };
     let Some(sender) = openings.iter().find(|opening| {
-        matches!(opening.of, Of::WireGuard(_) | Of::Link(_))
-            && opening.protocol == port.protocol
-            && opening.port == port.number
+        matches!(opening.of, Of::WireGuard(_) | Of::Link(_)) && opening.port == port
     }) else {
         return Ok(());
     };
@@ -206,11 +205,10 @@ fn a_port_is_one_thing_s(
                 note: format!("{} answers on it", other.name.value),
             }),
         )
-    } else if let Some(opening) = openings.iter().find(|opening| {
-        !matches!(opening.of, Of::Service(_))
-            && opening.protocol == port.protocol
-            && opening.port == port.number
-    }) {
+    } else if let Some(opening) = openings
+        .iter()
+        .find(|opening| !matches!(opening.of, Of::Service(_)) && opening.port == port)
+    {
         (opening.because.clone(), whose(config, opening))
     } else {
         return Ok(());

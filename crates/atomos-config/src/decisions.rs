@@ -935,8 +935,8 @@ fn exposure(config: &Config) -> Option<Decision> {
             format!(
                 "{} on {}/{}",
                 opening.because,
-                opening.protocol.word(),
-                opening.port
+                opening.port.protocol.word(),
+                opening.port.number
             )
         })
         .fold(Vec::new(), |mut once, said| {
@@ -974,7 +974,7 @@ fn syn_proxy(config: &Config) -> Option<Decision> {
     use crate::filtering;
     let proxied: Vec<String> = filtering::proxied(config)
         .iter()
-        .map(|opening| format!("tcp/{} on {}", opening.port, opening.network))
+        .map(|opening| format!("{} on {}", opening.port.written(), opening.network))
         .collect();
     if proxied.is_empty() {
         return None;
@@ -1010,7 +1010,7 @@ fn filtering(config: &Config) -> Vec<Decision> {
     let mut out: Vec<Decision> = syn_proxy(config).into_iter().collect();
     let untracked: Vec<String> = filtering::untracked(config)
         .iter()
-        .map(|port| format!("udp/{} on {}", port.port, port.network))
+        .map(|port| format!("{} on {}", port.port.written(), port.network))
         .collect();
     if !untracked.is_empty() {
         out.push(Decision {
@@ -1105,7 +1105,7 @@ fn services(config: &Config) -> impl Iterator<Item = Decision> + '_ {
         );
         if let Some((port, _)) = service
             .ports()
-            .find(|(port, _)| port.number < crate::schema::services::PRIVILEGED)
+            .find(|(port, _)| port.number.get() < crate::schema::services::PRIVILEGED)
         {
             decided += ", granted the one capability that binds a port below 1024";
             because += "; it answers on ";

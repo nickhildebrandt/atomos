@@ -8,6 +8,7 @@
 //! behaves that way. The second is the one that matters — reading back a file
 //! the builder just wrote proves only that the builder can write files (§7).
 
+use atomos_test_world::claim::Argv;
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
@@ -48,7 +49,7 @@ fn no_policy_against_starting_services() -> Expectation {
         level: Level::One,
         origin: Origin::defaulted("(always)"),
         check: Check::CommandSucceeds {
-            argv: argv(&["sh", "-c", "test ! -e /usr/sbin/policy-rc.d"]),
+            argv: Argv::from(["sh", "-c", "test ! -e /usr/sbin/policy-rc.d"]),
         },
     }
 }
@@ -80,7 +81,7 @@ fn root_cannot_be_logged_into() -> Expectation {
         level: Level::Two,
         origin: Origin::defaulted("(always)"),
         check: Check::CommandOutputContains {
-            argv: argv(&["passwd", "-S", "root"]),
+            argv: Argv::from(["passwd", "-S", "root"]),
             needle: "root L ".to_owned(),
         },
     }
@@ -118,7 +119,7 @@ fn hostname(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
-                argv: argv(&["sh", "-c", &format!("test \"$(hostname)\" = '{value}'")]),
+                argv: Argv::from(["sh", "-c", &format!("test \"$(hostname)\" = '{value}'")]),
             },
         },
     ]
@@ -143,7 +144,7 @@ fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
-                argv: argv(&[
+                argv: Argv::from([
                     "sh",
                     "-c",
                     &format!("test \"$(cat /etc/hostname)\" = {named}"),
@@ -156,7 +157,7 @@ fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
-                argv: argv(&["sh", "-c", &format!("test \"$(hostname)\" = {named}")]),
+                argv: Argv::from(["sh", "-c", &format!("test \"$(hostname)\" = {named}")]),
             },
         },
     ]
@@ -193,7 +194,7 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: Origin::declared("domain", domain.defined.line()),
         check: Check::CommandSucceeds {
-            argv: argv(&["sh", "-c", &format!("test \"$(hostname -f)\" = {expected}")]),
+            argv: Argv::from(["sh", "-c", &format!("test \"$(hostname -f)\" = {expected}")]),
         },
     }]
 }
@@ -279,7 +280,7 @@ fn keymap_compiled_once(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: argv(&[
+            argv: Argv::from([
                 "sh",
                 "-c",
                 &format!(
@@ -315,7 +316,7 @@ fn locale(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: argv(&["sh", "-c", "echo $LANG"]),
+                argv: Argv::from(["sh", "-c", "echo $LANG"]),
                 needle: value,
             },
         },
@@ -336,7 +337,7 @@ fn locale(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: argv(&["locale", "-a"]),
+                argv: Argv::from(["locale", "-a"]),
                 needle: as_compiled(config.locale.value.as_str()),
             },
         },
@@ -409,7 +410,7 @@ fn sleep(config: &Config) -> Vec<Expectation> {
     }
     let origin = origin_of(config.sleep.as_ref(), "sleep");
     let property = |name: &str| {
-        argv(&[
+        Argv::from([
             "busctl",
             "get-property",
             "org.freedesktop.login1",
@@ -475,7 +476,7 @@ fn sleep(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandOutputContains {
-                argv: argv(&[
+                argv: Argv::from([
                     "busctl",
                     "call",
                     "org.freedesktop.login1",
@@ -494,8 +495,4 @@ fn origin_of<T>(field: Option<&Spanned<T>>, name: &str) -> Origin {
         || Origin::defaulted(name),
         |v| Origin::declared(name, v.defined.line()),
     )
-}
-
-fn argv(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|p| (*p).to_owned()).collect()
 }

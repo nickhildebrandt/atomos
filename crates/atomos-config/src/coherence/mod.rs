@@ -452,8 +452,8 @@ fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), 
                 "{:?}, which the internet is behind, opens {}/{} -- {} -- and nothing says the \
                  subnet it is accepted from",
                 network.name.value,
-                opening.protocol.word(),
-                opening.port,
+                opening.port.protocol.word(),
+                opening.port.number,
                 opening.because
             ),
             primary: Anchor {

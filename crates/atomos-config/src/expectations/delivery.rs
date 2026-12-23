@@ -15,6 +15,8 @@
 //! that the slot is the one the command line names, each asked of the kernel
 //! and the disk on the running machine ([`root`]).
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::storage::member;
 use crate::schema::{Config, Target};
@@ -110,11 +112,10 @@ fn of_the_root(id: &str, breaker: Breaker, origin: &Origin, script: &str) -> Exp
         level: Level::Two,
         origin: origin.clone(),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "bash".to_owned(),
-                "-c".to_owned(),
-                format!("{THE_COMMAND_LINE}{script}"),
-            ],
+                vec!["-c".to_owned(), format!("{THE_COMMAND_LINE}{script}")],
+            ),
         },
     }
 }
@@ -228,16 +229,18 @@ fn partitions(config: &Config) -> Vec<Expectation> {
                 // so that `data:1` is not `data:10`, and a partition, never
                 // a disk -- and its size; none of that name fails.
                 check: Check::CommandSucceeds {
-                    argv: vec![
+                    argv: Argv::new(
                         "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "for partition in {BLOCK}/*; do \
+                        vec![
+                            "-c".to_owned(),
+                            format!(
+                                "for partition in {BLOCK}/*; do \
                              grep -qx DEVTYPE=partition \"$partition/uevent\" || continue; \
                              grep -qx {name} \"$partition/uevent\" || continue; \
                              [ \"$(cat \"$partition/size\")\" = {sectors} ]; exit; done; exit 1"
-                        ),
-                    ],
+                            ),
+                        ],
+                    ),
                 },
             })
         })

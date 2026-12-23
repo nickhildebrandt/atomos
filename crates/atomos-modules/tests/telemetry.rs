@@ -8,12 +8,13 @@
 
 mod common;
 
-use atomos_config::expectations::{self, Check};
+use atomos_config::expectations;
 use atomos_config::schema::telemetry::{PROGRAM, UNIT};
 use atomos_config::schema::vault::GIVE;
 use atomos_config::state::CURSOR;
 use atomos_modulekit::sources::Sources;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
+use atomos_test_world::claim::Check;
 
 use common::files::{line, text};
 use common::sandboxes::Recording;

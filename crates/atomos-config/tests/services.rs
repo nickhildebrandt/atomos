@@ -8,10 +8,11 @@
 
 mod common;
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_port::Port;
+use atomos_test_world::claim::{Check, Level};
 
 use common::claims::claim;
 use common::projects::on;
@@ -410,7 +411,7 @@ fn each_port_is_opened_on_each_network_it_is_reached_from_and_on_no_other() {
         .collect();
     assert_eq!(opened.len(), 1, "{opened:?}");
     assert_eq!(opened[0].from, "home");
-    assert_eq!((opened[0].protocol, opened[0].port), (Protocol::Tcp, 80));
+    assert_eq!(opened[0].port, Port::tcp(80));
     assert_eq!(
         opened[0].because,
         "service releases, which this file asked for"
@@ -493,7 +494,7 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
     let confined = claim(&claims, "services:confined/releases");
     assert_eq!(confined.level, Level::Three);
     assert!(matches!(&confined.check, Check::CommandSucceeds { argv }
-        if argv == &["systemd-analyze", "security", "--threshold=20", "releases.service"]));
+        if argv[..] == ["systemd-analyze", "security", "--threshold=20", "releases.service"]));
     assert!(matches!(&confined.breaker, Breaker::Commands { breaks, .. }
         if breaks.contains("ProtectSystem=no")));
 }

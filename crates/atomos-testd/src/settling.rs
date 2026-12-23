@@ -14,7 +14,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::answer::Answer;
+use atomos_test_world::answer::Answer;
 
 /// How long a machine is given to settle: a claim about what it does that
 /// fails in a pass over its claims is asked again until this long after the
@@ -157,8 +157,9 @@ pub(crate) mod tests {
     use std::cell::{Cell, RefCell};
     use std::time::{Duration, Instant};
 
+    use atomos_test_world::answer::Answer;
+
     use super::{Clock, DAEMON_PAUSE, Monotonic, PROBER_PAUSE, SETTLING, Standing, settle};
-    use crate::answer::Answer;
 
     /// A pause the machine's own clock is made to take, brief so that the
     /// test is.

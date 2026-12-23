@@ -126,7 +126,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     // The rule this file exists for. Each hardening expectation names a
     // sysctl and a value; the image has to contain that pair, or the claim is
     // a sentence in a document.
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     for config in [consumer(), provider()] {
         let image = common::build_config(&config, &Nothing);

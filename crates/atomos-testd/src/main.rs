@@ -33,8 +33,9 @@
 //! (`xdp-verdicts`).
 //!
 //! The format it reads and the report it writes are one document,
-//! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
-//! of both is in a crate this one may not depend on (§5).
+//! [`docs/boot/testd.md`](../../../docs/boot/testd.md), and one definition,
+//! `atomos-test-world`'s, which the build writes the claims with and `atomos
+//! test` reads the report with: the one crate both sides of §5 may reach.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -42,7 +43,6 @@
 mod answer;
 mod asked;
 mod breaking;
-mod claim;
 mod confinement;
 mod desktop;
 mod dhcp;
@@ -66,6 +66,9 @@ mod tunnels;
 mod way;
 
 use std::process::ExitCode;
+
+use atomos_test_world::answer::{Answer, Speaker, told};
+use atomos_test_world::claim::{self, Claim};
 
 use self::settling::Monotonic;
 
@@ -331,13 +334,13 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 /// [`answer::about`] and [`Monotonic`], a test's in tests. Which
 /// claims held, and how many failed.
 fn round(
-    claims: &[claim::Claim],
-    (unreadable, failing): (&[claim::Unreadable], &str),
+    claims: &[Claim],
+    (unreadable, failing): (&[claim::Error], &str),
     clock: &impl settling::Clock,
-    ask: impl Fn(&claim::Claim) -> answer::Answer,
+    ask: impl Fn(&Claim) -> Answer,
 ) -> (Vec<bool>, usize) {
     for bad in unreadable {
-        println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
+        println!("TESTD failed <line {}>\t{bad}", bad.line());
     }
 
     // What a file says does not change while the machine settles; what the
@@ -346,13 +349,13 @@ fn round(
     // nothing builds yet is never waited for: its answer can only move from
     // `unbuilt` to `ok`, on which no verdict rests (PF-1). It is asked once
     // more as the window kept open for what failed ends, where one is.
-    let standing = |answer: &answer::Answer| match answer {
-        answer::Answer::Failed(_) => settling::Standing::Awaited,
-        answer::Answer::Unbuilt(_) => settling::Standing::Provisional,
+    let standing = |answer: &Answer| match answer {
+        Answer::Failed(_) => settling::Standing::Awaited,
+        Answer::Unbuilt(_) => settling::Standing::Provisional,
         _ => settling::Standing::Settled,
     };
-    let unsettled = |claim: &claim::Claim, answer: &answer::Answer| {
-        claim.live
+    let unsettled = |claim: &Claim, answer: &Answer| {
+        claim.live()
             && !told_failing(failing, &claim.id)
             && standing(answer) != settling::Standing::Settled
     };
@@ -360,7 +363,7 @@ fn round(
     // after what it does has settled -- a test asked of another machine of
     // its project, once the networks they share answer it. Every other claim
     // is asked now, and said at once where nothing would change its answer.
-    let mut answers: Vec<Option<answer::Answer>> = vec![None; claims.len()];
+    let mut answers: Vec<Option<Answer>> = vec![None; claims.len()];
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
         if claim.operators() {
@@ -389,7 +392,7 @@ fn round(
         answers[index] = Some(answer);
     }
     // What is left: the operator's own tests, asked now.
-    let answers: Vec<answer::Answer> = claims
+    let answers: Vec<Answer> = claims
         .iter()
         .zip(answers)
         .map(|(claim, answer)| {
@@ -401,42 +404,41 @@ fn round(
         })
         .collect();
 
-    let held: Vec<bool> = answers.iter().map(answer::Answer::holds).collect();
-    let count = |word: &str| {
-        answers
-            .iter()
-            .filter(|answer| answer.word() == word)
-            .count()
-    };
-    let failed = count("failed") + unreadable.len();
+    let held: Vec<bool> = answers.iter().map(Answer::holds).collect();
+    let count = |which: fn(&Answer) -> bool| answers.iter().filter(|answer| which(answer)).count();
+    let failed = count(|answer| matches!(answer, Answer::Failed(_))) + unreadable.len();
     println!(
         "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt",
-        count("ok"),
-        count("elsewhere"),
-        count("unbuilt")
+        count(Answer::holds),
+        count(|answer| matches!(answer, Answer::Elsewhere(_))),
+        count(|answer| matches!(answer, Answer::Unbuilt(_)))
     );
     (held, failed)
 }
 
 /// The claim `id` asked once and said, or said to be none of the machine's.
-fn asked_once(claims: &[claim::Claim], id: &str) {
+fn asked_once(claims: &[Claim], id: &str) {
     match claim::by_id(claims, id) {
         Some(claim) => tell(claim, &fixtures::ask(claim)),
-        None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
+        None => println!(
+            "{}",
+            told(
+                Speaker::Machine,
+                id,
+                "-",
+                &Answer::Failed("not asked: no such claim".to_owned())
+            )
+        ),
     }
 }
 
 /// One claim's answer, said as the daemon says it. The origin travels with
 /// the answer: a claim that failed is a line somebody wrote, and the first
 /// question is always which one (§6).
-fn tell(claim: &claim::Claim, answer: &answer::Answer) {
-    let detail = answer.detail();
-    let separator = if detail.is_empty() { "" } else { "\t" };
+fn tell(claim: &Claim, answer: &Answer) {
     println!(
-        "TESTD {} {} [{}]{separator}{detail}",
-        answer.word(),
-        claim.id,
-        claim.origin
+        "{}",
+        told(Speaker::Machine, &claim.id, &claim.origin, answer)
     );
 }
 
@@ -566,12 +568,37 @@ fn answering_told(arguments: &[String]) -> Option<(std::net::Ipv4Addr, String, C
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::RefCell;
 
-    use crate::answer::Answer;
+    use atomos_test_world::answer::Answer;
+    use atomos_test_world::claim::Claim;
+
     use crate::settling::tests::Moved;
     use crate::settling::{Clock as _, DAEMON_PAUSE, SETTLING};
+
+    /// The claim `id` of `kind` with `fields`, a test's, at level 3, read
+    /// from its line as the daemon reads the claims file: why not, where
+    /// the line is no claim.
+    pub(crate) fn read(id: &str, kind: &str, fields: &[&str]) -> Result<Claim, String> {
+        let line = [id, "3", "tests:1", kind]
+            .iter()
+            .chain(fields)
+            .map(|field| atomos_test_world::escape(field))
+            .collect::<Vec<_>>()
+            .join("\t");
+        let (mut claims, unreadable) = atomos_test_world::claim::read(&line);
+        match unreadable.first() {
+            Some(error) => Err(error.to_string()),
+            None => Ok(claims.remove(0)),
+        }
+    }
+
+    /// The claim `id` of `kind` with `fields`, a test's: a line no claim
+    /// is fails the test.
+    pub(crate) fn claimed(id: &str, kind: &str, fields: &[&str]) -> Claim {
+        read(id, kind, fields).unwrap_or_else(|why| panic!("{why}"))
+    }
 
     /// A round over `claims`, each answered by `answers` from its id and how
     /// often it was asked before, on a clock that only the round's pauses
@@ -582,11 +609,11 @@ mod tests {
         failing: &str,
         answers: impl Fn(&str, usize, &Moved) -> Answer,
     ) -> (Vec<bool>, usize, Vec<String>, std::time::Duration) {
-        let (claims, unreadable) = crate::claim::read(claims);
+        let (claims, unreadable) = atomos_test_world::claim::read(claims);
         let clock = Moved::new();
         let started = clock.now();
         let asked = RefCell::new(Vec::<String>::new());
-        let ask = |claim: &crate::claim::Claim| {
+        let ask = |claim: &atomos_test_world::claim::Claim| {
             let before = asked.borrow().iter().filter(|id| **id == claim.id).count();
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
@@ -602,8 +629,8 @@ mod tests {
         // the walk of the filesystem after it takes longer than the machine
         // is given; the window counts from the end of the pass, so the clock
         // is asked again and holds.
-        let claims = "time:synchronised\t4\ttime:-\tclock-synchronised\n\
-                      hardening:no_private_keys\t2\thardening:-\tfile-exists\t/\n";
+        let claims = "time:synchronised\t4\ttime:-\tntp-answers\t127.0.0.1\n\
+                      hardening:no_private_keys\t2\thardening:-\tno-private-keys\t/\n";
         let (held, failed, asked, _) = round_of(claims, "", |id, before, clock| match id {
             "time:synchronised" if before == 0 => Answer::Failed("states , reach ,".to_owned()),
             "hardening:no_private_keys" => {
@@ -631,10 +658,10 @@ mod tests {
         // operator's test are each asked once; the live claim that never
         // holds is asked once a pause for the whole window, and said as it
         // last answered. The operator's test is asked last.
-        let claims = "networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n\
-                      tests:reach\t4\ttests:1\tcommand\ttrue\n\
-                      system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n\
-                      dns:reaches/9.9.9.9\t4\tdns:-\tresolves\t9.9.9.9\n\
+        let claims = "networks:up/private\t3\tnetworks:1\tcommand-succeeds\ttrue\n\
+                      tests:reach\t4\ttests:1\tcommand-succeeds\ttrue\n\
+                      system:hostname\t2\tsystem:-\tpath-is\t/etc/hostname\tfile\n\
+                      dns:reaches/9.9.9.9\t4\tdns:-\tntp-answers\t9.9.9.9\n\
                       broken\n";
         let (held, failed, asked, took) = round_of(claims, "dns:", |id, before, _| {
             Answer::Failed(format!("{id} no, {before}"))
@@ -661,8 +688,8 @@ mod tests {
         // machine with a journal on a pool the whole minute -- for an answer
         // that could only move from `unbuilt` to `ok`. Asked once, and the
         // round over with its first pass.
-        let claims = "journal:sealed\t3\tjournal:-\tunbuilt\tnot built\tlink-up\tx\n\
-                      tests:reach\t4\ttests:1\tcommand\ttrue\n";
+        let claims = "journal:sealed\t3\tjournal:-\tunbuilt\tnot built\tmachine-id-kept\n\
+                      tests:reach\t4\ttests:1\tcommand-succeeds\ttrue\n";
         let (held, failed, asked, took) = round_of(claims, "", |id, _, _| {
             if id == "journal:sealed" {
                 Answer::Unbuilt("not built".to_owned())
@@ -681,8 +708,8 @@ mod tests {
         // The window is kept open for the claim that fails while the
         // machine arrives -- what settling exists for -- and the claim about
         // unbuilt work is asked once more as it ends, holding by then.
-        let claims = "networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n\
-                      journal:sealed\t3\tjournal:-\tunbuilt\tnot built\tlink-up\tx\n";
+        let claims = "networks:up/private\t3\tnetworks:1\tcommand-succeeds\ttrue\n\
+                      journal:sealed\t3\tjournal:-\tunbuilt\tnot built\tmachine-id-kept\n";
         let (held, failed, asked, took) =
             round_of(claims, "", |id, before, _| match (id, before) {
                 ("networks:up/private", 0..=4) => Answer::Failed("no carrier".to_owned()),
@@ -701,8 +728,9 @@ mod tests {
 
     #[test]
     fn one_claim_is_asked_once_by_its_id_and_none_that_is_not_there() {
-        let (claims, _) =
-            crate::claim::read("links:carries/ber-ham\t4\tlinks.between:3\tfile-exists\t/\n");
+        let (claims, _) = atomos_test_world::claim::read(
+            "links:carries/ber-ham\t4\tlinks.between:3\tpath-is\t/\tdirectory\n",
+        );
         // Said on the daemon's line: that it holds, and that the other is
         // none of the machine's.
         super::asked_once(&claims, "links:carries/ber-ham");

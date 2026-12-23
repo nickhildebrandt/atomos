@@ -13,6 +13,7 @@ use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use atomos_test_world::answer::Speaker;
 
 use super::plan::Failover;
 use super::qemu::Asked;
@@ -146,7 +147,7 @@ fn carried_again(
     for id in links {
         loop {
             let line = wire.told(&format!("ask {id}"), SAYING, &|line| {
-                report::answered(line, "TESTD ").is_some_and(|claim| claim.id == *id)
+                report::answered(line, Speaker::Machine).is_some_and(|claim| claim.id == *id)
             })?;
             let Err(why) = holds(&line) else {
                 break;
@@ -165,7 +166,7 @@ fn carried_again(
 
 /// Whether the claim the daemon's `line` answers holds, and why not.
 fn holds(line: &str) -> Result<(), String> {
-    match report::answered(line, "TESTD ").map(|claim| claim.answer) {
+    match report::answered(line, Speaker::Machine).map(|claim| claim.answer) {
         Some(report::Answer::Held) => Ok(()),
         Some(report::Answer::Failed(why) | report::Answer::Unbuilt(why)) => Err(why),
         _ => Err(format!("{line:?} is no answer")),

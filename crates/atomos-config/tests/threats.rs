@@ -9,10 +9,11 @@
 mod common;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Breaker, Check, derive};
+use atomos_config::expectations::{Breaker, derive};
 use atomos_config::schema::location::Lookup;
 use atomos_config::threats::{Allowed, of};
 use atomos_feeds::feed::Feed;
+use atomos_test_world::claim::{Argv, Check};
 
 use common::projects::{alone, machine, on};
 use common::refusals::{expect_contradiction_on, expect_invalid_on};
@@ -524,9 +525,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
     assert_eq!(
         taken.check,
         Check::CommandSucceeds {
-            argv: ["test", "!", "-e", "/run/atomos-feeds/changed"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["test", "!", "-e", "/run/atomos-feeds/changed"]),
         }
     );
     assert_eq!(

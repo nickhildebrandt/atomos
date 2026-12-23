@@ -5,8 +5,9 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
-    Breaker, Check, KERNEL_COMMAND_LINE, Level, UDF_SIGNATURES, udisks_mount_options,
+    Breaker, KERNEL_COMMAND_LINE, UDF_SIGNATURES, udisks_mount_options,
 };
+use atomos_test_world::claim::{Check, Level};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -66,8 +67,8 @@ fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
         panic!("a command claim");
     };
     assert_eq!(
-        argv,
-        &["/usr/sbin/modprobe", "--dry-run", "--verbose", "dccp"]
+        argv[..],
+        ["/usr/sbin/modprobe", "--dry-run", "--verbose", "dccp"]
     );
     assert_eq!(needle, "install /bin/false");
 
@@ -348,8 +349,8 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
             panic!("a command's answer: {:?}", claim.check);
         };
         assert_eq!(
-            argv,
-            &[
+            argv[..],
+            [
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
@@ -685,7 +686,7 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
     let claim = root_in_its_own_pids();
     assert!(matches!(
         claim.level,
-        atomos_config::expectations::Level::Three
+        atomos_test_world::claim::Level::Three
     ));
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);

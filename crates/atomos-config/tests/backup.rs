@@ -376,7 +376,7 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
         .into_iter()
         .find(|claim| claim.id == "backup:moment/data")
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &moment.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &moment.check else {
         panic!("a script: {:?}", moment.check);
     };
     assert!(
@@ -438,7 +438,7 @@ fn a_machine_backed_up_that_seals_its_journal_holds_its_backup_s_list_to_leaving
         .into_iter()
         .find(|claim| claim.id == "journal:sealing_key_never_snapshotted")
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &claim.check else {
         panic!("built: {:?}", claim.check);
     };
     assert!(

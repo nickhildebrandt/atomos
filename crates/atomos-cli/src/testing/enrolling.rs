@@ -353,7 +353,7 @@ pub(crate) mod tests {
         let der = a_db_key(keys.path());
         let output = Output::new(false);
         let path = keys.path().to_path_buf();
-        let carried = crate::testing::tests::wired("", "", Vec::new());
+        let carried = crate::testing::tests::wired("", &[], Vec::new());
         let enrolled = told(Some(&path), ("gw", &carried), &output).expect("its certificate");
         let store = atomos_qemu::variables::read(&enrolled.firmware().variables).expect("a store");
         for name in ["PK", "KEK"] {
@@ -432,7 +432,7 @@ pub(crate) mod tests {
             HardDrive::of_a_gpt(1, Guid::from_bytes([1; 16]), 2048, 2_097_152),
             atomos_image::load_option::LOADER,
         );
-        let mut carried = crate::testing::tests::wired("", "", Vec::new());
+        let mut carried = crate::testing::tests::wired("", &[], Vec::new());
         let path = keys.path().to_path_buf();
         let output = Output::new(false);
         let enrolled = told(Some(&path), ("gw", &carried), &output).expect("its certificate");
@@ -509,7 +509,7 @@ pub(crate) mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let output = Output::new(false);
-        let carried = crate::testing::tests::wired("", "", Vec::new());
+        let carried = crate::testing::tests::wired("", &[], Vec::new());
         let said = format!(
             "{:#}",
             told(None, ("gw", &carried), &output)
@@ -570,7 +570,7 @@ pub(crate) mod tests {
             )
             .expect("a key and its certificate")
         };
-        let mut carried = crate::testing::tests::wired("", "", Vec::new());
+        let mut carried = crate::testing::tests::wired("", &[], Vec::new());
         let output = Output::new(false);
         let path = ours.path().to_path_buf();
         for (keys, holds) in [(ours.path(), true), (theirs.path(), false)] {

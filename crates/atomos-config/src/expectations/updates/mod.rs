@@ -54,6 +54,7 @@
 
 use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
+use atomos_test_world::claim::Argv;
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
@@ -449,7 +450,7 @@ fn on_the_machine(index: u32) -> String {
 /// machine reaches can set its clock, it holds as well where the half is
 /// still what was read at boot ([`Unset`]). Under
 /// `timeout`, ten seconds past its wait.
-fn floor_held(asked: &Floored<'_>) -> Vec<String> {
+fn floor_held(asked: &Floored<'_>) -> Argv {
     let Floored {
         os_release,
         esp,
@@ -529,13 +530,15 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          {RAISE}: $(systemctl show -P ActiveState {RAISE} 2>&1) \
          $(systemctl show -P Result {RAISE} 2>&1){why_unraised}\"; exit 1"
     );
-    vec![
+    Argv::new(
         "timeout".to_owned(),
-        (seconds + 10).to_string(),
-        "bash".to_owned(),
-        "-c".to_owned(),
-        script,
-    ]
+        vec![
+            (seconds + 10).to_string(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            script,
+        ],
+    )
 }
 
 /// What the claims of the minimum ask on the machine, of `half` -- and,
@@ -704,13 +707,15 @@ fn checks_fall_back(origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "timeout".to_owned(),
-                "30".to_owned(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                checks_fall_back_asked(),
-            ],
+                vec![
+                    "30".to_owned(),
+                    "bash".to_owned(),
+                    "-c".to_owned(),
+                    checks_fall_back_asked(),
+                ],
+            ),
         },
     }
 }
@@ -729,13 +734,15 @@ fn checks_ordered(origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "timeout".to_owned(),
-                "30".to_owned(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                CHECKS_ORDERED.to_owned(),
-            ],
+                vec![
+                    "30".to_owned(),
+                    "bash".to_owned(),
+                    "-c".to_owned(),
+                    CHECKS_ORDERED.to_owned(),
+                ],
+            ),
         },
     }
 }
@@ -766,18 +773,20 @@ fn confined(
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "bash".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "shown=$(systemctl show --all --property={} {unit} | sort); \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "shown=$(systemctl show --all --property={} {unit} | sort); \
                      wanted=$(printf '{}' | sort); [ \"$shown\" = \"$wanted\" ] || \
                      {{ diff <(echo \"$shown\") <(echo \"$wanted\") | grep '^[<>]' | \
                      tr '\\n' ' '; exit 1; }}",
-                    properties.join(","),
-                    expected.replace('\n', "\\n")
-                ),
-            ],
+                        properties.join(","),
+                        expected.replace('\n', "\\n")
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -887,7 +896,7 @@ const ON_THE_MACHINE: Asked<'static> = Asked {
 /// failed, a boot marked bad, the program's failure, or the ESP's
 /// `EFI/Linux/` without the UKI. Under `timeout`, ten seconds past its wait,
 /// which the daemon waits out (testd's `patience_of`).
-fn blessed(asked: &Asked<'_>) -> Vec<String> {
+fn blessed(asked: &Asked<'_>) -> Argv {
     let Asked {
         os_release,
         bless_boot,
@@ -916,24 +925,25 @@ fn blessed(asked: &Asked<'_>) -> Vec<String> {
          its own name, is not there; {esp}/EFI/Linux holds: \
          $(ls {esp}/EFI/Linux 2>&1 | tr '\\n' ' ')\"; exit 1; }}"
     );
-    vec![
+    Argv::new(
         "timeout".to_owned(),
-        (seconds + 10).to_string(),
-        "bash".to_owned(),
-        "-c".to_owned(),
-        script,
-    ]
+        vec![
+            (seconds + 10).to_string(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            script,
+        ],
+    )
 }
 
 /// `script` run by `bash` after the words of the command line are read
 /// ([`THE_COMMAND_LINE`]).
 fn bash(script: &str) -> Check {
     Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "bash".to_owned(),
-            "-c".to_owned(),
-            format!("{THE_COMMAND_LINE}{script}"),
-        ],
+            vec!["-c".to_owned(), format!("{THE_COMMAND_LINE}{script}")],
+        ),
     }
 }
 

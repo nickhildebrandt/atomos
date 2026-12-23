@@ -5,6 +5,8 @@
 //! -- not the file that asks for it (round 14, the system's defaults) -- and
 //! every login bounded, asked from inside a login (Q-229).
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::memory::{SURVIVORS, Shares};
 use crate::schema::Config;
@@ -281,14 +283,16 @@ fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
             Origin::defaulted("memory")
         },
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "su".to_owned(),
-                "-s".to_owned(),
-                "/bin/sh".to_owned(),
-                "-c".to_owned(),
-                script,
-                LOGIN.to_owned(),
-            ],
+                vec![
+                    "-s".to_owned(),
+                    "/bin/sh".to_owned(),
+                    "-c".to_owned(),
+                    script,
+                    LOGIN.to_owned(),
+                ],
+            ),
         },
     };
     // A tmpfs of the login's own on it, a tenth of the memory: the machine's
@@ -439,6 +443,6 @@ const MADE_AT_BOOT: &str = "what the device was made with at boot, which only ma
                             reset made it again on a running machine, and all that was \
                             swapped to it would have to come back first";
 
-fn shell(script: &str) -> Vec<String> {
-    vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()]
+fn shell(script: &str) -> Argv {
+    Argv::from(["sh", "-c", script])
 }

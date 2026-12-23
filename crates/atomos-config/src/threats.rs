@@ -400,23 +400,19 @@ pub fn exposed<'a>(config: &'a Config, service: &'a Service) -> Vec<&'a str> {
         .collect()
 }
 
-/// The service narrowed to countries that `port` over `protocol` opens
-/// for on `network`, where the internet reaches into it (decision 0092):
+/// The service narrowed to countries that `port` opens for on `network`, where the internet reaches into it (decision 0092):
 /// the opening the early chain drops what comes from outside the countries
 /// of. None where the port is no such service's.
 #[must_use]
 pub fn narrowed_on<'a>(
     config: &'a Config,
     network: &str,
-    protocol: crate::schema::firewall::Protocol,
-    port: u16,
+    port: atomos_port::Port,
 ) -> Option<&'a Service> {
     config.services.iter().find(|service| {
         !service.countries.is_empty()
             && exposed(config, service).contains(&network)
-            && service
-                .ports()
-                .any(|(its, _)| its.protocol == protocol && its.number == port)
+            && service.ports().any(|(its, _)| its == port)
     })
 }
 

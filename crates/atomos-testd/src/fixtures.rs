@@ -40,9 +40,8 @@ use atomos_syscall::fs::{
     unlinkat,
 };
 use atomos_syscall_process::Errno;
-
-use crate::answer::Answer;
-use crate::claim::Claim;
+use atomos_test_world::answer::Answer;
+use atomos_test_world::claim::Claim;
 
 /// A file a test places, as the world names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -322,7 +321,7 @@ static MACHINE: std::sync::LazyLock<Placing> = std::sync::LazyLock::new(Placing:
 /// `claim` asked on the machine as [`crate::answer::about`] asks it, with
 /// its test's files in place ([`Placing::about`]).
 pub(crate) fn ask(claim: &Claim) -> Answer {
-    MACHINE.about(claim, crate::answer::about)
+    MACHINE.about(claim, |claim| crate::answer::about(&claim.check))
 }
 
 /// The directory `name` in `parent`, opened, never through a link -- made
@@ -472,19 +471,14 @@ pub(crate) mod tests {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::Path;
 
+    use atomos_test_world::answer::Answer;
+    use atomos_test_world::claim::Claim;
+
     use super::{Fixture, Placing, read};
-    use crate::answer::Answer;
-    use crate::claim::Claim;
 
     /// The test's claim.
     fn claim(id: &str) -> Claim {
-        Claim {
-            id: id.to_owned(),
-            origin: "tests.command:12".to_owned(),
-            live: false,
-            kind: "command-succeeds".to_owned(),
-            fields: vec!["true".to_owned()],
-        }
+        crate::tests::claimed(id, "command-succeeds", &["true"])
     }
 
     /// A machine of the test's own: its root, whose name service knows the
@@ -987,8 +981,7 @@ pub(crate) mod tests {
     fn the_machine_s_own_placing_asks_a_claim_of_atomos_s_as_it_is() {
         // What the daemon asks through: a claim no test of the operator's
         // makes places nothing, whatever the machine's world names.
-        let (claims, _) = crate::claim::read("system:root\t2\ttarget:-\tfile-exists\t/\n");
-        let own = &claims[0];
-        assert_eq!(super::ask(own), crate::answer::about(own));
+        let own = crate::tests::claimed("system:root", "path-is", &["/", "directory"]);
+        assert_eq!(super::ask(&own), crate::answer::about(&own.check));
     }
 }

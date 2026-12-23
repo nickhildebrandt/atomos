@@ -47,11 +47,13 @@ use atomos_image::uki::{self, Section};
 use atomos_output::{Outcome, Output, Summary};
 use atomos_qemu::machine::{Card, Network};
 use atomos_secret::SecretBox;
+use atomos_test_world::answer::Speaker;
+use atomos_test_world::claim::Claim;
 
 use self::booting::runs;
 use self::building::workspace;
 use self::disturbing::Disturbance;
-use self::report::{Answer, Claim};
+use self::report::Answer;
 use self::running::tested;
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
@@ -179,7 +181,9 @@ struct Carried {
     system: Option<crate::slot::Slot>,
     /// The memory it boots and runs in, by its UKI ([`plan::memory`]).
     memory: NonZeroU64,
-    claims: String,
+    /// Its claims, read from its claims file once: an image with a line
+    /// there that is no claim is refused before anything boots.
+    claims: Vec<Claim>,
     networks: String,
     world: String,
     /// Whether it is a test image already, which is booted as it is.
@@ -852,7 +856,7 @@ fn carried(path: &Path) -> Result<Carried> {
         String::from_utf8(bytes.to_vec())
             .with_context(|| format!("{display}: its {} section is not text", section.word()))
     };
-    let claims = section(Section::Claims)?;
+    let claims = claims(&section(Section::Claims)?).map_err(|why| anyhow!("{display}: {why}"))?;
     let networks = section(Section::Networks)?;
     let world = section(Section::World)?;
     let cmdline = section(Section::Cmdline)?;
@@ -924,15 +928,44 @@ fn carried(path: &Path) -> Result<Carried> {
     })
 }
 
-/// Whether the prober said a claim about itself does not hold.
+/// Every claim of `text`, the claims file an image carries.
+///
+/// # Errors
+///
+/// A line that is no claim -- of a file this atomos cannot read, or one
+/// damaged on the way -- named with the field it fails at, and how many
+/// more there are: a claim nobody reads would be answered by nobody, and
+/// the image is refused before it boots.
+fn claims(text: &str) -> Result<Vec<Claim>, String> {
+    let (claims, unreadable) = atomos_test_world::claim::read(text);
+    match unreadable.split_first() {
+        None => Ok(claims),
+        Some((first, [])) => Err(atomos_error::said(first)),
+        Some((first, rest)) => Err(format!(
+            "{}, and {} more line(s) that are no claim",
+            atomos_error::said(first),
+            rest.len()
+        )),
+    }
+}
+
+/// Whether the prober said a claim about itself does not hold: its own
+/// daemon's answers, as the machine's daemon says them -- or a line of its
+/// own claims file it could not read, `TESTD failed <line 7>`, a claim about
+/// itself nobody asked (docs/boot/testd.md, "What it says").
 fn prober_doubts_itself(said: &str) -> bool {
-    said.lines().any(|line| line.contains("TESTD failed "))
+    let unreadable = format!("{}failed <line ", Speaker::Machine.prefix());
+    said.lines().any(|line| {
+        line.contains(&unreadable)
+            || report::answered(line, Speaker::Machine)
+                .is_some_and(|claim| matches!(claim.answer, Answer::Failed(_)))
+    })
 }
 
 /// What the test found: how many claims came out how, and each that did not
 /// hold, was not asked, or is about what is not built, with the declaration
 /// it came from.
-fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
+fn summary(display: &str, networks: usize, claims: &[report::Claim]) -> Summary {
     let count = |kind: fn(&Answer) -> bool| claims.iter().filter(|c| kind(&c.answer)).count();
     let failed = count(|answer| matches!(answer, Answer::Failed(_)));
     let mut summary = Summary::new(if failed == 0 {
@@ -994,6 +1027,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_output::Summary;
+    use atomos_test_world::claim::Argv;
 
     use super::report::{Answer, Claim};
     use super::running::lines_of;
@@ -1003,7 +1037,7 @@ mod tests {
     /// `wires`, and nothing else: a UKI of no bytes.
     pub(super) fn wired(
         networks: &str,
-        claims: &str,
+        claims: &[atomos_test_world::claim::Claim],
         wires: Vec<super::plan::Wire>,
     ) -> super::Carried {
         super::Carried {
@@ -1017,7 +1051,7 @@ mod tests {
             },
             system: None,
             memory: super::plan::memory(0),
-            claims: claims.to_owned(),
+            claims: claims.to_vec(),
             networks: networks.to_owned(),
             world: String::new(),
             fitted: false,
@@ -1038,6 +1072,21 @@ mod tests {
         }
     }
 
+    /// A claim of `id` from `origin` that asks `check`, as the build makes
+    /// one about what the machine does: of level four.
+    pub(super) fn claimed(
+        id: &str,
+        origin: &str,
+        check: atomos_test_world::claim::Check,
+    ) -> atomos_test_world::claim::Claim {
+        atomos_test_world::claim::Claim {
+            id: id.to_owned(),
+            level: atomos_test_world::claim::Level::Four,
+            origin: origin.to_owned(),
+            check,
+        }
+    }
+
     /// A wire whose prober's card is `prober`, carrying `network` untagged.
     pub(super) fn wire(prober: &str, network: &str) -> super::plan::Wire {
         super::plan::Wire {
@@ -1055,7 +1104,7 @@ mod tests {
         // neighbour are given theirs in one run's directory, apart.
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
-        let mut carried = wired("", "", Vec::new());
+        let mut carried = wired("", &[], Vec::new());
         carried.mounts = vec![atomos_config::expectations::wire::StandIn {
             by_uuid: false,
             name: "atomos-work".to_owned(),
@@ -1127,10 +1176,10 @@ mod tests {
         // it an address on the one it joins by DHCP and is wired to, and
         // resolves for it -- and on one it is not wired to, nothing.
         let networks = "wan\tconsumer\tdhcp\t-\texposed\nlan\tprovider\t10.0.0.1/24\n";
-        let world = wired(networks, "", vec![wire("52:54:00:00:00:02", "wan")]).world_beside(&[]);
+        let world = wired(networks, &[], vec![wire("52:54:00:00:00:02", "wan")]).world_beside(&[]);
         assert!(world.leases && world.resolves, "{world:?}");
         assert!(!world.dials && !world.aired && !world.ways_out, "{world:?}");
-        let world = wired(networks, "", vec![wire("52:54:00:00:00:02", "lan")]).world_beside(&[]);
+        let world = wired(networks, &[], vec![wire("52:54:00:00:00:02", "lan")]).world_beside(&[]);
         assert!(!world.leases && !world.resolves, "{world:?}");
     }
 
@@ -1139,10 +1188,25 @@ mod tests {
         let ids = ["mounts:mounted/srv".to_owned(), "ssh:runs".to_owned()];
         assert_eq!(lines_of(ids.iter()), "mounts:mounted/srv\nssh:runs\n");
         assert_eq!(lines_of(std::iter::empty()), "");
-        assert!(prober_doubts_itself(
-            "TESTD answered 3\nTESTD failed testd:prober/clock\n"
+        let failed = atomos_test_world::answer::told(
+            atomos_test_world::answer::Speaker::Machine,
+            "testd:prober/clock",
+            "testd:-",
+            &atomos_test_world::answer::Answer::Failed("unsynchronised".to_owned()),
+        );
+        assert!(prober_doubts_itself(&format!(
+            "TESTD answered 3\n[ 4.2] {failed}\n"
+        )));
+        assert!(!prober_doubts_itself(
+            "TESTD answered 3\nTESTD ok testd:prober/clock [testd:-]\nTESTD passed\n"
         ));
-        assert!(!prober_doubts_itself("TESTD answered 3\nTESTD passed\n"));
+        assert!(prober_doubts_itself(
+            "TESTD failed <line 2>\tclaims, line 2, field 4: \"clock\" is no kind of claim\n"
+        ));
+        // What it probed of the machine under test is not about itself.
+        assert!(!prober_doubts_itself(
+            "TESTD probed failed ssh:reachable/private [ssh:-]\tno answer\n"
+        ));
     }
 
     #[test]
@@ -1196,6 +1260,21 @@ mod tests {
         }
     }
 
+    /// The one claim [`an_image_carrying`]'s UKI carries.
+    fn pools_imported() -> atomos_test_world::claim::Claim {
+        atomos_test_world::claim::Claim {
+            id: "storage:imported/data".to_owned(),
+            level: atomos_test_world::claim::Level::Three,
+            origin: "pools.name:2".to_owned(),
+            check: atomos_test_world::claim::Check::CommandSucceeds {
+                argv: Argv::new(
+                    "zpool".to_owned(),
+                    vec!["list".to_owned(), "data".to_owned()],
+                ),
+            },
+        }
+    }
+
     /// A UKI in `directory` as `image.efi` whose world is `world`, the
     /// system its command line names beside it as a build writes it
     /// (decision 0061): a UKI that carries `world`, for any world; and what
@@ -1204,6 +1283,9 @@ mod tests {
         directory: &Path,
     ) -> (impl Fn(&str) -> Vec<u8>, atomos_image::verity::Verity) {
         use atomos_image::uki::{Payload, Section, open};
+        let pools = pools_imported();
+        let claims =
+            atomos_test_world::claim::written(&pools.id, pools.level, &pools.origin, &pools.check);
         let stub = crate::slot::tests::stub();
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
@@ -1218,7 +1300,7 @@ mod tests {
                 &[
                     Payload {
                         section: Section::Claims,
-                        data: b"storage:imported/data\n",
+                        data: claims.as_bytes(),
                     },
                     Payload {
                         section: Section::Networks,
@@ -1475,7 +1557,7 @@ mod tests {
         std::fs::write(&path, &uki).expect("written");
 
         let carried = super::carried(&path).expect("carried");
-        assert_eq!(carried.claims, "storage:imported/data\n");
+        assert_eq!(carried.claims, [pools_imported()]);
         assert_eq!(carried.world, world);
         let members: Vec<(String, u32)> =
             atomos_pools::members::read(&super::stand_in::listed(&carried.members))
@@ -1732,7 +1814,7 @@ mod tests {
         assert_eq!(read.uki, b"MZ uki");
         // The boot loader the firmware has to trust: the one beside the UKI,
         // and for an image the firmware starts itself, none.
-        let mut carried = wired("", "", Vec::new());
+        let mut carried = wired("", &[], Vec::new());
         assert_eq!(carried.loader(), None);
         carried.system = Some(slot);
         assert_eq!(carried.loader(), Some(b"MZ, systemd-boot".as_slice()));
@@ -1788,6 +1870,34 @@ mod tests {
         assert_eq!(
             summary("gw.qcow2", 0, &[claim("a:held", Answer::Held)]),
             expected
+        );
+    }
+
+    #[test]
+    fn an_image_whose_claims_file_holds_a_line_that_is_no_claim_is_refused_naming_it() {
+        // Technique: partition of a claims file -- every line a claim, one
+        // line that is none among claims, several that are none. Oracle:
+        // the reader's own error for the first line it refuses, word for
+        // word (atomos_test_world::claim::Error), and how many more.
+        let pools = pools_imported();
+        let line =
+            atomos_test_world::claim::written(&pools.id, pools.level, &pools.origin, &pools.check);
+        assert_eq!(
+            super::claims(&format!("{line}\n{line}")),
+            Ok(vec![pools.clone(), pools])
+        );
+        let refused = super::claims(&format!("{line}a\t2\tf:-\tweather\n"))
+            .expect_err("a kind there is none of");
+        assert_eq!(
+            refused,
+            "claims, line 2, field 4: \"weather\" is no kind of claim"
+        );
+        let refused = super::claims("a\t2\tf:-\tweather\nb\t9\tf:-\tartefact\tuki\n")
+            .expect_err("two lines that are none");
+        assert_eq!(
+            refused,
+            "claims, line 1, field 4: \"weather\" is no kind of claim, and 1 more line(s) \
+             that are no claim"
         );
     }
 }

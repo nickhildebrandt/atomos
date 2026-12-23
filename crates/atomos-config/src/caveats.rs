@@ -503,7 +503,7 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
         for (port, written) in service.ports() {
             let Some((_, what)) = NOT_FOR_THE_INTERNET
                 .iter()
-                .find(|(number, _)| *number == port.number)
+                .find(|(number, _)| *number == port.number.get())
             else {
                 continue;
             };

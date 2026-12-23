@@ -2,11 +2,12 @@
 
 //! The clock: the servers a machine follows and the one it serves.
 
-use atomos_config::expectations::{Breaker, Check, Level};
+use atomos_config::expectations::Breaker;
 use atomos_config::schema::time::HYPERVISOR_CLOCK;
+use atomos_test_world::claim::{Argv, Check, Level};
 
 use super::common::claims::{claims, claims_on};
-use super::{COHERENT, HOME, argv, check_of};
+use super::{COHERENT, HOME, check_of};
 
 /// The project blocks of a router that provides `lan` and nothing else.
 const LAN: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
@@ -217,7 +218,7 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     assert_eq!(
         closed,
         Check::CommandSucceeds {
-            argv: argv(&[
+            argv: Argv::from([
                 "sh",
                 "-c",
                 "! grep -q ':0143 ' /proc/net/udp /proc/net/udp6"

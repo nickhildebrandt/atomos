@@ -500,7 +500,7 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
         address: Address::Tunnel(Tunnel {
             interface: link.name.clone(),
             address: link.address.clone(),
-            port: link.port,
+            port: link.port.get(),
             entry: link.entry.clone(),
             peers: vec![Peer {
                 public: link.peer.key.clone().unwrap_or_default(),
@@ -561,7 +561,7 @@ fn access(
     Some(Tunnel {
         interface,
         address: address.to_owned(),
-        port: access.port_or_default(),
+        port: access.port_or_default().get(),
         entry: format!("wireguard_{}", network.name.value),
         peers: access
             .peers
@@ -696,7 +696,7 @@ mod tests {
             entered: at,
             entry: "wireguard_ber-ham_gw-berlin".to_owned(),
             address: "192.168.38.1/32".to_owned(),
-            port: 51820,
+            port: atomos_port::Port::udp(51_820).number,
             port_at: None,
             sends: vec!["lan-ber".to_owned()],
             keepalive: true,

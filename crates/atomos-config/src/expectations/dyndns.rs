@@ -16,6 +16,8 @@
 //! That the service runs, and under its ceiling, is the hardening's claim
 //! (`hardening:confined/atomos-dyndns.service`).
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Why, covered, quoted};
 use crate::schema::Config;
 use crate::schema::dyndns::{CREDENTIAL, Dyndns, Protocol, SETTINGS, UNIT};
@@ -29,16 +31,14 @@ const ELSEWHERE: &str = "192.0.2.200";
 const KEPT_ASIDE: &str = "/run/atomos-dyndns.settings";
 
 /// The program's journal, this boot's.
-fn journal() -> Vec<String> {
-    [
+fn journal() -> Argv {
+    Argv::from([
         "journalctl",
         "--boot",
         &format!("--unit={UNIT}"),
         "--output=cat",
         "--no-pager",
-    ]
-    .map(str::to_owned)
-    .to_vec()
+    ])
 }
 
 /// The field a block keeps its record with, the kind as its name (Q-337):
@@ -102,10 +102,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     out.into_iter()
         .map(|mut claim| {
-            claim.check = Check::Unbuilt {
-                why: why.to_owned(),
-                claim: Box::new(claim.check),
-            };
+            claim.check = Check::unbuilt(why.to_owned(), claim.check);
             claim
         })
         .collect()
@@ -232,19 +229,21 @@ fn learned(name: &str, line: u64) -> Expectation {
         level: Level::Three,
         origin: Origin::declared("networks.internet", line),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "a=$(ip -4 -o address show dev {name} scope global | \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "a=$(ip -4 -o address show dev {name} scope global | \
                      awk '{{print $4}}' | cut -d/ -f1 | head -n 1) && test -n \"$a\" && {}",
-                    super::reading::says_line(
-                        &journal()[1..].join(" "),
-                        &format!("\"atomos-dyndns: the address is $a, as {name} says\""),
-                        super::reading::LATE
-                    )
-                ),
-            ],
+                        super::reading::says_line(
+                            &journal()[1..].join(" "),
+                            &format!("\"atomos-dyndns: the address is $a, as {name} says\""),
+                            super::reading::LATE
+                        )
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -258,11 +257,13 @@ fn given((field, line): (&str, u64)) -> Expectation {
         level: Level::Three,
         origin: Origin::declared(field, line),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "test".to_owned(),
-                "-s".to_owned(),
-                format!("/run/credentials/{UNIT}/{CREDENTIAL}"),
-            ],
+                vec![
+                    "-s".to_owned(),
+                    format!("/run/credentials/{UNIT}/{CREDENTIAL}"),
+                ],
+            ),
         },
     }
 }

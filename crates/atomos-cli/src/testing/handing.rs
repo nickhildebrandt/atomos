@@ -12,6 +12,7 @@ use atomos_cli::arguments::Borrowed;
 use atomos_config::schema::secret_floor::SAE_PASSPHRASE;
 use atomos_config::schema::vault::Unlock;
 use atomos_secret::SecretBox;
+use atomos_test_world::claim::{Check, Claim};
 
 use super::{Asked, Beside, Besides, Carried, Shadow, plan, qemu};
 
@@ -256,7 +257,7 @@ const THE_TESTS: &str = "atomos-test";
 /// in the directory the build would not have written.
 pub(super) fn devices(
     (keys, shared): (Option<&PathBuf>, Option<&Path>),
-    (tunnels, claims): (&[atomos_config::expectations::wire::Tunnel], &str),
+    (tunnels, claims): (&[atomos_config::expectations::wire::Tunnel], &[Claim]),
     borrowed: &[Borrowed],
 ) -> Result<Option<String>> {
     use std::fmt::Write as _;
@@ -348,7 +349,7 @@ pub(super) fn devices(
 fn lent(
     borrowed: &Borrowed,
     tunnels: &[atomos_config::expectations::wire::Tunnel],
-    claims: &str,
+    claims: &[Claim],
 ) -> Result<(String, String)> {
     let Borrowed {
         network,
@@ -373,12 +374,12 @@ fn lent(
     })?;
     // What the machine's tunnel holds for the device, as its claim asks
     // `wg show <tunnel> allowed-ips`: the device's key, a tab, its address.
-    let claimed = format!("wireguard:peer/{network}/{name}\t");
-    let declared = claims
-        .lines()
-        .find_map(|line| line.strip_prefix(&claimed))
-        .and_then(|rest| rest.split('\t').nth(3))
-        .and_then(|needle| needle.split_once("\\t"))
+    let claimed = format!("wireguard:peer/{network}/{name}");
+    let declared = atomos_test_world::claim::by_id(claims, &claimed)
+        .and_then(|claim| match &claim.check {
+            Check::CommandOutputContains { needle, .. } => needle.split_once('\t'),
+            _ => None,
+        })
         .ok_or_else(|| {
             anyhow!(
                 "{}: the image lets in no device {name:?} on {network:?}",
@@ -399,7 +400,7 @@ fn lent(
             "{}: its address is {}, and the image lets {name} in at {}",
             said(),
             joining.address,
-            declared.1.split("\\n").next().unwrap_or_default()
+            declared.1.trim_end()
         );
     }
     Ok((
@@ -493,7 +494,7 @@ pub(super) fn opened<'a>(shadow: &'a Shadow, credential: &'a Path) -> Result<qem
 pub(super) fn handed(
     run: &Path,
     carried: &Carried,
-    asking: &str,
+    asking: &[Claim],
     keys: Beside<'_>,
 ) -> Result<Vec<(&'static str, PathBuf)>> {
     let (provider, fed, hub) = keys.stood.map_or((None, None, None), |stood| {
@@ -526,7 +527,7 @@ pub(super) fn handed(
     )
     .context("signing the world the prober serves")?;
     [
-        ("claims", asking.to_owned()),
+        ("claims", claims_file(asking)),
         (
             "networks",
             beside(&carried.networks, |besides| &besides.world_networks),
@@ -561,6 +562,19 @@ pub(super) fn handed(
     )
     .map(|(name, text)| Ok((name, hand(run, name, &text)?)))
     .collect()
+}
+
+/// `claims` as the claims file holds them, a line each: what the prober
+/// asks. Written again by the one writer from the claims read once from the
+/// image ([`super::carried`]), so that the prober is handed what this run
+/// read -- every line of it a claim -- and nothing else.
+fn claims_file(claims: &[Claim]) -> String {
+    claims
+        .iter()
+        .map(|claim| {
+            atomos_test_world::claim::written(&claim.id, claim.level, &claim.origin, &claim.check)
+        })
+        .collect()
 }
 
 /// The names the resolvers of `world` -- the world the prober is handed,
@@ -613,8 +627,10 @@ mod tests {
     use std::path::Path;
 
     use atomos_cli::arguments::Borrowed;
+    use atomos_port::Port;
+    use atomos_test_world::claim::{Argv, Check, Claim, Level, WindowScale};
 
-    use super::{devices, fed, hand, instance_root, logins, proven};
+    use super::{claims_file, devices, fed, hand, instance_root, logins, proven};
 
     #[test]
     fn the_names_the_world_s_resolvers_prove_are_certified_each_once() {
@@ -637,6 +653,44 @@ mod tests {
     }
 
     #[test]
+    fn the_prober_is_handed_the_claims_the_run_read_as_the_build_writes_them() {
+        // Technique: round trip through the one writer and the one reader,
+        // with a field the line escapes and a kind whose last field is left
+        // out. Oracle: the build's own writer, line for line, and the
+        // reader giving back each claim it was handed.
+        let claims = vec![
+            Claim {
+                id: "wireguard:peer/lab/camera".to_owned(),
+                level: Level::Two,
+                origin: "networks.wireguard.peers.key:12".to_owned(),
+                check: Check::CommandOutputContains {
+                    argv: Argv::new("wg".to_owned(), vec!["show".to_owned(), "lab".to_owned()]),
+                    needle: "a2V5\t10.98.0.2/32\n".to_owned(),
+                },
+            },
+            Claim {
+                id: "firewall:synproxy/uplink/22".to_owned(),
+                level: Level::Four,
+                origin: "networks.internet:3".to_owned(),
+                check: Check::Synproxied {
+                    network: "uplink".to_owned(),
+                    port: Port::tcp(22),
+                    scale: WindowScale::of(7),
+                },
+            },
+        ];
+        let file = claims_file(&claims);
+        assert_eq!(
+            file,
+            "wireguard:peer/lab/camera\t2\tnetworks.wireguard.peers.key:12\tcommand-contains\t\
+             a2V5\\t10.98.0.2/32\\n\twg\tshow\tlab\n\
+             firewall:synproxy/uplink/22\t4\tnetworks.internet:3\tsynproxied\tuplink\ttcp/22\t7\n"
+        );
+        assert_eq!(atomos_test_world::claim::read(&file), (claims, Vec::new()));
+        assert_eq!(claims_file(&[]), "");
+    }
+
+    #[test]
     fn the_threat_feeds_are_handed_as_pages_with_the_key_the_test_s_vault_holds() {
         // Decision 0089: a feed without a key at its address; URLhaus at the
         // path its key is in, as the test's copy of the vault holds it; and
@@ -644,7 +698,7 @@ mod tests {
         use atomos_config::expectations::wire::Fed;
         use atomos_feeds::feed::Feed;
         use atomos_secret::SecretBox;
-        let mut carried = super::super::tests::wired("", "", Vec::new());
+        let mut carried = super::super::tests::wired("", &[], Vec::new());
         assert_eq!(fed(&carried, None, "gw").expect("none"), None);
         carried.feeds = vec![
             Fed {
@@ -752,7 +806,7 @@ mod tests {
         };
         let (hub_vault, hubs) = vault_of(&["backup_pull_keeper", "backup_host_keeper"]);
         let (machine_vault, machines) = vault_of(&["backup_restore_files", "backup_host_files"]);
-        let mut carried = super::super::tests::wired("", "", Vec::new());
+        let mut carried = super::super::tests::wired("", &[], Vec::new());
         assert_eq!(
             super::pulled_by(&carried, None, ("files", Some(&hub_vault))).expect("none"),
             None
@@ -881,7 +935,7 @@ mod tests {
 
     /// A gateway whose lab is a network of its own, with a camera whose key
     /// is `camera`'s public half -- and the claims its image carries.
-    fn a_lab(camera: &str) -> (atomos_config::schema::Config, String) {
+    fn a_lab(camera: &str) -> (atomos_config::schema::Config, Vec<Claim>) {
         let config = atomos_config::recommended::machine(
             &format!(
                 "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    internet: \
@@ -894,8 +948,10 @@ mod tests {
              upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
         )
         .expect("it assembles");
-        let claims =
+        let text =
             atomos_config::expectations::wire::write(&atomos_config::expectations::derive(&config));
+        let (claims, unreadable) = atomos_test_world::claim::read(&text);
+        assert_eq!(unreadable, [], "every line the build writes is a claim");
         (config, claims)
     }
 
@@ -998,6 +1054,52 @@ mod tests {
         ] {
             assert!(written.parse::<Borrowed>().is_err(), "{written}");
         }
+    }
+
+    #[test]
+    fn a_claim_of_the_device_s_id_that_asks_the_tunnel_nothing_lets_nobody_in() {
+        // Error guessing; oracle: a claim of the device's id that asks no
+        // command of the tunnel names no key, and the device is refused as
+        // one the image does not let in.
+        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let (config, mut claims) = a_lab(camera.public());
+        let world = atomos_config::expectations::wire::world_read(
+            &atomos_config::expectations::wire::world(&config),
+        )
+        .expect("the world");
+        let access = &config.wireguard[0];
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-borrowed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let own = temporary.path().join("camera.conf");
+        let text = atomos_engine::peers::file(
+            &config,
+            access,
+            &access.peers.value[0],
+            camera.private(),
+            "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
+        )
+        .expect("a file");
+        std::fs::write(&own, text).expect("written");
+        let device = claims
+            .iter_mut()
+            .find(|claim| claim.id == "wireguard:peer/lab/camera")
+            .expect("the device's claim");
+        device.check = atomos_test_world::claim::Check::MachineIdKept;
+        let refused = devices(
+            (None, None),
+            (&world.tunnels, &claims),
+            &[format!("lab/camera={}", own.display())
+                .parse::<Borrowed>()
+                .expect("a device's file")],
+        )
+        .expect_err("refused");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains("lets in no device"),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
     }
 
     #[test]

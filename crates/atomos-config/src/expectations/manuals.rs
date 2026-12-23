@@ -11,6 +11,8 @@
 //! firewall is on every machine this project builds (§12), so its manual page is
 //! the one that is always there to find.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin};
 
 /// What every image promises about its own documentation.
@@ -28,7 +30,7 @@ pub(super) fn derive() -> Vec<Expectation> {
             check: Check::CommandOutputContains {
                 // `-w` asks where the page is rather than formatting it, which is
                 // the same question with no pager in the way.
-                argv: vec!["man".to_owned(), "-w".to_owned(), "nft".to_owned()],
+                argv: Argv::new("man".to_owned(), vec!["-w".to_owned(), "nft".to_owned()]),
                 // The path, not the name: `man` says `No manual entry for nft` when
                 // it finds nothing, and a needle that appears in the failure is a
                 // claim that proves nothing.
@@ -47,11 +49,10 @@ pub(super) fn derive() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("manuals"),
             check: Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(
                     "systemctl".to_owned(),
-                    "is-enabled".to_owned(),
-                    "man-db.timer".to_owned(),
-                ],
+                    vec!["is-enabled".to_owned(), "man-db.timer".to_owned()],
+                ),
                 needle: "disabled".to_owned(),
             },
         },

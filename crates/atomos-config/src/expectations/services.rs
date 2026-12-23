@@ -10,13 +10,15 @@
 //! ceilings and the narrowing to a subnet on a network the internet is behind
 //! are the firewall's claims, made from the same openings.
 
+use atomos_port::Protocol;
+use atomos_test_world::claim::Argv;
+
 use super::hardening::UNCONFINED;
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, answers, dropped_in, installed,
     off_the_list, quoted,
 };
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::services::Service;
 
 /// The most `systemd-analyze security` may score a service's unit at, in
@@ -70,12 +72,14 @@ fn unit(service: &Service) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(
                     "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=ActiveState".to_owned(),
-                    unit.clone(),
-                ],
+                    vec![
+                        "show".to_owned(),
+                        "--property=ActiveState".to_owned(),
+                        unit.clone(),
+                    ],
+                ),
                 needle: "ActiveState=active".to_owned(),
             },
         },
@@ -88,12 +92,14 @@ fn unit(service: &Service) -> Vec<Expectation> {
             // As systemd shows a command it has read: the program, then
             // every word of it, a space apart.
             check: Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(
                     "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=ExecStart".to_owned(),
-                    unit.clone(),
-                ],
+                    vec![
+                        "show".to_owned(),
+                        "--property=ExecStart".to_owned(),
+                        unit.clone(),
+                    ],
+                ),
                 needle: format!(
                     "path={} ; argv[]={} ;",
                     program.first().map_or("", String::as_str),
@@ -107,12 +113,14 @@ fn unit(service: &Service) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "systemd-analyze".to_owned(),
-                    "security".to_owned(),
-                    format!("--threshold={SERVICE_EXPOSURE}"),
-                    unit,
-                ],
+                    vec![
+                        "security".to_owned(),
+                        format!("--threshold={SERVICE_EXPOSURE}"),
+                        unit,
+                    ],
+                ),
             },
         },
     ]
@@ -143,16 +151,18 @@ fn reads(service: &Service) -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::placed("services.reads", read),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "systemctl show --property=ReadOnlyPaths --value {} | tr ' ' '\\n' | \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "systemctl show --property=ReadOnlyPaths --value {} | tr ' ' '\\n' | \
                          grep -qxF {}",
-                        quoted(&unit),
-                        quoted(&read.value)
-                    ),
-                ],
+                            quoted(&unit),
+                            quoted(&read.value)
+                        ),
+                    ],
+                ),
             },
         })
         .collect()
@@ -173,7 +183,7 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
                 .reachable_from
                 .iter()
                 .find(|wanted| wanted.value == *network);
-            let narrowed = crate::threats::narrowed_on(config, network, port.protocol, port.number)
+            let narrowed = crate::threats::narrowed_on(config, network, port)
                 .and_then(|service| service.countries.first());
             match (wanted, narrowed) {
                 // Narrowed to countries (decision 0092): the prober stands at

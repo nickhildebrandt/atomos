@@ -16,6 +16,9 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use atomos_test_world::answer::{self, Broken, Speaker, Told, heard};
+use atomos_test_world::claim::Check;
+
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Answer {
@@ -38,17 +41,8 @@ pub(crate) struct Claim {
     pub(crate) answer: Answer,
 }
 
-/// What one daemon said of one claim.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Said {
-    Ok,
-    Failed(String),
-    Elsewhere(String),
-    Unbuilt(String),
-}
-
-/// Every claim in `claims` -- the image's claims file -- with its answer from
-/// what the image said and what the prober said.
+/// Every claim in `claims` -- the image's claims file, read -- with its
+/// answer from what the image said and what the prober said.
 ///
 /// The claim that the build wrote the UKI is answered by the UKI the image
 /// started: the file `atomos test` was handed, or the one a disk carries,
@@ -56,45 +50,49 @@ enum Said {
 /// (Q-187), by the `--leave-out` given: neither machine asked it. One in
 /// `here` the run answered itself, as it is there.
 pub(crate) fn answers(
-    claims: &str,
+    claims: &[atomos_test_world::claim::Claim],
     (image, prober): (&str, &str),
     (left, here): (
         &std::collections::BTreeMap<String, String>,
         &std::collections::BTreeMap<String, Answer>,
     ),
 ) -> Vec<Claim> {
-    let from_the_image = heard(image, "TESTD ");
-    let from_the_prober = heard(prober, "TESTD probed ");
+    let from_the_image = last_answers(image, Speaker::Machine);
+    let from_the_prober = last_answers(prober, Speaker::Prober);
     claims
-        .lines()
-        .filter_map(|line| {
-            let mut fields = line.split('\t');
-            let id = fields.next()?.to_owned();
-            let origin = fields.nth(1)?.to_owned();
-            let artefact = fields.next() == Some("artefact");
+        .iter()
+        .map(|carried| {
+            let id = carried.id.clone();
+            let origin = carried.origin.clone();
+            let artefact = matches!(carried.check, Check::ArtefactExists { .. });
             // The prober's answer where it asked, and otherwise the image's.
             let said = match from_the_prober.get(&id) {
-                Some(asked @ (Said::Ok | Said::Failed(_))) => Some(asked),
+                Some(
+                    asked @ (answer::Answer::Ok
+                    | answer::Answer::Measured(_)
+                    | answer::Answer::Failed(_)),
+                ) => Some(asked),
                 _ => from_the_image.get(&id),
             };
             if let Some(why) = left.get(&id) {
                 let answer = Answer::Unasked(why.clone());
-                return Some(Claim { id, origin, answer });
+                return Claim { id, origin, answer };
             }
             if let Some(answer) = here.get(&id) {
                 let answer = answer.clone();
-                return Some(Claim { id, origin, answer });
+                return Claim { id, origin, answer };
             }
             let answer = match (said, artefact) {
-                (Some(Said::Elsewhere(_)) | None, true) | (Some(Said::Ok), _) => Answer::Held,
-                (Some(Said::Failed(why)), _) => Answer::Failed(why.clone()),
-                (Some(Said::Unbuilt(why)), _) => Answer::Unbuilt(why.clone()),
-                (Some(Said::Elsewhere(why)), false) => {
+                (Some(answer::Answer::Elsewhere(_)) | None, true)
+                | (Some(answer::Answer::Ok | answer::Answer::Measured(_)), _) => Answer::Held,
+                (Some(answer::Answer::Failed(why)), _) => Answer::Failed(why.clone()),
+                (Some(answer::Answer::Unbuilt(why)), _) => Answer::Unbuilt(why.clone()),
+                (Some(answer::Answer::Elsewhere(why)), false) => {
                     Answer::Unasked(format!("{why}, and the prober did not ask it"))
                 }
                 (None, false) => Answer::Unasked("neither daemon answered it".to_owned()),
             };
-            Some(Claim { id, origin, answer })
+            Claim { id, origin, answer }
         })
         .collect()
 }
@@ -103,7 +101,8 @@ pub(crate) fn answers(
 /// prober's -- and ended it. A log is read while it is written, and a line
 /// reaches it in more than one write: `TESTD summary 72` is a summary not yet
 /// said.
-pub(crate) fn summed_up(said: &str, prefix: &str) -> bool {
+pub(crate) fn summed_up(said: &str, speaker: Speaker) -> bool {
+    let prefix = speaker.prefix();
     let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
     whole.lines().any(|line| {
         line.find(prefix)
@@ -114,7 +113,8 @@ pub(crate) fn summed_up(said: &str, prefix: &str) -> bool {
 /// Why a daemon could ask nothing at all, where it said so: `TESTD nothing`
 /// for a claims file it could not open, `TESTD probed nothing` for wires the
 /// prober could not stand on. A last line as much as a summary is.
-pub(crate) fn could_not(said: &str, prefix: &str) -> Option<String> {
+pub(crate) fn could_not(said: &str, speaker: Speaker) -> Option<String> {
+    let prefix = speaker.prefix();
     let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
     whole.lines().find_map(|line| {
         let at = line.find(prefix)?;
@@ -127,132 +127,39 @@ pub(crate) fn could_not(said: &str, prefix: &str) -> Option<String> {
     })
 }
 
-/// What a daemon said of each claim, by its id: every line that begins with
-/// `prefix` -- the image's `TESTD `, the prober's `TESTD probed ` -- and then
-/// what it found and the claim, `<id> [<origin>]`, and after a tab why.
-fn heard(said: &str, prefix: &str) -> BTreeMap<String, Said> {
+/// What `speaker` said of each claim, by its id, each by its last line.
+fn last_answers(said: &str, speaker: Speaker) -> BTreeMap<String, answer::Answer> {
     said.lines()
-        .filter_map(|line| one(line, prefix))
-        .map(|(id, _, said)| (id, said))
+        .filter_map(|line| heard::<answer::Answer>(line, speaker))
+        .map(|told| (told.id, told.verdict))
         .collect()
 }
 
-/// A line about one claim that begins with `prefix`, anywhere on it: the
-/// word after the prefix, the claim's id, its origin and why.
-fn parts<'a>(line: &'a str, prefix: &str) -> Option<(&'a str, &'a str, &'a str, String)> {
-    let rest = &line[line.find(prefix)? + prefix.len()..];
-    let (word, rest) = rest.split_once(' ')?;
-    let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
-    let (id, origin) = claim.split_once(" [")?;
-    Some((
-        word,
-        id,
-        origin.trim_end().trim_end_matches(']'),
-        why.trim_end().to_owned(),
-    ))
-}
-
-/// The claim one line answers, where it is a daemon's answer: its id, its
-/// origin and what was found.
-fn one(line: &str, prefix: &str) -> Option<(String, String, Said)> {
-    let (found, id, origin, why) = parts(line, prefix)?;
-    let said = match found {
-        "ok" => Said::Ok,
-        "failed" => Said::Failed(why),
-        "elsewhere" => Said::Elsewhere(why),
-        "unbuilt" => Said::Unbuilt(why),
-        _ => return None,
-    };
-    Some((id.to_owned(), origin.to_owned(), said))
-}
-
-/// How a claim came out of being broken (Q-230): broken, asked, mended and
-/// asked again.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Broken {
-    /// It failed while broken and held again once mended: as it should.
-    Failed,
-    /// It held while broken, which proves nothing, and that is why.
-    Held(String),
-    /// It did not hold again once mended, or could not be broken: the
-    /// breaker is wrong, and why.
-    Unmended(String),
-    /// Nothing broke it, and why.
-    None(String),
-}
-
-/// One claim, and how it came out of being broken.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct BrokenClaim {
-    pub(crate) id: String,
-    pub(crate) origin: String,
-    pub(crate) broken: Broken,
-}
-
-/// How one line of the breaking run says a claim came out, where it is
-/// one: `TESTD broken <word> <id> [<origin>]`, and after a tab why.
-pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
-    let (word, id, origin, why) = parts(line, "TESTD broken ")?;
-    let broken = match word {
-        "failed" => Broken::Failed,
-        "held" => Broken::Held(why),
-        "unmended" => Broken::Unmended(why),
-        "none" => Broken::None(why),
-        _ => return None,
-    };
-    Some(BrokenClaim {
-        id: id.to_owned(),
-        origin: origin.to_owned(),
-        broken,
-    })
-}
-
-/// How the id of each of the operator's own tests begins (Q-186).
-const OPERATORS: &str = "tests:";
-
-/// Whether the claim `id` is one of the operator's own tests.
-pub(crate) fn operators(id: &str) -> bool {
-    id.starts_with(OPERATORS)
-}
-
-/// Whether a claims file holds any of the operator's own tests.
-pub(crate) fn tests_in(claims: &str) -> bool {
-    claims.lines().any(|line| line.starts_with(OPERATORS))
-}
-
-/// The operator's own tests the image's daemon left to the prober: each it
+/// The operator's tests the image's daemon left to the prober: each it
 /// said is asked elsewhere, once, in the order it said them.
 pub(crate) fn left_to_the_prober(said: &str) -> Vec<String> {
     let mut left: Vec<String> = Vec::new();
-    for (id, _, said) in said.lines().filter_map(|line| one(line, "TESTD ")) {
-        if id.starts_with(OPERATORS) && matches!(said, Said::Elsewhere(_)) && !left.contains(&id) {
-            left.push(id);
+    for told in said
+        .lines()
+        .filter_map(|line| heard::<answer::Answer>(line, Speaker::Machine))
+    {
+        if atomos_test_world::claim::operators(&told.id)
+            && matches!(told.verdict, answer::Answer::Elsewhere(_))
+            && !left.contains(&told.id)
+        {
+            left.push(told.id);
         }
     }
     left
 }
 
-/// The claims a daemon said held, where its lines begin with `prefix`: each
-/// once, by its id, with its origin.
-pub(crate) fn held(said: &str, prefix: &str) -> BTreeMap<String, String> {
+/// The claims `speaker` said held: each once, by its id, with its origin.
+pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
     said.lines()
-        .filter_map(|line| answered(line, prefix))
+        .filter_map(|line| answered(line, speaker))
         .filter(|claim| claim.answer == Answer::Held)
         .map(|claim| (claim.id, claim.origin))
         .collect()
-}
-
-/// A claim, and how it came out of being broken, as the breaking run says
-/// it: the line [`broken`] reads.
-pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken) -> String {
-    let (word, why) = match came {
-        Broken::Failed => ("failed", ""),
-        Broken::Held(why) => ("held", why.as_str()),
-        Broken::Unmended(why) => ("unmended", why.as_str()),
-        Broken::None(why) => ("none", why.as_str()),
-    };
-    let separator = if why.is_empty() { "" } else { "\t" };
-    format!("TESTD broken {word} {id} [{origin}]{separator}{why}")
 }
 
 /// What the daemon's line says it did to the claim `id`, where it is its
@@ -270,26 +177,33 @@ pub(crate) fn done(line: &str, word: &str, id: &str) -> Option<Result<(), String
 }
 
 /// Every claim the breaking run said how it came out, each by its last line.
-pub(crate) fn every_broken(said: &str) -> Vec<BrokenClaim> {
+pub(crate) fn every_broken(said: &str) -> Vec<Told<Broken>> {
     let mut by_id = BTreeMap::new();
-    for claim in said.lines().filter_map(broken) {
-        by_id.insert(claim.id.clone(), claim);
+    for told in said
+        .lines()
+        .filter_map(|line| heard::<Broken>(line, Speaker::Breaker))
+    {
+        by_id.insert(told.id.clone(), told);
     }
     by_id.into_values().collect()
 }
 
-/// The answer one line of a daemon's gives a claim, as it arrives: none for
+/// The answer one line of `speaker`'s gives a claim, as it arrives: none for
 /// a line that is no answer, or says the claim is asked elsewhere -- the
 /// prober answers that one.
-pub(crate) fn answered(line: &str, prefix: &str) -> Option<Claim> {
-    let (id, origin, said) = one(line, prefix)?;
-    let answer = match said {
-        Said::Ok => Answer::Held,
-        Said::Failed(why) => Answer::Failed(why),
-        Said::Unbuilt(why) => Answer::Unbuilt(why),
-        Said::Elsewhere(_) => return None,
+pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Claim> {
+    let told = heard::<answer::Answer>(line, speaker)?;
+    let answer = match told.verdict {
+        answer::Answer::Ok | answer::Answer::Measured(_) => Answer::Held,
+        answer::Answer::Failed(why) => Answer::Failed(why),
+        answer::Answer::Unbuilt(why) => Answer::Unbuilt(why),
+        answer::Answer::Elsewhere(_) => return None,
     };
-    Some(Claim { id, origin, answer })
+    Some(Claim {
+        id: told.id,
+        origin: told.origin,
+        answer,
+    })
 }
 
 /// The claims and their answers as a JUnit report, which a CI reads (round
@@ -381,18 +295,76 @@ fn escaped(text: &str) -> String {
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_port::Port;
+    use atomos_test_world::answer::{Broken, Speaker, Told, told};
+    use atomos_test_world::claim::{Argv, Check};
+
+    use super::super::tests::claimed;
     use super::{
-        Answer, Broken, BrokenClaim, Claim, answered, answers, broken, broken_line, could_not,
-        done, every_broken, held, junit, left_to_the_prober, summed_up, tests_in,
+        Answer, Claim, answered, answers, could_not, done, every_broken, held, junit,
+        left_to_the_prober, summed_up,
     };
 
-    const CLAIMS: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
-        dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
-        ssh:reachable/private\t4\tssh.reachable_from:20\tport-open\tprivate\ttcp/22\tprivate\n\
-        ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
-        vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
-        services:ntp/dmz\t4\tnetworks.role:31\tport-open\tdmz\tudp/123\tdmz\n\
-        output:built/uki\t1\ttarget:2\tartefact\tuki\n";
+    /// The claims the image carries, as its claims file is read.
+    fn carried() -> Vec<atomos_test_world::claim::Claim> {
+        let command = |argv: Argv, needle: &str| Check::CommandOutputContains {
+            argv,
+            needle: needle.to_owned(),
+        };
+        let open = |network: &str, port| Check::PortReachableFrom {
+            network: network.to_owned(),
+            on: network.to_owned(),
+            port,
+        };
+        vec![
+            claimed(
+                "system:hostname/live",
+                "hostname:4",
+                command(Argv::from(["hostname"]), "gw"),
+            ),
+            claimed(
+                "dns:reaches/9.9.9.9",
+                "dns.upstream:12",
+                command(Argv::from(["dig", "a.root-servers.net"]), "198.41.0.4"),
+            ),
+            claimed(
+                "ssh:reachable/private",
+                "ssh.reachable_from:20",
+                open("private", Port::tcp(22)),
+            ),
+            claimed(
+                "ssh:reachable/uplink",
+                "ssh.reachable_from:20",
+                Check::PortNotReachableFrom {
+                    network: "uplink".to_owned(),
+                    on: "uplink".to_owned(),
+                    port: Port::tcp(22),
+                },
+            ),
+            claimed(
+                "vault:sealed",
+                "vault.unlock:-",
+                Check::unbuilt(
+                    "why".to_owned(),
+                    Check::CommandSucceeds {
+                        argv: Argv::new("systemctl".to_owned(), vec!["is-active".to_owned()]),
+                    },
+                ),
+            ),
+            claimed(
+                "services:ntp/dmz",
+                "networks.role:31",
+                open("dmz", Port::udp(123)),
+            ),
+            claimed(
+                "output:built/uki",
+                "target:2",
+                Check::ArtefactExists {
+                    kind: "uki".to_owned(),
+                },
+            ),
+        ]
+    }
 
     /// What the image said, as the document shows it, with what a console
     /// puts around it: the kernel's time, the journal's line again.
@@ -439,10 +411,6 @@ mod tests {
             left_to_the_prober(said),
             ["tests:telnet-closed", "tests:out"]
         );
-        assert!(tests_in(
-            "tests:out\t3\ttests.route:46\troutes\tprivate\tuplink\n"
-        ));
-        assert!(!tests_in(CLAIMS));
     }
 
     #[test]
@@ -453,7 +421,7 @@ mod tests {
             "dns:reaches/9.9.9.9".to_owned(),
             "left out: --leave-out dns:reaches/".to_owned(),
         )]);
-        let claims = answers(CLAIMS, (IMAGE, PROBER), (&left, &BTreeMap::new()));
+        let claims = answers(&carried(), (IMAGE, PROBER), (&left, &BTreeMap::new()));
         assert_eq!(
             answer(&claims, "dns:reaches/9.9.9.9"),
             &Answer::Unasked("left out: --leave-out dns:reaches/".to_owned())
@@ -464,7 +432,7 @@ mod tests {
     #[test]
     fn every_claim_has_one_answer_the_prober_s_where_it_asked() {
         let claims = answers(
-            CLAIMS,
+            &carried(),
             (IMAGE, PROBER),
             (&BTreeMap::new(), &BTreeMap::new()),
         );
@@ -512,7 +480,7 @@ mod tests {
                     TESTD ok system:hostname/live [hostname:4]\n";
         assert_eq!(
             answer(
-                &answers(CLAIMS, (said, ""), (&BTreeMap::new(), &BTreeMap::new())),
+                &answers(&carried(), (said, ""), (&BTreeMap::new(), &BTreeMap::new())),
                 "system:hostname/live"
             ),
             &Answer::Held
@@ -524,20 +492,20 @@ mod tests {
         let said = "TESTD probing: on every wire\n\
                     TESTD probed nothing\tprivate: no card has the address 52:54:00:a1:00:01\n";
         assert_eq!(
-            could_not(said, "TESTD probed "),
+            could_not(said, Speaker::Prober),
             Some("private: no card has the address 52:54:00:a1:00:01".to_owned())
         );
         assert_eq!(
             could_not(
                 "TESTD nothing /usr/lib/atomos/expectations could not be read\n",
-                "TESTD "
+                Speaker::Machine
             ),
             Some("/usr/lib/atomos/expectations could not be read".to_owned())
         );
-        assert_eq!(could_not(IMAGE, "TESTD "), None);
-        assert_eq!(could_not(PROBER, "TESTD probed "), None);
+        assert_eq!(could_not(IMAGE, Speaker::Machine), None);
+        assert_eq!(could_not(PROBER, Speaker::Prober), None);
         assert_eq!(
-            could_not("TESTD probed nothing\tprivate", "TESTD probed "),
+            could_not("TESTD probed nothing\tprivate", Speaker::Prober),
             None,
             "a line not yet ended"
         );
@@ -545,20 +513,23 @@ mod tests {
 
     #[test]
     fn a_daemon_has_summed_up_once_its_summary_line_is_there() {
-        assert!(summed_up(IMAGE, "TESTD "));
-        assert!(!summed_up(IMAGE, "TESTD probed "));
-        assert!(summed_up(PROBER, "TESTD probed "));
-        assert!(summed_up(PROBER, "TESTD "), "the prober's own summary");
-        assert!(!summed_up("TESTD ok a [b]\n", "TESTD "));
+        assert!(summed_up(IMAGE, Speaker::Machine));
+        assert!(!summed_up(IMAGE, Speaker::Prober));
+        assert!(summed_up(PROBER, Speaker::Prober));
         assert!(
-            !summed_up("TESTD ok a [b]\nTESTD summary 72", "TESTD "),
+            summed_up(PROBER, Speaker::Machine),
+            "the prober's own summary"
+        );
+        assert!(!summed_up("TESTD ok a [b]\n", Speaker::Machine));
+        assert!(
+            !summed_up("TESTD ok a [b]\nTESTD summary 72", Speaker::Machine),
             "a line not yet ended"
         );
     }
 
     #[test]
     fn each_line_is_an_answer_as_it_arrives_but_one_asked_elsewhere() {
-        let said = |line: &str| answered(line, "TESTD ");
+        let said = |line: &str| answered(line, Speaker::Machine);
         assert_eq!(
             said(
                 "[ 12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched"
@@ -580,20 +551,39 @@ mod tests {
         );
         assert_eq!(said("TESTD summary 1 answered, 1 failed"), None);
         assert_eq!(said("Welcome to gw!"), None);
+        let probed = "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]";
         assert_eq!(
-            answered(
-                "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]",
-                "TESTD probed "
-            )
-            .map(|claim| claim.answer),
+            answered(probed, Speaker::Prober).map(|claim| claim.answer),
             Some(Answer::Held)
+        );
+        assert_eq!(said(probed), None, "the prober's line is not the machine's");
+        // What was measured while it held is said beside `ok`, and it held;
+        // an id and a reason are heard back as they were before the line
+        // escaped them.
+        assert_eq!(
+            said("TESTD ok tests:quick [tests.latency:3]\t3.1 ms").map(|claim| claim.answer),
+            Some(Answer::Held)
+        );
+        let line = told(
+            Speaker::Machine,
+            "tests:a\tb",
+            "tests.file:4",
+            &atomos_test_world::answer::Answer::Failed("first\nsecond".to_owned()),
+        );
+        assert_eq!(
+            said(&line),
+            Some(Claim {
+                id: "tests:a\tb".to_owned(),
+                origin: "tests.file:4".to_owned(),
+                answer: Answer::Failed("first\nsecond".to_owned()),
+            })
         );
     }
 
-    /// The claims of [`CLAIMS`] as the image and the prober answered them.
+    /// The claims of [`carried`] as the image and the prober answered them.
     fn answered_claims() -> Vec<Claim> {
         answers(
-            CLAIMS,
+            &carried(),
             (IMAGE, PROBER),
             (&BTreeMap::new(), &BTreeMap::new()),
         )
@@ -738,7 +728,7 @@ mod tests {
         // the journal saying one again.
         let shown: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
             .lines()
-            .filter(|line| line.starts_with("TESTD broken "))
+            .filter(|line| line.starts_with(Speaker::Breaker.prefix()))
             .collect();
         assert_eq!(shown.len(), 5, "{shown:?}");
         let said = format!(
@@ -750,10 +740,10 @@ mod tests {
                 .join("\n"),
             shown[1]
         );
-        let claim = |id: &str, origin: &str, broken| BrokenClaim {
+        let claim = |id: &str, origin: &str, verdict| Told {
             id: id.to_owned(),
             origin: origin.to_owned(),
-            broken,
+            verdict,
         };
         assert_eq!(
             every_broken(&said),
@@ -783,9 +773,9 @@ mod tests {
                 ),
             ]
         );
-        assert!(summed_up(&said, "TESTD broken "));
+        assert!(summed_up(&said, Speaker::Breaker));
         assert!(
-            !summed_up(&said, "TESTD "),
+            !summed_up(&said, Speaker::Machine),
             "the breaking run's summary is not the answers'"
         );
     }
@@ -797,7 +787,7 @@ mod tests {
                     TESTD probed failed ssh:closed/uplink [ssh:-]\twhy\n\
                     [ 9.1] TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n";
         assert_eq!(
-            held(said, "TESTD probed ").into_iter().collect::<Vec<_>>(),
+            held(said, Speaker::Prober).into_iter().collect::<Vec<_>>(),
             [(
                 "ssh:reachable/private".to_owned(),
                 "ssh.reachable_from:20".to_owned()
@@ -816,22 +806,18 @@ mod tests {
         );
         assert_eq!(done("TESTD broke a:bc", "broke", "a:b"), None);
         assert_eq!(done("TESTD mended a:b", "broke", "a:b"), None);
-        // Said as the breaking run says it, and read back as it is read.
-        for came in [
-            Broken::Failed,
+        // A claim broken from a network and then by the image is said
+        // twice, and came out as its last line says.
+        let twice = [
             Broken::Held("it held while it was broken".to_owned()),
-            Broken::Unmended("it does not hold again: why".to_owned()),
-            Broken::None("why not".to_owned()),
-        ] {
-            let line = broken_line("ssh:reachable/private", "ssh.reachable_from:20", &came);
-            assert_eq!(
-                broken(&line),
-                Some(BrokenClaim {
-                    id: "ssh:reachable/private".to_owned(),
-                    origin: "ssh.reachable_from:20".to_owned(),
-                    broken: came,
-                })
-            );
-        }
+            Broken::Failed,
+        ]
+        .map(|came| told(Speaker::Breaker, "ssh:reachable/private", "ssh:-", &came))
+        .join("\n");
+        let broken = every_broken(&twice);
+        assert_eq!(
+            broken.iter().map(|came| &came.verdict).collect::<Vec<_>>(),
+            [&Broken::Failed]
+        );
     }
 }

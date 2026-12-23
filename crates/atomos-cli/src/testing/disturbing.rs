@@ -19,6 +19,8 @@ use anyhow::Result;
 use atomos_cli::arguments::LeftOut;
 use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
+use atomos_test_world::answer::Speaker;
+use atomos_test_world::claim::Claim;
 
 use super::failing_over;
 use super::impairment::{Conditions, Impairment};
@@ -289,9 +291,9 @@ pub(crate) struct Machines<'a> {
     /// The links of every wired segment the image is on, which a delay or a loss
     /// degrades.
     pub(crate) links: &'a Conditions,
-    /// The image's claims, as the claims file says them: what a degraded
-    /// link lets hold is read from their kinds.
-    pub(crate) claims: &'a str,
+    /// The image's claims: what a degraded link lets hold is read from
+    /// their kinds.
+    pub(crate) claims: &'a [Claim],
 }
 
 /// Do each of `chosen` to the machine, one after the other, each followed by
@@ -420,7 +422,7 @@ fn once(
     // after a reset or a reboot -- each ending in its summary.
     let said = image.until("every claim answered again", RECOVERING, |said| {
         said.get(from..)
-            .is_some_and(|since| report::summed_up(since, "TESTD "))
+            .is_some_and(|since| report::summed_up(since, Speaker::Machine))
     })?;
     if what != Disturbance::Cables {
         image.reboots_in_place(false)?;
@@ -449,24 +451,24 @@ fn asked_again(
     prober: Option<&mut dyn Asked>,
     dialled: &[(&str, &Concentrator)],
 ) -> Result<BTreeMap<String, String>> {
-    let mut again = report::held(round, "TESTD ");
+    let mut again = report::held(round, Speaker::Machine);
     if let Some(prober) = prober {
         told_where(prober, dialled)?;
         let from = prober.said().len();
         prober.tell("ask")?;
         let said = prober.until("the prober's round again", RECOVERING, &|said| {
             said.get(from..)
-                .is_some_and(|since| report::summed_up(since, "TESTD probed "))
+                .is_some_and(|since| report::summed_up(since, Speaker::Prober))
         })?;
         again.extend(report::held(
             said.get(from..).unwrap_or_default(),
-            "TESTD probed ",
+            Speaker::Prober,
         ));
         for id in report::left_to_the_prober(round) {
             let line = prober.told(&format!("ask {id}"), A_TEST, &|line| {
-                report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+                report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
             })?;
-            again.extend(report::held(&line, "TESTD probed "));
+            again.extend(report::held(&line, Speaker::Prober));
         }
     }
     Ok(again)
@@ -498,7 +500,7 @@ struct Asking<'a> {
 fn degraded(
     impairment: Impairment,
     asking: Asking<'_>,
-    (links, claims): (&Conditions, &str),
+    (links, claims): (&Conditions, &[Claim]),
     held: &BTreeMap<String, String>,
 ) -> Result<(Vec<(String, String)>, Vec<(String, String, String)>, String)> {
     links.impose(impairment);
@@ -547,7 +549,7 @@ fn asked_meanwhile(asking: Asking<'_>) -> Result<BTreeMap<String, String>> {
     image.tell("ask")?;
     let said = image.until("every claim answered meanwhile", RECOVERING, &|said| {
         said.get(from..)
-            .is_some_and(|since| report::summed_up(since, "TESTD "))
+            .is_some_and(|since| report::summed_up(since, Speaker::Machine))
     })?;
     asked_again(said.get(from..).unwrap_or_default(), prober, dialled)
 }
@@ -1242,6 +1244,9 @@ mod tests {
         // apart; the link is clear again afterwards, the round failed or
         // not. Technique: scenario with scripted daemons; oracle: the
         // brief's rule and the claims' kinds.
+        use atomos_port::Port;
+        use atomos_test_world::claim::Check;
+
         use super::super::impairment::{Conditions, Impairment, Line};
 
         let held: BTreeMap<String, String> = [
@@ -1253,7 +1258,17 @@ mod tests {
         .into_iter()
         .map(|(id, origin)| (id.to_owned(), origin.to_owned()))
         .collect();
-        let claims = "tests:quick\tL4\ttests.latency:3\tlatency\tlan\tlan\ttcp/53\t100\n";
+        let claims = [super::super::tests::claimed(
+            "tests:quick",
+            "tests.latency:3",
+            Check::Latency {
+                network: "lan".to_owned(),
+                on: "lan".to_owned(),
+                port: Port::tcp(53),
+                within: 100,
+                answered: true,
+            },
+        )];
         let mut image = Scripted::saying(&["TESTD ok dns:asks/lan [networks.role:4]\n\
              TESTD elsewhere tests:quick [tests.latency:3]\n\
              TESTD elsewhere tests:page [tests.http:7]\n\
@@ -1271,7 +1286,7 @@ mod tests {
             dialled: &[],
         };
         let (lost, beyond, took) =
-            super::degraded(Impairment::DELAY, asking, (&links, claims), &held)
+            super::degraded(Impairment::DELAY, asking, (&links, &claims), &held)
                 .expect("asked meanwhile");
         assert_eq!(
             lost,
@@ -1299,7 +1314,7 @@ mod tests {
             dialled: &[],
         };
         let why =
-            super::degraded(Impairment::LOSS, asking, (&links, ""), &held).expect_err("no round");
+            super::degraded(Impairment::LOSS, asking, (&links, &[]), &held).expect_err("no round");
         assert_eq!(why.to_string(), "every claim answered meanwhile: not said");
         assert_eq!(links.departure(&mut Line::seeded(1), now), Some(now));
 

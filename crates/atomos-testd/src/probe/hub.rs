@@ -15,9 +15,10 @@
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
+use atomos_test_world::unescape;
+
 use super::{Address, Prober, RUN, Stand, run};
 use crate::answer::{Running, start};
-use crate::claim::unescape;
 
 /// The port the backup's endpoint answers on, a hub's as a machine's.
 const PORT: u16 = 2022;

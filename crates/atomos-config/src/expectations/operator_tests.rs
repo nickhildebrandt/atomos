@@ -14,13 +14,14 @@
 //! machine's own daemon has answered, which is when the machine has come up
 //! (docs/boot/testd.md).
 
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::Argv;
 use atomos_yaml::Spanned;
 
 use super::{
     Breaker, CertFrom, Check, Expectation, Level, NameFrom, Origin, PageFrom, PathKind, Why,
 };
 use crate::schema::Config;
-use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
 
 /// Why a command's test has no breaker: the operator's, which says what is
@@ -113,7 +114,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             "tests.mount",
             mount.defined.line(),
             Level::Three,
-            turned(&["findmnt", "--mountpoint", &mount.value], not),
+            turned(Argv::from(["findmnt", "--mountpoint", &mount.value]), not),
             mounted(&mount.value, not),
         ),
         Kind::Unit(unit) => (
@@ -159,7 +160,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             "tests.user",
             account.defined.line(),
             Level::Two,
-            turned(&["getent", "passwd", &account.value], not),
+            turned(Argv::from(["getent", "passwd", &account.value]), not),
             Breaker::Unbreakable(
                 Why::Operators,
                 "an account of the operator's, which a service may be running as",
@@ -169,7 +170,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             "tests.group",
             group.defined.line(),
             Level::Two,
-            turned(&["getent", "group", &group.value], not),
+            turned(Argv::from(["getent", "group", &group.value]), not),
             Breaker::Unbreakable(
                 Why::Operators,
                 "a group of the operator's, which an account may be in",
@@ -282,7 +283,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         Kind::Latency(port, within) => return waited(test, port, within?, not),
         Kind::Port(written) => {
             let (network, on) = (from(test)?, test.asked_at()?.value.clone());
-            let port = parse_port(&written.value)?;
+            let port = Port::read(&written.value)?;
             (
                 "tests.port",
                 written.defined.line(),
@@ -467,7 +468,7 @@ fn waited(
         Check::Latency {
             network: from(test)?,
             on: test.asked_at()?.value.clone(),
-            port: parse_port(&port.value)?,
+            port: Port::read(&port.value)?,
             within: within.value.milliseconds(),
             answered: !not,
         },
@@ -494,7 +495,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 ports: ports
                     .value
                     .iter()
-                    .map(|port| parse_port(&port.value))
+                    .map(|port| Port::read(&port.value))
                     .collect::<Option<_>>()?,
                 answered: !not,
             },
@@ -507,7 +508,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             Check::Encrypted {
                 network,
                 on,
-                port: parse_port(&port.value)?,
+                port: Port::read(&port.value)?,
                 answered: !not,
             },
             unless_turned(
@@ -587,7 +588,7 @@ fn from(test: &Test) -> Option<String> {
 /// names one -- or, `not`, what does not.
 fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -> Option<Check> {
     let port = match port {
-        Some(written) => Some(parse_port(&written.value)?),
+        Some(written) => Some(Port::read(&written.value)?),
         None => None,
     };
     Some(match (port, not) {
@@ -620,21 +621,21 @@ fn a_file(path: &str, contains: Option<&str>, not: bool) -> Check {
             needle: needle.to_owned(),
         },
         (Some(needle), true) => Check::CommandOutputExcludes {
-            argv: words(&["cat", path]),
+            argv: Argv::from(["cat", path]),
             needle: needle.to_owned(),
         },
         (None, false) => Check::PathIs {
             path: path.to_owned(),
             kind: PathKind::File,
         },
-        (None, true) => succeeds(&["test", "!", "-e", path]),
+        (None, true) => succeeds(Argv::from(["test", "!", "-e", path])),
     }
 }
 
 /// A directory there, or not.
 fn a_directory(path: &str, not: bool) -> Check {
     if not {
-        succeeds(&["test", "!", "-d", path])
+        succeeds(Argv::from(["test", "!", "-d", path]))
     } else {
         Check::PathIs {
             path: path.to_owned(),
@@ -647,9 +648,9 @@ fn a_directory(path: &str, not: bool) -> Check {
 fn loaded(module: &str, not: bool) -> Check {
     let loaded = format!("/sys/module/{module}");
     if not {
-        succeeds(&["test", "!", "-d", &loaded])
+        succeeds(Argv::from(["test", "!", "-d", &loaded]))
     } else {
-        succeeds(&["test", "-d", &loaded])
+        succeeds(Argv::from(["test", "-d", &loaded]))
     }
 }
 
@@ -711,7 +712,7 @@ fn started_otherwise(unit: &str, not: bool) -> Breaker {
 
 /// A unit active, or not.
 fn active(unit: &str, not: bool) -> Check {
-    let argv = words(&["systemctl", "show", "--property=ActiveState", unit]);
+    let argv = Argv::from(["systemctl", "show", "--property=ActiveState", unit]);
     let needle = "ActiveState=active\n".to_owned();
     if not {
         Check::CommandOutputExcludes { argv, needle }
@@ -729,7 +730,7 @@ fn running(name: &str, not: bool) -> Check {
     } else {
         found.to_owned()
     };
-    succeeds(&["sh", "-c", &script, name])
+    succeeds(Argv::from(["sh", "-c", &script, name]))
 }
 
 /// A kernel setting holding `value`, or not.
@@ -737,13 +738,13 @@ fn set_to(key: &str, value: Option<&str>, not: bool) -> Check {
     let path = format!("/proc/sys/{}", key.replace('.', "/"));
     let value = value.unwrap_or_default().to_owned();
     if not {
-        succeeds(&[
+        succeeds(Argv::from([
             "sh",
             "-c",
             "test \"$(cat \"$0\")\" != \"$1\"",
             &path,
             &value,
-        ])
+        ]))
     } else {
         Check::FileEquals {
             path,
@@ -757,18 +758,18 @@ fn set_to(key: &str, value: Option<&str>, not: bool) -> Check {
 /// answer at all.
 fn command(argv: &[String], seconds: u32, not: bool) -> Check {
     let limit = seconds.to_string();
-    let mut run = vec!["timeout".to_owned(), limit];
+    let mut run = Argv::from(["timeout", &limit]);
     run.extend(argv.iter().cloned());
     if !not {
         return Check::CommandSucceeds { argv: run };
     }
-    let mut turned = words(&[
+    let mut turned = Argv::from([
         "sh",
         "-c",
         "\"$@\"; status=$?; test \"$status\" -ne 0 && test \"$status\" -ne 124",
         "sh",
     ]);
-    turned.extend(run);
+    turned.extend(run.iter().cloned());
     Check::CommandSucceeds { argv: turned }
 }
 
@@ -779,7 +780,7 @@ fn command(argv: &[String], seconds: u32, not: bool) -> Check {
 /// it within the test's `seconds`.
 fn journal_after(argv: &[String], (unit, contains): (&str, &str), seconds: u32) -> Check {
     let limit = seconds.to_string();
-    let mut run = words(&[
+    let mut run = Argv::from([
         super::reading::TESTD,
         "journal-after",
         "--unit",
@@ -804,7 +805,7 @@ fn scripted(script: &str, arguments: &[&str], not: bool) -> Check {
     } else {
         script.to_owned()
     };
-    let mut argv = words(&["sh", "-c", &script]);
+    let mut argv = Argv::from(["sh", "-c", &script]);
     argv.extend(arguments.iter().map(|word| (*word).to_owned()));
     Check::CommandSucceeds { argv }
 }
@@ -813,10 +814,10 @@ fn scripted(script: &str, arguments: &[&str], not: bool) -> Check {
 /// as the kernel lists its sockets in the machine's own network: a TCP
 /// socket listening, a UDP one bound. None for what is no port.
 fn listening(port: &str, not: bool) -> Option<Check> {
-    let port = parse_port(port)?;
+    let port = Port::read(port)?;
     let (tables, state) = match port.protocol {
-        crate::schema::firewall::Protocol::Tcp => ("/proc/net/tcp /proc/net/tcp6", "0A"),
-        crate::schema::firewall::Protocol::Udp => ("/proc/net/udp /proc/net/udp6", "07"),
+        Protocol::Tcp => ("/proc/net/tcp /proc/net/tcp6", "0A"),
+        Protocol::Udp => ("/proc/net/udp /proc/net/udp6", "07"),
     };
     Some(scripted(
         &format!(
@@ -830,10 +831,10 @@ fn listening(port: &str, not: bool) -> Option<Check> {
 
 /// A program and its words, holding where it ends with 0, or -- `not` --
 /// where it does not.
-fn turned(argv: &[&str], not: bool) -> Check {
+fn turned(argv: Argv, not: bool) -> Check {
     if not {
-        let mut turned = words(&["sh", "-c", "! \"$@\"", "sh"]);
-        turned.extend(argv.iter().map(|word| (*word).to_owned()));
+        let mut turned = Argv::from(["sh", "-c", "! \"$@\"", "sh"]);
+        turned.extend(argv.iter().cloned());
         Check::CommandSucceeds { argv: turned }
     } else {
         succeeds(argv)
@@ -841,11 +842,6 @@ fn turned(argv: &[&str], not: bool) -> Check {
 }
 
 /// A program and its words, holding where it ends with 0.
-fn succeeds(argv: &[&str]) -> Check {
-    Check::CommandSucceeds { argv: words(argv) }
-}
-
-/// Words, owned.
-fn words(argv: &[&str]) -> Vec<String> {
-    argv.iter().map(|word| (*word).to_owned()).collect()
+fn succeeds(argv: Argv) -> Check {
+    Check::CommandSucceeds { argv }
 }

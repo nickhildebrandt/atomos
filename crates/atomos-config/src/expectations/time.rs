@@ -26,6 +26,8 @@
 //! let it be the source the clock follows -- it, by the name chrony gives
 //! it, where the unit handed it to chrony, and nothing else unproven.
 
+use atomos_test_world::claim::Argv;
+
 use super::{
     Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, TlsFrom,
     dropped_in_sections,
@@ -57,7 +59,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: Origin::defaulted("time"),
         check: Check::CommandSucceeds {
-            argv: vec!["chronyc".to_owned(), "-n".to_owned(), "tracking".to_owned()],
+            argv: Argv::new(
+                "chronyc".to_owned(),
+                vec!["-n".to_owned(), "tracking".to_owned()],
+            ),
         },
     };
     // A network this machine runs has an address with a prefix; validation
@@ -97,11 +102,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: Origin::defaulted("time"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                "! grep -q ':0143 ' /proc/net/udp /proc/net/udp6".to_owned(),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    "! grep -q ':0143 ' /proc/net/udp /proc/net/udp6".to_owned(),
+                ],
+            ),
         },
     };
     [kept, closed]
@@ -229,17 +236,14 @@ fn asked_first(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(),
                     // What chrony said of every source, where it is not
                     // so: the state it gives the router is the answer.
                     "said=$(chronyc -c -N sources; chronyc -c -N authdata) && printf '%s\\n' \
                      \"$said\" | grep -qE \"^\\^,[^,]*,$0,[1-9][0-9]*,-?[0-9]+,[0-7]*[1-7][0-7]*,\" \
                      || { printf '%s\\n' \"$said\"; exit 1; }"
                         .to_owned(),
-                    clock.to_owned(),
-                ],
+                    clock.to_owned()]),
             },
         });
     }
@@ -291,15 +295,17 @@ fn authenticated(config: &Config) -> Expectation {
         level: Level::Three,
         origin: source(config),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{exempt}{SELECTDATA} | awk -F,{unless} 'NF > 9 && $3 != \"Y\" && $9 != \"N\"\
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "{exempt}{SELECTDATA} | awk -F,{unless} 'NF > 9 && $3 != \"Y\" && $9 != \"N\"\
                      {spared} {{ print \"selectable, and proves nothing: \" $0; found = 1 }} END \
                      {{ exit found }}'"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -366,27 +372,29 @@ fn synchronised(config: &Config) -> Option<Expectation> {
         level: Level::Four,
         origin: source(config),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                // And, where it follows none, what each source is to
-                // chrony, in the order it lists them -- its state, `?`
-                // unreachable, `M` too few answers, `x` a falseticker and
-                // `d` too far among them; its reach, which answers came, in
-                // octal; the interval its offset lies in, in seconds; and
-                // the frequency and skew of its samples, in parts per
-                // million, where a source whose clock moved under it shows
-                // as one far from every other: why none agree, on one line.
-                format!(
-                    "{chosen}{SELECTDATA} | grep -q {followed} || {{ printf 'follows none: states %s, \
+                vec![
+                    "-c".to_owned(),
+                    // And, where it follows none, what each source is to
+                    // chrony, in the order it lists them -- its state, `?`
+                    // unreachable, `M` too few answers, `x` a falseticker and
+                    // `d` too far among them; its reach, which answers came, in
+                    // octal; the interval its offset lies in, in seconds; and
+                    // the frequency and skew of its samples, in parts per
+                    // million, where a source whose clock moved under it shows
+                    // as one far from every other: why none agree, on one line.
+                    format!(
+                        "{chosen}{SELECTDATA} | grep -q {followed} || {{ printf 'follows none: states %s, \
                      reach %s, intervals %s, frequencies %s, skews %s\\n' \
                      \"$(printf '%s\\n' \"$said\" | cut -d, -f1 | tr -d '\\n')\" \
                      \"$(chronyc -c -n sources | cut -d, -f6 | paste -s -d ' ')\" \
                      \"$(printf '%s\\n' \"$said\" | cut -d, -f8,9 | tr , : | paste -s -d ' ')\" \
                      \"$(chronyc -c -n sourcestats | cut -d, -f5 | paste -s -d ' ')\" \
                      \"$(chronyc -c -n sourcestats | cut -d, -f6 | paste -s -d ' ')\"; exit 1; }}"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     })
 }
@@ -428,21 +436,23 @@ fn hypervisor_clock(config: &Config) -> Option<Expectation> {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                // The reference clock, `#`, its state, its name, its
-                // stratum, how often it is polled, and its reach, in octal:
-                // one reading of the last eight at least. What chrony said
-                // of every source where it is not so.
-                format!(
-                    "[ \"$(systemd-detect-virt --vm)\" != kvm ] && [ \"$(systemctl show \
+                vec![
+                    "-c".to_owned(),
+                    // The reference clock, `#`, its state, its name, its
+                    // stratum, how often it is polled, and its reach, in octal:
+                    // one reading of the last eight at least. What chrony said
+                    // of every source where it is not so.
+                    format!(
+                        "[ \"$(systemd-detect-virt --vm)\" != kvm ] && [ \"$(systemctl show \
                      --property=ConditionResult --value {unit})\" = no ] && exit 0; \
                      said=$(chronyc -c -n sources) && printf '%s\\n' \"$said\" | grep -qE \
                      '^#,[^,]*,{HYPERVISOR_CLOCK_REFID},[0-9]+,-?[0-9]+,[0-7]*[1-7][0-7]*,' || \
                      {{ printf 'reads no clock of the hypervisor:\\n%s\\n' \"$said\"; exit 1; }}"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     })
 }

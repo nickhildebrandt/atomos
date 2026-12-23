@@ -7,8 +7,10 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_test_world::answer::Answer;
+
 use super::{ARRIVING, PATIENCE, run};
-use crate::answer::{Answer, output_within};
+use crate::answer::output_within;
 
 /// The address `name` is answered with by the router of the network in
 /// `namespace` -- its provider, whose resolver answers the machines on it by

@@ -32,6 +32,8 @@
 //! the QEMU test of the media stack: no claim at boot has a person's
 //! session to ask.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, HARDENING_DROP_IN, Level, Origin, PathKind};
 use crate::accounts::NO_PERSON;
 use crate::media::{
@@ -140,7 +142,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), scored(unit)],
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), scored(unit)]),
             },
         });
     }
@@ -153,14 +155,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: origin.clone(),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "su".to_owned(),
-                "-s".to_owned(),
-                "/bin/sh".to_owned(),
-                "-c".to_owned(),
-                for_people_only(),
-                (*account).to_owned(),
-            ],
+                vec![
+                    "-s".to_owned(),
+                    "/bin/sh".to_owned(),
+                    "-c".to_owned(),
+                    for_people_only(),
+                    (*account).to_owned(),
+                ],
+            ),
         },
     }));
     // The free plugins at the desktop session's line; the consented ones at

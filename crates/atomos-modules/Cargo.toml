@@ -99,6 +99,9 @@ atomos-modulekit = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# A port with its protocol, as the configuration names one and a claim asks
+# of it: the firewall's rules are written from the same type.
+atomos-port = { workspace = true }
 atomos-template = { workspace = true }
 # The journal's sealing (Q-439): the keys its verification key is escrowed
 # to, written as the keyring's `escrow` reads them, the escrow's name and
@@ -144,6 +147,9 @@ atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# The claims the modules' tests read back from the configuration, as the
+# test daemon reads them: the protocol's types, which no module needs.
+atomos-test-world = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); and a server an oracle starts, on a port proven its own.
