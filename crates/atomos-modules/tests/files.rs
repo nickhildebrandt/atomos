@@ -207,7 +207,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
     shipped.file("thing", b"x\n", 0o644);
 
     let step = Step::new(
-        "files",
+        atomos_modules::files::ID,
         "copy thing to /var/lib/thing",
         atomos_modulekit::limit::Limit::minutes(1),
     )
@@ -593,7 +593,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     shipped.file("thing", b"x\n", 0o644);
 
     let step = Step::new(
-        "files",
+        atomos_modules::files::ID,
         "copy thing to /srv/thing",
         atomos_modulekit::limit::Limit::minutes(1),
     )
@@ -638,7 +638,7 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
     let shipped = Shipped::new("owner-packaged");
     shipped.file("thing", b"x\n", 0o644);
     let step = Step::new(
-        "files",
+        atomos_modules::files::ID,
         "copy thing to /srv/thing",
         atomos_modulekit::limit::Limit::minutes(1),
     )
@@ -726,7 +726,7 @@ fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
 /// that it replaces what atomos writes there.
 fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::step::Step {
     let step = atomos_modulekit::step::Step::new(
-        "files",
+        atomos_modules::files::ID,
         format!("copy thing to {to}"),
         atomos_modulekit::limit::Limit::minutes(1),
     )
@@ -751,7 +751,10 @@ fn copied_over(written: &str, step: &atomos_modulekit::step::Step) -> Result<Roo
     let shipped = Shipped::new("replaces");
     shipped.file("thing", b"ours\n", 0o644);
     let mut record = atomos_modulekit::written::Written::default();
-    record.wrote("apt", &[written.trim_start_matches('/').to_owned()].into());
+    record.wrote(
+        atomos_modules::apt::ID,
+        &[written.trim_start_matches('/').to_owned()].into(),
+    );
     let mut image = common::image();
     atomos_modules::files::Files
         .run(

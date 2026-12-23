@@ -430,7 +430,7 @@ fn every_served_network_is_a_step_of_its_own() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-    let summaries: Vec<&str> = plan::steps_of(&plan, "networks")
+    let summaries: Vec<&str> = plan::steps_of(&plan, atomos_modules::networks::ID)
         .iter()
         .map(|planned| planned.step.summary.as_str())
         .collect();
@@ -469,7 +469,7 @@ fn a_served_network_s_step_without_the_domain_is_refused_rather_than_guessed_at(
     };
     for missing in ["instance", "full_name"] {
         let mut step = Step::new(
-            "networks",
+            atomos_modules::networks::ID,
             "serve something",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -507,7 +507,7 @@ fn a_pooled_network_s_step_without_its_subdomain_is_refused_rather_than_named_un
         written: &atomos_modulekit::written::Written::default(),
     };
     let step = Step::new(
-        "networks",
+        atomos_modules::networks::ID,
         "serve something",
         atomos_modulekit::limit::Limit::minutes(1),
     )
@@ -544,7 +544,7 @@ fn a_neighbour_without_its_card_s_field_is_refused_rather_than_named_for_anybody
     // name bound to nothing would be a name anybody takes (decision 0076).
     let Err(error) = atomos_modules::networks::Networks.run(
         &Step::new(
-            "networks",
+            atomos_modules::networks::ID,
             "serve something",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -594,7 +594,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
     refused(
         Step::new(
-            "networks",
+            atomos_modules::networks::ID,
             "serve something",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
@@ -603,7 +603,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     );
     refused(
         Step::new(
-            "networks",
+            atomos_modules::networks::ID,
             "serve something",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -616,7 +616,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // asks somewhere nobody chose (Q-053), so it is refused rather than guessed.
     refused(
         Step::new(
-            "networks",
+            atomos_modules::networks::ID,
             "let NetworkManager own the interfaces",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -628,7 +628,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // Nor whether it dials, which decides what NetworkManager may open (Q-112).
     refused(
         Step::new(
-            "networks",
+            atomos_modules::networks::ID,
             "let NetworkManager own the interfaces",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -642,7 +642,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // NetworkManager's at all (CIS 3.1.2).
     refused(
         Step::new(
-            "networks",
+            atomos_modules::networks::ID,
             "let NetworkManager own the interfaces",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -658,7 +658,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // pulled (measurement 0058).
     refused(
         Step::new(
-            "networks",
+            atomos_modules::networks::ID,
             "let NetworkManager own the interfaces",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -694,7 +694,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     ] {
         let Err(error) = module.run(
             &Step::new(
-                id,
+                atomos_modulekit::module::ModuleId::new(id),
                 "serve something",
                 atomos_modulekit::limit::Limit::minutes(1),
             ),
@@ -2564,7 +2564,7 @@ fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
     let run = |key: &str, value: &str| {
         let mut image = common::image();
         let step = Step::new(
-            "networks",
+            atomos_modules::networks::ID,
             "bind the networks",
             atomos_modulekit::limit::Limit::minutes(1),
         )

@@ -598,6 +598,29 @@ pub enum Command {
         #[command(subcommand)]
         what: Refusals,
     },
+
+    /// The modules atomos builds images from: each with what it needs on
+    /// its machine and in its project, and what needs it (Q-464, roadmap
+    /// M3.60).
+    Module {
+        /// What to ask.
+        #[command(subcommand)]
+        what: Modules,
+    },
+}
+
+/// What can be asked of the modules.
+#[derive(Debug, Subcommand)]
+pub enum Modules {
+    /// Every module, in the order their steps run, each with its needs.
+    List,
+
+    /// One module: what it needs on its machine and in its project, what it
+    /// comes after, and which modules need it.
+    Show {
+        /// The module, by its name: `zfs`.
+        module: String,
+    },
 }
 
 /// What can be asked of a machine's DNS threat protection.

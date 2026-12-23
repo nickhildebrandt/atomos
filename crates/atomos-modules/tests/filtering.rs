@@ -369,7 +369,7 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
     let mut image = common::image();
     let sandbox = Recording::default();
     let mut step = atomos_modulekit::step::Step::new(
-        "firewall",
+        atomos_modules::firewall::ID,
         "close everything",
         atomos_modulekit::limit::Limit::minutes(1),
     );

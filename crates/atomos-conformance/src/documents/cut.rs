@@ -57,7 +57,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/journal.rs",
-                    "pub const ID: &str = \"journal\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"journal\");\n",
                 ),
                 (
                     "docs/modules/journal.md",
@@ -71,7 +71,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/ssh.rs",
-                    "pub const ID: &str = \"ssh\";\nfn f() { systemd::harden(image, &X); }\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"ssh\");\nfn f() { systemd::harden(image, &X); }\n",
                 ),
                 (
                     "docs/modules/ssh.md",
@@ -101,11 +101,11 @@ pub(crate) const RULE: Rule = Rule {
         files: &[
             (
                 "crates/atomos-modules/src/kiosk.rs",
-                "pub const ID: &str = \"kiosk\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"kiosk\");\n",
             ),
             (
                 "crates/atomos-modules/src/locale.rs",
-                "pub const ID: &str = \"locale\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"locale\");\n",
             ),
             (
                 "crates/atomos-modules/src/lib.rs",
@@ -113,7 +113,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
             (
                 "crates/atomos-modules/src/ssh.rs",
-                "pub const ID: &str = \"ssh\";\nfn f() { systemd::harden(image, &X); }\n",
+                "pub const ID: ModuleId = ModuleId::new(\"ssh\");\nfn f() { systemd::harden(image, &X); }\n",
             ),
             (
                 "docs/modules/kiosk.md",

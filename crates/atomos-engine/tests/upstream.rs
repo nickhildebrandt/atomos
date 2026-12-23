@@ -217,8 +217,8 @@ struct TestArchive {
 }
 
 impl Module for &'static TestArchive {
-    fn id(&self) -> &'static str {
-        "archive"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("archive")
     }
     fn cache_epoch(&self) -> u64 {
         1

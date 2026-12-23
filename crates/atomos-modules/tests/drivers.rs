@@ -208,7 +208,7 @@ fn a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alon
         let config = common::on(blocks, "hardware: [audio]\n");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, "drivers")
+        plan::steps_of(&plan, atomos_modules::drivers::ID)
             .first()
             .expect("the step")
             .key
@@ -225,7 +225,7 @@ fn the_same_categories_in_a_different_order_are_the_same_step() {
         let config = common::on(&sited_in("Europe/Vienna"), source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, "drivers")
+        plan::steps_of(&plan, atomos_modules::drivers::ID)
             .first()
             .expect("the step")
             .key
@@ -246,7 +246,7 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
     let mut image = common::image();
     let Err(error) = atomos_modules::drivers::Drivers.run(
         &Step::new(
-            "drivers",
+            atomos_modules::drivers::ID,
             "install and configure the drivers for gpu",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -276,7 +276,7 @@ fn a_step_with_nothing_in_it_says_so() {
     let mut image = common::image();
     let Err(error) = atomos_modules::drivers::Drivers.run(
         &Step::new(
-            "drivers",
+            atomos_modules::drivers::ID,
             "install and configure the drivers for nothing",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
@@ -432,7 +432,7 @@ fn the_country_reaches_the_key_only_where_it_decides_something() {
         let config = common::on(blocks, source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, "drivers")
+        plan::steps_of(&plan, atomos_modules::drivers::ID)
             .first()
             .expect("the step")
             .key
@@ -458,7 +458,7 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
     atomos_modules::drivers::Drivers
         .run(
             &Step::new(
-                "drivers",
+                atomos_modules::drivers::ID,
                 "install and configure the drivers for wifi",
                 atomos_modulekit::limit::Limit::minutes(1),
             )

@@ -456,8 +456,8 @@ fn said() -> Vec<String> {
 struct Recipe;
 
 impl atomos_modulekit::module::Module for Recipe {
-    fn id(&self) -> &'static str {
-        "recipe"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("recipe")
     }
     fn cache_epoch(&self) -> u64 {
         1
@@ -475,7 +475,7 @@ impl atomos_modulekit::module::Module for Recipe {
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             atomos_modulekit::step::Step::new(
-                "recipe",
+                atomos_modulekit::module::ModuleId::new("recipe"),
                 "build from source",
                 atomos_modulekit::limit::Limit::minutes(1),
             )

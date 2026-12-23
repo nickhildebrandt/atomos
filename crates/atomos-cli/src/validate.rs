@@ -47,6 +47,18 @@ pub(crate) fn every(
         reminders,
         acknowledged,
     } = crate::reading::located(config)?;
+    // What the project's machines need of each other, whichever of them
+    // are validated (Q-464): a need no machine meets refused before any is
+    // said valid. A machine that does not read is said by its own
+    // validation below, with its file and line; one not given, after those
+    // given have said theirs.
+    let unread = match crate::module::needs_met(&places) {
+        Ok(met) => {
+            met?;
+            None
+        }
+        Err(error) => Some(error),
+    };
     let mut public = Vec::new();
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
@@ -84,6 +96,7 @@ pub(crate) fn every(
         said(&held, output);
         return Err(last);
     }
+    unread.map_or(Ok(()), Err)?;
     let findings: Vec<atomos_config::warnings::Stopped> =
         atomos_config::warnings::unanswered_by_the_project(
             &acknowledged.file,
@@ -174,6 +187,10 @@ pub(crate) fn validate(
             .map_err(|error| read.lines.of(error))
     })?;
 
+    // The steps `derive` planned just now, asked again: a module that
+    // refuses the configuration was said there, with the file's line.
+    let modules = atomos_engine::plan::modules(config, &registry, &nothing_generated)?;
+
     let claims = expectations::derive(config);
     let mut summary = Summary::new("Configuration valid");
     summary.row(["File", display.as_str()]);
@@ -189,6 +206,10 @@ pub(crate) fn validate(
     summary.row(["Build steps", &plan.len().to_string()]);
     read.told(&mut summary);
     risk(&mut summary, config);
+    // What the machine's modules need on it comes with them (Q-464), and
+    // is said with why, never silently: a module nothing in the file asked
+    // for is one somebody reads about here first.
+    pulled(&mut summary, &modules);
 
     if show_plan {
         summary.section("Build plan");
@@ -200,7 +221,7 @@ pub(crate) fn validate(
             let key = planned.key.to_string();
             summary.row([
                 format!("{}.", index + 1),
-                planned.module.to_owned(),
+                planned.module.to_string(),
                 key.get(..12).unwrap_or(&key).to_owned(),
                 planned.step.limit.to_string(),
                 planned.step.summary.clone(),
@@ -212,7 +233,7 @@ pub(crate) fn validate(
     // justified where it is set, and read here (decision 0051).
     let long = long_limits(plan.steps.iter().map(|planned| {
         (
-            planned.module,
+            planned.module.word(),
             planned.step.summary.as_str(),
             planned.step.limit,
         )
@@ -257,6 +278,21 @@ pub(crate) fn validate(
             .map(|decision| (config.name.value.clone(), decision.decided)),
         answered,
     })
+}
+
+/// The modules the machine's modules need on it and its file does not ask
+/// for, each with the chain of needs that pulled it in (Q-464).
+fn pulled(summary: &mut Summary, modules: &atomos_modulekit::instances::Instances) {
+    let mut pulled = modules.pulled().peekable();
+    if pulled.peek().is_some() {
+        summary.section("Pulled in");
+    }
+    for (module, chain) in pulled {
+        summary.row([
+            module.to_string(),
+            atomos_modulekit::instances::Presence::said(chain),
+        ]);
+    }
 }
 
 /// Each claim the image carries, with its level and the line it is derived

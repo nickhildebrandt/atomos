@@ -43,13 +43,13 @@ use atomos_config::schema::{Config, SshUser, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "users";
+pub const ID: ModuleId = ModuleId::new("users");
 
 /// What separates the groups in a step's inputs.
 ///
@@ -88,7 +88,7 @@ fn in_order(users: &[atomos_config::schema::User]) -> Vec<&atomos_config::schema
 }
 
 impl Module for Users {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -100,7 +100,7 @@ impl Module for Users {
         crate::epochs::installs(ID)
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The account module has to be registered, or "these accounts are
         // created through it" is only a comment.
         &[account::ID]

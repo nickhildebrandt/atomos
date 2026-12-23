@@ -17,14 +17,14 @@ use atomos_config::project::Trust;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "trust";
+pub const ID: ModuleId = ModuleId::new("trust");
 
 /// Debian's authorities, and the program that makes the bundle of them.
 const PACKAGE: &str = "ca-certificates";
@@ -34,7 +34,7 @@ const PACKAGE: &str = "ca-certificates";
 pub struct TrustModule;
 
 impl Module for TrustModule {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -46,7 +46,7 @@ impl Module for TrustModule {
         crate::epochs::installs(ID)
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[apt::ID]
     }
 

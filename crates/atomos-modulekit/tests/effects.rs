@@ -100,14 +100,22 @@ fn a_write_covers_the_directories_on_the_way_to_it() {
 
 #[test]
 fn a_step_that_declares_nothing_touches_everything_and_one_that_declares_says_exactly_that() {
-    let silent = Step::new("m", "do it", atomos_modulekit::limit::Limit::minutes(1));
+    let silent = Step::new(
+        atomos_modulekit::module::ModuleId::new("m"),
+        "do it",
+        atomos_modulekit::limit::Limit::minutes(1),
+    );
     assert_eq!(silent.read_set(), &Places::Everything);
     assert_eq!(silent.write_set(), &Places::Everything);
 
-    let file = Step::new("m", "write it", atomos_modulekit::limit::Limit::minutes(1))
-        .reads_nothing()
-        .writes(Place::path("etc/one"))
-        .writes(Place::path("etc/two"));
+    let file = Step::new(
+        atomos_modulekit::module::ModuleId::new("m"),
+        "write it",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .reads_nothing()
+    .writes(Place::path("etc/one"))
+    .writes(Place::path("etc/two"));
     assert_eq!(file.read_set(), &Places::nothing());
     assert_eq!(
         file.write_set(),
@@ -115,7 +123,7 @@ fn a_step_that_declares_nothing_touches_everything_and_one_that_declares_says_ex
     );
 
     let program = Step::new(
-        "m",
+        atomos_modulekit::module::ModuleId::new("m"),
         "install it",
         atomos_modulekit::limit::Limit::minutes(1),
     )
@@ -127,7 +135,12 @@ fn a_step_that_declares_nothing_touches_everything_and_one_that_declares_says_ex
     // is the same either way.
     assert_eq!(
         file.canonical(),
-        Step::new("m", "write it", atomos_modulekit::limit::Limit::minutes(1)).canonical()
+        Step::new(
+            atomos_modulekit::module::ModuleId::new("m"),
+            "write it",
+            atomos_modulekit::limit::Limit::minutes(1)
+        )
+        .canonical()
     );
 }
 

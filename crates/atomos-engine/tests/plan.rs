@@ -28,8 +28,8 @@ struct Users {
 }
 
 impl Module for Users {
-    fn id(&self) -> &'static str {
-        "users"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("users")
     }
     fn cache_epoch(&self) -> u64 {
         self.epoch
@@ -43,7 +43,7 @@ impl Module for Users {
             .iter()
             .map(|user| {
                 let step = Step::new(
-                    "users",
+                    atomos_modulekit::module::ModuleId::new("users"),
                     format!("create {}", user.name.value),
                     atomos_modulekit::limit::Limit::minutes(1),
                 )
@@ -69,8 +69,8 @@ struct Always {
 }
 
 impl Module for Always {
-    fn id(&self) -> &'static str {
-        self.id
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new(self.id)
     }
     fn cache_epoch(&self) -> u64 {
         1
@@ -78,13 +78,18 @@ impl Module for Always {
     fn installs_packages(&self) -> bool {
         false
     }
-    fn after(&self) -> &'static [&'static str] {
-        self.after
+    fn after(&self) -> &'static [atomos_modulekit::module::ModuleId] {
+        Box::leak(
+            self.after
+                .iter()
+                .map(|&name| atomos_modulekit::module::ModuleId::new(name))
+                .collect(),
+        )
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new(
-                "always",
+                atomos_modulekit::module::ModuleId::new("always"),
                 "do the one thing",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -119,7 +124,11 @@ fn a_configuration_becomes_one_step_per_thing_it_asks_for() {
         .map(|planned| planned.step.summary.as_str())
         .collect();
     assert_eq!(summaries, ["create nick", "create ada"]);
-    assert!(plan.steps.iter().all(|planned| planned.module == "users"));
+    assert!(
+        plan.steps
+            .iter()
+            .all(|planned| planned.module == atomos_modulekit::module::ModuleId::new("users"))
+    );
 }
 
 #[test]
@@ -196,7 +205,11 @@ fn a_declared_order_decides_which_steps_come_first() {
     .expect("registers");
 
     let plan = plan::derive(&common::config(""), &registry, &nothing()).expect("a plan");
-    let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
+    let order: Vec<&str> = plan
+        .steps
+        .iter()
+        .map(|planned| planned.module.word())
+        .collect();
     assert_eq!(order, ["apt", "files"]);
 }
 
@@ -341,8 +354,8 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
     // The second would do nothing, and a plan that lists it says otherwise.
     struct Twice;
     impl Module for Twice {
-        fn id(&self) -> &'static str {
-            "twice"
+        fn id(&self) -> atomos_modulekit::module::ModuleId {
+            atomos_modulekit::module::ModuleId::new("twice")
         }
         fn cache_epoch(&self) -> u64 {
             1
@@ -353,13 +366,13 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
         fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Ok(vec![
                 Step::new(
-                    "twice",
+                    atomos_modulekit::module::ModuleId::new("twice"),
                     "the one thing",
                     atomos_modulekit::limit::Limit::minutes(1),
                 )
                 .with("to", "/etc/motd"),
                 Step::new(
-                    "twice",
+                    atomos_modulekit::module::ModuleId::new("twice"),
                     "the one thing again",
                     atomos_modulekit::limit::Limit::minutes(1),
                 )
@@ -378,10 +391,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
     assert!(
         matches!(
             error,
-            Error::Duplicate {
-                module: "twice",
-                ..
-            }
+            Error::Duplicate { module, .. } if module.word() == "twice"
         ),
         "{}",
         atomos_error::said(&error)
@@ -397,8 +407,8 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
 fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
     struct Refuses;
     impl Module for Refuses {
-        fn id(&self) -> &'static str {
-            "refuses"
+        fn id(&self) -> atomos_modulekit::module::ModuleId {
+            atomos_modulekit::module::ModuleId::new("refuses")
         }
         fn cache_epoch(&self) -> u64 {
             1
@@ -408,7 +418,7 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
         }
         fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Err(ModuleError::Unsupported {
-                module: "refuses",
+                module: atomos_modulekit::module::ModuleId::new("refuses"),
                 problem: "this needs a thing that does not exist".to_owned(),
             })
         }
@@ -434,9 +444,12 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
 fn the_steps_one_module_contributed_can_be_asked_for() {
     let plan =
         plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
-    assert_eq!(plan::steps_of(&plan, "users").len(), 2);
     assert_eq!(
-        plan::steps_of(&plan, "apt"),
+        plan::steps_of(&plan, atomos_modulekit::module::ModuleId::new("users")).len(),
+        2
+    );
+    assert_eq!(
+        plan::steps_of(&plan, atomos_modulekit::module::ModuleId::new("apt")),
         Vec::<&atomos_engine::plan::Planned>::new()
     );
 }
@@ -448,7 +461,7 @@ fn the_same_inputs_from_two_modules_are_two_keys() {
     // other is a wrong image.
     let key = |module: &'static str| {
         let step = Step::new(
-            module,
+            atomos_modulekit::module::ModuleId::new(module),
             "do the one thing",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -474,8 +487,8 @@ struct Touching {
 }
 
 impl Module for Touching {
-    fn id(&self) -> &'static str {
-        self.id
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new(self.id)
     }
     fn cache_epoch(&self) -> u64 {
         1
@@ -483,12 +496,17 @@ impl Module for Touching {
     fn installs_packages(&self) -> bool {
         false
     }
-    fn after(&self) -> &'static [&'static str] {
-        self.after
+    fn after(&self) -> &'static [atomos_modulekit::module::ModuleId] {
+        Box::leak(
+            self.after
+                .iter()
+                .map(|&name| atomos_modulekit::module::ModuleId::new(name))
+                .collect(),
+        )
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         let step = Step::new(
-            self.id,
+            self.id(),
             format!("touch for {}", self.id),
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -524,7 +542,11 @@ fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
     .expect("registers");
     let plan = plan::derive(&common::config(""), &registry, &nothing())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
+    let order: Vec<&str> = plan
+        .steps
+        .iter()
+        .map(|planned| planned.module.word())
+        .collect();
     assert_eq!(order, ["z-writer", "a-reader"]);
 }
 

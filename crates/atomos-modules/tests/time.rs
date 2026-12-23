@@ -246,7 +246,7 @@ fn the_step_says_which_of_the_two_it_is() {
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-        let steps = plan::steps_of(&plan, "time");
+        let steps = plan::steps_of(&plan, atomos_modules::time::ID);
         assert_eq!(steps.len(), 1);
         assert_eq!(steps[0].step.summary, expected);
     }
@@ -417,7 +417,7 @@ fn a_virtual_machine_s_step_is_not_a_real_machine_s() {
         let config = common::assembled_case(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, "time")[0]
+        plan::steps_of(&plan, atomos_modules::time::ID)[0]
             .step
             .inputs
             .get("hypervisor")
@@ -446,18 +446,18 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
     for step in [
         Step::new(
-            "time",
+            atomos_modules::time::ID,
             "keep the clock",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
         Step::new(
-            "time",
+            atomos_modules::time::ID,
             "keep the clock",
             atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("served", ""),
         Step::new(
-            "time",
+            atomos_modules::time::ID,
             "keep the clock",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -491,7 +491,7 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
 
     let Err(error) = atomos_modules::time::Time.run(
         &Step::new(
-            "time",
+            atomos_modules::time::ID,
             "keep the clock",
             atomos_modulekit::limit::Limit::minutes(1),
         )

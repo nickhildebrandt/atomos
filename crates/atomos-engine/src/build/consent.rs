@@ -29,6 +29,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
+use atomos_modulekit::module::ModuleId;
 
 use crate::index::{Catalogue, Entry};
 use crate::manifest::Package;
@@ -104,7 +105,7 @@ fn source_of<'e>(name: &'e str, entry: &'e Entry) -> &'e str {
 fn asked<'a>(
     name: &str,
     among: impl Iterator<Item = (&'a str, &'a Entry)>,
-    step: Option<&str>,
+    step: Option<ModuleId>,
 ) -> String {
     let needing: Vec<&str> = among
         .filter(|(_, entry)| {
@@ -226,6 +227,7 @@ fn refusal(config: &Config, refused: BTreeMap<String, Refused>) -> Result<(), Re
 
 #[cfg(test)]
 mod tests {
+    use atomos_modulekit::module::ModuleId;
     use atomos_modulekit::step::Step;
 
     use super::{Refusal, ahead, held};
@@ -393,7 +395,7 @@ mod tests {
         let catalogue = catalogue();
         let universe = Universe::of(&catalogue);
         let mut step = Step::new(
-            "packages",
+            ModuleId::new("packages"),
             "a step",
             atomos_modulekit::limit::Limit::minutes(1),
         );
@@ -401,7 +403,7 @@ mod tests {
         let plan = Plan {
             steps: vec![Planned {
                 step,
-                module: "packages",
+                module: ModuleId::new("packages"),
                 key: Key::root(),
                 installs: true,
             }],

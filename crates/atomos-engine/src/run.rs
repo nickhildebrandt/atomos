@@ -20,6 +20,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::facility::{Facility, Package, Pinned};
+use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
@@ -55,7 +56,7 @@ pub enum Error {
         /// How many there are.
         total: usize,
         /// What it named.
-        module: &'static str,
+        module: ModuleId,
     },
 
     /// A module wrote where a package's units live.
@@ -74,7 +75,7 @@ pub enum Error {
     )]
     PackagedUnit {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// The path, as the image keys it.
         path: String,
         /// Where the configuration asked for the step.
@@ -90,11 +91,11 @@ pub enum Error {
     )]
     Overwrites {
         /// The module that wrote second.
-        module: &'static str,
+        module: ModuleId,
         /// The path, as the image keys it.
         path: String,
         /// The module that wrote it first.
-        first: &'static str,
+        first: ModuleId,
         /// Where the configuration asked for the step that wrote second.
         declared: Option<Box<Declared>>,
     },
@@ -108,11 +109,11 @@ pub enum Error {
     )]
     Removes {
         /// The module that removed it.
-        module: &'static str,
+        module: ModuleId,
         /// The path, as the image keys it.
         path: String,
         /// The module that wrote it.
-        first: &'static str,
+        first: ModuleId,
         /// Where the configuration asked for the step that removed it.
         declared: Option<Box<Declared>>,
     },
@@ -126,7 +127,7 @@ pub enum Error {
     )]
     Undeclared {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// What it did, and where.
         did: String,
         /// Where the configuration asked for the step.
@@ -797,7 +798,7 @@ fn unquoted(url: &str) -> Option<String> {
 /// was there is a step that has to come after whoever put it there.
 fn as_declared(
     step: &Step,
-    module: &'static str,
+    module: ModuleId,
     (changed, new_directories): (&BTreeSet<String>, &BTreeSet<String>),
     looked: &Looked,
     ran_a_program: bool,
@@ -872,6 +873,7 @@ fn ran(
     written: &Written,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
     let Planned { step, module, .. } = planned;
+    let module = *module;
     // What was read before the step is nobody's step's.
     image.take_looked_at();
     let watched = Watched {
@@ -923,7 +925,7 @@ fn ran(
 /// any other module's.
 fn held_to_the_rules(
     step: &Step,
-    module: &'static str,
+    module: ModuleId,
     image: &mut Rootfs,
     written: &Written,
     ran_a_program: bool,
@@ -956,7 +958,7 @@ fn held_to_the_rules(
 /// two modules write into is not that: it is where both of them put things.
 fn one_writer(
     step: &Step,
-    module: &'static str,
+    module: ModuleId,
     changed: &BTreeSet<String>,
     image: &Rootfs,
     written: &Written,
@@ -1126,6 +1128,7 @@ pub fn watched(
             key,
             installs,
         } = planned;
+        let module = *module;
         past_packages |= *installs;
 
         let Some(implementation) = registry.get(module) else {

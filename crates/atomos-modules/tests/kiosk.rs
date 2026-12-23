@@ -376,7 +376,7 @@ fn a_change_of_the_key_or_the_blanking_is_a_change_of_the_plan() {
         .expect("a plan");
         plan.steps
             .iter()
-            .find(|planned| planned.step.module == "kiosk")
+            .find(|planned| planned.step.module == atomos_modules::kiosk::ID)
             .map(|planned| planned.step.inputs.clone())
             .expect("the kiosk's step")
     };
@@ -408,7 +408,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     };
     let Err(error) = atomos_modules::kiosk::Kiosk.run(
         &Step::new(
-            "kiosk",
+            atomos_modules::kiosk::ID,
             "show nothing",
             atomos_modulekit::limit::Limit::minutes(1),
         ),

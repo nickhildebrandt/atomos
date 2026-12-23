@@ -434,8 +434,8 @@ pub(crate) mod tests {
     }
 
     impl Module for Installing {
-        fn id(&self) -> &'static str {
-            "installing"
+        fn id(&self) -> atomos_modulekit::module::ModuleId {
+            atomos_modulekit::module::ModuleId::new("installing")
         }
         fn cache_epoch(&self) -> u64 {
             1

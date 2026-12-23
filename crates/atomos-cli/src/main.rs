@@ -13,8 +13,8 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use atomos_cli::arguments::{
-    Administrators, Cli, Command, InitArguments, Machine, Refusals, Secrets, ShellName, SshHosts,
-    TestArguments,
+    Administrators, Cli, Command, InitArguments, Machine, Modules, Refusals, Secrets, ShellName,
+    SshHosts, TestArguments,
 };
 use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
@@ -40,6 +40,7 @@ mod journal;
 mod lock;
 mod machine;
 mod material;
+mod module;
 mod peers;
 mod placing;
 mod proof;
@@ -148,6 +149,10 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         },
         Command::Dns { what } => match what {
             Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
+        },
+        Command::Module { what } => match what {
+            Modules::List => module::list(output),
+            Modules::Show { module } => module::show(module, output),
         },
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")

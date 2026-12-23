@@ -122,8 +122,9 @@ from the atomos Desktop's bundle, the one part of it a kiosk's image carries
 (`atomos_config::schema::desktop::carried`): a working copy hands it with
 `--desktop`, a release finds it beside `atomos`.
 What opens its session in logind, `libpam-systemd`, every image has: the
-[`memory`](memory.md) module installs it for every login, and the kiosk runs
-after it.
+[`memory`](memory.md) module installs it for every login, and the kiosk needs
+it on its machine ([`atomos module show kiosk`](../cli.md#atomos-module-verb)),
+so it comes with the kiosk and runs before it.
 The application a `command` runs is the configuration's to install.
 [`system-file`](system-file.md) writes the PAM service and Chromium's
 policy; [`systemd-unit`](systemd-unit.md) writes the units. The program's

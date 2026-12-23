@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::schema::Config;
 use atomos_config::warnings::{self, Warning};
+use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
@@ -67,7 +68,7 @@ pub fn notices(config: &Config, plan: &Plan, registry: &Registry, image: &Rootfs
         .collect();
     let brought = brought_by(image, &listed);
     let shipping = shipped_by(image);
-    let building: BTreeSet<&str> = plan.steps.iter().map(|planned| planned.module).collect();
+    let building: BTreeSet<ModuleId> = plan.steps.iter().map(|planned| planned.module).collect();
     disabled
         .into_iter()
         .filter_map(|unit| {
@@ -87,7 +88,7 @@ pub fn notices(config: &Config, plan: &Plan, registry: &Registry, image: &Rootfs
                 .filter(|module| module.package_units().contains(&unit.as_str()));
             let mut named = None;
             for module in runs {
-                if building.contains(module.id()) {
+                if building.contains(&module.id()) {
                     return None;
                 }
                 named = named.or(Some(module.id()));
@@ -101,7 +102,7 @@ pub fn notices(config: &Config, plan: &Plan, registry: &Registry, image: &Rootfs
 }
 
 /// What one notice says.
-fn said(root: &str, unit: &str, package: &str, module: Option<&str>) -> String {
+fn said(root: &str, unit: &str, package: &str, module: Option<ModuleId>) -> String {
     let from = if package == root {
         String::new()
     } else {
@@ -224,7 +225,7 @@ mod tests {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::{Error, Module};
+    use atomos_modulekit::module::{Error, Module, ModuleId};
     use atomos_modulekit::registry::Registry;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::step::Step;
@@ -403,7 +404,7 @@ mod tests {
                 "network-manager",
                 "wpa_supplicant.service",
                 "wpasupplicant",
-                Some("drivers")
+                Some(ModuleId::new("drivers"))
             ),
             "network-manager brings wpa_supplicant.service (from wpasupplicant); it is left \
              disabled -- the `drivers` module runs it"
@@ -419,8 +420,8 @@ mod tests {
     struct Deciding(&'static str, &'static [&'static str]);
 
     impl Module for Deciding {
-        fn id(&self) -> &'static str {
-            self.0
+        fn id(&self) -> ModuleId {
+            ModuleId::new(self.0)
         }
 
         fn cache_epoch(&self) -> u64 {
@@ -449,9 +450,10 @@ mod tests {
         Plan {
             steps: steps
                 .iter()
-                .map(|(module, names)| Planned {
-                    step: Step::new(module, *module, Limit::minutes(2)).installs(names.to_vec()),
-                    module,
+                .map(|&(module, names)| Planned {
+                    step: Step::new(ModuleId::new(module), module, Limit::minutes(2))
+                        .installs(names.to_vec()),
+                    module: ModuleId::new(module),
                     key: Key::root(),
                     installs: true,
                 })

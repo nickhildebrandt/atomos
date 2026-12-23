@@ -1023,7 +1023,7 @@ fn the_record(
             .iter()
             .zip(&assembled.report.from_cache)
             .map(|(planned, from_cache)| manifest::Step {
-                module: planned.module,
+                module: planned.module.word(),
                 summary: planned.step.summary.clone(),
                 key: planned.key.to_string(),
                 from_cache: *from_cache,
@@ -1820,6 +1820,7 @@ mod tests {
         use std::time::Duration;
 
         use atomos_modulekit::limit::Limit;
+        use atomos_modulekit::module::ModuleId;
         use atomos_modulekit::step::Step;
 
         use crate::index::Catalogue;
@@ -1842,9 +1843,10 @@ mod tests {
 
         /// A step of `module`, which installs `names`, and whose module can.
         fn planned(module: &'static str, installs: bool, names: &[&str]) -> Planned {
+            let id = ModuleId::new(module);
             Planned {
-                step: Step::new(module, module, Limit::minutes(2)).installs(names.to_vec()),
-                module,
+                step: Step::new(id, module, Limit::minutes(2)).installs(names.to_vec()),
+                module: id,
                 key: Key::root(),
                 installs,
             }
@@ -2109,6 +2111,7 @@ mod tests {
     mod unchecked {
         //! What a build says when a package step came from the cache unchecked.
 
+        use atomos_modulekit::module::ModuleId;
         use atomos_modulekit::step::Step;
 
         use crate::build::unchecked;
@@ -2122,8 +2125,12 @@ mod tests {
                 steps: installs
                     .iter()
                     .map(|installs| Planned {
-                        step: Step::new("m", "a step", atomos_modulekit::limit::Limit::minutes(1)),
-                        module: "m",
+                        step: Step::new(
+                            ModuleId::new("m"),
+                            "a step",
+                            atomos_modulekit::limit::Limit::minutes(1),
+                        ),
+                        module: ModuleId::new("m"),
                         key: Key::root(),
                         installs: *installs,
                     })

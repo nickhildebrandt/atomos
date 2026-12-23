@@ -106,7 +106,7 @@ pub fn derive(parent: Key, epoch: u64, step: &Step, aux: &[AuxInput]) -> Key {
     // stream of bytes.
     field(&mut hasher, parent.0.as_slice());
     field(&mut hasher, &epoch.to_le_bytes());
-    field(&mut hasher, step.module.as_bytes());
+    field(&mut hasher, step.module.word().as_bytes());
     field(&mut hasher, &step.canonical());
 
     // Sorted by name, so that the order a module happened to collect them in
