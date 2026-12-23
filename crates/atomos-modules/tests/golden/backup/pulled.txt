@@ -130,6 +130,7 @@ After=atomos-pool-import-data.service atomos-pool-key-data.service atomos-early-
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/delegate-the-backup machine data
 Restart=no
@@ -183,6 +184,7 @@ After=network-online.target atomos-keyring.service atomos-backup-delegation.serv
 
 [Service]
 Type=simple
+Slice=base-agent.slice
 ExecStart=/usr/sbin/sshd -D -e -f /etc/atomos/backup/sshd_config
 Restart=on-failure
 User=atomos-backup
@@ -230,6 +232,7 @@ RequiresMountsFor=/srv
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/mark-a-pool data
 Restart=no
 User=atomos-snapshot
@@ -277,6 +280,7 @@ RequiresMountsFor=/srv
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/snapshot-a-pool data
 Restart=no
 User=atomos-snapshot
@@ -337,6 +341,7 @@ After=atomos-restore-fetch-data.service atomos-keyring.service
 
 [Service]
 Type=oneshot
+Slice=base-storage.slice
 ExecStart=/usr/lib/atomos/check-a-restore data asked
 Restart=no
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -389,6 +394,7 @@ After=atomos-backup-delegation.service network-online.target atomos-keyring.serv
 
 [Service]
 Type=oneshot
+Slice=base-storage.slice
 ExecStart=/usr/lib/atomos/fetch-a-restore data newest
 Restart=no
 User=atomos-restore
@@ -434,6 +440,7 @@ After=atomos-backup-delegation.service
 
 [Service]
 Type=oneshot
+Slice=base-storage.slice
 ExecStart=/usr/lib/atomos/release-a-restore data
 Restart=no
 User=atomos-restore

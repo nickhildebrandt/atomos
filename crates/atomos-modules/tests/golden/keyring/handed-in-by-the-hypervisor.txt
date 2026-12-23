@@ -12,6 +12,7 @@ Before=atomos-early-key.service shutdown.target
 
 [Service]
 Type=notify
+Slice=base-storage.slice
 StandardError=journal+console
 ExecStartPre=/bin/sh -c "/usr/sbin/zfs get -H -o value atomos:early-key data > /run/atomos-early/sealed"
 ExecStart=/usr/lib/atomos/atomos-keyring early hypervisor /run/atomos-early/sealed
@@ -65,13 +66,14 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Open this machine's vault and hold it
-FailureAction=halt
 Wants=var-lib-atomos\x2dkeyring-vault.mount
+After=var-lib-atomos\x2dkeyring-vault.mount
 After=dbus.service var-lib-atomos\x2dkeyring-vault.mount
 Before=network-pre.target
 
 [Service]
 Type=notify
+Slice=base-trust.slice
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault
 Restart=no

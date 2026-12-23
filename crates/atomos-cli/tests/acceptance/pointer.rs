@@ -35,7 +35,7 @@ use super::booted::tail;
 use super::desktop::{
     SCREEN, as_ada, every_app_stopped, first_screen_that, served, settled, the_session_s_apps_run,
 };
-use super::frames::{COMMAND, said};
+use super::frames::{COMMAND, said_after};
 
 /// Where the pointer is moved to, one after another: a grid over the
 /// screen of 1280x800, clear of its edges.
@@ -223,9 +223,13 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
     moved_through(machine, |_, _| {});
     println!("the pointer moved across {unit}: {over_it} of its points on its window");
 
+    // The statistics of the compositor stopped here: an earlier one of the
+    // boot -- stopped as a claim killed the workload -- said its own.
+    let before = plain(&machine.said()).len();
     stopped(port, key);
-    let statistics = said(
+    let statistics = said_after(
         machine,
+        before,
         |line| line.contains("frames: ") && line.contains(" differing;"),
         Timeout::Answer.duration(),
     );

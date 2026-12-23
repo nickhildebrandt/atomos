@@ -52,6 +52,7 @@ mod dhcp;
 mod disc;
 mod dns;
 mod evidence;
+mod fill;
 mod fixtures;
 mod full;
 mod hardware;
@@ -66,6 +67,7 @@ mod radios;
 mod read_cost;
 mod settling;
 mod systemd;
+mod threads;
 mod tls;
 mod tracked;
 mod tunnels;
@@ -321,6 +323,14 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
+        // Threads held above a machine's base, up to a most, until stopped:
+        // the attack of `exhaustion:thread_bomb` (decision 0152).
+        Some("hold-threads") => threads::hold_threads(rest),
+        // Memory no compressor shrinks, filled at memory's speed above a
+        // machine's base, its own or a file's of a file system in memory:
+        // the attack of `exhaustion:memory_bomb` and `memory_files`
+        // (decision 0152).
+        Some("fill-memory") => fill::fill_memory(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
