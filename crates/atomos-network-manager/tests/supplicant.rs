@@ -28,13 +28,15 @@ use atomos_network_manager::supplicant::network::{
     Block, KeyManagement, Passphrase, Protection, dictionary,
 };
 use atomos_network_manager::supplicant::{
-    BSS, Error, INTERFACE, PATH, ROOT, Refusal, Scan, Supplicant,
+    BSS, Error, INTERFACE, PATH, ROOT, Refusal, SERVICE, Scan, Supplicant,
 };
 use atomos_network_manager::wifi::address;
 use atomos_network_manager::wifi::driver::{self, Driver};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_manager::wifi::station::{Profile, READDRESS_GRACE, Report};
 use atomos_secret::Bytes;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::time::Timespec;
 
 use common::supplicant::{
     Bus, IFACE, Order, PATIENCE, PERMANENT, Point, Simulated, TestCard, byte_values, bytes, path,
@@ -923,12 +925,19 @@ fn a_signal_a_stranger_sends_the_client_itself_is_passed_over() {
         .and_then(|signal| signal.with_destination(client.connection().unique_name().as_ref()))
         .unwrap();
     stranger.send(&forged, PATIENCE).unwrap();
+    // The bus reads its connections in the order of their numbers, not of
+    // their writes (atomos-bus's event loop), so a supplicant's signal sent
+    // after the stranger's can be routed first, and the client would stop
+    // before it reads the stranger's. A connection's own messages it
+    // handles in their order: once it has answered the stranger's next
+    // call, it has routed the forged signal.
+    stranger.name_owner(SERVICE, PATIENCE).unwrap();
     let real = Message::signal(IFACE, INTERFACE, "ScanDone")
         .and_then(|signal| signal.with_body(vec![false.into()]))
         .unwrap();
     supplicant.order(Order::Send(Box::new(real)));
-    // What came first -- the bus's greeting, the stranger's -- is nothing
-    // the client hands on; the supplicant's own is.
+    // What came first -- the bus's greeting, then the stranger's -- is
+    // nothing the client hands on; the supplicant's own is.
     let started = Instant::now();
     let heard = loop {
         assert!(
@@ -942,6 +951,21 @@ fn a_signal_a_stranger_sends_the_client_itself_is_passed_over() {
     assert!(
         matches!(&heard, Ok(Event::ScanDone { success: false, .. })),
         "{heard:?}"
+    );
+    // The stranger's signal was read, and passed over, before the
+    // supplicant's was handed on: once the bus has routed all the stranger
+    // sent, nothing is left for the client to read.
+    stranger.name_owner(SERVICE, PATIENCE).unwrap();
+    assert!(!client.connection().pending());
+    let mut polled = [PollFd::new(client.connection(), PollFlags::IN)];
+    let now = Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    assert_eq!(
+        poll(&mut polled, Some(&now)),
+        Ok(0),
+        "the stranger's signal is still unread"
     );
 }
 
