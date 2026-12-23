@@ -266,7 +266,7 @@ fn how_a_package_is_installed_is_this_projects_decision() {
     );
     // And the kernel modules every image blocks are not unpacked at all:
     // every name of the blocklist, wherever the module tree has it.
-    for name in atomos_modules::blocklist::names() {
+    for name in atomos_config::expectations::blocklist::names() {
         assert!(
             dpkg.contains(&format!("path-exclude /usr/lib/modules/*/{name}.ko*\n")),
             "{name} would be unpacked\n{dpkg}"

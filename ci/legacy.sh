@@ -9090,9 +9090,9 @@ oracle_groups() {
         # And an index apt could not fetch whole, failed as unfetched with
         # apt's reason: a mirror that refuses, no network asked.
         "atomos-modules:apt-get network:an_index_apt_could_not_fetch_whole"
-        # By its full path: modprobe lives in /usr/sbin, which a user's PATH
-        # need not carry, and the test calls it the same way.
-        "atomos-modules:/usr/sbin/modprobe:modprobe_reads_the_blocklist"
+        # The module blocklist held to the running Debian kernel's own
+        # modules.builtin and modules.dep, under /lib/modules/$(uname -r).
+        "atomos-modules:uname:debian_s_kernel_has_no_blocked_module_built_in"
         # And every modprobe.d file atomos writes, line by line as written:
         # kmod drops a backslash, which garbled the ARC's (stage 3).
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_every_file"

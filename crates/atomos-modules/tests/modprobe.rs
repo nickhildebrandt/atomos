@@ -85,10 +85,9 @@ fn said(text: &str) -> impl Iterator<Item = &str> {
 #[test]
 fn no_modprobe_d_file_atomos_writes_holds_what_kmod_or_a_shell_would_change() {
     let files = written();
-    // The blocklist, the bonding driver's option, the wireless country and
-    // the ARC's most at least: a guard that finds nothing guards nothing.
+    // The bonding driver's option, the wireless country and the ARC's most
+    // at least: a guard that finds nothing guards nothing.
     for wanted in [
-        "90-atomos-blocklist.conf",
         "90-atomos-bonding.conf",
         "90-atomos-wireless.conf",
         "atomos-zfs.conf",

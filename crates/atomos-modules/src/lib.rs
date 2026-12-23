@@ -17,7 +17,6 @@
 pub mod account;
 pub mod apt;
 pub mod backup;
-pub mod blocklist;
 pub mod browser;
 pub mod bus;
 pub mod deb;

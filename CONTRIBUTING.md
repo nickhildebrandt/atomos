@@ -3493,7 +3493,7 @@ asking is mandatory:
 | An SSH key pair | `ssh-keygen -y` derives the public half from ours and the two lines have to match; `ssh-keygen -l` says what it is |
 | A `NetworkManager` keyfile, when the network phase writes them (Q-052) | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong; Debian's, pinned (decision 0077) |
 | A Debian package name this project can ask for | `apt-cache show` against a real package index — a name without a `Version:` record is a typo, and a typo in a package list is a build that fails after it has already fetched a base image and installed half a system |
-| The module blocklist | `modprobe --showconfig` and `--dry-run` with the file, against the kernel's own `modules.dep` — every line is read, a blocked module runs `/bin/false`, and nothing that depends on a blocked module was left out |
+| The module blocklist | The kernel's own `modules.builtin` and `modules.dep` — no blocked module is built in, where the kernel's refusal by name never meets it, and nothing that depends on a blocked module was left out |
 | Every `modprobe.d` file atomos writes, and the one atomos-init writes of the ARC's share | `modprobe --showconfig` with the file — every line is said back as written: kmod drops a backslash, which garbled a shell's expression once |
 | A GUID partition table | `partx --show` — the partitions are where the table says |
 | A table another system's tool wrote, with the slots added (decision 0061) | `sfdisk --verify`, and `sfdisk --dump` saying every partition it held as it did before |
@@ -6448,25 +6448,29 @@ by us:
   (`dccp`, `sctp`, `rds`, `tipc` and their relatives — but not CAN, ATM,
   802.15.4, NFC, Phonet, L2TP or `qrtr`, each of which is also how a real device
   talks), FireWire, the old and exotic filesystems (`cramfs`, `freevxfs`,
-  `jffs2`, `hfs`, `hfsplus`, `udf`, `gfs2`, and `adfs` to `ufs`) and the `vivid`
+  `jffs2`, `hfs`, `hfsplus`, `gfs2`, and `adfs` to `ufs`) and the `vivid`
   test driver cannot be loaded at all. `squashfs` is not on it — the image is one —
-  and Thunderbolt is not on it, because docks and displays use it.
+  nor is `udf` (Q-636: mounted read-only), and Thunderbolt is not on it, because
+  docks and displays use it.
 
-The blocklist is written as `install <module> /bin/false` with every dependent
-module named as well, and the exact names are the Debian kernel's own.
+The kernel holds the blocklist itself: `module_blacklist=` on the signed command
+line, every dependent module named as well, the exact names the Debian kernel's
+own. The kernel refuses a listed name with `EPERM` however a load is asked for —
+by `modprobe`, by udev, by its own `request_module`, or by `insmod` from any
+path — and no shell line runs for it.
 
 **What is blocked is not shipped** (the owner, 2026-12-20): dpkg leaves each
 blocked module's file out of the kernel's package as it unpacks it, by a
 `path-exclude` of the package module's, and the kernel's own `postinst` lists
-what stayed with `depmod`. The blocklist stays, as defence in depth.
+what stayed with `depmod`. The kernel's refusal stays, as defence in depth.
 
 **Enforcement:** the running machine is asked — the lockdown file reads
-`integrity`, the kernel says it enforces signatures, `modprobe` of a blocked
-module runs `/bin/false`, no blocked category has a file in the module tree
+`integrity`, the kernel says it enforces signatures and lists every blocked
+module in `module_blacklist`, no blocked category has a file in the module tree
 and `modprobe` read with no configuration finds none, every module's needs
 are met, and `modprobe squashfs` does not run `/bin/false`. The kernel step
-refuses an image in which a blocked module's file arrived, or in which a
-module that stayed needs one that did not.
+refuses an image in which a blocked module's file arrived, in which one is
+built into the kernel, or in which a module that stayed needs one that did not.
 
 ## §12a Debian's packages stay Debian's
 

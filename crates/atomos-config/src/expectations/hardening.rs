@@ -97,11 +97,12 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
 ];
 
-/// What the kernel's command line hardens, word by word: the two that decide
-/// which modules load (§12), and of the rest the Kernel Self-Protection
-/// Project recommends, what an atomos machine can afford (measurement 0063).
-/// One list: the delivery step writes it into every image, and a claim asks
-/// the running kernel whether it took each word.
+/// What the kernel's command line hardens, word by word: the three that
+/// decide which modules load (§12) -- only a signed one, and of those none
+/// the blocklist names -- and of the rest the Kernel Self-Protection Project
+/// recommends, what an atomos machine can afford (measurement 0063). One
+/// list: the delivery step writes it into every image, and a claim asks the
+/// running kernel whether it took each word.
 ///
 /// Five are Debian's defaults already, written out as the writable layer's
 /// share is: a value somebody can read in the image they hold is worth more
@@ -112,6 +113,10 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // it, and the one place it reports that back.
     "lockdown=integrity",
     "module.sig_enforce=1",
+    // And of the signed ones, none the blocklist names: refused by the
+    // kernel, by name, however it is asked to load one (Q-064; the
+    // blocklist's page says how the kernel reads the word).
+    super::blocklist::WORD,
     // Memory is wiped as it is handed out and as it is given back: what a
     // freed page held is not there for whoever is given it next. Debian
     // wipes it as it is handed out already.
@@ -1607,9 +1612,9 @@ fn not_periodic(unit: &str) -> Expectation {
     }
 }
 
-/// Where the hardening module writes the blocklist (`atomos-modules`), which
-/// a breaker moves aside.
-const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
+/// Where the running kernel says which modules it refuses by name: the
+/// value of `module_blacklist=` it was booted with, root's alone to read.
+const MODULE_BLACKLIST: &str = "/sys/module/kernel/parameters/module_blacklist";
 
 /// The running kernel's module tree, as a shell names it.
 const MODULE_TREE: &str = "/usr/lib/modules/$(uname -r)";
@@ -1650,8 +1655,8 @@ pub const UDISKS_MOUNT_OPTIONS: &str = "/etc/udisks2/mount_options.conf";
 /// `signature:named`, so UDF's are laid under every signature a medium can
 /// be found as ([`UDF_SIGNATURES`]).
 ///
-/// Laid on every machine by the hardening module, as the blocklist is,
-/// whether or not udisks is there: a package that brings it later finds
+/// Laid on every machine by the hardening module, as its kernel settings
+/// are, whether or not udisks is there: a package that brings it later finds
 /// its rule waiting. One text for the module that writes it and the claim
 /// that holds the machine to it, its header in it.
 #[must_use]
@@ -1805,13 +1810,12 @@ fn sysctl(key: &str) -> Vec<String> {
     vec!["sysctl".to_owned(), "-n".to_owned(), key.to_owned()]
 }
 
-/// Which kernel modules may load, asked of the kernel and of `modprobe`.
+/// Which kernel modules may load, asked of the kernel.
 ///
 /// Module loading is open, deliberately (§12, Q-064), and what replaces the
-/// lock is two things the running machine can be asked about: the kernel
-/// refuses anything unsigned, and `modprobe` refuses what the blocklist names.
-/// One module per category of the blocklist, because the claim is that the
-/// category is closed; the oracle over the file checks every name in it.
+/// lock is what the running kernel can be asked about: it refuses anything
+/// unsigned, and of what is signed, every module the blocklist names -- the
+/// whole list, as the kernel took it from its command line.
 ///
 /// And the one that must stay loadable, because the owner said so and because
 /// the image is one: `squashfs`.
@@ -1851,32 +1855,28 @@ fn modules() -> Vec<Expectation> {
         },
     ];
 
-    for (category, module) in [
-        ("protocols", "dccp"),
-        ("firewire", "firewire-core"),
-        ("filesystems", "hfsplus"),
-        ("test_drivers", "vivid"),
-    ] {
-        out.push(Expectation {
-            // The blocklist moved aside, and back.
-            breaker: Breaker::Commands {
-                breaks: format!("mv {BLOCKLIST} /run/atomos-broken-blocklist.conf"),
-                mends: format!("mv /run/atomos-broken-blocklist.conf {BLOCKLIST}"),
-            },
-            id: format!("hardening:blocked/{category}"),
-            level: Level::Two,
-            origin: Origin::defaulted("hardening"),
-            check: Check::CommandOutputContains {
-                argv: modprobe(module),
-                needle: "install /bin/false".to_owned(),
-            },
-        });
-    }
+    // Every module the blocklist names, refused by the kernel by its name
+    // (the blocklist's page): what the kernel says it was booted with, the
+    // whole list, which `load_module()` compares every name with.
+    out.push(Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::SetAtStart,
+            "a word of the kernel's command line, read once as it boots into a parameter \
+             nobody may write: only another boot changes it, which the testkit's guest boots \
+             without the word to show",
+        ),
+        id: "hardening:modules/blocked".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: reports(MODULE_BLACKLIST, super::blocklist::LISTED),
+    });
 
-    // Not `modprobe --dry-run`: for a module already loaded it prints nothing
-    // at all, and the root filesystem is a squashfs, so it always is -- an
-    // `install squashfs /bin/false` line would have passed. What modprobe is
-    // configured to do is asked instead, which a loaded module does not hide.
+    // The kernel's own list leaves squashfs out (the claim above holds the
+    // list whole); this one asks that no modprobe configuration a package
+    // brings refuses it either. Not `modprobe --dry-run`: for a module
+    // already loaded it prints nothing at all, and the root filesystem is a
+    // squashfs, so it always is. What modprobe is configured to do is asked
+    // instead, which a loaded module does not hide.
     out.push(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("echo 'blacklist squashfs' > {SQUASHFS_BLOCKED}"),
@@ -1906,11 +1906,14 @@ fn modules() -> Vec<Expectation> {
 fn filesystems() -> Vec<Expectation> {
     vec![
         Expectation {
-            // UDF blocked again, as it was: refused by name, and the driver
-            // the claim's own mount loaded taken out.
+            // UDF refused for a moment, and the driver the claim's own mount
+            // loaded taken out: by a `blacklist` line of the breaker's own,
+            // since the kernel's list is read only as it boots. The mount
+            // asks the kernel for `fs-udf`, an alias, which kmod resolves to
+            // no module while the line stands -- no program runs for it.
             breaker: Breaker::Commands {
                 breaks: format!(
-                    "printf 'install udf /bin/false\\n' > {UDF_BLOCKED} && \
+                    "printf 'blacklist udf\\n' > {UDF_BLOCKED} && \
                      {{ /usr/sbin/rmmod udf 2>/dev/null || true; }}"
                 ),
                 mends: format!("rm {UDF_BLOCKED}"),
@@ -2225,16 +2228,6 @@ const LAST_ON_THE_LINE: &str = "set -f; [ -r \"$0\" ] || exit 2; \
 /// How often KFENCE samples an allocation, in milliseconds: the word of
 /// [`KERNEL_COMMAND_LINE`] a breaker sets back.
 const KFENCE_INTERVAL: &str = "100";
-
-/// What `modprobe` would do for a module, without doing it.
-fn modprobe(module: &str) -> Vec<String> {
-    vec![
-        "/usr/sbin/modprobe".to_owned(),
-        "--dry-run".to_owned(),
-        "--verbose".to_owned(),
-        module.to_owned(),
-    ]
-}
 
 /// The §12 baseline as systemd reads it for every service unit: the values
 /// `systemctl show` reports, one property a line. `SystemCallFilter` is not

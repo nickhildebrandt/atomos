@@ -198,19 +198,16 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 continue;
             }
             // UDF, read-only (Q-636): udisks's file is what the claim holds
-            // it to, as the machine reads it, and the blocklist the module
-            // writes leaves UDF out, so that the kernel can mount it at all.
+            // it to, as the machine reads it, and the blocklist leaves UDF
+            // out, so that the kernel loads it at all.
             if let Check::FileEquals { path, content } = &claim.check {
                 let written = text(&image, path);
                 assert_eq!(written.trim(), content, "hardening:{rest} claims {path}");
                 continue;
             }
             if rest == "filesystems/udf_read_only" {
-                let blocklist = text(&image, BLOCKLIST);
                 assert!(
-                    !blocklist
-                        .lines()
-                        .any(|line| line == "install udf /bin/false" || line == "blacklist udf"),
+                    !atomos_config::expectations::blocklist::blocked("udf"),
                     "hardening:{rest} claims UDF mounts, and the blocklist refuses it"
                 );
                 continue;
@@ -282,9 +279,6 @@ fn the_step_says_which_of_the_two_it_is() {
 
 // --- which modules may load ------------------------------------------
 
-/// Where the blocklist is written.
-const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
-
 #[test]
 fn module_loading_is_not_locked_any_more() {
     // Given up on purpose (§12, Q-064): a locked kernel is one in which a
@@ -300,31 +294,11 @@ fn module_loading_is_not_locked_any_more() {
 }
 
 #[test]
-fn every_blocked_module_is_refused_by_name_and_by_alias() {
-    // `blacklist` alone stops only loading by alias -- udev seeing a device --
-    // and a name asked for directly still loads. `install ... /bin/false`
-    // replaces loading with a program that fails, so both are written.
-    let blocklist = text(&build("", &Nothing), BLOCKLIST);
-    for (_, modules) in atomos_modules::blocklist::BLOCKED {
-        for module in *modules {
-            assert!(
-                blocklist.contains(&format!("install {module} /bin/false\n")),
-                "{module} is not refused by name:\n{blocklist}"
-            );
-            assert!(
-                blocklist.contains(&format!("blacklist {module}\n")),
-                "{module} is not refused by alias:\n{blocklist}"
-            );
-        }
-    }
-}
-
-#[test]
 fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
     // The categories are the owner's (Q-064), and so are the three
     // exceptions: squashfs, because the image is one, Thunderbolt, because
     // docks and displays use it, and UDF, mounted read-only (Q-636).
-    let every: Vec<&str> = atomos_modules::blocklist::BLOCKED
+    let every: Vec<&str> = atomos_config::expectations::blocklist::BLOCKED
         .iter()
         .flat_map(|(_, modules)| modules.iter().copied())
         .collect();
@@ -396,11 +370,6 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
             "{kept} must stay loadable: the image, the overlay and the network need it"
         );
     }
-
-    // And each category says why it is there, in the file a person will read.
-    let blocklist = text(&build("", &Nothing), BLOCKLIST);
-    assert!(blocklist.contains("# FireWire"), "{blocklist}");
-    assert!(blocklist.contains("squashfs is not here"), "{blocklist}");
 }
 
 #[test]
@@ -743,9 +712,11 @@ fn udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw() {
         );
     }
     // HFS+ stays blocked, and FireWire audio too.
-    assert!(atomos_modules::blocklist::blocked("hfsplus"));
-    assert!(atomos_modules::blocklist::blocked("snd-firewire-lib"));
-    assert!(!atomos_modules::blocklist::blocked("udf"));
+    assert!(atomos_config::expectations::blocklist::blocked("hfsplus"));
+    assert!(atomos_config::expectations::blocklist::blocked(
+        "snd-firewire-lib"
+    ));
+    assert!(!atomos_config::expectations::blocklist::blocked("udf"));
 }
 
 #[test]
@@ -776,58 +747,25 @@ fn udf_is_laid_under_every_signature_libblkid_finds_a_filesystem_as() {
 
 // --- the oracle --------------------------------------------------------
 
-/// The blocklist, asked of `modprobe` and of the Debian kernel it is for.
+/// The blocklist, held to the Debian kernel it is for.
 ///
-/// Three questions a test of our own cannot answer. Whether `modprobe` reads
-/// the file the way it is meant — `--showconfig` says what it parsed. Whether
-/// a blocked module really runs `/bin/false` when asked for — `--dry-run` says
-/// what it would do. And whether a module that *depends* on a blocked one was
-/// missed — the kernel's own `modules.dep` says what depends on what, so a
-/// driver Debian adds next year that needs `firewire-core` is found here rather
-/// than left half-loadable.
+/// Two questions a test of our own cannot answer. Whether a module that
+/// *depends* on a blocked one was missed -- the kernel's own `modules.dep`
+/// says what depends on what, so a driver Debian adds next year that needs
+/// `firewire-core` is found here rather than left half-loadable. And whether
+/// a blocked module is built into the kernel, where the kernel never loads
+/// it and so never refuses it by name (`module_blacklist=`) -- its own
+/// `modules.builtin` says what is.
 ///
 /// Against the build machine's own kernel, which is only meaningful on a machine
 /// that is Debian stable itself (§12c), like the package-name oracle.
 #[test]
-#[ignore = "an oracle: needs modprobe and a Debian kernel, and the mechanism stage runs it"]
-fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
-    let blocklist = text(&build("", &Nothing), BLOCKLIST);
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-blocklist-")
-        .suffix(".conf")
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a file of the test's own");
-    let file = temporary.path();
-    std::fs::write(file, &blocklist).expect("a file for modprobe to read");
-    let config = format!("--config={}", file.display());
-
-    let modprobe = |arguments: &[&str]| {
-        let out = atomos_testkit::run::command("/usr/sbin/modprobe")
-            .arg(&config)
-            .args(arguments)
-            .output()
-            .expect("modprobe runs");
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        )
-    };
-
-    // What it parsed. modprobe spells every name with underscores.
-    let parsed = modprobe(&["--showconfig"]);
-    let blocked: Vec<String> = atomos_modules::blocklist::BLOCKED
-        .iter()
-        .flat_map(|(_, modules)| modules.iter().map(|m| m.replace('-', "_")))
+#[ignore = "an oracle: needs a Debian kernel's module tree, and the mechanism stage runs it"]
+fn debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted() {
+    let blocked: Vec<String> = atomos_config::expectations::blocklist::names()
+        .map(atomos_config::expectations::blocklist::normalised)
         .collect();
-    for module in &blocked {
-        assert!(
-            parsed.contains(&format!("install {module} /bin/false")),
-            "modprobe did not read the line for {module}"
-        );
-    }
 
-    // What the running kernel has, and what depends on what.
     let release = String::from_utf8(
         atomos_testkit::run::command("uname")
             .arg("-r")
@@ -836,36 +774,41 @@ fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
             .stdout,
     )
     .expect("text");
-    let dep = std::fs::read_to_string(format!("/lib/modules/{}/modules.dep", release.trim()))
-        .expect("the kernel's own dependency list");
+    let tree = format!("/lib/modules/{}", release.trim());
+    let read = |file: &str| {
+        std::fs::read_to_string(format!("{tree}/{file}")).unwrap_or_else(|error| {
+            panic!("the kernel's own {file}: {}", atomos_error::said(&error))
+        })
+    };
     let name = |path: &str| {
         let file = path.rsplit('/').next().unwrap_or(path);
         file.split(".ko").next().unwrap_or(file).replace('-', "_")
     };
-    let graph: Vec<(String, Vec<String>)> = dep
+
+    // Nothing the list names is part of the kernel: each one is a module
+    // of its own or not built at all (cramfs, today), and either way the
+    // kernel refuses it by name.
+    let in_the_kernel: Vec<String> = read("modules.builtin").lines().map(name).collect();
+    assert!(
+        !in_the_kernel.is_empty(),
+        "the kernel lists nothing built in"
+    );
+    let built_in: Vec<&String> = blocked
+        .iter()
+        .filter(|module| in_the_kernel.contains(module))
+        .collect();
+    assert!(
+        built_in.is_empty(),
+        "built into the kernel, where nothing refuses them: {built_in:?}"
+    );
+
+    // Nothing that needs a blocked module was left out of the list.
+    let graph: Vec<(String, Vec<String>)> = read("modules.dep")
         .lines()
         .filter_map(|line| line.split_once(':'))
         .map(|(module, needs)| (name(module), needs.split_whitespace().map(name).collect()))
         .collect();
-
-    // Every blocked module the kernel has is refused when asked for by name:
-    // what modprobe would run to load it, which it says whether or not this
-    // machine has it loaded already -- `--dry-run` says nothing of one
-    // that is, as the build machine's own `udf` was once a disc was read.
-    for module in &blocked {
-        if !graph.iter().any(|(have, _)| have == module) {
-            // Not built in this kernel -- cramfs, today. Harmless to list, and
-            // listed so that it stays out if Debian ever builds it.
-            continue;
-        }
-        let would = modprobe(&["--show-depends", module]);
-        assert!(
-            would.contains("install /bin/false"),
-            "{module} would load:\n{would}"
-        );
-    }
-
-    // Nothing that needs a blocked module was left out of the list.
+    assert!(!graph.is_empty(), "the kernel lists no module");
     let missed: Vec<&String> = graph
         .iter()
         .filter(|(module, needs)| {
@@ -877,10 +820,6 @@ fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
         missed.is_empty(),
         "these need a blocked module and are not blocked themselves: {missed:?}"
     );
-
-    // And the image stays mountable.
-    let squashfs = modprobe(&["--dry-run", "--verbose", "squashfs"]);
-    assert!(!squashfs.contains("/bin/false"), "{squashfs}");
 }
 
 /// The stand-in image with the groups Debian's packages make as they are

@@ -80,6 +80,12 @@ mod admission;
 #[path = "qemu/sandboxed.rs"]
 mod sandboxed;
 
+// A blocked module refused by the kernel, by its name, however it is
+// loaded, and loaded where the line leaves the blocklist out: a seam of
+// its own.
+#[path = "qemu/blocked.rs"]
+mod blocked;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -143,9 +149,11 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// with what it needs and the kernel's hash for programs, which find the
 /// slot and read it, and the system's own two; FAT and the character sets
 /// Debian's kernel mounts it with by default, for the guest that writes an
-/// ESP through a mount of its own; and efivarfs, through which that guest
-/// writes and reads the firmware's variables.
-const MODULES: [&str; 25] = [
+/// ESP through a mount of its own; efivarfs, through which that guest
+/// writes and reads the firmware's variables; and minix, a module every
+/// image blocks and none ships, which the guest that asks the kernel to
+/// load it is refused ([`blocked`]).
+const MODULES: [&str; 26] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -171,6 +179,7 @@ const MODULES: [&str; 25] = [
     "fs/mbcache.ko.xz",
     "lib/crc16.ko.xz",
     "fs/ext4/ext4.ko.xz",
+    "fs/minix/minix.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
