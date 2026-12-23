@@ -38,8 +38,10 @@
 //! machine's programs counting onto a share of its own.
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
 //! And the builds a test runs weighed below the test and its machines, and the
-//! load a timed bound met: [`contention`]; and a boot held to a bound by
-//! the kernel's clock, a failure naming its slowest stretch: [`timed`].
+//! load a timed bound met: [`contention`]; and a point of a boot, its time
+//! by the kernel's clock, waited for within a liveness bound, and a boot
+//! that hangs said with its whole console and its slowest stretch:
+//! [`timed`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
