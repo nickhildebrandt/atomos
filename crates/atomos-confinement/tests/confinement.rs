@@ -1390,15 +1390,19 @@ fn a_tracer_that_cannot_trace_says_why() -> Result<(), Failed> {
 }
 
 /// The layers' calls, in the order `confine` lays them: the five limits,
-/// the signal of the starting thread's end, `no_new_privs` and the dump,
-/// Landlock's ABI asked and its domain made and entered, the filter.
-const LAID: [&str; 12] = [
+/// the signal of the starting thread's end, the capabilities read and
+/// dropped (a probe started without any holds no `CAP_SETPCAP`, so its
+/// bounding set is not asked), `no_new_privs` and the dump, Landlock's ABI
+/// asked and its domain made and entered, the filter.
+const LAID: [&str; 14] = [
     "prlimit64",
     "prlimit64",
     "prlimit64",
     "prlimit64",
     "prlimit64",
     "prctl",
+    "capget",
+    "capset",
     "prctl",
     "prctl",
     "landlock_create_ruleset",

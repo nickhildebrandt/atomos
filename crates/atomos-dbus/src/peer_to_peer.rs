@@ -81,7 +81,27 @@ impl PeerConnection {
     /// [`Error`] for what failed first, as [`crate::connection::Connection::open`].
     pub fn open(address: &str, within: Duration) -> Result<Self, Error> {
         let deadline = Deadline::after(within);
-        let mut wire = Wire::of(connected(address, deadline)?);
+        Self::authenticated(connected(address, deadline)?, deadline)
+    }
+
+    /// The client's side of `socket`, connected already -- the end of a
+    /// socket pair a program was started with, as a bus's broker is by its
+    /// launcher (`atomos-bus`'s controller) --, authenticated within
+    /// `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`] where the socket cannot be made not to block, and
+    /// otherwise as [`PeerConnection::open`].
+    pub fn client(socket: OwnedFd, within: Duration) -> Result<Self, Error> {
+        atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK).map_err(Error::Socket)?;
+        Self::authenticated(socket, Deadline::after(within))
+    }
+
+    /// The client's side of `socket`, connected and not blocking,
+    /// authenticated before `deadline`.
+    fn authenticated(socket: OwnedFd, deadline: Deadline) -> Result<Self, Error> {
+        let mut wire = Wire::of(socket);
         wire.write(GREETING, &[], deadline)?;
         wire.authenticate(deadline)?;
         Ok(Self { wire })
@@ -162,15 +182,7 @@ mod tests {
     fn pair() -> (PeerConnection, PeerConnection) {
         let (server, client) = UnixStream::pair().expect("a pair");
         let client = std::thread::spawn(move || {
-            let socket = OwnedFd::from(client);
-            atomos_syscall::fs::fcntl_setfl(&socket, atomos_syscall::fs::OFlags::NONBLOCK)
-                .expect("not blocking");
-            let mut wire = crate::connection::Wire::of(socket);
-            let deadline = crate::connection::Deadline::after(WITHIN);
-            wire.write(crate::authentication::GREETING, &[], deadline)
-                .expect("greeted");
-            wire.authenticate(deadline).expect("authenticated");
-            PeerConnection { wire }
+            PeerConnection::client(OwnedFd::from(client), WITHIN).expect("authenticated")
         });
         let server = PeerConnection::accept(OwnedFd::from(server), GUID, WITHIN).expect("accepted");
         (server, client.join().expect("the client"))

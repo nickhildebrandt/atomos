@@ -59,6 +59,8 @@ impl Driven {
             pid: Some(4000 + uid),
             pidfd: None,
         });
+        self.broker
+            .identify(peer, Ok(atomos_bus::identity::Identity::default()));
         self.clients.insert(peer, Client::default());
         self.broker
             .receive(peer, GREETING, Vec::new())

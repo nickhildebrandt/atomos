@@ -8,21 +8,50 @@ repository.workspace = true
 rust-version.workspace = true
 description = "atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240)"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): the broker, which only its launcher
+# starts, so a helper; not carried yet: no image lays the bus's unit until
+# the launcher replaces dbus-broker (roadmap M22.37).
 [package.metadata.atomos]
+carried = false
 domain = "machine"
+role = "helper"
+
+# The bus's two programs together, this test's binary playing the launcher
+# and the broker traced: its `main` plays its part before anything else,
+# which a libtest harness, starting its threads first, could not.
+[[test]]
+harness = false
+name = "program"
 
 [dependencies]
+# The broker's program confines itself before it reads a byte: limits, no
+# new privileges, Landlock with no path and its own seccomp list
+# (decision 0139).
+atomos-confinement = { workspace = true }
 # The wire: every message read and checked, written anew with its sender,
 # names, match rules and SASL's server side (decision 0150).
 atomos-dbus = { workspace = true }
 # A refusal's text, said with every cause under it.
 atomos-error = { workspace = true }
+# The broker's program says what it ends and refuses at the journal's
+# priorities (§5d rule 27).
+atomos-journal = { workspace = true }
+# Who a connection is: the unit its process runs in, judged by the one
+# reader of a process's control group (decision 0216).
+atomos-peer = { workspace = true }
+# Where an image lays the broker's program, the one table's word
+# (decision 0252's amendment).
+atomos-programs = { workspace = true }
 # The sockets, their peers' credentials and the wait on them (decision
 # 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's id and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The one line it says to `--version`: its name, the workspace's version
+# and the commit it was built from (decision 0068).
+atomos-version = { workspace = true }
 # A request's flags, as atomos-dbus's messages take theirs.
 bitflags = { workspace = true }
 thiserror = { workspace = true }
@@ -38,6 +67,10 @@ atomos-namespace = { workspace = true }
 atomos-testkit = { workspace = true }
 # A transcript's bytes, kept as hexadecimal text.
 hex = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output (decision 0104): the program's tests, whose binary
+# plays the launcher and the broker traced.
+libtest-mimic = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

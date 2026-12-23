@@ -97,6 +97,7 @@ impl Transcript {
             pid: Some(self.pid),
             pidfd: None,
         });
+        broker.identify(peer, Ok(atomos_bus::identity::Identity::default()));
         // A client that ends its connection ends it after its last bytes:
         // what it sent is taken, whether the bus ends it or not.
         let _ = broker.receive(peer, &self.client, Vec::new());

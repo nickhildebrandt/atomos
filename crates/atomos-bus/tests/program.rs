@@ -1,0 +1,1619 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The bus's two programs together (roadmap M22.37): the launcher, started
+//! by systemd's own `systemd-socket-activate` with the bus's socket as
+//! systemd's protocol hands it (`LISTEN_FDS`), and the broker it starts
+//! confined -- real clients' conversations answered byte for byte, one
+//! life between the two, the policy compiled again, a connection whose
+//! process is gone refused alone, the broker's confinement read from the
+//! kernel, and the broker's list of system calls held to its trace.
+//!
+//! **This binary plays three parts.** Started with `ATOMOS_BUS_TEST_ROLE`
+//! set, it is not the test: `launcher` is `atomos-bus-launch`'s work run
+//! with this test's broker (`CARGO_BIN_EXE_atomos-bus`), as the launcher's
+//! program runs it with the installed one; `traced` is the broker's work
+//! confined with a list of every call, for the trace its list is made
+//! from; `gone` connects, says `Hello` and exits before the bus answers;
+//! `landlocked` and `unlandlocked` open a file under the Landlock layer the
+//! broker confines itself by, and without it. A libtest harness, starting
+//! its threads first, could not confine itself (decision 0139).
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::ffi::{OsStr, OsString};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::num::NonZeroU32;
+use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ExitCode, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use atomos_bus::broker::{Limits, Monitoring, Ownership, Unlisted};
+use atomos_bus::controller::{Command, Policy, Report};
+use atomos_bus::identity::Identity;
+use atomos_bus::program;
+use atomos_confinement::launch::{Helper, Program};
+use atomos_confinement::layers::{self, Confinement};
+use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
+use atomos_confinement::trace;
+use atomos_cryptography::tls::Uninterrupted;
+use atomos_dbus::authentication::Guid;
+use atomos_dbus::connection::{Connection, Error as ConnectionError};
+use atomos_dbus::message::Message;
+use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, name};
+use atomos_peer::unit::Placement;
+use atomos_syscall::seccomp::SystemCall;
+use atomos_syscall_process::process::Signal;
+use atomos_testkit::timeout::Timeout;
+use libtest_mimic::{Arguments, Failed, Trial};
+
+use common::transcript;
+
+/// The name the traced client owns and signals on, atomos's own (decision
+/// 0319).
+const TRACED: ReverseDomainName = name!("Traced");
+
+/// A name the traced client's policy keeps from it.
+const WITHHELD: ReverseDomainName = name!("Kept");
+
+/// The name a client owns before the policy is handed again.
+const FIRST: ReverseDomainName = name!("First");
+
+/// The name the policy handed again refuses.
+const SECOND: ReverseDomainName = name!("Second");
+
+/// The name a client asks for as it leaves.
+const QUICK: ReverseDomainName = name!("Quick");
+
+/// The variable that makes this binary play a part.
+const ROLE: &str = "ATOMOS_BUS_TEST_ROLE";
+
+/// The list's file, which a blessed run writes.
+const LIST_FILE: &str = "data/system-calls";
+
+/// How long anything here is waited for.
+const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// The transcripts the clients' oracle keeps (`tests/clients.rs`).
+const KEPT: [&str; 5] = [
+    "busctl-list-names",
+    "busctl-request-name",
+    "gdbus-get-id",
+    "dbus-send-get-name-owner",
+    "dbus-send-introspect",
+];
+
+fn main() -> ExitCode {
+    if let Some(role) = std::env::var_os(ROLE) {
+        return played(&role);
+    }
+    let tests = vec![
+        Trial::test(
+            "every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte",
+            every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte,
+        ),
+        Trial::test(
+            "the_launcher_s_end_ends_the_broker",
+            the_launcher_s_end_ends_the_broker,
+        ),
+        Trial::test(
+            "the_broker_s_end_ends_the_launcher_and_is_said",
+            the_broker_s_end_ends_the_launcher_and_is_said,
+        ),
+        Trial::test(
+            "a_sighup_and_a_reload_config_compile_the_policy_again",
+            a_sighup_and_a_reload_config_compile_the_policy_again,
+        ),
+        Trial::test(
+            "a_client_whose_process_ends_before_hello_is_refused_alone",
+            a_client_whose_process_ends_before_hello_is_refused_alone,
+        ),
+        Trial::test(
+            "the_launched_broker_runs_confined",
+            the_launched_broker_runs_confined,
+        ),
+        Trial::test(
+            "landlock_refuses_a_file_under_the_broker_s_layer_and_without_it_the_file_opens",
+            landlock_refuses_a_file_under_the_broker_s_layer_and_without_it_the_file_opens,
+        ),
+        Trial::test(
+            "the_broker_s_list_is_the_trace_of_its_work",
+            the_broker_s_list_is_the_trace_of_its_work,
+        ),
+        Trial::test(
+            "a_policy_handed_again_is_what_the_next_request_meets",
+            a_policy_handed_again_is_what_the_next_request_meets,
+        ),
+        Trial::test(
+            "a_connection_judged_unidentified_or_late_is_refused_and_said",
+            a_connection_judged_unidentified_or_late_is_refused_and_said,
+        ),
+        Trial::test(
+            "a_broker_not_told_its_bus_ends_and_says_why",
+            a_broker_not_told_its_bus_ends_and_says_why,
+        ),
+        Trial::test(
+            "a_broker_whose_controller_or_socket_fails_ends_and_says_why",
+            a_broker_whose_controller_or_socket_fails_ends_and_says_why,
+        ),
+        Trial::test(
+            "a_connection_whose_process_is_gone_when_accepted_is_refused_and_said",
+            a_connection_whose_process_is_gone_when_accepted_is_refused_and_said,
+        ),
+        Trial::test(
+            "a_launcher_started_wrongly_ends_and_says_why",
+            a_launcher_started_wrongly_ends_and_says_why,
+        ),
+        Trial::test(
+            "a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start",
+            a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start,
+        ),
+        Trial::test(
+            "the_broker_drops_every_capability_it_was_started_with",
+            the_broker_drops_every_capability_it_was_started_with,
+        ),
+    ];
+    libtest_mimic::run(&Arguments::from_args(), tests).exit_code()
+}
+
+// ---------------------------------------------------------------------------
+// The parts this binary plays.
+// ---------------------------------------------------------------------------
+
+/// The part `role` names, played to its end.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the part played speaks as the program it plays: the broker's journal on its standard error, the confined probe's answer on its standard output, which the test reads (CONTRIBUTING.md §6b)"
+)]
+fn played(role: &OsStr) -> ExitCode {
+    match role.to_str() {
+        Some("launcher") => atomos_bus::launcher::main(Path::new(env!("CARGO_BIN_EXE_atomos-bus"))),
+        Some("traced") => {
+            let Ok(mut handed) = atomos_syscall::io::take_inherited(1) else {
+                return ExitCode::from(90);
+            };
+            layers::confine(&Confinement {
+                limits: program::limits(),
+                system_calls: &every_call(),
+            });
+            ExitCode::from(program::serve(handed.remove(0), &mut std::io::stderr()))
+        }
+        Some("gone") => {
+            let path: PathBuf = std::env::args_os()
+                .nth(1)
+                .map_or_else(PathBuf::new, PathBuf::from);
+            // The socket outlives the process that connected it: a child
+            // holds it until the bus closes it.
+            let held = UnixStream::connect(&path).and_then(|mut socket| {
+                socket.write_all(&greeting_and_hello())?;
+                atomos_testkit::run::command(std::env::current_exe()?)
+                    .env(ROLE, "holding")
+                    .stdin(Stdio::from(OwnedFd::from(socket)))
+                    .stdout(Stdio::null())
+                    .spawn()
+            });
+            if held.is_ok() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(92)
+            }
+        }
+        Some("left") => {
+            // A client that says Hello and is gone, its socket with it.
+            let path: PathBuf = std::env::args_os()
+                .nth(1)
+                .map_or_else(PathBuf::new, PathBuf::from);
+            let said = UnixStream::connect(&path)
+                .and_then(|mut socket| socket.write_all(&greeting_and_hello()));
+            if said.is_ok() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(94)
+            }
+        }
+        Some("hiding") => hiding(),
+        Some("hidden") => hidden(),
+        Some("holding") => {
+            // Read until the bus closes the connection, or the test's
+            // patience ends.
+            let held = std::io::stdin()
+                .as_fd()
+                .try_clone_to_owned()
+                .map(UnixStream::from)
+                .and_then(|socket| {
+                    std::io::copy(
+                        &mut Uninterrupted::new(socket, PATIENCE),
+                        &mut std::io::sink(),
+                    )
+                });
+            if held.is_ok() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(93)
+            }
+        }
+        Some(landlock @ ("landlocked" | "unlandlocked")) => {
+            let laid = layers::forbid_privileges().and_then(|()| {
+                if landlock == "landlocked" {
+                    layers::restrict_access()
+                } else {
+                    Ok(())
+                }
+            });
+            let said = match laid.map(|()| std::fs::File::open("/etc/hostname")) {
+                Err(error) => format!("layer {}", atomos_error::said(&error)),
+                Ok(Ok(_)) => "opened".to_owned(),
+                Ok(Err(error)) => format!("refused {}", error.raw_os_error().unwrap_or(-1)),
+            };
+            let _ = writeln!(std::io::stdout(), "{said}");
+            ExitCode::SUCCESS
+        }
+        _ => ExitCode::from(91),
+    }
+}
+
+/// The root of a user namespace, process 1 of a PID namespace of its own:
+/// its `/proc` mounted again as a unit's `ProtectProc=invisible` mounts
+/// it, itself made undumpable, and the launcher run as its child without a
+/// capability -- to whom process 1 is then hidden, as hidepid= hides
+/// whatever its viewer may not trace (proc(5), ptrace(2)'s access mode
+/// check). The launcher's status.
+fn hiding() -> ExitCode {
+    let hidden = atomos_testkit::run::command("mount")
+        .args(["-o", "remount,hidepid=invisible", "/proc"])
+        .status()
+        .is_ok_and(|status| status.success());
+    if !hidden || layers::forbid_privileges().is_err() {
+        return ExitCode::from(95);
+    }
+    let launched = std::env::current_exe().and_then(|this| {
+        atomos_testkit::run::command(this)
+            .env(ROLE, "hidden")
+            .status()
+    });
+    launched.map_or(ExitCode::from(96), |status| {
+        ExitCode::from(
+            status
+                .code()
+                .and_then(|code| u8::try_from(code).ok())
+                .unwrap_or(97),
+        )
+    })
+}
+
+/// The launcher of a system bus run, every capability dropped first,
+/// where the machine's processes may be hidden from it. Its status.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the launcher played writes its journal to its standard error, as the program does (CONTRIBUTING.md §6b, §5d rule 27)"
+)]
+fn hidden() -> ExitCode {
+    if layers::drop_capabilities().is_err() {
+        return ExitCode::from(98);
+    }
+    let (listener, _) = UnixStream::pair().expect("a pair");
+    ExitCode::from(atomos_bus::launcher::run(
+        atomos_bus::launcher::Launch {
+            scope: atomos_bus::broker::Scope::System,
+            monitored: false,
+        },
+        OwnedFd::from(listener),
+        Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
+        Path::new(atomos_bus::launcher::PROCESSES),
+        &mut std::io::stderr(),
+    ))
+}
+
+/// A list of every call Linux 6.12 knows but those no helper may make: the
+/// list of the run the broker's list is traced from.
+fn every_call() -> AllowList {
+    AllowList::of(
+        (0..=u32::from(u16::MAX))
+            .filter_map(SystemCall::from_number)
+            .filter(|call| REFUSED.iter().all(|&(name, _)| name != call.word()))
+            .map(|call| Entry { call, reason: None }),
+    )
+}
+
+/// The authentication of this process's user, `BEGIN` and a `Hello`, as a
+/// client sends them in one write.
+fn greeting_and_hello() -> Vec<u8> {
+    let uid = atomos_syscall::process::getuid().as_raw();
+    let mut bytes = format!(
+        "\0AUTH EXTERNAL {}\r\nBEGIN\r\n",
+        hex::encode(uid.to_string())
+    )
+    .into_bytes();
+    bytes.extend(
+        bus_call("Hello", Vec::new())
+            .encode(NonZeroU32::MIN)
+            .expect("a Hello"),
+    );
+    bytes
+}
+
+// ---------------------------------------------------------------------------
+// The launched bus.
+// ---------------------------------------------------------------------------
+
+/// The environment the parts are started with: the part, and where a
+/// measurement of coverage counts them.
+fn environment(role: &str) -> Vec<OsString> {
+    let mut environment = vec![OsString::from(format!("{ROLE}={role}"))];
+    environment.extend(atomos_confinement::launch::environment());
+    environment
+}
+
+/// A bus launched as systemd launches it: `systemd-socket-activate`
+/// listening on the bus's socket, which starts the launcher -- this
+/// binary, as `launcher` -- at the first connection, with the socket as
+/// `LISTEN_FDS` names it.
+struct Launched {
+    /// The launcher, once `systemd-socket-activate` became it.
+    child: Child,
+    /// The directory of its socket.
+    directory: tempfile::TempDir,
+    /// What the launcher says, line by line.
+    said: mpsc::Receiver<String>,
+    /// Every line it said so far.
+    heard: Vec<String>,
+}
+
+impl Launched {
+    /// A bus of `arguments` -- the launcher's -- listening; nothing started
+    /// yet but the socket.
+    fn start(arguments: &[&str]) -> Self {
+        let directory = atomos_testkit::shallow::directory("launched").expect("a directory");
+        let mut command = atomos_testkit::run::orphanless("systemd-socket-activate");
+        command
+            .arg(format!(
+                "--listen={}",
+                directory.path().join("bus").display()
+            ))
+            .arg("--fdname=dbus");
+        for variable in environment("launcher") {
+            command.arg(format!("--setenv={}", variable.to_string_lossy()));
+        }
+        command
+            .arg("--")
+            .arg(std::env::current_exe().expect("this binary"))
+            .args(arguments)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().expect("systemd-socket-activate");
+        let stderr = child.stderr.take().expect("its standard error");
+        let (says, said) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines() {
+                let Ok(line) = line else { return };
+                if says.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+        let mut launched = Self {
+            child,
+            directory,
+            said,
+            heard: Vec::new(),
+        };
+        launched.heard_line("Listening on");
+        launched
+    }
+
+    /// The bus's socket.
+    fn path(&self) -> PathBuf {
+        self.directory.path().join("bus")
+    }
+
+    /// Its address.
+    fn address(&self) -> String {
+        format!("unix:path={}", self.path().display())
+    }
+
+    /// A connection to it, greeted: the first starts the launcher.
+    fn connect(&self) -> Connection {
+        Connection::open(&self.address(), PATIENCE)
+            .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
+    }
+
+    /// Waits until the launcher said a line holding `words`: the line.
+    fn heard_line(&mut self, words: &str) -> String {
+        if let Some(line) = self.heard.iter().find(|line| line.contains(words)) {
+            return line.clone();
+        }
+        let until = Instant::now() + PATIENCE;
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match self.said.recv_timeout(left) {
+                Ok(line) => {
+                    self.heard.push(line.clone());
+                    if line.contains(words) {
+                        return line;
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
+                    panic!("{words:?} not said within {PATIENCE:?}: {:?}", self.heard)
+                }
+            }
+        }
+    }
+
+    /// How the launcher ended, within the test's patience: waited for on
+    /// its pidfd, which the kernel makes readable once it ends.
+    fn ended(&mut self) -> std::process::ExitStatus {
+        let ended = atomos_testkit::processes::ended_within(self.child.id(), PATIENCE)
+            .expect("its end waited for");
+        assert!(ended, "the launcher did not end: {:?}", self.heard);
+        self.child.wait().expect("its status")
+    }
+}
+
+impl Drop for Launched {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A call of the bus's `member` with `body`.
+fn bus_call(member: &str, body: Vec<Value>) -> Message {
+    Message::method_call("/org/freedesktop/DBus", member)
+        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+        .and_then(|call| call.with_body(body))
+        .expect("a call")
+}
+
+/// The bus's own process, as the bus says it.
+fn broker_pid(connection: &mut Connection) -> u32 {
+    let answer = connection
+        .call(
+            &bus_call(
+                "GetConnectionUnixProcessID",
+                vec!["org.freedesktop.DBus".into()],
+            ),
+            PATIENCE,
+        )
+        .expect("the bus's process");
+    match answer.body().expect("a body") {
+        [Value::Uint32(pid)] => *pid,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A pidfd of process `pid`.
+fn pidfd(pid: u32) -> OwnedFd {
+    atomos_syscall::process::pidfd_open(
+        atomos_syscall_process::process::Pid::from_raw(i32::try_from(pid).expect("a pid"))
+            .expect("a pid"),
+        atomos_syscall::process::PidfdFlags::empty(),
+    )
+    .expect("its pidfd")
+}
+
+/// Whether the process `pidfd` names ends within the test's patience: its
+/// pidfd readable, as the kernel makes it once the process ended.
+fn ends(pidfd: &OwnedFd) -> bool {
+    atomos_testkit::peers::readable(pidfd, Timeout::Answer)
+}
+
+// ---------------------------------------------------------------------------
+// The tests.
+// ---------------------------------------------------------------------------
+
+/// Requirement: the program answers real clients as the broker's core
+/// answered them, which `dbus-daemon` answered alike (decision 0228).
+/// Technique: replay. Oracle: the clients' recorded conversations
+/// (`tests/golden/transcripts/`), the instance's own values -- the user the
+/// client authenticates as, the GUID the bus drew -- put in.
+fn every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte() -> Result<(), Failed> {
+    let own = atomos_syscall::process::getuid().as_raw();
+    for name in KEPT {
+        let text = std::fs::read_to_string(transcript::golden(name)).expect("the transcript");
+        let recorded = transcript::Transcript::read(&text);
+        let client = replaced(
+            &recorded.client,
+            hex::encode(recorded.uid.to_string()).as_bytes(),
+            hex::encode(own.to_string()).as_bytes(),
+        );
+        let launched = Launched::start(&["session"]);
+        let mut socket = Uninterrupted::new(
+            UnixStream::connect(launched.path()).expect("connected"),
+            PATIENCE,
+        );
+        socket.write_all(&client).expect("the client's bytes");
+        let mut written = vec![0_u8; recorded.bus.len()];
+        socket
+            .read_exact(&mut written)
+            .map_err(|error| format!("{name}: {}", atomos_error::said(&error)))?;
+        // The GUID the bus drew, said on the line that ends authentication,
+        // in place of the one the recording's bus had.
+        let ok = String::from_utf8_lossy(&written);
+        let guid = ok
+            .split("OK ")
+            .nth(1)
+            .and_then(|rest| rest.get(..32))
+            .ok_or_else(|| format!("{name}: no OK line: {ok:?}"))?
+            .to_owned();
+        let expected = replaced(
+            &recorded.bus,
+            Guid::new([0x5a; 16]).to_string().as_bytes(),
+            guid.as_bytes(),
+        );
+        if hex::encode(&written) != hex::encode(&expected) {
+            return Err(format!("{name}: {}\n{written:?}\n{expected:?}", recorded.shows).into());
+        }
+    }
+    Ok(())
+}
+
+/// `bytes` with every `from` in it replaced by `to`.
+fn replaced(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        if rest.starts_with(from) {
+            out.extend_from_slice(to);
+            rest = &rest[from.len()..];
+        } else {
+            out.push(rest[0]);
+            rest = &rest[1..];
+        }
+    }
+    out
+}
+
+/// Requirement: one life -- the launcher's end ends the broker (roadmap
+/// M22.37). Technique: state transition. Oracle: the kernel's word on the
+/// broker's process (its pidfd readable once it ended).
+fn the_launcher_s_end_ends_the_broker() -> Result<(), Failed> {
+    let mut launched = Launched::start(&["session"]);
+    let mut connection = launched.connect();
+    let broker = pidfd(broker_pid(&mut connection));
+    launched.child.kill().expect("the launcher killed");
+    let _ = launched.child.wait();
+    if !ends(&broker) {
+        return Err("the broker outlived its launcher".into());
+    }
+    match connection.call(&bus_call("GetId", Vec::new()), PATIENCE) {
+        Err(ConnectionError::Closed) => Ok(()),
+        other => Err(format!("the connection lived on: {other:?}").into()),
+    }
+}
+
+/// Requirement: one life -- the broker's end ends the launcher, which says
+/// so and ends for its unit to start the bus again. Technique: state
+/// transition. Oracle: the launcher's status, sysexits(3)'s `EX_SOFTWARE`.
+fn the_broker_s_end_ends_the_launcher_and_is_said() -> Result<(), Failed> {
+    let mut launched = Launched::start(&["session"]);
+    let mut connection = launched.connect();
+    let broker = broker_pid(&mut connection);
+    atomos_syscall_process::process::kill_process(
+        atomos_syscall_process::process::Pid::from_raw(i32::try_from(broker).expect("a pid"))
+            .expect("a pid"),
+        atomos_syscall_process::process::Signal::KILL,
+    )
+    .expect("the broker killed");
+    let status = launched.ended();
+    let said = launched.heard_line("the bus's broker ended");
+    if status.code() != Some(i32::from(atomos_bus::launcher::BROKER_ENDED)) {
+        return Err(format!("the launcher ended {status}: {said}").into());
+    }
+    Ok(())
+}
+
+/// Requirement: `SIGHUP` and `ReloadConfig` make the launcher compile the
+/// policy again and hand it over, as `dbus-daemon(1)` reloads on both.
+/// Technique: state transition. Oracle: dbus-daemon(1), "SIGHUP" and
+/// `ReloadConfig`; the call answered once the broker has the policy.
+fn a_sighup_and_a_reload_config_compile_the_policy_again() -> Result<(), Failed> {
+    let mut launched = Launched::start(&["system", "--monitored"]);
+    let mut connection = launched.connect();
+    launched.heard_line("the system bus is served by its broker, monitored by Permitted");
+    connection
+        .call(&bus_call("ReloadConfig", Vec::new()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    launched.heard_line("compiled again, as ReloadConfig asked");
+    atomos_syscall_process::process::kill_process(
+        atomos_syscall_process::process::Pid::from_raw(
+            i32::try_from(launched.child.id()).expect("a pid"),
+        )
+        .expect("a pid"),
+        atomos_syscall_process::process::Signal::HUP,
+    )
+    .expect("SIGHUP sent");
+    launched.heard_line("compiled again, as SIGHUP asked");
+    connection
+        .call(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    atomos_syscall_process::process::kill_process(
+        atomos_syscall_process::process::Pid::from_raw(
+            i32::try_from(launched.child.id()).expect("a pid"),
+        )
+        .expect("a pid"),
+        atomos_syscall_process::process::Signal::TERM,
+    )
+    .expect("SIGTERM sent");
+    let status = launched.ended();
+    launched.heard_line("the bus is stopped");
+    if status.code() != Some(0) {
+        return Err(format!("SIGTERM ended the launcher {status}").into());
+    }
+    Ok(())
+}
+
+/// Requirement: a connection whose process ends between its connect and
+/// its `Hello` is refused alone, and the bus serves the next (decision
+/// 0228, CVE-2026-16730's rule). Technique: breaker -- the client is gone
+/// before the bus could judge it. Oracle: the bus's journal names the
+/// refusal; the next connection is greeted.
+fn a_client_whose_process_ends_before_hello_is_refused_alone() -> Result<(), Failed> {
+    let mut launched = Launched::start(&["session"]);
+    // The first connection starts the launcher, and is greeted.
+    let mut first = launched.connect();
+    // A client that says Hello and exits, its socket held on by its child,
+    // while the launcher is stopped: the broker accepts it and hands it
+    // over, and the launcher, continued, judges a process that is gone and
+    // reaped, on a connection that is still open.
+    let stopped = atomos_syscall_process::process::Pid::from_raw(
+        i32::try_from(launched.child.id()).expect("a pid"),
+    )
+    .expect("a pid");
+    atomos_syscall_process::process::kill_process(
+        stopped,
+        atomos_syscall_process::process::Signal::STOP,
+    )
+    .expect("the launcher stopped");
+    let gone = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
+        .env(ROLE, "gone")
+        .arg(launched.path())
+        .status()
+        .expect("the client ran");
+    atomos_syscall_process::process::kill_process(
+        stopped,
+        atomos_syscall_process::process::Signal::CONT,
+    )
+    .expect("the launcher continued");
+    assert!(gone.success(), "{gone}");
+    let refused = launched.heard_line("who it is could not be settled");
+    if !refused.contains(":1.2") {
+        return Err(format!("another connection was refused: {refused}").into());
+    }
+    let mut next = launched.connect();
+    next.call(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    first
+        .call(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    Ok(())
+}
+
+/// Requirement: the broker confines itself -- its seccomp filter, no new
+/// privileges, no capability (roadmap M22.37, research §3). Technique:
+/// inspection of the running process. Oracle: the kernel's
+/// `/proc/<pid>/status` (proc(5): `Seccomp: 2` is filter mode).
+fn the_launched_broker_runs_confined() -> Result<(), Failed> {
+    let launched = Launched::start(&["session"]);
+    let mut connection = launched.connect();
+    let pid = broker_pid(&mut connection);
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("its status");
+    let field = |name: &str| {
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix(name))
+            .map_or_else(String::new, |value| value.trim().to_owned())
+    };
+    let read = (field("Seccomp:"), field("NoNewPrivs:"), field("CapEff:"));
+    if read
+        != (
+            "2".to_owned(),
+            "1".to_owned(),
+            "0000000000000000".to_owned(),
+        )
+    {
+        return Err(format!("the broker's status says {read:?}").into());
+    }
+    Ok(())
+}
+
+/// Requirement: the broker's Landlock layer grants no path. Technique:
+/// breaker with its control. Oracle: landlock(7) -- a domain that handles
+/// every right of the file system and grants none refuses `open(2)` with
+/// `EACCES`.
+fn landlock_refuses_a_file_under_the_broker_s_layer_and_without_it_the_file_opens()
+-> Result<(), Failed> {
+    let said = |role: &str| {
+        let output = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
+            .env(ROLE, role)
+            .output()
+            .expect("ran");
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    let (landlocked, unlandlocked) = (said("landlocked"), said("unlandlocked"));
+    if landlocked
+        != format!(
+            "refused {}",
+            atomos_syscall_process::Errno::ACCESS.raw_os_error()
+        )
+        || unlandlocked != "opened"
+    {
+        return Err(format!("landlocked: {landlocked}; without: {unlandlocked}").into());
+    }
+    Ok(())
+}
+
+/// The test playing the launcher: the broker (this binary as `traced`, or
+/// the broker's program) started with its controller, authenticated, and
+/// told a session bus listening in `directory`.
+struct Played {
+    helper: Option<Helper>,
+    traced: Option<trace::Traced>,
+    controller: PeerConnection,
+    directory: tempfile::TempDir,
+}
+
+impl Played {
+    /// The broker's program, or this binary as the broker traced where
+    /// `traced`, told a bus of `policy`, its journal in `journal` where one
+    /// is given.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test's own standard error, handed to the broker as its journal's stream where no file is given: a channel handed to a child (CONTRIBUTING.md §6b)"
+    )]
+    fn start(traced: bool, policy: Policy, journal: Option<&std::fs::File>) -> Self {
+        let directory = atomos_testkit::shallow::directory("played").expect("a directory");
+        let listener = UnixListener::bind(directory.path().join("bus")).expect("listening");
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let standard_error = std::io::stderr();
+        let error: BorrowedFd<'_> = journal.map_or(standard_error.as_fd(), |file| file.as_fd());
+        let environment: Vec<OsString> = if traced {
+            environment("traced")
+        } else {
+            atomos_confinement::launch::environment()
+        };
+        let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+        let descriptors: [(BorrowedFd<'_>, RawFd); 2] =
+            [(theirs.as_fd(), program::CONTROLLER), (error, 2)];
+        let this = std::env::current_exe().expect("this binary");
+        let path = if traced {
+            this.as_path()
+        } else {
+            Path::new(env!("CARGO_BIN_EXE_atomos-bus"))
+        };
+        let program = Program {
+            path,
+            arguments: &[],
+            descriptors: &descriptors,
+            environment: &environment,
+        };
+        let (helper, traced) = if traced {
+            (None, Some(trace::traced(&program).expect("traced")))
+        } else {
+            (Some(Helper::start(&program).expect("the broker")), None)
+        };
+        drop(theirs);
+        let mut controller =
+            PeerConnection::accept(OwnedFd::from(ours), Guid::new([3; 16]), PATIENCE)
+                .expect("the broker authenticated");
+        let start = Command::Start {
+            listener: OwnedFd::from(listener),
+            guid: Guid::new([4; 16]),
+            machine_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
+            policy,
+        };
+        controller
+            .send(&start.message().expect("Start"), PATIENCE)
+            .expect("told");
+        Self {
+            helper,
+            traced,
+            controller,
+            directory,
+        }
+    }
+
+    /// The bus's address.
+    fn address(&self) -> String {
+        format!("unix:path={}", self.directory.path().join("bus").display())
+    }
+
+    /// The broker's next report.
+    fn report(&mut self) -> Report {
+        let message = self
+            .controller
+            .receive(PATIENCE)
+            .expect("the controller")
+            .expect("a report in time");
+        Report::read(message).expect("a report of the set")
+    }
+
+    /// `command` sent to the broker.
+    fn tell(&mut self, command: Command) {
+        self.controller
+            .send(&command.message().expect("a command"), PATIENCE)
+            .expect("told");
+    }
+
+    /// A client connected and judged as of `unit`: greeted.
+    fn joined(&mut self, unit: &str) -> Connection {
+        let address = self.address();
+        let opening = std::thread::spawn(move || Connection::open(&address, PATIENCE));
+        let Report::Connected { peer, .. } = self.report() else {
+            panic!("no connection reported")
+        };
+        self.tell(Command::Identified {
+            peer,
+            identity: Identity {
+                unit: Some(Placement {
+                    slices: vec!["system.slice".to_owned()],
+                    unit: unit.to_owned(),
+                }),
+            },
+        });
+        opening
+            .join()
+            .expect("the client's thread")
+            .expect("greeted once judged")
+    }
+}
+
+/// A session bus's policy.
+fn session() -> Policy {
+    Policy {
+        monitoring: Monitoring::Refused,
+        ownership: Ownership {
+            unlisted: Unlisted::Permitted,
+            grants: std::collections::BTreeMap::new(),
+        },
+        limits: Limits::session(),
+    }
+}
+
+/// Requirement: the broker's list of system calls is its work's trace
+/// (decision 0139). Technique: trace. Oracle: the kernel's seccomp
+/// listener, every call the confined broker made while it served a client
+/// -- greeted, a name owned, a broadcast, a process's descriptor passed,
+/// the policy compiled again, a client that reads no more let go -- and
+/// ended with its launcher.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one trace, every kind of the broker's work in it, read while it runs"
+)]
+fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
+    let mut played = Played::start(true, session(), None);
+    let mut client = played.joined("atomos-example.service");
+    client
+        .request_name(TRACED, 0, PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    client
+        .call(
+            &bus_call(
+                "AddMatch",
+                vec![format!("type='signal',interface='{TRACED}'").into()],
+            ),
+            PATIENCE,
+        )
+        .map_err(|error| atomos_error::said(&error))?;
+    let signal = Message::signal("/a", TRACED.word(), "Said").expect("a signal");
+    client
+        .send(&signal, PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    client
+        .call(
+            &bus_call("GetConnectionCredentials", vec![TRACED.word().into()]),
+            PATIENCE,
+        )
+        .map_err(|error| atomos_error::said(&error))?;
+    let reload = bus_call("ReloadConfig", Vec::new());
+    client
+        .send(&reload, PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    let Report::ReloadAsked = played.report() else {
+        return Err("no reload asked".into());
+    };
+    // The policy compiled again keeps every unlisted name: a request
+    // refused, which the journal says.
+    played.tell(Command::Configure(Policy {
+        ownership: Ownership {
+            unlisted: Unlisted::Refused,
+            grants: std::collections::BTreeMap::new(),
+        },
+        ..session()
+    }));
+    client
+        .call(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    if client.request_name(WITHHELD, 0, PATIENCE).is_ok() {
+        return Err("a name the policy keeps was owned".into());
+    }
+    // A message of 2 MiB, past the C library's threshold of a mapping of
+    // its own, to the client's own rule, and read back.
+    let large = Message::signal("/a", TRACED.word(), "Large")
+        .and_then(|signal| signal.with_body(vec!["x".repeat(2 << 20).into()]))
+        .expect("a large signal");
+    client
+        .send(&large, PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    while client
+        .receive(PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?
+        .is_some_and(|message| message.member().is_none_or(|member| **member != *"Large"))
+    {}
+    // A client that shut its own reading: the bus's answer to it is
+    // refused, and the bus shuts its reading in turn and lets it go -- the
+    // call after, of another client, is answered past that round.
+    let shut = played.joined("atomos-example.service");
+    atomos_syscall::net::shutdown_reading(&shut).map_err(|errno| atomos_error::said(&errno))?;
+    let mut shut = shut;
+    shut.send(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    client
+        .call(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    drop(shut);
+    drop(client);
+    let Played {
+        traced, controller, ..
+    } = played;
+    let mut traced = traced.ok_or("traced")?;
+    // The broker ends itself once its launcher's end closes, and is
+    // waited for: its last calls -- the journal's line, its exit -- are in
+    // the trace.
+    drop(controller);
+    let ended = traced
+        .helper()
+        .wait_within(PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    if ended != Some(atomos_syscall::process::ChildStatus::Exited(0)) {
+        return Err(format!("the traced broker ended {ended:?}").into());
+    }
+    let trace = traced
+        .finish(PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    let made: Vec<SystemCall> = trace
+        .after_confinement()
+        .map_err(|error| atomos_error::said(&error))?
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let list =
+        AllowList::read(program::SYSTEM_CALLS).map_err(|error| atomos_error::said(&error))?;
+    let comparison = list.compared(&made);
+    if comparison.agrees() {
+        return Ok(());
+    }
+    if std::env::var_os("ATOMOS_BLESS").is_some() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE);
+        std::fs::write(&path, list.regenerated(&made).to_string()).expect("written");
+        return Ok(());
+    }
+    Err(format!(
+        "the broker's work made calls its list does not hold: {:?}; and the list holds calls it \
+         no longer made: {:?}; ATOMOS_BLESS=1 writes {LIST_FILE} from the trace",
+        comparison
+            .new
+            .iter()
+            .map(|call| call.word())
+            .collect::<Vec<_>>(),
+        comparison
+            .unused
+            .iter()
+            .map(|call| call.word())
+            .collect::<Vec<_>>(),
+    )
+    .into())
+}
+
+/// Requirement: a policy the launcher hands again is what the next
+/// request meets, and the `ReloadConfig` that asked is answered once it
+/// is (roadmap M22.37; `dbus-broker` answers it once its launcher has).
+/// Technique: state transition. Oracle: dbus-daemon(1), `ReloadConfig`;
+/// decision 0240's `AccessDenied` for a name the policy keeps.
+fn a_policy_handed_again_is_what_the_next_request_meets() -> Result<(), Failed> {
+    let journal = kept_journal();
+    let mut played = Played::start(false, session(), Some(&journal.file));
+    let mut client = played.joined("atomos-example.service");
+    client
+        .request_name(FIRST, 0, PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    // Two calls to compile it again: the launcher is asked once, until it
+    // has handed the policy.
+    let reload = bus_call("ReloadConfig", Vec::new());
+    let mut serials = Vec::new();
+    for _ in 0..2 {
+        serials.push(
+            client
+                .send(&reload, PATIENCE)
+                .map_err(|error| atomos_error::said(&error))?,
+        );
+    }
+    let Report::ReloadAsked = played.report() else {
+        return Err("no reload asked".into());
+    };
+    // Not answered before the policy is handed over: a call made after
+    // them is answered, and what came by then -- the name's signal --
+    // answers no `ReloadConfig`.
+    client
+        .call(&bus_call("GetId", Vec::new()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    while let Some(came) = client
+        .receive(Duration::ZERO)
+        .map_err(|error| atomos_error::said(&error))?
+    {
+        if came
+            .reply_serial()
+            .is_some_and(|serial| serials.contains(&serial))
+        {
+            return Err(format!("answered before the policy came: {came:?}").into());
+        }
+    }
+    // The broker's next report is of a connection made after that answer:
+    // no second call to compile again came before it.
+    let mut quick = played.joined("atomos-quick.service");
+    let system = Policy {
+        ownership: Ownership {
+            unlisted: Unlisted::Refused,
+            grants: std::collections::BTreeMap::new(),
+        },
+        ..session()
+    };
+    played.tell(Command::Configure(system));
+    for serial in serials {
+        let answer = client
+            .receive(PATIENCE)
+            .map_err(|error| atomos_error::said(&error))?
+            .ok_or("no answer")?;
+        if answer.reply_serial() != Some(serial) {
+            return Err(format!("not the answer to ReloadConfig: {answer:?}").into());
+        }
+    }
+    match client.request_name(SECOND, 0, PATIENCE) {
+        Err(ConnectionError::Refused { name, .. })
+            if name == "org.freedesktop.DBus.Error.AccessDenied" => {}
+        other => return Err(format!("the old policy met: {other:?}").into()),
+    }
+    // A client that asks and leaves at once, its refusal and its end in
+    // one round: the refusal is said while the bus still knows its unit.
+    quick
+        .send(
+            &bus_call("RequestName", vec![QUICK.word().into(), 0_u32.into()]),
+            PATIENCE,
+        )
+        .map_err(|error| atomos_error::said(&error))?;
+    drop(quick);
+    // Each refusal is in the journal, naming the connection's unit.
+    drop(client);
+    let journal_text = journal_text(&journal, QUICK.word());
+    for unit in ["atomos-example.service", "atomos-quick.service"] {
+        if !journal_text
+            .lines()
+            .any(|line| line.contains("the bus refused") && line.contains(&format!("unit {unit}")))
+        {
+            return Err(format!("the refusal is not said with {unit}: {journal_text}").into());
+        }
+    }
+    Ok(())
+}
+
+/// A journal the broker's standard error is written to, a file in a
+/// directory of its own, so that a test is woken by each write to it.
+struct Journal {
+    /// The directory, watched.
+    directory: tempfile::TempDir,
+    /// The file.
+    file: std::fs::File,
+}
+
+/// A journal of its own.
+fn kept_journal() -> Journal {
+    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let file = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(directory.path().join("journal"))
+        .expect("a journal");
+    Journal { directory, file }
+}
+
+/// What `journal` holds, once it holds `words`: read again each time the
+/// kernel says the file was written, within the test's patience.
+fn journal_text(journal: &Journal, words: &str) -> String {
+    let mut text = String::new();
+    atomos_testkit::watched::until(
+        journal.directory.path(),
+        atomos_syscall::fs::inotify::WatchFlags::MODIFY,
+        PATIENCE,
+        || {
+            text.clear();
+            let mut read = journal.file.try_clone().expect("a copy");
+            let _ = std::io::Seek::seek(&mut read, std::io::SeekFrom::Start(0));
+            let _ = read.read_to_string(&mut text);
+            text.contains(words)
+        },
+    );
+    text
+}
+
+/// Requirement: a connection the launcher judges to have no identity, or
+/// judges too late, is refused alone, and said in the journal; the bus goes
+/// on. Technique: partition over the verdicts. Oracle: research §4.1
+/// (`Hello`'s reply waits for identity); decision 0228 (refused alone).
+fn a_connection_judged_unidentified_or_late_is_refused_and_said() -> Result<(), Failed> {
+    let journal = kept_journal();
+    let mut played = Played::start(false, session(), Some(&journal.file));
+    let address = played.address();
+    let refused = {
+        let address = address.clone();
+        std::thread::spawn(move || Connection::open(&address, PATIENCE))
+    };
+    let Report::Connected { peer, .. } = played.report() else {
+        return Err("no connection reported".into());
+    };
+    played.tell(Command::Unidentified {
+        peer,
+        why: "its process ended while it was judged".to_owned(),
+    });
+    match refused.join().expect("the client's thread") {
+        Err(_) => {}
+        Ok(_) => return Err("an unidentified connection was greeted".into()),
+    }
+    let late = std::thread::spawn(move || Connection::open(&address, PATIENCE));
+    let Report::Connected { peer: second, .. } = played.report() else {
+        return Err("no second connection reported".into());
+    };
+    // No verdict: refused once the broker's patience has passed.
+    if late.join().expect("the client's thread").is_ok() {
+        return Err("a connection never judged was greeted".into());
+    }
+    let text = journal_text(&journal, "no verdict on who it is came in time");
+    for (connection, why) in [
+        (peer, "its process ended while it was judged"),
+        (second, "no verdict on who it is came in time"),
+    ] {
+        let named = format!("the bus ended the connection {}", connection.unique_name());
+        if !text
+            .lines()
+            .any(|line| line.contains(&named) && line.contains(why))
+        {
+            return Err(format!("{named} for {why:?} not said: {text}").into());
+        }
+    }
+    // Verdicts on connections the bus does not know are passed over, and
+    // the bus goes on.
+    played.tell(Command::Identified {
+        peer: atomos_bus::broker::PeerId::new(99),
+        identity: Identity::default(),
+    });
+    played.tell(Command::Unidentified {
+        peer: atomos_bus::broker::PeerId::new(98),
+        why: "unknown".to_owned(),
+    });
+    played.joined("atomos-example.service");
+    Ok(())
+}
+
+/// Requirement: a broker started without its controller, not told its
+/// bus first, or told a message of no part of the set ends, saying why;
+/// its launcher's end ends it with nought. Technique: partition over the
+/// controller's faults. Oracle: sysexits(3) -- `EX_USAGE`, `EX_PROTOCOL`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one partition of the controller's faults, a broker started for each"
+)]
+fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
+    let unstarted = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-bus"))
+        .timeout(Timeout::Start)
+        .output()
+        .expect("ran");
+    let said = String::from_utf8_lossy(&unstarted.stderr);
+    if unstarted.status.code() != Some(64) || !said.contains("hands it its controller") {
+        return Err(format!("{}: {said}", unstarted.status).into());
+    }
+    // Told something else first.
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let journal = kept_journal();
+    let descriptors: [(BorrowedFd<'_>, RawFd); 2] = [
+        (theirs.as_fd(), program::CONTROLLER),
+        (journal.file.as_fd(), 2),
+    ];
+    let environment = atomos_confinement::launch::environment();
+    let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+    let mut helper = Helper::start(&Program {
+        path: Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
+        arguments: &[],
+        descriptors: &descriptors,
+        environment: &environment,
+    })
+    .expect("the broker");
+    drop(theirs);
+    let mut controller = PeerConnection::accept(OwnedFd::from(ours), Guid::new([3; 16]), PATIENCE)
+        .expect("authenticated");
+    controller
+        .send(
+            &Command::Configure(session()).message().expect("Configure"),
+            PATIENCE,
+        )
+        .expect("told");
+    let ended = helper.wait_within(PATIENCE).expect("waited");
+    let text = journal_text(&journal, "is not Start");
+    if ended
+        != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
+            program::FAULT,
+        )))
+        || !text.contains("the launcher's first message is not Start")
+    {
+        return Err(format!("{ended:?}: {text}").into());
+    }
+    // Told a message of no part of the set, then released.
+    let journal = kept_journal();
+    let mut played = Played::start(false, session(), Some(&journal.file));
+    let foreign = Message::signal(
+        atomos_bus::controller::PATH,
+        atomos_bus::controller::INTERFACE,
+        "Stop",
+    )
+    .expect("a signal");
+    played.controller.send(&foreign, PATIENCE).expect("told");
+    let ended = played
+        .helper
+        .as_mut()
+        .expect("the broker")
+        .wait_within(PATIENCE)
+        .expect("waited");
+    let text = journal_text(&journal, "the launcher sent");
+    if ended
+        != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
+            program::FAULT,
+        )))
+    {
+        return Err(format!("{ended:?}: {text}").into());
+    }
+    let journal = kept_journal();
+    let mut played = Played::start(false, session(), Some(&journal.file));
+    played.tell(Command::Start {
+        listener: OwnedFd::from(UnixStream::pair().expect("a pair").0),
+        guid: Guid::new([1; 16]),
+        machine_id: None,
+        policy: session(),
+    });
+    let twice = played
+        .helper
+        .as_mut()
+        .expect("the broker")
+        .wait_within(PATIENCE)
+        .expect("waited");
+    let text = journal_text(&journal, "Start a second time");
+    if twice
+        != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
+            program::FAULT,
+        )))
+    {
+        return Err(format!("{twice:?}: {text}").into());
+    }
+    let journal = kept_journal();
+    let Played {
+        helper, controller, ..
+    } = Played::start(false, session(), Some(&journal.file));
+    drop(controller);
+    let released = helper
+        .expect("the broker")
+        .wait_within(PATIENCE)
+        .expect("waited");
+    let text = journal_text(&journal, "the launcher ended");
+    if released
+        != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
+            program::RELEASED,
+        )))
+    {
+        return Err(format!("{released:?}: {text}").into());
+    }
+    Ok(())
+}
+
+/// The broker's program started with its controller and `journal`, the
+/// test its launcher, authenticated and told nothing yet.
+fn untold(journal: &std::fs::File) -> (Helper, PeerConnection) {
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let descriptors: [(BorrowedFd<'_>, RawFd); 2] =
+        [(theirs.as_fd(), program::CONTROLLER), (journal.as_fd(), 2)];
+    let environment = atomos_confinement::launch::environment();
+    let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+    let helper = Helper::start(&Program {
+        path: Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
+        arguments: &[],
+        descriptors: &descriptors,
+        environment: &environment,
+    })
+    .expect("the broker");
+    drop(theirs);
+    let controller = PeerConnection::accept(OwnedFd::from(ours), Guid::new([3; 16]), PATIENCE)
+        .expect("authenticated");
+    (helper, controller)
+}
+
+/// Whether `helper` ended with `status` within the test's patience, and
+/// `journal` said `words`: the failure, said, where not.
+fn ended_saying(
+    helper: &mut Helper,
+    status: u8,
+    journal: &Journal,
+    words: &str,
+) -> Result<(), Failed> {
+    let ended = helper.wait_within(PATIENCE).expect("waited");
+    let text = journal_text(journal, words);
+    if ended
+        != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
+            status,
+        )))
+        || !text.contains(words)
+    {
+        return Err(format!("{ended:?}, not {status}, or {words:?} not said: {text}").into());
+    }
+    Ok(())
+}
+
+/// Requirement: a broker handed no listening socket, one whose launcher
+/// reads no more, or one sent bytes of no message ends and says why
+/// (roadmap M22.37, one life). Technique: fault injection, each way the
+/// socket or the controller fails the broker. Oracle: sysexits(3) --
+/// `EX_OSERR`, `EX_PROTOCOL`.
+fn a_broker_whose_controller_or_socket_fails_ends_and_says_why() -> Result<(), Failed> {
+    // A socket that is no listening socket, made readable.
+    let journal = kept_journal();
+    let (mut helper, mut controller) = untold(&journal.file);
+    let (listener, mut other) = UnixStream::pair().expect("a pair");
+    let start = Command::Start {
+        listener: OwnedFd::from(listener),
+        guid: Guid::new([4; 16]),
+        machine_id: None,
+        policy: session(),
+    };
+    controller
+        .send(&start.message().expect("Start"), PATIENCE)
+        .expect("told");
+    other.write_all(b"x").expect("written");
+    ended_saying(
+        &mut helper,
+        program::BROKEN,
+        &journal,
+        "the bus's listening socket failed",
+    )?;
+    // A launcher that reads no more: the broker's report of a connection
+    // is refused.
+    let journal = kept_journal();
+    let mut played = Played::start(false, session(), Some(&journal.file));
+    atomos_syscall::net::shutdown_reading(&played.controller)
+        .map_err(|errno| atomos_error::said(&errno))?;
+    let address = played.address();
+    let client = std::thread::spawn(move || Connection::open(&address, PATIENCE).is_ok());
+    ended_saying(
+        played.helper.as_mut().ok_or("the broker")?,
+        program::FAULT,
+        &journal,
+        "the launcher could not be told",
+    )?;
+    if client.join().expect("the client's thread") {
+        return Err("a client was greeted by a bus its launcher could not hear".into());
+    }
+    // Bytes of no message on the controller.
+    let journal = kept_journal();
+    let mut played = Played::start(false, session(), Some(&journal.file));
+    let mut raw = std::fs::File::from(
+        played
+            .controller
+            .as_fd()
+            .try_clone_to_owned()
+            .expect("a copy"),
+    );
+    raw.write_all(b"no message at all").expect("written");
+    ended_saying(
+        played.helper.as_mut().ok_or("the broker")?,
+        program::FAULT,
+        &journal,
+        "the controller failed",
+    )
+}
+
+/// Requirement: a connection whose process has ended and been reaped
+/// before the bus accepts it is refused alone, and said (CVE-2026-16730's
+/// rule; decision 0228). Technique: breaker -- the broker stopped while
+/// the client comes and goes. Oracle: the kernel's `SO_PEERPIDFD`, which
+/// names no reaped process; the journal; the next connection greeted.
+fn a_connection_whose_process_is_gone_when_accepted_is_refused_and_said() -> Result<(), Failed> {
+    let journal = kept_journal();
+    let mut played = Played::start(false, session(), Some(&journal.file));
+    let signal = |played: &Played, signal: Signal| {
+        let broker = played.helper.as_ref().expect("the broker");
+        atomos_syscall::process::pidfd_send_signal(broker.pidfd(), signal).expect("signalled");
+    };
+    signal(&played, Signal::STOP);
+    let left = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
+        .env(ROLE, "left")
+        .arg(played.directory.path().join("bus"))
+        .status()
+        .expect("the client ran");
+    signal(&played, Signal::CONT);
+    if !left.success() {
+        return Err(format!("the client {left}").into());
+    }
+    let text = journal_text(&journal, "before the bus could name it");
+    if !text.contains("the bus ended the connection :1.1 (unit -, user") {
+        return Err(format!("the refusal is not said: {text}").into());
+    }
+    played.joined("atomos-example.service");
+    Ok(())
+}
+
+/// Requirement: a launcher from whom the machine's processes are hidden --
+/// a unit's `ProtectProc=invisible`, `/proc` mounted `hidepid=` -- refuses
+/// to start, saying why, rather than refuse every other user's connection
+/// (the review of buslauncher1, finding 2; decision 0228). Technique:
+/// fault injection, the real mount option, in a user and PID namespace of
+/// the test's own, process 1 undumpable and the launcher without a
+/// capability. Oracle: proc(5)'s `hidepid=invisible`; sysexits(3)'s
+/// `EX_CONFIG`.
+fn a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start() -> Result<(), Failed>
+{
+    let output = atomos_testkit::run::Run::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--pid",
+            "--fork",
+            "--mount-proc",
+        ])
+        .args([std::env::current_exe().expect("this binary")])
+        .env(ROLE, "hiding")
+        .timeout(Timeout::Start)
+        .output()
+        .map_err(|error| atomos_error::said(&error))?;
+    let said = String::from_utf8_lossy(&output.stderr);
+    if output.status.code() != Some(i32::from(atomos_bus::launcher::HIDDEN))
+        || !said.contains("the machine's processes are hidden from the launcher")
+    {
+        return Err(format!("{}: {said}", output.status).into());
+    }
+    // A directory of processes in which process 1 is not: the same refusal,
+    // in this process.
+    let empty = tempfile::tempdir().expect("a directory");
+    let mut journal = Vec::new();
+    let status = atomos_bus::launcher::run(
+        atomos_bus::launcher::Launch {
+            scope: atomos_bus::broker::Scope::Session,
+            monitored: false,
+        },
+        OwnedFd::from(UnixStream::pair().expect("a pair").0),
+        Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
+        empty.path(),
+        &mut journal,
+    );
+    let text = String::from_utf8_lossy(&journal);
+    if status != atomos_bus::launcher::HIDDEN
+        || !text.contains(atomos_bus::launcher::MACHINE_PROCESSES)
+    {
+        return Err(format!("{status}: {text}").into());
+    }
+    Ok(())
+}
+
+/// Requirement: the broker drops every capability it was started with,
+/// its bounding set's among them (roadmap M22.37, research §3; the review
+/// of buslauncher1, finding 1). Technique: breaker -- the broker started
+/// as the root of a user namespace, every capability held, as a launcher
+/// run as root would start it. Oracle: the kernel's
+/// `/proc/<pid>/status` (proc(5)), each of `CapInh`, `CapPrm`, `CapEff`,
+/// `CapBnd` and `CapAmb` nought.
+fn the_broker_drops_every_capability_it_was_started_with() -> Result<(), Failed> {
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let journal = kept_journal();
+    let descriptors: [(BorrowedFd<'_>, RawFd); 2] = [
+        (theirs.as_fd(), program::CONTROLLER),
+        (journal.file.as_fd(), 2),
+    ];
+    let environment = atomos_confinement::launch::environment();
+    let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+    let helper = Helper::start(&Program {
+        path: Path::new("/usr/bin/unshare"),
+        arguments: &[
+            OsStr::new("--user"),
+            OsStr::new("--map-root-user"),
+            OsStr::new(env!("CARGO_BIN_EXE_atomos-bus")),
+        ],
+        descriptors: &descriptors,
+        environment: &environment,
+    })
+    .expect("the broker");
+    drop(theirs);
+    // Its first byte to its launcher, which it says once confined. As the
+    // namespace's root it names itself user 0, which no launcher of this
+    // test's user takes: the conversation goes no further.
+    let mut first = [0_u8; 1];
+    Uninterrupted::new(ours, PATIENCE)
+        .read_exact(&mut first)
+        .map_err(|error| atomos_error::said(&error))?;
+    let pid = fdinfo_pid(helper.pidfd());
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("its status");
+    let sets: Vec<&str> = status
+        .lines()
+        .filter(|line| line.starts_with("Cap"))
+        .collect();
+    if sets.len() != 5
+        || sets
+            .iter()
+            .any(|line| !line.ends_with("\t0000000000000000"))
+    {
+        return Err(format!("the broker holds capabilities: {sets:?}").into());
+    }
+    Ok(())
+}
+
+/// The process a pidfd names, as its `fdinfo` says.
+fn fdinfo_pid(pidfd: BorrowedFd<'_>) -> u32 {
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd()))
+        .expect("the pidfd's fdinfo");
+    info.lines()
+        .find_map(|line| line.strip_prefix("Pid:"))
+        .and_then(|pid| pid.trim().parse().ok())
+        .expect("a process")
+}
+
+/// Requirement: a launcher given no socket, an argument it does not know
+/// or no broker ends at once and says why. Technique: partition over the
+/// ways it is started wrongly. Oracle: `sd_listen_fds(3)`; sysexits(3).
+fn a_launcher_started_wrongly_ends_and_says_why() -> Result<(), Failed> {
+    let run = |arguments: &[&str], role: &str| {
+        let output = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
+            .env(ROLE, role)
+            .env_remove("LISTEN_PID")
+            .env_remove("LISTEN_FDS")
+            .args(arguments)
+            .stdin(Stdio::null())
+            .output()
+            .expect("ran");
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+    for (arguments, said) in [
+        (
+            &["user"][..],
+            "usage: atomos-bus-launch system|session [--monitored]",
+        ),
+        (&["session"][..], "LISTEN_PID or LISTEN_FDS is not set"),
+    ] {
+        let (code, text) = run(arguments, "launcher");
+        if code != Some(i32::from(atomos_bus::launcher::USAGE)) || !text.contains(said) {
+            return Err(format!("{arguments:?}: {code:?} {text}").into());
+        }
+    }
+    // A broker that is not there: the launcher ends, unstarted.
+    let directory = atomos_testkit::shallow::directory("unstarted").expect("a directory");
+    let listener = UnixListener::bind(directory.path().join("bus")).expect("listening");
+    let mut journal = Vec::new();
+    let status = atomos_bus::launcher::run(
+        atomos_bus::launcher::Launch {
+            scope: atomos_bus::broker::Scope::Session,
+            monitored: false,
+        },
+        OwnedFd::from(listener),
+        Path::new("/nonexistent/atomos-bus"),
+        Path::new(atomos_bus::launcher::PROCESSES),
+        &mut journal,
+    );
+    let text = String::from_utf8_lossy(&journal);
+    if status != atomos_bus::launcher::UNSTARTED || !text.contains("the bus could not be started") {
+        return Err(format!("{status}: {text}").into());
+    }
+    Ok(())
+}

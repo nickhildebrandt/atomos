@@ -47,6 +47,9 @@ bitflags! {
     /// declares none.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct CapabilitySet: u64 {
+        /// `CAP_SETPCAP`: among others, the right to take a capability out
+        /// of the bounding set.
+        const SETPCAP = 1 << 8;
         /// `CAP_NET_ADMIN`.
         const NET_ADMIN = 1 << 12;
         /// `CAP_NET_RAW`.
