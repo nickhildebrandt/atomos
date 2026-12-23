@@ -32,9 +32,10 @@
 //! that a buffer made is one that can be shown; the protocol allows no
 //! error on a buffer once made.
 //!
-//! **Planes are bounded** ([`quota::DMABUF_PLANES`](crate::quota::DMABUF_PLANES)):
-//! each is a descriptor the compositor holds, added to a params object or
-//! in a buffer.
+//! **Planes are bounded** ([`quota::DESCRIPTORS`](crate::quota::DESCRIPTORS)):
+//! each is a descriptor the compositor keeps, added to a params object or
+//! in a buffer, counted with its client's `wl_shm` pools
+//! ([`crate::descriptors`]).
 //!
 //! **Synchronisation is implicit**: the kernel orders the GPU's reads of a
 //! buffer after its client's writes through the fences the buffer carries.
@@ -46,8 +47,8 @@ mod params;
 mod table;
 
 use std::os::fd::AsFd as _;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize};
-use std::sync::{Arc, Mutex};
 
 use atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1;
 use atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_feedback_v1::{
@@ -79,8 +80,8 @@ const LINEAR_MODIFIER: u64 = 0;
 /// `DRM_FORMAT_MOD_INVALID`: the layout its creator chose, not named.
 const IMPLICIT_MODIFIER: u64 = 0x00ff_ffff_ffff_ffff;
 
-/// What every object of the global carries: the table, the device, and how
-/// many planes each client holds.
+/// What every object of the global carries: the table, the device, and the
+/// next buffer's id.
 #[derive(Debug)]
 pub struct Served {
     table: FormatTable,
@@ -90,20 +91,18 @@ pub struct Served {
     main_device: Vec<u8>,
     /// Every row's index, as one tranche names them all.
     indices: Vec<u8>,
-    holdings: params::Holdings,
     /// The next buffer's id.
     next: AtomicU64,
 }
 
 impl Served {
-    /// What the global of `table` on the device `device` serves, no plane
-    /// held yet.
+    /// What the global of `table` on the device `device` serves, no buffer
+    /// made yet.
     fn new(table: FormatTable, device: Option<u64>) -> Self {
         Self {
             indices: table.indices(),
             table,
             main_device: device.map_or_else(Vec::new, |device| device.to_ne_bytes().to_vec()),
-            holdings: Mutex::default(),
             next: AtomicU64::new(0),
         }
     }

@@ -12,7 +12,8 @@
 //! windows -- and each module here holds one protocol's objects and their
 //! state machines: [`compositor`] the surfaces and their subsurface trees,
 //! [`shm`] buffers in shared memory, [`linux_dmabuf`] buffers a client
-//! draws on its GPU, [`output`] the screens, [`xdg`]
+//! draws on its GPU, [`descriptors`] the one count of what both keep of a
+//! client's, [`output`] the screens, [`xdg`]
 //! windows and popups, [`seat`] the keyboard and the pointer,
 //! [`data_device`] copy and paste through the clipboard and drag and drop,
 //! [`primary_selection`] the selection a middle click pastes, both served
@@ -58,6 +59,7 @@ pub mod activation;
 pub mod clients;
 pub mod compositor;
 pub mod data_device;
+pub mod descriptors;
 pub mod fractional_scale;
 pub mod geometry;
 #[cfg(feature = "harness")]

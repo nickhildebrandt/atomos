@@ -60,6 +60,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
+use std::time::Instant;
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_graphics::{Readbacks, Rect, Renderer, Ticket};
@@ -70,7 +71,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
-use atomos_wayland::clients::{self, Clients};
+use atomos_wayland::clients::{self, Clients, Unserved};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
 use atomos_wayland::presentation::{self, Presented, Refresh};
@@ -1104,7 +1105,7 @@ impl<S: Screen> Session<S> {
         // Where it cannot be started, the near end's peer is gone and the
         // client is let go as any whose peer closed.
         let started = UnixStream::pair().and_then(|(near, far)| {
-            self.serve_greeter(near)?;
+            self.serve_greeter(near).map_err(io::Error::other)?;
             Greeter::start(program, login, far, std::env::vars_os(), locations)
         });
         match started {
@@ -1138,8 +1139,9 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// Where the client cannot be served.
-    pub fn serve_greeter(&mut self, stream: UnixStream) -> Result<(), io::Error> {
+    /// [`Unserved`]: past a bound of the connections, or when the stream
+    /// cannot be duplicated or made non-blocking.
+    pub fn serve_greeter(&mut self, stream: UnixStream) -> Result<(), Unserved> {
         self.input.set_keys(Keys::Greeter);
         self.insert_shell_client(stream, ShellRole::Greeter)
     }
@@ -1175,8 +1177,9 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the stream cannot be duplicated or made non-blocking.
-    pub fn insert_client(&mut self, stream: UnixStream) -> Result<(), io::Error> {
+    /// [`Unserved`]: past a bound of the connections, or when the stream
+    /// cannot be duplicated or made non-blocking.
+    pub fn insert_client(&mut self, stream: UnixStream) -> Result<(), Unserved> {
         self.insert(stream, ClientAccess::public())
     }
 
@@ -1189,18 +1192,20 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the stream cannot be duplicated or made non-blocking.
+    /// [`Unserved`]: past a bound of the connections, or when the stream
+    /// cannot be duplicated or made non-blocking.
     pub fn insert_shell_client(
         &mut self,
         stream: UnixStream,
         role: ShellRole,
-    ) -> Result<(), io::Error> {
+    ) -> Result<(), Unserved> {
         self.insert(stream, ClientAccess::shell(role))
     }
 
     /// Serves `stream` as a client of `access`, dispatched on its own
-    /// (`atomos_wayland::clients`).
-    fn insert(&mut self, stream: UnixStream, access: ClientAccess) -> Result<(), io::Error> {
+    /// (`atomos_wayland::clients`), where the bounds of the connections
+    /// allow it.
+    fn insert(&mut self, stream: UnixStream, access: ClientAccess) -> Result<(), Unserved> {
         self.clients
             .insert(&mut self.display.handle(), stream, Arc::new(access))?;
         Ok(())
@@ -1277,15 +1282,32 @@ impl<S: Screen> Session<S> {
         self.clients.machine()
     }
 
-    /// Says why a client could not be served.
-    fn client_refused(&mut self, error: &io::Error) {
-        self.said.push((
-            Priority::Warning,
-            format!(
-                "a client could not be served: {}",
-                atomos_error::said(error)
-            ),
-        ));
+    /// Says why a client could not be served, where it is to be said: a
+    /// role's refusal by a bound of the connections always, an app's at
+    /// most once in `REFUSALS_SAID_EVERY`, with those unsaid since
+    /// (`atomos_wayland::clients::connections`).
+    fn client_refused(&mut self, error: &Unserved) {
+        if error.is_said() {
+            self.said.push((
+                Priority::Warning,
+                format!(
+                    "a client could not be served: {}",
+                    atomos_error::said(error)
+                ),
+            ));
+        }
+    }
+
+    /// Says the apps' refusals of a connection left unsaid, once their
+    /// interval has passed at `now`, though no refusal followed to carry
+    /// them: each turn asks.
+    pub fn say_refusals_overdue(&mut self, now: Instant) {
+        if let Some(unsaid) = self.clients.refusals_overdue(now) {
+            self.said.push((
+                Priority::Warning,
+                format!("clients could not be served: {unsaid}"),
+            ));
+        }
     }
 
     /// Serves `stream` as the kiosk's program's client, where no client is
@@ -2815,6 +2837,7 @@ pub fn turn<S: Screen + 'static>(
     // Whatever was asked of logind in the turn may have read its signals
     // with the answer.
     session.read_logind(session.now_us()?)?;
+    session.say_refusals_overdue(Instant::now());
     session.advance(session.now_us()?)
 }
 
