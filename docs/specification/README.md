@@ -1745,6 +1745,7 @@ at the rates that measurement assumes.
 | crates/atomos-monitor/src/set.rs | major | REQ-DISPLAY-1 | a set of monitors recognised by who they are; a fault takes one set for another, visibly |
 | crates/atomos-monitor/src/settling.rs | critical | REQ-DISPLAY-5 | arrivals and departures settled before anything moves; a fault moves every window for a link that bounced |
 | crates/atomos-monitor/src/trial.rs | major | REQ-DISPLAY-8 | a change by hand taken back unless confirmed; a fault keeps a change the person could not see to confirm, until changed again |
+| crates/atomos-monotonic/ | major | CONTRIBUTING §5d rule 28; M0.217 | the one clock a wait counts on and takes its pauses through; a fault ends a wait early or late, visibly |
 | crates/atomos-motion/ | minor | [0257](../decisions/0257-the-desktop-s-one-motion.md) | the desktop's one duration, pulse and curves, cosmetic |
 | crates/atomos-mounts/ | major | CONTRIBUTING §5a | the kernel's mount table read by one pure parser; a misread lists a mount wrongly, visibly |
 | crates/atomos-multiprecision/ | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | GMP, MPFR and MPC behind a safe interface for the Calculator; a fault is a wrong number or a crash, visible |
