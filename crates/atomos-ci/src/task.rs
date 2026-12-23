@@ -894,6 +894,9 @@ fn pipeline(
             "ATOMOS_CI_STRICT".to_owned(),
             if plan.strict { "1" } else { "0" }.to_owned(),
         ),
+        // The run's directory, which a gate brings home: a window test keeps
+        // the pictures of a failed comparison in it, by this name
+        // (`atomos_desktop_testkit::picture::RUN`, CONTRIBUTING §5d rule 32).
         ("ATOMOS_CI_RUN".to_owned(), directory.display().to_string()),
         ("DBUS_SYSTEM_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
         ("DBUS_SESSION_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),

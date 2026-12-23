@@ -2897,7 +2897,12 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     workspace (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
-    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
+    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A reference
+    picture that a drawing does not match keeps the drawing, its reference
+    and where they differ in the CI driver's run (`atomos-pictures/` of
+    `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), which a gate
+    brings home with its evidence: a picture that differs only under a
+    gate's load is read from them, never guessed at. A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for
     a program of its own to read is made by the writer the product uses,
     never written by hand: a build's record is begun with
@@ -5821,13 +5826,16 @@ where its cores and memory fit beside the running ones and no other job
 runs test programs where it does; one always runs, so a job larger than the
 machine runs alone. What each says is shown in the plan's order, a job's
 lines once those before it have ended, and kept: every run writes
-`target/ci/<run>/` -- the plan, each job's log, and `events.jsonl`, each
-job's start and end and outcome; the record of each test a test job ran
-is 02-testrecord's one record of a test run (archreview-r48 R48-6). A
-failure ends the jobs still running -- none with `--keep-going`, which
-runs every job to its end and fails all the same, and which a run of the
-feature tier, stage 2, does whether asked or not (R48-5) -- and names the
-one to run again alone. Before the first job the driver checks
+`target/ci/<run>/` -- the plan, each job's log, `events.jsonl`, each
+job's start and end and outcome, and, where a window test's picture
+differed from its reference, `atomos-pictures/` with both and their
+difference (§5d rule 32); a job is given the directory as
+`ATOMOS_CI_RUN`. The record of each test a test job ran is 02-testrecord's
+one record of a test run (archreview-r48 R48-6). A failure ends the jobs
+still running -- none with `--keep-going`, which runs every job to its end
+and fails all the same, and which a run of the feature tier, stage 2, does
+whether asked or not (R48-5) -- and names the one to run again alone.
+Before the first job the driver checks
 every row of `ci/tools.tsv` the planned stages need -- a package, a cargo
 tool and its version, a program and its version, a device, a setting of
 the kernel -- and stops at once on any missing, naming each and `cargo
