@@ -438,12 +438,95 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
     );
 }
 
+/// The burst nftables gives a limit of packets that names none
+/// (`NFT_LIMIT_PKT_BURST_DEFAULT`): the tokens its bucket holds at the
+/// most.
+const DEFAULT_BURST: u32 = 5;
+
+/// The public port's threshold, which the flood's probe is sent under.
+const PUBLIC_PORT: &str = "handshakes.uplink.tcp8080";
+
+/// What `behaviour.sh` is told of the public port's threshold in
+/// `written`, which the flood sends its probe under: the rate and the
+/// burst.
+fn under_threshold(written: &str) -> [(&'static str, String); 2] {
+    let (rate, burst) = limit(written, PUBLIC_PORT);
+    [
+        ("THRESHOLD", rate.to_string()),
+        ("BURST", burst.to_string()),
+    ]
+}
+
+/// [`behaviour`] asked `what` of `ruleset`, whose flood's probe is sent
+/// under the threshold of `written`.
+fn flooded_behaviour(image: &Rootfs, written: &str, ruleset: &str, what: &str) -> String {
+    let told = under_threshold(written);
+    let environment: Vec<(&str, &str)> = told
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+    behaviour(image, ruleset, what, &environment)
+}
+
+/// How long the flood of `said` lasted, in seconds, and how many times it
+/// sent its probe, as it said once it was calmed (`packets.py flood`).
+fn flooded(said: &str) -> (f64, u32) {
+    said.lines()
+        .find_map(|line| line.strip_prefix("flood: "))
+        .and_then(|rest| {
+            let (_, rest) = rest.split_once(" SYNs in ")?;
+            let (seconds, rest) = rest.split_once(" s, its probe sent ")?;
+            let probes = rest.strip_suffix(" times")?;
+            Some((seconds.parse().ok()?, probes.parse().ok()?))
+        })
+        .unwrap_or_else(|| panic!("the flood says how long it lasted:\n{said}"))
+}
+
+/// The limit `name` of the ruleset `written`: the rate, a second, above
+/// which it holds back what comes, and the burst its bucket holds -- the
+/// one the limit names, or nftables' own where it names none.
+fn limit(written: &str, name: &str) -> (u32, u32) {
+    let unread = || -> ! { panic!("the ruleset limits {name}:\n{written}") };
+    let Some((rate, rest)) = written
+        .split_once(&format!("limit {name} {{\n\trate over "))
+        .and_then(|(_, rest)| rest.lines().next())
+        .and_then(|line| line.split_once("/second"))
+    else {
+        unread()
+    };
+    let burst = match rest.trim() {
+        "" => Some(DEFAULT_BURST),
+        named => named
+            .strip_prefix("burst ")
+            .and_then(|burst| burst.strip_suffix(" packets"))
+            .and_then(|burst| burst.parse().ok()),
+    };
+    match (rate.parse(), burst) {
+        (Ok(rate), Some(burst)) => (rate, burst),
+        _ => unread(),
+    }
+}
+
+/// A limit's burst is the one it names, and nftables' own, five packets,
+/// where it names none; its rate is read the same either way (equivalence
+/// classes of the limit's line; the oracle is nft's syntax, `limit name {
+/// rate over N/second [burst B packets] }`).
+#[test]
+fn a_limit_s_burst_is_the_one_it_names_or_nftables_own() {
+    let named = "limit handshakes.uplink.tcp8080 {\n\trate over 68/second burst 12 packets\n}\n";
+    assert_eq!(limit(named, PUBLIC_PORT), (68, 12));
+    let unnamed = "limit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n";
+    assert_eq!(limit(unnamed, PUBLIC_PORT), (68, DEFAULT_BURST));
+    let written = rules(&public(PUBLIC));
+    assert_eq!(limit(&written, PUBLIC_PORT).1, DEFAULT_BURST, "{written}");
+}
+
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
     let image = public(PUBLIC);
     let written = rules(&image);
-    let said = behaviour(&image, &written, "synproxy", &[]);
+    let said = flooded_behaviour(&image, &written, &written, "synproxy");
     // Under no flood the listener answers itself, with its window, at the
     // scale the proxy announces in its stead.
     assert!(said.starts_with("synack: flags 0x12 window "), "{said}");
@@ -461,11 +544,17 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
         .find_map(|line| line.strip_prefix("tracked: "))
         .and_then(|count| count.trim().parse().ok())
         .unwrap_or_else(|| panic!("{said}"));
-    // What passes below the threshold, 68 a second for the few seconds the
-    // flood lasts, and the client's own.
+    // What passes below the threshold -- its rate for as long as the flood
+    // lasted, as the flood timed itself, and the bucket's burst -- and the
+    // client's own: its SYN before the flood, its ten connections and the
+    // flood's probes. Timed, not assumed: a flood a loaded machine slows
+    // lasts longer, and lets more through.
+    let (seconds, probes) = flooded(&said);
+    let (rate, burst) = limit(&written, PUBLIC_PORT);
+    let bound = f64::from(rate) * seconds + f64::from(burst + 1 + 10 + probes);
     assert!(
-        tracked < 1_000,
-        "{tracked} entries for 30,000 forged SYNs:\n{said}"
+        f64::from(tracked) <= bound,
+        "{tracked} entries for 30,000 forged SYNs in {seconds} s, at most {bound}:\n{said}"
     );
 
     // Without the proxy -- the port accepted as any other -- the server
@@ -476,7 +565,7 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
          timestamp sack-perm",
         "accept",
     );
-    let plain = behaviour(&image, &plain, "synproxy", &[]);
+    let plain = flooded_behaviour(&image, &written, &plain, "synproxy");
     assert!(plain.contains("synack: flags 0x12 window "), "{plain}");
     assert!(!plain.contains(" window 0 "), "{plain}");
     assert!(plain.contains(" scale 7\nflooded "), "{plain}");
@@ -497,12 +586,12 @@ fn a_flood_opens_no_way_to_an_address_of_another_network() {
     // as it arrives, as it is under no flood.
     let image = public(PUBLIC);
     let written = rules(&image);
-    let said = behaviour(&image, &written, "elsewhere", &[]);
+    let said = flooded_behaviour(&image, &written, &written, "elsewhere");
     assert!(said.contains("elsewhere connected: 0 of 1"), "{said}");
     // Without the restriction, the flood carries it past the arrival check:
     // the proxy answers it, and hands it on over the loopback.
     let open = written.replace(" fib daddr . iif type local", "");
-    let opened = behaviour(&image, &open, "elsewhere", &[]);
+    let opened = flooded_behaviour(&image, &written, &open, "elsewhere");
     assert!(opened.contains("elsewhere connected: 1 of 1"), "{opened}");
 }
 
@@ -709,7 +798,7 @@ fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_u
 fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
     let image = public(PUBLIC);
     let written = rules(&image);
-    let said = behaviour(&image, &written, "timestamps", &[]);
+    let said = flooded_behaviour(&image, &written, &written, "timestamps");
     // Under no flood the handshake is the listener's, and agrees every
     // option the client offered -- window scaling and SACK -- though it
     // sends no timestamp.
@@ -725,14 +814,14 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
     );
     // Proxied always, as the review found it, the client loses them even
     // under no flood.
-    let always = behaviour(
+    let always = flooded_behaviour(
         &image,
+        &written,
         &written.replace(
             " limit name \"handshakes.uplink.tcp8080\" notrack",
             " notrack",
         ),
         "timestamps",
-        &[],
     );
     assert!(
         always.contains("calm options: timestamps 0 sack 0 wscale 0"),
