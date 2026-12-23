@@ -299,6 +299,19 @@ pub const CLOCK_EXPOSURE: u32 = 32;
 /// systemd update moving a weight needs.
 pub const SUPPLICANT_EXPOSURE: u32 = 28;
 
+/// The unit of the grant of realtime scheduling (decision 0253), which the
+/// desktop module lays on every machine with a desktop session.
+pub const REALTIME_UNIT: &str = "atomos-realtime.service";
+
+/// The ceiling for [`REALTIME_UNIT`], in tenths: a unit of atomos's own,
+/// written through the unit module and so under its baseline, scoring 1.2
+/// -- its own account with `CAP_SYS_NICE` alone, no network, local sockets
+/// alone, and `RestrictRealtime=` and `ProtectProc=` lifted, as setting
+/// another user's thread's policy needs (systemd 257,
+/// `systemd-analyze security --offline`, 2026-12-23). 1.5 leaves the room
+/// a systemd update moving a weight needs, as the other ceilings do.
+pub const REALTIME_EXPOSURE: u32 = 15;
+
 /// The ceiling for the disks' watcher, `smartd`, in tenths: Debian's unit
 /// scores 9.4, root with everything root has; the drop-in brings it to 2.2 --
 /// root still, with the two capabilities asking a disk takes and the disks to
@@ -799,15 +812,6 @@ pub const UNHELD: &[Debt] = &[
         until: "2027-03-22",
     },
     Debt {
-        unit: "atomos-realtime.service",
-        reason: "the desktop module's realtime grant to the compositor and the sound server of the \
-             person at the screen, its own account with one capability: under the baseline, never \
-             measured",
-        decision: UNMEASURED,
-        row: "M4.116",
-        until: "2027-03-22",
-    },
-    Debt {
         unit: "atomos-update-*.service",
         reason: "the updater's units, written by the engine as raw text with a copy of the \
              baseline of their own (the review's F-B5; measured 0.8 for the receiver and 1.1 for a \
@@ -1055,6 +1059,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-lease-names.service"),
     unprofiled("atomos-kea@*.service"),
     unprofiled("atomos-reflect@*.service"),
+    unprofiled(REALTIME_UNIT),
     unprofiled("chrony.service"),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
@@ -1301,8 +1306,11 @@ fn confinement(config: &Config) -> Vec<Expectation> {
         });
         // smartd runs on real hardware alone, which its own claim knows; a
         // service that runs once and ends is not running after, and what it
-        // did is its own claims' (`dns:threats/`, `ingress:`).
-        if unit == super::health::UNIT || once(unit) {
+        // did is its own claims' (`dns:threats/`, `ingress:`); the grant of
+        // realtime scheduling is started by the bus for its name's first
+        // call, whenever that comes, and serves the calls its own tests
+        // make.
+        if unit == super::health::UNIT || unit == REALTIME_UNIT || once(unit) {
             continue;
         }
         out.push(Expectation {
@@ -1444,6 +1452,11 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             crate::schema::telemetry::UNIT.to_owned(),
             TELEMETRY_EXPOSURE,
         ));
+    }
+    // And the grant of realtime scheduling, wherever a desktop opens a
+    // person's session, as the desktop module lays it there.
+    if config.desktop.is_some() {
+        daemons.push((REALTIME_UNIT.to_owned(), REALTIME_EXPOSURE));
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));

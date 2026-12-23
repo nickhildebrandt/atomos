@@ -740,6 +740,48 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
 }
 
 #[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_realtime_grant_s_unit_under_its_ceiling() {
+    // Technique: an independent oracle -- systemd's own scoring of the unit
+    // as the build writes it. Oracle: the ceiling the booted machine is
+    // held to (`hardening:confined/atomos-realtime.service`).
+    use atomos_config::expectations::{REALTIME_EXPOSURE, REALTIME_UNIT};
+    let image = build(&desktop(""), &Recording::default());
+    let temporary = common::oracle::scratch("atomos-realtime-unit-");
+    let root = temporary.path();
+    common::oracle::laid_out(
+        &image,
+        &["etc/systemd/system/", "etc/passwd", "etc/group"],
+        root,
+    );
+    let program = root.join(&atomos_config::schema::desktop::REALTIME[1..]);
+    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
+    std::fs::write(&program, b"").expect("laid");
+    let out = atomos_testkit::run::Run::new("systemd-analyze")
+        .args([
+            "security".to_owned(),
+            "--offline=true".to_owned(),
+            format!("--root={}", root.display()),
+            format!("--threshold={REALTIME_EXPOSURE}"),
+            REALTIME_UNIT.to_owned(),
+        ])
+        .env("LANG", "C")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("systemd-analyze runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let score = said
+        .lines()
+        .find(|line| line.contains("Overall exposure level"))
+        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+    assert!(
+        out.status.success(),
+        "{REALTIME_UNIT} over {REALTIME_EXPOSURE}: {score}\n{said}"
+    );
+    eprintln!("{REALTIME_UNIT}: {score}");
+}
+
+#[test]
 fn a_desktop_session_s_machine_grants_realtime_scheduling_by_a_service_of_its_own() {
     use atomos_modules::desktop::{REALTIME_BUS_FILE, REALTIME_POLICY, realtime_policy};
 

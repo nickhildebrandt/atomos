@@ -2165,7 +2165,8 @@ mod tests {
         let card = "ask020000007e01";
         let namespace = format!("probe2-{card}");
         for expected in [
-            format!("ip -n {namespace} addr add 172.16.20.253/24 dev {card}"),
+            // In its namespace the client's card is `wire` (`dhcp::client`).
+            format!("ip -n {namespace} addr add 172.16.20.253/24 dev wire"),
             format!(
                 "ip netns exec probe1 {program} hear-reflections mdns 192.168.10.100 \
                  192.168.10.1 7000"

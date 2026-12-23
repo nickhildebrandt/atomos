@@ -814,7 +814,7 @@ code cannot drift.
 
 | | |
 | --- | --- |
-| [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gw01.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
+| [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gw01.atomos.yaml) | A router and application host: three networks -- its administrators' own among them, which versions are pushed from -- a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
 | [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml) | The other end of the range: installed, no pools, no SSH, one network it does not run, and one page on its screen |
 | [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, whose disk the installer writes as the one raw image every hypervisor imports, with a partition per pool |
 | [`laptop-desktop/`](../../examples/laptop-desktop/atomos.project.yaml), [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml) | A person's laptop: the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and the home on its work disk, a btrfs subvolume, so that it outlives a start -- [how it is installed](../planning/the-laptop-desktop.md) |

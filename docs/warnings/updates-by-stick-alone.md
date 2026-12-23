@@ -40,6 +40,22 @@ Where the machine can be reached from a network an administrator pushes
 from, name it: `updates.reachable_from: [<network>]` -- on a network the
 internet is behind, the receiver is reached from that network's own
 subnet alone, and its receiver admits a certificate for this machine
-alone, for fifteen minutes at most. Where it must not be reachable at all
+alone, for fifteen minutes at most.
+
+atomos recommends no network whose DHCP pool hands an address to any
+device that asks: it takes such a network for one of guests, whose
+clients it cannot tell from its administrators', until `for: guests` says
+which networks are guests' (roadmap M5.125). A machine on such networks
+alone -- an office's router whose one inside network has a pool -- is
+recommended none. The way out is a network of the administrators' own
+that the machine is on: no pool, each device at the address its
+administrator gave it, so that nobody is on it whom nobody named. The
+office example does this -- [its project](../../examples/office/atomos.project.yaml)
+runs `admin` beside `private`, and [its router](../../examples/office/gw01.atomos.yaml)
+is reached from there, for SSH as for versions -- and its admission
+recommends `updates.reachable_from: [admin]`. Where only the project's own
+devices take an address from a pool, name that network yourself instead.
+
+Where it must not be reachable at all
 -- a machine on an isolated network, one whose owner forbids any server on
 it -- acknowledge the warning with that reason, and update it by stick.

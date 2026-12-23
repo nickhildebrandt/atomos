@@ -1,7 +1,7 @@
 == /etc/atomos/credentials.d/chrony  file, 0600, 0:0
 # Written by atomos: chrony is issued a certificate for this machine's names, and
 # its key, from the instance's CA at every start, to serve NTS with (Q-263).
-issue	chrony.service	nts.pem	nts.key	gw01.lan.office.example.com
+issue	chrony.service	nts.pem	nts.key	gw01.lan.office.example.com,gw01.office.example.com
 == /etc/chrony/atomos-gnutls.conf  file, 0644, 0:0
 # Written by atomos: the groups chrony's NTS port agrees keys in, held to 128
 # bits as every TLS server of this machine's is (Q-249).
@@ -41,12 +41,13 @@ leapseclist /usr/share/zoneinfo/leap-seconds.list
 
 # The networks this machine runs are told the clock is here.
 allow 192.168.10.0/24
+allow 192.168.11.0/28
 
 # Each client is answered at chrony's own rate limit.
 ratelimit
 
 # Clients that speak NTS agree its keys with this machine over TLS (Q-263), with
-# a certificate for gw01.lan.office.example.com the keyring issued at this start
+# a certificate for gw01.lan.office.example.com, gw01.office.example.com the keyring issued at this start
 # from the instance's CA; the devices that speak none are answered plain NTP.
 ntsserverkey /run/credentials/chrony.service/nts.key
 ntsservercert /run/credentials/chrony.service/nts.pem
