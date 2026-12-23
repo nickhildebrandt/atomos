@@ -37,20 +37,18 @@ use crate::error::Error;
 pub const NTS_KE: u16 = 4460;
 
 /// Where `atomos-time`, the time service (decision 0207), is: among the
-/// programs atomos writes, in every image. Its units keep the clock on a
-/// machine that serves no time ([`serves`]); on every machine, its `wait`
-/// is how a unit that judges by the clock asks the kernel whether the clock
-/// is set, as chrony sets the kernel's mark too.
+/// programs atomos writes, in every image. Its units keep the clock on every
+/// machine, and on one that serves time ([`serves`]) serve it too; its
+/// `wait` is how a unit that judges by the clock asks the kernel whether the
+/// clock is set.
 pub const PROGRAM: &str = "/usr/lib/atomos/atomos-time";
 
 /// The command that waits up to `seconds` for the clock to be set, as the
 /// kernel says it (`STA_UNSYNC` clear, a second of error at most): `atomos-time
 /// wait`, which ends well once it is and with status 3 once the time is up -- at
-/// once, asking once, where `seconds` is 0. One command on every machine,
-/// whichever keeps its clock: chrony marks the kernel as the time service's
-/// steerer does, and each only from a source that proved who it is. What
-/// the units that judge by the clock and their claims run, where `chronyc
-/// waitsync` ran before, which a machine that serves no time does not carry.
+/// once, asking once, where `seconds` is 0. What the units that judge by the
+/// clock and their claims run: the steerer alone marks the kernel's clock,
+/// and only from sources that proved who they are.
 #[must_use]
 pub fn waited(seconds: u32) -> String {
     format!("{PROGRAM} wait {seconds}")
@@ -65,14 +63,13 @@ pub const CONFIGURATION: &str = "/etc/atomos/time.yaml";
 /// reads: the program's own place for it, held to it as [`CONFIGURATION`] is.
 pub const STATUS: &str = "/run/atomos-time/status";
 
-/// The account the time service's synchronising process runs as, on a
-/// machine that serves no time: a service account of its own, as the
-/// steerer's socket is owned by it and answers it alone (decision 0207).
+/// The account the time service's synchronising process runs as: a service
+/// account of its own, as the steerer's socket is owned by it and answers
+/// it alone (decision 0207).
 pub const ACCOUNT: &str = "atomos-time";
 
-/// The time service's synchronising unit, on a machine that serves no time:
-/// `atomos-time synchronise`, its own account, the internet and no
-/// capability (decision 0207).
+/// The time service's synchronising unit: `atomos-time synchronise`, its
+/// own account, the internet and no capability (decision 0207).
 pub const SYNCHRONISER_UNIT: &str = "atomos-time.service";
 
 /// Its steering unit: `atomos-time steer`, started by its socket once a
@@ -83,13 +80,50 @@ pub const STEERER_UNIT: &str = "atomos-time-steer.service";
 /// the kernel says the clock is set.
 pub const WAITER_UNIT: &str = "atomos-time-wait.service";
 
+/// The account the time service's server runs as, `atomos-time serve`
+/// (roadmap M5.155): a service account of its own, as it holds the key its
+/// certificate is for and the keys its cookies are sealed with, which the
+/// synchronising process -- the one that talks to the internet -- never
+/// sees (decision 0207, one job per program).
+pub const SERVER_ACCOUNT: &str = "atomos-time-serve";
+
+/// The server's unit: `atomos-time serve`, handed its sockets by
+/// [`SERVER_SOCKET`], no capability, no network of its own.
+pub const SERVER_UNIT: &str = "atomos-time-serve.service";
+
+/// The server's socket unit: a datagram socket on port 123 (RFC 5905) and,
+/// where NTS is served, a stream socket on [`NTS_KE`] (RFC 8915), each on
+/// each address [`served_addresses`] says.
+pub const SERVER_SOCKET: &str = "atomos-time-serve.socket";
+
+/// The keyring's table that lets it issue the server a certificate for this
+/// machine's names, and its key, at every start (Q-263): named for the unit
+/// it issues them to, as every table is.
+pub const SERVER_TABLE: &str = "/etc/atomos/credentials.d/atomos-time-serve";
+
+/// The port a client asks this machine's clock on (RFC 5905's NTP).
+pub const NTP: u16 = 123;
+
+/// The file systemd's PID 1 reads the least time of the clock from as it
+/// starts (systemd v257, `clock-epoch`): an empty file whose modification
+/// time is the image's date (Q-244, Q-277), so that no machine starts its
+/// clock before the date its image was built.
+pub const CLOCK_EPOCH: &str = "/usr/lib/clock-epoch";
+
+/// The directory the time service keeps the last time it knew the clock
+/// synchronised in, systemd-timesyncd's -- in its file `clock`, in its
+/// format, an empty file whose modification time is that time -- and raises
+/// the clock to at its next start: a place of the state model
+/// ([`crate::state::CLOCK`]) the clock never waits for.
+pub const SAVED_TIME: &str = "/var/lib/systemd/timesync";
+
 /// Whether this machine serves time: it runs a network (`role: provider`),
-/// whose clients the DHCP option points at its clock and which may serve
-/// NTS under [`certified_names`]. chrony keeps and serves the clock there
-/// until the time service serves (roadmap M5.155); every other machine
-/// keeps its clock with `atomos-time` alone (decision 0207), and no
-/// machine runs both -- two clients disciplining one clock would fight
-/// over it.
+/// whose clients the DHCP option points at its clock and which serves NTS
+/// where it has names to certify ([`certified_names`]). Every machine keeps
+/// its clock with `atomos-time` alone (decision 0207); one that serves time
+/// serves it with the same service's own server, `atomos-time serve`, a
+/// process under an account of its own, and nothing else disciplines or
+/// serves the clock.
 #[must_use]
 pub fn serves(config: &super::Config) -> bool {
     config
@@ -98,19 +132,55 @@ pub fn serves(config: &super::Config) -> bool {
         .any(|network| network.role.value == super::networks::Role::Provider)
 }
 
-/// The unit that hands chrony the hypervisor's clock on a virtual machine
-/// (round 16, M5.7), started only where the hypervisor is KVM: what makes
-/// [`HYPERVISOR_CLOCK`] once `/dev/ptp_kvm` is there.
-pub const HYPERVISOR_CLOCK_UNIT: &str = "atomos-ptp-kvm.service";
+/// The networks this machine serves time on, as the subnets they are
+/// (`192.168.10.0/24`): every network it runs -- what a time server takes
+/// a request from is a range of addresses, not an interface.
+#[must_use]
+pub fn served_networks(config: &super::Config) -> Vec<String> {
+    config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == super::networks::Role::Provider)
+        .filter_map(|network| network.address.value.fixed())
+        .map(super::networks::Fixed::subnet)
+        .collect()
+}
 
-/// What chrony reads its reference clock from, where the hypervisor is KVM
-/// and its clock is there to read: a link the unit makes, in its runtime
-/// directory, to the line the image carries. No file at all anywhere else.
-pub const HYPERVISOR_CLOCK: &str = "/run/atomos-ptp-kvm/refclock.conf";
-
-/// What chrony calls that reference clock: the refid it gives the first
-/// clock of the PHC driver, which no other line of its file names.
-pub const HYPERVISOR_CLOCK_REFID: &str = "PHC0";
+/// The addresses this machine serves time on, each once: on every network it
+/// runs, its own address there, and where it is a member of a router pair
+/// (decision 0128) the pair's virtual address there too -- the one its
+/// clients are told, which the member that holds it answers.
+#[must_use]
+pub fn served_addresses(config: &super::Config) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == super::networks::Role::Provider)
+    {
+        // A member of a pair: its own address there, and the pair's.
+        let shared = config
+            .pair
+            .as_ref()
+            .and_then(|pair| pair.on(&network.name.value));
+        let own = shared.map_or_else(
+            || {
+                network
+                    .address
+                    .value
+                    .fixed()
+                    .map(|fixed| fixed.host().to_string())
+            },
+            |shared| Some(shared.own.clone()),
+        );
+        for address in [own, config.served_address(network)].into_iter().flatten() {
+            if !out.contains(&address) {
+                out.push(address);
+            }
+        }
+    }
+    out
+}
 
 /// The names this machine's clock is certified under from the internal CA
 /// (Q-263), and serves NTS under: where it runs a network and the instance
@@ -357,7 +427,7 @@ mod tests {
 
     #[test]
     fn a_clock_two_networks_are_named_by_is_asked_once() {
-        // Asked twice, one server would count twice in chrony's vote.
+        // Asked twice, one server would count twice in the vote.
         let mut config = crate::recommended::on(
             "networks:\n  - name: lan\n    internet: none\n  - name: lab\n    internet: none\n  \
              - name: guest\n    internet: none\n",
@@ -396,6 +466,31 @@ mod tests {
         assert!(super::serves(&router));
         assert!(!super::serves(&client));
         assert!(!super::serves(&on("", "")));
+    }
+
+    #[test]
+    fn a_router_serves_time_on_its_address_on_each_network_it_runs_to_that_network() {
+        let router = crate::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+             vlan: 10\n  - name: guest\n    range: 10.20.16.0/20\n    vlan: 20\n  - name: \
+             wan\n    internet: exposed\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  \
+             - network: guest\n    role: provider\n    address: 10.20.30.1\n  - network: \
+             wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            super::served_addresses(&router),
+            ["192.168.10.1", "10.20.30.1"]
+        );
+        assert_eq!(
+            super::served_networks(&router),
+            ["192.168.10.0/24", "10.20.16.0/20"]
+        );
+        // A machine that runs no network serves on no address.
+        let client = crate::recommended::on("", "").expect("parses");
+        assert_eq!(super::served_addresses(&client), Vec::<String>::new());
+        assert_eq!(super::served_networks(&client), Vec::<String>::new());
     }
 
     #[test]

@@ -17,6 +17,8 @@ run](../planning/the-long-run.md)
 > amendment). The waits of item 6 stay the virtual clock's alone; one
 > port asked alone (`port-open`) is still asked by connecting, one socket.
 
+**Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** chrony is in no image and no test. The world's time servers are `atomos-time serve`, the program a router serves its networks' clock with, which the test daemon starts in each namespace as a transient service and socket of systemd's, serving a record the daemon writes (synchronised, stratum 1, the true clock's kind as its reference). The prober runs no keeper of its own clock: the daemon holds it to the harness's answer on the virtual clock, as decided here, and to the hypervisor's clock, `/dev/ptp_kvm`, on the real one -- set at every request `serve-time` hands on and every second besides, and marked synchronised -- so the wait for the prober's chrony before the machine boots (`chronyc waitsync`, `chronyc makestep`) is gone with it. The relay and the harness's port stay as decided here ([the daemon](../boot/testd.md#the-worlds-clock)).
+
 ## Context
 
 The long run boots the router on QEMU's virtual clock (`-icount

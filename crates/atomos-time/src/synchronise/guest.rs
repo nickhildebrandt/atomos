@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The hypervisor's clock as a source of the synchroniser's: read, measured
+//! as a reference clock, and handed to the system (decision 0207).
+
+use std::io::Write;
+use std::time::Instant;
+
+use atomos_error::said;
+use atomos_journal::Priority;
+use atomos_ntp::configuration::{SourceConfiguration, SourceId};
+use atomos_ntp::packet::NtpLeapIndicator;
+use atomos_ntp::source::Measurement;
+use atomos_ntp::time::{NtpDuration, NtpInstant};
+use atomos_syscall::ptp::Reading;
+
+use super::{
+    HYPERVISOR_ACCURACY, HYPERVISOR_EVERY, HYPERVISOR_NOISE, HYPERVISOR_PATIENCE, Synchroniser,
+    seconds, timestamp,
+};
+use crate::hypervisor::{Reads, Unread};
+use crate::program::say;
+
+impl Synchroniser {
+    /// The source identity of the hypervisor's clock: after every server's.
+    pub(super) fn guest_id(&self) -> SourceId {
+        SourceId(u32::try_from(self.servers.len()).unwrap_or(u32::MAX))
+    }
+
+    /// The hypervisor's clock read when due: its source made at its first
+    /// reading, its absence said once udev had time enough to name it.
+    pub(super) fn hypervisor(&mut self, clock: &mut dyn Reads, journal: &mut dyn Write) {
+        let guest_id = self.guest_id();
+        let Some(guest) = self.guest.as_mut() else {
+            return;
+        };
+        let now = Instant::now();
+        if guest.next > now {
+            return;
+        }
+        guest.next = now + HYPERVISOR_EVERY;
+        let reading = match clock.read() {
+            Ok(reading) => reading,
+            Err(error @ Unread::Unnamed(_)) => {
+                guest.reason = Some(said(&error));
+                if !guest.missed && now.duration_since(guest.since) >= HYPERVISOR_PATIENCE {
+                    guest.missed = true;
+                    say(
+                        journal,
+                        Priority::Warning,
+                        format_args!(
+                            "the hypervisor's clock is not there, and the clock is kept from its \
+                             servers alone: {}",
+                            said(&error)
+                        ),
+                    );
+                }
+                return;
+            }
+            // Said once for each reason, not each second it lasts.
+            Err(error @ Unread::Refused(_)) => {
+                let reason = said(&error);
+                if guest.reason.as_deref() != Some(reason.as_str()) {
+                    say(
+                        journal,
+                        Priority::Warning,
+                        format_args!("the hypervisor's clock could not be read: {reason}"),
+                    );
+                }
+                guest.reason = Some(reason);
+                return;
+            }
+        };
+        guest.reason = None;
+        let system = &mut self.system;
+        let source = guest.source.get_or_insert_with(|| {
+            system.create_hypervisor_source(
+                guest_id,
+                SourceConfiguration::default(),
+                HYPERVISOR_NOISE,
+                HYPERVISOR_ACCURACY,
+            )
+        });
+        let update = source.handle_measurement(measurement(reading));
+        let actions =
+            self.system
+                .handle_one_way_source_update(guest_id, update, timestamp(reading.at));
+        self.system_actions(actions, journal);
+    }
+}
+
+/// A reading of the hypervisor's clock, as a measurement of a clock read
+/// directly: of stratum nought, a reference clock.
+fn measurement(reading: Reading) -> Measurement<()> {
+    Measurement {
+        delay: (),
+        offset: NtpDuration::from_seconds(seconds(reading.offset)),
+        localtime: timestamp(reading.at),
+        monotime: NtpInstant::now(),
+        stratum: 0,
+        root_delay: NtpDuration::ZERO,
+        root_dispersion: NtpDuration::from_seconds(seconds(reading.uncertainty)),
+        // It carries no word of leap seconds, and casts no vote on them.
+        leap: NtpLeapIndicator::Unknown,
+        precision: -20,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+    use std::time::Instant;
+
+    use atomos_ntp::packet::NtpLeapIndicator;
+    use atomos_ntp::time::NtpDuration;
+    use atomos_syscall::ptp::Reading;
+    use atomos_syscall::time::Timespec;
+    use atomos_syscall_process::Errno;
+    use atomos_time_record::State;
+
+    use super::measurement;
+    use crate::hypervisor::Unread;
+    use crate::steering::{Change, Leap};
+    use crate::synchronise::tests::{
+        Ahead, EPOCH, NANOSECONDS, Prepared, client, configuration, context, debian_suffixes, due,
+        said, steering, synchroniser, unnamed,
+    };
+    use crate::synchronise::{HYPERVISOR_PATIENCE, timestamp};
+
+    #[test]
+    fn a_reading_of_the_hypervisor_is_a_measurement_of_a_reference_clock() {
+        let at = Timespec {
+            tv_sec: 1_800_000_000,
+            tv_nsec: 0,
+        };
+        let measured = measurement(Reading {
+            offset: 2 * NANOSECONDS,
+            uncertainty: 500,
+            at,
+        });
+        assert_eq!(measured.stratum, 0);
+        assert_eq!(measured.localtime, timestamp(at));
+        assert_eq!(measured.leap, NtpLeapIndicator::Unknown);
+        assert!((measured.offset.to_seconds() - 2.0).abs() < 1e-9);
+        assert!((measured.root_dispersion.to_seconds() - 5e-7).abs() < 1e-9);
+        assert_eq!(measured.root_delay, NtpDuration::ZERO);
+    }
+
+    #[test]
+    fn the_hypervisor_s_clock_alone_steps_the_clock_and_synchronises_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
+        let mut journal = Vec::new();
+        let ((first, last, rounds), changes, _) =
+            steering(directory.path(), (&behind, EPOCH), || {
+                let mut synchroniser = synchroniser(&[], true, directory.path());
+                let mut hypervisor = Ahead {
+                    behind: Arc::clone(&behind),
+                    second: 0,
+                };
+                due(&mut synchroniser);
+                synchroniser.hypervisor(&mut hypervisor, &mut journal);
+                let first = synchroniser.status();
+                let mut rounds = 1;
+                while !synchroniser.status().synchronised && rounds < 64 {
+                    due(&mut synchroniser);
+                    synchroniser.hypervisor(&mut hypervisor, &mut journal);
+                    rounds += 1;
+                }
+                (first, synchroniser.status(), rounds)
+            });
+        // Its first reading is the source's alone, not yet trusted: the
+        // clock is unsynchronised, the offset recorded.
+        assert!(!first.synchronised);
+        assert_eq!(first.sources[0].name, "hypervisor");
+        assert_eq!(first.sources[0].state, State::Outvoted);
+        assert_eq!(first.sources[0].offset, Some(3 * NANOSECONDS));
+        // A few readings on, the clock was stepped by the three seconds it
+        // was behind, once, and is synchronised with nothing left to take.
+        assert!(rounds < 64, "{rounds} readings");
+        assert!(last.synchronised, "{last:?}");
+        assert_eq!(last.sources[0].state, State::Agreeing);
+        assert_eq!(last.offset, Some(0));
+        assert_eq!(*behind.lock().expect("the cell"), 0);
+        assert_eq!(changes[0], Change::Step(3 * NANOSECONDS));
+        assert_eq!(
+            changes
+                .iter()
+                .filter(|change| matches!(change, Change::Step(_)))
+                .count(),
+            1
+        );
+        assert!(changes.contains(&Change::Status(Leap::None)), "{changes:?}");
+        assert_eq!(said(&journal), "");
+    }
+
+    #[test]
+    fn a_hypervisor_s_clock_not_there_is_said_once_udev_had_time_to_name_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut synchroniser = synchroniser(&[], true, directory.path());
+        let mut hypervisor = Prepared(VecDeque::from([
+            Err(unnamed()),
+            Err(unnamed()),
+            Err(unnamed()),
+            Err(Unread::Refused(Errno::NOTTY)),
+            Err(Unread::Refused(Errno::NOTTY)),
+        ]));
+        let mut journal = Vec::new();
+        // Within its patience, a missing device is waited for in silence.
+        due(&mut synchroniser);
+        synchroniser.hypervisor(&mut hypervisor, &mut journal);
+        assert_eq!(said(&journal), "");
+        // And not read again before its second is up.
+        synchroniser.hypervisor(&mut hypervisor, &mut journal);
+        assert_eq!(hypervisor.0.len(), 4);
+        let status = synchroniser.status();
+        assert_eq!(status.sources[0].state, State::Unreached);
+        assert!(
+            status.sources[0]
+                .reason
+                .as_deref()
+                .is_some_and(|reason| reason.starts_with("it could not be opened: ")),
+            "{status:?}"
+        );
+        // Its patience spent, its absence is said -- once.
+        let guest = synchroniser.guest.as_mut().expect("a guest");
+        guest.since = Instant::now()
+            .checked_sub(HYPERVISOR_PATIENCE)
+            .expect("a machine up for ten seconds");
+        for _ in 0..2 {
+            due(&mut synchroniser);
+            synchroniser.hypervisor(&mut hypervisor, &mut journal);
+        }
+        let lines = said(&journal);
+        assert_eq!(lines.matches("is not there").count(), 1, "{lines}");
+        assert!(
+            lines.starts_with("<4>atomos-time: the hypervisor's clock is not there"),
+            "{lines}"
+        );
+        // A device that does not answer is said once while it says the
+        // same.
+        for _ in 0..2 {
+            due(&mut synchroniser);
+            synchroniser.hypervisor(&mut hypervisor, &mut journal);
+        }
+        assert_eq!(
+            said(&journal)
+                .matches("could not be read: the kernel refused to read it")
+                .count(),
+            1
+        );
+        assert_eq!(hypervisor.0.len(), 0);
+
+        // A machine without one never reads it.
+        let mut synchroniser = crate::synchronise::Synchroniser::new(
+            &configuration(&["ptbtime1.ptb.de"], false),
+            &debian_suffixes(),
+            client(),
+            crate::synchronise::Resolvers::of(directory.path().join("resolv.conf")),
+            &context(directory.path()),
+            0.0,
+        );
+        synchroniser.hypervisor(&mut Prepared(VecDeque::new()), &mut journal);
+        assert_eq!(synchroniser.status().sources.len(), 1);
+    }
+}

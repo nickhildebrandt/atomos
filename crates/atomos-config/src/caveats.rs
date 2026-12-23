@@ -173,13 +173,15 @@ pub fn derive(config: &Config) -> Vec<Warning> {
 
 /// What the machine's services keep, on a machine with no pool to keep it
 /// on (decision 0094): in memory, by design, and lost at every start -- a
-/// lease another client is handed, a threat feed's zone no longer refused;
-/// every place of the model is one whose loss leaves somebody unprotected.
+/// lease another client is handed, a threat feed's zone no longer refused:
+/// each place the machine requires is one whose loss leaves somebody
+/// unprotected. The clock's saved time, which no start requires, is no
+/// such loss (`state::Reach::Optional`).
 fn state_in_memory(config: &Config) -> Option<Warning> {
     if !config.pools.is_empty() {
         return None;
     }
-    let places = config.state_places();
+    let places = config.required_places();
     let lost: Vec<String> = places
         .iter()
         .map(|place| format!("{} ({})", place.holds, place.lost))
@@ -792,7 +794,9 @@ mod tests {
         );
         assert_eq!(said(&pooled), Vec::<String>::new());
         let alone = crate::recommended::on("domain: home.arpa\n", "target: vm\n").expect("parses");
-        assert_eq!(alone.state_places(), Vec::<&crate::state::Place>::new());
+        // Its clock's saved time alone, which leaves nobody unprotected.
+        assert_eq!(alone.state_places(), [&crate::state::CLOCK]);
+        assert_eq!(alone.required_places(), Vec::<&crate::state::Place>::new());
         assert!(
             super::derive(&alone)
                 .iter()
