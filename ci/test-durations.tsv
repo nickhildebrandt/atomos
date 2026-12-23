@@ -272,6 +272,7 @@ crates/atomos-replication/src/lease.rs	Duration::from_nanos(1)	the span a takeov
 crates/atomos-replication/src/lease.rs	Duration::from_secs(3)	the time a drain is given, which the test passes
 crates/atomos-replication/src/lease.rs	Duration::from_secs(3_600)	the time a Lease was seen unchanged
 crates/atomos-replication/src/lease.rs	Duration::from_secs(60)	the time a drain is given
+crates/atomos-replication/src/retention.rs	Duration::from_hours(14 * 24)	the window a machine keeps its own snapshots for, which the grid is given and reaches back
 crates/atomos-replication/src/timing.rs	Duration::from_micros(1_000_003)	a second hastened by the standard drift, expected
 crates/atomos-replication/src/timing.rs	Duration::from_millis(113_985)	the end of a belief expected of a renewal sent at 100 s
 crates/atomos-replication/src/timing.rs	Duration::from_millis(13_985)	the standard timing's belief, expected

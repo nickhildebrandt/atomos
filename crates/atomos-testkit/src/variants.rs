@@ -502,14 +502,18 @@ const FACTORS: &[Factor] = &[
             }),
         ],
     },
+    // The journal's period: the security evidence's, the project's
+    // (decision 0160).
     Factor {
-        name: "journal",
+        name: "retention",
         levels: &[
             ("recommended", |d| {
-                d.top.push("journal:\n  keep: 90d\n".into());
+                d.project
+                    .push("retention:\n  security_evidence: 90d\n".into());
             }),
             ("kept", |d| {
-                d.top.push("journal:\n  keep: 30d\n".into());
+                d.project
+                    .push("retention:\n  security_evidence: 30d\n".into());
             }),
         ],
     },
