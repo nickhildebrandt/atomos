@@ -7,3 +7,4 @@ munmap
 read
 recvfrom
 sendto
+write  # its last line, on its standard error, why its work ended (layers::ended), before its exit ends it; its other descriptors are the file it reads, read-only, and its channel, which it writes by sendto already; taken over, it can write its parent's standard error -- the journal's stream -- as the decode helper always could

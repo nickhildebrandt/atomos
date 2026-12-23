@@ -163,20 +163,34 @@ pub fn environment() -> Vec<OsString> {
         .collect()
 }
 
-/// How a helper ended, as an error says it.
+/// How a helper ended, as an error says it: a signal one of its layers
+/// sends by what it ended it for -- its filter (`SIGSYS`) or its limit of
+/// a file's size (`SIGXFSZ`) -- and any other by its name. Its limit of
+/// processor time is set soft and hard alike, at which the kernel sends
+/// `SIGKILL` and no `SIGXCPU` first: that end is said as any `SIGKILL`.
+/// Which call the filter refused only the kernel's audit record names;
+/// the parent is told the signal, and a helper whose work ended says why
+/// first (`layers::ended`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ending(pub ChildStatus);
 
 impl std::fmt::Display for Ending {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.0 {
-            ChildStatus::Exited(code) => write!(formatter, "it exited with {code}"),
-            ChildStatus::Killed(signal) => {
-                write!(formatter, "signal {} ended it", signal.as_raw())
-            }
-            ChildStatus::Dumped(signal) => {
-                write!(formatter, "signal {} ended it with a dump", signal.as_raw())
-            }
+        let (signal, dumped) = match self.0 {
+            ChildStatus::Exited(code) => return write!(formatter, "it exited with {code}"),
+            ChildStatus::Killed(signal) => (signal, ""),
+            ChildStatus::Dumped(signal) => (signal, ", with a dump"),
+        };
+        match signal {
+            Signal::SYS => write!(
+                formatter,
+                "its filter ended it at a system call off its list (SIGSYS){dumped}"
+            ),
+            Signal::XFSZ => write!(
+                formatter,
+                "its limit of a file's size ended it (SIGXFSZ){dumped}"
+            ),
+            other => write!(formatter, "{other} ended it{dumped}"),
         }
     }
 }
@@ -490,11 +504,30 @@ mod tests {
         );
         assert_eq!(
             Ending(ChildStatus::Killed(Signal::KILL)).to_string(),
-            format!("signal {} ended it", Signal::KILL.as_raw())
+            "SIGKILL ended it"
+        );
+        assert_eq!(
+            Ending(ChildStatus::Killed(Signal::SYS)).to_string(),
+            "its filter ended it at a system call off its list (SIGSYS)"
+        );
+        // SIGXCPU, which no layer sends -- the limit of processor time ends
+        // a helper by SIGKILL -- is said by its number as any other.
+        assert_eq!(
+            Ending(ChildStatus::Killed(Signal::from_raw(24))).to_string(),
+            "signal 24 ended it"
+        );
+        assert_eq!(
+            Ending(ChildStatus::Killed(Signal::XFSZ)).to_string(),
+            "its limit of a file's size ended it (SIGXFSZ)"
         );
         assert_eq!(
             Ending(ChildStatus::Dumped(Signal::SYS)).to_string(),
-            format!("signal {} ended it with a dump", Signal::SYS.as_raw())
+            "its filter ended it at a system call off its list (SIGSYS), with a dump"
+        );
+        // SIGABRT, a signal no layer sends: said by its number.
+        assert_eq!(
+            Ending(ChildStatus::Dumped(Signal::from_raw(6))).to_string(),
+            "signal 6 ended it, with a dump"
         );
     }
 
