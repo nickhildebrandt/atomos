@@ -580,6 +580,9 @@ mod tests {
         // macros' list, which rule 46 does, and the protocols' generated
         // code, which M22.74 does.
         tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+        // The accuracy statement's list, which the rule finds absent
+        // otherwise: it holds no crate.
+        tree.insert("ci/accuracy.tsv", "# None.\n");
         // The oracle groups, which §5d rule 33 finds absent otherwise.
         tree.insert("ci/oracles.tsv", "");
         // The registry of generated files, which C-GENERATED-1 finds

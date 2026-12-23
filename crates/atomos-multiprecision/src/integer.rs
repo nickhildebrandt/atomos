@@ -13,10 +13,17 @@
 use std::cmp::Ordering;
 use std::ffi::CString;
 use std::fmt;
-use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Rem, Shl, Sub};
+use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Rem, Sub};
 
 use crate::error::Error;
 use crate::raw::{self, Integer, IntegerOperation};
+
+/// An upper bound on the bits of `base^exponent` for a base of `base_bits`
+/// bits: `|base| < 2^base_bits`, so `|base|^exponent < 2^(base_bits *
+/// exponent)`.
+fn power_bits(base_bits: u64, exponent: u64) -> u64 {
+    base_bits.saturating_mul(exponent)
+}
 
 /// The radices a text of an integer is read and written in: those whose
 /// digits are `0`-`9` and `a`-`z`, as the primitive integers'
@@ -37,6 +44,16 @@ fn radix_of(radix: u32) -> u8 {
 }
 
 impl Integer {
+    /// The most bits a result of a sized operation -- a power, a factorial,
+    /// a binomial coefficient, a shift -- may take: 2^32 bits, 512 MiB.
+    /// GMP counts an integer's limbs in an `int` and aborts the process
+    /// where a result would need more than that counts (2^31 limbs, 2^37
+    /// bits) or its memory runs out; each sized operation bounds its
+    /// result from its operands before the call, and answers `None` beyond
+    /// this, so that no caller reaches the abort (decision 0131, amended
+    /// 2026-12-23).
+    pub const MOST_BITS: u64 = 1 << 32;
+
     /// Zero.
     #[must_use]
     pub fn new() -> Self {
@@ -138,37 +155,81 @@ impl Integer {
         self
     }
 
-    /// `self^exponent`.
+    /// `self^exponent`; none where it could take more than
+    /// [`Integer::MOST_BITS`].
     #[must_use]
-    pub fn power(&self, exponent: u32) -> Self {
+    pub fn power(&self, exponent: u32) -> Option<Self> {
+        if power_bits(self.significant_bits(), u64::from(exponent)) > Self::MOST_BITS {
+            return None;
+        }
         let mut power = Self::zero();
         raw::integer_power(&mut power, self, exponent);
-        power
+        Some(power)
     }
 
-    /// `base^exponent` of two naturals.
+    /// `base^exponent` of two naturals; none where it could take more than
+    /// [`Integer::MOST_BITS`].
     #[must_use]
-    pub fn natural_power(base: u32, exponent: u32) -> Self {
+    pub fn natural_power(base: u32, exponent: u32) -> Option<Self> {
+        let base_bits = u64::from(base.bit_width());
+        if power_bits(base_bits, u64::from(exponent)) > Self::MOST_BITS {
+            return None;
+        }
         let mut power = Self::zero();
         raw::integer_natural_power(&mut power, base, exponent);
-        power
+        Some(power)
     }
 
     /// The binomial coefficient of `self` over `chosen`, for a negative
-    /// `self` as GMP extends it.
+    /// `self` as GMP extends it, `(-1)^k` times that of `k - n - 1` over
+    /// `k`; zero for `0 <= n < k`, however large `k`; none where it could
+    /// take more than [`Integer::MOST_BITS`]: it is below `(|n| + k)^k`.
     #[must_use]
-    pub fn binomial(&self, chosen: u32) -> Self {
+    pub fn binomial(&self, chosen: u32) -> Option<Self> {
+        if !self.is_negative() && Self::from(chosen) > *self {
+            return Some(Self::zero());
+        }
+        let reach = self.clone().absolute() + Self::from(chosen);
+        if power_bits(reach.significant_bits(), u64::from(chosen)) > Self::MOST_BITS {
+            return None;
+        }
         let mut coefficient = Self::zero();
         raw::integer_binomial(&mut coefficient, self, chosen);
-        coefficient
+        Some(coefficient)
     }
 
-    /// `value!`.
+    /// `value!`; none where it could take more than [`Integer::MOST_BITS`]:
+    /// it is below `value^value`.
     #[must_use]
-    pub fn factorial(value: u32) -> Self {
+    pub fn factorial(value: u32) -> Option<Self> {
+        let value_bits = u64::from(value.bit_width());
+        if power_bits(value_bits, u64::from(value)) > Self::MOST_BITS {
+            return None;
+        }
         let mut factorial = Self::zero();
         raw::integer_factorial(&mut factorial, value);
-        factorial
+        Some(factorial)
+    }
+
+    /// `2^bits`, exact: `bits + 1` bits, within [`Integer::MOST_BITS`] for
+    /// every `bits` a `u32` holds, so never refused.
+    #[must_use]
+    pub fn power_of_two(bits: u32) -> Self {
+        let mut power = Self::zero();
+        raw::integer_shift_left(&mut power, &Self::from(1u32), bits);
+        power
+    }
+
+    /// `self * 2^bits`, exact; none where it would take more than
+    /// [`Integer::MOST_BITS`].
+    #[must_use]
+    pub fn shifted_left(&self, bits: u32) -> Option<Self> {
+        if self.significant_bits().saturating_add(u64::from(bits)) > Self::MOST_BITS {
+            return None;
+        }
+        let mut shifted = Self::zero();
+        raw::integer_shift_left(&mut shifted, self, bits);
+        Some(shifted)
     }
 
     /// The greatest common divisor, never negative; that of zero and zero
@@ -346,24 +407,6 @@ impl Neg for &Integer {
 
     fn neg(self) -> Integer {
         -self.clone()
-    }
-}
-
-impl Shl<u32> for Integer {
-    type Output = Self;
-
-    fn shl(self, bits: u32) -> Self {
-        &self << bits
-    }
-}
-
-impl Shl<u32> for &Integer {
-    type Output = Integer;
-
-    fn shl(self, bits: u32) -> Integer {
-        let mut shifted = Integer::zero();
-        raw::integer_shift_left(&mut shifted, self, bits);
-        shifted
     }
 }
 

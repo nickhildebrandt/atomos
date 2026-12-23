@@ -114,7 +114,12 @@ fn agree(left: &Number, right: &Number) -> bool {
     }
     let bound = scale.multiply(&Number::of_rational(
         PRECISION,
-        Rational::fraction(1, atomos_multiprecision::Integer::from(2).power(100)),
+        Rational::fraction(
+            1,
+            atomos_multiprecision::Integer::from(2)
+                .power(100)
+                .unwrap_or_default(),
+        ),
     ));
     left.subtract(right).absolute().compare(&bound) != std::cmp::Ordering::Greater
 }
@@ -265,15 +270,16 @@ fn a_decimal_is_written_as_the_decimal_it_is_up_to_its_longest() {
         (approximate(-3, 1), "-3.0", "-3"),
         (approximate(1, 3), "1/3", "1/3"),
     ]);
-    let tiny = Rational::from(1) / Rational::from(Integer::from(2).power(4097));
+    let tiny = Rational::from(1) / Rational::from(Integer::from(2).power(4097).unwrap_or_default());
     let written_giac = written(&Expression::Approximate(tiny.clone()), Dialect::Giac);
     assert_eq!(
         written_giac,
         tiny.to_string(),
         "past 4096 places, a fraction"
     );
-    let longest =
-        Expression::Approximate(Rational::from(1) / Rational::from(Integer::from(2).power(4096)));
+    let longest = Expression::Approximate(
+        Rational::from(1) / Rational::from(Integer::from(2).power(4096).unwrap_or_default()),
+    );
     let decimal = written(&longest, Dialect::Calculator(&[]));
     assert_eq!(decimal.len(), "0.".len() + 4096);
     assert!(decimal.ends_with("0625"), "{decimal}");
@@ -283,7 +289,7 @@ fn a_decimal_is_written_as_the_decimal_it_is_up_to_its_longest() {
     let scientific = written(&longest, Dialect::Giac);
     assert!(scientific.ends_with("0625e-4096"), "{scientific}");
     assert!(scientific.len() < decimal.len(), "{scientific}");
-    let ten = |exponent: u32| Rational::from(Integer::from(10).power(exponent));
+    let ten = |exponent: u32| Rational::from(Integer::from(10).power(exponent).unwrap_or_default());
     let beyond_the_exponent = format!("1{}", "0".repeat(4101));
     assert_written(vec![
         (

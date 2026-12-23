@@ -87,6 +87,12 @@ Legend: **F** = fix silently (bug, no visible design change), **D** = needs a pr
 19. **F** `rand` uses GLib's global PRNG seeded with the current microsecond (10^6 possible streams). Seed from the OS.
 20. **F** 32-bit platforms: the vapi passes `int64` as C `long` (`mpc_set_si_si`, `mpz` via `long`) -> truncation and test failures on i586/armv7 (#503). `atomos-multiprecision` declares the libraries for amd64's LP64 alone and converts `i64`/`u64` explicitly; still run the tests on 32-bit if atomos ships 32-bit.
 
+Found after the list was numbered (archreview-r23 R23-2, 2026-12-23); numbered on from 43, so that the items code cites keep their numbers:
+
+44. **F** `log(x; b)`, `log x` and `log_b x` are `ln x / ln b`, three roundings (number.vala, `logarithm`), so an exact power misses its exponent: of 1,064 powers `b^k` (b 2, 3, 10, 16; k 2 to 39; 53 to 4,096 bits) the quotient misses `k` in 171 and falls below it in 119, and `floor(log(3^27;3))` is 26 on 51.1's `--solve`, `floor(log(3^39;3))` 38, `floor(log(10^31;10))` 30. Port (`number::logarithm`): exact where the logarithm is rational -- decided exactly from the operands' powers of two and odd parts, by a continued fraction of GMP's divisions -- and otherwise rounded once: MPFR's `log2` and `log10` for the bases 2 and 10, Ziv's loop on the quotient for any other base; `ctrm` and `term` take the same function.
+45. **F** `tan` and `tanh` of a complex number keep the evaluation inside one call of MPC 1.3.1 for seconds to minutes as the imaginary (for `tanh` the real) part grows -- 11 s at 10^6, a minute at 10^7 on a loaded build machine -- which no cancel reaches (mpc-1.3.1 src/tan.c). Port: that part is bounded at 2^16 (`budget::TANGENT_PART`, measurement 0233), beyond which the operand is refused as too large; an interim bound until the Calculator links MPC 1.4.1 (1.4.0 leaks).
+46. **F** `gcd` and `lcm` fold their arguments in a loop with no budget step, so `lcm` of thousands of large integers runs on after a cancel. Port: one step of the budget for each argument folded in.
+
 ### 13.2 Units, financial, persistence
 21. **F** Unit factors approximated (mph, knot, ft/s, ft², gallon, quart, pint, ounce, stone, point, rack unit, inHg, psi, parsec; list in 5.2); temperature fine. Use exact definitions as rationals; keep display names.
 22. **F** Symbols that can never be typed (`in` = keyword, symbols containing spaces or `/`) — accept them in the converter only, document; `pt` ambiguity documented.

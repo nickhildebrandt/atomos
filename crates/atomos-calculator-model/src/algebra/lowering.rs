@@ -390,13 +390,7 @@ impl<'e, 'b> Lowering<'e, 'b> {
                 Box::new(Expression::integer(2)),
             ),
             Definition::Decimal(significand, exponent) => {
-                let scale = Rational::from(Integer::from(10).power(exponent.unsigned_abs()));
-                let significand = Rational::from(significand);
-                Expression::Number(if exponent < 0 {
-                    significand / scale
-                } else {
-                    significand * scale
-                })
+                Expression::Number(constants::decimal(significand, exponent))
             }
         }
     }

@@ -67,9 +67,10 @@ impl Rational {
         self.numerator().is_zero()
     }
 
-    /// `self^exponent`.
+    /// `self^exponent`; none where its numerator or its denominator could
+    /// take more than [`Integer::MOST_BITS`].
     #[must_use]
-    pub fn power(&self, exponent: u32) -> Self {
+    pub fn power(&self, exponent: u32) -> Option<Self> {
         raw::rational_power(self, exponent)
     }
 

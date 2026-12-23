@@ -29,7 +29,10 @@ fn rational(written: &str) -> Rational {
     let places = u32::try_from(fraction.len())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let digits = integer(&format!("{whole}{fraction}"));
-    Rational::fraction(digits, Integer::natural_power(10, places))
+    Rational::fraction(
+        digits,
+        Integer::natural_power(10, places).unwrap_or_default(),
+    )
 }
 
 /// An integer as written.

@@ -88,3 +88,32 @@ two crates are adopted as `atomos-multiprecision`, and nothing is pinned.*
 
 The licence boundary named in point 3 is checked by the `deps` stage's
 graph job since roadmap M0.83 (decision 0103's amendment of the day).
+
+## Amendment of 2026-12-23: the logarithm rounded once, and two calls bounded
+
+Upstream's logarithm to a base, a quotient of two natural logarithms,
+rounded three times and missed exact powers (`floor(log(3^27;3))` is 26 on
+51.1); the port answers the exact rational where the logarithm is one and
+otherwise rounds once (`number::logarithm`; the porting specification,
+13.1 #44). Item 4's bounds gain one, measured (measurement 0233): the part
+of a complex number in which MPC 1.3.1's `tan` and `tanh` cancel is
+bounded at 2^16 (`budget::TANGENT_PART`), beyond which one call took
+seconds to minutes; an interim bound, measured again when the Calculator
+links MPC 1.4.1 or later (1.4.0 leaks, archreview-r32).
+
+The same measurement found MPFR's `lgamma` and `gamma` taking seconds for
+a small argument at a high precision -- 26 s at 2^15 bits -- while MPFR
+builds its Bernoulli numbers afresh on each evaluation's thread. `ncr` and
+`npr` take `ln(k!)` on their float path as the logarithm of the exact
+factorial up to `k = 2^20` (`budget::EXACT_LOG_FACTORIAL`), at most 0.16 s
+at every precision, and `lgamma` only beyond, at most 9.6 s a call at 2^16
+bits, a cancel request acting between the calls: the ceiling `budget.rs`
+states, beyond the moment item 4 aims at.
+
+**Open:** the factorial of a real number that is no integer, `gamma`, has
+no such way round: 3 s at 2^14 bits and more than ten seconds from 2^15
+bits on, in one call no cancel reaches, as `lgamma` beyond `k = 2^20`
+takes up to 9.6 s at 2^16 bits. Whether to bound the precision of these
+inexact paths -- at 2^13 bits, where `gamma` took at most 0.25 s, as
+proposed to the owner on 2026-12-23 -- is the owner's to decide; until
+then both break item 4's moment, and `budget.rs` says so.

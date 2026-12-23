@@ -10,12 +10,15 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
-use atomos_calculator_model::budget::{Budget, Limits, STACK_BYTES};
+use atomos_calculator_model::budget::{
+    Budget, EXACT_LOG_FACTORIAL, Limits, STACK_BYTES, TANGENT_PART,
+};
 use atomos_calculator_model::equation::{
     self, ENGLISH_KEYWORDS, Effect, Environment, Evaluation, Settings,
 };
 use atomos_calculator_model::error::{Error, Kind};
 use atomos_calculator_model::functions::Functions;
+use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, MAXIMUM_PRECISION, Number};
 use atomos_calculator_model::text::{self, Text};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
@@ -444,6 +447,297 @@ proptest! {
             ),
             Ok(Err(panic)) => std::panic::resume_unwind(panic),
             Err(error) => panic!("{}", atomos_error::said(&error)),
+        }
+    }
+}
+
+/// A function of several arguments that folds them, as `gcd` and `lcm` do.
+type Fold = fn(&[Number], &mut Budget) -> Result<Number, Error>;
+
+/// `real + imaginary i` of two integers at the program's precision.
+fn gaussian(real: i64, imaginary: i64) -> Number {
+    Number::complex(
+        &Number::integer(DEFAULT_PRECISION, real),
+        &Number::integer(DEFAULT_PRECISION, imaginary),
+    )
+}
+
+/// The bound of the part a complex tangent cancels in, as an integer.
+fn tangent_part() -> i64 {
+    i64::try_from(TANGENT_PART).unwrap_or(i64::MAX)
+}
+
+/// Verifies: REQ-NUM-8. Technique: boundary. Oracle: specification.
+///
+/// A complex tangent whose imaginary part, and a complex hyperbolic tangent
+/// whose real part, is beyond the bound MPC 1.3.1 ends within the moment
+/// at (measurement 0233) is refused at once as a resource limit -- the
+/// call at 10^7 would take minutes -- and one at the bound is answered.
+#[test]
+fn a_complex_tangent_beyond_the_part_it_cancels_in_is_refused_at_once() {
+    let bound = tangent_part();
+    for part in [bound + 1, 10_000_000] {
+        let tangent = gaussian(1, part).tangent(AngleUnit::Radians);
+        assert_eq!(
+            tangent.err().map(|error| error.kind),
+            Some(Kind::ResourceLimit),
+            "tan(1 + {part}i)"
+        );
+        let negative = gaussian(1, -part).tangent(AngleUnit::Degrees);
+        assert_eq!(
+            negative.err().map(|error| error.kind),
+            Some(Kind::ResourceLimit),
+            "tan(1 - {part}i)"
+        );
+        let hyperbolic = gaussian(part, 1).hyperbolic_tangent();
+        assert_eq!(
+            hyperbolic.err().map(|error| error.kind),
+            Some(Kind::ResourceLimit),
+            "tanh({part} + i)"
+        );
+    }
+    let within = gaussian(1, bound)
+        .tangent(AngleUnit::Radians)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(within.imaginary().to_f64(), 1.0);
+    let hyperbolic = gaussian(-bound, 1)
+        .hyperbolic_tangent()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(hyperbolic.real().to_f64(), -1.0);
+}
+
+/// Verifies: REQ-NUM-8. Technique: partition. Oracle: relation.
+///
+/// A complex angle is in radians in every unit (as GNOME Calculator
+/// takes it), so the bound on its imaginary part bounds the very operand
+/// MPC's `tan` gets: in degrees and gradians, `tan(1 + (b + 1)i)` -- whose
+/// imaginary part, were it converted, would fall far within the bound `b`
+/// -- is refused as in radians, and `tan(1 + bi)` is, to the bit, the
+/// answer in radians.
+#[test]
+fn a_complex_angle_is_bounded_as_the_radians_mpc_gets_in_every_unit() {
+    let bound = tangent_part();
+    let in_radians = gaussian(1, bound)
+        .tangent(AngleUnit::Radians)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for unit in [AngleUnit::Degrees, AngleUnit::Gradians] {
+        let beyond = gaussian(1, bound + 1).tangent(unit);
+        assert_eq!(
+            beyond.err().map(|error| error.kind),
+            Some(Kind::ResourceLimit),
+            "tan(1 + {}i) in {unit:?}",
+            bound + 1
+        );
+        let within = gaussian(1, bound)
+            .tangent(unit)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            (
+                within.real().to_hexadecimal(),
+                within.imaginary().to_hexadecimal()
+            ),
+            (
+                in_radians.real().to_hexadecimal(),
+                in_radians.imaginary().to_hexadecimal()
+            ),
+            "tan(1 + {bound}i) in {unit:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-NUM-8. Technique: partition. Oracle: specification.
+///
+/// A real argument has no part that cancels: `tanh(10^7)` is one and
+/// `tan` of a real angle of any size within the precision is answered.
+#[test]
+fn a_real_tangent_of_any_size_is_answered() {
+    let real = Number::integer(DEFAULT_PRECISION, 10_000_000);
+    let hyperbolic = real
+        .hyperbolic_tangent()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(hyperbolic.real().to_f64(), 1.0);
+    assert!(!hyperbolic.is_complex());
+    assert!(real.tangent(AngleUnit::Radians).is_ok());
+}
+
+/// Verifies: REQ-NUM-9. Technique: boundary. Oracle: specification.
+///
+/// `gcd` and `lcm` take a step for each argument they fold in, so a budget
+/// that ends -- as a cancel request ends it -- stops the fold within one
+/// argument: of ten arguments, a budget of five steps is spent inside the
+/// fold, and one of eleven, one step the check and one each argument, is
+/// enough.
+#[test]
+fn a_fold_over_the_arguments_takes_a_step_for_each() {
+    let arguments: Vec<Number> = (1..=10)
+        .map(|value| Number::integer(DEFAULT_PRECISION, value))
+        .collect();
+    let folds: [Fold; 2] = [
+        Number::greatest_common_divisor,
+        Number::least_common_multiple,
+    ];
+    for fold in folds {
+        let mut short = Budget::new(Limits {
+            steps: 5,
+            ..Limits::interactive()
+        });
+        assert_eq!(
+            fold(&arguments, &mut short).err().map(|error| error.kind),
+            Some(Kind::ResourceLimit)
+        );
+        assert_eq!(short.steps(), 6);
+        let mut enough = Budget::new(Limits {
+            steps: 11,
+            ..Limits::interactive()
+        });
+        assert!(fold(&arguments, &mut enough).is_ok());
+        assert_eq!(enough.steps(), 11);
+    }
+    let cancel = Arc::new(AtomicBool::new(true));
+    let mut cancelled = Budget::new(Limits::interactive()).cancelled_by(cancel);
+    assert!(Number::least_common_multiple(&arguments, &mut cancelled).is_err());
+}
+
+/// Verifies: REQ-NUM-8. Technique: boundary. Oracle: exact arithmetic.
+///
+/// A combination too large to be held exactly, of operands no larger than
+/// [`EXACT_LOG_FACTORIAL`], is taken at the highest precision through the
+/// logarithms of the exact factorials -- where MPFR's log-gamma took tens
+/// of seconds a call (measurement 0233) -- and is within 2^-(p - 32) of
+/// the exact coefficient: three logarithms near 2^24, each rounded once,
+/// lose fewer than 32 bits to the exponential.
+#[test]
+fn a_combination_on_the_float_path_at_the_highest_precision_is_near_the_exact_one() {
+    use atomos_multiprecision::{Float, Integer};
+    let precision = MAXIMUM_PRECISION;
+    let total = i64::from(EXACT_LOG_FACTORIAL);
+    let combination = Number::integer(precision, total)
+        .combination(
+            &Number::integer(precision, total / 2),
+            &mut Budget::new(Limits::interactive()),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let exact = Float::with_integer(
+        precision,
+        &Integer::from(EXACT_LOG_FACTORIAL)
+            .binomial(EXACT_LOG_FACTORIAL / 2)
+            .unwrap_or_default(),
+    );
+    let relative = combination
+        .real()
+        .difference(&exact, precision)
+        .quotient(&exact, precision)
+        .absolute(precision);
+    assert!(combination.exact().is_none() && !combination.is_complex());
+    assert!(relative < Float::power_of_two(precision, 32 - i64::from(precision)));
+}
+
+/// The seconds one call took, and its result kept from the optimiser.
+fn timed<T>(call: impl FnOnce() -> T) -> f64 {
+    let start = Instant::now();
+    let result = call();
+    let seconds = start.elapsed().as_secs_f64();
+    drop(std::hint::black_box(result));
+    seconds
+}
+
+/// The precisions the program evaluates at, from MPFR's least to the
+/// settings' most (`number::MAXIMUM_PRECISION`).
+const MEASURED_PRECISIONS: [u32; 7] = [2, 53, 200, 2000, 8192, 32_768, 65_536];
+
+/// How long one call of MPC's complex tangent and hyperbolic tangent takes
+/// at each precision as the part it is slow on grows -- the imaginary part
+/// of `tan(x + y i)`, the real part of `tanh(y + x i)` -- for two real
+/// parts: MPC 1.3.1's Ziv loop grows its precision by log2(p) + 7 bits a
+/// round while that part cancels (mpc-1.3.1 src/tan.c), in one call no
+/// cancel flag reaches. A row ends after its first call beyond four
+/// seconds, so that the run ends. The bound of `number::trig` is set from
+/// what it prints (the measurement's record).
+///
+/// Verifies: REQ-NUM-8. Technique: boundary. Oracle: specification.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the MPC the Calculator links changes"]
+fn the_complex_tangent_s_time_grows_with_the_part_it_cancels_in() {
+    use atomos_multiprecision::{Complex, Float};
+    let parts: [u64; 12] = [
+        100, 1_000, 3_000, 10_000, 30_000, 60_000, 100_000, 200_000, 300_000, 500_000, 1_000_000,
+        10_000_000,
+    ];
+    for (name, hyperbolic) in [("tan", false), ("tanh", true)] {
+        for real in [Float::from(1u32), Float::power_of_two(64, -20)] {
+            for precision in MEASURED_PRECISIONS {
+                for part in parts {
+                    let large = Float::from(part).rounded(precision);
+                    let small = real.rounded(precision);
+                    let seconds = if hyperbolic {
+                        let argument = Complex::with_rounded_parts(precision, &large, &small);
+                        timed(|| argument.hyperbolic_tangent(precision))
+                    } else {
+                        let argument = Complex::with_rounded_parts(precision, &small, &large);
+                        timed(|| argument.tangent(precision))
+                    };
+                    println!(
+                        "MEASURED {name} other={} precision={precision} part={part} seconds={seconds:.4}",
+                        real.to_f64()
+                    );
+                    if seconds > 4.0 {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// How long the logarithm of a factorial takes, cold, as `ncr` and `npr`
+/// ask it on their float path (`number::stats`) -- each call on a thread of
+/// its own, as the program evaluates every expression on one, so that
+/// MPFR's caches of Bernoulli numbers are built again each time -- both
+/// as MPFR's `lgamma(k + 1)` and as the logarithm of the exact factorial
+/// `ln(k!)` -- and, for the factorial of a real number, MPFR's `gamma` of
+/// `k + 3/2` -- at each precision as `k` grows. Each row goes from the
+/// largest `k` down and ends after its first call beyond ten seconds.
+///
+/// Verifies: REQ-NUM-8. Technique: boundary. Oracle: specification.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the MPFR the Calculator links changes"]
+fn the_logarithm_of_a_factorial_s_time_grows_with_its_argument_and_precision() {
+    use atomos_multiprecision::{Float, Integer};
+    let exponents: [i64; 14] = [8192, 1024, 256, 64, 40, 27, 20, 18, 16, 14, 12, 10, 8, 4];
+    for way in ["lgamma", "ln-factorial", "gamma"] {
+        for precision in [2000, 8192, 16_384, 32_768, 65_536] {
+            for exponent in exponents {
+                if way != "lgamma" && exponent > 20 {
+                    continue;
+                }
+                let seconds = std::thread::spawn(move || {
+                    let argument =
+                        Float::power_of_two(precision, exponent).sum(&Float::from(1u32), precision);
+                    if way == "lgamma" {
+                        timed(|| argument.logarithm_of_absolute_gamma(precision))
+                    } else if way == "gamma" {
+                        let half = argument.sum(&Float::power_of_two(64, -1), precision);
+                        timed(|| half.gamma(precision))
+                    } else {
+                        let k = u32::try_from(1i64 << exponent).unwrap_or(u32::MAX);
+                        timed(|| {
+                            Float::with_integer(
+                                precision,
+                                &Integer::factorial(k).unwrap_or_default(),
+                            )
+                            .natural_logarithm(precision)
+                        })
+                    }
+                })
+                .join()
+                .unwrap_or(f64::NAN);
+                println!(
+                    "MEASURED {way} precision={precision} argument=2^{exponent}+1 seconds={seconds:.4}"
+                );
+                if seconds > 10.0 {
+                    break;
+                }
+            }
         }
     }
 }

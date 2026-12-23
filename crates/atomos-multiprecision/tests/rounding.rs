@@ -1,0 +1,776 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Correct rounding: every function of `Float` and `Complex` returns the
+//! exact value of its operands rounded once to the precision asked, to the
+//! nearest, ties to even -- each part of a complex number on its own, as MPC
+//! rounds (REQ-NUM-1).
+//!
+//! Two oracles hold it, and neither is MPFR's or MPC's own value. The table
+//! `fixtures/rounding/values.tsv` is written by `make-fixtures.py` beside it
+//! from sources independent of the libraries the crate links: exact
+//! arithmetic with Python's fractions where a value is rational, mpmath by
+//! Ziv's rule elsewhere, and the special values and the exponent range's
+//! ends by hand from IEEE 754-2019, ISO C99's Annexes F and G and MPFR's
+//! manual. [`every_row_of_the_independent_oracle_holds`] holds the crate to
+//! every row to the bit, and
+//! [`the_independent_oracle_still_answers_as_recorded`] holds the table to
+//! what mpmath answers today. The relation of MPFR's own generic test,
+//! `tests/tgeneric.c`, reaches the inputs no table holds: a value correctly
+//! rounded to twenty more bits, where it decides the rounding, rounds to the
+//! value at the precision asked
+//! ([`every_function_rounds_as_its_value_at_twenty_more_bits_rounds`]).
+//!
+//! Both read one table of the functions, [`FUNCTIONS`]: a function the crate
+//! gains is added there, and both tests take it.
+
+use std::cell::RefCell;
+
+use atomos_multiprecision::{Complex, Float, Integer, Rational};
+use proptest::array::uniform4;
+use proptest::prelude::{any, prop_assert_eq};
+use proptest::test_runner::{Config, TestCaseError, TestRunner};
+
+/// The table of correctly rounded values, mpmath's and the standards'.
+const VALUES: &str = include_str!("fixtures/rounding/values.tsv");
+
+/// The program that writes [`VALUES`].
+const GENERATOR: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/rounding/make-fixtures.py"
+);
+
+/// The bits the generic property computes a value to beyond the precision
+/// asked, as MPFR's `tgeneric.c` does.
+const MORE_BITS: u32 = 20;
+
+/// The greatest precision the generic property draws, of a result and of an
+/// operand.
+const MOST_BITS: u32 = 300;
+
+/// Where the generic property draws a float operand from: the exponent of
+/// its magnitude, `x` in `[2^(e - 1), 2^e)`, and whether it may be negative.
+#[derive(Debug, Clone, Copy)]
+enum Domain {
+    /// Either sign, magnitudes from `2^-9` to `2^8`.
+    Any,
+    /// Above zero, magnitudes from `2^-9` to `2^8`: a square root's, a
+    /// logarithm's, a root's radicand and a power's base.
+    Positive,
+    /// Either sign, magnitudes from 1 to `2^20`: an integer function's, whose
+    /// value is then no zero.
+    Large,
+}
+
+impl Domain {
+    /// The least and the greatest exponent, and whether the sign is drawn.
+    const fn range(self) -> (i64, i64, bool) {
+        match self {
+            Self::Any => (-8, 8, true),
+            Self::Positive => (-8, 8, false),
+            Self::Large => (1, 20, true),
+        }
+    }
+}
+
+/// A function of the crate, by what it takes besides the precision of its
+/// result: how a row of the table gives its operands, and how the generic
+/// property draws them.
+#[derive(Clone, Copy)]
+enum Function {
+    /// Of nothing.
+    Constant(fn(u32) -> Float),
+    /// Of an exponent, the precision first.
+    Exponent(fn(u32, i64) -> Float),
+    /// Of a fraction, the precision first.
+    Fraction(fn(u32, &Rational) -> Float),
+    /// Of an integer, the precision first; the table writes it as a
+    /// fraction over one.
+    Whole(fn(u32, &Integer) -> Float),
+    /// Of two floats, the parts of a complex number, the precision first.
+    Parts(fn(u32, &Float, &Float) -> Complex),
+    /// Of a float.
+    Real(fn(&Float, u32) -> Float, Domain),
+    /// Of a float and a degree.
+    Root(fn(&Float, u32, u32) -> Float),
+    /// Of a float and an integer.
+    RealInteger(fn(&Float, i64, u32) -> Float),
+    /// Of two floats, the first of the domain.
+    Reals(fn(&Float, &Float, u32) -> Float, Domain),
+    /// Of a complex number, to a complex number.
+    Complex(fn(&Complex, u32) -> Complex),
+    /// Of a complex number, to a float.
+    Measure(fn(&Complex, u32) -> Float),
+    /// Of two complex numbers.
+    Complexes(fn(&Complex, &Complex, u32) -> Complex),
+    /// Of a complex number and an integer: a factor or an exponent.
+    ComplexInteger(fn(&Complex, i64, u32) -> Complex),
+    /// Of a complex number and a natural divisor.
+    ComplexNatural(fn(&Complex, u32, u32) -> Complex),
+    /// Of a complex number and a float.
+    ComplexReal(fn(&Complex, &Float, u32) -> Complex),
+}
+
+/// Every rounded function of the crate, by the name the table gives it.
+const FUNCTIONS: &[(&str, Function)] = &[
+    (
+        "Float::with_rational",
+        Function::Fraction(Float::with_rational),
+    ),
+    ("Float::with_integer", Function::Whole(Float::with_integer)),
+    (
+        "Complex::with_rounded_parts",
+        Function::Parts(Complex::with_rounded_parts),
+    ),
+    ("Float::pi", Function::Constant(Float::pi)),
+    (
+        "Float::power_of_two",
+        Function::Exponent(Float::power_of_two),
+    ),
+    (
+        "Float::rounded",
+        Function::Real(Float::rounded, Domain::Any),
+    ),
+    (
+        "Float::absolute",
+        Function::Real(Float::absolute, Domain::Any),
+    ),
+    (
+        "Float::square_root",
+        Function::Real(Float::square_root, Domain::Positive),
+    ),
+    ("Float::root", Function::Root(Float::root)),
+    (
+        "Float::exponential",
+        Function::Real(Float::exponential, Domain::Any),
+    ),
+    (
+        "Float::natural_logarithm",
+        Function::Real(Float::natural_logarithm, Domain::Positive),
+    ),
+    (
+        "Float::binary_logarithm",
+        Function::Real(Float::binary_logarithm, Domain::Positive),
+    ),
+    (
+        "Float::decimal_logarithm",
+        Function::Real(Float::decimal_logarithm, Domain::Positive),
+    ),
+    (
+        "Float::logarithm_of_one_plus",
+        Function::Real(Float::logarithm_of_one_plus, Domain::Positive),
+    ),
+    ("Float::gamma", Function::Real(Float::gamma, Domain::Any)),
+    (
+        "Float::logarithm_of_absolute_gamma",
+        Function::Real(Float::logarithm_of_absolute_gamma, Domain::Any),
+    ),
+    ("Float::floor", Function::Real(Float::floor, Domain::Large)),
+    (
+        "Float::ceiling",
+        Function::Real(Float::ceiling, Domain::Large),
+    ),
+    (
+        "Float::nearest_integer",
+        Function::Real(Float::nearest_integer, Domain::Large),
+    ),
+    (
+        "Float::truncation",
+        Function::Real(Float::truncation, Domain::Large),
+    ),
+    (
+        "Float::fractional_part",
+        Function::Real(Float::fractional_part, Domain::Any),
+    ),
+    (
+        "Float::reciprocal",
+        Function::Real(Float::reciprocal, Domain::Any),
+    ),
+    ("Float::sum", Function::Reals(Float::sum, Domain::Any)),
+    (
+        "Float::difference",
+        Function::Reals(Float::difference, Domain::Any),
+    ),
+    (
+        "Float::product",
+        Function::Reals(Float::product, Domain::Any),
+    ),
+    (
+        "Float::quotient",
+        Function::Reals(Float::quotient, Domain::Any),
+    ),
+    (
+        "Float::power",
+        Function::Reals(Float::power, Domain::Positive),
+    ),
+    (
+        "Float::power_by_integer",
+        Function::RealInteger(Float::power_by_integer),
+    ),
+    (
+        "Float::scaled_by_power_of_two",
+        Function::RealInteger(Float::scaled_by_power_of_two),
+    ),
+    ("Complex::negation", Function::Complex(Complex::negation)),
+    ("Complex::conjugate", Function::Complex(Complex::conjugate)),
+    (
+        "Complex::natural_logarithm",
+        Function::Complex(Complex::natural_logarithm),
+    ),
+    (
+        "Complex::exponential",
+        Function::Complex(Complex::exponential),
+    ),
+    ("Complex::sine", Function::Complex(Complex::sine)),
+    ("Complex::cosine", Function::Complex(Complex::cosine)),
+    ("Complex::tangent", Function::Complex(Complex::tangent)),
+    (
+        "Complex::inverse_sine",
+        Function::Complex(Complex::inverse_sine),
+    ),
+    (
+        "Complex::inverse_cosine",
+        Function::Complex(Complex::inverse_cosine),
+    ),
+    (
+        "Complex::inverse_tangent",
+        Function::Complex(Complex::inverse_tangent),
+    ),
+    (
+        "Complex::hyperbolic_sine",
+        Function::Complex(Complex::hyperbolic_sine),
+    ),
+    (
+        "Complex::hyperbolic_cosine",
+        Function::Complex(Complex::hyperbolic_cosine),
+    ),
+    (
+        "Complex::hyperbolic_tangent",
+        Function::Complex(Complex::hyperbolic_tangent),
+    ),
+    (
+        "Complex::inverse_hyperbolic_sine",
+        Function::Complex(Complex::inverse_hyperbolic_sine),
+    ),
+    (
+        "Complex::inverse_hyperbolic_cosine",
+        Function::Complex(Complex::inverse_hyperbolic_cosine),
+    ),
+    (
+        "Complex::inverse_hyperbolic_tangent",
+        Function::Complex(Complex::inverse_hyperbolic_tangent),
+    ),
+    ("Complex::absolute", Function::Measure(Complex::absolute)),
+    ("Complex::argument", Function::Measure(Complex::argument)),
+    (
+        "Complex::reciprocal",
+        Function::Complex(Complex::reciprocal),
+    ),
+    ("Complex::sum", Function::Complexes(Complex::sum)),
+    (
+        "Complex::difference",
+        Function::Complexes(Complex::difference),
+    ),
+    ("Complex::product", Function::Complexes(Complex::product)),
+    ("Complex::quotient", Function::Complexes(Complex::quotient)),
+    ("Complex::power", Function::Complexes(Complex::power)),
+    (
+        "Complex::product_by_integer",
+        Function::ComplexInteger(Complex::product_by_integer),
+    ),
+    (
+        "Complex::product_by_real",
+        Function::ComplexReal(Complex::product_by_real),
+    ),
+    (
+        "Complex::quotient_by_natural",
+        Function::ComplexNatural(Complex::quotient_by_natural),
+    ),
+    (
+        "Complex::power_by_integer",
+        Function::ComplexInteger(Complex::power_by_integer),
+    ),
+    (
+        "Complex::power_by_real",
+        Function::ComplexReal(Complex::power_by_real),
+    ),
+];
+
+/// The kind of an operand a row gives.
+#[derive(Debug, Clone, Copy)]
+enum Kind {
+    /// A float: one column of hexadecimal text.
+    Real,
+    /// A complex number: two columns, the real and the imaginary part.
+    Complex,
+    /// An integer: one column, decimal.
+    Integer,
+    /// A fraction: one column, `n/d` in decimal.
+    Fraction,
+}
+
+/// An operand, read.
+enum Operand {
+    Real(Float),
+    Complex(Complex),
+    Integer(i64),
+    Fraction(Rational),
+}
+
+impl Function {
+    /// The kinds of its operands, in the method's order.
+    const fn kinds(self) -> &'static [Kind] {
+        match self {
+            Self::Constant(_) => &[],
+            Self::Exponent(_) => &[Kind::Integer],
+            Self::Fraction(_) | Self::Whole(_) => &[Kind::Fraction],
+            Self::Real(..) => &[Kind::Real],
+            Self::Root(_) | Self::RealInteger(_) => &[Kind::Real, Kind::Integer],
+            Self::Reals(..) | Self::Parts(_) => &[Kind::Real, Kind::Real],
+            Self::Complex(_) | Self::Measure(_) => &[Kind::Complex],
+            Self::Complexes(_) => &[Kind::Complex, Kind::Complex],
+            Self::ComplexInteger(_) | Self::ComplexNatural(_) => &[Kind::Complex, Kind::Integer],
+            Self::ComplexReal(_) => &[Kind::Complex, Kind::Real],
+        }
+    }
+
+    /// The parts of its result: two of a complex number, one of a float.
+    const fn parts(self) -> usize {
+        match self {
+            Self::Complex(_)
+            | Self::Parts(_)
+            | Self::Complexes(_)
+            | Self::ComplexInteger(_)
+            | Self::ComplexNatural(_)
+            | Self::ComplexReal(_) => 2,
+            _ => 1,
+        }
+    }
+
+    /// Its value of the operands at `precision`, part by part; none where
+    /// the operands are not of its kinds, or an integer is beyond its type.
+    fn value(self, operands: &[Operand], precision: u32) -> Option<Vec<Float>> {
+        let complex = |value: Complex| {
+            let (real, imaginary) = value.into_parts();
+            vec![real, imaginary]
+        };
+        Some(match (self, operands) {
+            (Self::Constant(function), []) => vec![function(precision)],
+            (Self::Exponent(function), [Operand::Integer(exponent)]) => {
+                vec![function(precision, *exponent)]
+            }
+            (Self::Fraction(function), [Operand::Fraction(fraction)]) => {
+                vec![function(precision, fraction)]
+            }
+            (Self::Whole(function), [Operand::Fraction(fraction)])
+                if *fraction.denominator() == Integer::from(1) =>
+            {
+                vec![function(precision, fraction.numerator())]
+            }
+            (Self::Parts(function), [Operand::Real(x), Operand::Real(y)]) => {
+                complex(function(precision, x, y))
+            }
+            (Self::Real(function, _), [Operand::Real(x)]) => vec![function(x, precision)],
+            (Self::Root(function), [Operand::Real(x), Operand::Integer(degree)]) => {
+                vec![function(x, u32::try_from(*degree).ok()?, precision)]
+            }
+            (Self::RealInteger(function), [Operand::Real(x), Operand::Integer(n)]) => {
+                vec![function(x, *n, precision)]
+            }
+            (Self::Reals(function, _), [Operand::Real(x), Operand::Real(y)]) => {
+                vec![function(x, y, precision)]
+            }
+            (Self::Complex(function), [Operand::Complex(z)]) => complex(function(z, precision)),
+            (Self::Measure(function), [Operand::Complex(z)]) => vec![function(z, precision)],
+            (Self::Complexes(function), [Operand::Complex(z), Operand::Complex(w)]) => {
+                complex(function(z, w, precision))
+            }
+            (Self::ComplexInteger(function), [Operand::Complex(z), Operand::Integer(n)]) => {
+                complex(function(z, *n, precision))
+            }
+            (Self::ComplexNatural(function), [Operand::Complex(z), Operand::Integer(n)]) => {
+                complex(function(z, u32::try_from(*n).ok()?, precision))
+            }
+            (Self::ComplexReal(function), [Operand::Complex(z), Operand::Real(x)]) => {
+                complex(function(z, x, precision))
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// A text of a report, cut where it is longer than a line: a value of
+/// 65,536 bits is a text of 16,385 digits.
+fn shortened(text: &str) -> String {
+    if text.len() <= 120 {
+        return text.to_owned();
+    }
+    let head = text.get(..60).unwrap_or_default();
+    let tail = text.get(text.len() - 40..).unwrap_or_default();
+    format!("{head}...({} characters)...{tail}", text.len())
+}
+
+/// Reads one float operand at the row's operand precision.
+fn real(text: &str, precision: Option<u32>) -> Result<Float, String> {
+    let precision = precision.ok_or("a float operand without an operand precision")?;
+    Float::read(text, precision).map_err(|error| {
+        format!(
+            "operand {}: {}",
+            shortened(text),
+            atomos_error::said(&error)
+        )
+    })
+}
+
+/// Reads a row's operands of the kinds asked, from its columns.
+fn operands<'a>(
+    kinds: &[Kind],
+    columns: &mut impl Iterator<Item = &'a str>,
+    precision: Option<u32>,
+) -> Result<Vec<Operand>, String> {
+    let mut next = || columns.next().ok_or_else(|| "too few columns".to_owned());
+    let mut read = Vec::new();
+    for kind in kinds {
+        read.push(match kind {
+            Kind::Real => Operand::Real(real(next()?, precision)?),
+            Kind::Complex => {
+                let (re, im) = (next()?, next()?);
+                Operand::Complex(Complex::from_parts(
+                    real(re, precision)?,
+                    real(im, precision)?,
+                ))
+            }
+            Kind::Integer => {
+                let text = next()?;
+                Operand::Integer(text.parse().map_err(|_| format!("no integer: {text}"))?)
+            }
+            Kind::Fraction => {
+                let text = next()?;
+                Operand::Fraction(
+                    Rational::read(text)
+                        .map_err(|error| format!("{text}: {}", atomos_error::said(&error)))?,
+                )
+            }
+        });
+    }
+    Ok(read)
+}
+
+/// What one row asks and what the crate answers otherwise; nothing where
+/// they agree, each part's text and precision to the bit.
+fn disagreement(line: &str) -> Option<String> {
+    let mut columns = line.split('\t');
+    let name = columns.next().unwrap_or_default();
+    let Some(&(_, function)) = FUNCTIONS.iter().find(|(known, _)| *known == name) else {
+        return Some(format!("no function {name} in FUNCTIONS"));
+    };
+    let mut read = || -> Result<(u32, Vec<Operand>), String> {
+        let precision = columns.next().ok_or("no precision")?;
+        let precision: u32 = precision
+            .parse()
+            .map_err(|_| format!("no precision: {precision}"))?;
+        let operand_precision = match columns.next().ok_or("no operand precision")? {
+            "-" => None,
+            text => Some(text.parse().map_err(|_| format!("no precision: {text}"))?),
+        };
+        let operands = operands(function.kinds(), &mut columns, operand_precision)?;
+        Ok((precision, operands))
+    };
+    let (precision, operands) = match read() {
+        Ok(read) => read,
+        Err(error) => return Some(error),
+    };
+    let expected: Vec<&str> = columns.collect();
+    if expected.len() != function.parts() {
+        return Some(format!(
+            "{} result columns where {name} has {} parts",
+            expected.len(),
+            function.parts()
+        ));
+    }
+    let Some(found) = function.value(&operands, precision) else {
+        return Some(format!("operands not of {name}'s kinds"));
+    };
+    let found_texts: Vec<String> = found.iter().map(Float::to_hexadecimal).collect();
+    let precisions_agree = found.iter().all(|part| part.precision() == precision);
+    (found_texts != expected || !precisions_agree).then(|| {
+        let shown = |texts: &[&str]| -> String {
+            texts
+                .iter()
+                .map(|text| shortened(text))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let found_refs: Vec<&str> = found_texts.iter().map(String::as_str).collect();
+        let found_precisions: Vec<u32> = found.iter().map(Float::precision).collect();
+        format!(
+            "expected {} at {precision} bits, found {} at {found_precisions:?} bits",
+            shown(&expected),
+            shown(&found_refs),
+        )
+    })
+}
+
+/// Verifies: REQ-NUM-1. Technique: differential, boundary. Oracle: reference.
+///
+/// Every row of the table: each part of the crate's value is the row's text
+/// to the last digit, its sign of zero included, at the precision asked.
+/// The table's rows are the oracle's; every disagreement is reported, with
+/// its row.
+#[test]
+fn every_row_of_the_independent_oracle_holds() {
+    let mut failures = Vec::new();
+    let mut held = vec![0usize; FUNCTIONS.len()];
+    for (index, line) in VALUES.lines().enumerate() {
+        if line.starts_with('#') || line.is_empty() {
+            continue;
+        }
+        let name = line.split('\t').next().unwrap_or_default();
+        if let Some(position) = FUNCTIONS.iter().position(|(known, _)| *known == name)
+            && let Some(count) = held.get_mut(position)
+        {
+            *count += 1;
+        }
+        if let Some(disagreement) = disagreement(line) {
+            let shown: Vec<String> = line.split('\t').map(shortened).collect();
+            failures.push(format!(
+                "row {} ({}): {disagreement}",
+                index + 1,
+                shown.join(" ")
+            ));
+        }
+    }
+    let untested: Vec<&str> = FUNCTIONS
+        .iter()
+        .zip(&held)
+        .filter(|(_, count)| **count == 0)
+        .map(|((name, _), _)| *name)
+        .collect();
+    assert!(
+        untested.is_empty(),
+        "no row of the table holds {untested:?}"
+    );
+    assert!(
+        failures.is_empty(),
+        "{} rows of the table disagree:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+/// Verifies: REQ-NUM-1. Technique: differential. Oracle: reference.
+///
+/// The table is still what its generator writes from mpmath, exact
+/// arithmetic and the standards: run again, it writes the table byte for
+/// byte. A row edited by hand, or written from MPFR's answers, fails here.
+#[test]
+#[ignore = "an oracle: needs python3 with mpmath, and the mechanism stage runs it"]
+fn the_independent_oracle_still_answers_as_recorded() {
+    let output = atomos_testkit::run::command("python3")
+        .args(["-I", GENERATOR])
+        .output()
+        .unwrap_or_else(|error| panic!("python3: {}", atomos_error::said(&error)));
+    assert!(
+        output.status.success(),
+        "the generator failed -- is python3-mpmath installed?\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let written = String::from_utf8_lossy(&output.stdout);
+    let first = written
+        .lines()
+        .zip(VALUES.lines())
+        .position(|(again, recorded)| again != recorded);
+    assert!(
+        written == VALUES,
+        "the generator writes another table: {} lines where {} are recorded, the first difference at line {}",
+        written.lines().count(),
+        VALUES.lines().count(),
+        first.map_or_else(
+            || "past the shorter's end".to_owned(),
+            |line| (line + 1).to_string()
+        ),
+    );
+}
+
+/// What one case of the generic property draws its operands from: a fraction
+/// of two integers, a sign and an exponent.
+type Seed = (u64, u64, bool, u8);
+
+/// One case: the precision of the results, that of the float operands, four
+/// operands' seeds, and the seeds of an integer and of a natural operand.
+type Case = (u32, u32, [Seed; 4], i8, u16);
+
+/// A float of `precision` bits from a seed, in a domain: the fraction's
+/// nearest, scaled to an exponent the seed picks.
+fn drawn(seed: Seed, domain: Domain, precision: u32) -> Float {
+    let (numerator, denominator, negative, scale) = seed;
+    let fraction = Float::with_rational(precision, &Rational::fraction(numerator, denominator));
+    let (least, greatest, signed) = domain.range();
+    let exponent = least + i64::from(scale) % (greatest - least + 1);
+    let shift = exponent - fraction.exponent().unwrap_or_default();
+    let magnitude = fraction.scaled_by_power_of_two(shift, precision);
+    if negative && signed {
+        -magnitude
+    } else {
+        magnitude
+    }
+}
+
+/// The operands a case gives a function, of its kinds: floats and complex
+/// numbers from the seeds, an integer of the function's own range.
+fn drawn_operands(function: Function, case: &Case) -> Vec<Operand> {
+    let (_, operand_precision, seeds, integer, natural) = *case;
+    let [first, second, third, fourth] = seeds;
+    let domain = match function {
+        Function::Real(_, domain) | Function::Reals(_, domain) => domain,
+        Function::Root(_) => Domain::Positive,
+        _ => Domain::Any,
+    };
+    let real = |seed, domain| drawn(seed, domain, operand_precision);
+    let complex = |real_part, imaginary_part| {
+        Complex::from_parts(
+            real(real_part, Domain::Any),
+            real(imaginary_part, Domain::Any),
+        )
+    };
+    let small = i64::from(integer);
+    match function {
+        Function::Constant(_) => vec![],
+        Function::Exponent(_) => vec![Operand::Integer(i64::from(natural) - 32_768)],
+        Function::Fraction(_) => {
+            let (numerator, denominator, negative, _) = first;
+            let fraction = Rational::fraction(numerator, denominator);
+            vec![Operand::Fraction(if negative {
+                -fraction
+            } else {
+                fraction
+            })]
+        }
+        Function::Whole(_) => {
+            let (numerator, _, negative, _) = first;
+            let whole = Rational::from(Integer::from(numerator));
+            vec![Operand::Fraction(if negative { -whole } else { whole })]
+        }
+        Function::Parts(_) => vec![
+            Operand::Real(real(first, Domain::Any)),
+            Operand::Real(real(second, Domain::Any)),
+        ],
+        Function::Real(..) => vec![Operand::Real(real(first, domain))],
+        // A degree from 1 to 9: zero is NaN, which decides nothing.
+        Function::Root(_) => vec![
+            Operand::Real(real(first, domain)),
+            Operand::Integer(1 + small.rem_euclid(9)),
+        ],
+        Function::RealInteger(_) => {
+            vec![
+                Operand::Real(real(first, domain)),
+                Operand::Integer(small % 41),
+            ]
+        }
+        Function::Reals(..) => vec![
+            Operand::Real(real(first, domain)),
+            Operand::Real(real(second, Domain::Any)),
+        ],
+        Function::Complex(_) | Function::Measure(_) => {
+            vec![Operand::Complex(complex(first, second))]
+        }
+        Function::Complexes(_) => vec![
+            Operand::Complex(complex(first, second)),
+            Operand::Complex(complex(third, fourth)),
+        ],
+        // A factor or an exponent other than zero, whose value has a part
+        // of zero, which decides nothing.
+        Function::ComplexInteger(_) => vec![
+            Operand::Complex(complex(first, second)),
+            Operand::Integer(if small % 13 == 0 { 1 } else { small % 13 }),
+        ],
+        Function::ComplexNatural(_) => vec![
+            Operand::Complex(complex(first, second)),
+            Operand::Integer(1 + i64::from(natural) % 1_000),
+        ],
+        Function::ComplexReal(_) => vec![
+            Operand::Complex(complex(first, second)),
+            Operand::Real(real(third, Domain::Any)),
+        ],
+    }
+}
+
+/// Verifies: REQ-NUM-1. Technique: property. Oracle: relation.
+///
+/// Every function of [`FUNCTIONS`], as MPFR's `tests/tgeneric.c` holds every
+/// function of MPFR: of operands drawn at a precision of their own, its
+/// value `y` at `p + 20` bits and `z` at `p` bits. A correctly rounded `y`
+/// lies within half a unit of its last place of the exact value; it is taken
+/// as within two, four times that, so that nothing rests on more than the
+/// promise. Where `y` so decides the rounding to `p` bits
+/// ([`Float::decides_rounding`], MPFR's `mpfr_can_round`), `y` rounded to
+/// `p` bits is `z`, to the bit -- each part of a complex value on its own.
+/// At least two thirds of each function's cases decide, as `tgeneric.c`
+/// warns where fewer do: a property that decides nothing holds nothing.
+#[test]
+fn every_function_rounds_as_its_value_at_twenty_more_bits_rounds() {
+    let seed = (1..=u64::MAX, 1..=u64::MAX, any::<bool>(), any::<u8>());
+    let cases = (
+        1..=MOST_BITS,
+        1..=MOST_BITS,
+        uniform4(seed),
+        any::<i8>(),
+        any::<u16>(),
+    );
+    // Decided and drawn, per function.
+    let counts = RefCell::new(vec![(0usize, 0usize); FUNCTIONS.len()]);
+    // The case count is the tier's (PROPTEST_CASES); a run with no source
+    // file of proptest's macro has no place for its regressions.
+    let mut runner = TestRunner::new(Config {
+        failure_persistence: None,
+        ..Config::default()
+    });
+    let result = runner.run(&cases, |case| {
+        let precision = case.0;
+        for (index, &(name, function)) in FUNCTIONS.iter().enumerate() {
+            let operands = drawn_operands(function, &case);
+            let (Some(wider), Some(found)) = (
+                function.value(&operands, precision + MORE_BITS),
+                function.value(&operands, precision),
+            ) else {
+                return Err(TestCaseError::fail(format!(
+                    "{name}: the operands drawn are not of its kinds"
+                )));
+            };
+            let error = i64::from(precision + MORE_BITS) - 1;
+            let mut decided = true;
+            for (part, (y, z)) in wider.iter().zip(&found).enumerate() {
+                prop_assert_eq!(z.precision(), precision, "{} part {}", name, part);
+                if y.decides_rounding(error, precision) {
+                    prop_assert_eq!(
+                        y.rounded(precision).to_hexadecimal(),
+                        z.to_hexadecimal(),
+                        "{} part {} at {} bits",
+                        name,
+                        part,
+                        precision
+                    );
+                } else {
+                    decided = false;
+                }
+            }
+            if let Some((decisions, drawn)) = counts.borrow_mut().get_mut(index) {
+                *decisions += usize::from(decided);
+                *drawn += 1;
+            }
+        }
+        Ok(())
+    });
+    if let Err(failure) = result {
+        panic!("{}", atomos_error::said(&failure));
+    }
+    let undecided: Vec<String> = FUNCTIONS
+        .iter()
+        .zip(counts.borrow().iter())
+        .filter(|(_, (decisions, drawn))| decisions * 3 < drawn * 2)
+        .map(|((name, _), (decisions, drawn))| format!("{name}: {decisions} of {drawn}"))
+        .collect();
+    assert!(
+        undecided.is_empty(),
+        "fewer than two thirds of the cases decide the rounding: {undecided:?}"
+    );
+}
