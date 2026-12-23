@@ -405,7 +405,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // ended alone, the compositor built to unwind serving on with the apps
     // on the screen -- every app then still running and drawing its picture.
     // And through all of it no process killed for its memory, the memory's
-    // pressure read out (Q-229, measurement 0193).
+    // pressure read out (Q-229, measurement 0193). Before the hostile
+    // clients, ada logs out with every app open and is logged in again
+    // (M0.200): her session ends cleanly, and every step after is of the
+    // second login.
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
     let powered_on = std::time::Instant::now();
@@ -443,6 +446,15 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    // A logout (M0.200): ada logs out with every app open, the compositor
+    // ends cleanly and leaves nothing, and she is logged in again -- every
+    // step after this one is of that second login.
+    acceptance::desktop_logout::the_person_logs_out_and_back_in(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+        &at,
+    );
     her_settings_for_the_pictures(&machine, port, &key);
     hostile_clients_end_alone(&machine, port, &key, &at);
     every_app_draws(&machine, port, &key);

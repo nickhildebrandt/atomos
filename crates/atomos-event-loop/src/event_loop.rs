@@ -197,6 +197,24 @@ impl<Data> LoopHandle<Data> {
         )
     }
 
+    /// The source of `token` taken out of the loop and dropped, with
+    /// everything it holds -- a listening socket's file, for one -- as
+    /// calloop's `LoopHandle::remove` does. Its token is stale from here
+    /// on.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Stale`] for a source no longer in the loop, [`Error::Busy`]
+    /// from the source's own callback -- which takes its source out by
+    /// what it returns -- or what its unregistration failed with; the
+    /// source is then left in the loop as it was.
+    pub fn remove(&self, token: RegistrationToken) -> Result<(), Error> {
+        let source = self.source(token)?;
+        source.unregister(&mut self.inner.poll.borrow_mut())?;
+        self.inner.slots.borrow_mut()[index(token)].source = None;
+        Ok(())
+    }
+
     /// The source of `token`, where it is still in the loop.
     fn source(&self, token: RegistrationToken) -> Result<Rc<dyn Dispatch<Data>>, Error> {
         self.inner
