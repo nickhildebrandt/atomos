@@ -411,7 +411,9 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
         ],
         &["SuccessAction"],
     );
-    // The restart: no command of its own decides, a condition does.
+    // The restart: no command at all, which the unit module refuses one of
+    // that starts the machine again; the check's mark, a condition of
+    // systemd's, decides.
     written_with(
         &text(
             &image,
@@ -421,7 +423,7 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
             "SuccessAction=reboot\n",
             "ConditionPathExists=/run/atomos-restore/data\n",
             "After=atomos-restore-order-check-data.service\n",
-            "ExecStart=/bin/true\n",
+            "Type=oneshot\n",
         ],
         &["ExecCondition", "ExecStartPre"],
     );

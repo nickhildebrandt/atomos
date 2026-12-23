@@ -191,13 +191,8 @@ fn unsayable_commands(service: &Service) -> Option<String> {
     service
         .then_starts
         .as_ref()
-        .filter(|template| {
-            template.is_empty()
-                || !template
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-        })
-        .map(|template| format!("{template:?} is not a template's name"))
+        .filter(|then| !is_unit_name(then) || then.ends_with('@'))
+        .map(|then| format!("{then:?} is not a service's name"))
 }
 
 /// What of the `/run`, the boot's identifier and the directories a service
@@ -287,8 +282,9 @@ fn unsayable_listening(service: &Service) -> Option<String> {
 /// What of what a service does beyond its process a unit may not say, if
 /// anything: mounting, by any but root, or where every call that mounts is
 /// refused; starting the machine again, by a unit with a command of its
-/// own that decides; backing off, by a unit whose start is its run; and a
-/// watchdog, by a unit that says nothing to systemd.
+/// own, or with no condition of systemd's; backing off, by a unit whose
+/// start is its run; and a watchdog, by a unit that says nothing to
+/// systemd.
 fn unsayable_effects(service: &Service) -> Option<String> {
     if let Restart::Recovering(recovery) | Restart::Persisting(recovery) = service.restart
         && let Some(span) = [recovery.first, recovery.last]
@@ -342,14 +338,20 @@ fn unsayable_effects(service: &Service) -> Option<String> {
         );
     }
     if service.succeeding == Succeeding::Restarts
-        && (service.start_before.len() + service.start_after.len() > 0
-            || service.start.first().map(String::as_str) != Some("/bin/true"))
+        && (service.kind != Kind::Oneshot
+            || service.conditions.is_empty()
+            || !service.start.is_empty()
+            || !service.commands.is_empty()
+            || !service.run_if.is_empty()
+            || service.start_before.len() + service.start_after.len() + service.stop_after.len()
+                > 0
+            || !service.reload.is_empty())
     {
         return Some(
-            "it starts the machine again as it succeeds, which a unit does only where systemd's \
-             own conditions decide whether it runs and its one command is `/bin/true`: a \
-             command that decides would end it in success, and start the machine again \
-             whatever it said"
+            "it starts the machine again as it succeeds, which a oneshot does only with no \
+             command at all and a condition of systemd's that decides whether it runs: a \
+             command, or one that decides, would end it in success, and start the machine \
+             again whatever it said; and with no condition, every start would"
                 .to_owned(),
         );
     }
