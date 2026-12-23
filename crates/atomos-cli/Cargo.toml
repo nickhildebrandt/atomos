@@ -9,9 +9,10 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Command line that builds bootable Debian system images from one YAML file"
 
+[package.metadata.atomos]
+domain = "cli"
 # What this crate's program is to atomos's one table of programs
 # (crates/atomos-programs): a program of the build host, in no image.
-[package.metadata.atomos]
 host = "command-line"
 
 # The Debian package a release is (decision 0069), made by cargo-deb through

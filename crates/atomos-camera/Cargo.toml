@@ -8,11 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
+domain = "desktop/apps/camera"
 identifier = "de.ts13.atomos.Camera"
 role = "app"
 

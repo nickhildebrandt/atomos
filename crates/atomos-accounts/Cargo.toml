@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 thiserror = { workspace = true }
 

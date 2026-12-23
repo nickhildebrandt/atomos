@@ -83,11 +83,12 @@ const ANSWERS: [&str; 7] = [
     "@MACHETE@",
 ];
 
-/// A member's manifest: `name`, described by `sentence`, licensed as the
-/// workspace is, with `more` after its `[package]`.
-fn member(name: &str, sentence: &str, more: &str) -> String {
+/// A member's manifest: `name`, at `place` of the domain table (§5d rule
+/// 2), described by `sentence`, licensed as the workspace is, with `more`
+/// after its declaration.
+fn member(name: &str, place: &str, sentence: &str, more: &str) -> String {
     format!(
-        "[package]\nname = \"{name}\"\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\nversion.workspace = true\ndescription = \"{sentence}\"\n{more}"
+        "[package]\nname = \"{name}\"\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\nversion.workspace = true\ndescription = \"{sentence}\"\n\n[package.metadata.atomos]\ndomain = \"{place}\"\n{more}"
     )
 }
 
@@ -95,6 +96,7 @@ fn member(name: &str, sentence: &str, more: &str) -> String {
 fn cli() -> String {
     member(
         "atomos-cli",
+        "cli",
         "The program.",
         "\n[package.metadata.deb]\nassets = [[\"target/release/atomos-cli\", \"usr/bin/\", \"755\"]]\n",
     )
@@ -142,7 +144,7 @@ impl Repository {
             ),
             (
                 "crates/atomos-alpha/Cargo.toml",
-                &member("atomos-alpha", "The library.", ""),
+                &member("atomos-alpha", "foundation", "The library.", ""),
             ),
             ("crates/atomos-alpha/src/lib.rs", ""),
             ("crates/atomos-cli/Cargo.toml", &cli()),
@@ -300,6 +302,7 @@ impl Repository {
                 "crates/atomos-alpha/Cargo.toml",
                 &member(
                     "atomos-alpha",
+                    "foundation",
                     "The library.",
                     &format!("\n[dependencies]\n{library}\n"),
                 ),
@@ -308,6 +311,7 @@ impl Repository {
                 "crates/atomos-helper/Cargo.toml",
                 &member(
                     "atomos-helper",
+                    "foundation",
                     "A helper.",
                     &format!("\n[dependencies]\n{helper}\n"),
                 ),
@@ -575,13 +579,14 @@ fn a_lock_that_no_longer_fits_is_one_finding_and_never_rewritten() {
         "crates/atomos-alpha/Cargo.toml",
         &member(
             "atomos-alpha",
+            "foundation",
             "The library.",
             "\n[dependencies]\natomos-beta = { path = \"../atomos-beta\" }\n",
         ),
     );
     repository.write(
         "crates/atomos-beta/Cargo.toml",
-        &member("atomos-beta", "Another.", ""),
+        &member("atomos-beta", "foundation", "Another.", ""),
     );
     repository.write("crates/atomos-beta/src/lib.rs", "");
     repository.git(&["add", "."]);
@@ -730,7 +735,7 @@ fn a_source_no_rule_allows_and_a_licence_outside_the_boundary_are_each_found() {
     );
     repository.write(
         "elsewhere/Cargo.toml",
-        &member("elsewhere", "Elsewhere.", ""),
+        &member("elsewhere", "foundation", "Elsewhere.", ""),
     );
     repository.write("elsewhere/src/lib.rs", "");
     repository.write(
@@ -788,7 +793,7 @@ fn the_jobs_judge_what_the_index_holds_and_never_the_working_tree() {
     repository.write("Cargo.toml", &staged);
     repository.write(
         "elsewhere/Cargo.toml",
-        &member("elsewhere", "Elsewhere.", ""),
+        &member("elsewhere", "foundation", "Elsewhere.", ""),
     );
     repository.write("elsewhere/src/lib.rs", "");
     repository.lock(".");
@@ -864,7 +869,7 @@ fn files_the_jobs_cannot_read_are_each_one_finding() {
     repository.write("deny.toml", "[licenses\n");
     repository.write(
         "crates/atomos-cli/Cargo.toml",
-        &member("atomos-cli", "The program.", ""),
+        &member("atomos-cli", "cli", "The program.", ""),
     );
     repository.git(&["add", "."]);
     repository.git(&["rm", "-q", "--cached", "fuzz/Cargo.toml"]);
@@ -940,7 +945,7 @@ fn a_resolution_the_file_does_not_hold_is_one_finding_of_the_features_job() {
     );
     repository.write(
         "crates/atomos-epoch/Cargo.toml",
-        &member("atomos-epoch", "The epochs.", ""),
+        &member("atomos-epoch", "build", "The epochs.", ""),
     );
     repository.write("crates/atomos-epoch/src/lib.rs", "");
     repository.lock(".");
@@ -1105,13 +1110,14 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
     );
     repository.write(
         "crates/tempfile/Cargo.toml",
-        &member("tempfile", "A test's directory.", ""),
+        &member("tempfile", "foundation", "A test's directory.", ""),
     );
     repository.write("crates/tempfile/src/lib.rs", "");
     repository.write(
         "crates/atomos-testkit/Cargo.toml",
         &member(
             "atomos-testkit",
+            "test",
             "The test kit.",
             "\n[dependencies]\ntempfile = { path = \"../tempfile\" }\n",
         ),
@@ -1121,6 +1127,7 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
         "crates/atomos-alpha/Cargo.toml",
         &member(
             "atomos-alpha",
+            "foundation",
             "The library.",
             "\n[dev-dependencies]\natomos-testkit = { path = \"../atomos-testkit\" }\ntempfile = { path = \"../tempfile\" }\n",
         ),
@@ -1277,7 +1284,7 @@ fn a_symbolic_link_above_what_cargo_reads_is_refused_by_every_job() {
     std::fs::create_dir_all(outside.join("gamma/src")).expect("made");
     std::fs::write(
         outside.join("gamma/Cargo.toml"),
-        member("atomos-gamma", "Another.", ""),
+        member("atomos-gamma", "foundation", "Another.", ""),
     )
     .expect("written");
     std::fs::write(outside.join("gamma/src/lib.rs"), "").expect("written");

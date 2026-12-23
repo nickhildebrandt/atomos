@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The template engine: Jinja2's language, atomos's own (decision 0030)"
 
+[package.metadata.atomos]
+domain = "build"
+
 [dev-dependencies]
 # An error a test reports, said with every cause under it
 # (§5d rule 39).

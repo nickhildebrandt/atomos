@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config`"
 
+[package.metadata.atomos]
+domain = "build"
+
 [dependencies]
 atomos-jinja = { workspace = true }
 thiserror = { workspace = true }

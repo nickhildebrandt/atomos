@@ -15,6 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::domains::crate_name;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The root manifest.
@@ -73,7 +74,7 @@ pub fn toml_of(tree: &Tree, path: &str, rule: &'static str) -> Result<toml::Tabl
 }
 
 /// A finding of `rule` at `path`, line `line`.
-fn finding(path: &str, line: usize, rule: &'static str, message: String) -> Finding {
+pub(crate) fn finding(path: &str, line: usize, rule: &'static str, message: String) -> Finding {
     Finding {
         path: path.to_owned(),
         line,
@@ -102,14 +103,7 @@ pub fn row(line: &str) -> Option<(&str, &str)> {
     let rest = line.strip_prefix("| `")?;
     let (name, rest) = rest.split_once('`')?;
     let responsibility = rest.strip_prefix(" | ")?.strip_suffix(" |")?;
-    let words = name.strip_prefix("atomos-")?;
-    let lawful = words.split('-').all(|word| {
-        !word.is_empty()
-            && word
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-    });
-    lawful.then_some((name, responsibility))
+    crate_name(name).then_some((name, responsibility))
 }
 
 /// The rows of §5's table: each crate's name, its responsibility and its
@@ -214,13 +208,22 @@ pub(crate) fn package_name(manifest: &toml::Table) -> Option<&str> {
     manifest.get("package")?.get("name")?.as_str()
 }
 
+/// A member of the workspace whose manifest could be read.
+pub(crate) struct Member {
+    /// Its directory, from the repository's root.
+    pub(crate) directory: String,
+    /// Its manifest, read as TOML.
+    pub(crate) manifest: toml::Table,
+}
+
 /// The workspace's members `root` names, each by its package's name with
-/// its directory; what cannot be read of them pushed to `found`.
+/// its directory and its manifest; what cannot be read of them pushed to
+/// `found`.
 pub(crate) fn members(
     tree: &Tree,
     root: &toml::Table,
     found: &mut Vec<Finding>,
-) -> BTreeMap<String, String> {
+) -> BTreeMap<String, Member> {
     let patterns: Vec<&str> = root
         .get("workspace")
         .and_then(|workspace| workspace.get("members"))
@@ -228,7 +231,7 @@ pub(crate) fn members(
         .map_or_else(Vec::new, |members| {
             members.iter().filter_map(toml::Value::as_str).collect()
         });
-    let mut members: BTreeMap<String, String> = BTreeMap::new();
+    let mut members: BTreeMap<String, Member> = BTreeMap::new();
     for pattern in patterns {
         for place in expanded(tree, pattern) {
             let manifest = format!("{place}/Cargo.toml");
@@ -242,9 +245,15 @@ pub(crate) fn members(
                 continue;
             }
             match toml_of(tree, &manifest, TABLE) {
-                Ok(read) => match package_name(&read) {
+                Ok(read) => match package_name(&read).map(str::to_owned) {
                     Some(name) => {
-                        members.insert(name.to_owned(), place);
+                        members.insert(
+                            name,
+                            Member {
+                                directory: place,
+                                manifest: read,
+                            },
+                        );
                     }
                     None => found.push(finding(
                         &manifest,
@@ -309,7 +318,10 @@ fn table(tree: &Tree) -> Vec<Finding> {
         }
     };
     let members = members(tree, &root, &mut found);
-    let places: BTreeSet<&str> = members.values().map(String::as_str).collect();
+    let places: BTreeSet<&str> = members
+        .values()
+        .map(|member| member.directory.as_str())
+        .collect();
     for manifest in crate_manifests(tree) {
         let place = manifest.trim_end_matches("/Cargo.toml");
         if !places.contains(place) {
@@ -327,7 +339,8 @@ fn table(tree: &Tree) -> Vec<Finding> {
         entry.0 += 1;
         entry.1 = *line;
     }
-    for (package, place) in &members {
+    for (package, member) in &members {
+        let place = &member.directory;
         if !counted.contains_key(package.as_str()) {
             found.push(finding(
                 &format!("{place}/Cargo.toml"),
@@ -841,7 +854,7 @@ const SHAPE: &str = "C-MANIFEST-1";
 
 /// The headers of a TOML text, each as it is written between its
 /// brackets -- `package`, `[bin]` for `[[bin]]` -- with its line.
-fn headers(text: &str) -> Vec<(String, usize)> {
+pub(crate) fn headers(text: &str) -> Vec<(String, usize)> {
     text.lines()
         .enumerate()
         .filter_map(|(index, line)| {
@@ -1119,6 +1132,14 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "the domain's declaration after the Debian package",
+            files: &[(
+                "crates/atomos-cli/Cargo.toml",
+                "[package]\nname = \"atomos-cli\"\npublish.workspace = true\n\n[package.metadata.deb]\nassets = []\n\n[package.metadata.atomos]\ndomain = \"cli\"\n",
+            )],
+            links: &[],
+        },
+        Case {
             name: "sections out of order",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
@@ -1158,10 +1179,10 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "atomos-cli with its Debian package",
+            name: "atomos-cli with its domain and its Debian package",
             files: &[(
                 "crates/atomos-cli/Cargo.toml",
-                "[package]\nname = \"atomos-cli\"\npublish.workspace = true\n\n[package.metadata.deb]\nassets = []\n\n[[test]]\nname = \"t\"\n\n[features]\n",
+                "[package]\nname = \"atomos-cli\"\npublish.workspace = true\n\n[package.metadata.atomos]\ndomain = \"cli\"\n\n[package.metadata.deb]\nassets = []\n\n[[test]]\nname = \"t\"\n\n[features]\n",
             )],
             links: &[],
         },
@@ -1780,6 +1801,92 @@ mod tests {
             "sections out of order",
             "[dependencies] comes after [lints]",
         ),
+        (
+            "C-MANIFEST-1",
+            "the domain's declaration after the Debian package",
+            "[package.metadata.atomos] comes after [package.metadata.deb]",
+        ),
+        (
+            "C-CRATES-3",
+            "a member that declares no domain",
+            "atomos-beta: declares no domain",
+        ),
+        (
+            "C-CRATES-3",
+            "a declaration without its domain",
+            "atomos-beta: declares no domain",
+        ),
+        (
+            "C-CRATES-3",
+            "a declaration that is no table",
+            "[package.metadata.atomos] is no table",
+        ),
+        (
+            "C-CRATES-3",
+            "a declaration in dotted keys of [package]",
+            "write it as the section [package.metadata.atomos]",
+        ),
+        (
+            "C-CRATES-3",
+            "a domain that is no string",
+            "[package.metadata.atomos] domain is no string",
+        ),
+        (
+            "C-CRATES-3",
+            "a domain the table does not have",
+            "\"system\" is no domain of the table",
+        ),
+        (
+            "C-CRATES-3",
+            "a group of a flat domain",
+            "build holds its crates directly, in no group",
+        ),
+        (
+            "C-CRATES-3",
+            "a grouped domain without its group",
+            "desktop holds groups, never a crate",
+        ),
+        (
+            "C-CRATES-3",
+            "a group its domain does not have",
+            "\"shell\" is no group of desktop",
+        ),
+        (
+            "C-CRATES-3",
+            "a group of components without the component",
+            "desktop/apps holds a folder per component",
+        ),
+        (
+            "C-CRATES-3",
+            "a component in a group of crates",
+            "desktop/libraries holds its crates directly, in no component",
+        ),
+        (
+            "C-CRATES-3",
+            "a component named as a crate",
+            "\"atomos-calculator\" is no component's name",
+        ),
+        (
+            "C-CRATES-3",
+            "a place deeper than a component",
+            "goes deeper than a component",
+        ),
+        (
+            "C-CRATES-3",
+            "a new name that is no crate's",
+            "renamed = \"Beta\" is no crate's name",
+        ),
+        (
+            "C-CRATES-3",
+            "a new name that is the crate's own",
+            "renamed = \"atomos-beta\" is the crate's own name",
+        ),
+        (
+            "C-CRATES-3",
+            "two members named alike after the move",
+            "atomos-alpha and atomos-beta are named atomos-alpha alike after the move",
+        ),
+        ("C-CRATES-3", "no root manifest", "Cargo.toml is not there"),
         (
             "C-DEPS-1",
             "a dependency no decision names",

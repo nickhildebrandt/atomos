@@ -12,6 +12,7 @@ description = "The atomos Desktop's session manager (decision 0209): the subset 
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+domain = "desktop/session/session-manager"
 role = "service"
 session = true
 

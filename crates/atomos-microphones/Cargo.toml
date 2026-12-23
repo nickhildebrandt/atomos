@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dependencies]
 # The journal a provider that cannot start is said in, as every app of the
 # desktop says its failures.

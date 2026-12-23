@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).

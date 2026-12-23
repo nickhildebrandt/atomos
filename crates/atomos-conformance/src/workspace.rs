@@ -147,18 +147,12 @@ pub(crate) fn read(tree: &Tree) -> Workspace {
     let mut unreadable = Vec::new();
     let found = members(tree, &root, &mut unreadable);
     workspace.complete = unreadable.is_empty();
-    // Each read once more, whole: what `members` read it for, and found
-    // it readable, is its name alone.
     workspace.members = found
         .into_iter()
-        .filter_map(|(name, directory)| {
-            toml_of(tree, &format!("{directory}/Cargo.toml"), "")
-                .ok()
-                .map(|manifest| Member {
-                    directory,
-                    name,
-                    manifest,
-                })
+        .map(|(name, member)| Member {
+            directory: member.directory,
+            name,
+            manifest: member.manifest,
         })
         .collect();
     workspace.unread.extend(
