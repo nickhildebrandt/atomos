@@ -12,7 +12,9 @@
 //! (finding L, the long run of Q-266). Counted from its end, every claim
 //! that failed is given at least [`SETTLING`] after it was first asked.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use atomos_monotonic::Clock;
 
 use crate::answer::Answer;
 
@@ -45,36 +47,6 @@ pub(crate) const DAEMON_PAUSE: Duration = Duration::from_secs(1);
 /// a client's exchange given up to the prober's patience, and the machine
 /// under test is not to be asked faster than a client of it would ask.
 pub(crate) const PROBER_PAUSE: Duration = Duration::from_secs(3);
-
-/// The time a machine settles in: the monotonic clock it is read from, and
-/// the pause between two passes over what still fails. One seam for both,
-/// so that a test's clock moves by the pauses as by the asking.
-pub(crate) trait Clock {
-    /// The time now.
-    fn now(&self) -> Instant;
-
-    /// Wait for `pause`.
-    fn pause(&self, pause: Duration);
-}
-
-/// The machine's own clock: [`Instant`] and a sleep of the thread.
-pub(crate) struct Monotonic;
-
-impl Clock for Monotonic {
-    fn now(&self) -> Instant {
-        Instant::now()
-    }
-
-    fn pause(&self, pause: Duration) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the pause between two passes over the claims that still fail: a claim's \
-                      answer is the machine's state as a probe reads it, which says nothing when \
-                      it changes; the Clock seam lets the tests move time without it"
-        )]
-        std::thread::sleep(pause);
-    }
-}
 
 /// What an answer of a pass asks of the settling that follows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,42 +131,14 @@ pub(crate) fn settle<C>(
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use std::cell::{Cell, RefCell};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
-    use super::{Clock, DAEMON_PAUSE, Monotonic, PROBER_PAUSE, SETTLING, Standing, settle};
+    use atomos_monotonic::{Clock as _, Moved};
+
+    use super::{DAEMON_PAUSE, PROBER_PAUSE, SETTLING, Standing, settle};
     use crate::answer::Answer;
-
-    /// A pause the machine's own clock is made to take, brief so that the
-    /// test is.
-    const BRIEF: Duration = Duration::from_millis(5);
-
-    /// A clock that moves only when it is told to: by a pause, and by
-    /// whatever a test says its asking took.
-    pub(crate) struct Moved(Cell<Instant>);
-
-    impl Moved {
-        /// A clock at an instant of its own.
-        pub(crate) fn new() -> Self {
-            Self(Cell::new(Instant::now()))
-        }
-
-        /// The clock `by` later, as if something took that long.
-        pub(crate) fn advance(&self, by: Duration) {
-            self.0.set(self.0.get() + by);
-        }
-    }
-
-    impl Clock for Moved {
-        fn now(&self) -> Instant {
-            self.0.get()
-        }
-
-        fn pause(&self, pause: Duration) {
-            self.advance(pause);
-        }
-    }
 
     /// What failed awaited, what is about unbuilt work provisional, and the
     /// rest settled: as the daemon's round stands each of its live claims.
@@ -413,12 +357,5 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(clock.now() - ended, late);
-    }
-
-    #[test]
-    fn the_machines_clock_moves_by_its_pause() {
-        let before = Monotonic.now();
-        Monotonic.pause(BRIEF);
-        assert!(Monotonic.now() - before >= BRIEF);
     }
 }

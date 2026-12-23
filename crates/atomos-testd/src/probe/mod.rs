@@ -1141,7 +1141,12 @@ fn flooded_on(claim: &Claim) -> Option<&str> {
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, afresh: bool) {
+fn asked_round(
+    prober: &Prober,
+    claims: &[Claim],
+    clock: &impl atomos_monotonic::Clock,
+    afresh: bool,
+) {
     // The machine as it is now, asked once for this pass.
     prober.unsettled();
     let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
@@ -1271,7 +1276,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     if handed.unasked {
         println!("TESTD probed summary 0 answered, 0 failed");
     } else {
-        asked_round(&prober, &claims, &settling::Monotonic, false);
+        asked_round(&prober, &claims, &atomos_monotonic::Monotonic, false);
     }
     // Asked on its line, where it has one: a round of its own -- the machine
     // after something was done to it -- and one claim at a time, once each
@@ -1284,7 +1289,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             crate::asked::Command::Round => {
                 rounds += 1;
                 println!("TESTD probed round {rounds}");
-                asked_round(&prober, &claims, &settling::Monotonic, true);
+                asked_round(&prober, &claims, &atomos_monotonic::Monotonic, true);
                 return;
             }
             crate::asked::Command::At(network, address) => {
@@ -1371,11 +1376,12 @@ mod tests {
     use std::collections::BTreeMap;
     use std::net::Ipv4Addr;
 
+    use atomos_monotonic::{Clock, Moved};
+
     use super::layout::{networks, plan};
     use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};
     use crate::answer::Answer;
-    use crate::settling::tests::Moved;
-    use crate::settling::{Clock, SETTLING};
+    use crate::settling::SETTLING;
 
     #[test]
     fn a_device_is_never_printed_with_its_private_half() {

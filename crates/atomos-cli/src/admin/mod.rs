@@ -622,7 +622,7 @@ pub(crate) fn add(
     summary.row(["Fingerprint", &entry.key.fingerprint()]);
     summary.row(["Rights", &appointment::said(&appointment)]);
     summary.row(["Admitted by", &admitter.name]);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
     let mut opened = vault::opened(project, asking)?;
     same_recipients(project, &opened, &recipients(project)?)?;
     let anchor = vault::anchor_for(project, &changed)?;
@@ -960,7 +960,7 @@ pub(crate) fn remove(
     // remover; their acknowledgements withdrawn with them.
     source = recovery::vouched_again(source, (project, &before), name, (&remover.name, &own))?;
     let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
     let mut opened = vault::opened(project, asking)?;
     let listed = recipients_of(project, &before)?;
     same_recipients(project, &opened, &listed)?;
@@ -1063,7 +1063,7 @@ fn removed_by_themselves(
         return Ok(());
     }
     let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
     let opened = vault::opened(project, asking)?;
     let listed = recipients_of(project, &before)?;
     same_recipients(project, &opened, &listed)?;

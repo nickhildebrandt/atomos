@@ -75,7 +75,7 @@ mod way;
 
 use std::process::ExitCode;
 
-use self::settling::Monotonic;
+use atomos_monotonic::Monotonic;
 
 /// Where the build puts the claims.
 const CLAIMS: &str = "/usr/lib/atomos/expectations";
@@ -409,7 +409,7 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 fn round(
     claims: &[claim::Claim],
     (unreadable, failing): (&[claim::Unreadable], &str),
-    clock: &impl settling::Clock,
+    clock: &impl atomos_monotonic::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
 ) -> (Vec<bool>, usize) {
     for bad in unreadable {
@@ -693,9 +693,10 @@ fn answering_told(arguments: &[String]) -> Option<(std::net::Ipv4Addr, String, C
 mod tests {
     use std::cell::RefCell;
 
+    use atomos_monotonic::{Clock as _, Moved};
+
     use crate::answer::Answer;
-    use crate::settling::tests::Moved;
-    use crate::settling::{Clock as _, DAEMON_PAUSE, SETTLING};
+    use crate::settling::{DAEMON_PAUSE, SETTLING};
 
     /// A round over `claims`, each answered by `answers` from its id and how
     /// often it was asked before, on a clock that only the round's pauses
