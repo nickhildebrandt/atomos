@@ -2075,10 +2075,10 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
 }
 
 /// The updater's claims held, as what the machine `said` reports -- its
-/// writer's confinement, that the writer reaches no manager and sees the
-/// clock's mark, the receiver's confinement, as its unit says it and as its
-/// sandbox finds it, and that the sockets it hands a connection on to are
-/// its alone -- and each of `claims` besides.
+/// writer's confinement, that the writer reaches no manager and may ask the
+/// kernel whether the clock is set, the receiver's confinement, as its unit
+/// says it and as its sandbox finds it, and that the sockets it hands a
+/// connection on to are its alone -- and each of `claims` besides.
 pub(crate) fn held_with_the_updater(said: &str, claims: &[&str]) {
     held(
         said,

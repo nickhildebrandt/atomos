@@ -41,6 +41,28 @@ fn context(machine: &Machine, published: &Published, identity: &str) -> Context 
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
+        clocks: common::clocks(false),
+    }
+}
+
+/// The run's context on `machine`, which asks nothing of a source: the
+/// kernel not saying the clock is set.
+fn on_its_own(machine: &Machine) -> Context {
+    Context {
+        root: machine.root().to_path_buf(),
+        agent: atomos_update::fetch::agent(),
+        today: today(),
+        idle: Timeout::Answer.duration(),
+        credentials: None,
+        clocks: common::clocks(false),
+    }
+}
+
+/// `context`, the kernel saying the clock is set where `set`.
+fn clocked(context: &Context, set: bool) -> Context {
+    Context {
+        clocks: common::clocks(set),
+        ..context.clone()
     }
 }
 
@@ -297,13 +319,7 @@ fn kernel_of(machine: &Machine, blocks: u32, secure_boot: u8) {
 #[test]
 fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = on_its_own(&machine);
     // Two gibibytes, and everything else the version that runs needs: held,
     // and recorded -- the processor's capabilities as CPUID answers here.
     kernel_of(&machine, 16, 1);
@@ -473,13 +489,7 @@ fn the_fetcher_fetches_what_it_is_asked_for_and_nothing_else() {
 #[test]
 fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = on_its_own(&machine);
     assert_eq!(ran(&context, &["upgrade"]), 2);
     assert_eq!(ran(&context, &[]), 2);
     assert_eq!(ran(&context, &["write"]), 2, "no slot named");
@@ -530,13 +540,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // program holds what they read to the version that runs, and says the
     // count it is raised to once that version is marked good.
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = on_its_own(&machine);
     let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
     let at = atomos_image::floor::count(running_day.number());
     // Counted to the day that runs already: held, and raised to its own.
@@ -558,8 +562,11 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // clock or not, and raised to none past its own.
     machine.floor_count(at + 1);
     for set in [true, false] {
-        machine.clock_set(set);
-        assert_eq!(ran(&context, &["floor", "held"]), 1, "set: {set}");
+        assert_eq!(
+            ran(&clocked(&context, set), &["floor", "held"]),
+            1,
+            "set: {set}"
+        );
     }
     assert_eq!(
         answered(&context, &["floor", "raise"]),
@@ -571,7 +578,13 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     let ahead = atomos_image::floor::count(today().days_later(2).number());
     machine.floor_count(ahead);
     assert_eq!(ran(&context, &["floor", "held"]), 1);
-    machine.clock_set(true);
+    // Clocks that would not read: the clock taken as not set, said.
+    let unread = Context {
+        clocks: || Err(atomos_syscall_process::Errno::INVAL),
+        ..context.clone()
+    };
+    assert_eq!(ran(&unread, &["floor", "held"]), 1, "unread clocks");
+    let context = clocked(&context, true);
     assert_eq!(ran(&context, &["floor", "held"]), 0);
     assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
     machine.floor_count(at);
@@ -661,13 +674,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     use atomos_image::floor::DIRECTORY;
     use atomos_image::floor::proven::{NEXT, REPLACE, written};
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = on_its_own(&machine);
     let at = atomos_image::floor::count(
         atomos_update::floor::day_of(RUNNING)
             .expect("a day")
@@ -715,7 +722,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     // The minimum ahead of the clock: held to the record in its place.
     machine.proven(Left::Record(at + 3));
     machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
-    machine.clock_set(true);
+    let context = clocked(&context, true);
     assert_eq!(ran(&context, &["floor", "held"]), 1, "below, ahead");
     machine.proven(Left::Record(at));
     assert_eq!(ran(&context, &["floor", "held"]), 0);
@@ -791,13 +798,7 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
     use atomos_image::floor::DIRECTORY;
     use atomos_image::floor::proven::{NEXT, REPLACE};
     let machine = Machine::new(None);
-    let context = Context {
-        root: machine.root().to_path_buf(),
-        agent: atomos_update::fetch::agent(),
-        today: today(),
-        idle: Timeout::Answer.duration(),
-        credentials: None,
-    };
+    let context = on_its_own(&machine);
     let directory = DIRECTORY.trim_start_matches('/');
     let next = machine.path(&format!("{directory}/{NEXT}"));
     let replace = machine.path(&format!("{directory}/{REPLACE}"));
@@ -809,7 +810,7 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
         machine.proven(Left::Record(count));
     };
     machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
-    machine.clock_set(true);
+    let context = clocked(&context, true);
     // With no record, the version that runs passes while the minimum is
     // ahead where an update an administrator signed for this machine, and
     // still taken, proves it (finding 2): the running version's is one,

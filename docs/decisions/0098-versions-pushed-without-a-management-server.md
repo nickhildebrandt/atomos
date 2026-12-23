@@ -192,9 +192,28 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   amendment of that day): where nothing the machine reaches can set its
   clock, the clock's unit asks chrony once, so a push is refused at once;
   `updates:writer_clock` claims there that the writer sees no clock set.
+  **Amended 2026-12-23** (block `clockwait`; the finding of that day,
+  `ingress:privilege_unheld`: the clock's unit and the minimum's waits
+  ran outside their sandboxes, `+`, holding every capability --
+  `CAP_BPF` and `CAP_SYS_ADMIN` among them -- for up to five minutes at
+  each boot and push): `atomos-update-clock.service`, its mark and the
+  writer's bind of it are gone. The writer asks the kernel itself, inside
+  its sandbox, as the push arrives -- the time service's own rule
+  (decision 0207: `STA_UNSYNC` clear, a second of error at most), which
+  chrony and the time service's steerer each mark only from a source that
+  proved who it is -- and so judges a push hours after the boot by
+  today's word. Its unit is granted the reading of the clock's discipline
+  and nothing to change it (`ClockAccess::Read`: no `ProtectClock=`,
+  `@clock` allowed, no `CAP_SYS_TIME`). A push in a boot's first minutes
+  waits with the writer's start for the minimum's units, which wait for
+  the clock in their own sandboxes (decision 0078's amendment of the same
+  day). Refused as before where the clock is not set; `updates:writer_clock`
+  asks the kernel in the writer's sandbox, and
+  `updates:clock_wait_unprivileged` holds every process of the updater's
+  units to no capability while the minimum's read waits.
 - **Units.** The receiver's socket and template; per slot a push socket
   and its writer template, `OnSuccess=` a reboot unit that restarts the
-  machine only where the writer wrote; the clock's unit; the report socket
+  machine only where the writer wrote; the report socket
   and its service; the floor, raise and fallback units of decision 0078 as
   they were. The fetcher's units, the timer and the starter leave the
   image: nothing asks an address.
@@ -462,7 +481,8 @@ instead.
   the same, and `/run`, measured by a shell in an instance's own sandbox --
   `updates:receive_reached` -- the push and report sockets are
   `atomos-receive`'s alone, mode 0600 -- `updates:writer_clock` -- the
-  writer sees, in its sandbox, that chrony set the clock -- and
+  writer hears, in its sandbox, that the kernel says the clock is set --
+  and
   `updates:by_stick_alone`, each with its breaker.
 - Stage 3 holds the identity: every hop of the chain is a reboot the
   client meets with the same pinned key, and a publication of another
