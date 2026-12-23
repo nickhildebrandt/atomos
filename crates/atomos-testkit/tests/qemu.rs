@@ -83,6 +83,7 @@ use std::path::{Path, PathBuf};
 use atomos_engine::index::{Catalogue, Entry as Indexed};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{Asked, Unfetched};
+use atomos_hardware::level::{BASELINE, Level};
 use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
@@ -2786,10 +2787,14 @@ proptest::proptest! {
 
     #[test]
     fn every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot(
-        (accelerator, processors, bench, reboot) in (
+        (accelerator, processor, processors, bench, reboot) in (
             proptest::prop_oneof![
                 proptest::strategy::Just(machine::Accelerator::Kvm),
                 proptest::strategy::Just(machine::Accelerator::Emulated),
+            ],
+            proptest::prop_oneof![
+                proptest::strategy::Just(machine::Processor::Newest),
+                proptest::strategy::Just(machine::Processor::Model(BASELINE.oldest_model())),
             ],
             1_u32..4,
             proptest::prelude::any::<bool>(),
@@ -2838,6 +2843,7 @@ proptest::proptest! {
         let (handed, credentials) = handed_in(&at);
         let described = machine::Machine {
             accelerator,
+            processor,
             processors: std::num::NonZeroU32::new(processors).expect("one at least"),
             memory: machine::mebibytes(256),
             identity: if bench {
@@ -2929,7 +2935,45 @@ proptest::proptest! {
                 time
             );
         }
+        // Its processor the one described, as its first processor's own
+        // properties say: either has every instruction set of the baseline's
+        // level and AES-NI; the oldest of the baseline has none of what lies
+        // above it -- AVX-512, the SHA extensions, VAES -- so that a path a
+        // library chooses at start for those takes its fallback there.
+        let cpus = asked
+            .asked(r#"{"execute":"query-cpus-fast"}"#)
+            .unwrap_or_else(|why| panic!("QEMU listed no processor: {}", atomos_error::said(&why)));
+        let cpus: serde_json::Value = serde_json::from_str(&cpus).expect("QMP answers JSON");
+        let path = cpus["return"][0]["qom-path"].as_str().expect("a processor's path");
+        let mut has = |feature: &str| {
+            let answer = asked
+                .asked(&format!(
+                    r#"{{"execute":"qom-get","arguments":{{"path":"{path}","property":"{feature}"}}}}"#
+                ))
+                .unwrap_or_else(|why| panic!("no {feature}: {}", atomos_error::said(&why)));
+            let answer: serde_json::Value = serde_json::from_str(&answer).expect("QMP answers JSON");
+            answer["return"].as_bool().expect("a feature is on or off")
+        };
+        for feature in in_qemu_s_words(BASELINE).iter().chain(&["aes", "pclmulqdq"]) {
+            proptest::prop_assert!(has(feature), "{} on {:?}", feature, processor);
+        }
+        if processor != machine::Processor::Newest {
+            for feature in ["avx512f", "sha-ni", "vaes"] {
+                proptest::prop_assert!(!has(feature), "{} on {:?}", feature, processor);
+            }
+        }
         let _ = asked.execute(r#"{"execute":"quit"}"#);
         drop(machine);
+    }
+}
+
+/// The instruction sets of `level` and of the levels below it, as QEMU
+/// names a processor's properties.
+fn in_qemu_s_words(level: Level) -> &'static [&'static str] {
+    match level {
+        Level::V3 => &[
+            "cx16", "lahf-lm", "popcnt", "pni", "ssse3", "sse4.1", "sse4.2", "avx", "avx2", "bmi1",
+            "bmi2", "f16c", "fma", "abm", "movbe", "xsave",
+        ],
     }
 }

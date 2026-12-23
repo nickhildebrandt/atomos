@@ -2221,6 +2221,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-engine",
  "atomos-error",
+ "atomos-hardware",
  "atomos-image",
  "atomos-init",
  "atomos-journal",

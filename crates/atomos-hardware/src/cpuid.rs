@@ -8,13 +8,16 @@
 //! Each bit is read with `__cpuid` itself, the instruction executed: the
 //! standard library's `is_x86_feature_detected!` answers "yes" without
 //! looking for every feature the build targets, and atomos is built for
-//! x86-64-v3 (`.cargo/config.toml`, as `docs/boot/atomos-init.md` says of
-//! the same check). XSAVE is read as the operating system's (`OSXSAVE`, set
-//! by the kernel in CR4), as `/proc/cpuinfo` shows it. Whether the kernel
-//! also saves the AVX state (XCR0) needs `XGETBV`, which is no safe call:
-//! it is the one bit not read, and needs none -- a program of atomos runs
-//! AVX2 instructions of its own, which fault where that state is off, long
-//! before it reads anything.
+//! its baseline (`crate::level::BASELINE`, `.cargo/config.toml`, as
+//! `docs/boot/atomos-init.md` says of the same check). XSAVE is read as the
+//! operating system's (`OSXSAVE`, set by the kernel in CR4), as
+//! `/proc/cpuinfo` shows it. Whether the kernel also saves the AVX state
+//! (XCR0) needs `XGETBV`, which is no safe call: it is the one bit of
+//! x86-64-v3 not read. A kernel of atomos's enables that state on every
+//! processor that has AVX; where `atomos` runs on another system, a
+//! hypervisor that sets OSXSAVE but leaves the AVX state off passes this
+//! check, and the program stops at its first AVX instruction instead --
+//! one reason the refusal is a best effort (decision 0301).
 //!
 //! The processor this runs on answers. Every logical processor of an x86
 //! machine answers the same for every bit read here: a hybrid design's
@@ -28,9 +31,11 @@
 use std::collections::BTreeSet;
 
 use crate::capability::Capability;
+use crate::level::BASELINE;
 
 /// What the processor this runs on offers a program, of the capabilities
-/// that are the processor's: x86-64-v3 and AES-NI with PCLMULQDQ.
+/// that are the processor's: the baseline's level and AES-NI with
+/// PCLMULQDQ.
 #[must_use]
 pub fn capabilities() -> BTreeSet<Capability> {
     of(&Features::detected())
@@ -141,29 +146,13 @@ impl Features {
     }
 }
 
-/// The capabilities `features` make: x86-64-v3 where every flag of v2 and
-/// v3 is there, AES-NI where AES and PCLMULQDQ both are.
+/// The capabilities `features` make: the baseline's level where every
+/// flag of it is there ([`BASELINE`]), AES-NI where AES and PCLMULQDQ both
+/// are.
 #[must_use]
 pub fn of(features: &Features) -> BTreeSet<Capability> {
-    let level_2 = features.cmpxchg16b
-        && features.lahf_sahf
-        && features.popcnt
-        && features.sse3
-        && features.ssse3
-        && features.sse4_1
-        && features.sse4_2;
-    let level_3 = level_2
-        && features.avx
-        && features.avx2
-        && features.bmi1
-        && features.bmi2
-        && features.f16c
-        && features.fma
-        && features.lzcnt
-        && features.movbe
-        && features.xsave;
     [
-        (Capability::MicroarchitectureLevel3, level_3),
+        (Capability::MicroarchitectureLevel, BASELINE.of(features)),
         (Capability::Aes, features.aes && features.pclmulqdq),
     ]
     .into_iter()
@@ -171,71 +160,53 @@ pub fn of(features: &Features) -> BTreeSet<Capability> {
     .collect()
 }
 
+/// A Haswell's features, every one read here: what the tests of the
+/// levels and of the capabilities start from.
+#[cfg(test)]
+pub(crate) fn haswell() -> Features {
+    Features {
+        cmpxchg16b: true,
+        lahf_sahf: true,
+        popcnt: true,
+        sse3: true,
+        ssse3: true,
+        sse4_1: true,
+        sse4_2: true,
+        avx: true,
+        avx2: true,
+        bmi1: true,
+        bmi2: true,
+        f16c: true,
+        fma: true,
+        lzcnt: true,
+        movbe: true,
+        xsave: true,
+        aes: true,
+        pclmulqdq: true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Features, of};
+    use super::{Features, haswell, of};
     use crate::capability::Capability;
 
-    /// A Haswell's features: every one read here.
-    fn haswell() -> Features {
-        Features {
-            cmpxchg16b: true,
-            lahf_sahf: true,
-            popcnt: true,
-            sse3: true,
-            ssse3: true,
-            sse4_1: true,
-            sse4_2: true,
-            avx: true,
-            avx2: true,
-            bmi1: true,
-            bmi2: true,
-            f16c: true,
-            fma: true,
-            lzcnt: true,
-            movbe: true,
-            xsave: true,
-            aes: true,
-            pclmulqdq: true,
-        }
-    }
-
     #[test]
-    fn a_processor_with_every_flag_is_x86_64_v3_with_aes_ni() {
+    fn a_processor_of_the_baseline_with_aes_ni_has_both_capabilities() {
         assert_eq!(
             of(&haswell()),
-            [Capability::MicroarchitectureLevel3, Capability::Aes].into()
+            [Capability::MicroarchitectureLevel, Capability::Aes].into()
         );
         assert!(of(&Features::default()).is_empty());
     }
 
     #[test]
-    fn one_flag_short_is_no_level_and_aes_without_clmul_no_aes_ni() {
-        // Each flag of the levels taken away in turn: x86-64-v3 is gone,
-        // AES-NI stays.
-        let unset: [fn(&mut Features); 16] = [
-            |f| f.cmpxchg16b = false,
-            |f| f.lahf_sahf = false,
-            |f| f.popcnt = false,
-            |f| f.sse3 = false,
-            |f| f.ssse3 = false,
-            |f| f.sse4_1 = false,
-            |f| f.sse4_2 = false,
-            |f| f.avx = false,
-            |f| f.avx2 = false,
-            |f| f.bmi1 = false,
-            |f| f.bmi2 = false,
-            |f| f.f16c = false,
-            |f| f.fma = false,
-            |f| f.lzcnt = false,
-            |f| f.movbe = false,
-            |f| f.xsave = false,
-        ];
-        for (at, take) in unset.iter().enumerate() {
-            let mut short = haswell();
-            take(&mut short);
-            assert_eq!(of(&short), [Capability::Aes].into(), "flag {at}");
-        }
+    fn below_the_baseline_is_no_level_and_aes_without_clmul_no_aes_ni() {
+        // A Westmere's or a Tremont's: x86-64-v2 and AES-NI, no AVX2 --
+        // below the baseline, AES-NI stays.
+        let mut short = haswell();
+        short.avx2 = false;
+        assert_eq!(of(&short), [Capability::Aes].into());
         // AES without carry-less multiplication is not AES-NI as GCM needs
         // it, nor the other way round.
         for take in [
@@ -244,7 +215,7 @@ mod tests {
         ] {
             let mut short = haswell();
             take(&mut short);
-            assert_eq!(of(&short), [Capability::MicroarchitectureLevel3].into());
+            assert_eq!(of(&short), [Capability::MicroarchitectureLevel].into());
         }
     }
 
@@ -283,9 +254,9 @@ mod tests {
 
     #[test]
     fn this_processor_answers_what_its_build_assumes() {
-        // atomos is compiled for x86-64-v3 (CONTRIBUTING §5): the processor
-        // that runs this test has it, and says so.
-        assert!(super::capabilities().contains(&Capability::MicroarchitectureLevel3));
+        // atomos is compiled for the baseline (CONTRIBUTING §5): the
+        // processor that runs this test has it, and says so.
+        assert!(super::capabilities().contains(&Capability::MicroarchitectureLevel));
         assert_eq!(super::capabilities(), of(&Features::detected()));
     }
 }
