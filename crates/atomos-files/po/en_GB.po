@@ -64,8 +64,8 @@ msgstr "Cu_t"
 msgid "_Copy"
 msgstr "_Copy"
 
-msgid "Rena_me…"
-msgstr "Rena_me…"
+msgid "Rena_me"
+msgstr "Rena_me"
 
 msgid "Mo_ve to Trash"
 msgstr "Mo_ve to the Wastebasket"
@@ -73,8 +73,8 @@ msgstr "Mo_ve to the Wastebasket"
 msgid "_Restore From Trash"
 msgstr "_Restore From Wastebasket"
 
-msgid "_Delete Permanently…"
-msgstr "_Delete Permanently…"
+msgid "_Delete Permanently"
+msgstr "_Delete Permanently"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "New _Folder…"
+msgid "New _Folder"
+msgstr "New _Folder"
 
 msgid "_Paste"
 msgstr "_Paste"
@@ -97,8 +97,8 @@ msgstr "_Paste"
 msgid "Select _All"
 msgstr "Select _All"
 
-msgid "Empty _Trash…"
-msgstr "Empty Was_tebasket…"
+msgid "Empty _Trash"
+msgstr "Empty Was_tebasket"
 
 msgid "Files"
 msgstr "Files"
@@ -124,8 +124,8 @@ msgstr "List View"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Empty Wastebasket…"
+msgid "_Empty Trash"
+msgstr "_Empty Wastebasket"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -483,9 +483,6 @@ msgstr "Empty Wastebasket?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "All items in the Wastebasket will be permanently deleted"
-
-msgid "Empty _Trash"
-msgstr "Empty Was_tebasket"
 
 msgid "Emptying Trash"
 msgstr "Emptying Wastebasket"

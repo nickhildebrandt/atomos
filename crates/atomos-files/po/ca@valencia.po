@@ -64,8 +64,8 @@ msgstr "_Retalla"
 msgid "_Copy"
 msgstr "_Copia"
 
-msgid "Rena_me…"
-msgstr "_Canvia el nom…"
+msgid "Rena_me"
+msgstr "_Canvia el nom"
 
 msgid "Mo_ve to Trash"
 msgstr "Mo_u a la paperera"
@@ -73,8 +73,8 @@ msgstr "Mo_u a la paperera"
 msgid "_Restore From Trash"
 msgstr "_Restaura des de la paperera"
 
-msgid "_Delete Permanently…"
-msgstr "_Suprimeix definitivament…"
+msgid "_Delete Permanently"
+msgstr "_Suprimeix definitivament"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_Carpeta nova…"
+msgid "New _Folder"
+msgstr "_Carpeta nova"
 
 msgid "_Paste"
 msgstr "_Enganxa"
@@ -97,8 +97,8 @@ msgstr "_Enganxa"
 msgid "Select _All"
 msgstr "Selecciona-ho _tot"
 
-msgid "Empty _Trash…"
-msgstr "Buida la _paperera…"
+msgid "Empty _Trash"
+msgstr "Buida la _paperera"
 
 msgid "Files"
 msgstr "Fitxers"
@@ -124,8 +124,8 @@ msgstr "Visualització de llista"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Buida la paperera…"
+msgid "_Empty Trash"
+msgstr "_Buida la paperera"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -479,9 +479,6 @@ msgstr "Voleu buidar la paperera?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Se suprimiran de forma permanent tots els elements de la paperera"
-
-msgid "Empty _Trash"
-msgstr "Buida la _paperera"
 
 msgid "Emptying Trash"
 msgstr "S'està buidant la paperera"

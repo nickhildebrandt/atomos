@@ -24,6 +24,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::location::{Mode, PathBar, ViewOptions};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_kit::translation;
@@ -40,7 +41,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Location",
     name: "Location Test",
     summary: "Tests the path bar",
-    about: "_About Location Test",
+    about: Label::new("_About Location Test"),
     domain: "atomos-kit-location-test",
     stylesheet: "",
     licence: Licence::Apache20,
@@ -224,12 +225,23 @@ fn key_on(widget: &impl IsA<gtk::Widget>, key: Key) -> bool {
 fn view_menu() -> gio::Menu {
     let menu = gio::Menu::new();
     let sort = gio::Menu::new();
-    sort.append(Some("Name"), Some("win.sort::name"));
-    sort.append(Some("Size"), Some("win.sort::size"));
-    sort.append(Some("Reversed"), Some("win.reversed"));
+    label::append_entry(&sort, Label::new("Name"), "win.sort::name", |message| {
+        message.identifier.to_owned()
+    });
+    label::append_entry(&sort, Label::new("Size"), "win.sort::size", |message| {
+        message.identifier.to_owned()
+    });
+    label::append_entry(&sort, Label::new("Reversed"), "win.reversed", |message| {
+        message.identifier.to_owned()
+    });
     menu.append_section(None, &sort);
     let shown = gio::Menu::new();
-    shown.append(Some("Show Hidden Files"), Some("win.show-hidden"));
+    label::append_entry(
+        &shown,
+        Label::new("Show Hidden Files"),
+        "win.show-hidden",
+        |message| message.identifier.to_owned(),
+    );
     menu.append_section(None, &shown);
     menu
 }

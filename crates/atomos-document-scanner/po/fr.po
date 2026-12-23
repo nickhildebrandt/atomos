@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "_Réorganiser les pages…"
+msgid "_Reorder Pages"
+msgstr "_Réorganiser les pages"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -483,8 +483,8 @@ msgstr "Numériser une seule page"
 msgid "Scan Multiple Pages"
 msgstr "Numériser plusieurs pages"
 
-msgid "Save As…"
-msgstr "Enregistrer sous…"
+msgid "Save As"
+msgstr "Enregistrer sous"
 
 msgid "_Save"
 msgstr "_Enregistrer"

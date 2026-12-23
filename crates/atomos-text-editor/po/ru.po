@@ -79,8 +79,8 @@ msgstr "Обнаружены недопустимые символы"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Произошла ошибка преобразования кодировки, поэтому был использован резервный символ."
 
-msgid "Change _Encoding…"
-msgstr "Изменить _кодировку…"
+msgid "Change _Encoding"
+msgstr "Изменить _кодировку"
 
 msgid "File Has Changed on Disk"
 msgstr "Файл на диске был изменен"
@@ -97,8 +97,8 @@ msgstr "Документ восстановлен"
 msgid "Unsaved document has been restored."
 msgstr "Несохраненный документ был восстановлен."
 
-msgid "Save _As…"
-msgstr "Сохранить _как…"
+msgid "Save _As"
+msgstr "Сохранить _как"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Черновик изменений восстановлен"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Несохраненные изменения в документе восстановлены."
 
-msgid "_Discard…"
-msgstr "_Сбросить…"
+msgid "_Discard"
+msgstr "_Не сохранять"
 
-msgid "_Save…"
-msgstr "С_охранить…"
+msgid "_Save"
+msgstr "Со_хранить"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Создать окно"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "Со_хранить"
+msgid "_Discard Changes"
+msgstr "_Отменить изменения"
 
-msgid "_Discard Changes…"
-msgstr "_Отменить изменения…"
+msgid "_Find/Replace"
+msgstr "_Найти/Заменить"
 
-msgid "_Find/Replace…"
-msgstr "_Найти/Заменить…"
-
-msgid "_Print…"
-msgstr "_Печать…"
+msgid "_Print"
+msgstr "_Печать"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -706,9 +703,6 @@ msgstr "_Отменить"
 
 msgid "_Clear All"
 msgstr "_Очистить все"
-
-msgid "_Discard"
-msgstr "_Не сохранять"
 
 msgid "_Discard All"
 msgstr "Не сохранять _все"

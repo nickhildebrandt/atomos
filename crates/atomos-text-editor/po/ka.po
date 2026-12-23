@@ -79,8 +79,8 @@ msgstr "აღმოჩენილია არასწორი სიმბ�
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "აღმოჩენილია კოდირების გადაყვანის შეცდომა, ასე რომ გამოყენებულია გადართვის სიმბოლო."
 
-msgid "Change _Encoding…"
-msgstr "კოდირების შ_ეცვლა…"
+msgid "Change _Encoding"
+msgstr "კოდირების შ_ეცვლა"
 
 msgid "File Has Changed on Disk"
 msgstr "დისკზე ფაილი შეიცვალა"
@@ -97,8 +97,8 @@ msgstr "დოკუმენტი აღდგენილია"
 msgid "Unsaved document has been restored."
 msgstr "შეუნახავი დოკუმენტი აღდგენილია."
 
-msgid "Save _As…"
-msgstr "_შენახვა, როგორც…"
+msgid "Save _As"
+msgstr "_შენახვა, როგორც"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "მონახაზის ცვლილებები აღდგ�
 msgid "Unsaved changes to the document have been restored."
 msgstr "დოკუმენტის შეუნახავი ცვლილებები აღდგენილია."
 
-msgid "_Discard…"
-msgstr "_მოცილება…"
+msgid "_Discard"
+msgstr "_მოცილება"
 
-msgid "_Save…"
-msgstr "_შენახვა…"
+msgid "_Save"
+msgstr "_შენახვა"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_ახალი ფანჯარა"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_შენახვა"
+msgid "_Discard Changes"
+msgstr "_ცვლილებების გაუქმება"
 
-msgid "_Discard Changes…"
-msgstr "_ცვლილებების გაუქმება…"
+msgid "_Find/Replace"
+msgstr "_პოვნა/ჩანაცვლება"
 
-msgid "_Find/Replace…"
-msgstr "_პოვნა/ჩანაცვლება…"
-
-msgid "_Print…"
-msgstr "_ბეჭდვა…"
+msgid "_Print"
+msgstr "_ბეჭდვა"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -699,9 +696,6 @@ msgstr "გაუქმება"
 
 msgid "_Clear All"
 msgstr "_ყველაფრის მოცილება"
-
-msgid "_Discard"
-msgstr "_მოცილება"
 
 msgid "_Discard All"
 msgstr "_ყველაფრის მოცილება"

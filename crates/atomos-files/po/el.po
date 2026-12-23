@@ -64,8 +64,8 @@ msgstr "Απο_κοπή"
 msgid "_Copy"
 msgstr "_Αντιγραφή"
 
-msgid "Rena_me…"
-msgstr "Μετονο_μασία…"
+msgid "Rena_me"
+msgstr "Μετονο_μασία"
 
 msgid "Mo_ve to Trash"
 msgstr "Μετακίνηση στα απο_ρρίμματα"
@@ -73,8 +73,8 @@ msgstr "Μετακίνηση στα απο_ρρίμματα"
 msgid "_Restore From Trash"
 msgstr "_Επαναφορά από τα απορρίμματα"
 
-msgid "_Delete Permanently…"
-msgstr "Οριστική _διαγραφή…"
+msgid "_Delete Permanently"
+msgstr "Οριστική _διαγραφή"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Νέος _φάκελος…"
+msgid "New _Folder"
+msgstr "Νέος _φάκελος"
 
 msgid "_Paste"
 msgstr "_Επικόλληση"
@@ -97,8 +97,8 @@ msgstr "_Επικόλληση"
 msgid "Select _All"
 msgstr "Επιλογή ό_λων"
 
-msgid "Empty _Trash…"
-msgstr "Άδειασμα α_πορριμμάτων…"
+msgid "Empty _Trash"
+msgstr "Άδειασμα α_πορριμμάτων"
 
 msgid "Files"
 msgstr "Αρχεία"
@@ -124,8 +124,8 @@ msgstr "Προβολή λίστας"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Άδειασμα _απορριμμάτων…"
+msgid "_Empty Trash"
+msgstr "Άδειασμα _απορριμμάτων"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -487,9 +487,6 @@ msgstr "Άδειασμα απορριμάτων;"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Όλα τα αντικείμενα στα απορρίμματα θα διαγραφούν οριστικά"
-
-msgid "Empty _Trash"
-msgstr "Άδειασμα α_πορριμμάτων"
 
 msgid "Emptying Trash"
 msgstr "Άδειασμα των απορριμμάτων"

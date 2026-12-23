@@ -15,6 +15,7 @@ mod autosave;
 mod imp;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label;
 use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::{path, position};
 use gtk::subclass::prelude::*;
@@ -397,7 +398,7 @@ impl Page {
         self.map().set_visible(mode.is_none() && settings.show_map);
         let banner = imp.large_file_banner.get_or_init(|| {
             let banner = adw::Banner::new("");
-            banner.set_button_label(Some(&translated(messages::HIGHLIGHT_ANYWAY)));
+            label::set_banner_button(&banner, messages::HIGHLIGHT_ANYWAY, translated);
             banner.connect_button_clicked(glib::clone!(
                 #[weak(rename_to = page)]
                 self,
@@ -749,7 +750,7 @@ impl Page {
                     Some(&translated(messages::SAVE_FAILED)),
                     Some(error.message()),
                 );
-                dialog.add_response("close", &translated(messages::CLOSE));
+                label::add_responses(&dialog, &[("close", messages::CLOSE)], translated);
                 dialog.present(Some(self));
                 false
             }
@@ -780,10 +781,11 @@ impl Page {
             Some(&filled(messages::DISCARD_CHANGES_TO, &[&title])),
             Some(&translated(messages::DISCARD_LOSES)),
         );
-        dialog.add_responses(&[
-            ("cancel", &translated(messages::CANCEL)),
-            ("discard", &translated(messages::DISCARD)),
-        ]);
+        label::add_responses(
+            &dialog,
+            &[("cancel", messages::CANCEL), ("discard", messages::DISCARD)],
+            translated,
+        );
         dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -817,7 +819,7 @@ impl Page {
             );
             let dialog =
                 adw::AlertDialog::new(Some(&translated(error.heading())), Some(&error.told()));
-            dialog.add_response("close", &translated(messages::CLOSE));
+            label::add_responses(&dialog, &[("close", messages::CLOSE)], translated);
             dialog.present(Some(self));
         }
     }

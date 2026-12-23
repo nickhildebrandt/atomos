@@ -144,24 +144,24 @@ msgstr "_Speicherabbild"
 msgid "_Open Files"
 msgstr "_Offene Dateien"
 
-msgid "_Pause…"
-msgstr "_Anhalten …"
+msgid "_Pause"
+msgstr "_Anhalten"
 
 msgid "_Resume"
 msgstr "Fo_rtsetzen"
 
-msgid "_End…"
-msgstr "_Beenden …"
+msgid "_End"
+msgstr "_Beenden"
 
-msgid "_Force Stop…"
-msgstr "_Anhalten erzwingen …"
+msgid "_Force Stop"
+msgstr "_Anhalten erzwingen"
 
 msgid "Search processes and users"
 msgstr "Prozesse und Benutzer durchsuchen"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Prozess bee_nden …"
+msgid "_End Process"
+msgstr "Prozess bee_nden"
 
 msgid "More Actions"
 msgstr "Weitere Aktionen"
@@ -283,23 +283,14 @@ msgstr[1] "%d ausgewählte Prozesse anhalten?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Das erzwungene Anhalten von Prozessen kann zu Datenverlust, Abstürzen und Systemausfällen führen"
 
-msgid "_Force Stop"
-msgstr "_Anhalten erzwingen"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Das Beenden von Prozessen kann zu Datenverlust, Abstürzen und Systemausfällen führen"
-
-msgid "_End"
-msgstr "_Beenden"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Das Anhalten von Prozessen kann zu Datenverlust, Abstürzen und Systemausfällen führen"
-
-msgid "_Pause"
-msgstr "_Anhalten"
 
 msgid "Name"
 msgstr "Name"

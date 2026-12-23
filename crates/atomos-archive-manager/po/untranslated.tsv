@@ -9,8 +9,8 @@
 	_Reversed Order	new in the port: the View Options' reversed sort (the rulebook, R23.4), where upstream reversed it by the list's headers alone
 	Show _Hidden Files	new in the port: the View Options' hidden files (the rulebook, R23.4), which upstream always listed
 	Show Side_bar	new in the port: the View Options' sidebar item (the rulebook, R23.4), upstream's Side_bar worded as GNOME Files words it
-	Add _Files…	new in the port: the add button's menu item for files, where upstream's one file chooser took files and folders
-	Add F_olders…	new in the port: the add button's menu item for folders, where upstream's one file chooser took files and folders
+	Add _Files	new in the port: the add button's menu item for files, where upstream's one file chooser took files and folders
+	Add F_olders	new in the port: the add button's menu item for folders, where upstream's one file chooser took files and folders
 	Show Sidebar	new in the port: the sidebar toggle's name at the header's start (the rulebook, R23.1), as GNOME Files names it
 	No Results Found	new in the port: the status page of a search that finds nothing (the rulebook, R23.6), where upstream showed an empty list
 	Try a different search.	new in the port: the status page of a search that finds nothing (the rulebook, R23.6), where upstream showed an empty list

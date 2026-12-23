@@ -64,8 +64,8 @@ msgstr "Kəs"
 msgid "_Copy"
 msgstr "_Kopyala"
 
-msgid "Rena_me…"
-msgstr "Adını Dəyiş…"
+msgid "Rena_me"
+msgstr "Adını Dəyiş"
 
 msgid "Mo_ve to Trash"
 msgstr "Zibil qutusuna _köçür"
@@ -73,8 +73,8 @@ msgstr "Zibil qutusuna _köçür"
 msgid "_Restore From Trash"
 msgstr "Zibil Qutusundan Bərpa Et"
 
-msgid "_Delete Permanently…"
-msgstr "Daimi sil…"
+msgid "_Delete Permanently"
+msgstr "Daimi sil"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Yeni Qovluq…"
+msgid "New _Folder"
+msgstr "Yeni Qovluq"
 
 msgid "_Paste"
 msgstr "_Yapışdır"
@@ -97,8 +97,8 @@ msgstr "_Yapışdır"
 msgid "Select _All"
 msgstr "_Hamısını Seç"
 
-msgid "Empty _Trash…"
-msgstr "Zibili Boşalt…"
+msgid "Empty _Trash"
+msgstr "_Zibil qutusubu boşalt"
 
 msgid "Files"
 msgstr "Fayllar"
@@ -124,8 +124,8 @@ msgstr "Siyahı görünüşü"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Zibili boşalt…"
+msgid "_Empty Trash"
+msgstr "_Zibili boşalt"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -481,9 +481,6 @@ msgstr "Zibil boşaldılsın?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Zibil qutusundakı bütün elementlər daimi silinəcək"
-
-msgid "Empty _Trash"
-msgstr "_Zibil qutusubu boşalt"
 
 msgid "Emptying Trash"
 msgstr "Zibil qutusu boşaldılır"

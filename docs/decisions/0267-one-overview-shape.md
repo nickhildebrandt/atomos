@@ -1,26 +1,31 @@
 # 0267 -- One overview shape: the Clocks' four lists, their selection, the kit's empty state and label colours
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22; the owner's only
-where "Whose choices" below says so (voice, the clocks2 brief, with its
-additions of 13:35, 13:37, 13:40 and the decision of 13:55), the rest the
-clocks2 lane's · **Paragraphs:** §6b, §8; rulebook R23.6, R23.16;
-roadmap M12.79, M12.89
+**Date:** 2026-12-22, amended 2026-12-23 · **Status:** amended; accepted
+2026-12-22; the owner's only where "Whose choices" below says so (voice,
+the clocks2 brief, with its additions of 13:35, 13:37, 13:40 and the
+decision of 13:55), the rest the clocks2 lane's · **Amended by:** the
+owner's answer of 2026-12-22, 21:50, to archreview-r3 Q-B1 (2026-12-23,
+block menuellipsis; below, "Amended 2026-12-23: one label rule, menus
+included"): no command's label ends in an ellipsis, menus included, in
+code and every language · **Paragraphs:** §6b, §8; rulebook R23.6, R23.8,
+R23.16; roadmap M12.79, M12.89, M12.91
 
 ## Whose choices
 
 The owner's: the brief's wishes (names, deletion and multi-select,
 uniform overviews, the world dialog's search, label colours, the
 comparison, uniform empty states with "+" at the header's left and the
-timer presets in the add dialog), and the decision of 13:55 -- no button
+timer presets in the add dialog), the decision of 13:55 -- no button
 label ends in an ellipsis, every empty state is the stopwatch's pattern
-and one kit widget, tested positively with no negative lint.
+and one kit widget, tested positively with no negative lint -- and the
+decision of 21:50 (voice), which answered archreview-r3 Q-B1: no menu's
+entry ends in an ellipsis either, one rule for every app, and what is
+dangerous asks first (amended below, 2026-12-23).
 
-The lane's, recorded here and not confirmed by the owner: a menu item
-that opens a dialog keeps its ellipsis (GNOME's HIG; an open question to
-the owner, archreview-r3 Q-B1); the alarm's bell fading in over 30 s from
-15 %; Undo on every deletion; a place added as its search result is
-activated, the world dialog closing with it; and the rest of the design
-below.
+The lane's, recorded here and not confirmed by the owner: the alarm's
+bell fading in over 30 s from 15 %; Undo on every deletion; a place
+added as its search result is activated, the world dialog closing with
+it; and the rest of the design below.
 
 ## Context
 
@@ -81,21 +86,20 @@ adds the first ("Add Alarm"), which opens the same dialog as the header's
 kit widget makes no app's catalogue incomplete. The timer face's quick
 start moves into the add-timer dialog, above its spin buttons.
 
-**Label style.** A button's label is title case with its mnemonic and
-never ends in an ellipsis (the owner, 13:55); a menu item that opens a
-dialog keeps its ellipsis ("_Edit…", "_Export Laps…"), the lane's
-reading of GNOME's HIG, which the owner has not confirmed (archreview-r3
-Q-B1). Stated once in
-R23.6 and held by construction (the kit's empty state, the Clocks'
-buttons); no check scans the sources for an ellipsis -- the owner wants
-the positive form, tested by window tests and goldens, not a negative
-lint.
+**Label style.** A command's label -- a button's, a menu's entry's, a
+dialog's response's, a shortcut's name -- is title case with its
+mnemonic and never ends in an ellipsis (the owner, 13:55 for buttons,
+21:50 for menus): the stopwatch's menu says "_Edit" and "_Export Laps".
+Stated once in R23.6 and held by construction, the kit's `label::Label`
+and the kit's `label` module, the one way code sets a command's label
+(amended below); no check scans the sources for an ellipsis -- the owner
+wants the positive form, not a negative lint.
 
 **Add dialogs.** Adding a stopwatch or a timer opens a dialog like the
 alarm's, with fewer settings: Cancel and Add (a timer's Start) in its
 header, a name entry and a colour row (a timer's duration and quick start
 above them). Activating a timer's row opens the same dialog as "Edit
-Timer" with name and colour alone; a stopwatch's page has Edit… in its
+Timer" with name and colour alone; a stopwatch's page has Edit in its
 menu. The world clock's dialog is a search entry the dialog's full width
 under a plain header with its close button, no Cancel and no Add: a
 result chosen is added and closes it.
@@ -190,3 +194,75 @@ a timer's command at its end (Kclock) -- runs programs from a clock, no.
 - Words in the kit's empty state ("Add" and a noun): every app's catalogue
   would have to be re-blessed for each kit message, and the noun's case
   and gender differ by language.
+
+## Amended 2026-12-23: one label rule, menus included
+
+The owner, by voice on 2026-12-22 at 21:50, answering archreview-r3
+Q-B1: no menu's entry ends in an ellipsis either -- the menus follow the
+buttons, "vereinheitlicht" --, one rule for every app, the shell and every
+language, and a command that does something dangerous asks first,
+whatever its label. The lane's earlier reading of GNOME's HIG for the
+entries that open a dialog is withdrawn: the HIG marks them with an
+ellipsis, and atomos departs from it here as the owner decided (block
+menuellipsis, roadmap M12.91).
+
+- **The kit's label.** `atomos_desktop_kit::label::Label` is a command's
+  label as a message: its `const` constructors refuse an identifier or
+  plural that ends in an ellipsis, so a label constant with one is a
+  program that does not compile (`Label::of` makes a model's message one,
+  as constant). Code sets a command's label only through the kit's
+  `label` module, each function taking a `Label`: a dialog's responses
+  and a response's label, a button's label, a file dialog's accepting
+  button, a toast's and a banner's button, a menu's entry and a
+  submenu's; a shortcut's name and the About entry are `Label`s too.
+  GTK's, libadwaita's and GIO's own ways to set one from a string are
+  refused everywhere else by Clippy, rows of `ci/owners.tsv`; granted
+  only where a button or an entry shows a value or names a thing rather
+  than a command -- the Calculator's decimal point, the Console's zoom
+  level, the Clocks' weekday toggles, the Camera's cameras, the System
+  Monitor's columns, a button another app hands the shell's panel in its
+  own words -- and to the test kit's tests of the rule, which build what
+  it refuses. Each app lists its labels (`messages::LABELS`) for its
+  translations. The review of the block found the Greeter's power menu
+  still saying "Power Off…" and "Restart…", out of the test kit's reach;
+  its labels are now `Label`s, refused when the program is compiled, and
+  its own translations test holds every language to the rule. Where an ellipsis ends
+  a text is said once, by `atomos_gettext::ends_in_ellipsis`, a `const fn`
+  over every form translators write (`…`, `⋯`, three full stops, three
+  full-width ones, before a mnemonic written apart), on which
+  `without_ellipsis` drops what it finds.
+- **Positive tests over every app.** The test kit's `label` check, in
+  every app's one conformance call: every menu's entry, every command's
+  label and every dialog's response the app's interface definitions
+  declare -- the menus a page or a context opens later among them --,
+  and every label and every menu entry its main window holds as GTK holds
+  them. GtkBuilder builds no menu of a file that declares a template
+  apart from it, so the declared menus are read where they are written,
+  as the translations' template reads them: a reading of the menus'
+  structure, each entry's label held by `Label`, not a search for the
+  character. Ratified by the coordinator on 2026-12-23 (review of the
+  block, finding 3 (a)): a positive check over the declared menu models,
+  the reading the translations' template already does, and the one way
+  to reach a menu declared in a template that no widget holds until a
+  page or a context opens it.
+- **Every language.** No catalogue's translation of a command's label
+  ends in an ellipsis: the template marks every command's message (what
+  the interface definitions declare as one, the kit's labels, the
+  shortcuts' names), blessing drops an ellipsis a catalogue gives one
+  (`without_ellipsis`), and each app's translations test asserts none is
+  left. A status or a sentence keeps the translator's punctuation.
+- **What keeps an ellipsis.** Text cut off where it does not fit -- what
+  GTK ellipsizes, and the operations indicator's mark that more
+  operations follow --, and running text: a status ("Loading…",
+  "Searching for Scanners…", "Finding the location…"), a hint, a
+  sentence, a command line's argument ("[URI…]").
+- **Commands that ask first.** Every command that lost its ellipsis and
+  asked before still asks, in an `AdwAlertDialog` (R23.8): Files' Delete
+  Permanently and Empty Trash, the Text Editor's Discard Changes, and the
+  System Monitor's End, Force Stop and Pause -- the System Monitor's
+  unless the person turned its question off in its preferences
+  (upstream's `kill-dialog`, "Alert Before Ending or Force Stopping
+  Processes", on by default). Kept, decided by the coordinator on
+  2026-12-23 (review of the block, finding 2 (a)): asking is the
+  default, and turning it off is the person's own explicit choice; R23.6
+  says so.

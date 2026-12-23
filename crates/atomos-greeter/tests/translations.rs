@@ -20,7 +20,10 @@
 //! as a developer's step), as the shell's are; `untranslated.tsv` lists,
 //! one row each, `context`, `identifier` and why, the messages neither
 //! has; and a language is complete, and listed in `LINGUAS`, when it
-//! translates every message the list does not name.
+//! translates every message the list does not name. The greeter's labels,
+//! [`atomos_greeter::messages::LABELS`], end in no ellipsis in any
+//! language, as every command's label (the desktop's rulebook, R23.6):
+//! gnome-shell's "Power Off…" and "Restart…" are taken over without it.
 //!
 //! `ATOMOS_BLESS=1 cargo test -p atomos-greeter --test translations` writes
 //! the template, merges every catalogue with it -- a translation kept by
@@ -70,6 +73,11 @@ fn a_listed_language_leaves_nothing_unlisted_untranslated() {
     assert_eq!(catalogues().incomplete_languages(), Vec::<String>::new());
 }
 
+#[test]
+fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
+    assert_eq!(catalogues().ellipsized_commands(), Vec::<String>::new());
+}
+
 /// The crate's `po/` directory, read against the template its sources make
 /// once, before any test reads it -- and under blessing written then.
 fn catalogues() -> &'static Catalogues {
@@ -84,10 +92,12 @@ fn catalogues() -> &'static Catalogues {
 fn read_against_the_sources() -> Result<Catalogues, Error> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut template = Template::new(messages::DOMAIN);
-    template.messages(
-        "the model's messages",
-        atomos_greeter_model::text::messages(),
-        atomos_greeter_model::text::note,
-    )?;
+    template
+        .messages(
+            "the model's messages",
+            atomos_greeter_model::text::messages(),
+            atomos_greeter_model::text::note,
+        )?
+        .labels("the greeter's labels", messages::LABELS)?;
     Catalogues::load(&directory.join("po"), &template)
 }

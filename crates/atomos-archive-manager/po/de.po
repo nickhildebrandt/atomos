@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Anzahl der Dateien"
 
-msgid "_New Archive…"
-msgstr "_Neues Archiv …"
+msgid "_New Archive"
+msgstr "_Neues Archiv"
 
-msgid "_Open…"
-msgstr "Ö_ffnen …"
+msgid "_Open"
+msgstr "Ö_ffnen"
 
-msgid "_Save As…"
-msgstr "Speichern _unter …"
+msgid "_Save As"
+msgstr "Speichern _unter"
 
 msgid "_Test Integrity"
 msgstr "_Integritätsprüfung"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Öffnen"
 
-msgid "_Open With…"
-msgstr "Öffnen _mit …"
+msgid "_Open With"
+msgstr "Öffnen _mit"
 
 msgid "Open _Item Location"
 msgstr "_Objektort öffnen"
 
-msgid "_Extract…"
-msgstr "_Entpacken …"
-
-msgid "_Rename…"
-msgstr "_Umbenennen …"
+msgid "_Rename"
+msgstr "_Umbenennen"
 
 msgid "Main Menu"
 msgstr "Hauptmenü"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Dateien entpacken"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Entpacken …"
+msgid "_Extract"
+msgstr "_Entpacken"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -588,9 +585,6 @@ msgstr "_Neuer Dateiname:"
 
 msgid "_New folder name:"
 msgstr "_Neuer Ordnername:"
-
-msgid "_Rename"
-msgstr "_Umbenennen"
 
 msgid "Save"
 msgstr "Speichern"
