@@ -470,10 +470,10 @@ holds its unit to 1.3.
 | `services:dhcp/<network>` | L4 | Port 67 answers from the network, as the prober asks it -- on a router pair, claimed by the serving member `a` alone: the standby answers nobody while `a` lives |
 | `services:dhcp_closed/<network>` | L4 | Port 67 does not answer on a served network without a pool. Broken by the test daemon's own server offering the address after the machine's, for a moment, Kea stopped while it runs |
 
-**Where they stand today.** The QEMU acceptance test boots the office gateway
-with no network card: no network's Kea runs, the boot's assessment says each
-network missing at critical, and `ingress:served/<network>` holds on that
-saying.
+**Where they stand today.** The office gateway's claims are judged where
+`atomos test` binds its networks to cards
+(`the_flagship_bound_by_atomos_test_holds_every_claim`): its Kea serves
+`private`, and every claim of Kea's holds there and fails while it is broken.
 `a_router_serves_its_network_to_a_machine_on_it` boots a router and a client on
 a wire to it, and the client is handed its addresses by Kea. No router pair
 is booted: a pair is refused until the VRRP engine (M21.11) holds its

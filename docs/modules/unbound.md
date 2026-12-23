@@ -420,7 +420,8 @@ again within ten seconds.
 A name of the project's other machines (`networks:answers/<network>/<name>`)
 is broken where its record is answered from: the network's view, which a
 client on the network is answered from first (`view-first`), and which holds
-the record itself. A zone of the server's alone is never reached from there.
+the record itself, so a zone of the server's alone is never asked for the
+name from there.
 The breaker tells the running Unbound, through its control socket, that the
 name is nowhere in that view (`unbound-control view_local_zone <network>
 <name>. always_nxdomain`), and the mend takes that zone away again
@@ -430,11 +431,11 @@ name is broken is told it does not exist, never left without an answer, and
 the service that tells Unbound the leases' names, which tells the server
 alone, leaves the view as the breaker made it.
 
-**Where they stand today.** The QEMU acceptance test boots the office gateway
-with no network card: Unbound starts, bound to its addresses before they
-exist, and `dns:resolves_through_itself` passes; the claims that ask the world
-are listed as not built there, and hold where `atomos test` boots the machine
-beside the prober.
+**Where they stand today.** The office gateway's claims are judged where
+`atomos test` binds its networks and stands the prober around it as the
+world (`the_flagship_bound_by_atomos_test_holds_every_claim`): every claim
+above holds there, the ones that ask the world among them, and fails while it
+is broken.
 
 ## Pitfalls
 

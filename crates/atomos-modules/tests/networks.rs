@@ -2428,7 +2428,8 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
 /// whose questions Unbound answers from `lan`'s view first. Each name asked,
 /// broken by its claim's breaker, asked again, mended and asked once more:
 /// answered with the neighbour's address, then as a name that does not
-/// exist -- an answer, never a resolver gone quiet -- then with it again.
+/// exist -- an answer, never a resolver gone quiet -- then with it again,
+/// and the view's zones and records once more as they were written.
 #[test]
 #[ignore = "an oracle: needs the pinned unbound, unbound-control and dig, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
@@ -2458,7 +2459,9 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
          $router_namespace && nsenter -t $router_namespace -n sh -c '{serving}' && \
          ip address add 192.168.10.7/24 dev lan && ip link set lan up && sleep 1 && \
          asked() {{ dig +time=2 +tries=1 @192.168.10.1 \"$1\" A | awk '/ status: / {{ sub(/,.*/, \
-         \"\", $6); printf \"%s \", $6 }} $1 !~ /^;/ && $4 == \"A\" {{ printf \"%s \", $5 }}'; }}",
+         \"\", $6); printf \"%s \", $6 }} $1 !~ /^;/ && $4 == \"A\" {{ printf \"%s \", $5 }}'; }} && \
+         view() {{ {{ unbound-control view_list_local_zones lan && unbound-control \
+         view_list_local_data lan; }} | sort; }} && view > /run/view.written",
         at = at.display(),
     );
     let mut names = Vec::new();
@@ -2481,7 +2484,9 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
         let _ = write!(
             script,
             " && echo \"{name} before=$(asked {name})\" && {breaks} && echo \"{name} \
-             broken=$(asked {name})\" && {mends} && echo \"{name} mended=$(asked {name})\"",
+             broken=$(asked {name})\" && {mends} && echo \"{name} mended=$(asked {name})\" && \
+             if view | cmp -s - /run/view.written; then echo \"{name} view=as written\"; \
+             else echo \"{name} view=changed\"; view | diff /run/view.written - || true; fi",
             name = asked.name,
         );
         names.push(asked.name.clone());
@@ -2496,9 +2501,11 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
             "files before=NOERROR 192.168.10.5 ",
             "files broken=NXDOMAIN ",
             "files mended=NOERROR 192.168.10.5 ",
+            "files view=as written",
             "files.office.example.com before=NOERROR 192.168.10.5 ",
             "files.office.example.com broken=NXDOMAIN ",
             "files.office.example.com mended=NOERROR 192.168.10.5 ",
+            "files.office.example.com view=as written",
         ],
         "{said}"
     );

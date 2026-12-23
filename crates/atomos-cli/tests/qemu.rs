@@ -2189,12 +2189,25 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
                 .keys()
                 .map(String::as_str)
                 .eq(["files:content/etc/motd", "files:mode/etc/motd"])
-            && unasked
-                .values()
-                .all(|row| row.contains("what the file was copied from is on the machine that")),
+            && unasked.values().all(|row| row.contains(
+                "what the file was copied from is on the machine that built the image, which \
+                     this is not, and the prober did not ask it"
+            )),
         "not asked: {unasked:?}\n{said}"
     );
+    assert!(said.contains("Not built  0"), "{said}");
     assert!(said.contains("Breaking passed"), "{said}");
+    // None without a breaker: a claim with none is told as not broken, with
+    // why, after the run counts what it breaks -- and "Breaking passed" all
+    // the same.
+    let (_, broken) = said
+        .split_once("each said as it is broken")
+        .unwrap_or_else(|| panic!("no breaking run was told:\n{said}"));
+    let without: Vec<&str> = broken
+        .lines()
+        .filter(|line| line.contains(": no breaker for a "))
+        .collect();
+    assert!(without.is_empty(), "claims without a breaker: {without:?}");
     the_prober_held_its_own_claims(&said);
     // Left unbroken: the scans of every port of each network alone, which
     // the gateway fixture's test breaks (measurement 0073) -- every one of

@@ -236,7 +236,7 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
             .expect("the example's name")
             .to_owned();
         let at = tempfile::tempdir().expect("a directory for the copy");
-        copied(&example, at.path());
+        copied_tree(&example, at.path());
         let file = at.path().join(atomos_config::project::FILE);
         let source = std::fs::read_to_string(&file).expect("the project");
         std::fs::write(&file, common::administrators::admitted(&source)).expect("admitted");
@@ -244,7 +244,10 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
         let asked = match project(&file, &shown) {
             Ok(()) => Vec::new(),
             Err(atomos_config::error::Error::Unwritten(unwritten)) => unwritten.missing,
-            Err(other) => panic!("{shown}, admitted, refuses more than its choices: {other}"),
+            Err(other) => panic!(
+                "{shown}, admitted, refuses more than its choices: {}",
+                atomos_error::said(&other)
+            ),
         };
         for missing in &asked {
             assert_eq!(
@@ -272,27 +275,12 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
         let left = match project(&file, &shown) {
             Ok(()) => Vec::new(),
             Err(atomos_config::error::Error::Unacknowledged(stopped)) => stopped.findings,
-            Err(other) => panic!("{shown}, its choices written, refused: {other}"),
+            Err(other) => panic!(
+                "{shown}, its choices written, refused: {}",
+                atomos_error::said(&other)
+            ),
         };
-        let found: Vec<(&str, String, String)> = left
-            .iter()
-            .map(|finding| {
-                let file = Path::new(&finding.path)
-                    .file_name()
-                    .and_then(|file| file.to_str())
-                    .expect("a machine's file")
-                    .to_owned();
-                (name.as_str(), file, finding.warning.id().to_owned())
-            })
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        let named: Vec<(&str, String, String)> = ADMITTED
-            .iter()
-            .filter(|(example, _, _)| *example == name)
-            .map(|(example, file, id)| (*example, (*file).to_owned(), (*id).to_owned()))
-            .collect();
-        assert_eq!(found, named, "{shown}, admitted, its choices written");
+        as_admitted(&name, &shown, &left);
         for finding in &left {
             if finding.warning.id() == "acknowledged-but-not-raised" {
                 assert!(
@@ -312,8 +300,12 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
                 );
             }
         }
-        project(&file, &shown)
-            .unwrap_or_else(|error| panic!("{shown}, every finding answered, refused: {error}"));
+        project(&file, &shown).unwrap_or_else(|error| {
+            panic!(
+                "{shown}, every finding answered, refused: {}",
+                atomos_error::said(&error)
+            )
+        });
     }
     assert!(
         asked_in_all > 0,
@@ -321,14 +313,39 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
     );
 }
 
+/// That `left`, the findings that stop the example `name` (shown as
+/// `shown`) once admitted and its choices written, are those [`ADMITTED`]
+/// names of it, by each finding's file and id.
+fn as_admitted(name: &str, shown: &str, left: &[atomos_config::warnings::Stopped]) {
+    let found: Vec<(&str, String, String)> = left
+        .iter()
+        .map(|finding| {
+            let file = Path::new(&finding.path)
+                .file_name()
+                .and_then(|file| file.to_str())
+                .expect("a machine's file")
+                .to_owned();
+            (name, file, finding.warning.id().to_owned())
+        })
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let named: Vec<(&str, String, String)> = ADMITTED
+        .iter()
+        .filter(|(example, _, _)| *example == name)
+        .map(|(example, file, id)| (*example, (*file).to_owned(), (*id).to_owned()))
+        .collect();
+    assert_eq!(found, named, "{shown}, admitted, its choices written");
+}
+
 /// Every file under `from` copied below `to`, its directories with it.
-fn copied(from: &Path, to: &Path) {
+fn copied_tree(from: &Path, to: &Path) {
     for entry in std::fs::read_dir(from).expect("a directory").flatten() {
         let path = entry.path();
         let into = to.join(entry.file_name());
         if path.is_dir() {
             std::fs::create_dir_all(&into).expect("a directory");
-            copied(&path, &into);
+            copied_tree(&path, &into);
         } else {
             std::fs::copy(&path, &into).expect("a file copied");
         }

@@ -552,11 +552,12 @@ pub(crate) fn left_unbroken(said: &str) -> std::collections::BTreeMap<String, St
 }
 
 /// The claims the run `said` tells as not asked, in its summary's "Not
-/// asked" table, each by its id with the first line of its row after it: its
-/// origin, and the start of why it was not asked.
+/// asked" table, each by its id with the rest of its row after it, its
+/// wrapped lines joined: its origin, and why it was not asked.
 pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String> {
-    let mut rows = std::collections::BTreeMap::new();
+    let mut rows = std::collections::BTreeMap::<String, String>::new();
     let mut within = false;
+    let mut last: Option<String> = None;
     for line in said.lines() {
         if line.starts_with("\u{251c}\u{2500} Not asked ") {
             within = true;
@@ -569,15 +570,20 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
             within = false;
             continue;
         };
+        let text = row.trim_end_matches([' ', '\u{2502}']);
         // A row's later lines go on where its reason began, and begin with
         // a space.
-        if let Some((id, rest)) = row.split_once(' ')
-            && !id.is_empty()
-        {
-            rows.insert(
-                id.to_owned(),
-                rest.trim_end_matches([' ', '\u{2502}']).trim().to_owned(),
-            );
+        match text.split_once(' ') {
+            Some((id, rest)) if !id.is_empty() => {
+                rows.insert(id.to_owned(), rest.trim().to_owned());
+                last = Some(id.to_owned());
+            }
+            _ => {
+                if let Some(row) = last.as_ref().and_then(|id| rows.get_mut(id)) {
+                    row.push(' ');
+                    row.push_str(text.trim());
+                }
+            }
         }
     }
     rows

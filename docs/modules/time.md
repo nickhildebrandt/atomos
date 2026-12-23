@@ -318,10 +318,10 @@ follows is asked of chrony on the machine:
 with a client on a wire to it (`a_router_serves_its_network_to_a_machine_on_it`).
 `time:kept`, `time:authenticated` and chrony's confinement are answered on
 all three, and the router's clock answers on the network it serves. The
-gateway is built without its settings, so its served network's address is on
-no interface and `time:answers/` is excused there by name, with the network
-claims; and it boots with no network card, so `time:synchronised` is excused
-there too. The kiosk reaches the world through QEMU's user network, on a
+gateway's are judged where `atomos test` binds its networks and the prober
+stands as the world (`the_flagship_bound_by_atomos_test_holds_every_claim`):
+`time:answers/` on its served network and `time:synchronised` from the
+world's clock hold there. The kiosk reaches the world through QEMU's user network, on a
 network it says the internet is behind: its clock follows PTB's and
 Netnod's real servers, over NTS — a machine built so followed `ptbtime4`
 9.3 seconds after it started, and one whose way out came up forty seconds

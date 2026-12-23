@@ -58,7 +58,10 @@ const RUNS_NOTHING: &str = "it runs nothing a running machine could lose";
 
 /// Every acceptance test that boots a machine is a scenario; these do for
 /// what every image has.
-const EVERY_IMAGE: &[&str] = &["a_configuration_becomes_a_machine_that_starts"];
+const EVERY_IMAGE: &[&str] = &[
+    "a_configuration_becomes_a_machine_that_starts",
+    "the_flagship_bound_by_atomos_test_holds_every_claim",
+];
 
 /// The breaking run stops what runs and asks it back, which is a service
 /// taken away and its recovery asked.

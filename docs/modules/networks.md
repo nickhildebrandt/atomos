@@ -276,19 +276,15 @@ from the networks in it.
 (`crates/atomos-cli/tests/qemu.rs`) starts [the kiosk](../../examples/lobby/kiosk01.atomos.yaml)
 from its disk, built with `--settings` for its one card: its
 network's profile is there, its address is DHCP's, and its default route leaves
-through it — every network claim holds. It boots
-[the office gateway](../../examples/office/gw01.atomos.yaml) without
-settings, because its `external` network is PPPoE (Q-112), and excuses by name
-`networks:configured/`, `networks:address/`, `networks:up/`, `networks:vlan/`,
-`networks:way_out/` and `networks:pppoe_`: each asks about a profile there is
-none of, or what would have come of it. The gateway's other excuses are not
-the networks': `time:answers/`, which needs the served network's address from
-its keyfile; and what its resolver and its clock ask of the world —
-`dns:reaches/`, `dns:answers_for_the_world`, `dns:refuses_rebinding`,
-`dns:validates`, `dns:refuses_forgeries` and `time:synchronised` — which need a
-network to reach the world through, and the harness gives this machine none.
-Its pool, which nothing makes yet, says so of its own claims. Every other claim
-either example derives has to pass.
+through it — every network claim holds.
+[The office gateway](../../examples/office/gw01.atomos.yaml) is started alone
+without settings (`a_configuration_becomes_a_machine_that_starts`), which shows
+its pool, its journal on it and its vault opened by its TPM; every claim it
+makes is judged where its networks are bound and a world stands around it
+(`the_flagship_bound_by_atomos_test_holds_every_claim`): `atomos test` with its
+file server beside it, the provider in front of `external`, which it dials
+over PPPoE (Q-112), and the prober as the world. Every claim holds there,
+from inside and from its networks, and fails while it is broken.
 
 A router and a client boot side by side on **two wires**, each machine bundling
 its two cards into a bond in LACP (Q-116): the router serves two networks over

@@ -600,7 +600,7 @@ fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -
 /// How a name's test is broken: the machine's resolver told, for a moment,
 /// that the name is nowhere -- or, where it is not to resolve, or not to
 /// `address`, that it is there, at that address or at one of TEST-NET-1's.
-pub(super) fn answered_otherwise(name: &str, address: Option<&str>, not: bool) -> Breaker {
+fn answered_otherwise(name: &str, address: Option<&str>, not: bool) -> Breaker {
     let told = if not {
         format!(
             "    local-data: \"{name}. A {}\"",

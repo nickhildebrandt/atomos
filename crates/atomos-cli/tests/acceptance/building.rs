@@ -78,12 +78,8 @@ pub(crate) fn flagship_bound(at: &Path) -> PathBuf {
     ] {
         let text = std::fs::read_to_string(file).expect("the machine's file");
         let entry = format!("  - network: {network}\n");
-        assert!(
-            text.matches(&entry).count() == 1,
-            "{} names {network} once",
-            file.display()
-        );
-        let bound = text.replace(
+        let bound = crate::common::fixtures::edited(
+            &text,
             &entry,
             &format!("{entry}    socket: {socket}\n    tagged: false\n"),
         );
