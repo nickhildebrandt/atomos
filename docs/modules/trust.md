@@ -7,11 +7,56 @@ machine of a [project](../planning/projects.md) serves its clock over NTS with a
 certificate of the internal CA, or the project names a receiver of its
 telemetry, every machine of the project is to ask it as a device that was
 given the root does — derived, nobody writes it. This module
-puts the root, as the build that made it wrote it, where Debian's `ca-certificates`
-takes a local authority from, `/usr/local/share/ca-certificates/atomos-instance.crt`,
-and Debian's own `update-ca-certificates` puts it in the bundle every client
-reads, `/etc/ssl/certs/ca-certificates.crt`: curl, OpenSSL, GnuTLS and the
-Rust programs alike.
+puts the root, as the build that made it wrote it and ended by a line break,
+among the machine's own authorities,
+`/usr/local/share/ca-certificates/atomos-instance.crt`, and writes the bundle
+every client reads, `/etc/ssl/certs/ca-certificates.crt`, and the directory
+OpenSSL looks a root up in by the hash of its subject, `/etc/ssl/certs`: curl,
+OpenSSL, GnuTLS and the Rust programs alike.
+
+**The bundle is written as Debian's `update-ca-certificates` writes it**, byte
+for byte, for the same roots, by the module's own code
+(`atomos_modules::trust::bundle`), and no program runs for it:
+
+- the roots in the program's order: the distribution's, under
+  `/usr/share/ca-certificates`, then the machine's own, under
+  `/usr/local/share/ca-certificates`, each by its path, byte by byte;
+- the bundle, every root's file in that order, each ended by a line break;
+- a link `<name>.pem` to each root's file, named as the program names it — the
+  file's name without `.crt`, a space and a comma made `_`, a parenthesis `=`;
+- a link `<hash>.<n>` to each of those, as `openssl rehash` names it: the hash
+  of the certificate's subject (OpenSSL's `X509_NAME_hash`,
+  `atomos_cryptography::tls::trust::Hashed`) and its count among those whose
+  subjects share it, in the order of the links' names; a certificate already
+  linked by its hash is not linked again.
+
+The roots are read as the program reads them: every `.crt` file under the
+two directories, however deep, a link that ends at a file read as that file.
+The directory is left as a fresh run of the program leaves it: every link
+into the roots' directories taken away, however deep, and every link by a hash
+in the directory itself, before the bundle and the links are written, and
+every link left ending nowhere after.
+
+The distribution's roots are those Debian's `ca-certificates` ships,
+installed through the package module, until atomos reads Mozilla's own list.
+A later run of the package's own trigger, under the package module's grant
+(§15.5), finds nothing to change while the package is installed. What the
+program would read besides the roots is held to what the bundle is written
+as, and the build refused, naming it, where it is not:
+
+- the package's list, `/etc/ca-certificates.conf`, names every root the
+  package ships, in their order, and leaves none out -- as the package writes
+  it when it is installed;
+- no other package laid a hook of the program's in
+  `/etc/ca-certificates/update.d` (Java's keystore, say), which no program
+  runs to tell of the root;
+- no link among the roots' files ends at a directory, which the program
+  would look for roots in;
+- no file of `/etc/ssl/certs` but the bundle and the roots' links holds a
+  certificate or a revocation list of its own that `openssl rehash` would
+  link by its hash (ssl-cert's snakeoil, a package's `.pem`): the directory is
+  written with the roots' links alone;
+- every root's file is one certificate.
 
 ## Parameters
 
@@ -40,22 +85,44 @@ None.
 
 ## Hardening
 
-Nothing runs: the bundle is made in the build sandbox, by Debian's program,
-and is files.
+Nothing runs: the bundle and its links are files the module writes. No
+program is run in the build sandbox for them, and the module calls neither
+door that makes a grant (CONTRIBUTING §3): the golden test holds that every
+program its build runs is the package module's dpkg. That no module *could*
+call a door is not held by the compiler yet -- both doors are public -- and
+is the grantdoors block's (roadmap M15.105).
 
 ## Tests
 
 **Mechanism (L1).** `crates/atomos-modules/tests/golden.rs`: a machine of a
-project whose router serves its clock over NTS, built with the root bound, writes the root and nothing else (golden `trust/root`), installs
-`ca-certificates` and asks for `update-ca-certificates`; built without a root,
-it writes nothing and asks nothing.
+project whose router serves its clock over NTS, built with the root bound,
+writes the root, the bundle and its two links (golden `trust/root`), installs
+`ca-certificates`, and the sandbox runs nothing but the package module's
+dpkg; a root without a last line break is written with one, and is the
+bundle's member whole; built without a root, it writes nothing. The writer's
+own tests (`trust/bundle.rs`): each link named by the hash of its target's
+subject, two subjects of one hash counted `.0` and `.1`, the bundle's order
+and line breaks, a certificate given twice linked once, what the program
+would not read refused by its path; and as properties, the bundle read back is
+the roots given and each is found by its hash, and the bundle is the
+distribution's roots and then the machine's, each in its paths' order,
+whatever their names (the writer takes the roots as a set, by path, so the
+order they are given in cannot change a byte). The module's own
+(`trust/mod.rs`): a path followed through its links as the kernel follows
+them, the roots read as the program finds them, the package's list held to
+them, a hook refused, a certificate or revocation list of its own in the
+directory refused, and the directory left as a fresh run leaves it.
 
-**Oracle.** `update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_claim_asks`
-(`crates/atomos-modules/tests/trust.rs`): the file the module wrote, a root
-OpenSSL made, put where Debian's `update-ca-certificates` reads it, in a user
-and mount namespace over directories of the test's own; before the bundle is
-made the claim's own command fails, made it holds, broken by the claim's own
-breaker it fails, mended it holds again.
+**Oracle.** `update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_module_writes_them`
+(`crates/atomos-modules/tests/trust.rs`, the mechanism stage): Debian's
+`update-ca-certificates --fresh`, in a user and mount namespace over
+directories of the test's own, over every root of the `ca-certificates`
+package installed on the build machine, the root the module wrote and, beside
+it, two roots whose subjects share a hash, one of the package's given again,
+names the program changes for their links, one a directory down and a link to
+one of them — the bundle and every link equal to the module's, byte for byte; then the claim's
+own command holds, broken by the claim's own breaker it fails with the root's
+file still there, mended it holds again and the directory is as it was.
 
 **Derived claims**, from the project's entry of the first machine that serves
 its clock over NTS (`atomos.project.yaml: machines.name:<line>`), made
@@ -64,7 +131,7 @@ only where the root was there to give:
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `trust:root_installed` | L1 | `/usr/local/share/ca-certificates/atomos-instance.crt` is the root, whole | The authority is where Debian takes a local one from |
-| `trust:root_trusted` | L3 | `openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt` of the root: a self-signed root verifies against a bundle only where the bundle holds it | Every client reading the bundle trusts the instance's servers. Broken by taking the root aside and making the bundle afresh |
+| `trust:root_trusted` | L3 | `openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt` of the root: a self-signed root verifies against a bundle only where the bundle holds it, or the directory OpenSSL looks in by default links it by its hash | Every client reading the bundle or the directory trusts the instance's servers. Broken by setting aside every member of the bundle that is the root's file, byte for byte, and the link by its hash that names the root's own link, the root's file left where it is; a bundle with no such member, or no such link, fails the breaker |
 | `trust:root_lasts` | L3 | `openssl x509 -checkend` of the root, sixty days in seconds: it does not end before then | It fails from the day [the keyring's watch](../boot/atomos-keyring.md#the-expiry-watch) on the issuing machine begins to say the root ends, on every machine that trusts it, while there is time to renew it (Q-162). Broken by laying a root that ends in thirty days over it |
 
 **Scenario.** `a_desk_keeps_its_clock_through_the_router_it_goes_out_by`
@@ -73,6 +140,10 @@ the router booted beside it -- its vault opened by its hypervisor, its clock
 served over NTS with the certificate the keyring issued -- holds both claims,
 asks the router's clock first and synchronises from it, and holds the
 project's test that the certificate the router shows on 4460 is trusted.
+`a_desk_trusts_the_instance_s_root_until_its_member_and_link_are_set_aside`
+(the same file) tests the same desk with every claim broken: `trust:root_trusted`
+and `trust:root_lasts` hold, fail while their breakers have set the root
+aside or laid one that ends sooner, and hold again once mended.
 
 ## Pitfalls
 

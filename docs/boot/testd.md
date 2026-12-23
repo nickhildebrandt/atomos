@@ -1274,8 +1274,8 @@ route out and its client's TLS. A page turned round is not served, and its
 name is not in the world: nothing answers it so.
 
 The claim's client trusts what OpenSSL trusts by default -- on Debian the
-bundle `update-ca-certificates` makes, which the default file is a link to,
-and the directory beside it, which `SSL_CERT_DIR` names instead. A test image
+bundle of the machine's roots, which the default file is a link to, and the
+directory beside it, which `SSL_CERT_DIR` names instead. A test image
 whose world serves a page is told the world's authority in a drop-in of its
 own over the daemon's unit, `SSL_CERT_DIR`, beside every authority the
 machine trusts, as `atomos-dyndns` is told it for the world's provider; an

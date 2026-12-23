@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_testkit::kernel_module::object;
 
 use common::build;
@@ -53,12 +53,9 @@ impl Sandbox for KernelPackaging {
         Some(&common::sandboxes::Chooses)
     }
 
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        let commands = grant.commands();
+        let environment = grant.variables();
         let mut asked = self.asked.lock().expect("nothing else holds it");
         // What dpkg was handed, by name, and what it ran with.
         asked.extend(common::sandboxes::handed(commands));

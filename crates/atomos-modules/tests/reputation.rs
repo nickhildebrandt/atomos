@@ -20,7 +20,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::Module as _;
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
 use atomos_modules::threats::Threats;
@@ -506,12 +506,7 @@ fn threats_ran_in(step: &Step, image: &mut Rootfs, sandbox: &dyn Sandbox) -> Res
 struct Giving;
 
 impl Sandbox for Giving {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        _: &[Vec<String>],
-        _: &std::collections::BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         Ok(())
     }
 

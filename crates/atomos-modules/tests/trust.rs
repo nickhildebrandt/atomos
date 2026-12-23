@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `trust` against Debian's own `update-ca-certificates` (round 15).
+//! `trust` against Debian's own `update-ca-certificates` (round 15), and the
+//! machine's own OpenSSL looking its roots up.
 
 mod common;
 
+use std::collections::BTreeMap;
+use std::path::Path;
+
 use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::project::Trust;
+use atomos_modules::trust::bundle::{self, Bundle};
 use atomos_testkit::timeout::Timeout;
 
 /// What a script says and whether it worked, run as root of a user and mount
 /// namespace in which the authorities' directories are those under `at`:
-/// the bundle the program makes, the local authorities, its hooks -- none,
-/// so that the build machine's own are not asked -- and a `/run` of its own.
-fn inside(at: &std::path::Path, script: &str) -> (bool, String) {
+/// the bundle and its links, the local authorities, the program's hooks --
+/// none, so that the build machine's own are not asked -- and a `/run` of
+/// its own.
+fn inside(at: &Path, script: &str) -> (bool, String) {
     let bound = format!(
         "mount --bind {at}/certs /etc/ssl/certs && \
          mount --bind {at}/local /usr/local/share/ca-certificates && \
@@ -45,9 +51,117 @@ fn inside(at: &std::path::Path, script: &str) -> (bool, String) {
     )
 }
 
+/// Every root Debian's `ca-certificates` lays on this machine: each `.crt`
+/// file under its directory, however deep, by its path.
+fn distributed(directory: &Path, roots: &mut BTreeMap<String, Vec<u8>>) {
+    for entry in std::fs::read_dir(directory).expect("the package's directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            distributed(&path, roots);
+        } else if path.extension().is_some_and(|ending| ending == "crt") && path.is_file() {
+            let bytes = std::fs::read(&path).expect("a root");
+            roots.insert(path.display().to_string(), bytes);
+        }
+    }
+}
+
+/// What `update-ca-certificates` left in `certs`: the bundle, and each
+/// link by its path in `/etc/ssl/certs` and its target.
+fn left(certs: &Path) -> Bundle {
+    let mut links = BTreeMap::new();
+    for entry in std::fs::read_dir(certs).expect("the directory") {
+        let entry = entry.expect("an entry");
+        if entry.file_type().expect("its type").is_symlink() {
+            let target = std::fs::read_link(entry.path()).expect("a link");
+            links.insert(
+                format!(
+                    "{}/{}",
+                    bundle::DIRECTORY,
+                    entry.file_name().to_string_lossy()
+                ),
+                target.display().to_string(),
+            );
+        }
+    }
+    Bundle {
+        contents: std::fs::read(certs.join("ca-certificates.crt")).expect("the bundle"),
+        links,
+    }
+}
+
+/// Laid in `local`, the machine's own roots' directory, beside the
+/// module's: two roots whose subjects share a hash, one of the package's
+/// given again, names the program changes for their links, one a directory
+/// down -- which `find | sort` puts between the others -- and a link to one
+/// of them, which its `find -L` reads as the file. Each by the path the
+/// program reads it at, and what it reads.
+fn laid_beside(local: &Path) -> Vec<(String, Vec<u8>)> {
+    let first = include_str!("fixtures/trust/same-subject-first.pem");
+    let beside = [
+        ("Same subject (first).crt", first),
+        (
+            "deeper/Same subject (second).crt",
+            include_str!("fixtures/trust/same-subject-second.pem"),
+        ),
+        (
+            "ISRG Root X1, again.crt",
+            include_str!("fixtures/trust/isrg-root-x1.pem"),
+        ),
+    ];
+    std::fs::create_dir_all(local.join("deeper")).expect("a directory");
+    for (name, pem) in beside {
+        std::fs::write(local.join(name), pem).expect("written");
+    }
+    std::os::unix::fs::symlink(
+        "Same subject (first).crt",
+        local.join("linked to the first.crt"),
+    )
+    .expect("linked");
+    beside
+        .into_iter()
+        .chain([("linked to the first.crt", first)])
+        .map(|(name, pem)| (format!("{}/{name}", bundle::LOCAL), pem.as_bytes().to_vec()))
+        .collect()
+}
+
+/// Verifies: a file among the roots that holds no certificate stops the
+/// build, which names it, rather than leaving a bundle without it.
+/// Technique: error guessing -- what may lie among the machine's own roots
+/// in a root's place. Oracle: the program, which says it cannot read the
+/// file.
+#[test]
+fn a_root_s_file_that_holds_no_certificate_stops_the_build_and_is_named() {
+    let mut router = common::neighbouring_router();
+    router
+        .trust
+        .as_mut()
+        .expect("the router's clock is of the internal CA")
+        .root = Some(include_str!("fixtures/trust/office-root.pem").to_owned());
+    let mut image = common::image();
+    let broken = format!("{}/Broken.crt", bundle::LOCAL);
+    image
+        .write(&broken, b"no certificate", 0o644)
+        .expect("written");
+    let why = common::try_build_into(
+        &mut image,
+        &router,
+        &common::sandboxes::Recording::default(),
+    )
+    .expect_err("a root that is none is no bundle");
+    assert!(
+        why.contains(&format!("{broken} is no root")) && why.contains("it holds 0 certificates"),
+        "{why}"
+    );
+}
+
+/// Verifies: the trust module's bundle and links are Debian's, byte for
+/// byte, and its claim holds of them, fails broken and holds mended.
+/// Technique: differential. Oracle: Debian's `update-ca-certificates`, a
+/// fresh run over the package this machine has installed and the root the
+/// module wrote; and the claim's own command, `openssl verify`.
 #[test]
 #[ignore = "an oracle: needs update-ca-certificates, openssl and unshare, and the mechanism stage runs it"]
-fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_claim_asks() {
+fn update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_module_writes_them() {
     let temporary = common::directory("trust");
     let at = temporary.path();
     for directory in ["certs", "local", "hooks"] {
@@ -85,15 +199,66 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
     // certificate of the internal CA, built with the root bound; the file it
     // wrote, where the program takes it from.
     let mut gw = common::neighbouring_router();
-    gw.trust.as_mut().expect("trusted").root = Some(root.clone());
+    gw.trust.as_mut().expect("trusted").root = Some(root);
     let built = common::built_assembled(gw);
     let written = built.image.read(Trust::FILE).expect("the root, written");
     let local = Trust::FILE
-        .strip_prefix("/usr/local/share/ca-certificates/")
+        .strip_prefix(&format!("{}/", bundle::LOCAL))
         .expect("among the local authorities");
     std::fs::write(at.join("local").join(local), written).expect("written");
+    // And beside it, what the package's roots may not hold.
+    let beside = laid_beside(&at.join("local"));
 
-    let claims = derive(&built.config);
+    // The program over the package's roots, every one listed as the
+    // package lists them -- by their paths, sorted as the C locale sorts --
+    // and the module's: a fresh run, into a directory that holds nothing.
+    let mut roots = BTreeMap::new();
+    distributed(Path::new(bundle::DISTRIBUTED), &mut roots);
+    assert!(roots.len() > 100, "the package's roots: {}", roots.len());
+    let mut listed = String::new();
+    for path in roots.keys() {
+        listed.push_str(
+            path.strip_prefix(&format!("{}/", bundle::DISTRIBUTED))
+                .expect("under the package's directory"),
+        );
+        listed.push('\n');
+    }
+    std::fs::write(at.join("ca-certificates.conf"), listed).expect("written");
+    roots.insert(Trust::FILE.to_owned(), written.to_vec());
+    roots.extend(beside);
+    let (ran, said) = inside(
+        at,
+        &format!(
+            "LC_ALL=C.UTF-8 update-ca-certificates --fresh --certsconf {}/ca-certificates.conf",
+            at.display()
+        ),
+    );
+    assert!(ran, "{said}");
+    let debian_s = left(&at.join("certs"));
+    let module_s = bundle::written(&roots).expect("a bundle");
+    assert_eq!(
+        debian_s.links.len(),
+        module_s.links.len(),
+        "{:?}",
+        debian_s
+            .links
+            .keys()
+            .filter(|link| !module_s.links.contains_key(*link))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(debian_s.links, module_s.links);
+    assert!(debian_s.contents == module_s.contents, "the bundles differ");
+
+    // The directory as both write it, which the claim asks, breaks and
+    // mends.
+    broken_and_mended(at, &built.config, &module_s);
+}
+
+/// That `trust:root_trusted` of `config` holds of the directory under `at`
+/// as both write it, `written`; fails broken, with the root's file still
+/// there; and, mended, holds again, the bundle and the link as they were.
+fn broken_and_mended(at: &Path, config: &atomos_config::schema::Config, written: &Bundle) {
+    let claims = derive(config);
     let trusted = claims
         .iter()
         .find(|claim| claim.id == "trust:root_trusted")
@@ -105,23 +270,31 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
         panic!("broken by commands: {:?}", trusted.breaker);
     };
     let asked = argv.join(" ");
-
-    // Before the bundle is made, the root is in none.
-    let (before, said) = inside(at, &format!("{asked} 2>&1"));
-    assert!(!before, "verified with no bundle: {said}");
-    // Made, it holds; broken, it does not; mended, it holds again.
-    let (holds, said) = inside(
-        at,
-        &format!("/usr/sbin/update-ca-certificates >/dev/null && {asked}"),
-    );
+    // It holds; broken, it does not, with the root's file still there;
+    // mended, it holds again, the bundle and the link as they were.
+    let (holds, said) = inside(at, &format!("{asked} 2>&1"));
     assert!(holds, "{said}");
     let (broken, said) = inside(
         at,
-        &format!("{breaks} >/dev/null && {asked}; status=$?; {mends} >/dev/null; exit $status"),
+        &format!(
+            "( {breaks} ) && test -f {} && {asked} 2>&1; status=$?; ( {mends} ) && exit $status",
+            Trust::FILE
+        ),
     );
     assert!(!broken, "held while broken: {said}");
+    assert!(
+        said.contains("unable to get local issuer certificate")
+            || said.contains("self-signed certificate"),
+        "{said}"
+    );
     let (mended, said) = inside(at, &asked);
     assert!(mended, "not mended: {said}");
+    let mended = left(&at.join("certs"));
+    assert_eq!(mended.links, written.links);
+    assert!(
+        mended.contents == written.contents,
+        "the bundle not as it was"
+    );
 }
 
 /// The router's resolver, as `unbound.conf` in `at`: its own name and its

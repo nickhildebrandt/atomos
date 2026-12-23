@@ -87,7 +87,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::packages::{Built, Chosen, Packages};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_modulekit::sandbox::Refusal;
+use atomos_modulekit::sandbox::{Dpkg, Refusal};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
@@ -117,9 +117,6 @@ const SECURITY: &str = "http://deb.debian.org/debian-security";
 /// `debian-archive-keyring` package of the release ships it, carried by this
 /// module -- never a key that arrived with what it checks (§13).
 const KEYRING: &[u8] = include_bytes!("../data/debian-archive-keyring.pgp");
-
-/// dpkg, from the image, by its absolute path.
-const DPKG: &str = "/usr/bin/dpkg";
 
 /// Where the sandbox hands the packages over, as dpkg is given them: the
 /// build's own copy of each ([`atomos_modulekit::sandbox::Sandbox::archives`]).
@@ -727,7 +724,13 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // the build fetches each file, held to the hash the verified index
     // names, and hands it over where dpkg is told to look.
     let (commands, laid) = match doing {
-        Doing::Unpacking(path) => (vec![dpkg_install(&[], [path.to_owned()])], Vec::new()),
+        Doing::Unpacking(path) => (
+            vec![Dpkg::Install {
+                archives: vec![path.to_owned()],
+                depends_forced: false,
+            }],
+            Vec::new(),
+        ),
         Doing::Laying | Doing::Installing(_) => {
             let packages = build.sandbox.packages().ok_or_else(|| {
                 refused(Refusal(
@@ -766,7 +769,7 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // that none is half-installed, which is what the step stands on, and the
     // step has run its program as every package step does.
     let commands = if commands.is_empty() {
-        vec![vec![DPKG.to_owned(), "--audit".to_owned()]]
+        vec![Dpkg::Audit]
     } else {
         commands
     };
@@ -791,7 +794,7 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // step did and not a copy of a root filesystem.
     build
         .sandbox
-        .run(build.image, &commands, &environment())
+        .dpkg(build.image, &commands, &environment())
         .map_err(refused)?;
     // What the extractor laid is dpkg's now, or goes.
     not_installed(build.image, &laid)?;
@@ -856,35 +859,27 @@ fn root(packages: &dyn Packages) -> Result<(Vec<Chosen>, Vec<Vec<Chosen>>), Refu
 /// scripts find what it needs -- and each batch after them in one of its own,
 /// as debootstrap and mmdebstrap install. Nothing where there is nothing to
 /// install.
-fn commands(essential: &[Chosen], batches: &[Vec<Chosen>]) -> Vec<Vec<String>> {
+fn commands(essential: &[Chosen], batches: &[Vec<Chosen>]) -> Vec<Dpkg> {
     let handed = |all: &[Chosen]| {
         all.iter()
             .map(|chosen| format!("{HANDED}/{}", chosen.file.file))
             .collect::<Vec<_>>()
     };
-    let first =
-        (!essential.is_empty()).then(|| dpkg_install(&["--force-depends"], handed(essential)));
+    let first = (!essential.is_empty()).then(|| Dpkg::Install {
+        archives: handed(essential),
+        depends_forced: true,
+    });
     first
         .into_iter()
         .chain(
             batches
                 .iter()
                 .filter(|batch| !batch.is_empty())
-                .map(|batch| dpkg_install(&[], handed(batch))),
+                .map(|batch| Dpkg::Install {
+                    archives: handed(batch),
+                    depends_forced: false,
+                }),
         )
-        .collect()
-}
-
-/// `dpkg --install` of `files`, by dpkg's absolute path, with `more` before
-/// them: keeping a configuration file this project wrote before the package
-/// arrived, which dpkg does anyway when nobody can be asked -- said, so that
-/// it is a decision and not a default nobody wrote down.
-fn dpkg_install(more: &[&str], files: impl IntoIterator<Item = String>) -> Vec<String> {
-    [DPKG, "--install", "--force-confold"]
-        .iter()
-        .chain(more)
-        .map(|argument| (*argument).to_owned())
-        .chain(files)
         .collect()
 }
 
