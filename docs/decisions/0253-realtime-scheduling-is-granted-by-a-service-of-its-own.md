@@ -1,0 +1,232 @@
+# 0253 — Realtime scheduling is granted by a service of its own
+
+**Date:** 2026-12-22 · **Status:** accepted (coordinator, 2026-12-22; amends
+the place R22.47 names, not its contract) · **Amends:**
+[0220](0220-the-media-stack-is-a-module-of-its-own.md) (point 3: the grant
+is this program's, not the login daemon's; the rest of the point stands) · **Paragraphs:** §5, §12, §12b,
+§15 · rulebook R22.35, R22.47 · roadmap M22.150, M22.100, M22.16, M22.9 · decisions
+[0216](0216-a-peer-s-identity-by-its-pidfd.md), 0220 (the media stack), the
+coordinator's
+disposition of media1's review (2026-12-21: "one realtime mechanism ... no
+RTKit and no polkit dependency"), and the coordinator's decisions on the
+block's review (2026-12-22: a separate service on RealtimeKit's interface;
+the starvation canary built now; the threads capped at what PipeWire uses);
+[measurement 0188](../measurements/0188-the-realtime-threads-the-sound-server-holds.md)
+
+## Context
+
+A thread that must keep a deadline runs ahead of every ordinary thread only
+under a realtime policy: the compositor's KMS thread, which commits a frame
+before the screen's next refresh, and the sound server's data threads, which
+fill the card's buffer before it runs dry. No program of a person's may set
+one for itself -- the desktop's services run with `RestrictRealtime=yes`,
+nobody's `RLIMIT_RTPRIO` is raised, and Debian's `pipewire` group with its
+limit of 95 is never used (decision 0220) -- so the policy is granted from
+outside.
+
+R22.47 and M22.100 say how: a caller-checked grant, `SCHED_RR` with
+`SCHED_RESET_ON_FORK` at a bounded priority, to a thread of the caller's own
+that has set `RLIMIT_RTTIME`, within RealtimeKit's bounds -- priority 20 at
+most, 200 ms of realtime time at most -- answered on the interface PipeWire's
+`module-rt` already speaks, RealtimeKit's `org.freedesktop.RealtimeKit1` on
+the system bus. They name the login daemon as the one that grants it.
+
+The login daemon was built (M22.16, `docs/desktop/login.md`) as a service
+account in group `shadow`, which runs PAM and reads the passwords' hashes,
+with **no capability** and `ProtectProc=invisible`: it reads only its own
+pidfd's `fdinfo`, logind's records and the scopes' `cgroup.procs`. The grant
+needs what that design rules out:
+
+- **`CAP_SYS_NICE`.** `sched_setscheduler(2)` on another user's thread, and a
+  realtime policy above the caller's `RLIMIT_RTPRIO`, are refused without it
+  -- RealtimeKit holds it for the same reason.
+- **Another user's `/proc/<pid>`.** That the caller bounded its realtime
+  time is said only in `/proc/<pid>/limits` (or by `prlimit(2)`, which needs
+  `CAP_SYS_RESOURCE` for another user's process), and that the thread is the
+  caller's only in `/proc/<pid>/task/<tid>`; `ProtectProc=invisible` hides
+  both.
+- **`RestrictRealtime=` lifted.** systemd's filter refuses a realtime policy
+  in every `sched_setscheduler(2)` of the unit's, whoever's thread it names.
+- **An endpoint every user's process may send to**: the system bus, whose
+  messages a service parses before it judges their sender.
+
+## Decision
+
+1. **The grant is a program of its own, `atomos-realtime`** -- a crate,
+   a system service and an account of its own -- the one process that holds
+   `CAP_SYS_NICE`. The login daemon stays as it was built: no capability,
+   `ProtectProc=invisible`, no bus endpoint of its own. A process that reads
+   password hashes and runs PAM's modules does not also hold a scheduling
+   capability and parse what any process sends on the system bus; a process
+   that holds that capability does not read password hashes (CONTRIBUTING
+   §12, one job and least privilege per program). The contract is R22.47's
+   and M22.100's unchanged; only its place moves.
+2. **One interface, RealtimeKit's.** The service owns
+   `org.freedesktop.RealtimeKit1` on the system bus and answers
+   `MakeThreadRealtime` and `MakeThreadRealtimeWithPID`, and the properties
+   `MaxRealtimePriority` (20, the sound server's bound), `RTTimeUSecMax`
+   (200000) and `MinNiceLevel` (0). PipeWire asks it as it is; Mutter's KMS thread asks the same
+   interface, and the atomos compositor's KMS thread (M22.9) is to ask it
+   too, through `atomos-dbus` -- one way for both, where R22.47 named a
+   method of the login daemon's Varlink interface for the compositor. A
+   raised nice level (`MakeThreadHighPriority`) is refused: the grant is
+   realtime scheduling alone.
+3. **Who may ask**, judged by the bus's pidfd of the caller
+   (`GetConnectionCredentials`' `ProcessFD`) through `atomos-peer` (decision
+   0216), never by a number the caller says:
+   - the **compositor**: the leader of a logind session of class `user`
+     opened through the PAM service `atomos-desktop`, that session in the
+     foreground of its seat (`SEAT=`, `ACTIVE=1`), at priority 1 at most --
+     R22.47's `SCHED_RR` 1 for the KMS thread, so that a frame never waits
+     on the sound;
+   - the **sound server**: a process of `pipewire.service` or of
+     `pipewire-pulse.service` -- PipeWire's server of PulseAudio's
+     protocol, whose data threads carry the sound of every PulseAudio
+     program -- in `session.slice` of a person's own manager, the person
+     having a session in the foreground of a seat (`ACTIVE_SEATS=`), at
+     priority 20 at most.
+   WirePlumber asks as well and is refused: it decides where sound goes and
+   moves none, so a late WirePlumber delays a change of route, never a
+   buffer. A login over SSH is at no seat. Within one person the sound server's unit
+   is a hurdle, not a boundary (decision 0216, "What it holds"); the
+   boundary is the person at the screen.
+4. **What is granted.** The priority asked for, within the caller's bound;
+   the thread one of the caller's own, named by a pidfd of the thread
+   (`PIDFD_THREAD`) and found among `/proc/<pid>/task`; the caller's hard
+   `RLIMIT_RTTIME` set by itself and at most 200 ms; the caller and the
+   thread both still there after the checks. Then `SCHED_RR |
+   SCHED_RESET_ON_FORK` -- round robin, not first-in first-out: the brief
+   of this block asked for "`SCHED_FIFO`/`SCHED_RR`", R22.47 and
+   RealtimeKit grant round robin alone, which shares the processor between
+   threads of one priority where `SCHED_FIFO` lets one keep it. A thread
+   that ended between the last check and the call may have left its number
+   to another: the scheduling read of the number just before the call is
+   set back on it, and the call refused. Nothing raises a limit of the
+   caller's.
+5. **Said and limited.** Every grant and every refusal is a journal line
+   with the thread, the process, the user and why -- refusals of a raised
+   nice level and of malformed arguments among them. A user is answered at
+   most 25 times in 20 s (RealtimeKit's burst limit), counted per user, the
+   first refusal of a window said and the rest not; the calls whose caller
+   the bus cannot tell (it left before it was asked about) are counted
+   together alike. A person's sound server holds at most 2 threads at
+   realtime at once -- one data loop each of `pipewire` and
+   `pipewire-pulse`, all PipeWire asks for on the desktop (measurement
+   0188) -- and their compositor 1, its KMS thread; each held by its pidfd
+   until it ends: the rate bounds how fast, this how much. RealtimeKit's
+   `threads-per-user-max` of 25 is as many processors as a person could
+   keep busy; this is the two a sound server runs on. What a call costs is
+   bounded before it is read: arguments are decoded only of the methods'
+   own signatures, property names read in place, and an error repeats at
+   most 64 characters of a caller's text.
+6. **The unit.** Its own account (§12b), `Type=notify`, started by the
+   system bus for its name's first call through systemd
+   (`SystemdService=`); one capability; under the baseline but for two
+   directives, a case of the closed list (`Exception::RealtimeGrant`):
+   `RestrictRealtime` and `ProtectProc` lifted, `ProcSubset=pid` kept. The
+   bus's policy lets its account alone own the name, and every account call
+   it. It is laid with the desktop session. Its memory (96 MiB) holds a
+   call of the system bus's largest size, 32 MiB, beside the 16 MiB its
+   connection keeps waiting, so that no caller ends it by size; should it
+   end all the same, it is started again after a wait that grows, with no
+   start limit, so that no caller stops it for good. The policy file is
+   XML from its first line: the system bus skips a file of `system.d` it
+   cannot parse -- a `#` header line makes one -- and goes on refusing
+   every call to the name. Three threads, and one task spare.
+7. **The starvation canary**, on RealtimeKit's model, built with the grant
+   (`atomos_realtime::canary`): a thread of the service's own at the top of
+   ordinary scheduling, nice -20, cheeps every 250 ms, and a watchdog
+   thread, `SCHED_FIFO` at 21 -- above every grant -- looks as often.
+   Unheard past 750 ms, realtime threads have kept the processors from
+   ordinary ones: every thread granted is demoted to `SCHED_OTHER` at once,
+   by its pidfd as it was granted, grants are refused for 300 s
+   (RealtimeKit's `canary-refuse-sec`), and one warning says how long the
+   canary went unheard and which threads were demoted, written after the
+   demotion; a thread that could not be demoted is an error line of its
+   own. The threshold is under a second because the kernel's throttle
+   (`sched_rt_runtime_us`, 950 ms of every second) gives ordinary threads
+   the rest of each second: RealtimeKit's ten seconds are never reached
+   under it. A look of the watchdog's more than twice the cheep after its
+   last says the machine stood still -- suspended, or a virtual machine's
+   processors not run -- and the silence counts from then. The grant and
+   the watchdog share one lock: a grant is judged and made holding it, and
+   the demotion takes every thread held holding it, so no thread is
+   granted unseen while the others are demoted. Where the canary's nice
+   value or the watchdog's policy cannot be set, nothing guards the grants,
+   and no thread is granted at all, said once as the service starts and
+   in each refusal.
+
+## Alternatives not taken
+
+- **In the login daemon, as R22.47 first said.** It would give
+  `CAP_SYS_NICE`, every other user's `/proc` and a system-bus endpoint to
+  the process that runs PAM and reads `/etc/shadow`, and it would wait for
+  the login daemon's wiring into the desktop module, which waits for the
+  desktop's session template. If the owner prefers it there, the crate's
+  service loop runs as a thread of the login daemon's unchanged; the
+  login daemon's unit then takes the exception and the capability.
+- **RealtimeKit.** A daemon with polkit beside it, root with three
+  capabilities, and a polkit policy deciding by `allow_active` -- what
+  decision 0220's disposition ruled out.
+- **The callers' units with `LimitRTPRIO=` and no grant.** Any process of
+  the person may move into the unit's group and inherit nothing, but a
+  realtime priority limit is a process's own to use on any of its threads,
+  with no caller check and no per-thread bound.
+- **Reading the realtime limit with `prlimit(2)`** instead of
+  `/proc/<pid>/limits`: it needs `CAP_SYS_RESOURCE`, which can raise any
+  limit of any process.
+- **No canary, the kernel's throttle and the bounds alone** (this
+  decision's first proposal): the throttle leaves ordinary threads a
+  twentieth of each processor, which is what a process of the person's
+  that joined the sound server's group, its threads each blocking now and
+  then, could leave everyone else. The coordinator decided best by
+  default: the protection built now, not after a measurement.
+- **RealtimeKit's thresholds** (a cheep every 5 s, 10 s unheard): under
+  the throttle an ordinary thread is never kept waiting a full second, so
+  they never fire.
+- **RealtimeKit's 25 threads a person**: as many processors kept from
+  ordinary threads as a person could have granted.
+- **`sched_setattr(2)`**, which systemd's `RestrictRealtime=` filter does
+  not see: setting a realtime policy past a filter that exists to refuse it
+  is a bypass, not a grant. The filter is lifted for this one unit, said in
+  it.
+
+## Consequences
+
+- R22.47's grant is built for the sound server (M22.150, for M22.100) and
+  ready for the compositor: no KMS thread exists yet (the compositor commits on its main
+  thread, M22.9), so the compositor's caller check is tested against
+  logind's records alone until M22.9 asks.
+- The login daemon's row (M22.16) no longer carries the realtime grant;
+  `oom_score_adj` stays `OOMScoreAdjust=` of the system units (DQ-3).
+- **Only realtime threads starve it.** Ordinary threads, however many and
+  however busy, never keep the canary from running: the kernel's fair
+  scheduler (EEVDF) places a thread that slept first as it wakes. Measured
+  on the build VM: a canary under `SCHED_IDLE`, on the one processor 25
+  busy threads of nice 0 shared, waited 2.5 ms a wake on average. So no
+  ordinary load demotes a grant -- and no test without `CAP_SYS_NICE` can
+  starve it: the service's tests stand its silence in at the clock it reads
+  (`Settings::clock`).
+- **What the canary does not see.** It sees processors taken from ordinary
+  threads; it does not see a share cut short. A granted thread that leaves
+  its processor at times, or more processors than such threads, lets the
+  canary run between, and the machine keeps the rest: that case is bounded
+  by the two threads a sound server holds. Nor does it tell one processor
+  of a virtual machine not run by its host, while another runs the
+  watchdog, from starvation: there the grants are demoted in error, said
+  as any demotion is.
+- Tests: unit and property tests of the bounds, the limits reader, the
+  caller check, the rate and the canary's judgement; the grant against
+  real threads with a scheduler of the test's own; the service on a bus of
+  the test's own, with the review's scenario -- 25 threads granted, each
+  running 150 ms and blocking a moment on one processor, the canary's
+  silence stood in for at the clock it reads -- demoted and the next grant
+  refused; the program on it, and
+  the policy file on a bus that refuses as the system bus does; the fuzz
+  target `read_realtime_files`; and in QEMU, the grant's canary at nice -20
+  and its watchdog at `SCHED_FIFO` 21, one data thread each of PipeWire and
+  of its PulseAudio server at the granted priority for the person at the
+  screen, refusals for WirePlumber, for a process of the person's over SSH
+  and for root's, the refusal as at no seat's screen once the person is
+  logged in over SSH alone (one session held open), and the canary never
+  found starved.

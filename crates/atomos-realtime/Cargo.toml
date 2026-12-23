@@ -1,0 +1,46 @@
+[package]
+name = "atomos-realtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else"
+
+[dependencies]
+# The system bus: the name taken, the calls answered, and the caller named
+# by the bus's pidfd of it (decision 0150).
+atomos-dbus = { workspace = true }
+# An error said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# Its journal lines' priorities, and READY=1 said to systemd.
+atomos-journal = { workspace = true }
+# Who asks, judged by its pidfd, the one way every system service judges
+# it (decision 0216): a session's leader, or a unit of a person's manager.
+atomos-peer = { workspace = true }
+# The kernel: a thread's pidfd, its scheduling set, and a process's own
+# (decision 0125).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# systemd's notify socket of the program's test read within its bound,
+# a signal's interruption read again (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# Every wait of a test bounded by its category (§7, §5d rule 35), and the
+# files a judgment reads written under a test's own directory.
+atomos-testkit = { workspace = true }
+# The grant's bounds and the rate held to any input (§7); the reader of a
+# process's limits is held to any input by the afl target
+# fuzz/targets/read_realtime_files.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

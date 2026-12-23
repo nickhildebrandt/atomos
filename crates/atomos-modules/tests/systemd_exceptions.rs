@@ -76,3 +76,30 @@ fn a_packet_filter_s_table_is_a_case_with_the_same_call_and_its_own_reason() {
         }
     }
 }
+
+#[test]
+fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_more() {
+    // Decision 0253: it sets another user's thread's realtime policy, which
+    // RestrictRealtime refuses whoever's thread it names, and it reads the
+    // caller's /proc/<pid>/limits and task list, which ProtectProc=invisible
+    // hides. Those two are lifted; ProcSubset=pid and every other directive
+    // stay, and no call is added.
+    let unit = unit_of(&plain().excepted(Exception::RealtimeGrant));
+    let rendered = directives(&unit);
+    assert!(!rendered.contains_key("RestrictRealtime"), "{unit}");
+    assert!(!rendered.contains_key("ProtectProc"), "{unit}");
+    assert_eq!(rendered["ProcSubset"], "pid");
+    assert!(!rendered.contains_key("X-AtomosWholeProc"), "{unit}");
+    assert!(
+        unit.contains("SystemCallFilter=@system-service\nSystemCallErrorNumber"),
+        "no call beyond the baseline's set: {unit}"
+    );
+    assert!(
+        unit.contains("has RestrictRealtime lifted, because setting another user's thread's"),
+        "{unit}"
+    );
+    let mut baseline = directives(&unit_of(&plain()));
+    baseline.remove("RestrictRealtime");
+    baseline.remove("ProtectProc");
+    assert_eq!(rendered, baseline);
+}

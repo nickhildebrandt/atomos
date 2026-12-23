@@ -407,8 +407,8 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_config::schema::desktop::{
-        ALARMS, APPS, ARCHIVE_READER, COMPOSITOR, FILES_THUMBNAILER, INTERNAL_PROGRAMS, SCHEMAS,
-        SECRETS, WAKE,
+        ALARMS, APPS, ARCHIVE_READER, COMPOSITOR, FILES_THUMBNAILER, INTERNAL_PROGRAMS, REALTIME,
+        SCHEMAS, SECRETS, WAKE,
     };
     use atomos_modulekit::rootfs::Rootfs;
 
@@ -459,6 +459,7 @@ pub(crate) mod tests {
         for (program, name) in [
             (COMPOSITOR, "atomos-compositor"),
             (WAKE, "atomos-wake"),
+            (REALTIME, "atomos-realtime"),
             (ALARMS, "atomos-clocks-alarms"),
             (SECRETS, "atomos-secret-service"),
             (FILES_THUMBNAILER, "atomos-files-thumbnailer"),

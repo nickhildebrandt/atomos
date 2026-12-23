@@ -1,0 +1,7 @@
+UID=1000
+ACTIVE=1
+STATE=active
+CLASS=user
+SCOPE=session-4.scope
+SERVICE=sshd
+LEADER=900

@@ -205,7 +205,7 @@ mod tests {
             "UI_DEV_CREATE and UI_DEV_DESTROY",
             "UI_GET_SYSNAME",
             // `shutdown(2)` of a socket's reading, which bounds the broker's
-            // read of a connection it lets go (decision 0228's amendment).
+            // read of a connection it lets go (decision 0228's amendment);
             "shutdown",
             // atomic kernel mode setting (decision 0157's amendment of
             // 2026-12-21): the client capabilities, the planes, every
@@ -251,8 +251,17 @@ mod tests {
             // (decision 0269).
             "ioctl_fbioput_con2fbmap",
             // `DRM_IOCTL_MODE_CLOSEFB`, a session's handover frame left on
-            // the screen for the next holder (decision 0294).
+            // the screen for the next holder (decision 0294);
             "close_framebuffer",
+            // a thread's scheduling, set and read (decision 0253);
+            "sched_setscheduler",
+            "sched_getscheduler",
+            "sched_getparam",
+            // a thread's nice value and processors, the starvation
+            // canary's (decision 0253).
+            "setpriority",
+            "sched_setaffinity",
+            "sched_getaffinity",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

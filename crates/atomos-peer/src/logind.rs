@@ -2,9 +2,11 @@
 
 //! Whether a person is logged in, as logind keeps it in
 //! `/run/systemd/users/<uid>`: its `STATE=` line, which is what sd-login's
-//! `sd_uid_get_state(3)` reads, and the person's display session, its
-//! `DISPLAY=` line, which `sd_uid_get_display(3)` reads. logind marks the
-//! file's other lines its own business; they are not read.
+//! `sd_uid_get_state(3)` reads; the person's display session, its
+//! `DISPLAY=` line, which `sd_uid_get_display(3)` reads; and the seats the
+//! person is in the foreground of, its `ACTIVE_SEATS=` line, which is what
+//! `sd_uid_get_seats(3)` reads when asked for the active ones. logind marks
+//! the file's other lines its own business; they are not read.
 
 /// A person's state, as `sd_uid_get_state(3)` names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,9 +99,20 @@ pub fn display(text: &str) -> Option<&str> {
         .filter(|id| !id.is_empty())
 }
 
+/// The seats logind's record of a person says the person has a session in
+/// the foreground of (`ACTIVE_SEATS=`, the names a space apart): none
+/// where the line is not there, as logind leaves it out for a person with
+/// no session at all.
+#[must_use]
+pub fn active_seats(text: &str) -> Vec<&str> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("ACTIVE_SEATS="))
+        .map_or_else(Vec::new, |seats| seats.split_ascii_whitespace().collect())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Error, State, display, read};
+    use super::{Error, State, active_seats, display, read};
 
     #[test]
     fn the_display_session_is_read_where_the_record_names_one() {
@@ -119,6 +132,31 @@ mod tests {
         for state in State::ALL {
             assert_eq!(read(&format!("STATE={}\n", state.word())), Ok(state));
         }
+    }
+
+    #[test]
+    fn the_seats_a_person_is_in_the_foreground_of_are_read_and_only_they() {
+        // As logind writes them: the person at seat0's screen, and logged
+        // in over SSH besides.
+        let record = "NAME=ada\nSTATE=active\nSESSIONS=4 c1\nSEATS=seat0\n\
+                      ACTIVE_SESSIONS=4 c1\nONLINE_SESSIONS=4 c1\nACTIVE_SEATS=seat0\n\
+                      ONLINE_SEATS=seat0\n";
+        assert_eq!(active_seats(record), ["seat0"]);
+        assert_eq!(
+            active_seats("ACTIVE_SEATS=seat0 seat-usb\n"),
+            ["seat0", "seat-usb"]
+        );
+        // Logged in over SSH alone: no seat at all, or none in front.
+        let none: Vec<&str> = Vec::new();
+        assert_eq!(
+            active_seats("STATE=active\nSESSIONS=4\nACTIVE_SESSIONS=4\nACTIVE_SEATS=\n"),
+            none
+        );
+        assert_eq!(
+            active_seats("STATE=online\nSEATS=seat0\nONLINE_SEATS=seat0\n"),
+            none
+        );
+        assert_eq!(active_seats(""), none);
     }
 
     #[test]

@@ -414,5 +414,7 @@ Waiting, each its own block:
    the compositor as the lock surface instead, while the lock itself is
    taken and released by the protocol.
 5. **The rest of M22.16**: the person's datasets opened at login (M6.27),
-   `oom_score_adj` and the KMS thread's realtime grant, the standby
-   power-off.
+   `oom_score_adj`, the standby power-off. The KMS thread's realtime grant
+   is not the daemon's: it is `atomos-realtime`'s, a program of its own
+   that holds `CAP_SYS_NICE` (decision 0253, M22.150), so that this daemon
+   keeps no capability and `ProtectProc=invisible`.

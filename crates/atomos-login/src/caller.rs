@@ -163,6 +163,7 @@ mod tests {
             kind,
             id: "c1".to_owned(),
             leader,
+            foreground: true,
         }
     }
 

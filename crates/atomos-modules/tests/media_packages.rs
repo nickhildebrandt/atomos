@@ -110,8 +110,8 @@ fn the_media_stack_s_closure_is_measured_and_holds_neither_rtkit_nor_polkit() {
         without.len(),
         added.len()
     );
-    // Realtime is the login daemon's grant alone (M22.100), with no RTKit
-    // and no polkit: nothing the stack pulls in brings either.
+    // Realtime is `atomos-realtime`'s grant alone (decision 0253), with no
+    // RTKit and no polkit: nothing the stack pulls in brings either.
     for name in ["rtkit", "polkitd"] {
         assert!(!added.contains(&name), "{name} among {added:?}");
     }

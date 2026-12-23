@@ -233,8 +233,8 @@ pub(crate) fn the_card_records(desktop: &Desktop) {
     }
     // The card's frames reach the file through PipeWire: at least one of
     // its periods. How much of the time recorded the file holds is said, not
-    // held to: on a loaded host the recorder, at an ordinary priority until
-    // M22.100, loses periods -- that no client misses one is M22.86's.
+    // held to: on a loaded host the recorder, at an ordinary priority (the
+    // grant is the sound server's alone, decision 0253), loses periods -- that no client misses one is M22.86's.
     let recorded = samples(&desktop.read_as_ada("heard.wav"));
     let seconds = f64::from(u32::try_from(recorded.len()).unwrap_or(u32::MAX)) / f64::from(RATE);
     println!("{MEASURED} recorded {seconds:.3} s from the card, of about 3");
@@ -252,9 +252,10 @@ pub(crate) fn the_card_records(desktop: &Desktop) {
 /// person, a read-only root and runtime directory but for the PulseAudio
 /// server's own, the person's service manager's socket hidden, System V's
 /// IPC of its own and, but for WirePlumber, a network of its own, and no
-/// thread at a realtime priority (none takes one, none is given before
-/// M22.100); PipeWire's locks made by its socket unit, as it cannot make
-/// them. Nothing in their journal, read by root, says the confinement
+/// thread at a realtime policy but what the grant gives (none takes one;
+/// `atomos-realtime` grants PipeWire's and its PulseAudio server's data
+/// loops `SCHED_RR`, decision 0253, and WirePlumber nothing); PipeWire's
+/// locks made by its socket unit, as it cannot make them. Nothing in their journal, read by root, says the confinement
 /// refused them anything.
 pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
     let units = SOUND_UNITS.join(" ");
@@ -334,7 +335,6 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
             "runtime=ro",
             pulse,
             "manager=hidden",
-            "policies=0",
         ] {
             assert!(
                 line.split(' ').any(|word| word == said),
@@ -345,6 +345,19 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
             line.split(' ')
                 .any(|word| word.starts_with("root=ro,") || word == "root=ro"),
             "{unit}'s root is writable: {line}"
+        );
+        // Ordinary threads alone, or beside them the grant's `SCHED_RR`
+        // (2) where the grant gives it: never `SCHED_FIFO` or a policy
+        // taken by the service itself. That PipeWire's data loops are
+        // granted is the grant's own claim (`acceptance::realtime`).
+        let policies: &[&str] = if unit == "wireplumber.service" {
+            &["policies=0"]
+        } else {
+            &["policies=0", "policies=0,2"]
+        };
+        assert!(
+            line.split(' ').any(|word| policies.contains(&word)),
+            "{unit}'s scheduling policies, of {policies:?}: {line}"
         );
         // The person's user mapped to itself, and nobody else: not root,
         // not the host's whole range.
@@ -491,7 +504,7 @@ fn the_sound_services_journal(desktop: &Desktop) -> String {
 
 /// Whether the kernel's stream ran at the first of the two reads in `said`,
 /// and whether still at the second. A stream PipeWire set up again between
-/// them -- an underrun, which its thread at an ordinary priority (M22.100)
+/// them -- an underrun, which a client's thread at an ordinary priority
 /// meets where the host is loaded, measured in QEMU -- ran, but not
 /// throughout: said, and no failure, as long as its pointer advanced.
 fn running_at_each_read(said: &str) -> (bool, bool) {

@@ -21,6 +21,9 @@
 //! - **the person's secrets**: atomos's own Secret Service, [`SECRETS`],
 //!   which keeps every app's passwords and keys sealed and hands them out
 //!   on the session bus only encrypted (decision 0242).
+//! - **realtime scheduling**: the service that grants it to the
+//!   compositor's and the sound server's threads of the person at the
+//!   screen, [`REALTIME`] (decision 0253).
 //!
 //! - **the atomos Desktop**: the person's session at boot -- the compositor,
 //!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
@@ -53,6 +56,11 @@ pub const ALARMS: &str = "/usr/lib/atomos/atomos-clocks-alarms";
 /// Where the build puts the broker that wakes the suspended machine for a
 /// person's alarm (decision 0138): beside atomos's other programs.
 pub const WAKE: &str = "/usr/lib/atomos/atomos-wake";
+
+/// Where the build puts the service that grants realtime scheduling to
+/// the compositor's and the sound server's threads (decision 0253): beside
+/// atomos's other programs.
+pub const REALTIME: &str = "/usr/lib/atomos/atomos-realtime";
 
 /// The alarm service's user unit, the one unit the broker that wakes the
 /// machine answers (`atomos_wake::peer::SERVICE`).
@@ -122,18 +130,19 @@ pub const ARCHIVE_READER: &str = "/usr/libexec/atomos/atomos-archive-reader";
 /// The atomos Desktop's internal programs, as the Filesystem Hierarchy
 /// Standard has `/usr/lib`'s and `/usr/libexec`'s: those a unit runs and no
 /// person starts by name -- the compositor, the broker that wakes the
-/// machine, the alarm service and the Secret Service, under
-/// `/usr/lib/atomos` with atomos's others -- and the helpers an app runs,
-/// Files's thumbnailer and the Archive Manager's archive reader, under
-/// `/usr/libexec/atomos`; each delivered with the desktop and laid into
-/// every image with a desktop session. The one list of them: the
-/// packaging, the manual's bundle, the release's flags and the package
-/// check all read it.
-pub const INTERNAL_PROGRAMS: [&str; 6] = [
+/// machine, the alarm service, the Secret Service and the grant of realtime
+/// scheduling, under `/usr/lib/atomos` with atomos's others -- and the
+/// helpers an app runs, Files's thumbnailer and the Archive Manager's
+/// archive reader, under `/usr/libexec/atomos`; each delivered with the
+/// desktop and laid into every image with a desktop session. The one list
+/// of them: the packaging, the manual's bundle, the release's flags and the
+/// package check all read it.
+pub const INTERNAL_PROGRAMS: [&str; 7] = [
     COMPOSITOR,
     WAKE,
     ALARMS,
     SECRETS,
+    REALTIME,
     FILES_THUMBNAILER,
     ARCHIVE_READER,
 ];

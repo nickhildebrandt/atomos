@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use atomos_error::said;
 use atomos_peer::{
     Caller, InSession, Refusal, Roots, SessionKind, User, UserUnit, group_of, judged_pidfd,
-    judged_process, judged_session_process,
+    judged_process, judged_session_pidfd, judged_session_process, seated,
 };
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::process::PidfdFlags;
@@ -432,7 +432,8 @@ fn a_peer_that_leads_a_session_allowed_passes_as_its_leader() {
         Some(InSession {
             kind: 0,
             id: "c1".to_owned(),
-            leader: true
+            leader: true,
+            foreground: false
         })
     );
 }
@@ -461,4 +462,94 @@ fn a_session_s_process_that_connected_and_ended_is_refused_though_its_number_pas
         Err("the process that connected ended while it was judged".to_owned())
     );
     assert!(child.wait().expect("waited for").success());
+}
+
+#[test]
+fn a_pidfd_handed_over_is_judged_by_its_session_as_a_socket_peer_is() {
+    // A bus hands over the sender's pidfd: this process, still there,
+    // leading a session allowed -- in the foreground of its seat, and then
+    // behind another.
+    let place = Place::new();
+    let uid = own_uid();
+    let pid = std::process::id();
+    let roots = place.roots(uid, pid, &ASKING, Some("active"));
+    in_a_session(&roots, uid, pid);
+    let record = roots.sessions.join("c1");
+    let text = std::fs::read_to_string(&record).expect("the record");
+    std::fs::write(&record, format!("{text}SEAT=seat0\nACTIVE=1\n")).expect("on its seat");
+    let pidfd = pidfd_of(pid);
+    assert_eq!(
+        judged_session_pidfd(&pidfd, uid, &roots, &[DESKTOP]).ok(),
+        Some(InSession {
+            kind: 0,
+            id: "c1".to_owned(),
+            leader: true,
+            foreground: true
+        })
+    );
+    std::fs::write(&record, format!("{text}SEAT=seat0\nACTIVE=0\n")).expect("behind");
+    assert_eq!(
+        judged_session_pidfd(&pidfd, uid, &roots, &[DESKTOP])
+            .map(|found| found.foreground)
+            .ok(),
+        Some(false)
+    );
+    // A descriptor that is no pidfd names no process.
+    let file = std::fs::File::open("/dev/null").expect("a file");
+    assert!(matches!(
+        judged_session_pidfd(&file, uid, &roots, &[DESKTOP]),
+        Err(Refusal::Unnamed(_))
+    ));
+}
+
+#[test]
+fn a_session_s_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes() {
+    let place = Place::new();
+    let listener = place.listening();
+    let uid = own_uid();
+    let mut child = test_started(CONNECTING, CHILD, place.socket()).expect("started");
+    let pid = child.id();
+    let pidfd = pidfd_of(pid);
+    assert!(
+        ended(&child, Timeout::Start).expect("waited for"),
+        "the child ended"
+    );
+    let roots = place.roots(uid, pid, &ASKING, Some("active"));
+    in_a_session(&roots, uid, pid);
+    // The control: by its number, the process leads the session allowed.
+    assert!(judged_session_process(uid, pid, &roots, &[DESKTOP]).is_ok());
+    assert_eq!(
+        judged_session_pidfd(&pidfd, uid, &roots, &[DESKTOP]).map_err(|refusal| said(&refusal)),
+        Err("the process that connected ended while it was judged".to_owned())
+    );
+    assert!(child.wait().expect("waited for").success());
+    drop(listener);
+}
+
+#[test]
+fn a_person_is_seated_only_in_the_foreground_of_a_seat() {
+    let place = Place::new();
+    let uid = own_uid();
+    let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
+    let record = roots.users.join(uid.to_string());
+    // At seat0's screen, and over SSH besides.
+    std::fs::write(&record, "STATE=active\nSEATS=seat0\nACTIVE_SEATS=seat0\n").expect("written");
+    assert!(seated(uid, &roots).expect("read"));
+    // Over SSH alone, and with a session behind another on the seat.
+    for text in [
+        "STATE=active\nACTIVE_SEATS=\n",
+        "STATE=online\nSEATS=seat0\nONLINE_SEATS=seat0\n",
+    ] {
+        std::fs::write(&record, text).expect("written");
+        assert!(!seated(uid, &roots).expect("read"), "{text}");
+    }
+    // Nobody logind keeps a record of.
+    std::fs::remove_file(&record).expect("removed");
+    assert!(!seated(uid, &roots).expect("read"));
+    // A record that cannot be read is said, not taken for none.
+    std::fs::create_dir(&record).expect("a directory in its place");
+    assert!(matches!(
+        seated(uid, &roots),
+        Err(Refusal::Unreadable { .. })
+    ));
 }

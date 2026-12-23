@@ -4,12 +4,46 @@
 WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 XDG_SESSION_TYPE=wayland
 GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+nogroup:x:65534:
+atomos-realtime:x:513:
+ada:x:36398:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+nogroup:*::
+atomos-realtime:!::
+ada:!::
 == /etc/pam.d/atomos-desktop  file, 0644, 0:0
 # Written by atomos: the desktop's session, opened at boot for its person (desktop.users).
 # Changes here are replaced on the next build; change the configuration instead.
 account  required  pam_unix.so
 session  required  pam_unix.so
 session  required  pam_systemd.so
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
+ada:x:36398:36398:ada:/home/ada:/bin/bash
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-realtime:!:::::::
+ada:!:::::::
 == /etc/systemd/system/atomos-consoles.service  file, 0644, 0:0
 # Written by atomos: the atomos-consoles service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -127,6 +161,55 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/atomos-realtime.service  file, 0644, 0:0
+# Written by atomos: the atomos-realtime service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Grant realtime scheduling to the compositor and the sound server of the person at the screen
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/atomos/atomos-realtime
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+User=atomos-realtime
+Group=atomos-realtime
+MemoryMax=96M
+TasksMax=4
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_SYS_NICE
+AmbientCapabilities=CAP_SYS_NICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit grants realtime scheduling to a thread of the compositor's or the sound server's of the person at the screen (decision 0253), and therefore has RestrictRealtime lifted, because setting another user's thread's realtime policy is what it does; and ProtectProc lifted, because it reads the caller's /proc/<pid>/limits and /proc/<pid>/task, which another user's process hides; ProcSubset=pid stays.
 == /etc/systemd/system/atomos-wake.service  file, 0644, 0:0
 # Written by atomos: the atomos-wake service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -608,3 +691,21 @@ SystemdService=app-de.ts13.atomos.TextEditor.service
 Name=org.freedesktop.secrets
 Exec=/bin/false
 SystemdService=atomos-secret-service.service
+== /usr/share/dbus-1/system-services/org.freedesktop.RealtimeKit1.service  file, 0644, 0:0
+# Written by atomos: the grant of realtime scheduling started for its name on the system bus (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+[D-BUS Service]
+Name=org.freedesktop.RealtimeKit1
+Exec=/bin/false
+User=atomos-realtime
+SystemdService=atomos-realtime.service
+== /usr/share/dbus-1/system.d/atomos-realtime.conf  file, 0644, 0:0
+<!-- Written by atomos: who may own and call the grant of realtime scheduling's name on the system bus (decision 0253). Changes here are replaced on the next build. -->
+<busconfig>
+  <policy user="atomos-realtime">
+    <allow own="org.freedesktop.RealtimeKit1"/>
+  </policy>
+  <policy context="default">
+    <allow send_destination="org.freedesktop.RealtimeKit1"/>
+  </policy>
+</busconfig>

@@ -1,6 +1,6 @@
 # 0220 -- The media stack is a module of its own
 
-**Date:** 2026-12-21 · **Status:** accepted: the module, its packages by
+**Date:** 2026-12-21 · **Status:** amended; accepted: the module, its packages by
 the consent, the confinement of the sound services, the claims -- the
 builder's readings within the owner's decisions (Q-521, Q-593, rulebook
 R18.7, R22.18 to R22.22); the closure's size measured and never gated is
@@ -11,7 +11,9 @@ admits libvpx put to the owner · **Roadmap:** M22.21 · **Amends:**
 [0015](0015-coarse-driver-categories.md) (the `audio` category installed
 the sound server) · [measurement
 0157](../measurements/0157-the-media-stack-s-closure-and-confinement.md) ·
-[the module's page](../modules/media.md)
+[the module's page](../modules/media.md) · **Amended by:**
+[0253](0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md) (point 3:
+the grant is `atomos-realtime`'s, not the login daemon's)
 
 **Amended 2026-12-22** (the coordinator; block systemusers): the sound
 services are a person's alone. Every service manager reads the user units,
@@ -74,7 +76,15 @@ and 300 MiB over the desktop without it.
    grant itself is M22.100's first step; until then PipeWire's threads run at an ordinary
    priority and its quantum is the margin against a missed period.
    `RestrictRealtime=yes` (point 4) filters a service's own calls only, so
-   it stays when the grant comes.
+   it stays when the grant comes. (Amended by
+   [0253](0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md):
+   the grant is a program of its own, `atomos-realtime`, the one process
+   that holds `CAP_SYS_NICE`, and not the login daemon, which holds no
+   capability; built with a desktop session (M22.150). The rest of this
+   point stands: one realtime mechanism, answered on RealtimeKit's
+   interface, for the sound server of the session in front of a seat alone,
+   no RTKit daemon and no polkit, and `RestrictRealtime=yes` kept on the
+   sound services.)
 4. **Each sound service confined.** PipeWire's, WirePlumber's and the
    PulseAudio server's user units carry a drop-in with what a person's
    service manager can lay on a unit that the service lives with
@@ -161,7 +171,9 @@ ranked out of every player's choice.
   the owner's). The warning says so. AV1 without the consent, through
   dav1d's element and an atomos-built `va` plugin: roadmap M22.146.
 - Realtime scheduling for PipeWire through the login daemon's grant:
-  roadmap M22.100.
+  roadmap M22.100. (Amended by
+  [0253](0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md):
+  through `atomos-realtime` on a desktop session's machine, M22.150.)
 - The sound server and GStreamer's sets leave the `desktop` module's list
   for its apps and the `audio` category's: one module installs each. The
   alarm service's own list still names the base and good sets its bell

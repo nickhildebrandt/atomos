@@ -1,0 +1,9 @@
+UID=1000
+USER=ada
+ACTIVE=1
+STATE=active
+CLASS=user
+SCOPE=session-c1.scope
+SEAT=seat0
+SERVICE=atomos-desktop
+LEADER=812

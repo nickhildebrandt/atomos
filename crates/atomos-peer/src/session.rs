@@ -5,8 +5,10 @@
 //! read -- whose session it is (`UID=`), of which class (`CLASS=`), opened
 //! through which PAM service (`SERVICE=`), its scope (`SCOPE=`, where it
 //! has one), the
-//! process that opened it (`LEADER=`) and how far it is (`STATE=`). The
-//! file's other lines are logind's business and are not read.
+//! process that opened it (`LEADER=`), how far it is (`STATE=`), the seat
+//! it is on (`SEAT=`, where it is on one) and whether it is in the
+//! foreground (`ACTIVE=`, `sd_session_is_active(3)`). The file's other
+//! lines are logind's business and are not read.
 //!
 //! A system service that opens a session through PAM (`PAMName=`) does not
 //! keep its processes: `pam_systemd` moves the one that opened it into the
@@ -71,9 +73,24 @@ pub struct Record {
     pub leader: u32,
     /// How far it is.
     pub state: State,
+    /// The seat it is on: none for a session of no seat's, a login over
+    /// SSH among them.
+    pub seat: Option<String>,
+    /// Whether it is in the foreground (`ACTIVE=1`). logind says so of every
+    /// session of no seat's, which has no foreground to be behind; a record
+    /// without the line is taken for one that is not.
+    pub active: bool,
 }
 
 impl Record {
+    /// Whether it is the session in the foreground of its seat: the one the
+    /// person at the machine's screen and keyboard is at. A session of no
+    /// seat's never is, whatever `ACTIVE=` says of it.
+    #[must_use]
+    pub fn in_foreground(&self) -> bool {
+        self.seat.is_some() && self.active
+    }
+
     /// The control group of the session's scope, from the hierarchy's root:
     /// in the slice logind keeps for the session's person; none for a
     /// session without a scope.
@@ -142,6 +159,24 @@ pub fn read(text: &str) -> Result<Record, Error> {
     if let Some(scope) = scope.filter(|scope| !one_scope(scope)) {
         return Err(malformed("SCOPE", scope));
     }
+    // A seat's name is `seat0` or `seat` and letters, digits, `-` and `_`
+    // (sd-login's `seat_name_is_valid`).
+    let seat = field("SEAT").ok();
+    if let Some(seat) = seat.filter(|seat| {
+        !seat.strip_prefix("seat").is_some_and(|rest| {
+            !rest.is_empty()
+                && rest
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        })
+    }) {
+        return Err(malformed("SEAT", seat));
+    }
+    let active = match field("ACTIVE").ok() {
+        None | Some("0") => false,
+        Some("1") => true,
+        Some(other) => return Err(malformed("ACTIVE", other)),
+    };
     Ok(Record {
         uid: number("UID")?,
         class: field("CLASS")?.to_owned(),
@@ -152,6 +187,8 @@ pub fn read(text: &str) -> Result<Record, Error> {
             .into_iter()
             .find(|known| known.word() == state)
             .ok_or_else(|| malformed("STATE", state))?,
+        seat: seat.map(str::to_owned),
+        active,
     })
 }
 
@@ -178,8 +215,11 @@ mod tests {
                 scope: Some("session-c1.scope".to_owned()),
                 leader: 812,
                 state: State::Active,
+                seat: Some("seat0".to_owned()),
+                active: true,
             }
         );
+        assert!(record.in_foreground());
         assert_eq!(
             record.group().as_deref(),
             Some("/user.slice/user-1000.slice/session-c1.scope")
@@ -227,6 +267,32 @@ mod tests {
         assert_eq!(record.scope, None);
         assert_eq!(record.group(), None);
         assert_eq!(record.class, "manager-early");
+        assert_eq!((record.seat, record.active), (None, false));
+    }
+
+    #[test]
+    fn only_a_session_on_a_seat_and_active_is_in_its_foreground() {
+        // A session behind another on its seat.
+        let behind = read(&WRITTEN.replace("ACTIVE=1", "ACTIVE=0")).expect("read");
+        assert_eq!(behind.seat.as_deref(), Some("seat0"));
+        assert!(!behind.active);
+        assert!(!behind.in_foreground());
+        // A login over SSH: active, as logind says every seatless session
+        // is, and on no seat.
+        let remote = WRITTEN
+            .lines()
+            .filter(|line| !line.starts_with("SEAT=") && !line.starts_with("VTNR="))
+            .collect::<Vec<&str>>()
+            .join("\n");
+        let remote = read(&remote).expect("read");
+        assert_eq!((remote.seat.as_deref(), remote.active), (None, true));
+        assert!(!remote.in_foreground());
+        // A record that says nothing of the foreground is not in it.
+        let silent = WRITTEN.replace("ACTIVE=1\n", "");
+        assert!(!read(&silent).expect("read").in_foreground());
+        // Another seat's name, as logind makes one.
+        let other = read(&WRITTEN.replace("SEAT=seat0", "SEAT=seat-usb_1")).expect("read");
+        assert!(other.in_foreground());
     }
 
     #[test]
@@ -260,6 +326,10 @@ mod tests {
                 "SCOPE",
                 "session-/a.scope",
             ),
+            ("SEAT=seat0", "SEAT=seat", "SEAT", "seat"),
+            ("SEAT=seat0", "SEAT=../seat0", "SEAT", "../seat0"),
+            ("SEAT=seat0", "SEAT=seat0/x", "SEAT", "seat0/x"),
+            ("ACTIVE=1", "ACTIVE=yes", "ACTIVE", "yes"),
         ];
         for (line, instead, field, value) in cases {
             assert_eq!(

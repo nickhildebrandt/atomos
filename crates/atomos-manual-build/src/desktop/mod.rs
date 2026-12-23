@@ -544,14 +544,16 @@ pub(crate) mod tests {
     /// The internal programs the desktop lays, by name -- the test's own
     /// oracle for `INTERNAL_PROGRAMS`, the one list the bundle, the
     /// packaging, the release's flags and the package check read: the
-    /// compositor, the broker that wakes the machine, the alarm service and
-    /// the Secret Service, and the helpers apps start, Files's thumbnailer
-    /// and the Archive Manager's archive reader.
-    const INTERNAL_BY_NAME: [&str; 6] = [
+    /// compositor, the broker that wakes the machine, the alarm service, the
+    /// Secret Service and the grant of realtime scheduling, and the helpers
+    /// apps start, Files's thumbnailer and the Archive Manager's archive
+    /// reader.
+    const INTERNAL_BY_NAME: [&str; 7] = [
         "usr/lib/atomos/atomos-compositor",
         "usr/lib/atomos/atomos-wake",
         "usr/lib/atomos/atomos-clocks-alarms",
         "usr/lib/atomos/atomos-secret-service",
+        "usr/lib/atomos/atomos-realtime",
         "usr/libexec/atomos/atomos-files-thumbnailer",
         "usr/libexec/atomos/atomos-archive-reader",
     ];

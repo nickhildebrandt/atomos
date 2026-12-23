@@ -62,9 +62,9 @@ const USER_DAEMON_BASELINE: &[(&str, &str)] = &[
     ("ProtectHostname", "yes"),
     ("RestrictSUIDSGID", "yes"),
     // Realtime scheduling, which a service would otherwise take for itself
-    // up to the person's limit, is refused: it is the login daemon's to
-    // grant a thread, within R22.47's bounds (M22.100), which this filter on
-    // the service's own calls does not stop.
+    // up to the person's limit, is refused: it is `atomos-realtime`'s to
+    // grant a thread, within R22.47's bounds (decision 0253), which this
+    // filter on the service's own calls does not stop.
     ("RestrictRealtime", "yes"),
     ("PrivateIPC", "yes"),
     ("RestrictNamespaces", "yes"),

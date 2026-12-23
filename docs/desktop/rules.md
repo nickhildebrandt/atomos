@@ -1403,12 +1403,15 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   infrastructure, portal back-ends included, in `session.slice`;
   background work in `background.slice` or with `CPUWeight=idle`;
   `user.slice` weighted over the system's background work (SP-8, SE-1).
-- **R22.47** The login daemon sets the compositor's and the greeter's
-  `oom_score_adj` and the KMS thread's realtime priority, granted on the
-  compositor's request over its Varlink interface after checking the
-  caller's unit and that the thread is the caller's, as rtkit does:
-  `SCHED_RR` 1 with `RESET_ON_FORK` and `RLIMIT_RTTIME` (DQ-4 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)); nothing relies on `OOMScoreAdjust=` in a user unit (ST-10,
-  FL-10).
+- **R22.47** The compositor's and the greeter's `oom_score_adj` are set
+  for them (`OOMScoreAdjust=` of their system units, DQ-3), and the KMS
+  thread's realtime priority is granted on the compositor's request after
+  checking the caller's unit and that the thread is the caller's, as rtkit
+  does: `SCHED_RR` 1 with `RESET_ON_FORK` and `RLIMIT_RTTIME` (DQ-4 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)); nothing relies on `OOMScoreAdjust=` in a user unit (ST-10,
+  FL-10). The grant is `atomos-realtime`'s, a program of its own on
+  RealtimeKit's interface, which the sound server's data threads ask too
+  ([decision 0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md),
+  in place of the login daemon and its Varlink interface).
 - **R22.48** Lock before sleep ≤ 200 ms with the flip waited for; the
   first frame after resume is the lock screen. (DQ-6 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) An alarm
   wake is a dark resume followed by power-off, unless a `shutdown` block

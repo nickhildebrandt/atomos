@@ -96,7 +96,7 @@ network namespace, so each gets an empty network of its own
 the host's network namespace alone. **Realtime scheduling is refused**
 (`RestrictRealtime=yes`): no service takes it for itself. That filter is on
 a service's own calls alone; a grant made for it from outside still holds
-(M22.100, below).
+(decision 0253, below).
 
 **For people alone.** Every service manager reads the image's user
 units, `/usr/lib/systemd/user`:
@@ -129,20 +129,26 @@ answers any program of the person's, until the bus's own policy says
 otherwise (the broker's, roadmap M22.37) -- the manager's own socket is
 hidden, its bus name is not.
 
-**No realtime scheduling yet.** PipeWire asks for realtime scheduling of its
-audio threads: from the person's `RLIMIT_RTPRIO` first, then over the
-system bus on RTKit's interface. Debian's answer, the `pipewire` group with
-a realtime priority limit of 95, hands that limit to every program of every
-person in it, and is not taken. atomos has one realtime mechanism, the
-login daemon's grant (R22.47): it gives the compositor's KMS thread
-`SCHED_RR` with `SCHED_RESET_ON_FORK` after checking the caller's unit and
-that the thread is the caller's, with `RLIMIT_RTTIME` set, as RTKit does.
-Roadmap M22.100 extends that grant to PipeWire's data threads -- for
-`pipewire.service` of the session active on the seat alone, answered on
-the interface PipeWire already asks -- with no RTKit daemon and no polkit.
-The login daemon carries no realtime grant yet, the KMS thread's
-included, and building it is M22.100's first step; until then PipeWire's threads run at an ordinary priority, its quantum the margin
-against a missed period.
+**Realtime scheduling is granted, not taken.** PipeWire asks for realtime
+scheduling of its audio threads: from the person's `RLIMIT_RTPRIO` first,
+then over the system bus on RTKit's interface. Debian's answer, the
+`pipewire` group with a realtime priority limit of 95, hands that limit to
+every program of every person in it, and is not taken. atomos has one
+realtime mechanism, the caller-checked grant of R22.47, made by a program
+of its own, `atomos-realtime` ([decision
+0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md),
+which amends point 3 of decision 0220: not the login daemon). The desktop
+module lays it with a desktop session; it answers on the interface
+PipeWire already asks, RealtimeKit's, and gives `SCHED_RR` with
+`SCHED_RESET_ON_FORK` within RTKit's bounds -- priority 20 at most, after
+the caller set `RLIMIT_RTTIME` to at most 200 ms -- to a thread of the
+caller's own, and only to `pipewire.service` and `pipewire-pulse.service`
+of the session in front of a seat, two threads at most
+([measurement
+0188](../measurements/0188-the-realtime-threads-the-sound-server-holds.md)).
+No RTKit daemon and no polkit. Without a desktop session nothing grants
+it, and PipeWire's threads run at an ordinary priority, its quantum the
+margin against a missed period.
 
 ## Cut to atomos
 
@@ -175,7 +181,7 @@ a card under them, are [measurement
 
 Not taken: PipeWire's network modules, a device list for the user units
 (no privilege for it), the `pipewire` group's limits, RTKit with polkit (a
-second realtime mechanism beside the login daemon's), and deleting libvpx's
+second realtime mechanism beside `atomos-realtime`'s), and deleting libvpx's
 plugin from Debian's good set (atomos only adds; the rank keeps it from
 playing).
 
@@ -217,16 +223,16 @@ advances, and the sink's monitor carries the tone at its frequency -- and
 records from the card's source -- the kernel's capture stream runs,
 waited for, and advances, and the file holds the card's frames, at least
 one period; an underrun between the reads, and how much of the time
-recorded the file holds, are said and not failed, as PipeWire's threads
-and the recorder run at an ordinary priority until M22.100 (no missed
-period is M22.86's); each service's confinement is the one systemd
+recorded the file holds, are said and not failed, as the recorder runs at
+an ordinary priority (no missed period is M22.86's); each service's confinement is the one systemd
 applied, scored live under its ceiling, and the one the kernel holds its
 process to -- no new privileges, a system call filter, no capability, a
 user namespace mapping the person alone, a read-only root and runtime
 directory (the PulseAudio server's own directory writable to it alone),
 the person's manager's socket hidden, PipeWire's locks made by its socket
 unit, IPC and (but for WirePlumber)
-network namespaces of its own, no thread at a realtime priority -- with
+network namespaces of its own, no thread at a realtime policy but the
+`SCHED_RR` `atomos-realtime` grants PipeWire's data loops -- with
 nothing in its journal, read by root, that the confinement refused; the
 session's environment ranks the refused decoders NONE, as the person's
 manager holds it; and PipeWire killed by `SIGKILL` comes back as a new process, and
@@ -244,7 +250,7 @@ stays closed to her (measurement 0157).
 
 **The `pipewire` group is not for people.** Putting a person in it gives
 every program of theirs a realtime priority of 95. Realtime for PipeWire
-comes through the login daemon's grant (M22.100).
+comes through `atomos-realtime`'s grant (decision 0253).
 
 **`proprietary: false` takes GStreamer's bad set with it.** Debian's
 `gstreamer1.0-plugins-bad` depends on x265, OpenH264, FAAD2, libde265 and
