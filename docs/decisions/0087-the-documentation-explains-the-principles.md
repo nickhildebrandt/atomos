@@ -30,6 +30,15 @@ M14.23) ·
 > restyled and each new or changed one is looked at, drawn, before it
 > lands.
 
+> **Amended 2026-12-23** ([decision
+> 0314](0314-the-release-document-a-signed-archive-of-json-and-html.md);
+> the owner, voice, 2026-12-23 07:42): every diagram atomos generates --
+> the release document's, the Management Plane's views -- is laid out by
+> atomos's own engine, `atomos-diagram` (roadmap M14.52), with the same
+> classes and the same text equivalent for screen readers alone; the
+> manual keeps Graphviz with its house theme until the owner decides its
+> move to the engine (M14.53), so that there is one tool again.
+
 ## Context
 
 The manual (decision 0070, CONTRIBUTING §8a) is organised by the Diataxis
