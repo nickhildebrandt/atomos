@@ -12,12 +12,93 @@
 //! Whatever a firmware, a disk or a person put there, each reading ends in an
 //! answer or in nothing -- never in a panic, which in PID 1 is a machine that
 //! stops before it can say why.
+//!
+//! A ZFS label is read only where its embedded SHA-256 checksums hold, so
+//! an input that begins with `Z` is also laid, past that byte, into four
+//! labels as `zpool create` writes them -- noughts where ZFS writes none,
+//! the input as the configuration, an uberblock of a transaction group the
+//! input's last byte names -- and each block sealed with its checksum as
+//! OpenZFS's `zio_checksum_label_verifier` takes it: what reaches the
+//! reading of the four together behind the checksums, which no mutation
+//! of a fuzzer without comparison feedback forges (archreview-r28 R28-8).
+//! The sealing is this harness's own, never the product's.
 
 use atomos_init::esp;
 use atomos_pools as pools;
 
+/// Where a label's configuration lies, `vl_vdev_phys`.
+const CONFIGURATION: std::ops::Range<usize> = (16 << 10)..(128 << 10);
+
+/// Where its ring of uberblocks lies, `vl_uberblock`.
+const RING: std::ops::Range<usize> = (128 << 10)..(256 << 10);
+
+/// How long an embedded checksum is, `zio_eck_t`: its magic and four words.
+const EMBEDDED: usize = 40;
+
+/// The block `range` of `label`, the label at `at` on its device, sealed
+/// with ZFS's embedded checksum in its last 40 bytes: the magic, then the
+/// SHA-256 of the block with those four words holding its place on the
+/// device -- each word the digest's next eight bytes read big-endian,
+/// stored little-endian.
+fn sealed(label: &mut [u8], range: std::ops::Range<usize>, at: u64) {
+    let block = &mut label[range.clone()];
+    let end = block.len() - EMBEDDED;
+    block[end..end + 8].copy_from_slice(&0x0210_da7a_b10c_7a11_u64.to_le_bytes());
+    let place = at + range.start as u64;
+    for (index, word) in [place, 0, 0, 0].into_iter().enumerate() {
+        let from = end + 8 + index * 8;
+        block[from..from + 8].copy_from_slice(&word.to_le_bytes());
+    }
+    let digest = atomos_cryptography::digest::sha256(block);
+    for (index, word) in digest.as_chunks::<8>().0.iter().enumerate() {
+        let from = end + 8 + index * 8;
+        block[from..from + 8].copy_from_slice(&u64::from_be_bytes(*word).to_le_bytes());
+    }
+}
+
+/// The label at `at` that `zpool create` would write of `data`: its
+/// configuration the input's bytes, as many as it holds, its ring one
+/// uberblock of the transaction group `txg`, both sealed.
+fn label(data: &[u8], at: u64, txg: u64) -> Vec<u8> {
+    let mut label = vec![0u8; usize::try_from(pools::LABEL).unwrap_or(0)];
+    let room = CONFIGURATION.len() - EMBEDDED;
+    let configuration = &data[..data.len().min(room)];
+    label[CONFIGURATION.start..CONFIGURATION.start + configuration.len()]
+        .copy_from_slice(configuration);
+    label[RING.start..RING.start + 8].copy_from_slice(&0x00ba_b10c_u64.to_le_bytes());
+    label[RING.start + 16..RING.start + 24].copy_from_slice(&txg.to_le_bytes());
+    sealed(&mut label, CONFIGURATION, at);
+    sealed(&mut label, RING, at);
+    label
+}
+
+/// The input's first byte that lays the rest into labels: sealing four
+/// labels hashes a megabyte, which every other reading here is spared.
+const LABELLED: u8 = b'Z';
+
+/// The four places of a member, each holding the label of `data`, sealed
+/// for its place: a creation cut short where the transaction group the
+/// input's last byte names is nought, a pool's labels where it is not.
+fn sealed_labels(data: &[u8]) {
+    let txg = u64::from(data.last().copied().unwrap_or(0) & 3);
+    let labels: Vec<(u64, Vec<u8>)> = (0..4)
+        .map(|index| {
+            let at = index * pools::LABEL;
+            (at, label(data, at, txg))
+        })
+        .collect();
+    let labels: Vec<(u64, &[u8])> = labels
+        .iter()
+        .map(|(at, label)| (*at, label.as_slice()))
+        .collect();
+    let _ = pools::content(&labels);
+}
+
 /// One run: every reader, on the same bytes.
 fn exercise(data: &[u8]) {
+    if let Some((&LABELLED, rest)) = data.split_first() {
+        sealed_labels(rest);
+    }
     let _ = esp::partition_guid(data);
     for block in [512, 4096] {
         if let Some(entries) = esp::entries(data, block) {
