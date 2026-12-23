@@ -152,10 +152,10 @@ at all, and a reader with it open reads it to its end. Rename-then-delete,
 which a tree of files needs, is not needed for one file, and would add a
 second state a crash could leave. Only entries are taken -- a store's file
 named in hexadecimal under the store's header, a `.deb` in `packages/pool`,
-an `.efi` in `tests` -- never through a link, never outside the places: the
-prober's cache, whose downloads are links into the cache it lies in, is
-walked by neither. A writer's leftover in a staging directory, and a root's
-file being written, go after a day. **An entry weighs the blocks it takes**
+a `.sealed` test image in `tests` -- never through a link, never outside the
+places: the prober's cache, whose downloads are links into the cache it lies
+in, is walked by neither. A writer's leftover in a staging directory, and a
+root's file being written, go after a day. **An entry weighs the blocks it takes**
 (`st_blocks`), not its length, and a file linked under two names is weighed
 once and freed with its last.
 
