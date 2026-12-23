@@ -29,6 +29,7 @@ cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the dea
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
 cargo xtask release build main <builds>       # a release built anew, listed and attested
 cargo xtask release compare <first> <second>  # two builders' releases compared byte for byte
+cargo xtask adopted check .      # adopted code's record, as the deps stage judges it
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome:
@@ -621,6 +622,14 @@ where they run -- `ci/jobs/atomos-release-*`, the signer's with a user
 of its own and started by a path unit -- which `cargo xtask schedule
 install` does not write; `cargo xtask schedule run` refuses them, naming
 where they run.
+
+Adopted code's releases are watched by `python3 -I ci/adopted.py watch
+<root> <items.tsv>` on `develop`'s record, on the router's VM daily at
+05:30 UTC (`OnCalendar=*-*-* 05:30:00 UTC`): each upstream release after
+the version followed becomes a dated work item, due in 14 days or 2 where
+it speaks of security ([decision 0125](decisions/0125-atomos-syscall.md)
+§6, roadmap M0.123). It is no job of the definition above: its units are
+the router's own.
 
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.

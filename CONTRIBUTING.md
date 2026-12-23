@@ -867,7 +867,7 @@ can test.
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
 | `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
-| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; and the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; never shipped |
+| `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; and the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; never shipped |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
@@ -2033,13 +2033,22 @@ targets' own package: Cargo makes any path dependency inside the
 workspace's directory a member, and `cargo deny` refuses an unknown
 registry or git source, but not a path. `deny.toml` bans tracing's `log`
 feature (`[[bans.features]]`), the one change a fork once made, and
-`cargo deny` holds both locks to it. Its `check_adopted`
-(`ci/adopted.py`) fails adopted code whose list disagrees with itself or
-its `ATTRIBUTION.md`, a version followed that crates.io does not list as
-recorded, and a newer release that changes a file the code follows -- until
-the change is read, what matters taken over, and the version followed moved
-on -- and audits the version followed; crates.io out of reach fails it, not
-passes it.
+`cargo deny` holds both locks to it. Its `check_adopted` (`cargo xtask
+adopted check`, a job of the CI driver, decision 0200) judges the tree as
+recorded, offline -- it asks nothing of the network -- and fails adopted
+code whose list disagrees with itself or its `ATTRIBUTION.md`. Its
+`check_adopted_advisories` fails a vulnerability or an unsound advisory
+against a version followed, read from the run's advisory snapshot, unless a
+row of `ci/adopted-advisories.tsv` clears it and holds: the fix taken over
+in a commit of the history that changes the adopting crate, or the
+advisory's file one the crate does not follow. It also fails a snapshot that
+holds no advisory and a version followed that upstream yanked (read from the
+snapshot's index entries), and says an unmaintained advisory or a notice
+without failing it. A newer upstream release fails no tree: `ci/adopted.py
+watch`, a scheduled job outside the stages, makes it a dated work item, due
+in 14 days, or in 2 where the release speaks of security or changes a safety
+comment, or where the version followed is yanked, not the file recorded, or
+recorded with files not its own (decision 0125 §6, changed 2026-12-22).
 
 ### A crate
 
@@ -4652,6 +4661,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask ci --list` | the stages, in execution order, and the tiers that run each |
 | `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
 | `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
+| `cargo xtask adopted check .` | adopted code's record held to itself, as the `deps` stage asks it (§5d rule 4, decision 0125); `lock` and `advisories` are the stage's other two questions |
 | `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
 | `cargo xtask fold rows\|locks\|numbers <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds (§9, decision 0252) |
 | `cargo xtask fold check --onto <stack> <commit>` | the index after a block's commit was picked onto the stack, checked (§9) |
@@ -4744,7 +4754,7 @@ refresh rather than at the commit: the trade that lets a commit be judged
 with the network down, and never failed by it.
 
 The yanked check of the versions adopted code follows (`cargo audit` of
-`ci/adopted.py lock`, decision 0125) reads crates.io's index entries of
+`cargo xtask adopted lock`, decision 0125 §6) reads crates.io's index entries of
 crates no fetch of the workspace's brings. The advisories' refresh keeps
 those too, beside the database (`atomos-index`, a cargo home of their own,
 fetched by `cargo audit` itself so that they are in the form it reads): the

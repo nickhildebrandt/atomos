@@ -5,7 +5,7 @@
 //! advisory snapshot").
 //!
 //! The yanked check of the versions adopted code follows (`cargo audit` of
-//! `ci/adopted.py lock`) reads crates.io's index entries of crates no fetch
+//! [`crate::adopted::locked`]) reads crates.io's index entries of crates no fetch
 //! of the workspace's brings. The advisories' refresh keeps them too, in a
 //! cargo home of their own beside the database (`atomos-index`, whose
 //! `registry` the deps stage links into a cargo home of the run's own,
@@ -39,7 +39,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall_process::locked::{Locked, Untaken};
 
 use super::{Error, REFRESHING, last, version_of, written};
-use crate::process::{self, Program};
+use crate::process::Program;
 
 /// The cargo home holding the index entries, a link to the newest.
 pub const INDEX: &str = "atomos-index";
@@ -54,9 +54,6 @@ pub const REFRESH_LOCK: &str = ".atomos-refresh.lock";
 /// How long a refresh waits for the one running before it gives up.
 pub const REFRESH_WAIT: Duration = Duration::from_mins(30);
 
-/// How long `ci/adopted.py lock` may take: it reads the checkout, offline.
-const PINNING: Duration = Duration::from_secs(120);
-
 /// How often a waiting refresh asks for the lock again.
 const POLL: Duration = Duration::from_millis(200);
 
@@ -69,11 +66,11 @@ pub enum Given {
     /// Nothing: the crates and the release recorded, as the timer
     /// refreshes them.
     Recorded,
-    /// A checkout: the versions its adopted code follows, as `ci/adopted.py
-    /// lock` writes them, and the Rust release its `rust-toolchain.toml`
-    /// pins.
+    /// A checkout: the versions its adopted code follows, as
+    /// [`crate::adopted::locked`] writes them, and the Rust release its
+    /// `rust-toolchain.toml` pins.
     Checkout(PathBuf),
-    /// A lock as `ci/adopted.py lock` writes it and a Rust release, handed
+    /// A lock as [`crate::adopted::locked`] writes it and a Rust release, handed
     /// over as data: for a machine's own account, which has no checkout.
     Handed {
         /// The lock's file.
@@ -114,12 +111,9 @@ pub enum Unlocked {
 /// Why a checkout gives a refresh no adopted crates or no Rust release.
 #[derive(Debug, thiserror::Error)]
 pub enum Unpinned {
-    /// `ci/adopted.py lock` could not be run.
-    #[error("ci/adopted.py could not be run")]
-    Unrun(#[source] process::Error),
-    /// `ci/adopted.py lock` failed: what it said last.
-    #[error("ci/adopted.py lock failed: {0}")]
-    Unlisted(String),
+    /// The checkout's record of adopted code could not be read.
+    #[error("the checkout's adopted code could not be read")]
+    Unrecorded(#[source] crate::adopted::Error),
     /// `rust-toolchain.toml` pins no release.
     #[error("{} pins no release", .0.display())]
     Unreleased(PathBuf),
@@ -242,14 +236,14 @@ pub fn alone(place: &Path, wait: Duration) -> Result<Locked, Error> {
 }
 
 /// What a checkout gives a refresh: the versions its adopted code follows,
-/// as `ci/adopted.py lock` writes them, and the Rust release its
+/// as [`crate::adopted::locked`] writes them, and the Rust release its
 /// `rust-toolchain.toml` pins -- or why it gives none, and the refresh
 /// keeps what it recorded.
 ///
 /// # Errors
 ///
-/// [`Unpinned`]: `ci/adopted.py lock` could not be run or failed, or no
-/// release is pinned.
+/// [`Unpinned`]: the checkout's record of adopted code could not be read,
+/// or no release is pinned.
 pub fn pinned(checkout: &Path) -> Result<(String, String), Unpinned> {
     let pins = checkout.join("rust-toolchain.toml");
     let release = std::fs::read_to_string(&pins)
@@ -262,18 +256,9 @@ pub fn pinned(checkout: &Path) -> Result<(String, String), Unpinned> {
                 .map(str::to_owned)
         })
         .filter(|channel| is_release(channel));
-    let said = Program::new("python3")
-        .arg("-I")
-        .arg(checkout.join("ci/adopted.py"))
-        .arg("lock")
-        .arg(checkout)
-        .output(PINNING);
-    let said = said.map_err(Unpinned::Unrun)?;
-    if !said.exit.success() {
-        return Err(Unpinned::Unlisted(last(&said.errors)));
-    }
+    let lock = crate::adopted::locked(checkout).map_err(Unpinned::Unrecorded)?;
     let release = release.ok_or(Unpinned::Unreleased(pins))?;
-    Ok((String::from_utf8_lossy(&said.output).into_owned(), release))
+    Ok((lock, release))
 }
 
 /// The names of every file under `home`'s index caches,
@@ -801,8 +786,8 @@ done
     }
 
     /// Verifies: REQ-CI-4. Technique: equivalence partitioning over a
-    /// checkout -- one that gives both, one whose adopted list fails, one
-    /// that pins no release, one whose Python cannot start. Oracle:
+    /// checkout -- one that gives both, one whose adopted list is out of its
+    /// form, one that pins no release, one with no list. Oracle:
     /// specification -- both given, or why not, the recorded crates then
     /// refreshed.
     #[test]
@@ -811,8 +796,8 @@ done
         let checkout = directory.path();
         std::fs::create_dir_all(checkout.join("ci")).expect("made");
         std::fs::write(
-            checkout.join("ci/adopted.py"),
-            "import sys\nif sys.argv[1:] != ['lock', sys.argv[2]]: sys.exit(3)\nprint('version = 4')\n",
+            checkout.join("ci/adopted.tsv"),
+            "# the list\ncrates/atomos-a\tupstream\t1.0.0\t1.0.1\tabc\n",
         )
         .expect("written");
         std::fs::write(
@@ -823,7 +808,13 @@ done
         let given = |checkout: &Path| pinned(checkout).map_err(|why| atomos_error::said(&why));
         assert_eq!(
             given(checkout),
-            Ok(("version = 4\n".to_owned(), "1.100.1".to_owned()))
+            Ok((
+                "version = 4\n\n[[package]]\nname = \"upstream\"\nversion = \"1.0.1\"\n\
+                 source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
+                 checksum = \"abc\"\n"
+                    .to_owned(),
+                "1.100.1".to_owned()
+            ))
         );
         std::fs::write(
             checkout.join("rust-toolchain.toml"),
@@ -837,20 +828,21 @@ done
                 checkout.join("rust-toolchain.toml").display()
             ))
         );
-        std::fs::write(
-            checkout.join("ci/adopted.py"),
-            "import sys\nsys.exit('no list')\n",
-        )
-        .expect("written");
+        std::fs::write(checkout.join("ci/adopted.tsv"), "no list\n").expect("written");
         assert_eq!(
             given(checkout),
-            Err("ci/adopted.py lock failed: no list".to_owned())
+            Err(
+                "the checkout's adopted code could not be read: ci/adopted.tsv: \"no list\" has 1 fields, not 5"
+                    .to_owned()
+            )
         );
-        let nowhere = checkout.join("nowhere\0");
-        assert!(
-            given(&nowhere).is_err_and(|why| why.starts_with("ci/adopted.py could not be run: ")),
-            "{:?}",
-            given(&nowhere)
+        let nowhere = checkout.join("nowhere");
+        assert_eq!(
+            given(&nowhere),
+            Err(format!(
+                "the checkout's adopted code could not be read: {} could not be read: No such file or directory (os error 2)",
+                nowhere.join("ci/adopted.tsv").display()
+            ))
         );
     }
 

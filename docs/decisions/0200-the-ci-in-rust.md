@@ -48,8 +48,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 
 | Crate | Holds | Links |
 | --- | --- | --- |
-| `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools | `atomos-conformance`, `atomos-error`, `atomos-output`, `atomos-syscall-process`; `jobserver`, `serde`, `serde_json`, `thiserror` |
+| `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-conformance`, `atomos-error`, `atomos-output`, `atomos-syscall-process`; `jobserver`, `serde`, `serde_json`, `thiserror` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller | nothing |
 | `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `syn`, `proc-macro2` |
@@ -424,8 +424,8 @@ or constructed, and deleted from the script in the same block:
   shares, so that a gate host's slots read the one the person refreshes;
   `schedule check` holds the program a timer runs to the one checking.
 
-Still in the script: `check_adopted`, whose offline form is the block
-adoptedwatch's. The dependency direction (D6 -- an edge renamed, or under
+Still in the script: the call of adopted code's checks, which are the
+driver's own `adopted` job (block adoptedwatch, decision 0125 §6). The dependency direction (D6 -- an edge renamed, or under
 `[target.*]`, which the script's parser lets through) is no longer
 CI-4's proof: it is a `contract` rule read from `cargo metadata`, and
 moves to CI-5c (M0.86), which reads the metadata rules from it (the

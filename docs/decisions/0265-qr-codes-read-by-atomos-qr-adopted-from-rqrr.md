@@ -105,6 +105,6 @@ panics, beneath a parser of camera frames.
   so the Camera reads off the main thread.
 - A payload is its segments' bytes as encoded; the ECI designator says how
   to read them, and choosing a character set is the caller's.
-- rqrr's later releases are not followed; `ci/adopted.py` holds the nine
-  files to 0.11.0, and what changes upstream is weighed and taken in by
-  hand, if at all.
+- rqrr's later releases are not followed; `ci/adopted.tsv` and the CI
+  driver's `adopted check` hold the nine files to 0.11.0, and what changes
+  upstream is weighed and taken in by hand, if at all.
