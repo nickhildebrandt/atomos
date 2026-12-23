@@ -70,6 +70,7 @@ mod pauses;
 mod preconditions;
 mod processor;
 pub mod quarantine;
+mod reached;
 mod records;
 mod rustdoc;
 pub mod secret_scan;
@@ -297,7 +298,8 @@ pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential,
     /// no secret printed, the desktop's one motion, the specification of
-    /// requirements, no conflict's marker,
+    /// requirements, no conflict's marker, every type the configuration's
+    /// reader reads reached from a file a person writes,
     /// an index's id naming one row, the bench's accepted slowdowns, no
     /// `unwrap` or `expect` outside the tests, an error's form, how a test
     /// is written, the inventory of the tests held to the tables and lists
@@ -338,6 +340,7 @@ pub const RULES: &[Rule] = &[
     float_ranges::RULE,
     window_waits::RULE,
     markers::RULE,
+    reached::RULE,
     records::RULE,
     catalogue::RULE,
     accepted::RULE,
@@ -523,6 +526,7 @@ mod tests {
                 "\u{a7}5d rule 34",
                 "\u{a7}5d rule 44 deadlines",
                 "\u{a7}9",
+                "\u{a7}11c",
                 "\u{a7}8 records",
                 "\u{a7}13",
                 "\u{a7}10",

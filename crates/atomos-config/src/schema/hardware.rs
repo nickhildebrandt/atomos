@@ -42,6 +42,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Shape, Shaped, Value, Word};
 
 /// The name on the system bus of the supplicant [`Hardware::Wifi`] brings,
 /// `wpa_supplicant`: the name the drivers module's bus policy is for, and
@@ -88,11 +89,57 @@ pub enum Hardware {
 /// ([`crate::state::BONDS`]), of its name on the system bus, and of the
 /// devices it hands input to.
 pub const BLUETOOTH_ACCOUNT: &str = "atomos-bluetoothd";
+impl Shaped for Hardware {
+    const SHAPE: Shape = {
+        let (Some(
+            Self::AmdGraphics
+            | Self::IntelGraphics
+            | Self::NvidiaGraphics
+            | Self::Audio
+            | Self::Wifi
+            | Self::Bluetooth,
+        )
+        | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::AmdGraphics.word(),
+                help: "An AMD or ATI graphics card: `amdgpu`, its firmware, and the Mesa stack.",
+            },
+            Word {
+                word: Self::IntelGraphics.word(),
+                help: "Intel integrated graphics: `i915` or `xe`, its firmware, and the Mesa \
+                    stack.",
+            },
+            Word {
+                word: Self::NvidiaGraphics.word(),
+                help: "An NVIDIA card, through the **open-source** driver: `nouveau`, its \
+                    firmware, and the Mesa stack.",
+            },
+            Word {
+                word: Self::Audio.word(),
+                help: "A sound card: the kernel's own drivers need firmware on most modern \
+                    machines, and something has to be listening for them.",
+            },
+            Word {
+                word: Self::Wifi.word(),
+                help: "Wireless networking: the firmware for the chipsets Debian can distribute, \
+                    and what the backend needs to authenticate with them.",
+            },
+            Word {
+                word: Self::Bluetooth.word(),
+                help: "Bluetooth: BlueZ, confined, under a policy that pairs only with the \
+                    person's consent and is visible only when asked; the firmware for the \
+                    controllers Debian can distribute; and, beside `audio`, PipeWire's Bluetooth \
+                    plugin and its codecs.",
+            },
+        ]))
+    };
+}
 
 impl Hardware {
     /// The name the configuration spells it with.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::AmdGraphics => "amd_graphics",
             Self::IntelGraphics => "intel_graphics",

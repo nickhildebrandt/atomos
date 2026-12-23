@@ -4898,8 +4898,8 @@ Three rules govern this and none of them is optional:
 - **Completeness is enforced.** Every schema field either produces at least one
   derived expectation, or is listed in
   [`docs/unassertable-schema-fields.md`](docs/unassertable-schema-fields.md)
-  with a stated reason. A field in neither place fails the build
-  (`atomos-config`'s `tests/schema_fields.rs`). Without this,
+  with a stated reason. A field in neither place fails the build (the
+  schema registry's test, `atomos-config`'s `tests/registry`). Without this,
   derivation rots the first time the schema grows — invisibly, because nothing
   breaks when a new field is simply never checked.
 - **The expectation set is deterministic** (§13) and is **embedded in the
@@ -4938,11 +4938,12 @@ Full specification: section 23 of
 [the master prompt](docs/planning/master-prompt.md).
 
 **Enforcement:** every line covered in CI, but for the two lists (§7).
-`atomos-config`'s tests (`tests/schema_fields.rs`) fail when a schema field —
-by its full path — has neither a derived expectation nor an argued entry in the
-unassertable list, and the `contract` stage when a module is named by no test.
-The `effect` stage runs the L3 and L4 tests themselves, and the `replay` stage
-fails a target that has no committed corpus.
+The schema registry's test (`crates/atomos-config/tests/registry`) fails
+when a schema field — by its full path, as the registry walks it — has
+neither a derived expectation nor an argued entry in the unassertable list;
+the `contract` stage, when a module is named by no test. The `effect` stage
+runs the L3 and L4 tests themselves, and the `replay` stage fails a target
+that has no committed corpus.
 
 ## §7a The test strategy
 
@@ -5469,9 +5470,11 @@ the brain; §8a binds the manual.
   `atomos doctor` shows too; the page's build transcript is held to the
   configuration's derivation for the image it shows.
 - **CI enforces this.** A module without a documentation page breaks the build.
-  A schema field not mentioned in the documentation breaks the build
-  (`atomos-config`'s `tests/schema_fields.rs`). An
-  example that no longer validates breaks the build.
+  A schema field is in the documentation by construction: its type's
+  description beside it (`schema::registry::Described`, decision 0320)
+  names it with its help, a field without one does not compile, and [the
+  field table](docs/schema/fields.md) is generated from the descriptions.
+  An example that no longer validates breaks the build.
 - Full API documentation as well: every public item carries a doc comment.
   `missing_docs`, set in `[workspace.lints]` (§5d rule 6), is an error in CI.
 - **An index's id names one row**: a question's `Q-<n>`, a decision's and
@@ -6136,7 +6139,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (§7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (§3 starters), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (§7a.1, §7a.2, §7a.10) --, no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (§1), the processor level (§5), the data's places (§5d rules 7 and 32), the licence notices (§11), the apps' conformance call and the manual's directory (the desktop's rulebook, §23), the languages an app ships (R9.5) and the module contract's test (Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (§6); an error's form: no binding `e` or `err` and its name (§5d rule 16), its derive (§5d rule 22 impls), a library's error typed (§5d rule 22 strings), its cause said once (§6 causes), said whole where reported (§5d rule 39) and no error a secret passes through holding a cause that could echo it (§6 secret causes); how a test is written: its name a sentence (§5d rule 21), its one module (§5d rules 20 and 29), a helper written once (§5d rule 30), an ignored test an oracle a group runs or a measurement (§5d rule 33); the names of §5d rules 14 to 19, a suppression's reason (§5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (§5d rule 26), every source file's `//!` and every item's doc beyond its module (§5d rules 5 and 13), one public path an item (§5d rule 11), no file over 3,000 lines but those listed (§5d rule 10) and no path of the test build's directory in a source but those listed (§10 own binaries), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (§5d rule 46 macros) and generated code in the protocols' crate alone (M22.74), a helper two places need written once (§5d rules 8, 27, 28 and 32, §7 unit verifier), a name made by the one framed digest (§13 digests) and the hardening of the units atomos writes (§12); and the tests' inventory: every module's golden cases (Q-230), every module named by a test (§7 test levels), the core paths (§7 core), and the test kinds' table (§7 test kinds); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (§5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (§5d rule 34): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (§7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (§3 starters), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (§7a.1, §7a.2, §7a.10) --, no conflict's marker (§9), every type the configuration's reader reads from text reached from a file a person writes, each field read by its type (§11c), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (§1), the processor level (§5), the data's places (§5d rules 7 and 32), the licence notices (§11), the apps' conformance call and the manual's directory (the desktop's rulebook, §23), the languages an app ships (R9.5) and the module contract's test (Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (§6); an error's form: no binding `e` or `err` and its name (§5d rule 16), its derive (§5d rule 22 impls), a library's error typed (§5d rule 22 strings), its cause said once (§6 causes), said whole where reported (§5d rule 39) and no error a secret passes through holding a cause that could echo it (§6 secret causes); how a test is written: its name a sentence (§5d rule 21), its one module (§5d rules 20 and 29), a helper written once (§5d rule 30), an ignored test an oracle a group runs or a measurement (§5d rule 33); the names of §5d rules 14 to 19, a suppression's reason (§5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (§5d rule 26), every source file's `//!` and every item's doc beyond its module (§5d rules 5 and 13), one public path an item (§5d rule 11), no file over 3,000 lines but those listed (§5d rule 10) and no path of the test build's directory in a source but those listed (§10 own binaries), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (§5d rule 46 macros) and generated code in the protocols' crate alone (M22.74), a helper two places need written once (§5d rules 8, 27, 28 and 32, §7 unit verifier), a name made by the one framed digest (§13 digests) and the hardening of the units atomos writes (§12); and the tests' inventory: every module's golden cases (Q-230), every module named by a test (§7 test levels), the core paths (§7 core), and the test kinds' table (§7 test kinds); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (§5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (§5d rule 34): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence, and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (§5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -7261,9 +7264,13 @@ them -- `schema::Config`, a machine's `Network` -- derives no `Deserialize`, so
 nothing reads it from text and no second dialect of the language can grow. A
 test writes the two files, or a machine's file read as the one machine of a
 project that declares nothing else (`project::alone`); never a third shape.
-**Enforcement:** the types; and the schema's walk in `atomos-config`'s tests
-(`tests/common/schema.rs`, through serde) starts at the two written types, and
-`tests/schema_fields.rs` fails a struct read from text that neither reaches.
+**Enforcement:** the types; and the conformance rule §11c (class C,
+`atomos-conformance`'s `reached`) reads the reader's source from the two
+written types and the variables, which either file's reader reads alone
+before the rest of the file can be read, and fails a type read from text that
+none of them reaches, and a field read by serde's `deserialize_with`, `with`
+or `flatten` rather than by its type, whose shape the schema registry takes
+(decision 0320).
 
 The rule removes a class of question rather than answering it. A block that
 could *either* reference an existing thing *or* create a new one has to say

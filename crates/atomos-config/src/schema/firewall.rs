@@ -63,6 +63,7 @@ use super::networks::Network;
 use super::removed::{ClientGroups, Removed};
 use super::units::{Counted, Per, Rate};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The whole firewall.
 #[derive(Debug, Default, Deserialize)]
@@ -76,6 +77,44 @@ pub struct Firewall {
     /// What is permitted. Everything else is denied.
     #[serde(default)]
     pub routes: Vec<Route>,
+}
+
+impl Described for Firewall {
+    const BLOCK: &'static Block = {
+        let (client_groups, routes) = match None::<&Self> {
+            Some(Self {
+                client_groups,
+                routes,
+            }) => (Some(client_groups), Some(routes)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Firewall",
+            help: "The whole firewall.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    client_groups,
+                    "client_groups",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written -- atomos manages networks alone, \
+                            and a device's network comes from its 802.1X certificate or its port \
+                            (the owner's decision of 2026-12-16)",
+                    ),
+                    "Named sets of clients inside a network: removed, and refused where written \
+                        (`ClientGroups`).",
+                ),
+                Field::of(
+                    routes,
+                    "routes",
+                    Kind::List,
+                    Absence::Nothing("nothing"),
+                    "What is permitted. Everything else is denied.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The connection table's size, which the image sets itself, and every
@@ -120,6 +159,39 @@ pub struct Connections {
     /// four times as many at once.
     #[serde(default)]
     pub new: Option<Spanned<Rate>>,
+}
+
+impl Described for Connections {
+    const BLOCK: &'static Block = {
+        let (concurrent, new) = match None::<&Self> {
+            Some(Self { concurrent, new }) => (Some(concurrent), Some(new)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Connections",
+            help: "What each client of a network may have forwarded instead of what every client \
+                may (Q-156's successor, roadmap M5.64): connections at once, new ones a second, or \
+                both, each raised or lowered from the image's own.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    concurrent,
+                    "concurrent",
+                    Kind::Standard,
+                    Absence::Standard("8192, a sixteenth of the connection table"),
+                    "Forwarded connections each client may have at once.",
+                ),
+                Field::of(
+                    new,
+                    "new",
+                    Kind::Standard,
+                    Absence::Standard("256/s, four seconds' worth at once"),
+                    "New forwarded connections each client may start, a rate a second; four times \
+                        as many at once.",
+                ),
+            ],
+        }
+    };
 }
 
 impl Connections {
@@ -176,6 +248,96 @@ pub struct Route {
     /// What may come back to it through this route, held apart.
     #[serde(default)]
     pub download: Option<Spanned<Rate>>,
+}
+
+impl Described for Route {
+    const BLOCK: &'static Block = {
+        let (from, to, client_groups, ports, rate, upload, download) = match None::<&Self> {
+            Some(Self {
+                from,
+                to,
+                client_groups,
+                ports,
+                rate,
+                upload,
+                download,
+            }) => (
+                Some(from),
+                Some(to),
+                Some(client_groups),
+                Some(ports),
+                Some(rate),
+                Some(upload),
+                Some(download),
+            ),
+            None => (None, None, None, None, None, None, None),
+        };
+        &Block {
+            name: "Route",
+            help: "One permission.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    from,
+                    "from",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "where the route starts; a route from anywhere would open everything",
+                    ),
+                    "The source network.",
+                ),
+                Field::of(
+                    to,
+                    "to",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "where the route goes; a route to anywhere would open everything",
+                    ),
+                    "The destination network.",
+                ),
+                Field::of(
+                    client_groups,
+                    "client_groups",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written -- atomos manages networks alone, \
+                            and a device's network comes from its 802.1X certificate or its port \
+                            (the owner's decision of 2026-12-16)",
+                    ),
+                    "A narrowing to named clients of the source network: removed, and refused \
+                        where written (`ClientGroups`).",
+                ),
+                Field::of(
+                    ports,
+                    "ports",
+                    Kind::Narrowing,
+                    Absence::Nothing("every port"),
+                    "Restrict the permission to these ports. Absent means any TCP or UDP port.",
+                ),
+                Field::of(
+                    rate,
+                    "rate",
+                    Kind::Narrowing,
+                    Absence::Nothing("none, not held"),
+                    "A limit on this route as a whole, each way alike.",
+                ),
+                Field::of(
+                    upload,
+                    "upload",
+                    Kind::Narrowing,
+                    Absence::Nothing("none, not held"),
+                    "What the source network may send through this route, held apart.",
+                ),
+                Field::of(
+                    download,
+                    "download",
+                    Kind::Narrowing,
+                    Absence::Nothing("none, not held"),
+                    "What may come back to it through this route, held apart.",
+                ),
+            ],
+        }
+    };
 }
 
 impl Route {

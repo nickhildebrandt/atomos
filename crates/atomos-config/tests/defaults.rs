@@ -433,7 +433,7 @@ fn a_network_s_subdomain_is_derived_as_its_row_says() {
     assert_eq!(own(""), None);
     let row = table_row("networks.subdomain");
     assert!(
-        row.contains("| derived | the network's name, where its provider hands addresses out")
+        row.contains("| consequence | the network's name, where its provider hands addresses out")
             && row.contains("none where it hands none out"),
         "{row}"
     );

@@ -54,6 +54,7 @@ use serde::Deserialize;
 use super::at;
 use super::units::Limit;
 use crate::error::{Error, Location};
+use crate::schema::registry::{self, Absence, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// A value written in the file: whatever YAML can hold.
 ///
@@ -74,6 +75,10 @@ pub enum Datum {
     List(Vec<Datum>),
     /// Named values, which a loop walks in name order (§13).
     Table(BTreeMap<String, Datum>),
+}
+
+impl Shaped for Datum {
+    const SHAPE: Shape = Shape::Value(Value::Datum);
 }
 
 impl<'de> Deserialize<'de> for Datum {
@@ -207,6 +212,92 @@ pub struct Variable {
     pub parse: Option<Spanned<Parse>>,
 }
 
+impl Described for Variable {
+    const BLOCK: &'static registry::Block = {
+        let (value, file, command, working_directory, timeout, parse) = match None::<&Self> {
+            Some(Self {
+                value,
+                file,
+                command,
+                working_directory,
+                timeout,
+                parse,
+            }) => (
+                Some(value),
+                Some(file),
+                Some(command),
+                Some(working_directory),
+                Some(timeout),
+                Some(parse),
+            ),
+            None => (None, None, None, None, None, None),
+        };
+        &registry::Block {
+            name: "Variable",
+            help: "Where a variable's value comes from. One map with one of three keys rather than \
+                three spellings of a variable: the schema's rule is one spelling per thing, and a \
+                field that is sometimes a string and sometimes a map is two syntaxes to learn and \
+                two paths to test.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    value,
+                    "value",
+                    Kind::Fact,
+                    Absence::Nothing("none; one of `value`, `file` and `command` is written"),
+                    "Written in the file: any value YAML can hold.",
+                ),
+                Field::of(
+                    file,
+                    "file",
+                    Kind::Fact,
+                    Absence::Nothing("none; one of `value`, `file` and `command` is written"),
+                    "Read from a file on the build machine, trimmed.",
+                ),
+                Field::of(
+                    command,
+                    "command",
+                    Kind::Fact,
+                    Absence::Nothing("none; one of `value`, `file` and `command` is written"),
+                    "Run on the build machine: a program and its arguments, however many. Never a \
+                        string that gets split, and never a `PATH` lookup \u{2014} the first \
+                        element is an absolute path to a program (\u{a7}15.7).",
+                ),
+                Field::of(
+                    working_directory,
+                    "working_directory",
+                    Kind::Fact,
+                    Absence::Filled("the file's own directory"),
+                    "Where the command runs. The configuration's own directory unless this says \
+                        otherwise, and it may point outside it: the operator's source tree is \
+                        theirs to lay out.",
+                ),
+                Field::of(
+                    timeout,
+                    "timeout",
+                    Kind::Tool,
+                    Absence::Limit("60s"),
+                    "How long the command may run before it is stopped and the variable refused: \
+                        `PATIENCE` seconds when this is not written, and no limit at all when it \
+                        is `unlimited` -- the operator's deliberate, visible choice, so that \
+                        leaving the field out never means waiting for ever (Q-086).",
+                ),
+                Field::of(
+                    parse,
+                    "parse",
+                    Kind::Fact,
+                    Absence::Nothing("none: the value is the text as it is"),
+                    "How a command's output or a file's contents is read, when it is not text: \
+                        `yaml` reads it as YAML, and JSON with it, since JSON is a subset of YAML \
+                        (Q-073). The value is then a table or a list like a literal one, and \
+                        output that does not parse is an error at the variable, naming where it \
+                        came from.",
+                ),
+            ],
+        }
+    };
+}
+
 /// How structured output is read.
 ///
 /// One variant, and a closed list rather than a string: a format this project
@@ -216,6 +307,16 @@ pub struct Variable {
 pub enum Parse {
     /// YAML, and therefore JSON.
     Yaml,
+}
+
+impl Shaped for Parse {
+    const SHAPE: Shape = {
+        let (Some(Self::Yaml) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[Word {
+            word: "yaml",
+            help: "YAML, and therefore JSON.",
+        }]))
+    };
 }
 
 /// Structured output that does not read: what the parser said, where in the
@@ -256,6 +357,32 @@ struct JustTheBlock {
     #[serde(default)]
     variables: BTreeMap<String, Spanned<Variable>>,
 }
+
+impl Described for JustTheBlock {
+    const BLOCK: &'static registry::Block = {
+        let (variables,) = match None::<&Self> {
+            Some(Self { variables }) => (Some(variables),),
+            None => (None,),
+        };
+        &registry::Block {
+            name: "JustTheBlock",
+            help: "Just the variables, for reading the block before the file is renderable.",
+            closed: false,
+            fields: &[Field::of(
+                variables,
+                "variables",
+                Kind::List,
+                Absence::Nothing("none"),
+                "The file's variables, each by its name.",
+            )],
+        }
+    };
+}
+
+/// The variables block's description: what either file's reader reads alone,
+/// before the rest of the file can be rendered, and so a root of the schema
+/// registry's beside the files' own.
+pub(crate) const READ_ALONE: &registry::Block = JustTheBlock::BLOCK;
 
 /// How many seconds a command that fills a variable has when its variable says
 /// nothing: long past what reading a version out of a repository takes, and

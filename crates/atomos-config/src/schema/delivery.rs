@@ -12,6 +12,8 @@
 
 use serde::Deserialize;
 
+use crate::schema::registry::{Shape, Shaped, Value, Word};
+
 /// The target atomos Setup, the installer every image carries, starts into
 /// (storage design §9.1, decision 0260): the second profile of every
 /// image's UKI names it on the kernel's line, `systemd.unit=`, and the
@@ -35,10 +37,29 @@ pub enum Target {
     Vm,
 }
 
+impl Shaped for Target {
+    const SHAPE: Shape = {
+        let (Some(Self::Installation | Self::Vm) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Installation.word(),
+                help: "Installed to a local disk by the installer, which makes its pools there.",
+            },
+            Word {
+                word: Self::Vm.word(),
+                help: "A virtual machine: `virtio` hardware, the console on the serial line, its \
+                    pools partitions of its own disk (\u{a7}14a) -- which the installer writes in \
+                    the format its hypervisor takes, told by the file's ending (`atomos installer \
+                    write <file> <machine>`, decision 0141).",
+            },
+        ]))
+    };
+}
+
 impl Target {
     /// The name as the configuration spells it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Installation => "installation",
             Self::Vm => "vm",
