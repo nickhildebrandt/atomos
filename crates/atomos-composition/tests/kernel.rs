@@ -8,7 +8,7 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_composition::{Builder, Derivation, KernelModules, Tree, TreePath};
+use atomos_composition::{Builder, Derivation, KernelModules, Tree, TreePath, Undrawn};
 use atomos_graph::{Relation, Strength};
 use atomos_kernel_modules::tree::Tree as ModuleTree;
 use atomos_kernel_modules::{Name, aliases, builtin, dependencies, soft};
@@ -245,4 +245,46 @@ fn the_run_closure_with_soft_edges_on_never_reaches_a_firmware_s_package() {
         |relation| relation != Relation::Observes,
     );
     assert!(!everything.contains(&at(&blobs)));
+}
+
+#[test]
+fn a_module_the_kernel_would_not_load_by_its_name_is_not_drawn() {
+    // Requirement: REQ-RESOURCE-2 -- a module's interface is a validated
+    // kernel module's name, never a bare string, here as M15.71 draws it.
+    // Technique: boundary value analysis (55 bytes, 56) and partition over
+    // the characters (a letter, `+`); oracle: the kernel's MODULE_NAME_LEN
+    // and the characters of a module's name.
+    let longest = "a".repeat(55);
+    for (needed, drawn) in [
+        (longest.clone(), true),
+        (format!("{longest}a"), false),
+        ("a+b".to_owned(), false),
+    ] {
+        let modules = ModuleTree::new(
+            dependencies::read(&format!(
+                "kernel/needer.ko: kernel/{needed}.ko\nkernel/{needed}.ko:\n"
+            ))
+            .expect("modules.dep"),
+            soft::read("").expect("modules.softdep"),
+            aliases::read("").expect("modules.alias"),
+            builtin::read("").expect("modules.builtin"),
+        );
+        let directory = TreePath::read("/usr/lib/modules/7.3.10").expect("a path");
+        let drawn_as = KernelModules {
+            tree: &Tree::System,
+            directory: &directory,
+            modules: &modules,
+            firmware: &BTreeMap::new(),
+        }
+        .draw(&mut Builder::new());
+        match drawn_as {
+            Ok(()) => assert!(drawn, "{needed}"),
+            Err(Undrawn::Module(invalid)) => {
+                assert!(!drawn, "{needed}");
+                assert_eq!(invalid.text, needed);
+                assert_eq!(invalid.what, "kernel module name");
+            }
+            Err(other) => panic!("{needed}: {}", atomos_error::said(&other)),
+        }
+    }
 }

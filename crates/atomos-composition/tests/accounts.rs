@@ -27,32 +27,36 @@ fn accounts() -> Accounts {
 /// tables' own documented forms (decision 0026, `docs/build/accounts.md`):
 /// the oracle the reader is held to.
 fn lines() -> Vec<(Interface, BTreeSet<String>)> {
-    let master = |text: &str, interface: fn(String) -> Interface| {
+    let master = |text: &str, namespace: &str| {
         text.lines()
             .map(|line| {
                 let name = line.split(':').next().unwrap_or_default();
                 (
-                    interface(name.to_owned()),
+                    named(namespace, name),
                     BTreeSet::from(["base-passwd".to_owned()]),
                 )
             })
             .collect::<Vec<_>>()
     };
-    let mut lines = master(PASSWD, Interface::Account);
-    lines.extend(master(GROUP, Interface::Group));
+    let mut lines = master(PASSWD, "account");
+    lines.extend(master(GROUP, "group"));
     for line in PACKAGED.lines().filter(|line| !line.starts_with('#')) {
         let fields: Vec<&str> = line.split('\t').collect();
         let packages: BTreeSet<String> = fields[2].split(',').map(str::to_owned).collect();
         for kind in fields[1].split(' ') {
-            let interface = if kind == "user" {
-                Interface::Account(fields[0].to_owned())
-            } else {
-                Interface::Group(fields[0].to_owned())
-            };
-            lines.push((interface, packages.clone()));
+            let namespace = if kind == "user" { "account" } else { "group" };
+            lines.push((named(namespace, fields[0]), packages.clone()));
         }
     }
     lines
+}
+
+/// The interface of an account's or a group's name, read from its text.
+fn named(namespace: &str, name: &str) -> Interface {
+    match node(&format!("interface:{namespace}:{name}")) {
+        Node::Interface(interface) => interface,
+        other => panic!("{other} is no interface"),
+    }
 }
 
 #[test]
@@ -60,7 +64,12 @@ fn the_reader_holds_every_name_of_both_tables_and_nothing_else() {
     let lines = lines();
     let every: Vec<(Interface, BTreeSet<String>)> = accounts()
         .every()
-        .map(|(interface, packages)| (interface.clone(), packages.clone()))
+        .map(|(interface, packages)| {
+            (
+                interface.clone(),
+                packages.iter().map(ToString::to_string).collect(),
+            )
+        })
         .collect();
     let mut sorted = lines.clone();
     sorted.sort();
@@ -139,9 +148,9 @@ fn needs() -> Builder {
         );
     }
     for interface in [
-        Interface::Account("_apt".to_owned()),
-        Interface::Group("systemd-journal".to_owned()),
-        Interface::Account("no-one-makes-it".to_owned()),
+        named("account", "_apt"),
+        named("group", "systemd-journal"),
+        named("account", "no-one-makes-it"),
     ] {
         let named = Node::Interface(interface.clone());
         if !accounts.draw(&mut builder, &interface) {

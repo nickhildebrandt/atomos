@@ -31,10 +31,23 @@ use atomos_graph::{Relation, Strength};
 use atomos_kernel_modules::Name;
 use atomos_kernel_modules::tree::Tree as ModuleTree;
 
+use crate::name::{Invalid, ModuleName};
 use crate::node::{File, Interface, Node, Tree};
 use crate::path::{TreePath, Unspelled};
 use crate::reason::{Derivation, Reason};
 use crate::record::Builder;
+
+/// Why a kernel's modules are not drawn.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Undrawn {
+    /// A module's place below the directory makes no path of the tree.
+    #[error(transparent)]
+    Place(#[from] Unspelled),
+    /// A module the tree names is no kernel module's name: one the kernel
+    /// would not load by it.
+    #[error(transparent)]
+    Module(#[from] Invalid),
+}
 
 /// A kernel's module tree in a tree of files.
 #[derive(Debug, Clone, Copy)]
@@ -55,9 +68,11 @@ impl KernelModules<'_> {
     ///
     /// # Errors
     ///
-    /// [`Unspelled`] for a module whose place below the directory makes no
-    /// path of the tree.
-    pub fn draw(&self, builder: &mut Builder) -> Result<(), Unspelled> {
+    /// [`Undrawn::Place`] for a module whose place below the directory makes
+    /// no path of the tree; [`Undrawn::Module`] for a module whose name is no
+    /// kernel module's, longer than the kernel's names or of a character
+    /// outside them.
+    pub fn draw(&self, builder: &mut Builder) -> Result<(), Undrawn> {
         let hard = Relation::Requires(Strength::Hard);
         let soft = Relation::Requires(Strength::Soft);
         for module in self.modules.dependencies().modules() {
@@ -81,7 +96,7 @@ impl KernelModules<'_> {
             for need in &module.needs {
                 edge(
                     hard,
-                    kmod(&Name::of_path(need)),
+                    kmod(&Name::of_path(need))?,
                     Derivation::KernelDependency,
                     "modules.dep".to_owned(),
                 );
@@ -96,7 +111,7 @@ impl KernelModules<'_> {
                         for wanted in self.modules.resolve(written) {
                             edge(
                                 soft,
-                                kmod(&wanted.name()),
+                                kmod(&wanted.name())?,
                                 Derivation::Softdep,
                                 format!("modules.softdep: {mark} {written}"),
                             );
@@ -108,7 +123,7 @@ impl KernelModules<'_> {
                 for wanted in self.modules.resolve(written) {
                     edge(
                         Relation::Observes,
-                        kmod(&wanted.name()),
+                        kmod(&wanted.name())?,
                         Derivation::Weakdep,
                         format!("modules.weakdep: {written}"),
                     );
@@ -128,6 +143,6 @@ impl KernelModules<'_> {
 }
 
 /// The interface of a module's name.
-fn kmod(name: &Name) -> Interface {
-    Interface::KernelModule(name.to_string())
+fn kmod(name: &Name) -> Result<Interface, Invalid> {
+    ModuleName::read(name.as_str()).map(Interface::KernelModule)
 }

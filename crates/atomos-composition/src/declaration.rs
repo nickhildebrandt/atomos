@@ -1,0 +1,913 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The closed set of resources (decision 0275 points 1 and 2), what each
+//! one claims, reads and needs, where it runs and what it may do there --
+//! derived from its kind and parameters, never written by hand -- and the
+//! catalogue a machine's declarations are kept in, with its provenance and
+//! one digest.
+//!
+//! **The catalogue's text.** As Puppet compiles a catalogue of resources,
+//! a build gathers what every module declared into one, written as
+//!
+//! ```text
+//! atomos-catalogue 1
+//! declarations <n>
+//! <resource>\t<provenance>     n lines, strictly ascending
+//! ```
+//!
+//! each resource and provenance as its canonical term (`crate::term`),
+//! the provenance's frames `module/instance`, the outermost first:
+//! `(sysctl net.ipv4.ip_forward 1)\t(hardening/hardening)`. One resource
+//! declared by two module instances is two lines, adjacent. [`Catalogue::read`]
+//! accepts exactly what [`Catalogue::canonical`] writes, so its digest
+//! ([`Catalogue::digest`], SHA-256, decision 0007) names one catalogue, and
+//! a resource's own digest ([`Resource::digest`]) is the content of its
+//! key (decision 0275 point 7).
+
+use std::fmt;
+
+use crate::footprint::{Claim, Footprint, Grants, Need, Place, Read};
+use crate::name::{Invalid, Name};
+use crate::node::{Interface, ResourceIdentity, ResourceKind};
+use crate::number::decimal;
+use crate::object::{Aggregate, Aspect, DropInTarget, Object};
+use crate::path::{NormalPath, TreePath};
+use crate::resource::{
+    Account, BootCritical, Cmdline, Command, Content, Credential, Directory, Download, DropIn,
+    Edit, Enablement, File, Group, Identifier, KernelModule, Link, Opening, Owner, Owns, Piece,
+    Sections, Setting, Start, Sysctl, Tmpfiles, Unit, Value,
+};
+use crate::socket::SocketKey;
+use crate::term::{Term, Termed, atom, refused};
+
+/// A resource: one typed declaration of a piece of a machine's state, of
+/// one kind of the closed set.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Resource {
+    /// A file.
+    File(File),
+    /// A directory.
+    Directory(Directory),
+    /// A symbolic link.
+    Link(Link),
+    /// A unit's definition.
+    Unit(Unit),
+    /// A drop-in.
+    DropIn(DropIn),
+    /// A unit's enablement.
+    Enablement(Enablement),
+    /// An account.
+    Account(Account),
+    /// A group.
+    Group(Group),
+    /// A kernel parameter.
+    Sysctl(Sysctl),
+    /// A kernel module's setting.
+    KernelModule(KernelModule),
+    /// A parameter of the kernel's command line.
+    Cmdline(Cmdline),
+    /// A tmpfiles entry.
+    Tmpfiles(Tmpfiles),
+    /// A firewall's opening.
+    Opening(Opening),
+    /// A credential a unit is handed.
+    Credential(Credential),
+    /// A unit the boot's assessment holds to.
+    BootCritical(BootCritical),
+    /// An aggregate's owner.
+    Owns(Owns),
+    /// A structured edit of a key.
+    Edit(Edit),
+    /// A download.
+    Download(Download),
+    /// The opaque command.
+    Command(Command),
+}
+
+/// The directory units and their links are written to.
+const UNITS: &str = "/etc/systemd/system";
+
+/// The file systems a booted machine mounts over its tree, whose paths no
+/// file of the image provides.
+const RUNTIME: [&str; 4] = ["/dev", "/proc", "/sys", "/run"];
+
+/// The directives systemd adds to rather than replaces when a drop-in sets
+/// them again (systemd.unit(5), systemd.exec(5), systemd.service(5),
+/// systemd.resource-control(5), systemd.socket(5), systemd.timer(5),
+/// systemd.path(5)), beside every condition and assertion (`Condition*`,
+/// `Assert*`): drop-ins contribute to them, and set the others exclusively
+/// (the review's finding D4); an empty value, which resets a list, decides
+/// it exclusively too.
+const LIST_VALUED: &[&str] = &[
+    // Dependencies and installation.
+    "After",
+    "Before",
+    "Wants",
+    "Requires",
+    "Requisite",
+    "BindsTo",
+    "PartOf",
+    "Upholds",
+    "Conflicts",
+    "OnFailure",
+    "OnSuccess",
+    "RequiresMountsFor",
+    "WantsMountsFor",
+    "WantedBy",
+    "RequiredBy",
+    "UpheldBy",
+    "Alias",
+    "Also",
+    "Documentation",
+    // The environment, credentials and programs run.
+    "Environment",
+    "EnvironmentFile",
+    "PassEnvironment",
+    "UnsetEnvironment",
+    "LoadCredential",
+    "LoadCredentialEncrypted",
+    "ImportCredential",
+    "SetCredential",
+    "SetCredentialEncrypted",
+    "ExecStartPre",
+    "ExecStartPost",
+    "ExecCondition",
+    "ExecReload",
+    "ExecStop",
+    "ExecStopPost",
+    // The sandbox.
+    "ReadWritePaths",
+    "ReadOnlyPaths",
+    "InaccessiblePaths",
+    "ExecPaths",
+    "NoExecPaths",
+    "BindPaths",
+    "BindReadOnlyPaths",
+    "TemporaryFileSystem",
+    "StateDirectory",
+    "RuntimeDirectory",
+    "CacheDirectory",
+    "LogsDirectory",
+    "ConfigurationDirectory",
+    "SupplementaryGroups",
+    "CapabilityBoundingSet",
+    "AmbientCapabilities",
+    "SystemCallFilter",
+    "SystemCallArchitectures",
+    "SystemCallLog",
+    "RestrictAddressFamilies",
+    "RestrictNamespaces",
+    "RestrictFileSystems",
+    // Resource control.
+    "DeviceAllow",
+    "IPAddressAllow",
+    "IPAddressDeny",
+    "SocketBindAllow",
+    "SocketBindDeny",
+    "RestrictNetworkInterfaces",
+    // What a socket listens on, a timer elapses on, a path unit watches.
+    "ListenStream",
+    "ListenDatagram",
+    "ListenSequentialPacket",
+    "ListenFIFO",
+    "ListenSpecial",
+    "ListenNetlink",
+    "ListenMessageQueue",
+    "ListenUSBFunction",
+    "Symlinks",
+    "OnActiveSec",
+    "OnBootSec",
+    "OnStartupSec",
+    "OnUnitActiveSec",
+    "OnUnitInactiveSec",
+    "OnCalendar",
+    "PathExists",
+    "PathExistsGlob",
+    "PathChanged",
+    "PathModified",
+    "DirectoryNotEmpty",
+];
+
+/// Whether systemd adds a drop-in's `directive` to the unit's rather than
+/// replacing it.
+fn list_valued(directive: &str) -> bool {
+    LIST_VALUED.contains(&directive)
+        || directive.starts_with("Condition")
+        || directive.starts_with("Assert")
+}
+
+/// The directives of a service that name a program to run, first in their
+/// value.
+const EXECUTED: [&str; 7] = [
+    "ExecStart",
+    "ExecStartPre",
+    "ExecStartPost",
+    "ExecCondition",
+    "ExecReload",
+    "ExecStop",
+    "ExecStopPost",
+];
+
+/// A footprint as it is derived.
+#[derive(Default)]
+struct Derived(Footprint);
+
+impl Derived {
+    fn exclusive(&mut self, object: Object) {
+        self.0.claims.insert(Claim::Exclusive(object));
+    }
+
+    fn contributes(&mut self, to: Aggregate, at: Object) {
+        self.0.claims.insert(Claim::Contributes { to, at });
+    }
+
+    fn read(&mut self, read: Read) {
+        self.0.reads.insert(read);
+    }
+
+    fn need(&mut self, interface: Interface) {
+        self.0.needs.insert(Need(interface));
+    }
+
+    /// An owner's account and group, each read and needed but `root`'s,
+    /// whose identifiers are 0 by definition.
+    fn owner(&mut self, owner: &Owner) {
+        if owner.user.text() != "root" {
+            self.read(Read::Object(Object::Account(owner.user.clone())));
+            self.need(Interface::Account(owner.user.clone()));
+        }
+        if owner.group.text() != "root" {
+            self.read(Read::Object(Object::Group(owner.group.clone())));
+            self.need(Interface::Group(owner.group.clone()));
+        }
+    }
+
+    /// The identifiers a value names, each a read of its one object.
+    fn value(&mut self, value: &Value) {
+        for piece in &value.0 {
+            match piece {
+                Piece::Text(_) => {}
+                Piece::Uid(account) => self.read(Read::Object(Object::Account(account.clone()))),
+                Piece::Gid(group) => self.read(Read::Object(Object::Group(group.clone()))),
+            }
+        }
+    }
+
+    /// A unit's or a drop-in's directives: each claimed on its target --
+    /// contributed where systemd adds to it, exclusively where it replaces
+    /// it --, each identifier it names read, and a service's programs and
+    /// accounts needed.
+    fn sections(&mut self, target: &DropInTarget, sections: &Sections) {
+        for (section, directives) in sections {
+            for (directive, value) in directives {
+                self.value(value);
+                let object = Object::Directive {
+                    target: target.clone(),
+                    section: section.clone(),
+                    directive: directive.clone(),
+                };
+                // An empty value of a list resets it (systemd.unit(5)): it
+                // decides the whole list, every other drop-in's entries too.
+                let resets = value.0.iter().all(
+                    |piece| matches!(piece, Piece::Text(line) if line.text().trim().is_empty()),
+                );
+                if list_valued(directive.text()) && !resets {
+                    self.contributes(Aggregate::DropIns(target.clone()), object);
+                } else {
+                    self.exclusive(object);
+                }
+                if !matches!(target, DropInTarget::Unit(_)) || section.text() != "Service" {
+                    continue;
+                }
+                let named = |text: &str| Name::read(text).ok();
+                let whole = match value.0.as_slice() {
+                    [Piece::Text(line)] => Some(line.text()),
+                    _ => None,
+                };
+                match (directive.text(), value.0.first()) {
+                    (executed, Some(Piece::Text(line))) if EXECUTED.contains(&executed) => {
+                        let program = line
+                            .text()
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or_default()
+                            .trim_start_matches(['@', '-', ':', '+', '!', '|']);
+                        if let Ok(path) = NormalPath::read(program) {
+                            self.need(Interface::Path(path));
+                        }
+                    }
+                    ("User", _) => {
+                        if let Some(name) = whole.and_then(named) {
+                            self.need(Interface::Account(name));
+                        }
+                    }
+                    ("Group", _) => {
+                        if let Some(name) = whole.and_then(named) {
+                            self.need(Interface::Group(name));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+/// A path built below a directory of the vocabulary's own of names that
+/// hold no `/` and are neither `.` nor `..`.
+fn below(directory: &str, name: &str) -> NormalPath {
+    NormalPath::from(TreePath::built(format!("{directory}/{name}")))
+}
+
+impl Enablement {
+    /// The link that enables, aliases or masks the unit.
+    #[must_use]
+    pub fn link(&self) -> NormalPath {
+        match &self.start {
+            Start::WantedBy(by) => below(&format!("{UNITS}/{by}.wants"), self.unit.text()),
+            Start::RequiredBy(by) => below(&format!("{UNITS}/{by}.requires"), self.unit.text()),
+            Start::Alias(name) => below(UNITS, name.text()),
+            Start::Masked => below(UNITS, self.unit.text()),
+        }
+    }
+}
+
+impl DropIn {
+    /// The file the drop-in is written to.
+    #[must_use]
+    pub fn path(&self) -> NormalPath {
+        below(
+            self.target.directory().text(),
+            &format!("{}.conf", self.name),
+        )
+    }
+}
+
+impl Resource {
+    /// Its kind.
+    #[must_use]
+    pub fn kind(&self) -> ResourceKind {
+        match self {
+            Self::File(_) => ResourceKind::File,
+            Self::Directory(_) => ResourceKind::Directory,
+            Self::Link(_) => ResourceKind::Link,
+            Self::Unit(_) => ResourceKind::Unit,
+            Self::DropIn(_) => ResourceKind::DropIn,
+            Self::Enablement(_) => ResourceKind::Enablement,
+            Self::Account(_) => ResourceKind::Account,
+            Self::Group(_) => ResourceKind::Group,
+            Self::Sysctl(_) => ResourceKind::Sysctl,
+            Self::KernelModule(_) => ResourceKind::KernelModule,
+            Self::Cmdline(_) => ResourceKind::Cmdline,
+            Self::Tmpfiles(_) => ResourceKind::Tmpfiles,
+            Self::Opening(_) => ResourceKind::Opening,
+            Self::Credential(_) => ResourceKind::Credential,
+            Self::BootCritical(_) => ResourceKind::BootCritical,
+            Self::Owns(_) => ResourceKind::Owns,
+            Self::Edit(_) => ResourceKind::Edit,
+            Self::Download(_) => ResourceKind::Download,
+            Self::Command(_) => ResourceKind::Command,
+        }
+    }
+
+    /// The object it is identified by, which it claims, as a component of
+    /// the composition; none for a download and a command
+    /// ([`ResourceKind::namespace`]).
+    #[must_use]
+    pub fn identity(&self) -> Option<ResourceIdentity> {
+        let object = match self {
+            Self::File(File { path, .. })
+            | Self::Link(Link { path, .. })
+            | Self::Directory(Directory {
+                path,
+                exclusive: false,
+                ..
+            }) => Object::Path(path.clone()),
+            Self::Directory(Directory { path, .. }) => Object::Subtree(path.clone()),
+            Self::DropIn(drop_in) => Object::Path(drop_in.path()),
+            Self::Enablement(enablement) => Object::Path(enablement.link()),
+            Self::Unit(unit) => Object::Unit(unit.name.clone()),
+            Self::Account(account) => Object::Account(account.name.clone()),
+            Self::Group(group) => Object::Group(group.name.clone()),
+            Self::Sysctl(sysctl) => Object::Sysctl(sysctl.key.clone()),
+            Self::KernelModule(module) => Object::KernelModule {
+                name: module.name.clone(),
+                aspect: aspect(&module.setting),
+            },
+            Self::Cmdline(cmdline) => Object::Cmdline(cmdline.parameter.clone()),
+            Self::Tmpfiles(entry) => Object::Tmpfiles(entry.path.clone()),
+            Self::Opening(opening) => Object::Listen(SocketKey::opened(opening.port)),
+            Self::Credential(credential) => Object::Credential {
+                unit: credential.unit.clone(),
+                name: credential.name.clone(),
+            },
+            Self::BootCritical(critical) => Object::Unit(critical.unit.clone()),
+            Self::Owns(owns) => Object::Aggregate(owns.aggregate.clone()),
+            Self::Edit(edit) => Object::Key {
+                path: edit.path.clone(),
+                key: edit.key.clone(),
+            },
+            Self::Download(_) | Self::Command(_) => return None,
+        };
+        Some(ResourceIdentity {
+            kind: self.kind(),
+            object,
+        })
+    }
+
+    /// What it claims, reads and needs, derived from its parameters.
+    #[must_use]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per kind of the closed set, read best as one table"
+    )]
+    pub fn footprint(&self) -> Footprint {
+        let mut derived = Derived::default();
+        match self {
+            Self::File(file) => {
+                derived.exclusive(Object::Path(file.path.clone()));
+                derived.owner(&file.owner);
+                match &file.content {
+                    Content::Lines(lines) => lines.iter().for_each(|line| derived.value(line)),
+                    Content::Structured { .. } | Content::Template { .. } => {}
+                    Content::Project(path) => derived.read(Read::Project(path.clone())),
+                    Content::Download(name) => derived.read(Read::Pin(name.clone())),
+                }
+            }
+            Self::Directory(directory) => {
+                derived.exclusive(if directory.exclusive {
+                    Object::Subtree(directory.path.clone())
+                } else {
+                    Object::Path(directory.path.clone())
+                });
+                derived.owner(&directory.owner);
+            }
+            Self::Link(link) => {
+                derived.exclusive(Object::Path(link.path.clone()));
+                let target = NormalPath::from(link.target.clone());
+                let runtime = RUNTIME.into_iter().any(|mounted| {
+                    target.within(&NormalPath::from(TreePath::built(mounted.to_owned())))
+                });
+                if !runtime {
+                    derived.need(Interface::Path(target));
+                }
+            }
+            Self::Unit(unit) => {
+                derived.exclusive(Object::Unit(unit.name.clone()));
+                derived.exclusive(Object::Path(below(UNITS, unit.name.text())));
+                derived.sections(&DropInTarget::Unit(unit.name.clone()), &unit.sections);
+            }
+            Self::DropIn(drop_in) => {
+                derived.exclusive(Object::Path(drop_in.path()));
+                derived.sections(&drop_in.target, &drop_in.sections);
+                if let DropInTarget::Unit(unit) = &drop_in.target {
+                    derived.need(Interface::Unit(unit.clone()));
+                }
+            }
+            Self::Enablement(enablement) => {
+                derived.exclusive(Object::Path(enablement.link()));
+                if enablement.start != Start::Masked {
+                    derived.need(Interface::Unit(enablement.unit.clone()));
+                }
+            }
+            Self::Account(account) => {
+                derived.contributes(Aggregate::Accounts, Object::Account(account.name.clone()));
+                if let Identifier::Fixed(uid) = account.uid {
+                    derived.contributes(Aggregate::Accounts, Object::Uid(uid));
+                }
+                for group in &account.groups {
+                    derived.contributes(
+                        Aggregate::Accounts,
+                        Object::Member {
+                            group: group.clone(),
+                            account: account.name.clone(),
+                        },
+                    );
+                    derived.need(Interface::Group(group.clone()));
+                }
+                derived.need(Interface::Path(account.shell.clone()));
+                if let Some(home) = &account.home {
+                    derived.exclusive(Object::Path(home.clone()));
+                    derived.read(Read::Object(Object::Account(account.name.clone())));
+                }
+            }
+            Self::Group(group) => {
+                derived.contributes(Aggregate::Accounts, Object::Group(group.name.clone()));
+                if let Identifier::Fixed(gid) = group.gid {
+                    derived.contributes(Aggregate::Accounts, Object::Gid(gid));
+                }
+            }
+            Self::Sysctl(sysctl) => derived.exclusive(Object::Sysctl(sysctl.key.clone())),
+            Self::KernelModule(module) => {
+                derived.exclusive(Object::KernelModule {
+                    name: module.name.clone(),
+                    aspect: aspect(&module.setting),
+                });
+                if module.setting == Setting::Load {
+                    derived.need(Interface::KernelModule(module.name.clone()));
+                }
+            }
+            Self::Cmdline(cmdline) => derived.contributes(
+                Aggregate::Cmdline,
+                Object::Cmdline(cmdline.parameter.clone()),
+            ),
+            Self::Tmpfiles(entry) => {
+                derived.exclusive(Object::Tmpfiles(entry.path.clone()));
+                derived.owner(&entry.owner);
+            }
+            Self::Opening(opening) => {
+                derived.contributes(
+                    Aggregate::Firewall,
+                    Object::Listen(SocketKey::opened(opening.port)),
+                );
+                derived.need(Interface::Unit(opening.unit.clone()));
+            }
+            Self::Credential(credential) => {
+                derived.contributes(
+                    Aggregate::Credentials,
+                    Object::Credential {
+                        unit: credential.unit.clone(),
+                        name: credential.name.clone(),
+                    },
+                );
+                derived.need(Interface::Unit(credential.unit.clone()));
+            }
+            Self::BootCritical(critical) => {
+                derived.contributes(
+                    Aggregate::BootAssessment,
+                    Object::Unit(critical.unit.clone()),
+                );
+                derived.need(Interface::Unit(critical.unit.clone()));
+            }
+            Self::Owns(owns) => {
+                derived.exclusive(Object::Aggregate(owns.aggregate.clone()));
+                for path in &owns.paths {
+                    derived.exclusive(Object::Path(path.clone()));
+                }
+                derived.read(Read::Contributions(owns.aggregate.clone()));
+            }
+            Self::Edit(edit) => {
+                derived.exclusive(Object::Key {
+                    path: edit.path.clone(),
+                    key: edit.key.clone(),
+                });
+                derived.read(Read::Path(edit.path.clone()));
+                derived.need(Interface::Path(edit.path.clone()));
+            }
+            Self::Download(download) => derived.read(Read::Pin(download.name.clone())),
+            Self::Command(command) => {
+                for output in &command.outputs {
+                    derived.exclusive(output.object());
+                }
+                for read in &command.reads {
+                    derived.read(read.clone());
+                }
+                derived.read(Read::Tree);
+                derived.read(Read::SourceDate);
+                for path in &command.grants.project {
+                    derived.read(Read::Project(path.clone()));
+                }
+                derived.need(Interface::Path(command.program.clone()));
+            }
+        }
+        derived.0
+    }
+
+    /// Where its realisation runs: a command in the image's build sandbox
+    /// (decision 0275 point 8), a download outside any image through the
+    /// one cache, and every other kind computed by atomos, no program run.
+    #[must_use]
+    pub fn place(&self) -> Place {
+        match self {
+            Self::Command(_) => Place::ImageSandbox,
+            Self::Download(_) => Place::Outside,
+            _ => Place::Computed,
+        }
+    }
+
+    /// The rights its realisation holds beyond its place's: a command's
+    /// grants, and none for every other kind.
+    #[must_use]
+    pub fn grants(&self) -> Grants {
+        match self {
+            Self::Command(command) => command.grants.clone(),
+            _ => Grants::default(),
+        }
+    }
+
+    /// Its canonical text: the term of its parameters, headed by its
+    /// kind's word.
+    #[must_use]
+    pub fn canonical(&self) -> String {
+        self.term().text()
+    }
+
+    /// The SHA-256 of its canonical text: equal declarations, equal
+    /// digests.
+    #[must_use]
+    pub fn digest(&self) -> [u8; 32] {
+        atomos_cryptography::digest::sha256(self.canonical().as_bytes())
+    }
+
+    /// The resource a canonical text spells.
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid`] for a text that spells no resource, or spells one in
+    /// another spelling than its canonical text.
+    pub fn read(text: &str) -> Result<Self, Invalid> {
+        let resource = Self::from_term(&Term::read(text)?)?;
+        if resource.canonical() != text {
+            return Err(Invalid {
+                text: text.to_owned(),
+                what: "resource",
+                why: "it is not the resource's one spelling",
+            });
+        }
+        Ok(resource)
+    }
+}
+
+/// The object aspect of a kernel module a setting decides.
+fn aspect(setting: &Setting) -> Aspect {
+    match setting {
+        Setting::Load | Setting::Block => Aspect::Presence,
+        Setting::Options(_) => Aspect::Options,
+    }
+}
+
+impl Termed for Resource {
+    fn term(&self) -> Term {
+        match self {
+            Self::File(file) => file.term(),
+            Self::Directory(directory) => directory.term(),
+            Self::Link(link) => link.term(),
+            Self::Unit(unit) => unit.term(),
+            Self::DropIn(drop_in) => drop_in.term(),
+            Self::Enablement(enablement) => enablement.term(),
+            Self::Account(account) => account.term(),
+            Self::Group(group) => group.term(),
+            Self::Sysctl(sysctl) => sysctl.term(),
+            Self::KernelModule(module) => module.term(),
+            Self::Cmdline(cmdline) => cmdline.term(),
+            Self::Tmpfiles(entry) => entry.term(),
+            Self::Opening(opening) => opening.term(),
+            Self::Credential(credential) => credential.term(),
+            Self::BootCritical(critical) => critical.term(),
+            Self::Owns(owns) => owns.term(),
+            Self::Edit(edit) => edit.term(),
+            Self::Download(download) => download.term(),
+            Self::Command(command) => command.term(),
+        }
+    }
+
+    fn from_term(term: &Term) -> Result<Self, Invalid> {
+        let kind = ResourceKind::EVERY
+            .into_iter()
+            .find(|kind| term.head() == Some(kind.word()))
+            .ok_or_else(|| refused(term, "resource", "it names no kind of resource"))?;
+        Ok(match kind {
+            ResourceKind::File => Self::File(Termed::from_term(term)?),
+            ResourceKind::Directory => Self::Directory(Termed::from_term(term)?),
+            ResourceKind::Link => Self::Link(Termed::from_term(term)?),
+            ResourceKind::Unit => Self::Unit(Termed::from_term(term)?),
+            ResourceKind::DropIn => Self::DropIn(Termed::from_term(term)?),
+            ResourceKind::Enablement => Self::Enablement(Termed::from_term(term)?),
+            ResourceKind::Account => Self::Account(Termed::from_term(term)?),
+            ResourceKind::Group => Self::Group(Termed::from_term(term)?),
+            ResourceKind::Sysctl => Self::Sysctl(Termed::from_term(term)?),
+            ResourceKind::KernelModule => Self::KernelModule(Termed::from_term(term)?),
+            ResourceKind::Cmdline => Self::Cmdline(Termed::from_term(term)?),
+            ResourceKind::Tmpfiles => Self::Tmpfiles(Termed::from_term(term)?),
+            ResourceKind::Opening => Self::Opening(Termed::from_term(term)?),
+            ResourceKind::Credential => Self::Credential(Termed::from_term(term)?),
+            ResourceKind::BootCritical => Self::BootCritical(Termed::from_term(term)?),
+            ResourceKind::Owns => Self::Owns(Termed::from_term(term)?),
+            ResourceKind::Edit => Self::Edit(Termed::from_term(term)?),
+            ResourceKind::Download => Self::Download(Termed::from_term(term)?),
+            ResourceKind::Command => Self::Command(Termed::from_term(term)?),
+        })
+    }
+}
+
+impl atomos_graph::Canonical for Resource {
+    type Malformed = Invalid;
+
+    fn canonical(&self) -> String {
+        Self::canonical(self)
+    }
+
+    fn read(text: &str) -> Result<Self, Invalid> {
+        Self::read(text)
+    }
+}
+
+/// One module instance a declaration passed through: the module and its
+/// instance's name, written `module/instance`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Frame {
+    /// The module.
+    pub module: Name,
+    /// The instance.
+    pub instance: Name,
+}
+
+impl Termed for Frame {
+    fn term(&self) -> Term {
+        Term::atom(&self)
+    }
+
+    fn from_term(term: &Term) -> Result<Self, Invalid> {
+        let (module, instance) = atom(term, "frame")?
+            .split_once('/')
+            .ok_or_else(|| refused(term, "frame", "it is not module/instance"))?;
+        Ok(Self {
+            module: Name::read(module)?,
+            instance: Name::read(instance)?,
+        })
+    }
+}
+
+/// A declaration's provenance: the chain of module instances that
+/// declared it, the outermost first -- never empty, and an attribute of
+/// the resource, never an edge (decision 0275 points 4 and 5 (d)).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Provenance(Vec<Frame>);
+
+impl Provenance {
+    /// The provenance of a declaration its outermost module instance made
+    /// itself.
+    #[must_use]
+    pub fn new(outermost: Frame) -> Self {
+        Self(vec![outermost])
+    }
+
+    /// The provenance of a declaration made by the module instance
+    /// `inner`, called by this chain's innermost.
+    #[must_use]
+    pub fn through(&self, inner: Frame) -> Self {
+        let mut frames = self.0.clone();
+        frames.push(inner);
+        Self(frames)
+    }
+
+    /// Its frames, the outermost first.
+    #[must_use]
+    pub fn frames(&self) -> &[Frame] {
+        &self.0
+    }
+}
+
+impl Termed for Provenance {
+    fn term(&self) -> Term {
+        self.0.term()
+    }
+
+    fn from_term(term: &Term) -> Result<Self, Invalid> {
+        let frames = Vec::from_term(term)?;
+        if frames.is_empty() {
+            return Err(refused(term, "provenance", "it names no module instance"));
+        }
+        Ok(Self(frames))
+    }
+}
+
+/// A resource as declared, with its provenance.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Declared {
+    /// The resource.
+    pub resource: Resource,
+    /// Who declared it.
+    pub provenance: Provenance,
+}
+
+impl Declared {
+    /// Its line of a catalogue, without the line feed.
+    fn line(&self) -> String {
+        format!(
+            "{}\t{}",
+            self.resource.canonical(),
+            self.provenance.term().text()
+        )
+    }
+}
+
+/// The declarations of a machine, each once, in the catalogue's order.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Catalogue {
+    declared: Vec<Declared>,
+}
+
+/// Why a text is no catalogue.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("line {line} of the catalogue cannot be read: {why}")]
+pub struct NoCatalogue {
+    /// The line, from 1.
+    pub line: usize,
+    /// What is wrong with it.
+    pub why: &'static str,
+}
+
+/// The catalogue's first line: what it is, and the form's version.
+const HEADER: &str = "atomos-catalogue 1";
+
+impl Catalogue {
+    /// The catalogue of these declarations, in its order, each once.
+    pub fn new(declared: impl IntoIterator<Item = Declared>) -> Self {
+        let mut lines: Vec<(String, Declared)> = declared
+            .into_iter()
+            .map(|declared| (declared.line(), declared))
+            .collect();
+        lines.sort_by(|(left, _), (right, _)| left.cmp(right));
+        lines.dedup_by(|(left, _), (right, _)| left == right);
+        Self {
+            declared: lines.into_iter().map(|(_, declared)| declared).collect(),
+        }
+    }
+
+    /// Its declarations, in its order.
+    #[must_use]
+    pub fn declared(&self) -> &[Declared] {
+        &self.declared
+    }
+
+    /// Its one text.
+    #[must_use]
+    pub fn canonical(&self) -> String {
+        let mut text = format!("{HEADER}\ndeclarations {}\n", self.declared.len());
+        for declared in &self.declared {
+            text.push_str(&declared.line());
+            text.push('\n');
+        }
+        text
+    }
+
+    /// The SHA-256 of its text: one catalogue, one digest.
+    #[must_use]
+    pub fn digest(&self) -> [u8; 32] {
+        atomos_cryptography::digest::sha256(self.canonical().as_bytes())
+    }
+
+    /// The catalogue a text holds.
+    ///
+    /// # Errors
+    ///
+    /// [`NoCatalogue`] for a text that is not exactly what
+    /// [`Catalogue::canonical`] writes for some catalogue, naming its line.
+    pub fn read(text: &str) -> Result<Self, NoCatalogue> {
+        let malformed = |line, why| NoCatalogue { line, why };
+        let mut lines = text.split_inclusive('\n');
+        if lines.next() != Some(&format!("{HEADER}\n")) {
+            return Err(malformed(1, "it is not \"atomos-catalogue 1\""));
+        }
+        let count = lines
+            .next()
+            .and_then(|line| line.strip_prefix("declarations "))
+            .and_then(|line| line.strip_suffix('\n'))
+            .and_then(decimal::<usize>)
+            .ok_or_else(|| malformed(2, "it is not \"declarations <n>\""))?;
+        let mut declared = Vec::new();
+        let mut before: Option<&str> = None;
+        for at in 0..count {
+            let number = at + 3;
+            let line = lines
+                .next()
+                .and_then(|line| line.strip_suffix('\n'))
+                .ok_or_else(|| {
+                    malformed(number, "the catalogue ends before its last declaration")
+                })?;
+            let (resource, provenance) = line
+                .split_once('\t')
+                .ok_or_else(|| malformed(number, "it is not <resource>\\t<provenance>"))?;
+            let resource =
+                Resource::read(resource).map_err(|error| malformed(number, error.why))?;
+            let provenance = Term::read(provenance)
+                .and_then(|term| Provenance::from_term(&term))
+                .map_err(|error| malformed(number, error.why))?;
+            if before.is_some_and(|before| before >= line) {
+                return Err(malformed(
+                    number,
+                    "it does not follow the line before it in the catalogue's order",
+                ));
+            }
+            before = Some(line);
+            declared.push(Declared {
+                resource,
+                provenance,
+            });
+        }
+        if lines.next().is_some() {
+            return Err(malformed(
+                count + 3,
+                "something follows the last declaration",
+            ));
+        }
+        Ok(Self { declared })
+    }
+}
+
+impl fmt::Display for Frame {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}/{}", self.module, self.instance)
+    }
+}

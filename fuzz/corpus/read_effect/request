@@ -1,0 +1,1 @@
+(request "register the runner" POST https://ci.example/api/runners ((map (a (text "x y")) (b (integer -7)) (c (list (boolean yes))))) 201 (runner-1) (bearer ci-token))

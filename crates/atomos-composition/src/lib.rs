@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The composition model's vocabulary and record (decision 0264, as
-//! decision 0275 point 5 amends it -- 0275 proposed, not yet on develop;
-//! roadmap M15.60, with M3.136's resource vocabulary to come in this
-//! crate).
+//! decision 0275 point 5 amends it; roadmap M15.60) and the resource
+//! vocabulary modules declare in (decision 0275 points 1, 2, 4, 5 and 10;
+//! roadmap M3.136).
 //!
 //! What goes into an image was decided by some fifty hand-written lists;
 //! the composition model decides it from one graph per build, each artefact
@@ -31,25 +31,54 @@
 //! - [`KernelModules`]: a kernel's modules, from the one reader of them, as
 //!   the derivations `kernel-dependency`, `softdep`, `weakdep` and
 //!   `firmware` (roadmap M15.71).
+//! - [`Resource`] and [`module@resource`]: the closed set of what a module
+//!   declares, each kind's parameters validated ([`Name`], [`UnitName`],
+//!   [`NormalPath`], [`SocketKey`] and the rest; never a bare string), its
+//!   [`Footprint`] -- the [`Object`]s it claims, what it [`Read`]s, the
+//!   interfaces it needs -- its [`Place`] and [`Grants`] derived, never
+//!   written; the locked [`Core`] marked.
+//! - [`Catalogue`]: a machine's declarations with their [`Provenance`] in
+//!   one canonical text and its SHA-256; [`Effect`]: what publication does
+//!   outside the image.
 
 #![forbid(unsafe_code)]
 
 mod accounts;
+mod declaration;
+mod effect;
+mod footprint;
 mod kernel;
+mod name;
 mod namespace;
 mod node;
 mod number;
+mod object;
 mod path;
 mod reason;
 mod record;
+mod record_term;
+pub mod resource;
+mod socket;
+mod term;
 
 pub use accounts::{Accounts, NoAccounts};
-pub use kernel::KernelModules;
+pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
+pub use effect::{Authentication, Effect, Method, Request, Status};
+pub use footprint::{Claim, Footprint, Grants, Need, Place, Read};
+pub use kernel::{KernelModules, Undrawn};
+pub use name::{
+    BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,
+    ParameterName, ProjectPath, SectionName, SysctlKey, UnitName, UnitType, Variable, Word,
+};
 pub use namespace::{Namespace, NoNamespace, Role};
 pub use node::{
-    Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Object,
-    Package, Protocol, Resource, ResourceKind, Slot, Tree,
+    Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Package,
+    ResourceIdentity, ResourceKind, Slot, Tree,
 };
-pub use path::{TreePath, Unspelled};
+pub use object::{Aggregate, Aspect, Bus, Core, DbusName, DropInTarget, Lock, Object};
+pub use path::{NormalPath, TreePath, Unspelled};
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
+pub use socket::{
+    AbstractName, Endpoint, NetworkNamespace, Port, SocketKey, SocketPath, Transport,
+};

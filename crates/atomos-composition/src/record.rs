@@ -2,8 +2,8 @@
 
 //! The composition record: one graph of what a build delivers, the
 //! attributes of its nodes, and the one text both are kept in (decision
-//! 0264 points 1 and 7, decision 0275 point 5, Q-328; decisions 0275 and
-//! 0279 are proposed, not yet on develop).
+//! 0264 points 1 and 7, decision 0275 point 5, Q-328; decision 0279 is
+//! proposed).
 //!
 //! **What the record holds by construction.** [`Builder::build`] and
 //! [`Composition::read`] refuse a composition that breaks the vocabulary,
@@ -20,8 +20,9 @@
 //!   them (C-COMPOSITION-7);
 //! - every owned object is claimed by **one resource**, and every resource
 //!   claims the object it is identified by (decision 0275 point 1: two
-//!   exclusive claims are a contradiction; its contributions to an owner's
-//!   aggregate join with roadmap M3.136); no resource claims an account or
+//!   exclusive claims are a contradiction), beside the resources that
+//!   contribute it to an owner's aggregate, as many as there are (point 4,
+//!   roadmap M3.136); no resource claims an account or
 //!   a group Debian makes ([`crate::Accounts`]) (C-COMPOSITION-8);
 //! - a file's **writer**, at most one beside its owner, is a resource that
 //!   claims the file's path and decides it over a package's: the file's
@@ -61,8 +62,10 @@ use std::fmt::Write as _;
 
 use atomos_graph::{Graph, Relation};
 
-use crate::node::{Component, File, Intent, Interface, NoNode, Node, Object, Tree};
+use crate::node::{Component, File, Intent, Interface, NoNode, Node, Tree};
 use crate::number::decimal;
+use crate::object::Object;
+use crate::path::NormalPath;
 use crate::reason::{Derivation, Kind, Reason};
 
 /// The record's first line: what it is, and the form's version.
@@ -728,18 +731,26 @@ impl Composition {
         }
     }
 
-    /// A file's one owner, an object's one claimant, and a claimed path's
-    /// file shipped or written by its claimant.
+    /// A file's one owner, an object's one claimant -- beside the resources
+    /// that contribute it to their kind's aggregate where the aggregate
+    /// holds it ([`crate::ResourceKind::aggregate`], [`crate::Aggregate::holds`]),
+    /// as many as there are; an account's home is no contribution -- and a
+    /// claimed path's file shipped or written by its claimant.
     fn check_holder(&self, at: atomos_graph::Node) -> Result<(), Error> {
         let node = &self.graph[at];
-        let mut holders = self
+        let (exclusive, contributors): (Vec<&Node>, Vec<&Node>) = self
             .graph
             .dependents(at)
             .filter(|step| step.relation == Relation::Contains)
-            .map(|step| step.from);
-        let (holder, second) = (holders.next(), holders.next());
+            .map(|step| step.from)
+            .partition(|holder| {
+                !matches!(holder, Node::Component(Component::Resource(resource))
+                    if matches!(node, Node::Object(object)
+                        if resource.kind.aggregate().is_some_and(|to| to.holds(object))))
+            });
         let file = matches!(node, Node::File(_));
-        match (holder, second) {
+        match (exclusive.first().copied(), exclusive.get(1).copied()) {
+            (None, _) if !contributors.is_empty() => Ok(()),
             (None, _) if file => Err(Error::Unowned {
                 file: node.to_string(),
             }),
@@ -760,7 +771,7 @@ impl Composition {
                 Node::Object(Object::Path(path)) => {
                     let shipped = Node::File(File {
                         tree: Tree::System,
-                        path: path.clone(),
+                        path: path.path().clone(),
                     });
                     let writer = self
                         .attributes
@@ -807,7 +818,8 @@ impl Composition {
                 && self.graph.node(writer).is_some_and(|at| {
                     self.graph.dependencies(at).any(|step| {
                         step.relation == Relation::Contains
-                            && *step.to == Node::Object(Object::Path(file.path.clone()))
+                            && *step.to
+                                == Node::Object(Object::Path(NormalPath::from(file.path.clone())))
                     })
                 });
             let over_a_package = matches!(
@@ -1405,14 +1417,17 @@ mod tests {
              is no node of the composition: a name is empty or holds a control character"
         );
         let mut builder = Builder::new();
-        builder.node(Node::Object(crate::node::Object::Unit {
-            name: "a#b".to_owned(),
-            directive: None,
-        }));
+        builder.node(Node::Interface(crate::node::Interface::Feature(
+            crate::node::Feature {
+                owner: "a:b".to_owned(),
+                name: "c".to_owned(),
+            },
+        )));
         assert_eq!(
             refusal(builder),
-            "the node Object(Unit { name: \"a#b\", directive: None }) is written \"object:unit:a#b\", \
-             which reads back as Object(Unit { name: \"a\", directive: Some(\"b\") })"
+            "the node Interface(Feature(Feature { owner: \"a:b\", name: \"c\" })) is written \
+             \"interface:feature:a:b:c\", which reads back as Interface(Feature(Feature { owner: \
+             \"a\", name: \"b:c\" }))"
         );
     }
 
