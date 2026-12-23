@@ -21,7 +21,7 @@ use atomos_ledger::anchor::BEGUN;
 use atomos_update::braked::{self, Clocks, Publish};
 use atomos_update::esp;
 use atomos_update::manifest::{Declared, Manifest};
-use atomos_update::written::{self, Delivery, Error, Newest, Pass};
+use atomos_update::written::{self, Error, Newest, Pass};
 use atomos_vault::administrator::{Administrator, PrivateKey};
 
 use common::{Handing, Machine, NEWER, Update, today};
@@ -75,13 +75,11 @@ fn later(after: u64) -> Clocks {
     }
 }
 
-/// A pass of the writer's on [`today`], the clocks reading `clocks`, of a
-/// version pushed.
+/// A pass of the writer's on [`today`], the clocks reading `clocks`.
 fn at(clocks: Clocks) -> Pass {
     Pass {
         today: today(),
         now: clocks,
-        delivery: Delivery::Pushed,
     }
 }
 
@@ -402,7 +400,7 @@ fn several_administrators_add_one_by_four_eyes_and_no_puppet_co_signs() {
         declared.administrators.push(administrator("cleo", &cleo));
     });
     let (mut files, statement) = handed_over(&adding, &machine.key);
-    // Planned: the approval at the address before the first pass.
+    // Planned: the approval handed over at the first pass.
     let acts = named(&machine, &adding.manifest, "nick");
     let (name, bytes) = approval((statement, "nick", acts), &[&machine.key, &anna]);
     files.insert(name, bytes);
@@ -1287,12 +1285,8 @@ fn what_the_image_carries_that_does_not_read_judges_nothing() {
         "administrator_grants 5\n",
     );
     let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
-    let error = written::newest(
-        &machine.updater(),
-        &Handing::of(files),
-        common::pass(Delivery::Fetched),
-    )
-    .expect_err("unjudged");
+    let error = written::newest(&machine.updater(), &Handing::of(files), common::pass())
+        .expect_err("unjudged");
     assert!(
         atomos_error::said(&error).contains(atomos_brake::limits::IN_IMAGE),
         "{}",
@@ -1304,12 +1298,8 @@ fn what_the_image_carries_that_does_not_read_judges_nothing() {
     let recovery = machine.path(atomos_update::administrators::RECOVERY);
     std::fs::create_dir_all(&recovery).expect("a directory in its place");
     let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
-    let error = written::newest(
-        &machine.updater(),
-        &Handing::of(files),
-        common::pass(Delivery::Fetched),
-    )
-    .expect_err("unjudged");
+    let error = written::newest(&machine.updater(), &Handing::of(files), common::pass())
+        .expect_err("unjudged");
     assert!(
         atomos_error::said(&error).contains(&recovery.display().to_string()),
         "{}",

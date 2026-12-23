@@ -184,10 +184,10 @@ fn refusal_of(service: &atomos_modules::systemd::Service) -> Option<String> {
 
 #[test]
 fn the_unit_builder_writes_no_makeshift_the_list_does_not_admit_in_the_unit() {
-    use atomos_modules::systemd::{Command, Kind, Outside, Root, Service, User};
+    use atomos_modules::systemd::Service;
     // Technique: equivalence partitioning over every field a command is
-    // said in, a prefix as the first word, an interpreter, and `+`, each in
-    // a unit the list admits it in and in one it does not.
+    // said in, a prefix as the first word and an interpreter, each in a
+    // unit the list admits it in and in one it does not.
     let unlisted = || Service::new("atomos-unlisted", "A unit no member covers");
     let shell = ["/bin/sh", "-c", "true"];
     let words = |argv: &[&str]| {
@@ -250,18 +250,6 @@ fn the_unit_builder_writes_no_makeshift_the_list_does_not_admit_in_the_unit() {
     assert_eq!(
         refusal_of(&Service::new("atomos-sensors", "The sensors").running(&shell)),
         None
-    );
-    // `+` in a unit of root's the list does not admit it in.
-    let outside = |name: &str| Service {
-        kind: Kind::Oneshot,
-        user: User::Root(Root::Update),
-        commands: vec![Command::of(&["/usr/bin/true"]).outside(Outside::AsksTheManager)],
-        ..Service::new(name, "A unit of root's")
-    };
-    let said = refusal_of(&outside("atomos-unlisted")).expect("refused");
-    assert!(
-        said.contains("outside the sandbox (+), and no member"),
-        "{said}"
     );
 }
 

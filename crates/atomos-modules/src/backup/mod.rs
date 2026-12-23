@@ -991,7 +991,6 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
             restart.trim_end_matches(".service"),
             format!("Start the machine again to put the pool {pool}'s checked backups in place"),
         )
-        .running(&["/bin/true"])
         .wanted_by("multi-user.target");
         service.kind = Kind::Oneshot;
         service.restart = Restart::Never;

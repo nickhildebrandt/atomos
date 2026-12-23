@@ -134,9 +134,9 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
 /// admit in its unit, if any (the owner's hard rule, 2026-12-23;
 /// [`atomos_config::makeshift`]): a program given otherwise than by its
 /// path -- a first word read as a prefix (`+`, `!`, `|`, ...) or searched
-/// for -- a command an interpreter runs, or one run outside the sandbox.
-/// What the list admits is written, and nothing else: the list only
-/// shrinks, so no unit gains a shell line or a `+` it did not have.
+/// for -- or a command an interpreter runs. What the list admits is
+/// written, and nothing else: the list only shrinks, so no unit gains a
+/// shell line it did not have; the builder has no `+` at all.
 pub(super) fn unlisted_makeshift(service: &Service) -> Option<String> {
     use atomos_config::makeshift::{Kind as Made, admitted, runs_an_interpreter};
     // A service the project declares is the person's own: what it runs is
@@ -185,25 +185,12 @@ pub(super) fn unlisted_makeshift(service: &Service) -> Option<String> {
             Ok(_) => {}
         }
     }
-    let outside = service
-        .commands
-        .iter()
-        .chain(&service.run_if)
-        .any(|command| command.outside.is_some());
-    if outside && !admitted(&file, Made::Privileged) {
-        return Some(format!(
-            "it runs a command outside the sandbox (+), and no member of the closed list of \
-             makeshifts admits one in /{file} (the owner, 2026-12-23)"
-        ));
-    }
     None
 }
 
 /// What in a service's commands beyond its program a unit cannot say, if
 /// anything: steps beside a program, or of a unit whose start is not its
-/// run; a command run outside the sandbox by anybody but root, whom `+`
-/// runs it as whatever the unit's user; and a command not named by its
-/// path.
+/// run; and a command not named by its path.
 fn unsayable_commands(service: &Service) -> Option<String> {
     let oneshot = matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held);
     if !service.commands.is_empty() && (!service.start.is_empty() || !oneshot) {
@@ -214,14 +201,6 @@ fn unsayable_commands(service: &Service) -> Option<String> {
         );
     }
     let commands = || service.commands.iter().chain(&service.run_if);
-    if !matches!(service.user, User::Root(_)) && commands().any(|command| command.outside.is_some())
-    {
-        return Some(
-            "it runs a command outside the sandbox, which systemd runs as root whatever the \
-             unit's user: only a unit of root's does (§12b)"
-                .to_owned(),
-        );
-    }
     if let Some(command) = commands().find(|command| {
         command
             .argv
@@ -260,13 +239,8 @@ fn unsayable_commands(service: &Service) -> Option<String> {
     service
         .then_starts
         .as_ref()
-        .filter(|template| {
-            template.is_empty()
-                || !template
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-        })
-        .map(|template| format!("{template:?} is not a template's name"))
+        .filter(|then| !is_unit_name(then) || then.ends_with('@'))
+        .map(|then| format!("{then:?} is not a service's name"))
 }
 
 /// What of the `/run`, the boot's identifier and the directories a service
@@ -368,8 +342,9 @@ fn unsayable_listening(service: &Service) -> Option<String> {
 /// What of what a service does beyond its process a unit may not say, if
 /// anything: mounting, by any but root, or where every call that mounts is
 /// refused; starting the machine again, by a unit with a command of its
-/// own that decides; backing off, by a unit whose start is its run; and a
-/// watchdog, by a unit that says nothing to systemd.
+/// own, or with no condition of systemd's; backing off, by a unit whose
+/// start is its run; and a watchdog, by a unit that says nothing to
+/// systemd.
 fn unsayable_effects(service: &Service) -> Option<String> {
     if let Restart::Recovering(recovery) | Restart::Persisting(recovery) = service.restart
         && let Some(span) = [recovery.first, recovery.last]
@@ -423,14 +398,20 @@ fn unsayable_effects(service: &Service) -> Option<String> {
         );
     }
     if service.succeeding == Succeeding::Restarts
-        && (service.start_before.len() + service.start_after.len() > 0
-            || service.start.first().map(String::as_str) != Some("/bin/true"))
+        && (service.kind != Kind::Oneshot
+            || service.conditions.is_empty()
+            || !service.start.is_empty()
+            || !service.commands.is_empty()
+            || !service.run_if.is_empty()
+            || service.start_before.len() + service.start_after.len() + service.stop_after.len()
+                > 0
+            || !service.reload.is_empty())
     {
         return Some(
-            "it starts the machine again as it succeeds, which a unit does only where systemd's \
-             own conditions decide whether it runs and its one command is `/bin/true`: a \
-             command that decides would end it in success, and start the machine again \
-             whatever it said"
+            "it starts the machine again as it succeeds, which a oneshot does only with no \
+             command at all and a condition of systemd's that decides whether it runs: a \
+             command, or one that decides, would end it in success, and start the machine \
+             again whatever it said; and with no condition, every start would"
                 .to_owned(),
         );
     }
