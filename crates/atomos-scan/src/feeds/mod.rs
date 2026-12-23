@@ -45,7 +45,7 @@ pub enum Feed {
     /// release of Debian under, `Debian/all.zip` -- it stopped writing an
     /// archive of a release alone, `Debian:13/all.zip`, on 2024-10-04 --
     /// and read for the release's records, one archive, one feed a
-    /// release; and the crates of Rust's registry, [`osv::CRATES_IO`],
+    /// release; and the crates of Rust's registry, [`atomos_security_documents::osv::CRATES_IO`],
     /// from `crates.io/all.zip`: RustSec's advisories, GitHub's and the
     /// malicious crates OpenSSF's database names, each a record.
     Osv(String),
@@ -162,7 +162,9 @@ impl Feed {
     #[must_use]
     pub fn freshness_lifetime(&self) -> Duration {
         match self {
-            Self::Osv(ecosystem) if ecosystem == osv::CRATES_IO => Duration::from_hours(10 * 24),
+            Self::Osv(ecosystem) if ecosystem == atomos_security_documents::osv::CRATES_IO => {
+                Duration::from_hours(10 * 24)
+            }
             Self::Tracker | Self::Osv(_) | Self::Nvd(_) | Self::Epss => {
                 Duration::from_hours(2 * 24)
             }
@@ -212,7 +214,9 @@ impl Feed {
                     return year.parse().ok().map(Self::Nvd);
                 }
                 if name == "osv-crates.io" {
-                    return Some(Self::Osv(osv::CRATES_IO.to_owned()));
+                    return Some(Self::Osv(
+                        atomos_security_documents::osv::CRATES_IO.to_owned(),
+                    ));
                 }
                 let release = name.strip_prefix("osv-debian-")?;
                 (!release.is_empty() && release.bytes().all(|byte| byte.is_ascii_digit()))

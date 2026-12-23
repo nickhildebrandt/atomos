@@ -946,7 +946,7 @@ can test.
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
 | `atomos-scanner-interface` | The Document Scanner's client of the scan service: org.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over |
 | `atomos-document-scanner` | The Document Scanner of the atomos Desktop: GNOME Document Scanner ported to Rust on GTK 4 and libadwaita, scanning through the scan service alone |
-| `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
+| `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports |
 | `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
 | `atomos-hardware-harness` | The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; never shipped |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
@@ -956,6 +956,7 @@ can test.
 | `atomos-system-settings` | The Settings of the atomos Desktop: GNOME Settings ported to Rust on GTK 4 and libadwaita, each page read and written through the service that owns its setting |
 | `atomos-polkit-agent-model` | The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named and GNOME Shell's authentication conversation |
 | `atomos-polkit-agent` | The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked |
+| `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1326,10 +1327,18 @@ inherited from the workspace, each by the crate it is:
   `dpkg --compare-versions` -- and moment as a record writes it it takes
   rather than a second copy, on `atomos-cryptography`, whose SHA-256
   pins each feed (decision 0074), on `atomos-error`, whose one form it
-  says a feed's errors in (§5d rule 39), and on `atomos-archive`, whose ZIP
-  reader reads OSV's archive. It is the build side's: a scan runs where
+  says a feed's errors in (§5d rule 39), on `atomos-archive`, whose ZIP
+  reader reads OSV's archive, and on `atomos-security-documents`, whose
+  readers read the image's bill and OSV's records. It is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
+- `atomos-security-documents` depends on nothing of this project but
+  `atomos-cryptography`, whose SHA-256 a document is held to, and
+  `atomos-error`, whose one form its errors are said in. It is formats and
+  the evidence model, pure -- no input or output -- so that every reader of
+  a security document, the scan, the engine that writes atomos's own
+  namespace of a bill and the advisory step to come, reads each format the
+  one way (decision 0281).
 - `atomos-syscall` depends on nothing of this project but
   `atomos-syscall-process`, and any crate may depend on either, PID 1 among
   them: every system call atomos makes beyond the standard library's goes
@@ -2760,6 +2769,7 @@ a curve's name -- a value stepped on a timer, an opacity set on each tick
 | Jinja's `is` tests, in the template engine | `predicates` | `tests` |
 | The template engine's lexer | `Lexer`, `lex` | `Tokenizer`, `tokenize` |
 | A module of what several others need | named for what it holds: `bounds`, `escaping`, `undefined`, `splitting` | `utils`, `util`, `common`, `helpers` |
+| Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |
 
 ## §6 Error handling
 

@@ -296,7 +296,7 @@ fn table(image: &Image) -> Summary {
             // what they are.
             let version = match &package.upstream {
                 Some(project) => format!("{project} {}", package.version),
-                None if package.ecosystem == atomos_scan::feeds::osv::CRATES_IO => {
+                None if package.ecosystem == atomos_security_documents::osv::CRATES_IO => {
                     format!("crate {}", package.version)
                 }
                 None => package.version.clone(),

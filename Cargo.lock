@@ -326,6 +326,7 @@ dependencies = [
  "atomos-removal",
  "atomos-scan",
  "atomos-secret",
+ "atomos-security-documents",
  "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -764,6 +765,7 @@ dependencies = [
  "atomos-oci",
  "atomos-pools",
  "atomos-secret",
+ "atomos-security-documents",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-template",
@@ -1719,6 +1721,7 @@ dependencies = [
  "atomos-engine",
  "atomos-error",
  "atomos-https",
+ "atomos-security-documents",
  "atomos-testkit",
  "flate2",
  "hex",
@@ -1838,6 +1841,21 @@ dependencies = [
  "hex",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-security-documents"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-cyclonedx",
+ "atomos-error",
+ "hex",
+ "jiff",
+ "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
