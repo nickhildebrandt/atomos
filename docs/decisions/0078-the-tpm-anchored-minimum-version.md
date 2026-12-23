@@ -1,8 +1,10 @@
 # 0078 -- The TPM-anchored minimum version, and the boot assessment by role
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the builder, as
-the implementation of roadmap M9.19 under Q-383 and Q-343; built, stage 3
-(the QEMU tests on the laptop) open · **Paragraphs:** §3, §7, §12
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+builder, as the implementation of roadmap M9.19 under Q-383 and Q-343;
+built, stage 3 (the QEMU tests on the laptop) open · **Paragraphs:** §3, §7,
+§12 · **Amended by:** [0094](0094-one-state-model.md) (corrected: "In its
+place, the last version proven and marked good")
 
 ## Context
 

@@ -1,9 +1,10 @@
 # 0108 -- The Clocks' places are libgweather's, compiled into a table, folded with `unicode-normalization`
 
 **Date:** 2026-12-18 · **Status:** proposed (the block's: the port of GNOME
-Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME desktop
-is rewritten in Rust) · **Paragraphs:** §3, §4, §11 ·
-[porting specification](../desktop/ports/clocks.md), section 2.6
+Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME
+desktop is rewritten in Rust); amended by 0205 · **Paragraphs:** §3, §4, §11
+· [porting specification](../desktop/ports/clocks.md), section 2.6 ·
+**Amended by:** [0205](0205-the-central-search-s-names-index.md)
 
 ## Context
 

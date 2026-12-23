@@ -1,9 +1,9 @@
 # 0030 — The template engine is atomos's own
 
 **Date:** 2026-10-11 · **Status:** accepted; how a list or a table prints
-settled by Q-126, the built-ins it has by Q-127 (2026-10-16) · **Questions:**
-Q-104, Q-126, Q-127 · **Amends:**
-[0014](0014-minijinja-for-templates.md)
+settled by Q-126, the built-ins it has by Q-127 (2026-10-16) ·
+**Questions:** Q-104, Q-126, Q-127 · **Supersedes in part:**
+[0014](0014-minijinja-for-templates.md) (the engine)
 
 ## Context
 

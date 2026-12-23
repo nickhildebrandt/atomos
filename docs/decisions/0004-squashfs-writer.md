@@ -1,9 +1,10 @@
 # 0004 — squashfs is written by mksquashfs, behind a trait
 
-**Date:** 2026-09-20
-**Status:** superseded by [0005](0005-own-squashfs-writer.md)
-**Paragraphs:** §3, §4, §13; master prompt sections 4.1 and 17; D-10
-**Evidence:** [measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md)
+**Date:** 2026-09-20 · **Status:** superseded by
+[0005](0005-own-squashfs-writer.md) · **Paragraphs:** §3, §4, §13; master
+prompt sections 4.1 and 17; D-10 · **Evidence:** [measurement
+0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md) ·
+**Superseded by:** [0005](0005-own-squashfs-writer.md)
 
 > **Superseded.** The choice here was between the maintained library and the
 > external tool. [Decision 0005](0005-own-squashfs-writer.md) takes the third

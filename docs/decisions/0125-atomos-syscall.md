@@ -1,19 +1,27 @@
 # 0125 -- atomos-syscall: rustix adopted, and every `unsafe` of the kernel's interface in one module
 
-**Date:** 2026-12-20 · **Status:** accepted (the owner's decision A-2 of
-2026-12-18; roadmap M4.77) · **Paragraphs:** §3, §4, §5, §7, §15 ·
-**Supersedes:** the choice of `rustix` in [0011](0011-rustix-for-the-sandbox.md),
-[0012](0012-the-vault-format.md), [0028](0028-one-way-of-speaking.md),
-[0033](0033-the-runtime-vault.md), [0038](0038-the-dyndns-program.md),
+**Date:** 2026-12-20 · **Status:** amended; accepted (the owner's decision
+A-2 of 2026-12-18; roadmap M4.77) · **Paragraphs:** §3, §4, §5, §7, §15 ·
+**Supersedes in part:** the choice of `rustix` in
+[0011](0011-rustix-for-the-sandbox.md), [0012](0012-the-vault-format.md),
+[0028](0028-one-way-of-speaking.md), [0033](0033-the-runtime-vault.md),
+[0038](0038-the-dyndns-program.md),
 [0092](0092-ip-reputation-and-country-narrowing.md),
 [0110](0110-the-clocks-clock-is-the-kernel-s-timers.md) and
-[0114](0114-the-archive-manager-reads-archives-in-rust.md), and atomos-init's
-own syscall module, whose `execv` [0009](0009-exec-is-not-an-invocation.md)
-grants · **Amended:** by [decision
-0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` module,
-and by its amendment of 2026-12-21, atomic alone, with a socket's filter
-and its sender's credentials; §6 changed 2026-12-22 (the coordinator;
-roadmap M0.123), the watch made a work item
+[0114](0114-the-archive-manager-reads-archives-in-rust.md), and
+atomos-init's own syscall module, whose `execv`
+[0009](0009-exec-is-not-an-invocation.md) grants; the same choice in
+[0121](0121-the-network-manager-speaks-route-netlink-itself.md) · **Amended
+by:** [decision 0157](0157-kernel-mode-setting-through-atomos-syscall.md),
+the `drm` module, and by its amendment of 2026-12-21, atomic alone, with a
+socket's filter and its sender's credentials;
+[0139](0139-the-desktop-s-helpers-confine-themselves.md);
+[0149](0149-the-event-loop-adopted-from-calloop.md);
+[0205](0205-the-central-search-s-names-index.md); and §6 changed 2026-12-22
+by the coordinator (roadmap M0.123), the watch made a work item ·
+**Amends:** [0090](0090-socket2-for-a-socket-bound-to-its-device.md)
+(`socket2` stays until atomos-syscall binds a socket to its device, roadmap
+M21.7)
 
 ## Context
 

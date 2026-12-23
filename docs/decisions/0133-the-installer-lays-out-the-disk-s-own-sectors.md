@@ -1,20 +1,24 @@
 # 0133 -- The installer lays a disk out in the disk's own sectors, and every delivery goes through it
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: 4Kn disks supported,
-every delivery through the installer and `write-image` removed with no
-alias, by the owner's voice; the project's medium (Q-324, held to by the
-coordinator the same day, Q-534), the typed device name as confirmation,
-the destination opened once, by the coordinator; the command's name, the
-one parametric path and the build PC's warning the builder's, within it.
-Built but for (2): every delivery goes through the installer only once
-atomos Setup installs from the medium (M8.24); a virtual machine's disk is
-laid out by it since [decision 0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md)
-(M8.28), which removes `VIRTUAL_DISK_SECTOR` and the build's disks ·
-**Amends:** [0027](0027-every-disk-from-one-layout.md)'s `raw` of a machine
-that is not virtual and `atomos write-image`, [0028](0028-one-way-of-speaking.md)'s
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20: 4Kn disks
+supported, every delivery through the installer and `write-image` removed
+with no alias, by the owner's voice; the project's medium (Q-324, held to by
+the coordinator the same day, Q-534), the typed device name as confirmation,
+the destination opened once, by the coordinator; the command's name, the one
+parametric path and the build PC's warning the builder's, within it. Built
+but for (2): every delivery goes through the installer only once atomos
+Setup installs from the medium (M8.24); a virtual machine's disk is laid out
+by it since [decision
+0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md) (M8.28), which
+removes `VIRTUAL_DISK_SECTOR` and the build's disks · **Amends:**
+[0027](0027-every-disk-from-one-layout.md)'s `raw` of a machine that is not
+virtual and `atomos write-image`, [0028](0028-one-way-of-speaking.md)'s
 example of `write-image`, [the requirements](../requirements.md)' boot disk
 of 512-byte sectors · **Paragraphs:** §6a, §6b, §7 · roadmap M8.27, M8.11,
-M3.44, M8.28 · [the CLI](../cli.md#atomos-installer-write-destination-config)
+M3.44, M8.28 · [the
+CLI](../cli.md#atomos-installer-write-destination-config) · **Amended by:**
+[0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md);
+[0285](0285-the-command-line-standard.md)
 
 > **Amended 2026-12-22** (the coordinator, R12-3, with the acceptance of
 > [decision 0285](0285-the-command-line-standard.md); CLI-056): `atomos

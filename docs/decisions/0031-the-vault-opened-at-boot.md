@@ -1,7 +1,10 @@
 # 0031 — The vault, opened at boot
 
-**Date:** 2026-10-11 · **Status:** accepted · **Questions:** Q-115, Q-120,
-Q-123 · **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 1
+**Date:** 2026-10-11 · **Status:** superseded in part; accepted ·
+**Questions:** Q-115, Q-120, Q-123 · **Plan:** [the vault at
+boot](../planning/the-vault-at-boot.md), piece 1 · **Superseded in part
+by:** [0063](0063-one-machine-type.md); Q-499 (2026-12-16: its halt; the
+image runs on without secrets, with an alarm)
 
 > **Superseded in part 2026-12-13** ([decision 0063](0063-one-machine-type.md),
 > Q-405): the vault opens by the TPM, on every machine and every virtual

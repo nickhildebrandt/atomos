@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-20 · **Status:** proposed (roadmap M21.1 to M21.3, within
 the owner's decisions A-1 to A-10 of 2026-12-18; numbered from 0121 for QA
-to renumber) · **Paragraphs:** §3, §4, §5, §14 · atomos-coordination
-`research/atomos-network-manager.md` sections 4.5 to 4.13 and 11.1
+to renumber); superseded in part by 0125 · **Paragraphs:** §3, §4, §5, §14 ·
+atomos-coordination `research/atomos-network-manager.md` sections 4.5 to
+4.13 and 11.1 · **Superseded in part by:** [0125](0125-atomos-syscall.md)
 
 ## Context
 

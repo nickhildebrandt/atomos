@@ -1,8 +1,8 @@
 # 0072 -- `snapbox` for the manual's transcripts
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by the builder, as
-the implementation of roadmap M14.9; replaces the design's `trycmd`
-· **Paragraphs:** §4, §8a, §10, §11 · **Amended:** by
+**Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13, by the
+builder, as the implementation of roadmap M14.9; replaces the design's
+`trycmd` · **Paragraphs:** §4, §8a, §10, §11 · **Amended by:**
 [0087](0087-the-documentation-explains-the-principles.md) (2026-12-14): what
 is printed is held by `atomos_testkit::transcript`, `[..]` one field of a
 line, and the brain's transcripts by the same rule in `tests/documented.rs`;

@@ -1,10 +1,10 @@
 # 0224 -- The scan service: eSCL over TLS to a key a person confirmed, DNS-SD asked once, each page a descriptor
 
-**Date:** 2026-12-21 · **Status:** accepted (roadmap M22.22, first part;
+**Date:** 2026-12-21 · **Status:** amended; accepted (roadmap M22.22, first part;
 the owner's narrowing of 2026-12-18 ~18:15: eSCL over the network and over
 IPP-USB only, no device drivers before 1.0; DQ-14 as decided by the
 coordinator's disposition of 2026-12-20, Q-616) · **Paragraphs:** §4, §5,
-§7, §12 · **Amends:** nothing
+§7, §12 · **Amends:** nothing · **Amended by:** [0248](0248-the-project-file-is-openraster-with-atomos-s-namespace.md)
 
 ## Context
 

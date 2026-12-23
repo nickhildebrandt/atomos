@@ -1,8 +1,9 @@
 # 0209 -- Work that writes holds the session off through GTK's path, asks before its last window closes, and shows its progress in the dock
 
 **Date:** 2026-12-21 · **Status:** accepted (roadmap M12.39 and M12.40, the
-app side of M12.33) · amends [decision 0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) ·
-the owner's operations decisions of 2026-12-20, Q-629 (Q-b, Q-c)
+app side of M12.33) · **Amends:** [decision
+0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md)
+· the owner's operations decisions of 2026-12-20, Q-629 (Q-b, Q-c)
 
 ## Context
 

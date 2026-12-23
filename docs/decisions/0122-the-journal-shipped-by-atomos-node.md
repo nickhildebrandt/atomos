@@ -1,13 +1,13 @@
 # 0122 -- The journal shipped by atomos-node, from journald's own files
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: shipping as such,
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20: shipping as such,
 mutual TLS, the internal CA's certificates, clients filtered and the
 retention in the YAML by the owner's voice (F8 and the logging answers of
 2026-12-20); the path through `atomos-node` by Q-366; how it is built the
 builder's, within them · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)'s
 "telemetry through the OpenTelemetry Collector" for the journal, as Q-366
 did · **Paragraphs:** §3, §5, §7, §12f · [the module](../modules/telemetry.md),
-roadmap M7.5 · **Amended 2026-12-22**: journald seals nothing, and the
+roadmap M7.5 · **Amended by:** the owner's voice of 2026-12-22: journald seals nothing, and the
 verifier this record names is gone; the shipper is the format's one reader
 (see the amendment at the end)
 

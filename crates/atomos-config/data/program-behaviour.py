@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Regenerate program-behaviour.tab: what Debian's programs take when they run.
 
-The program behaviour catalogue (decision 0276 point 5, roadmap M3.165). What
+The program behaviour catalogue (roadmap M3.165 point 5). What
 a daemon binds, which bus names it asks for and which privileged operations
 it attempts follow from its configuration and from defaults no metadata
 states: of two resolvers one binds the wildcard on 53, Unbound loopback
@@ -40,7 +40,7 @@ What it does:
    `.deb` (held to the index's SHA-256), those whose units take network or
    kernel capabilities, run as root without a bounding set, ship a socket
    unit, own a bus name on the system or the session bus, or that provide a
-   role virtual (decision 0276 point 5); and, said apart as
+   role virtual (roadmap M3.165 point 5); and, said apart as
    `system-service`, every other package that ships a system service, since
    a service of no privilege binds its ports too.
 3. **The roots.** One root of Debian's essential and required packages,
@@ -108,7 +108,7 @@ COMPONENTS = ("main", "contrib", "non-free", "non-free-firmware")
 KEYRING = "/usr/share/keyrings/debian-archive-keyring.gpg"
 PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 # The role virtuals of Debian's virtual package list that name a function
-# one program of a machine takes (decision 0276 point 5): who provides one
+# one program of a machine takes (roadmap M3.165 point 5): who provides one
 # takes that function.
 ROLE_VIRTUALS = ("time-daemon", "mail-transport-agent", "httpd", "ssh-server",
                  "dhcp-client", "dbus-system-bus", "resolvconf")
@@ -256,7 +256,7 @@ Table = collections.namedtuple("Table", "state runs rows")
 
 def write_table(table, out):
     out.write(
-        "# The program behaviour catalogue (decision 0276 point 5, roadmap M3.165):\n"
+        "# The program behaviour catalogue (roadmap M3.165 point 5):\n"
         "# what each selected package's programs took when they ran with their\n"
         "# packaged configuration, measured by program-behaviour.py. Facts, one a\n"
         "# row, each with the run that measured it; no judgement. Not edited by hand.\n"
@@ -800,7 +800,7 @@ def package_surfaces(files, deb):
 
 
 def criteria(control, units, activations, owned):
-    """Why a package is selected: each criterion of decision 0276 point 5
+    """Why a package is selected: each criterion of roadmap M3.165 point 5
     it meets, and `system-service` for a service that meets none."""
     met = set()
     for name, sections in units.items():
@@ -830,7 +830,7 @@ def criteria(control, units, activations, owned):
                 # A service of no privilege still binds what its
                 # configuration says -- a web application on 8080, an
                 # exporter on 9100 -- and a `listen:` claim is a claim
-                # whoever holds it (decision 0275): beyond decision 0276's
+                # whoever holds it (decision 0275): beyond roadmap M3.165's
                 # criteria, said apart (roadmap M3.165).
                 met.add(f"system-service {name}")
     for bus, _, fields in activations:
