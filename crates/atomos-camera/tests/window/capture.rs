@@ -11,8 +11,10 @@ use std::path::Path;
 use adw::prelude::*;
 use atomos_camera::devices::Devices;
 use atomos_camera::messages::{self, translated};
+use atomos_camera::pipeline::Pipeline;
 use atomos_camera::window;
 use atomos_camera_model::capture::{Mode, State};
+use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::profile::{self, PictureFormat, VideoFormat};
 use atomos_desktop_testkit::harness::Test;
@@ -21,7 +23,8 @@ use gstreamer_pbutils::prelude::*;
 
 use super::{
     Answers, BACK, FRONT, TESTED, act, asked_turn, closed, files, fresh_settings, opened,
-    opened_with, part, places, provider, running, said, scratch, streaming, toasted, turn, until,
+    opened_with, part, places, provider, running, said, scratch, settled, streaming, toasted, turn,
+    until,
 };
 
 /// A picture as upstream encodes it.
@@ -40,6 +43,22 @@ pub(crate) fn capture_tests() -> Vec<Test> {
         Test::new(
             "a_recording_that_never_ends_is_left_when_the_window_closes",
             stuck,
+        ),
+        Test::new(
+            "a_window_destroyed_while_its_camera_plays_stops_the_camera",
+            destroyed,
+        ),
+        Test::new(
+            "a_window_destroyed_while_recording_finishes_the_video",
+            destroyed_recording,
+        ),
+        Test::new(
+            "a_window_destroyed_while_its_camera_starts_stops_it_after_the_start",
+            destroyed_while_starting,
+        ),
+        Test::new(
+            "a_pipeline_let_go_before_its_start_began_never_plays",
+            let_go_before_its_start,
         ),
         Test::new(
             "a_picture_that_cannot_be_written_is_said",
@@ -290,12 +309,17 @@ pub(crate) fn discovered(path: &Path) -> (String, Vec<String>, Option<String>, u
     (container, codecs, title, length)
 }
 
-/// Starts a video with `window`, in the video mode.
+/// Starts a video with `window`, in the video mode: the state the
+/// shutter set, read before the main loop runs what the recording's start
+/// set off -- a recording branch that fails at once ends the recording
+/// there, sooner the slower the loop.
 pub(crate) fn started(window: &window::Window) {
     act(window, "win.mode", Some(&"video".to_variant()));
     assert_eq!(window.mode(), Mode::Video);
-    act(window, "win.shutter", None);
+    WidgetExt::activate_action(window, "win.shutter", None)
+        .unwrap_or_else(|error| panic!("win.shutter: {}", said(&error)));
     assert_eq!(window.state(), State::Recording);
+    settled();
 }
 
 /// A video: VP9 and Opus in `WebM`, about as long as it ran, titled by its
@@ -367,6 +391,157 @@ fn closed_recording() {
     assert_eq!(container, "video/webm");
     assert_eq!(codecs.len(), 2);
     assert!(length >= 500, "{length} ms");
+}
+
+/// The pipeline the camera's viewfinder `sink` is in.
+fn graph_of(sink: gstreamer::Element) -> gstreamer::Pipeline {
+    std::iter::successors(Some(sink.upcast::<gstreamer::Object>()), |object| {
+        object.parent()
+    })
+    .last()
+    .and_then(|top| top.downcast::<gstreamer::Pipeline>().ok())
+    .unwrap_or_else(|| panic!("the viewfinder is in no pipeline"))
+}
+
+/// The pipeline of the camera `window` shows, held by the test so that it
+/// outlives the window and its state can be read.
+fn shown_graph(window: &window::Window) -> gstreamer::Pipeline {
+    graph_of(window.pipeline().map_or_else(
+        || panic!("the camera shows"),
+        |pipeline| pipeline.viewfinder().clone(),
+    ))
+}
+
+/// Whether `graph` is stopped, with no change of its state under way.
+fn stopped(graph: &gstreamer::Pipeline) -> bool {
+    graph.current_state() == gstreamer::State::Null
+        && graph.pending_state() == gstreamer::State::VoidPending
+}
+
+/// `window` destroyed rather than closed, and freed.
+fn destroy(window: window::Window) {
+    let gone = window.downgrade();
+    window.destroy();
+    drop(window);
+    until("the window is freed", || gone.upgrade().is_none());
+}
+
+/// A window destroyed rather than closed while its camera plays: the
+/// camera's pipeline is stopped as the window lets go of it, before its
+/// elements are freed. One let go of while it plays is disposed under its
+/// streaming threads, which `GStreamer` says as critical and which may end
+/// the process. The stop is `GStreamer`'s thread's, so it is waited for.
+fn destroyed() {
+    let root = scratch("destroyed-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let graph = shown_graph(&window);
+    // The first frame is drawn before a live pipeline may have told its
+    // state change complete: its playing is waited for.
+    until("the camera plays", || {
+        graph.current_state() == gstreamer::State::Playing
+    });
+    destroy(window);
+    until("the camera stops", || stopped(&graph));
+}
+
+/// A window destroyed rather than closed while it records gives its camera
+/// up as a closed one does: the video is finished, and plays, and the
+/// camera stops once it is.
+fn destroyed_recording() {
+    let root = scratch("destroyed-recording-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let graph = shown_graph(&window);
+    started(&window);
+    running(1);
+    destroy(window);
+    until("the camera stops", || stopped(&graph));
+    let written = files(&root.path().join("Videos"));
+    assert_eq!(written.len(), 1, "{written:?}");
+    let (container, codecs, _, length) = discovered(&written[0]);
+    assert_eq!(container, "video/webm");
+    assert_eq!(codecs.len(), 2);
+    assert!(length >= 500, "{length} ms");
+}
+
+/// A window destroyed while its camera's start still waits, as
+/// `PipeWire`'s source waits for its link within its start: the camera is
+/// stopped once that start is done -- the stop waits for it -- and the
+/// start does not leave it playing.
+fn destroyed_while_starting() {
+    let root = scratch("destroyed-starting-");
+    provider::hold_starts(true);
+    let window = opened_with(
+        places(root.path()),
+        &[FRONT],
+        Answers::Granted,
+        TESTED,
+        &fresh_settings(),
+    );
+    until(
+        "the camera's source waits in its start",
+        provider::start_waits,
+    );
+    let graph = shown_graph(&window);
+    destroy(window);
+    assert!(provider::start_waits(), "the source still waits");
+    provider::hold_starts(false);
+    until("the camera stops", || stopped(&graph));
+    running(1);
+    assert!(stopped(&graph), "{:?}", graph.current_state());
+    assert_eq!(provider::source_state(), gstreamer::State::Null);
+}
+
+/// How many pipelines [`let_go_before_its_start`] lets go of.
+const LET_GO: usize = 100;
+
+/// A pipeline let go of at once after it was asked to play -- a camera
+/// chosen and given up within one turn of the main loop -- never plays
+/// after its stop, whichever of the two changes `GStreamer`'s threads take
+/// first: a start not yet begun is not begun.
+fn let_go_before_its_start() {
+    // No window of this test starts `GStreamer`.
+    gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let choice = Choice {
+        encoding: Encoding::Raw,
+        format: Some("I420".to_owned()),
+        width: 640,
+        height: 480,
+        rate: Rate {
+            numerator: 30,
+            denominator: 1,
+        },
+    };
+    let graphs: Vec<gstreamer::Pipeline> = (0..LET_GO)
+        .map(|_| {
+            let source = gstreamer::parse::bin_from_description(
+                "videotestsrc is-live=true pattern=colors",
+                true,
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+            let pipeline = Pipeline::new(
+                source.upcast_ref(),
+                &choice,
+                None,
+                &[],
+                Orientation::default(),
+                |_| {},
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+            let graph = graph_of(pipeline.viewfinder().clone());
+            pipeline.play();
+            drop(pipeline);
+            graph
+        })
+        .collect();
+    until("every pipeline is stopped", || graphs.iter().all(stopped));
+    // Long enough for a start still queued to have run.
+    running(1);
+    let playing: Vec<gstreamer::State> = graphs
+        .iter()
+        .filter(|graph| !stopped(graph))
+        .map(gstreamer::prelude::ElementExtManual::current_state)
+        .collect();
+    assert_eq!(playing, Vec::new(), "of {LET_GO}");
 }
 
 /// A camera unplugged while it records: the video is finished all the

@@ -31,8 +31,9 @@ use atomos_files_model::thumbnail;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    AtHome, act, descendants, dialog, dismissed, enabled, history, image, loaded, names, part,
-    registered, said, scratch, select, settled, toasted, until, went, window_at, window_in,
+    AtHome, act, broken_trash, descendants, dialog, dismissed, enabled, history, image, loaded,
+    mended_trash, names, part, registered, said, scratch, select, settled, toasted, until, went,
+    window_at, window_in,
 };
 
 /// The tests of this module.
@@ -979,16 +980,7 @@ fn later_failures() {
     ended();
     went(&window, Location::Trash);
     chosen(&window, &["notes.txt"]);
-    let info = glib::user_data_dir().join("Trash/info");
-    let broken = || {
-        std::fs::remove_dir_all(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
-        std::fs::write(&info, "").unwrap_or_else(|error| panic!("{}", said(&error)));
-    };
-    let mended = || {
-        std::fs::remove_file(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
-        std::fs::create_dir(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
-    };
-    broken();
+    broken_trash();
     cleared(&toasts);
     act(&window, "win.delete", None);
     answered(&window, "agreed");
@@ -996,18 +988,18 @@ fn later_failures() {
     until("the deletion's failure is said", || {
         !toasts_said(&toasts).is_empty()
     });
-    mended();
+    mended_trash();
     went(&window, Location::Folder(folder.clone()));
     went(&window, Location::Trash);
     chosen(&window, &["notes.txt"]);
-    broken();
+    broken_trash();
     cleared(&toasts);
     act(&window, "win.restore", None);
     ended();
     until("the restore's failure is said", || {
         !toasts_said(&toasts).is_empty()
     });
-    mended();
+    mended_trash();
     let trashed = glib::user_data_dir().join("Trash/files/notes.txt");
     std::fs::rename(&trashed, folder.join("notes.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));

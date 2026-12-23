@@ -74,6 +74,10 @@ fn main() {
             "the_helper_ends_at_its_processor_time_and_without_the_limit_goes_on",
             the_helper_ends_at_its_processor_time_and_without_the_limit_goes_on,
         ),
+        Trial::test(
+            "a_spin_of_a_size_that_is_no_number_is_refused_at_once",
+            a_spin_of_a_size_that_is_no_number_is_refused_at_once,
+        ),
     ];
     libtest_mimic::run(&Arguments::from_args(), tests).exit();
 }
@@ -86,7 +90,9 @@ fn main() {
 /// thumbnailer's own), `traced` (its limits, and a list of every call), or
 /// some of `limits`, `privileges`, `access` and `calls` (its list) -- and
 /// what to do: `work` (the thumbnailer's), `ready` (say so), `open` (a
-/// file) or `spin` (until that many seconds of processor time are used).
+/// file) or `spin` (until that many seconds of processor time are used, or
+/// until it is ended where no number is given; a size that is no number is
+/// refused at once, said as `unknown size`).
 /// Never returns: it waits on its channel until it is ended.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
@@ -105,14 +111,12 @@ fn probe(arguments: &[String]) -> ! {
                 Ok(_) => "ok".to_owned(),
                 Err(error) => format!("refused {}", error.raw_os_error().unwrap_or(-1)),
             }),
-            "spin" => {
-                let seconds: u64 = argument(2).parse().unwrap_or(0);
-                let mut turns = 0_u64;
-                while processor_seconds() < seconds {
-                    turns = std::hint::black_box(turns.wrapping_add(1));
-                }
-                Some("ok".to_owned())
-            }
+            "spin" => Some(match argument(2) {
+                "" => spun(u64::MAX),
+                given => given
+                    .parse()
+                    .map_or_else(|_| format!("unknown size {given:?}"), spun),
+            }),
             other => Some(format!("unknown action {other:?}")),
         },
     };
@@ -124,6 +128,16 @@ fn probe(arguments: &[String]) -> ! {
             std::process::exit(0);
         }
     }
+}
+
+/// Spins until `seconds` of processor time are used -- for good where
+/// they are `u64::MAX`, until the probe is ended -- and says so.
+fn spun(seconds: u64) -> String {
+    let mut turns = 0_u64;
+    while processor_seconds() < seconds {
+        turns = std::hint::black_box(turns.wrapping_add(1));
+    }
+    "ok".to_owned()
 }
 
 /// The layers named, laid in their order.
@@ -478,8 +492,12 @@ fn the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_run
 }
 
 fn the_helper_ends_at_its_processor_time_and_without_the_limit_goes_on() -> Result<(), Failed> {
+    // Under the limit it spins until it is ended, never for a sized
+    // while: its own count of its time, read from /proc, may pass a size
+    // before the kernel's limit ends it, and it would answer "ok" under a
+    // limit that works (seen under coverage, 2026-12-21).
     let beyond = (LIMITS.processor_seconds + 1).to_string();
-    let mut probe = Probe::start(&["limits", "spin", &beyond]);
+    let mut probe = Probe::start(&["limits", "spin"]);
     let said = probe.said();
     let ended = probe.ended();
     if said.is_some() || ended != ChildStatus::Killed(Signal::KILL) {
@@ -488,6 +506,21 @@ fn the_helper_ends_at_its_processor_time_and_without_the_limit_goes_on() -> Resu
     let (said, _) = run(&["privileges", "spin", &beyond]);
     if said.as_deref() != Some("ok") {
         return Err(format!("the control without the limit said {said:?}").into());
+    }
+    Ok(())
+}
+
+/// The probe's own contract, which the processor-time test leans on: a
+/// size that is no number is refused at once, never taken for "until
+/// ended", which would leave a control spinning until the test's answer
+/// timed out with nothing said of the size.
+fn a_spin_of_a_size_that_is_no_number_is_refused_at_once() -> Result<(), Failed> {
+    for given in ["5s", "-1", "1.5"] {
+        let (said, _) = run(&["privileges", "spin", given]);
+        let refused = format!("unknown size {given:?}");
+        if said.as_deref() != Some(refused.as_str()) {
+            return Err(format!("a spin of {given:?} said {said:?}").into());
+        }
     }
     Ok(())
 }

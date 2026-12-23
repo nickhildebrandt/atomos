@@ -26,6 +26,7 @@ use atomos_files::browser::{self, State};
 use atomos_files::format;
 use atomos_files::icon::Icon;
 use atomos_files::item::Item;
+use atomos_files::messages;
 use atomos_files::places;
 use atomos_files::settings::{SortColumn, View, keys as setting};
 use atomos_files::window::Window;
@@ -37,8 +38,8 @@ use atomos_files_model::trash::Trash;
 use glib::translate::IntoGlib;
 
 use super::{
-    AtHome, act, enabled, loaded, names, part, said, scratch, select, settled, until, went,
-    window_at, window_in,
+    AtHome, act, broken_trash, enabled, loaded, mended_trash, names, part, said, scratch, select,
+    settled, until, went, window_at, window_in,
 };
 
 /// The tests of this module, each named `browsing_...`.
@@ -676,6 +677,39 @@ fn emptiness() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     went(&window, Location::Trash);
     shown(State::Empty, "user-trash-symbolic", "Trash is Empty");
+    // A trash that cannot be listed -- its information folder a file --
+    // fails, and says the trash's own reason. Read here, where the test
+    // waits for the reading, rather than left to the reading again after a
+    // failed deletion, which the test that breaks the trash there may mend
+    // before the reading runs (measurement 0210). The trash is mended
+    // before anything is asserted, so that a failure here leaves no broken
+    // trash to the tests after it.
+    broken_trash();
+    let why = Trash::home(&glib::user_data_dir())
+        .list(1)
+        .map(|_| ())
+        .map_err(|error| messages::said(&error.text()));
+    went(&window, Location::Starred);
+    went(&window, Location::Trash);
+    let failed = (
+        browser.state(),
+        empty.icon_name().map(String::from),
+        empty.title().to_string(),
+        empty.description().map(String::from),
+    );
+    mended_trash();
+    let Err(why) = why else {
+        panic!("a trash whose information folder is a file was listed");
+    };
+    assert_eq!(
+        failed,
+        (
+            State::Failed,
+            Some("dialog-error-symbolic".to_owned()),
+            "Unable to access \u{201c}Trash\u{201d}".to_owned(),
+            Some(why),
+        )
+    );
     let recent = gtk::RecentManager::default();
     let _ = recent.purge_items();
     went(&window, Location::Recent);

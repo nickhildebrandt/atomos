@@ -199,6 +199,14 @@ impl ObjectImpl for Window {
         // one view: one crossfades into another.
         atomos_desktop_kit::motion::content(&self.stack);
     }
+
+    /// A window destroyed rather than closed gives its camera up as a
+    /// closed one does: a video it records is finished first, the pipeline
+    /// living on until it is (`Pipeline::retire`), rather than cut off as
+    /// the pipeline's own drop would cut it.
+    fn dispose(&self) {
+        self.obj().stop_camera();
+    }
 }
 
 impl WidgetImpl for Window {}
