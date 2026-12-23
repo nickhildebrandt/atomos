@@ -2045,7 +2045,11 @@ fn unmeasured(mut shown: Picture, name: &str) -> Picture {
 }
 
 /// The screen's size, as the compositor serves it ([`SERVING`]).
-const SCREEN: (u32, u32) = (1280, 800);
+pub(crate) const SCREEN: (u32, u32) = (1280, 800);
+
+/// Where the pointer rests between steps: the screen's lower right corner,
+/// off every window a step draws and compares.
+pub(crate) const PARKED: (u32, u32) = (1220, 760);
 
 /// An app as [`two_apps_arranged`] places it: started, then dragged by its
 /// header bar from `from` to `to` on the screen.
@@ -2127,7 +2131,7 @@ fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
     machine
         .press(&["6", "kp_multiply", "7", "kp_enter"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (1220, 760), SCREEN)
+    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let arranged = settled(machine, "the two apps");
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(ARRANGED);
@@ -2270,7 +2274,7 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
     // The pointer back where [`two_apps_arranged`] left it: the screen is
     // the one the claim arranged, for the overview and the switcher leave
     // nothing behind them.
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (1220, 760), SCREEN)
+    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let found = settled(machine, "the pointer back");
     assert_eq!(

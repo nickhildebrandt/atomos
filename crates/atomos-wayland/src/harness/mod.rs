@@ -30,8 +30,8 @@ pub mod wire;
 
 use std::sync::Arc;
 
-use atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use wayland_server::backend::ClientId;
 use wayland_server::{DisplayHandle, Resource};
 
 use crate::activation::{ActivationHandler, ActivationState, TokenData};
@@ -40,8 +40,10 @@ use crate::data_device::{DataDeviceHandler, DataDeviceState};
 use crate::geometry::{Point, Size, Transform};
 use crate::layer_shell::LayerShellState;
 use crate::output::{Identity, Mode, Output, State};
+use crate::primary_selection::PrimarySelectionState;
 use crate::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
 use crate::security_context::{SecurityContext, SecurityContextState};
+use crate::selection::SelectionHandler;
 use crate::serial::{Serial, SerialCounter};
 use crate::session_lock::SessionLockState;
 use crate::shm::ShmState;
@@ -61,11 +63,33 @@ pub enum Act {
     Dismiss,
     /// The last surface made is given the keyboard and the pointer.
     Focus,
+    /// The keyboard and the pointer leave every surface, and the drag
+    /// going on, if one does, is over none.
+    Unfocus,
+    /// The drag going on, if one does, is moved over the last surface
+    /// made, a pixel further each time: a motion, or an enter where it was
+    /// over another or none.
+    DragOver,
+    /// The drag going on, if one does, is dropped where it is: the last
+    /// button let go.
+    Drop,
+    /// The drag going on, if one does, is cancelled: the session leaves
+    /// the front of its seat.
+    CancelDrag,
 }
 
 impl Act {
     /// Every act, in the order the input's byte picks them by.
-    pub const ALL: [Self; 4] = [Self::Configure, Self::Present, Self::Dismiss, Self::Focus];
+    pub const ALL: [Self; 8] = [
+        Self::Configure,
+        Self::Present,
+        Self::Dismiss,
+        Self::Focus,
+        Self::Unfocus,
+        Self::DragOver,
+        Self::Drop,
+        Self::CancelDrag,
+    ];
 }
 
 /// The reference compositor: every protocol of the crate served, every
@@ -80,6 +104,8 @@ pub struct Harness {
     pub xdg: XdgShellState,
     /// `wl_data_device_manager`.
     pub data_device: DataDeviceState,
+    /// `zwp_primary_selection_device_manager_v1`.
+    pub primary_selection: PrimarySelectionState,
     /// The one output.
     pub output: Output,
     /// `seat0`.
@@ -106,6 +132,9 @@ pub struct Harness {
     /// The compositor's monotonic clock, in microseconds: a frame's length
     /// on at each frame shown.
     pub now_us: i64,
+    /// How often a drag was moved over a surface: where the next
+    /// [`Act::DragOver`] puts it.
+    pub drag_moves: u32,
 }
 
 /// The keymap of the harness's seat: a text no client compiles.
@@ -148,6 +177,7 @@ impl Harness {
             shm: ShmState::new::<Self>(handle),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
+            primary_selection: PrimarySelectionState::new::<Self>(handle),
             session_lock: SessionLockState::new::<Self>(handle, serials.clone()),
             layer_shell: LayerShellState::new::<Self>(handle, serials.clone()),
             security_context: SecurityContextState::new::<Self>(handle),
@@ -169,6 +199,7 @@ impl Harness {
             popups: Vec::new(),
             activation: ActivationState::new::<Self>(handle),
             now_us: 0,
+            drag_moves: 0,
         })
     }
 
@@ -199,6 +230,22 @@ impl Harness {
                     self.seat.set_pointer_focus(Some((surface, 1.0, 1.0)), 0);
                 }
             }
+            Act::Unfocus => {
+                self.seat.set_keyboard_focus(None);
+                self.seat.set_pointer_focus(None, 0);
+                self.seat.drag_to(None, 0);
+            }
+            Act::DragOver => {
+                if let Some(surface) = self.surfaces.iter().rev().find(|s| s.is_alive()) {
+                    self.drag_moves = self.drag_moves.wrapping_add(1);
+                    let at = f64::from(self.drag_moves % 64);
+                    self.seat.drag_to(Some((surface, at, at)), self.drag_moves);
+                }
+            }
+            Act::Drop => {
+                let _dropped = self.seat.drop_drag();
+            }
+            Act::CancelDrag => self.seat.cancel_drag(),
         }
     }
 
@@ -314,12 +361,26 @@ impl SeatHandler for Harness {
     }
 }
 
-impl DataDeviceHandler for Harness {
-    fn selection_requested(&mut self, source: Option<WlDataSource>) {
-        if let Some(source) = source {
-            source.cancelled();
-        }
+/// Granted for the latest serial alone, as a compositor grants a selection
+/// for its focused client's last input.
+impl SelectionHandler for Harness {
+    fn grants_selection(&self, _client: &ClientId, serial: Serial) -> bool {
+        serial == self.serials.latest()
     }
+}
+
+/// A drag granted for the latest serial alone, as for a press; it goes on
+/// until its source goes, since the harness moves no pointer.
+impl DataDeviceHandler for Harness {
+    fn grants_drag(&self, _client: &ClientId, _origin: &WlSurface, serial: Serial) -> bool {
+        serial == self.serials.latest()
+    }
+
+    fn drag_refused(&mut self, _origin: &WlSurface, _serial: Serial) {}
+
+    fn drag_started(&mut self) {}
+
+    fn drag_ended(&mut self) {}
 }
 
 crate::delegate_compositor!(Harness);
@@ -327,6 +388,7 @@ crate::delegate_shm!(Harness);
 crate::delegate_output!(Harness);
 crate::delegate_xdg_shell!(Harness);
 crate::delegate_data_device!(Harness);
+crate::delegate_primary_selection!(Harness);
 crate::delegate_seat!(Harness);
 crate::delegate_activation!(Harness);
 crate::delegate_presentation!(Harness);
@@ -356,3 +418,70 @@ impl ActivationHandler for Harness {
 }
 crate::delegate_session_lock!(Harness);
 crate::delegate_security_context!(Harness);
+
+/// The reference compositor's copy and paste and drag and drop, driven as
+/// the fuzz targets drive it: its grants for the latest serial, a drag
+/// begun, refused and ended.
+#[cfg(test)]
+mod tests {
+    use crate::access::Access;
+    use crate::harness::wire::{ACT_BASE, Driver, Ending};
+
+    /// The client's globals, in the order it holds them: the compositor (0),
+    /// the seat (1), the data device manager (2), the primary selection's
+    /// manager (3).
+    fn transferring() -> Driver {
+        Driver::new(
+            Access::Public,
+            &[
+                "wl_compositor",
+                "wl_seat",
+                "wl_data_device_manager",
+                "zwp_primary_selection_device_manager_v1",
+            ],
+        )
+        .expect("the harness")
+    }
+
+    /// A record offering `text/plain` on the source the client holds at
+    /// `source`.
+    fn offered(source: u8) -> Vec<u8> {
+        let mut record = vec![source, 0, 10];
+        record.extend(b"text/plain");
+        record
+    }
+
+    /// Verifies: R22.37. Technique: state-transition. Oracle: specification.
+    ///
+    /// The selections set for the latest serial, after the surface took the
+    /// focus; a drag for it begun and ended with its source; a drag for an
+    /// older serial refused, and never begun.
+    #[test]
+    fn the_harness_grants_the_latest_serial_and_a_drag_ends_with_its_source() {
+        let mut driver = transferring();
+        // A surface (4), given the focus; a data device (5) and a source (6),
+        // made the clipboard for the latest serial: its offer to the client,
+        // which has the focus, held (7).
+        let mut input = vec![0, 0, ACT_BASE + 3, 2, 1, 1, 2, 0];
+        input.extend(offered(6));
+        input.extend([5, 1, 6, 1]);
+        // Another source (8), dragged from the surface for the latest serial.
+        input.extend([2, 0]);
+        input.extend(offered(8));
+        input.extend([5, 0, 8, 4, 0, 1]);
+        assert_eq!(driver.run(&input), Ending::Served);
+        assert!(driver.harness().seat.is_dragging());
+        // Its source destroyed: the drag ends. Another (8 again), for serial
+        // 0, is refused.
+        let mut input = vec![8, 1, 2, 0];
+        input.extend(offered(8));
+        input.extend([5, 0, 8, 4, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(driver.run(&input), Ending::Served);
+        assert!(!driver.harness().seat.is_dragging());
+        // The primary selection: a device (9), a source (10), set.
+        let mut input = vec![3, 1, 1, 3, 0];
+        input.extend(offered(10));
+        input.extend([9, 0, 10, 1]);
+        assert_eq!(driver.run(&input), Ending::Served);
+    }
+}

@@ -388,11 +388,37 @@ fn moved_to(at: (u32, u32), size: (u32, u32)) -> String {
     )
 }
 
+/// A button of the pointer, as QMP names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    /// The left button: a click, a selection, a drag.
+    Left,
+    /// The middle button: where X11 and Wayland paste the primary
+    /// selection.
+    Middle,
+}
+
+impl Button {
+    /// The button's name in QMP's `InputButton`.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Middle => "middle",
+        }
+    }
+}
+
+/// QMP's `input-send-event` of `button` pressed or let go.
+fn button_event(button: Button, down: bool) -> String {
+    let name = button.word();
+    format!(
+        r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"btn","data":{{"down":{down},"button":"{name}"}}}}]}}}}"#
+    )
+}
+
 /// QMP's `input-send-event` of the left button pressed or let go.
 fn left_button(down: bool) -> String {
-    format!(
-        r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"btn","data":{{"down":{down},"button":"left"}}}}]}}}}"#
-    )
+    button_event(Button::Left, down)
 }
 
 /// Move the pointer to the pixel `at` of a screen `size` pixels big, as an
@@ -405,6 +431,45 @@ fn left_button(down: bool) -> String {
 /// [`Error`] when QEMU cannot be asked.
 pub fn point(qmp: &mut Qmp, at: (u32, u32), size: (u32, u32)) -> Result<(), Error> {
     qmp.execute(&moved_to(at, size))?;
+    Ok(())
+}
+
+/// Hold the pointer's button `button` down where the pointer is, or let
+/// it go, as [`hold`] holds a key: the start and the end of a drag whose
+/// steps the caller paces with [`point`], as a toolkit that reads its input
+/// late needs them paced. Asked over `qmp`, as [`point`] is.
+///
+/// # Errors
+///
+/// [`Error`] when QEMU cannot be asked.
+pub fn hold_button(qmp: &mut Qmp, button: Button, down: bool) -> Result<(), Error> {
+    qmp.execute(&button_event(button, down))?;
+    Ok(())
+}
+
+/// Click `button` `times` times in a row at the pixel `at` of a screen
+/// `size` pixels big: the pointer moved there and let rest, then each press
+/// and release a short pause apart -- twice, a toolkit's double click,
+/// which selects a word. Asked over `qmp`, as [`point`] is.
+///
+/// # Errors
+///
+/// [`Error`] when QEMU cannot be asked.
+pub fn click(
+    qmp: &mut Qmp,
+    at: (u32, u32),
+    size: (u32, u32),
+    button: Button,
+    times: u32,
+) -> Result<(), Error> {
+    qmp.execute(&moved_to(at, size))?;
+    std::thread::sleep(DRAG_PAUSE);
+    for _ in 0..times {
+        qmp.execute(&button_event(button, true))?;
+        std::thread::sleep(DRAG_PAUSE);
+        qmp.execute(&button_event(button, false))?;
+        std::thread::sleep(DRAG_PAUSE);
+    }
     Ok(())
 }
 
@@ -569,6 +634,20 @@ mod tests {
             "{said}"
         );
         assert!(!said.contains("ATOMOS_BLESS"), "{said}");
+    }
+
+    /// The pointer's buttons as QMP's `InputButton` names them (QEMU's QAPI
+    /// schema, `qapi/ui.json`), pressed and let go.
+    #[test]
+    fn a_button_is_pressed_and_let_go_by_its_qmp_name() {
+        assert!(
+            super::button_event(super::Button::Middle, true)
+                .ends_with(r#"{"type":"btn","data":{"down":true,"button":"middle"}}]}}"#)
+        );
+        assert!(
+            super::left_button(false)
+                .ends_with(r#"{"type":"btn","data":{"down":false,"button":"left"}}]}}"#)
+        );
     }
 
     #[test]

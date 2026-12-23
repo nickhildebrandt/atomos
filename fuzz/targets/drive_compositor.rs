@@ -123,6 +123,7 @@ use atomos_wayland::seat::KeymapFile;
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
+use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
@@ -220,6 +221,7 @@ fn bindable(name: &str) -> Option<&'static Interface> {
         WlOutput::interface(),
         WlSeat::interface(),
         WlDataDeviceManager::interface(),
+        ZwpPrimarySelectionDeviceManagerV1::interface(),
         XdgWmBase::interface(),
         ZwpTextInputManagerV3::interface(),
         ZwpInputMethodManagerV2::interface(),

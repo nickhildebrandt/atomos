@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Copy and paste and drag and drop between programs: what the desktop
+//! decides of them -- which input a selection or a drag may be asked for
+//! with, where a drag goes, and its icon drawn at the pointer. The
+//! protocol, and the rule that a selection goes to the client with the
+//! keyboard's focus alone and is never held here, are `atomos-wayland`'s
+//! (`selection`, `data_device`, `primary_selection`).
+//!
+//! **A selection is granted for the client's own input**, as Mutter's
+//! `meta_wayland_seat_get_grab_info` grants a grab: the request's serial
+//! must be no older than the last press of a key or a button its client was
+//! told of -- GTK names the newest of its key and press serials, a key's
+//! release included, so the serial of a later event of the same input is
+//! taken too -- and that press is forgotten as soon as the focus goes to
+//! another client, the compositor holds the keyboard, or the session
+//! leaves the front of its seat (`focus`). A client that copies on its own,
+//! with no input of the person's, copies nothing.
+//!
+//! **A drag is granted for the press of a button still held** that began
+//! the pointer's implicit grab on the origin's window, as a window's move
+//! is (`pointer`). From then on the pointer is the drag's: the surface that
+//! had the pointer is told it left, the drag goes to the surface under the
+//! pointer, whatever its client -- no implicit grab holds it -- and the
+//! buttons reach no client until the last is let go, which drops the drag.
+//! The session locked or away cancels it (`pointer`). Its icon, a surface
+//! of the dragging client, is drawn above every window with its corner at
+//! the pointer's point, moved as its client offsets it
+//! (`wl_surface.offset`, `attach`'s delta).
+
+use atomos_journal::Priority;
+use atomos_wayland::data_device::{DataDeviceHandler, Dropped};
+use atomos_wayland::geometry::{Logical, Point};
+use atomos_wayland::selection::SelectionHandler;
+use atomos_wayland::serial::Serial;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use wayland_server::backend::ClientId;
+
+use super::Desktop;
+use super::pointer::root_of;
+
+impl SelectionHandler for Desktop {
+    fn grants_selection(&self, client: &ClientId, serial: Serial) -> bool {
+        self.pressed
+            .as_ref()
+            .is_some_and(|press| press.client == *client && serial.is_no_older_than(press.serial))
+    }
+}
+
+impl DataDeviceHandler for Desktop {
+    /// The origin is an object of the asking client's -- a request names
+    /// none of another's -- so the press's client checked against the
+    /// origin's is checked against the asking client.
+    fn grants_drag(&self, _client: &ClientId, origin: &WlSurface, serial: Serial) -> bool {
+        let grabbed = self
+            .pointer
+            .implicit
+            .as_ref()
+            .is_some_and(|grabbed| root_of(grabbed) == root_of(origin));
+        grabbed && self.grants(origin, serial)
+    }
+
+    /// Said, with what a person debugging a toolkit needs to tell why: the
+    /// serial named, the last press of a button, the buttons held, and
+    /// whether the pointer's grab is on the origin's window.
+    fn drag_refused(&mut self, origin: &WlSurface, serial: Serial) {
+        let pressed = self
+            .pressed
+            .as_ref()
+            .filter(|press| press.button)
+            .map_or_else(
+                || "none".to_owned(),
+                |press| u32::from(press.serial).to_string(),
+            );
+        let grabbed = self
+            .pointer
+            .implicit
+            .as_ref()
+            .is_some_and(|grabbed| root_of(grabbed) == root_of(origin));
+        self.said.push((
+            Priority::Info,
+            format!(
+                "a drag was refused: it named the serial {}, the last press of a button was {pressed}, \
+                 {} button(s) are held, and the pointer's grab is {}on its window",
+                u32::from(serial),
+                self.pointer.buttons.len(),
+                if grabbed { "" } else { "not " }
+            ),
+        ));
+    }
+
+    fn drag_started(&mut self) {
+        self.said.push((Priority::Info, "a drag began".to_owned()));
+        self.pointer.implicit = None;
+        self.pointer.focus = None;
+        self.pointer.drag_icon_offset = Point::default();
+        self.seat.set_pointer_focus(None, 0);
+        self.pointer.stale = true;
+        self.damaged = true;
+    }
+
+    fn drag_ended(&mut self) {
+        self.said
+            .push((Priority::Info, "a drag ended: its source went".to_owned()));
+        // The buttons still held were the drag's: their releases reach no
+        // client.
+        self.pointer.swallowed.clone_from(&self.pointer.buttons);
+        self.pointer.stale = true;
+        self.damaged = true;
+    }
+}
+
+impl Desktop {
+    /// The drag let go, as it `ended`: said.
+    pub(super) fn drag_let_go(&mut self, ended: Dropped) {
+        let how = match ended {
+            Dropped::Dropped => "dropped",
+            Dropped::Nowhere => "cancelled, let go over no window",
+            Dropped::Refused => "cancelled, its target took no type or no action",
+        };
+        self.said
+            .push((Priority::Info, format!("a drag was {how}")));
+    }
+
+    /// The drag's icon and where its corner goes, where a drag shows one:
+    /// at the pointer's point, moved by what its client offset it by.
+    pub(super) fn drag_icon(&self) -> Option<(WlSurface, Point<Logical>)> {
+        let icon = self.seat.drag_icon()?;
+        let (x, y) = self.pointer_position();
+        let at = Point::<Logical>::new(
+            super::pointer::whole(x).saturating_add(self.pointer.drag_icon_offset.x),
+            super::pointer::whole(y).saturating_add(self.pointer.drag_icon_offset.y),
+        );
+        Some((icon, at))
+    }
+
+    /// The drag's icon `surface` committed, moving its buffer by `delta`:
+    /// the icon moves with it, from where its corner was.
+    pub(super) fn drag_icon_committed(
+        &mut self,
+        surface: &WlSurface,
+        delta: Option<Point<Logical>>,
+    ) {
+        if self.seat.drag_icon().as_ref() != Some(surface) {
+            return;
+        }
+        if let Some(delta) = delta {
+            self.pointer.drag_icon_offset = self.pointer.drag_icon_offset.offset(delta);
+        }
+        self.damaged = true;
+    }
+
+    /// The drag follows the pointer at `time`: the surface under it. No
+    /// drag goes on while the session is away from the front of its seat:
+    /// going away cancels it ([`Desktop::set_in_front`]), and away no press
+    /// grants one.
+    pub(super) fn drag_follows(&mut self, time: u32) {
+        let (x, y) = self.pointer_position();
+        let target = self.pick(x, y);
+        self.seat.drag_to(
+            target.as_ref().map(|(surface, x, y)| (surface, *x, *y)),
+            time,
+        );
+    }
+}

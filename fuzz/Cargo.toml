@@ -1043,6 +1043,10 @@ name = "drive_session_lock"
 path = "targets/drive_session_lock.rs"
 
 [[bin]]
+name = "drive_selections"
+path = "targets/drive_selections.rs"
+
+[[bin]]
 name = "drive_security_context"
 path = "targets/drive_security_context.rs"
 
