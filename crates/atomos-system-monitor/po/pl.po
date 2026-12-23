@@ -143,24 +143,24 @@ msgstr "_Mapy pamięci"
 msgid "_Open Files"
 msgstr "_Otwarte pliki"
 
-msgid "_Pause…"
-msgstr "_Wstrzymaj…"
+msgid "_Pause"
+msgstr "_Wstrzymaj"
 
 msgid "_Resume"
 msgstr "_Wznów"
 
-msgid "_End…"
-msgstr "Za_kończ…"
+msgid "_End"
+msgstr "Za_kończ"
 
-msgid "_Force Stop…"
-msgstr "Wy_muś zatrzymanie…"
+msgid "_Force Stop"
+msgstr "_Wymuś zatrzymanie"
 
 msgid "Search processes and users"
 msgstr "Wyszukaj procesy i użytkowników"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Za_kończ proces…"
+msgid "_End Process"
+msgstr "Za_kończ proces"
 
 msgid "More Actions"
 msgstr "Więcej działań"
@@ -285,23 +285,14 @@ msgstr[2] "Tymczasowo wstrzymać %d zaznaczonych procesów?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Wymuszenie zatrzymania procesów może spowodować utratę danych, awarie i błędy komputera"
 
-msgid "_Force Stop"
-msgstr "_Wymuś zatrzymanie"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Zakończenie procesów może spowodować utratę danych, awarie i błędy komputera"
-
-msgid "_End"
-msgstr "Za_kończ"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Zatrzymanie (wstrzymywanie) procesów może spowodować utratę danych, awarie i błędy komputera"
-
-msgid "_Pause"
-msgstr "_Wstrzymaj"
 
 msgid "Name"
 msgstr "Nazwa"

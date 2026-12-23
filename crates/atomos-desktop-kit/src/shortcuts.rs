@@ -17,6 +17,7 @@
 use adw::prelude::*;
 use atomos_gettext::Message;
 
+use crate::label::Label;
 use crate::translation;
 
 /// One row of an app's key table.
@@ -31,8 +32,9 @@ pub struct Shortcut {
     pub keys: &'static [&'static str],
     /// The section of the shortcuts dialog, a message of the app's domain.
     pub section: Message,
-    /// What the dialog says the keys do, a message of the app's domain.
-    pub title: Message,
+    /// What the dialog says the keys do, a message of the app's domain: the
+    /// shortcut's name, a command's label.
+    pub title: Label,
 }
 
 /// Sets the keys of every row of `table` that names an action on
@@ -57,7 +59,7 @@ pub fn sections(domain: &str, table: &[Shortcut]) -> Vec<Section> {
             None => Keys::Written(row.keys.iter().map(|&key| key.to_owned()).collect()),
         };
         let item = Item {
-            title: translation::message(domain, &row.title),
+            title: translation::message(domain, &row.title.message()),
             keys,
         };
         match sections.last_mut() {

@@ -144,24 +144,24 @@ msgstr "_Mapes de memòria"
 msgid "_Open Files"
 msgstr "Fitxers _oberts"
 
-msgid "_Pause…"
-msgstr "_Pausa..."
+msgid "_Pause"
+msgstr "_Pausa"
 
 msgid "_Resume"
 msgstr "_Continua"
 
-msgid "_End…"
-msgstr "_Finalitza..."
+msgid "_End"
+msgstr "_Finalitza"
 
-msgid "_Force Stop…"
-msgstr "_Força la parada…"
+msgid "_Force Stop"
+msgstr "_Força la parada"
 
 msgid "Search processes and users"
 msgstr "Cerca processos i usuaris"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Finalitza el procés…"
+msgid "_End Process"
+msgstr "_Finalitza el procés"
 
 msgid "More Actions"
 msgstr "Més accions"
@@ -283,23 +283,14 @@ msgstr[1] "Para temporalment %d processos seleccionats?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "La parada forçada de processos pot provocar pèrdua de dades, trencaments i fallades del sistema"
 
-msgid "_Force Stop"
-msgstr "_Força la parada"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Finalitzar processos pot provocar pèrdua de dades, trencaments i fallades del sistema"
-
-msgid "_End"
-msgstr "_Finalitza"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "La parada (o pausa) de processos pot provocar pèrdua de dades, trencaments i fallades del sistema"
-
-msgid "_Pause"
-msgstr "_Pausa"
 
 msgid "Name"
 msgstr "Nom"

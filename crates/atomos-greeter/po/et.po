@@ -42,10 +42,10 @@ msgstr "Suur tekst"
 msgid "High Contrast"
 msgstr "Kõrgkontrastne"
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr ""
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

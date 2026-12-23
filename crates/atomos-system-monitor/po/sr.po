@@ -144,24 +144,24 @@ msgstr "Мапе _меморије"
 msgid "_Open Files"
 msgstr "_Отворене датотеке"
 
-msgid "_Pause…"
-msgstr "_Паузирај…"
+msgid "_Pause"
+msgstr "_Паузирај"
 
 msgid "_Resume"
 msgstr "_Настави"
 
-msgid "_End…"
-msgstr "_Заврши…"
+msgid "_End"
+msgstr "_Окончај"
 
-msgid "_Force Stop…"
-msgstr "_Присилно заустави…"
+msgid "_Force Stop"
+msgstr "Присилно _заустави"
 
 msgid "Search processes and users"
 msgstr "Претражи процесе и кориснике"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Окончај процес…"
+msgid "_End Process"
+msgstr "_Окончај процес"
 
 msgid "More Actions"
 msgstr "Више радњи"
@@ -289,23 +289,14 @@ msgstr[3] "Привремено зауставити %d изабрани про�
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Присилно заустављање процеса може довести до губитка података, рушења и системских кварова"
 
-msgid "_Force Stop"
-msgstr "Присилно _заустави"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Окончање процеса може довести до губитка података, рушења и кварова система"
-
-msgid "_End"
-msgstr "_Окончај"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Заустављање (паузирање) процеса може довести до губитка података, рушења и кварова система"
-
-msgid "_Pause"
-msgstr "_Паузирај"
 
 msgid "Name"
 msgstr "Назив"

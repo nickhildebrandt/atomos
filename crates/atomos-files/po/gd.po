@@ -64,8 +64,8 @@ msgstr "_Gearr"
 msgid "_Copy"
 msgstr "Dèan _lethbhreac"
 
-msgid "Rena_me…"
-msgstr "Th_oir ainm ùr air…"
+msgid "Rena_me"
+msgstr "Th_oir ainm ùr air"
 
 msgid "Mo_ve to Trash"
 msgstr "Gl_uais dhan sgudal"
@@ -73,7 +73,7 @@ msgstr "Gl_uais dhan sgudal"
 msgid "_Restore From Trash"
 msgstr "_Aisig on sgudal"
 
-msgid "_Delete Permanently…"
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "_Star"
@@ -82,7 +82,7 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
+msgid "New _Folder"
 msgstr ""
 
 msgid "_Paste"
@@ -91,8 +91,8 @@ msgstr "_Cuir ann"
 msgid "Select _All"
 msgstr "Tagh n_a h-uile"
 
-msgid "Empty _Trash…"
-msgstr ""
+msgid "Empty _Trash"
+msgstr "Falamhaich an _sgudal"
 
 msgid "Files"
 msgstr "Faidhlichean"
@@ -118,7 +118,7 @@ msgstr "Sealladh liosta"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr ""
 
 msgid "Content View"
@@ -457,9 +457,6 @@ msgstr ""
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
-
-msgid "Empty _Trash"
-msgstr "Falamhaich an _sgudal"
 
 msgid "Emptying Trash"
 msgstr "A’ falamhachadh an sgudail"

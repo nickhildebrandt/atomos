@@ -144,24 +144,24 @@ msgstr "_Memormapoj"
 msgid "_Open Files"
 msgstr "_Malfermitaj dosieroj"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr "Daŭ_rigi"
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "_Fini"
 
-msgid "_Force Stop…"
-msgstr "Devige _haltigi…"
+msgid "_Force Stop"
+msgstr "_Forte haltigi"
 
 msgid "Search processes and users"
 msgstr "Serĉi procezojn kaj uzantojn"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Fini procezon…"
+msgid "_End Process"
+msgstr "_Fini procezon"
 
 msgid "More Actions"
 msgstr "Pliaj agoj"
@@ -283,22 +283,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Forta haltigo de procezoj povas kaŭzi datuman perdon, kraŝojn kaj sistemajn fiaskojn."
 
-msgid "_Force Stop"
-msgstr "_Forte haltigi"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Fini procezoj povas kaŭzi datuman perdon, kraŝojn kaj sistemajn fiaskojn."
 
-msgid "_End"
-msgstr "_Fini"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

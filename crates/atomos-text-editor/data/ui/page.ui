@@ -126,7 +126,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
-                            <property name="label" translatable="yes">Change _Encoding…</property>
+                            <property name="label" translatable="yes">Change _Encoding</property>
                             <property name="use-underline">true</property>
                             <property name="valign">center</property>
                             <property name="action-name">page.change-encoding</property>
@@ -227,7 +227,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
-                            <property name="label" translatable="yes">Save _As…</property>
+                            <property name="label" translatable="yes">Save _As</property>
                             <property name="use-underline">true</property>
                             <property name="valign">center</property>
                             <property name="action-name">page.save-as</property>
@@ -292,7 +292,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
-                            <property name="label" translatable="yes">_Discard…</property>
+                            <property name="label" translatable="yes">_Discard</property>
                             <property name="use-underline">true</property>
                             <property name="valign">center</property>
                             <property name="action-name">page.discard-changes</property>
@@ -300,7 +300,7 @@
                         </child>
                         <child>
                           <object class="GtkButton">
-                            <property name="label" translatable="yes">_Save…</property>
+                            <property name="label" translatable="yes">_Save</property>
                             <property name="use-underline">true</property>
                             <property name="valign">center</property>
                             <property name="action-name">page.save</property>

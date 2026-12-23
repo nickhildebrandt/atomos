@@ -16,6 +16,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::location::Mode;
 use atomos_desktop_kit::motion::{self, Reload};
 use atomos_desktop_kit::operations::DELAY;
@@ -618,11 +619,11 @@ impl Window {
 
     /// Shows `text` in a toast, with `action` as its button where it has
     /// one; a newer toast takes the place of the one shown (R23.5).
-    pub fn toast(&self, text: &str, action: Option<(&str, &str)>) {
+    pub fn toast(&self, text: &str, action: Option<(Label, &str)>) {
         let imp = self.imp();
         let toast = adw::Toast::new(text);
         if let Some((label, name)) = action {
-            toast.set_button_label(Some(label));
+            label::set_toast_button(&toast, label, messages::translated);
             toast.set_action_name(Some(name));
         }
         if let Some(shown) = imp.toast.replace(Some(toast.clone())) {

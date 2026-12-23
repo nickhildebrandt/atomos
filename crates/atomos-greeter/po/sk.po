@@ -42,11 +42,11 @@ msgstr "Veľký text"
 msgid "High Contrast"
 msgstr "Vysoký kontrast"
 
-msgid "Power Off…"
-msgstr "Vypnúť…"
+msgid "Power Off"
+msgstr "Vypnúť"
 
-msgid "Restart…"
-msgstr "Reštartovať…"
+msgid "Restart"
+msgstr "Reštartovať"
 
 msgctxt "title"
 msgid "Power Off"

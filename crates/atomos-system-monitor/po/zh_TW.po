@@ -144,24 +144,24 @@ msgstr "記憶體對映(_M)"
 msgid "_Open Files"
 msgstr "開啟的檔案(_O)"
 
-msgid "_Pause…"
-msgstr "暫停(_P)…"
+msgid "_Pause"
+msgstr "暫停(_P)"
 
 msgid "_Resume"
 msgstr "繼續(_R)"
 
-msgid "_End…"
-msgstr "結束(_E)…"
+msgid "_End"
+msgstr "結束(_E)"
 
-msgid "_Force Stop…"
-msgstr "強行終止(_F)…"
+msgid "_Force Stop"
+msgstr "強行終止(_F)"
 
 msgid "Search processes and users"
 msgstr "搜尋程序與使用者"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "結束程序(_E)…"
+msgid "_End Process"
+msgstr "結束程序(_E)"
 
 msgid "More Actions"
 msgstr "更多動作"
@@ -280,23 +280,14 @@ msgstr[0] "暫時停止 %d 個已選的程序嗎？"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "強行終止程序可能會造成資料流失、程式崩潰或是系統錯誤"
 
-msgid "_Force Stop"
-msgstr "強行終止(_F)"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "結束程序可能會造成資料流失、程式崩潰或是系統錯誤"
-
-msgid "_End"
-msgstr "結束(_E)"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "停止（暫停）程序可能會造成資料流失、程式崩潰或是系統錯誤"
-
-msgid "_Pause"
-msgstr "暫停(_P)"
 
 msgid "Name"
 msgstr "名稱"

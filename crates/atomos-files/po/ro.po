@@ -64,8 +64,8 @@ msgstr "_Taie"
 msgid "_Copy"
 msgstr "_Copiază"
 
-msgid "Rena_me…"
-msgstr "Redenu_mește…"
+msgid "Rena_me"
+msgstr "Redenu_mește"
 
 msgid "Mo_ve to Trash"
 msgstr "Mută în coșul de _gunoi"
@@ -73,8 +73,8 @@ msgstr "Mută în coșul de _gunoi"
 msgid "_Restore From Trash"
 msgstr "_Recuperează din coș"
 
-msgid "_Delete Permanently…"
-msgstr "Ș_terge definitiv…"
+msgid "_Delete Permanently"
+msgstr "Ș_terge definitiv"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,8 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Dosa_r nou…"
+msgid "New _Folder"
+msgstr "Dosa_r nou"
 
 msgid "_Paste"
 msgstr "Li_pește"
@@ -91,8 +91,8 @@ msgstr "Li_pește"
 msgid "Select _All"
 msgstr "Selecțione_ază tot"
 
-msgid "Empty _Trash…"
-msgstr "Goleș_te coșul de gunoi…"
+msgid "Empty _Trash"
+msgstr "Goleș_te coșul de gunoi"
 
 msgid "Files"
 msgstr "Fișiere"
@@ -118,8 +118,8 @@ msgstr "Afișare tip listă"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Goleșt_e coșul…"
+msgid "_Empty Trash"
+msgstr "Goleșt_e coșul"
 
 msgid "Content View"
 msgstr "Afișare conținut"
@@ -449,9 +449,6 @@ msgstr "Să golesc coșul de gunoi?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Toate elementele din coșul de gunoi vor fi șterse definitiv"
-
-msgid "Empty _Trash"
-msgstr "Goleș_te coșul de gunoi"
 
 msgid "Emptying Trash"
 msgstr "Se golește coșul de gunoi"

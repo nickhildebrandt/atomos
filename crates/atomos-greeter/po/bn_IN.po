@@ -42,11 +42,11 @@ msgstr "অপেক্ষাকৃত বড় টেক্সট"
 msgid "High Contrast"
 msgstr "উচ্চ বৈপরীত্য"
 
-msgid "Power Off…"
-msgstr "পাওয়ার বন্ধ..."
+msgid "Power Off"
+msgstr "পাওয়ার বন্ধ"
 
-msgid "Restart…"
-msgstr "পুনরায় আরম্ভ করুন..."
+msgid "Restart"
+msgstr "পুনরায় আরম্ভ করুন"
 
 msgctxt "title"
 msgid "Power Off"

@@ -42,11 +42,11 @@ msgstr "Teks Besar"
 msgid "High Contrast"
 msgstr "Kontras Tinggi"
 
-msgid "Power Off…"
-msgstr "Matikan…"
+msgid "Power Off"
+msgstr "Matikan"
 
-msgid "Restart…"
-msgstr "Mulai ulang…"
+msgid "Restart"
+msgstr "Mulai ulang"
 
 msgctxt "title"
 msgid "Power Off"

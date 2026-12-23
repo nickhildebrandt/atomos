@@ -144,24 +144,24 @@ msgstr "मेमोरी मानचित्र (_M)"
 msgid "_Open Files"
 msgstr "खुली फाइलें (_O)"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr "पुनः आरंभ करें (_R)"
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "अंत (_E)"
 
-msgid "_Force Stop…"
-msgstr "बलपूर्वक रोकें (_S)…"
+msgid "_Force Stop"
+msgstr "बलपूर्वक रोकें (_S)"
 
 msgid "Search processes and users"
 msgstr "प्रक्रियाएं और उपयोक्ता खोजें"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "प्रक्रिया समाप्त करें (_E)…"
+msgid "_End Process"
+msgstr "प्रक्रिया समाप्त करें (_E)"
 
 msgid "More Actions"
 msgstr "अधिक कार्रवाई"
@@ -283,22 +283,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "प्रक्रियाओं को बलपूर्वक रोकने से डेटा हानि, क्रैश और सिस्टम विफलता हो सकती है"
 
-msgid "_Force Stop"
-msgstr "बलपूर्वक रोकें (_S)"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "प्रक्रियाओं को समाप्त करने से डेटा हानि, क्रैश और सिस्टम विफलता हो सकती है"
 
-msgid "_End"
-msgstr "अंत (_E)"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

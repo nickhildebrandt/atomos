@@ -11,6 +11,7 @@
 //! messages of the interface definitions are in `data/ui/`, and the model's
 //! in its own listing ([`atomos_system_settings_model::messages`]).
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 use atomos_system_settings_model::{datetime, power};
@@ -27,7 +28,7 @@ pub const SETTINGS: Message = Message::new("Settings");
 /// upstream's metainfo summary names GNOME's desktop (the rulebook, R1.1).
 pub const SUMMARY: Message = Message::new("Configure your system");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("_About Settings");
+pub const ABOUT: Label = Label::new("_About Settings");
 
 /// `--version`'s description.
 pub const OPTION_VERSION: Message = Message::new("Display version number");
@@ -50,19 +51,26 @@ pub const SECTION_PANELS: Message = Message::in_context(SHORTCUTS, "Panels");
 /// The shortcuts dialog's search section.
 pub const SECTION_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
 /// Quit.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
+pub const SHORTCUT_QUIT: Label = Label::in_context(SHORTCUTS, "Quit");
 /// Search.
-pub const SHORTCUT_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
+pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search");
 /// Help.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show help");
+pub const SHORTCUT_HELP: Label = Label::in_context(SHORTCUTS, "Show help");
 /// The shortcuts.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard shortcuts");
+pub const SHORTCUT_SHORTCUTS: Label = Label::in_context(SHORTCUTS, "Keyboard shortcuts");
 /// Back.
-pub const SHORTCUT_BACK: Message = Message::in_context(SHORTCUTS, "Go back to previous panel");
+pub const SHORTCUT_BACK: Label = Label::in_context(SHORTCUTS, "Go back to previous panel");
 /// Cancel a search.
-pub const SHORTCUT_CANCEL_SEARCH: Message = Message::in_context(SHORTCUTS, "Cancel search");
+pub const SHORTCUT_CANCEL_SEARCH: Label = Label::in_context(SHORTCUTS, "Cancel search");
 /// Close the window: the port's, as every app of the desktop has it.
-pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUTS, "Close window");
+pub const SHORTCUT_CLOSE_WINDOW: Label = Label::in_context(SHORTCUTS, "Close window");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 1] = [ABOUT];
 
 /// Every message of the program's own code.
 #[must_use]
@@ -70,7 +78,7 @@ pub fn all() -> Vec<Message> {
     vec![
         SETTINGS,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         OPTION_VERSION,
         OPTION_LIST,
         OPTION_SEARCH,
@@ -80,13 +88,13 @@ pub fn all() -> Vec<Message> {
         SECTION_GENERAL,
         SECTION_PANELS,
         SECTION_SEARCH,
-        SHORTCUT_QUIT,
-        SHORTCUT_SEARCH,
-        SHORTCUT_HELP,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_BACK,
-        SHORTCUT_CANCEL_SEARCH,
-        SHORTCUT_CLOSE_WINDOW,
+        SHORTCUT_QUIT.message(),
+        SHORTCUT_SEARCH.message(),
+        SHORTCUT_HELP.message(),
+        SHORTCUT_SHORTCUTS.message(),
+        SHORTCUT_BACK.message(),
+        SHORTCUT_CANCEL_SEARCH.message(),
+        SHORTCUT_CLOSE_WINDOW.message(),
     ]
 }
 

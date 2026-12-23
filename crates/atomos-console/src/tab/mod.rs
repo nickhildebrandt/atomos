@@ -33,6 +33,7 @@ use atomos_console_model::location::Location;
 use atomos_console_model::status::Status;
 use atomos_console_model::{paste, quoting, search, title};
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::label;
 use atomos_journal::Priority;
 use vte4::prelude::*;
 
@@ -793,10 +794,11 @@ impl Tab {
             Some(&translated(messages::PASTE_BODY, &[shown])),
         );
         dialog.add_css_class("numeric");
-        dialog.add_responses(&[
-            ("cancel", &translated(messages::CANCEL, &[] as &[&str])),
-            ("paste", &translated(messages::PASTE, &[] as &[&str])),
-        ]);
+        label::add_responses(
+            &dialog,
+            &[("cancel", messages::CANCEL), ("paste", messages::PASTE)],
+            |message| translated(message, &[] as &[&str]),
+        );
         dialog.set_response_appearance("paste", adw::ResponseAppearance::Destructive);
         dialog.set_close_response("cancel");
         dialog.set_default_response(Some("cancel"));

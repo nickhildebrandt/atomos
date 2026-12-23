@@ -64,8 +64,8 @@ msgstr "C_ortar"
 msgid "_Copy"
 msgstr "_Copiar"
 
-msgid "Rena_me…"
-msgstr "Reno_mbrar…"
+msgid "Rena_me"
+msgstr "Reno_mbrar"
 
 msgid "Mo_ve to Trash"
 msgstr "_Mover a la papelera"
@@ -73,8 +73,8 @@ msgstr "_Mover a la papelera"
 msgid "_Restore From Trash"
 msgstr "_Restaurar desde la papelera"
 
-msgid "_Delete Permanently…"
-msgstr "_Eliminar permanentemente…"
+msgid "_Delete Permanently"
+msgstr "_Eliminar permanentemente"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,8 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Carpeta nueva…"
+msgid "New _Folder"
+msgstr "Carpeta nueva"
 
 msgid "_Paste"
 msgstr "_Pegar"
@@ -91,8 +91,8 @@ msgstr "_Pegar"
 msgid "Select _All"
 msgstr "Seleccionar t_odo"
 
-msgid "Empty _Trash…"
-msgstr "Vaciar la _papelera…"
+msgid "Empty _Trash"
+msgstr "Vaciar la _papelera"
 
 msgid "Files"
 msgstr "Archivos"
@@ -118,8 +118,8 @@ msgstr "Vista de lista"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Vaciar la papelera…"
+msgid "_Empty Trash"
+msgstr "_Vaciar la papelera"
 
 msgid "Content View"
 msgstr "Vista del contenido"
@@ -438,9 +438,6 @@ msgstr "¿Vaciar la papelera?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Todos los elementos en la papelera se eliminarán permanentemente"
-
-msgid "Empty _Trash"
-msgstr "Vaciar la _papelera"
 
 msgid "Emptying Trash"
 msgstr "Vaciando la papelera"

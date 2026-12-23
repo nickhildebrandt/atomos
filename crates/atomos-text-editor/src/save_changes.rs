@@ -21,6 +21,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label;
 use atomos_gettext::Message;
 use atomos_text_editor_model::path;
 
@@ -95,11 +96,15 @@ fn alert(
     } else {
         messages::DISCARD_ALL
     };
-    dialog.add_responses(&[
-        (CANCEL, &translated(messages::CANCEL)),
-        (DISCARD, &translated(discard)),
-        (SAVE, &translated(messages::SAVE)),
-    ]);
+    label::add_responses(
+        &dialog,
+        &[
+            (CANCEL, messages::CANCEL),
+            (DISCARD, discard),
+            (SAVE, messages::SAVE),
+        ],
+        translated,
+    );
     dialog.set_response_appearance(DISCARD, adw::ResponseAppearance::Destructive);
     dialog.set_response_appearance(SAVE, adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some(SAVE));

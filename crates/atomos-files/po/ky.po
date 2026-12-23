@@ -64,7 +64,7 @@ msgstr ""
 msgid "_Copy"
 msgstr ""
 
-msgid "Rena_me…"
+msgid "Rena_me"
 msgstr ""
 
 msgid "Mo_ve to Trash"
@@ -73,7 +73,7 @@ msgstr "Себетке кө_чүрүү"
 msgid "_Restore From Trash"
 msgstr ""
 
-msgid "_Delete Permanently…"
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "_Star"
@@ -82,7 +82,7 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
+msgid "New _Folder"
 msgstr ""
 
 msgid "_Paste"
@@ -91,8 +91,8 @@ msgstr ""
 msgid "Select _All"
 msgstr "Б_аарын тандоо"
 
-msgid "Empty _Trash…"
-msgstr ""
+msgid "Empty _Trash"
+msgstr "_Себетти тазалоо"
 
 msgid "Files"
 msgstr "Файлдар"
@@ -118,7 +118,7 @@ msgstr "Тизме түрүндө көрүү"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr ""
 
 msgid "Content View"
@@ -420,9 +420,6 @@ msgstr ""
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
-
-msgid "Empty _Trash"
-msgstr "_Себетти тазалоо"
 
 msgid "Emptying Trash"
 msgstr "Себетти тазалоо"

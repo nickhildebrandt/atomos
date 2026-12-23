@@ -6,6 +6,8 @@
 //! the checks it passes:
 //!
 //! - its main window's primary [`menu`];
+//! - every command's [`label`] its interface definitions declare and its
+//!   main window holds, and every entry of every menu either names;
 //! - its key table against the common keys its program gives
 //!   (`Program::common_keys`, [`keys`]);
 //! - the widths its templates' breakpoints name, and no breakpoint made in
@@ -32,7 +34,8 @@ use atomos_desktop_kit::program::Program;
 use gtk::prelude::*;
 
 use crate::{
-    activation, keys, layout, location, manual, menu, motion, operations, properties, sidebar,
+    activation, keys, label, layout, location, manual, menu, motion, operations, properties,
+    sidebar,
 };
 
 /// What breaks the rulebook in the app `program` describes: `application`
@@ -54,6 +57,8 @@ pub fn violations(
         .map(|row| (row.action, row.keys))
         .collect();
     let mut found = menu::violations(window);
+    found.extend(label::declared(&crate_directory.join("data/ui")));
+    found.extend(label::violations(window));
     found.extend(keys::violations(
         application,
         &table,

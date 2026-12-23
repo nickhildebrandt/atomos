@@ -143,24 +143,24 @@ msgstr ""
 msgid "_Open Files"
 msgstr "_Fayllarni oching"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr ""
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "_Tugatish"
 
-msgid "_Force Stop…"
-msgstr "_Majburiy toʻxtatish…"
+msgid "_Force Stop"
+msgstr "_Majburiy toʻxtatish"
 
 msgid "Search processes and users"
 msgstr "Qidiruv jarayonlari va foydalanuvchilarni"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Jarayonni tahrirlash…"
+msgid "_End Process"
+msgstr "_Jarayonni tahrirlash"
 
 msgid "More Actions"
 msgstr "Ko’proq harakatlar"
@@ -282,22 +282,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Majburiy to’xtatish jarayonlari ma’lumotlarning yo’qolishiga, ishdan chiqishiga va tizimning ishlamay qolishiga olib kelishi mumkin"
 
-msgid "_Force Stop"
-msgstr "_Majburiy toʻxtatish"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Jarayonlarning tugashi ma’lumotlarning yo’qolishiga, ishdan chiqishiga va tizimning ishlamay qolishiga olib kelishi mumkin"
 
-msgid "_End"
-msgstr "_Tugatish"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

@@ -42,11 +42,11 @@ msgstr "बड़ा पाठ"
 msgid "High Contrast"
 msgstr "उच्च विषमता"
 
-msgid "Power Off…"
-msgstr "बंद करें…"
+msgid "Power Off"
+msgstr "बंद करें"
 
-msgid "Restart…"
-msgstr "फिर आरंभ करें…"
+msgid "Restart"
+msgstr "फिर आरंभ करें"
 
 msgctxt "title"
 msgid "Power Off"

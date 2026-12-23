@@ -49,11 +49,13 @@ pub const LARGE_TEXT: Message = Message::new("Large Text");
 /// The accessibility menu's switch of the high-contrast style.
 pub const HIGH_CONTRAST: Message = Message::new("High Contrast");
 
-/// The power menu's item that asks to power the machine off.
-pub const POWER_OFF_ITEM: Message = Message::new("Power Off\u{2026}");
+/// The power menu's item that asks to power the machine off: without
+/// upstream's ellipsis, as every command's label (the desktop's rulebook,
+/// R23.6).
+pub const POWER_OFF_ITEM: Message = Message::new("Power Off");
 
 /// The power menu's item that asks to restart the machine.
-pub const RESTART_ITEM: Message = Message::new("Restart\u{2026}");
+pub const RESTART_ITEM: Message = Message::new("Restart");
 
 /// The confirmation's title before the machine is powered off.
 pub const POWER_OFF_TITLE: Message = Message::in_context("title", "Power Off");

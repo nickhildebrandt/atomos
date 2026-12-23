@@ -29,7 +29,7 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Pause…</attribute>
+        <attribute name="label" translatable="yes">_Pause</attribute>
         <attribute name="action">win.send-signal</attribute>
         <attribute name="target">pause</attribute>
       </item>
@@ -41,12 +41,12 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_End…</attribute>
+        <attribute name="label" translatable="yes">_End</attribute>
         <attribute name="action">win.send-signal</attribute>
         <attribute name="target">end</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Force Stop…</attribute>
+        <attribute name="label" translatable="yes">_Force Stop</attribute>
         <attribute name="action">win.send-signal</attribute>
         <attribute name="target">force-stop</attribute>
       </item>
@@ -118,7 +118,7 @@
             <property name="revealed">False</property>
             <child type="start">
               <object class="GtkButton" id="end_button">
-                <property name="label" translatable="yes" context="interface">_End Process…</property>
+                <property name="label" translatable="yes" context="interface">_End Process</property>
                 <property name="use-underline">True</property>
                 <property name="action-name">win.send-signal</property>
                 <property name="action-target">'end'</property>

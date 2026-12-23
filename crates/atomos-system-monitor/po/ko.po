@@ -144,24 +144,24 @@ msgstr "메모리 맵(_M)"
 msgid "_Open Files"
 msgstr "열린 파일(_O)"
 
-msgid "_Pause…"
-msgstr "일시 정지(_P)…"
+msgid "_Pause"
+msgstr "일시 정지(_P)"
 
 msgid "_Resume"
 msgstr "재개(_R)"
 
-msgid "_End…"
-msgstr "끝내기(_E)…"
+msgid "_End"
+msgstr "중단(_E)"
 
-msgid "_Force Stop…"
-msgstr "강제 중지(_F)…"
+msgid "_Force Stop"
+msgstr "강제 중단(_F)"
 
 msgid "Search processes and users"
 msgstr "프로세스와 사용자 검색"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "프로세스 중단(_E)…"
+msgid "_End Process"
+msgstr "프로세스 중단(_E)"
 
 msgid "More Actions"
 msgstr "더 많은 동작"
@@ -280,23 +280,14 @@ msgstr[0] "선택한 프로세스 %d개를 임시로 멈추시겠습니까?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "프로세스를 강제로 멈추면 데이터를 잃거나, 치명적 오류가 발생하거나, 시스템 동작이 망가질 수 있습니다"
 
-msgid "_Force Stop"
-msgstr "강제 중단(_F)"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "프로세스를 끝내면 데이터를 잃거나, 치명적 오류가 발생하거나, 시스템 동작이 망가질 수 있습니다"
-
-msgid "_End"
-msgstr "중단(_E)"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "프로세스를 멈추면 (일시 정지하면) 데이터를 잃거나, 치명적 오류가 발생하거나, 시스템 동작이 망가질 수 있습니다"
-
-msgid "_Pause"
-msgstr "일시 정지(_P)"
 
 msgid "Name"
 msgstr "이름"
