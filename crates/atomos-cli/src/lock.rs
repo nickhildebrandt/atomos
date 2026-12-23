@@ -463,15 +463,7 @@ fn raise(
 ) -> Result<ExitCode, Error> {
     let Pins::Update {
         config,
-        init,
-        keyring,
-        dyndns,
-        node,
-        pools,
-        update,
-        threats,
-        ingress,
-        reflect,
+        programs,
         manual,
         desktop,
         cache,
@@ -485,6 +477,7 @@ fn raise(
     if places.len() > 1 {
         crate::derived::for_the_project(&places, &asking, output)?;
     }
+    let programs = crate::program::given(programs)?;
     let root = crate::program::cache_root(cache.as_ref())?;
     let images = images_of(&root, &project, &places)?;
     // One hold on the cache for every machine raised, and one collection
@@ -504,15 +497,7 @@ fn raise(
                 (
                     &Where {
                         output: Some(&named),
-                        init: init.as_ref(),
-                        keyring: keyring.as_ref(),
-                        dyndns: dyndns.as_ref(),
-                        node: node.as_ref(),
-                        pools: pools.as_ref(),
-                        update: update.as_ref(),
-                        threats: threats.as_ref(),
-                        ingress: ingress.as_ref(),
-                        reflect: reflect.as_ref(),
+                        programs,
                         manual: manual.as_ref(),
                         desktop: desktop.as_ref(),
                         cache: Some(&root),
@@ -1210,15 +1195,7 @@ mod tests {
     fn updating(at: &Path, cache: &str) -> Pins {
         Pins::Update {
             config: Some(at.to_path_buf()),
-            init: None,
-            keyring: None,
-            dyndns: None,
-            node: None,
-            pools: None,
-            update: None,
-            threats: None,
-            ingress: None,
-            reflect: None,
+            programs: Vec::new(),
             manual: None,
             desktop: None,
             cache: Some(at.join(cache)),

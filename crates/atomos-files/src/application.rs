@@ -46,8 +46,9 @@ type Started = (glib::WeakRef<Window>, Instant);
 pub const LAUNCHER_WAIT: Duration = Duration::from_secs(25);
 
 /// Where the thumbnailer is installed (decision 0139: a helper is a
-/// program of the image's own, started by its absolute path).
-pub const THUMBNAILER: &str = "/usr/libexec/atomos/atomos-files-thumbnailer";
+/// program of the image's own, started by its absolute path): its role's
+/// place, a helper's (`atomos_programs`).
+pub const THUMBNAILER: &str = atomos_programs::FILES_THUMBNAILER.path;
 
 /// The files of the machine Files reads beyond a person's: the
 /// thumbnailer it starts and the mount table its drives come from.

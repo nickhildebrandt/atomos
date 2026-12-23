@@ -208,6 +208,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     signing_keys(&at.join("keys"));
     let report = at.join("report.xml");
     // A build and a test of what it built: `atomos test`'s time.
+    let testd = format!("atomos-testd={}", shipped("atomos-testd").display());
     let out = atomos_build(&at, &configuration.display().to_string(), None)
         .args(["--test"])
         // Its claims broken by the tests that boot it as it ships; a degraded
@@ -215,7 +216,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
         // (`atomos_test_boots_a_project_s_machines_beside_each_other`).
         .args(["--leave-out", "breaking"])
         .args(["--leave-out", "delay", "--leave-out", "loss"])
-        .args(["--testd".into(), shipped("atomos-testd")])
+        .args(["--program", &testd])
         .args(["--report".into(), format!("junit={}", report.display())])
         .timeout(Timeout::Acceptance)
         .output()

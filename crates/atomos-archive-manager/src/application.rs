@@ -37,9 +37,8 @@ use crate::window::Window;
 /// Where the archive reader is installed, which parses every archive the
 /// Archive Manager opens in a confined process of its own (decision 0139:
 /// a helper is a program of the image's own, started by its absolute
-/// path, under `/usr/libexec/atomos` with every program another program
-/// starts).
-pub const READER: &str = "/usr/libexec/atomos/atomos-archive-reader";
+/// path): its role's place, a helper's (`atomos_programs`).
+pub const READER: &str = atomos_programs::ARCHIVE_READER.path;
 
 /// The Archive Manager.
 pub static PROGRAM: Program = Program {

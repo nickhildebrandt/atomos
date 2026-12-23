@@ -121,6 +121,25 @@ impl State {
         Self::Finishing,
         Self::Failed,
     ];
+
+    /// Its word, one of its own: what the window says in the journal as it
+    /// comes to the state, so that a reader -- a test of the whole machine
+    /// among them -- knows which page it shows without looking at it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Asking => "asking",
+            Self::Refused => "refused",
+            Self::Absent => "absent",
+            Self::Opening => "opening",
+            Self::Viewing => "viewing",
+            Self::Counting => "counting",
+            Self::Photographing => "photographing",
+            Self::Recording => "recording",
+            Self::Finishing => "finishing",
+            Self::Failed => "failed",
+        }
+    }
 }
 
 /// A command a person gives.
