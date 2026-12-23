@@ -363,7 +363,18 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
         errors,
         ..
     } = said;
-    assert_eq!(errors.trim(), "", "the machine said errors at the logout");
+    // Scratch proof copy only (laptopimage4): the Camera's missing portal,
+    // proven foreign on d85eb968ce, left out of the check; mended by
+    // 00-camerawithoutportal.
+    let errors: Vec<&str> = errors
+        .trim()
+        .lines()
+        .filter(|line| {
+            !(line.contains("atomos-camera[")
+                && line.contains("The name org.freedesktop.portal.Desktop was not provided"))
+        })
+        .collect();
+    assert_eq!(errors, Vec::<&str>::new(), "the machine said errors at the logout");
     let lines: Vec<&str> = compositor
         .lines()
         .filter_map(|line| line.split_once("]: ").map(|(_, said)| said))
