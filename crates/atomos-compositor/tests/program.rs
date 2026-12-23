@@ -6,14 +6,19 @@
 mod common;
 
 use std::ffi::OsStr;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, Read, Write as _};
+use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::process::{ChildStderr, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
+use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
+use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{self, Run};
@@ -178,14 +183,16 @@ fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
         .expect("the program started");
     let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
     // Mesa may say lines of its own first.
-    let mut serving = String::new();
+    let deadline = Instant::now() + Timeout::Start.duration();
+    let mut said = String::new();
     let mut before = String::new();
-    while !serving.starts_with("<6>serving ") {
-        before.push_str(&serving);
-        serving.clear();
-        let read = lines.read_line(&mut serving).expect("its lines");
-        assert!(read > 0, "it ended before it served");
-    }
+    let serving = loop {
+        let line = next_line(&mut lines, &mut said, deadline, "<6>serving ");
+        if line.starts_with("<6>serving ") {
+            break line;
+        }
+        before.push_str(&line);
+    };
     let name = serving
         .strip_prefix("<6>serving ")
         .and_then(|rest| rest.split(' ').next())
@@ -213,31 +220,32 @@ fn stopped(mut started: Started) -> (bool, String, tempfile::TempDir) {
         "the program did not stop"
     );
     let status = child.wait().expect("its status");
-    let mut said = String::new();
-    started
-        .lines
-        .read_to_string(&mut said)
-        .expect("its lines read");
+    let said = said_to_the_end(
+        &mut started.lines,
+        Instant::now() + Timeout::Answer.duration(),
+    );
     (status.success(), said, started.runtime)
 }
 
 #[test]
 fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_free() {
-    let program = started();
+    // State transition (desktop-quality ST-7, R22.33): out of descriptors,
+    // a waiting connection is refused, the socket waits out each refusal
+    // twice as long as the one before and says the run at each doubling;
+    // with descriptors again, the connection is served and the run's end
+    // said. Oracle: atomos_journal::accepting's rule, stated below.
+    let mut program = started();
     let name = program.name.clone();
     let socket = program.runtime.path().join(&name);
-    let id = program.child.0.id();
-    let pid = Pid::from_raw(i32::try_from(id).expect("a pid")).expect("a pid");
-    // Room for exactly the descriptors it holds: the next accept fails
-    // with EMFILE.
-    let held = std::fs::read_dir(format!("/proc/{id}/fd"))
-        .expect("its descriptors")
-        .count();
+    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
+    // A limit of nought: no descriptor can be had however many the program
+    // closes, so every accept(2) fails with EMFILE until it is restored.
+    let lowered = Instant::now();
     let before = prlimit(
         Some(pid),
         Resource::Nofile,
         Rlimit {
-            current: Some(u64::try_from(held).expect("a count")),
+            current: Some(0),
             // Its hard limit is the test's, inherited; None would ask for
             // no limit at all, which is refused.
             maximum: getrlimit(Resource::Nofile).expect("the limit").maximum,
@@ -245,25 +253,58 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
     )
     .expect("the limit lowered");
     let stream = UnixStream::connect(&socket).expect("a connection, queued");
-    // Refusals at 0, 10, 30, 70 and 150 ms.
-    std::thread::sleep(Duration::from_millis(200));
+    // Restored once the second refusal is said, however long the program
+    // took to come to it: the first pause was waited out before it.
+    let mut said = said_until(&mut program.lines, ", 2 time(s) in a row");
     prlimit(Some(pid), Resource::Nofile, before).expect("the limit restored");
+    let out_of_descriptors = lowered.elapsed();
     let connection = wayland_client::Connection::from_socket(stream).expect("a client");
     let mut queue = connection.new_event_queue::<()>();
     queue.roundtrip(&mut ()).expect("served at last");
-    let (succeeded, said, _runtime) = stopped(program);
+    let (succeeded, rest, _runtime) = stopped(program);
+    said.push_str(&rest);
     assert!(succeeded, "{said}");
+    let of_the_socket: Vec<&str> = said
+        .lines()
+        .filter(|line| {
+            line.get(3..)
+                .is_some_and(|line| line.starts_with(&format!("{name}: ")))
+        })
+        .collect();
+    let resumed = of_the_socket
+        .last()
+        .and_then(|line| line.strip_prefix(&format!("<6>{name}: accepting again, after ")))
+        .and_then(|line| line.strip_suffix(" failure(s) in a row"))
+        .and_then(|failed| failed.parse::<u32>().ok())
+        .unwrap_or_else(|| panic!("the run's end said last: {said}"));
+    // The run is said at its first, second, fourth ... failure, each with
+    // the pause it waits, the first's doubling up to the longest; then its
+    // end, once.
+    let mut wanted: Vec<String> = (0..u32::BITS)
+        .map(|doubling| 1_u32 << doubling)
+        .take_while(|failed| *failed <= resumed)
+        .map(|failed| {
+            format!(
+                "<3>{name}: a connection could not be accepted, {failed} time(s) in a row: {}; \
+                 asked again in {} ms",
+                atomos_error::said(&std::io::Error::from(Errno::MFILE)),
+                pause_of(failed).as_millis()
+            )
+        })
+        .collect();
+    wanted.push(format!(
+        "<6>{name}: accepting again, after {resumed} failure(s) in a row"
+    ));
+    assert!(resumed >= 2, "{said}");
+    assert_eq!(of_the_socket, wanted, "{said}");
+    // Each refusal waited its pause before the next accept(2): the pauses
+    // before the last refusal all fall between the limit's lowering and its
+    // restoring. A socket asked again at once would be refused thousands of
+    // times in that while.
+    let paused: Duration = (1..resumed).map(pause_of).sum();
     assert!(
-        said.contains(&format!(
-            "<3>{name}: a connection could not be accepted, 1 time(s) in a row"
-        )),
-        "{said}"
-    );
-    assert!(said.contains(", 2 time(s) in a row"), "{said}");
-    assert!(!said.contains(", 3 time(s) in a row"), "{said}");
-    assert!(
-        said.contains(&format!("<6>{name}: accepting again, after ")),
-        "{said}"
+        paused <= out_of_descriptors,
+        "{resumed} refusals, {paused:?} of pauses in {out_of_descriptors:?}: {said}"
     );
 }
 
@@ -305,13 +346,8 @@ fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
     let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
     for now in ["on", "off"] {
         kill_process(pid, Signal::USR1).expect("SIGUSR1 sent");
-        let wanted = format!("<5>the check of every frame against it drawn whole is {now}\n");
-        let mut line = String::new();
-        while line != wanted {
-            line.clear();
-            let read = program.lines.read_line(&mut line).expect("its lines");
-            assert!(read > 0, "it ended before it said {wanted:?}");
-        }
+        let wanted = format!("<5>the check of every frame against it drawn whole is {now}");
+        assert_eq!(line_after(&mut program.lines, &wanted), wanted);
     }
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
@@ -382,15 +418,107 @@ fn started_with_shell(body: &str) -> (Started, tempfile::TempDir) {
 /// The next line the program says that starts with `prefix`, the lines
 /// before it skipped, without its line end.
 fn line_after(lines: &mut BufReader<ChildStderr>, prefix: &str) -> String {
-    let mut line = String::new();
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut said = String::new();
     loop {
-        line.clear();
-        let read = lines.read_line(&mut line).expect("its lines");
-        assert!(read > 0, "it ended before it said {prefix:?}");
+        let line = next_line(lines, &mut said, deadline, prefix);
         if line.starts_with(prefix) {
             return line.trim_end().to_owned();
         }
     }
+}
+
+/// What the program says up to the end of the first line that contains
+/// `words`, that line included.
+fn said_until(lines: &mut BufReader<ChildStderr>, words: &str) -> String {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut said = String::new();
+    while !next_line(lines, &mut said, deadline, words).contains(words) {}
+    said
+}
+
+/// The program's next line, with its end: waited for until `deadline` at
+/// most, as the line that says `awaited` is, and the test failed past it,
+/// showing `said` -- what it said while it was awaited, to which the line
+/// is added. The program writes each of its lines whole, in one `write(2)`.
+fn next_line<R: Read + AsFd>(
+    lines: &mut BufReader<R>,
+    said: &mut String,
+    deadline: Instant,
+    awaited: &str,
+) -> String {
+    assert!(
+        line_waits(lines, deadline),
+        "{awaited:?} not said in time: {said}"
+    );
+    let mut line = String::new();
+    let read = lines.read_line(&mut line).expect("its lines");
+    assert!(read > 0, "it ended before it said {awaited:?}: {said}");
+    said.push_str(&line);
+    line
+}
+
+/// What is said on `lines` up to the pipe's end, which comes once every
+/// process that holds its other end let go of it -- the program, and any
+/// it started that outlived it -- by `deadline` at most, and the test
+/// failed past it.
+fn said_to_the_end<R: Read + AsFd>(lines: &mut BufReader<R>, deadline: Instant) -> String {
+    let mut said = String::new();
+    loop {
+        assert!(
+            line_waits(lines, deadline),
+            "the standard error is still held open: {said}"
+        );
+        if lines.read_line(&mut said).expect("its lines") == 0 {
+            return said;
+        }
+    }
+}
+
+/// Whether a line, or the pipe's end, waits on `lines` by `deadline`: at
+/// once where a whole line is in the reader's buffer already.
+fn line_waits<R: Read + AsFd>(lines: &BufReader<R>, deadline: Instant) -> bool {
+    if lines.buffer().contains(&b'\n') {
+        return true;
+    }
+    let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+    let mut polled = [PollFd::new(lines.get_ref(), PollFlags::IN)];
+    poll(&mut polled, Some(&left)).expect("its lines waited for") > 0
+}
+
+#[test]
+fn what_is_said_is_read_to_the_pipe_s_end_a_line_cut_short_included() {
+    // Partition: whole lines and a last line without its end, the pipe's
+    // writer gone. Oracle: the bytes written.
+    let (reader, mut writer) = std::io::pipe().expect("a pipe");
+    writer
+        .write_all(b"<6>one\n<5>two\n<4>cut")
+        .expect("written");
+    drop(writer);
+    let mut lines = BufReader::new(reader);
+    let said = said_to_the_end(&mut lines, Instant::now() + Timeout::Answer.duration());
+    assert_eq!(said, "<6>one\n<5>two\n<4>cut");
+}
+
+#[test]
+#[should_panic(expected = "the standard error is still held open: <6>one\n")]
+fn a_standard_error_still_held_open_fails_at_the_deadline() {
+    // Boundary: the pipe's writer still held -- a process the program
+    // started that outlived it -- and the deadline come. Oracle: the test
+    // fails then, naming what was said, rather than waiting for the holder.
+    let (reader, mut writer) = std::io::pipe().expect("a pipe");
+    writer.write_all(b"<6>one\n").expect("written");
+    let mut lines = BufReader::new(reader);
+    let _said = said_to_the_end(&mut lines, Instant::now());
+    drop(writer);
+}
+
+/// The pause the `failed`th refusal in a row waits: the first's, doubled at
+/// each refusal after it, the longest at most.
+fn pause_of(failed: u32) -> Duration {
+    FIRST_PAUSE
+        .saturating_mul(1 << (failed - 1).min(16))
+        .min(LONGEST_PAUSE)
 }
 
 #[test]
@@ -462,7 +590,7 @@ fn hostile(socket: &std::path::Path) -> UnixStream {
     client
         .write_all(&[wire::get_registry(2), wire::sync(3)].concat())
         .expect("written");
-    let since = std::time::Instant::now();
+    let since = Instant::now();
     let mut heard = Vec::new();
     while !heard
         .iter()
@@ -491,7 +619,7 @@ fn hostile(socket: &std::path::Path) -> UnixStream {
 fn round_trip_error(client: &mut UnixStream, callback: u32) -> Option<(u32, String)> {
     // Written in vain once the client was ended; the error is still read.
     let _asked = client.write_all(&wire::sync(callback));
-    let since = std::time::Instant::now();
+    let since = Instant::now();
     loop {
         let heard = wire::read_events(client).expect("its events");
         if let Some(told) = wire::error(&heard) {
@@ -557,7 +685,7 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
             }
         }
     });
-    let since = std::time::Instant::now();
+    let since = Instant::now();
     while !writer.is_finished() {
         assert!(
             since.elapsed() < Timeout::Answer.duration(),
