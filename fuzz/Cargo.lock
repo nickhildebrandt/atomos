@@ -436,10 +436,13 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
+ "netlink-packet-core",
+ "netlink-packet-route",
  "thiserror",
  "ureq",
 ]
@@ -523,11 +526,13 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
  "flate2",
+ "netlink-packet-core",
  "serde_json",
  "thiserror",
  "ureq",
@@ -657,6 +662,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-mounts",
  "atomos-multiprecision",
+ "atomos-netlink",
  "atomos-network-manager",
  "atomos-network-plan",
  "atomos-network-pppoe",
@@ -718,6 +724,8 @@ dependencies = [
  "atomos-yaml",
  "flate2",
  "jiff",
+ "netlink-packet-route",
+ "netlink-packet-sock-diag",
  "serde",
  "serde_json",
  "syn 3.0.10",
@@ -998,6 +1006,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-netlink"
+version = "0.1.0"
+dependencies = [
+ "atomos-network-plan",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
@@ -1006,6 +1024,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-network-plan",
  "atomos-peer",
  "atomos-secret",
@@ -1608,6 +1627,7 @@ dependencies = [
  "atomos-error",
  "atomos-image",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-qemu",
  "atomos-secret",
  "atomos-syscall",
@@ -1618,6 +1638,7 @@ dependencies = [
  "libtest-mimic",
  "netlink-packet-core",
  "netlink-packet-route",
+ "netlink-packet-sock-diag",
  "tempfile",
  "thiserror",
  "tracing",
@@ -2288,6 +2309,19 @@ dependencies = [
  "libc",
  "log",
  "netlink-packet-core",
+ "zerocopy",
+]
+
+[[package]]
+name = "netlink-packet-sock-diag"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "55169f3ffef150fcfbeda8ab1d9766ce69e02f27f8bc1601555ec3b7a2a84377"
+dependencies = [
+ "bitflags",
+ "libc",
+ "netlink-packet-core",
+ "smallvec",
  "zerocopy",
 ]
 
