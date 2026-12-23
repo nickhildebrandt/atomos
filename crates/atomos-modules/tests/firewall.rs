@@ -239,13 +239,14 @@ fn it_installs_what_it_needs_rather_than_waiting_to_be_given_it() {
 fn what_reads_the_rules_at_boot_is_enabled() {
     // The unit is the package's and nothing here writes it; whether it starts
     // is this project's business, and an image is built rather than installed
-    // so nothing else would decide it.
+    // so nothing else would decide it: the image's preset enables it, for the
+    // target its own [Install] section names.
     let sandbox = Recording::default();
     let image = build("", &sandbox);
 
     assert_eq!(
         image
-            .entry("/etc/systemd/system/multi-user.target.wants/nftables.service")
+            .entry("/etc/systemd/system/sysinit.target.wants/nftables.service")
             .expect("enabled")
             .content,
         Content::Symlink("/usr/lib/systemd/system/nftables.service".to_owned()),

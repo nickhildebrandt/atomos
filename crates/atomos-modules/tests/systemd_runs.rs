@@ -33,7 +33,8 @@ fn values_of<'a>(unit: &'a str, directive: &str) -> Vec<&'a str> {
 /// nothing was written.
 fn refused(service: &Service) -> String {
     let mut rootfs = Rootfs::new();
-    let error = systemd::install(&mut rootfs, service).expect_err("it cannot be said");
+    let error = systemd::install(&mut rootfs, atomos_modules::systemd::ID, service)
+        .expect_err("it cannot be said");
     assert!(!rootfs.exists(&format!("/etc/systemd/system/{}.service", service.name)));
     error.to_string()
 }
@@ -299,7 +300,7 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
         root(Root::PasswordAgent, Kind::Notify, Network::Unix),
     ] {
         let mut rootfs = Rootfs::new();
-        systemd::install(&mut rootfs, &sayable)
+        systemd::install(&mut rootfs, atomos_modules::systemd::ID, &sayable)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 }
@@ -887,11 +888,12 @@ fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
     let directory = temporary.path();
     let mut rootfs = Rootfs::new();
     for service in &verified_shapes() {
-        systemd::install(&mut rootfs, service)
+        systemd::install(&mut rootfs, atomos_modules::systemd::ID, service)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
     systemd::deadline(
         &mut rootfs,
+        atomos_modules::systemd::ID,
         &Deadline {
             service: "atomos-update-raise",
             description: "Run the steps by now",

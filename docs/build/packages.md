@@ -393,18 +393,20 @@ image, holds it, and an expectation of every image says so
 (`system:services/no_start_policy`).
 
 What the maintainer scripts enabled does not stay enabled: **a plain package
-brings programs; a service runs only through a module** (Q-398). After every
-install the package module takes back each link a script made to start a unit --
-a service, a socket, a timer, a path unit -- but systemd's own, and a module
-that runs a unit enables it itself
+brings programs; a service runs only through a module** (Q-398), declared
+in the image's preset: an `enable` line for each unit a module runs, and
+`disable *` last. After every install the package module applies it to the
+units the packages ship, as `systemctl preset` does -- each link a script
+made to start a unit no line enables goes, a service, a socket, a timer or a
+path unit alike -- and a module that runs a unit decides and enables it
 ([the apt module](../modules/apt.md#a-plain-package-brings-programs)). At its
-end the build reads deb-systemd-helper's record from the finished tree and
-says, once per unit a package of the `packages` list brought and no module
-of the configuration decides, that it left the unit disabled -- a
+end the build reads the preset against the units the packages ship to be
+enabled and says, once per unit a package of the `packages` list brought and
+no module of the configuration decides, that it left the unit disabled -- a
 [notice](../warnings/package-unit-disabled.md), not a warning, naming the
 module that runs it. It is read from the tree, so a step from the cache says
-it too; `atomos validate` does not say it, as what a script enables is known
-only from the script, which validate never reads.
+it too; `atomos validate` does not say it, as what a package ships is known
+only from the package, which validate never reads.
 
 ## 6. The package tooling taken out
 

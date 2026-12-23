@@ -49,7 +49,8 @@ impl Sandbox for Installs {
         Some(self)
     }
 
-    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        common::installed_into(image, &common::sandboxes::handed(grant.commands()));
         Ok(())
     }
 

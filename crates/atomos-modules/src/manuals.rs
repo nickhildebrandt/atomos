@@ -16,13 +16,14 @@
 //!
 //! ## What it costs, and what is not paid
 //!
-//! `man-db` brings `groff` for formatting, which is a few megabytes. What it
-//! also brings is a **daily timer** that rebuilds its index, and that is off:
-//! the pages in a read-only image do not change between boots, so the only thing
-//! a nightly run could do is write a fresh copy of the same index into a RAM
-//! overlay (§12a — whether a shipped unit starts is this project's decision).
-//! The package facility takes back what `man-db`'s script enabled, as it does
-//! for every package (Q-398), and this module does not enable it again.
+//! `man-db` brings `groff` for formatting, which is a few megabytes. What its
+//! package also brings is a **daily timer** that rebuilds its index, and that
+//! is not in the image: the pages in a read-only image do not change between
+//! boots, so the only thing a nightly run could do is write a fresh copy of
+//! the same index into a RAM overlay (§12a -- whether a shipped unit starts is
+//! this project's decision). dpkg leaves the timer and its service out of the
+//! package as it unpacks it, by [the package module's own configuration](crate::apt),
+//! so there is nothing for the image's preset to decide.
 //!
 //! The index itself is not shipped either. It is built inside the build sandbox,
 //! it is a database of inode numbers and timestamps of a tree that will not
@@ -42,12 +43,7 @@ pub const ID: ModuleId = ModuleId::new("manuals");
 /// What reads a manual page.
 const PACKAGE: &str = "man-db";
 
-/// The timer that rebuilds an index nothing changes: off, as the package
-/// facility leaves every unit a package's script enabled (Q-398), and named
-/// so that a build that leaves it disabled says this module decided it.
-const REFRESH: &str = "man-db.timer";
-
-/// Make the documentation readable: the reader, and its timer off.
+/// Make the documentation readable: the reader.
 fn readable(build: &mut Build<'_>) -> Result<(), Error> {
     apt::install(build, &Request::of([PACKAGE])?)
 }
@@ -66,10 +62,6 @@ impl Module for Manuals {
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
         &[apt::ID]
-    }
-
-    fn package_units(&self) -> &'static [&'static str] {
-        &[REFRESH]
     }
 
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {

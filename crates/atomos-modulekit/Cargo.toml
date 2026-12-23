@@ -30,7 +30,8 @@ atomos-config = { features = ["recommended"], workspace = true }
 atomos-error = { workspace = true }
 # The migrations' rules over generated declarations (CONTRIBUTING §7);
 # a module's name, and the closure of a machine's modules, held to their
-# grammar and to a plain fixed point over any registry (§7, §5d rule 41).
+# grammar and to a plain fixed point over any registry (§7, §5d rule 41);
+# the presets' property tests (§5d).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

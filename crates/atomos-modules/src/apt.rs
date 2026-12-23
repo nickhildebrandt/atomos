@@ -49,11 +49,15 @@
 //!   "not now" while dpkg runs, and is gone again before the step ends: no
 //!   step's result, so no image, holds it (M15.30).
 //! - **A plain package brings programs; a service runs only through a
-//!   module** (Q-398). Every link a package's maintainer script made to
-//!   start a unit -- a service, a socket, a timer, a path -- is taken back
-//!   after every run, whoever asked for the package, but the root's and
-//!   systemd's own; a module that runs a unit enables it itself
-//!   ([`crate::package_units`]).
+//!   module** (Q-398), said in the image's preset
+//!   ([`crate::systemd::presets`]): an `enable` line for each unit a module
+//!   runs, and `disable *` last. The root's step writes the root's own lines
+//!   before its packages are installed ([`ROOT_UNITS`]), and after every run
+//!   of dpkg the preset is applied to the units that run's packages ship, as
+//!   `systemctl preset` applies it -- whoever asked for the package, a unit a
+//!   maintainer script enabled and no line enables loses its links; a module
+//!   that runs a unit decides and enables it after its install
+//!   (`crate::systemd::presets::enable`).
 //! - **Nothing made for one machine ships.** A key, a certificate or an
 //!   identity a maintainer script makes as it is installed is made in the
 //!   sandbox, and would be the same on every machine built from the
@@ -243,35 +247,21 @@ const NOWHERE: &str = "/dev/null";
 /// the journal in memory (`crate::journal`).
 const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 
-/// What the packages arrange to happen periodically, and this machine cannot.
+/// What the root keeps running of what its own packages enable: the one
+/// unit of a package that is not systemd's -- whose own are the unit
+/// builder's, `crate::systemd::OWN` -- written into the preset by the root's
+/// step before its packages are installed, so that what they enable is
+/// applied against it (Q-398).
 ///
-/// Debian's presets enable three timers that make sense on a machine somebody
-/// administers and none at all on this one:
-///
-/// - `apt-daily` and `apt-daily-upgrade` fetch indexes and install upgrades. An
-///   image updates by **being replaced** — a new UKI, built from the same
-///   configuration against today's mirror (§13) — so these are a daily
-///   network call that can achieve nothing, writing into a RAM overlay.
-/// - `dpkg-db-backup` tars `/var/lib/dpkg` into `/var/backups` every day. The
-///   database is inside a read-only image and the copy would land in RAM,
-///   growing for as long as the machine is up.
-///
-/// The cron scripts beside them are the same two jobs again, for a machine with
-/// `cron` installed and no systemd. They are files the packages ship, so they
-/// stay (§12a): see `APT_SETTINGS`.
-///
-/// `fstrim.timer` is deliberately **left alone**: there is nothing to trim in a
-/// squashfs, and there will be something to trim on the data partition. Like
-/// these three, the root's own packages enable it ([`ROOT`]), and what the
-/// root enables is no install's to take back (Q-398).
-const NOT_ON_THIS_MACHINE: &[&str] = &[
-    "apt-daily.timer",
-    "apt-daily-upgrade.timer",
-    "dpkg-db-backup.timer",
-];
-
-/// What the periodic jobs are enabled for.
-const TIMERS: &str = "timers.target";
+/// `fstrim.timer` trims, once a week, every mounted filesystem that takes a
+/// discard; it is kept as Debian enables it, for the data partition. The
+/// rest of what the root's packages enable is disabled by the preset's last
+/// line: `apt-daily.timer`, `apt-daily-upgrade.timer` and
+/// `dpkg-db-backup.timer`, which administer a machine that updates by being
+/// replaced, and leave the image with the package tooling (Q-402); and
+/// e2fsprogs' `e2scrub_all.timer` and `e2scrub_reap.service`, which scrub
+/// and reap LVM snapshots no atomos machine has.
+pub const ROOT_UNITS: &[&str] = &["fstrim.timer"];
 
 /// Where this project says how `dpkg` installs a package.
 const DPKG_CONFIGURATION: &str = "/etc/dpkg/dpkg.cfg.d/99-atomos";
@@ -348,6 +338,21 @@ path-exclude /etc/X11/Xsession.options
 path-exclude /etc/X11/Xreset
 path-exclude /etc/X11/Xreset.d/*
 path-exclude /etc/X11/xinit/*
+
+# Units no module runs, of work atomos does another way: not unpacked, rather
+# than unpacked and left disabled by the image's preset (the coordinator,
+# 2026-12-23). man-db's index is made with the image, and nothing changes the
+# pages of a read-only one after; a pool is scrubbed and trimmed by atomos's
+# own timers, atomos-scrub-<pool> and atomos-trim-<pool>. OpenZFS's units are
+# only in an image with pools, the one its package goes into.
+path-exclude /usr/lib/systemd/system/man-db.service
+path-exclude /usr/lib/systemd/system/man-db.timer
+path-exclude /usr/lib/systemd/system/zfs-scrub@.service
+path-exclude /usr/lib/systemd/system/zfs-scrub-weekly@.timer
+path-exclude /usr/lib/systemd/system/zfs-scrub-monthly@.timer
+path-exclude /usr/lib/systemd/system/zfs-trim@.service
+path-exclude /usr/lib/systemd/system/zfs-trim-weekly@.timer
+path-exclude /usr/lib/systemd/system/zfs-trim-monthly@.timer
 
 # And what is deliberately **kept**, against the answer of Docker's slim
 # images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
@@ -786,6 +791,11 @@ fn as_the_packages(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error>
 fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     tracing::debug!("dpkg, {}", doing.said());
     let refused = |refusal| Error::sandboxed(ID, doing.said(), refusal);
+    // Where the tree is before anything of this run is laid: what changed
+    // after it of the units' directory is the units this run's packages
+    // ship -- the essential ones the extractor lays for the root among
+    // them, which dpkg then installs over unchanged.
+    let before = build.image.mark();
     // Before anything runs: how a package is installed is this project's
     // decision, and a `path-exclude` that is not there yet when dpkg runs
     // has not decided what a package contains.
@@ -856,9 +866,17 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
             .write(status::PATH, b"", 0o644)
             .map_err(|source| Error::tree(ID, format!("writing {}", status::PATH), source))?;
     }
-    // What starts a unit before the install: what a module or the root
-    // decided, which stays.
-    let enabled = crate::package_units::enabling(build.image);
+    // What the root keeps running of what its packages enable, said before
+    // they are installed, so that it is what their units are applied
+    // against: systemd's own, and the root's (Q-398).
+    if matches!(doing, Doing::Laying) {
+        for unit in crate::systemd::OWN {
+            crate::systemd::presets::decide(build.image, crate::systemd::ID, unit)?;
+        }
+        for unit in ROOT_UNITS {
+            crate::systemd::presets::decide(build.image, ID, unit)?;
+        }
+    }
     // No service starts while dpkg runs, and nothing of it stays (M15.30).
     build
         .image
@@ -875,14 +893,13 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     not_installed(build.image, &laid)?;
 
     // A plain package brings programs, and a service runs only through a
-    // module (Q-398): what the packages' scripts enabled is taken back,
-    // whoever asked for the packages, and a module that runs a unit enables
-    // it itself after its install. Before anything below enables a unit of
-    // atomos's own. Not the root's: what Debian's essential and required
-    // packages enable is the system's own, as debootstrap leaves it.
-    if !matches!(doing, Doing::Laying) {
-        crate::package_units::take_back(build.image, &enabled)?;
-    }
+    // module (Q-398): the preset applied to the units this run's packages
+    // ship, as `systemctl preset` applies it, whoever asked for the
+    // packages -- what a script enabled and no line enables loses its
+    // links. A module that runs a unit decides and enables it after its
+    // install.
+    let shipped = shipped_since(build.image, before)?;
+    crate::systemd::presets::apply(build.image, &shipped)?;
 
     // What a maintainer script made for the machine it believed it was on
     // -- a key, a certificate, an identity -- it made for the sandbox, which
@@ -904,16 +921,61 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     }
     to_nowhere(build.image)?;
 
-    // The root's own links, which no install takes back
-    // (`crate::package_units`).
-    for unit in NOT_ON_THIS_MACHINE {
-        crate::systemd::disable(build.image, unit, TIMERS)?;
-    }
-
     // Last, so that what this module takes back out is not reported as
     // something a package put there: the question nobody was asking until a
     // keymap disappeared.
     taken(build, &ours, doing)
+}
+
+/// The units a run decides: each unit file in the vendor's directory --
+/// not in one below it -- that changed since `before`, and each unit a link
+/// under `/etc/systemd/system` made since points at, by its file's name, as
+/// `systemctl preset` is handed them.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a mark of another tree, of which nothing can
+/// be said.
+fn shipped_since(
+    image: &Rootfs,
+    before: atomos_modulekit::rootfs::Mark,
+) -> Result<BTreeSet<String>, Error> {
+    let vendor = format!("{}/", crate::systemd::PACKAGED.trim_start_matches('/'));
+    let changed = image.since(before).ok_or_else(|| Error::Unsupported {
+        module: ID,
+        problem: "the tree dpkg ran on is not the one the units were looked at in".to_owned(),
+    })?;
+    // A unit's file or a link to one, not a drop-in's directory, and not
+    // what dpkg left out of a package.
+    let a_unit = |path: &String| {
+        image
+            .entries()
+            .get(path)
+            .is_some_and(|entry| !matches!(entry.content, Content::Directory))
+    };
+    let shipped = changed
+        .iter()
+        .filter(|path| a_unit(path))
+        .filter_map(|path| path.strip_prefix(&vendor))
+        .filter(|name| !name.contains('/') && name.contains('.'))
+        .map(str::to_owned);
+    // And the units a link made since names, whoever shipped them: a
+    // script that enables a unit another package brought, before or in
+    // this run, has its link decided as well. By what the link points at,
+    // a unit's file; a mask is no link that starts anything.
+    let links = format!("{}/", crate::systemd::DIRECTORY.trim_start_matches('/'));
+    let linked = changed
+        .iter()
+        .filter(|path| path.starts_with(&links))
+        .filter_map(
+            |path| match image.entries().get(path).map(|entry| &entry.content) {
+                Some(Content::Symlink(target)) if target != "/dev/null" => {
+                    target.rsplit('/').next().map(str::to_owned)
+                }
+                _ => None,
+            },
+        );
+    Ok(shipped.chain(linked).collect())
 }
 
 /// What the extractor chose for the root: the essential packages to lay as
@@ -1242,10 +1304,6 @@ fn corrected(path: &str, before: &Entry) -> bool {
         || TO_NOWHERE.iter().any(|root| under(root))
         || (before.content != Content::Directory && EMPTIED.iter().any(|root| beneath(root, path)))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
-        || NOT_ON_THIS_MACHINE.iter().any(|unit| {
-            path.strip_prefix(&crate::systemd::DIRECTORY[1..])
-                .is_some_and(|wants| wants == format!("/{TIMERS}.wants/{unit}"))
-        })
 }
 
 /// The environment the module fixes (§15.5).
@@ -1293,10 +1351,10 @@ impl Module for Apt {
         ID
     }
 
-    /// The periodic jobs the packages arrange and this machine cannot run:
-    /// `NOT_ON_THIS_MACHINE`, kept from running in every image.
+    /// What the root keeps running of what its own packages enable:
+    /// [`ROOT_UNITS`].
     fn package_units(&self) -> &'static [&'static str] {
-        NOT_ON_THIS_MACHINE
+        ROOT_UNITS
     }
 
     /// Debian's archive, as this module installs from it: the release files
@@ -1434,6 +1492,12 @@ mod tests {
             ("/usr/sbin/unbound-control", false),
             ("/etc/unbound/unbound.conf", false),
             ("/usr/lib/systemd/system/kea-dhcp4-server.service", false),
+            ("/usr/lib/systemd/system/man-db.timer", true),
+            ("/usr/lib/systemd/system/man-db.service", true),
+            ("/usr/lib/systemd/system/zfs-scrub@.service", true),
+            ("/usr/lib/systemd/system/zfs-trim-monthly@.timer", true),
+            ("/usr/lib/systemd/system/zfs-zed.service", false),
+            ("/usr/lib/systemd/system/fstrim.timer", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }
@@ -1514,6 +1578,43 @@ mod tests {
                 proptest::prop_assert!(!super::left_out(&path), "{} is left out", path);
             }
         }
+    }
+
+    #[test]
+    fn the_units_shipped_are_those_written_since_the_mark_and_only_of_its_tree() {
+        let mut image = Rootfs::new();
+        image
+            .write("/usr/lib/systemd/system/before.service", b"[Unit]\n", 0o644)
+            .expect("written");
+        let before = image.mark();
+        for path in [
+            "/usr/lib/systemd/system/after.service",
+            "/usr/lib/systemd/system/after.service.d/drop-in.conf",
+            "/usr/lib/systemd/system-preset/50-x.preset",
+        ] {
+            image.write(path, b"x\n", 0o644).expect("written");
+        }
+        // A script that enables a unit shipped before, and one that masks.
+        for (link, target) in [
+            (
+                "/etc/systemd/system/multi-user.target.wants/before.service",
+                "/usr/lib/systemd/system/before.service",
+            ),
+            ("/etc/systemd/system/masked.service", "/dev/null"),
+        ] {
+            image.link(link, target).expect("linked");
+        }
+        assert_eq!(
+            super::shipped_since(&image, before).expect("this tree's"),
+            ["after.service".to_owned(), "before.service".to_owned()].into()
+        );
+        let said = super::shipped_since(&image, Rootfs::new().mark())
+            .expect_err("another tree's")
+            .to_string();
+        assert!(
+            said.contains("is not the one the units were looked at in"),
+            "{said}"
+        );
     }
 
     #[test]

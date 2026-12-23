@@ -6,14 +6,15 @@
 //! `postgresql-17` in a plain `packages` list, which no module runs:
 //! Debian's scripts enable PostgreSQL's unit as the package is installed, and
 //! a machine started from an image that kept the link would run a daemon no
-//! module confines, writing a log of its own beside the journal. The package
-//! facility takes back what the scripts enabled after every install, unless
-//! a module claims the unit (`atomos_modules::package_units`), and the build
-//! says, as a notice, what it left disabled and which module runs it.
+//! module confines, writing a log of its own beside the journal. The image's
+//! preset enables only what a module runs (`atomos_modules::systemd::presets`)
+//! and disables every other unit, the package facility applies it after
+//! every install, and the build says, as a notice, what it left disabled and
+//! which module runs it.
 //!
 //! The whole configuration is built, on a root of Debian's packages, in the real
-//! sandbox, from the real archive: what is taken back is what Debian's scripts
-//! enabled, not what a stand-in said they would.
+//! sandbox, from the real archive: what the preset disables is what Debian's
+//! scripts enabled, not what a stand-in said they would.
 //!
 //! Both halves in one binary, as the apt test: with the sentinel it is the
 //! inside of a sandbox. Behind the `network` feature: it talks to a registry
@@ -205,11 +206,13 @@ fn what_the_build_says(assembled: &atomos_engine::build::Assembled) -> Vec<(Stri
             enabled.is_empty(),
         ),
         (
-            // What deb-systemd-helper keeps of what it enabled stays, which
-            // is how it remembers a unit disabled: an upgrade of the package
-            // does not enable it again.
-            "deb-systemd-helper's record of postgresql.service stays".to_owned(),
-            image.exists("/var/lib/systemd/deb-systemd-helper-enabled/postgresql.service.dsh-also"),
+            // What may start is declared where systemd reads it: the preset
+            // disables the server's unit, and the image starts only what it
+            // enables.
+            "the image's preset disables postgresql.service".to_owned(),
+            atomos_modulekit::preset::Presets::of_image(image).is_ok_and(|presets| {
+                presets.verdict("postgresql.service") == atomos_modulekit::preset::Verdict::Disable
+            }),
         ),
         (
             format!("no log file under /var/log, as no daemon of the package ran: {logs:?}"),

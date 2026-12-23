@@ -543,7 +543,10 @@ each by a oneshot of atomos's own and its timer, all `Persistent=yes`:
 | `atomos-device-errors-<pool>` | daily, spread over an hour | `zpool status -x`: anything but `pool '<pool>' is healthy`, OpenZFS's own words, fails the unit, each line said at the error level |
 | `atomos-pool-room-<pool>` | daily, spread over an hour | how full the pool is, as `zpool list`'s `capacity` says it; nine tenths fails the unit, said at the warning level ([Q-296](../QUESTIONS.md#settled)) |
 
-No balance: ZFS has no chunks to rewrite.
+No balance: ZFS has no chunks to rewrite. OpenZFS's own scrub and trim units,
+`zfs-scrub@.service`, `zfs-trim@.service` and their weekly and monthly
+timers, are not in the image: dpkg leaves them out of `atomos-openzfs`
+([apt](apt.md#what-dpkg-leaves-out)), as these do their work.
 
 **What the room watch reads is short of full on a small pool.** `zpool
 list`'s `capacity` is the share of the pool's blocks written, and a pool
@@ -586,12 +589,13 @@ scenario by `make-fixtures.sh` beside it, and the host tests run the health
 check and the import against those texts rather than against
 texts of their own making.
 
-**`zed`**, ZFS's event daemon, runs on every machine with a pool: enabled for
-`multi-user.target` by the image — OpenZFS's own preset is left out of the
-package — and started by the command OpenZFS's own unit carries, once the
-module is loaded, its process ID and its state in a runtime directory of its
-own, `/run/zfs-zed`, where the [zfs](zfs.md) module's build places them
-(`--runstatedir`). The scripts OpenZFS ships say every event — a disk
+**`zed`**, ZFS's event daemon, runs on every machine with a pool: enabled
+for `zfs.target`, and `zfs.target` for `multi-user.target`, by the image's
+preset, as their own `[Install]` sections say — OpenZFS's own preset is
+left out of the package — and started by the command OpenZFS's own unit
+carries, once the module is loaded, its process ID and its state in a
+runtime directory of its own, `/run/zfs-zed`, where the [zfs](zfs.md)
+module's build places them (`--runstatedir`). The scripts OpenZFS ships say every event — a disk
 lost, a scrub's end, a checksum error — in the journal, under `zed`.
 
 ### Beside the pools: the system's slots

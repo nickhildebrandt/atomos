@@ -35,9 +35,10 @@
 //! **A package's own units do not start.** The package brings the program;
 //! the service is the unit atomos writes. A unit the package enables as it is
 //! installed would run the same program a second time, unconfined and on the
-//! same port, so the package facility takes back every link the install made,
-//! as it does after every install (Q-398) -- the package's units themselves
-//! stay as they were shipped (§12a).
+//! same port, so the image's preset disables it: no module has a line for
+//! it, and the package facility applies the preset after every install
+//! (Q-398) -- the package's units themselves stay as they were shipped
+//! (§12a).
 
 use atomos_config::schema::services::Service as Declared;
 use atomos_config::schema::{Config, at};
@@ -144,7 +145,7 @@ impl Module for Services {
             .collect();
         let privileged = input("privileged")? == "yes";
         nothing_of_a_package_s_is_its_own(build.image, name)?;
-        systemd::install(build.image, &unit(name, command, privileged, reads))
+        systemd::install(build.image, ID, &unit(name, command, privileged, reads))
     }
 }
 
@@ -156,35 +157,39 @@ fn step(service: &Declared) -> Step {
     let unit = service.unit();
     let mut ports: Vec<String> = service.ports().map(|(port, _)| port.written()).collect();
     ports.sort();
-    Step::new(ID, format!("Run the service {name}"), crate::limits::WRITES)
-        .reads(Place::path(format!("{PACKAGED}/{unit}")))
-        .reads(Place::path(state_of(name)))
-        .writes(Place::path(format!("{DIRECTORY}/{unit}")))
-        .writes(Place::path(format!("{DIRECTORY}/{TARGET}.wants/{unit}")))
-        .declared("services.name", at(&service.name))
-        .with("name", name.as_str())
-        .with(
-            "command",
-            service.command.value.words().join(&SEPARATOR.to_string()),
-        )
-        .with("ports", ports.join(" "))
-        .with(
-            "privileged",
-            if service.binds_privileged() {
-                "yes"
-            } else {
-                "no"
-            },
-        )
-        .with(
-            "reads",
-            service
-                .reads
-                .iter()
-                .map(|read| read.value.as_str())
-                .collect::<Vec<_>>()
-                .join(&SEPARATOR.to_string()),
-        )
+    crate::systemd::presets::deciding(Step::new(
+        ID,
+        format!("Run the service {name}"),
+        crate::limits::WRITES,
+    ))
+    .reads(Place::path(format!("{PACKAGED}/{unit}")))
+    .reads(Place::path(state_of(name)))
+    .writes(Place::path(format!("{DIRECTORY}/{unit}")))
+    .writes(Place::path(format!("{DIRECTORY}/{TARGET}.wants/{unit}")))
+    .declared("services.name", at(&service.name))
+    .with("name", name.as_str())
+    .with(
+        "command",
+        service.command.value.words().join(&SEPARATOR.to_string()),
+    )
+    .with("ports", ports.join(" "))
+    .with(
+        "privileged",
+        if service.binds_privileged() {
+            "yes"
+        } else {
+            "no"
+        },
+    )
+    .with(
+        "reads",
+        service
+            .reads
+            .iter()
+            .map(|read| read.value.as_str())
+            .collect::<Vec<_>>()
+            .join(&SEPARATOR.to_string()),
+    )
 }
 
 /// Where a service keeps what lasts beyond a stop: `/var/lib/<name>`.
@@ -269,10 +274,10 @@ fn nothing_of_a_package_s_is_its_own(image: &Rootfs, name: &str) -> Result<(), E
     })
 }
 
-/// Install a service's package. What its scripts enabled the package
-/// facility takes back after the install (Q-398): the service is the unit
-/// atomos writes, and the package's own would run the program a second time,
-/// unconfined.
+/// Install a service's package. What its scripts enabled the image's preset
+/// disables, as the package facility applies it after the install (Q-398):
+/// the service is the unit atomos writes, and the package's own would run
+/// the program a second time, unconfined.
 fn install(build: &mut Build<'_>, package: &str) -> Result<(), Error> {
     apt::install(build, &Request::of([package])?)
 }

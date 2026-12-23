@@ -911,13 +911,23 @@ fn zed_is_started_confined_with_its_state_where_it_may_write() {
     ] {
         assert!(hardened.contains(line), "{line:?} in:\n{hardened}");
     }
-    // Enabled where the package's own target is not: OpenZFS's preset is
-    // left out, and the image says what starts.
-    assert!(links(
-        &image,
-        "/etc/systemd/system/multi-user.target.wants/zfs-zed.service",
-        "/usr/lib/systemd/system/zfs-zed.service"
-    ));
+    // Enabled by the image's preset, as the units' own [Install] sections
+    // say: zed for zfs.target, zfs.target for multi-user.target, zed by its
+    // alias as well. OpenZFS's own preset sorts after the image's.
+    for (link, unit) in [
+        ("zfs.target.wants/zfs-zed.service", "zfs-zed.service"),
+        ("multi-user.target.wants/zfs.target", "zfs.target"),
+        ("zed.service", "zfs-zed.service"),
+    ] {
+        assert!(
+            links(
+                &image,
+                &format!("/etc/systemd/system/{link}"),
+                &format!("/usr/lib/systemd/system/{unit}")
+            ),
+            "{link}"
+        );
+    }
 }
 
 #[test]
@@ -946,6 +956,14 @@ fn a_machine_without_pools_mounts_nothing_and_loads_no_zfs() {
             .is_some_and(|extension| extension == "mount")),
         "no mount unit at all"
     );
+    // Of what the build wrote: the stand-in image ships zed's unit, as a
+    // root that carries every package a test asks for would.
+    let stand_in = common::image();
+    let written: Vec<&String> = image
+        .entries()
+        .keys()
+        .filter(|path| !stand_in.entries().contains_key(*path))
+        .collect();
     for absent in [
         "atomos-scrub",
         "atomos-pool-import",
@@ -953,7 +971,7 @@ fn a_machine_without_pools_mounts_nothing_and_loads_no_zfs() {
         "zfs-zed",
     ] {
         assert!(
-            !image.entries().keys().any(|path| path.contains(absent)),
+            !written.iter().any(|path| path.contains(absent)),
             "{absent}"
         );
     }
