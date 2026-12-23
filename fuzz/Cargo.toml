@@ -47,7 +47,9 @@ atomos-arguments = { path = "../crates/atomos-arguments" }
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 # atomos's own D-Bus broker, driven by what its connections send
-# (`drive_dbus_broker`).
+# (`drive_dbus_broker`); what its launcher and broker say to each other
+# (`read_bus_controller`), and the sockets systemd hands the launcher
+# (`read_listen_fds`).
 atomos-bus = { path = "../crates/atomos-bus" }
 # A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
@@ -1435,6 +1437,14 @@ path = "targets/drive_dhcp4_client.rs"
 [[bin]]
 name = "drive_dbus_broker"
 path = "targets/drive_dbus_broker.rs"
+
+[[bin]]
+name = "read_bus_controller"
+path = "targets/read_bus_controller.rs"
+
+[[bin]]
+name = "read_listen_fds"
+path = "targets/read_listen_fds.rs"
 
 [[bin]]
 name = "scan_modeline"

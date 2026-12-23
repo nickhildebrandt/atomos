@@ -36,17 +36,19 @@ mod driver;
 mod outbox;
 mod peer;
 mod policy;
+mod scope;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::authentication::{Guid, Server};
+use atomos_dbus::authentication::Server;
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::names::BusName;
 use atomos_dbus::value::Value;
 
+use crate::identity::{Identity, Unidentified};
 use crate::matches::Rules;
 use crate::names::{Change, Registry};
 use crate::replies::Pending;
@@ -57,6 +59,7 @@ pub use budget::{LONGEST_MATCH_RULE, Limits, Usage};
 pub use outbox::{Chunk, FRAME_COST, Outbox};
 pub use peer::{Ending, Violation};
 pub use policy::{Ownership, Unlisted};
+pub use scope::{Instance, Monitoring, Options, Scope};
 
 /// The bus's own name, and the sender of what it says.
 pub const BUS_NAME: &str = "org.freedesktop.DBus";
@@ -123,44 +126,6 @@ pub struct Credentials {
     pub pidfd: Option<OwnedFd>,
 }
 
-/// Who may watch every message on the bus (`BecomeMonitor`): the
-/// coordinator's P2 of 2026-12-20 -- nobody on a session bus, the
-/// superuser alone on the system bus of a release image, and a test
-/// image's buses open to `dbus-monitor`. Watching a bus sees every secret
-/// sent over it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Monitoring {
-    /// Nobody: a session bus, and the default.
-    #[default]
-    Refused,
-    /// The superuser alone: the system bus of a release image.
-    Superuser,
-    /// Anybody connected: a test image's buses.
-    Permitted,
-}
-
-/// What a broker is made with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Options {
-    /// The bus's GUID, said to each client it authenticates and by
-    /// `GetId`.
-    pub guid: Guid,
-    /// The machine's ID, 32 hexadecimal digits, which
-    /// `org.freedesktop.DBus.Peer.GetMachineId` says; the broker reads no
-    /// file, so whoever starts it hands the ID in.
-    pub machine_id: Option<String>,
-    /// Who may monitor the bus.
-    pub monitoring: Monitoring,
-    /// Who may own which well-known name.
-    pub ownership: Ownership,
-    /// What each connection may hold of the bus.
-    pub limits: Limits,
-    /// The bus's own user and process, which its credentials say.
-    pub own_uid: u32,
-    /// The bus's own process.
-    pub own_pid: u32,
-}
-
 /// The broker.
 #[derive(Debug)]
 pub struct Broker {
@@ -179,6 +144,17 @@ pub struct Broker {
     /// The connections the bus ended, each with why, until asked
     /// ([`Broker::ended`]).
     ended: Vec<(PeerId, Ending)>,
+    /// The `ReloadConfig` calls waiting for the bus's configuration to be
+    /// compiled again ([`Broker::configure`]), each with its reply where
+    /// its caller waits for one.
+    reloads: Vec<(PeerId, Option<Message>)>,
+    /// Whether a `ReloadConfig` asked for the configuration to be compiled
+    /// again since the bus was last asked ([`Broker::reload_asked`]).
+    reload_asked: bool,
+    /// The calls refused `AccessDenied` since the bus was last asked
+    /// ([`Broker::refused`]), each with its connection and what it was
+    /// told: what the journal says.
+    refusals: Vec<(PeerId, String)>,
 }
 
 impl Broker {
@@ -195,10 +171,17 @@ impl Broker {
             serial: 0,
             ending: VecDeque::new(),
             ended: Vec::new(),
+            reloads: Vec::new(),
+            reload_asked: false,
+            refusals: Vec::new(),
         }
     }
 
-    /// A connection of `credentials` accepted: its number.
+    /// A connection of `credentials` accepted: its number. Who it is
+    /// beyond its credentials is not yet settled: it authenticates, and its
+    /// first message, `Hello`, waits until its [`Identity`] is handed in
+    /// ([`Broker::identify`]) -- so that no connection is told its name, or
+    /// sends anything, before the bus knows whom it serves.
     pub fn connect(&mut self, credentials: Credentials) -> PeerId {
         let id = PeerId(self.next);
         self.next += 1;
@@ -206,6 +189,94 @@ impl Broker {
         self.peers
             .insert(id, Peer::new(id.unique_name(), credentials, server));
         id
+    }
+
+    /// Who `peer` is, `verdict`, settled: its `Hello`, and what followed
+    /// it, handled now -- or, where it has no identity, `peer` refused
+    /// alone ([`Ending::Unidentified`], [`Broker::ended`]). A verdict on a
+    /// connection that is gone, or settled already, is passed over.
+    pub fn identify(&mut self, peer: PeerId, verdict: Result<Identity, Unidentified>) {
+        let Some(connection) = self
+            .peers
+            .get_mut(&peer)
+            .filter(|connection| connection.identity.is_none())
+        else {
+            return;
+        };
+        match verdict {
+            Ok(identity) => {
+                connection.identity = Some(identity);
+                if let Err(violation) = self.handle(peer, &[], Vec::new()) {
+                    self.end(peer, Ending::Violation(violation));
+                }
+            }
+            Err(why) => self.end(peer, Ending::Unidentified(why)),
+        }
+        self.settle();
+    }
+
+    /// Whether `peer` is held: authenticated, and waiting for who it is to
+    /// be settled ([`Broker::identify`]). Its socket is read no further
+    /// until then: what it sent waits in the kernel's buffer.
+    #[must_use]
+    pub fn is_held(&self, peer: PeerId) -> bool {
+        self.peers.get(&peer).is_some_and(Peer::is_held)
+    }
+
+    /// How many connections wait for their verdict ([`Broker::identify`]).
+    #[must_use]
+    pub fn awaiting(&self) -> usize {
+        self.peers
+            .values()
+            .filter(|connection| connection.identity.is_none())
+            .count()
+    }
+
+    /// What the bus was made with, its policy as last configured
+    /// ([`Broker::configure`]).
+    #[must_use]
+    pub const fn options(&self) -> &Options {
+        &self.options
+    }
+
+    /// Who `peer` is, as its socket said when it connected.
+    #[must_use]
+    pub fn credentials_of(&self, peer: PeerId) -> Option<&Credentials> {
+        self.peers
+            .get(&peer)
+            .map(|connection| &connection.credentials)
+    }
+
+    /// The bus's policy -- who may monitor it, who may own which name, and
+    /// each connection's budget -- as `options`, compiled again, say; its
+    /// GUID, the machine's ID and its own user and process stay what they
+    /// are. Every `ReloadConfig` waiting for it is answered: what a call
+    /// meets from now on is the new policy. A name owned, a monitor or a
+    /// rule is kept, as `dbus-daemon` keeps them over a reload.
+    pub fn configure(&mut self, options: Options) {
+        self.options.monitoring = options.monitoring;
+        self.options.ownership = options.ownership;
+        self.options.limits = options.limits;
+        for (peer, reply) in std::mem::take(&mut self.reloads) {
+            if let Some(reply) = reply {
+                self.send(peer, Ok(reply));
+            }
+        }
+        self.settle();
+    }
+
+    /// Whether a `ReloadConfig` asked for the policy to be compiled again
+    /// since the bus was last asked: whoever drives the broker compiles it
+    /// and hands it in ([`Broker::configure`]), which answers the call.
+    pub fn reload_asked(&mut self) -> bool {
+        std::mem::take(&mut self.reload_asked)
+    }
+
+    /// The calls the bus refused `AccessDenied` since it was last asked,
+    /// each with its connection and what it was told: to be said in the
+    /// journal.
+    pub fn refused(&mut self) -> Vec<(PeerId, String)> {
+        std::mem::take(&mut self.refusals)
     }
 
     /// Whether `peer` is connected: not ended by the bus for breaking the
@@ -283,8 +354,10 @@ impl Broker {
             return Ok(());
         };
         connection.take(bytes, fds)?;
-        // A connection the bus is to end is read no further.
+        // A connection the bus is to end is read no further, nor one held
+        // until who it is is settled.
         while !self.is_ending(peer)
+            && !self.is_held(peer)
             && let Some(arrived) = self
                 .peers
                 .get_mut(&peer)
@@ -610,6 +683,9 @@ impl Broker {
     /// The error `name` saying `text`, from the bus, to `peer` for its
     /// method call `message` -- where it is one that waits for a reply.
     fn refuse(&mut self, peer: PeerId, message: &Message, name: &str, text: &str) {
+        if name == ACCESS_DENIED {
+            self.refusals.push((peer, text.to_owned()));
+        }
         if message.kind() == Kind::MethodCall && expects_reply(message) {
             let serial = message.serial().unwrap_or(NonZeroU32::MIN);
             self.refuse_to(peer, serial, name, text);
@@ -748,11 +824,15 @@ impl Broker {
     }
 }
 
+/// The error a call is refused by that the bus's policy, or its rules,
+/// do not let its sender make.
+const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
+
 /// What a call of a serial that waits for its reply already is answered
 /// with. A reply no call waits for is dropped: a reply is answered by
 /// nothing.
 const WAITING: (&str, &str) = (
-    "org.freedesktop.DBus.Error.AccessDenied",
+    ACCESS_DENIED,
     "a call of that serial waits for its reply already",
 );
 
@@ -820,11 +900,13 @@ mod tests {
     use atomos_dbus::value::Value;
     use atomos_syscall::net::MAX_DESCRIPTORS;
     use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+    use proptest::prelude::*;
 
     use super::{
-        BUS_NAME, BUS_PATH, Broker, Credentials, Limits, Monitoring, Options, Ownership, PeerId,
-        Unlisted, Violation,
+        BUS_NAME, BUS_PATH, Broker, Credentials, Ending, Limits, Monitoring, Options, Ownership,
+        PeerId, Unlisted, Violation,
     };
+    use crate::identity::{Identity, Unidentified};
 
     /// The bus's GUID in the tests.
     const GUID: Guid = Guid::new([0x5a; 16]);
@@ -895,10 +977,30 @@ mod tests {
             }
         }
 
+        /// A connection of `uid` accepted and authenticated, who it is not
+        /// yet settled: held at its first message.
+        fn held(&mut self, uid: u32) -> PeerId {
+            let peer = self.broker.connect(credentials(uid));
+            self.clients.insert(peer, Client::default());
+            self.broker
+                .receive(peer, GREETING, Vec::new())
+                .expect("a greeting");
+            assert!(self.take(peer).is_empty());
+            peer
+        }
+
+        /// A connection of `credentials` accepted and judged as of no
+        /// unit, as a bus a test runs judges one whose process is in none.
+        fn connected(&mut self, credentials: Credentials) -> PeerId {
+            let peer = self.broker.connect(credentials);
+            self.broker.identify(peer, Ok(Identity::default()));
+            peer
+        }
+
         /// A connection of `uid`, its greeting sent as `greeting`, and the
         /// answers read.
         fn open_with(&mut self, uid: u32, greeting: &[u8]) -> PeerId {
-            let peer = self.broker.connect(credentials(uid));
+            let peer = self.connected(credentials(uid));
             self.clients.insert(
                 peer,
                 Client {
@@ -1128,7 +1230,7 @@ mod tests {
     #[test]
     fn authentication_that_breaks_its_rules_ends_the_connection() {
         let mut bus = Bus::new(Monitoring::Refused);
-        let peer = bus.broker.connect(credentials(1000));
+        let peer = bus.connected(credentials(1000));
         assert!(matches!(
             bus.send_bytes(peer, b"AUTH EXTERNAL\r\n"),
             Err(Violation::Authentication(_))
@@ -1139,7 +1241,7 @@ mod tests {
         assert!(bus.broker.outbox(peer).is_none());
         // Descriptors with authentication's lines: the first message takes
         // them, and it declares none.
-        let other = bus.broker.connect(credentials(1000));
+        let other = bus.connected(credentials(1000));
         let null: OwnedFd = std::fs::File::open("/dev/null").expect("null").into();
         assert_eq!(bus.broker.receive(other, b"\0", vec![null]), Ok(()));
         let mut rest = GREETING[1..].to_vec();
@@ -1452,7 +1554,7 @@ mod tests {
         let taker = bus.join(1000);
         // BEGIN, Hello and a call carrying a descriptor in one read, as a
         // client may send them: the descriptor is the call's.
-        let eager = bus.broker.connect(credentials(1000));
+        let eager = bus.connected(credentials(1000));
         let mut bytes = GREETING.to_vec();
         bytes.extend(
             bus_call("Hello", Vec::new())
@@ -2077,7 +2179,7 @@ mod tests {
             atomos_syscall::process::PidfdFlags::empty(),
         )
         .expect("a pidfd");
-        let peer = bus.broker.connect(Credentials {
+        let peer = bus.connected(Credentials {
             uid: 1000,
             gids: Vec::new(),
             pid: None,
@@ -2285,7 +2387,6 @@ mod tests {
             "org.freedesktop.DBus.Error.UnknownInterface"
         );
         for (member, body, expected) in [
-            ("ReloadConfig", Vec::new(), None),
             (
                 "UpdateActivationEnvironment",
                 vec![Value::Array(
@@ -2296,19 +2397,16 @@ mod tests {
                     )
                     .expect("a dictionary"),
                 )],
-                Some("org.freedesktop.DBus.Error.NotSupported"),
+                "org.freedesktop.DBus.Error.NotSupported",
             ),
             (
                 "Frobnicate",
                 Vec::new(),
-                Some("org.freedesktop.DBus.Error.UnknownMethod"),
+                "org.freedesktop.DBus.Error.UnknownMethod",
             ),
         ] {
             let answer = bus.ask(a, member, body);
-            match expected {
-                Some(expected) => assert_eq!(error(&answer), expected, "{member}"),
-                None => assert_eq!(answer.kind(), Kind::MethodReturn),
-            }
+            assert_eq!(error(&answer), expected, "{member}");
         }
         // A call without a destination is one of the bus's Peer methods.
         let pathless = |interface: Option<&str>, member: &str| {
@@ -2567,7 +2665,7 @@ mod tests {
     #[test]
     fn a_greeting_in_pieces_is_answered_as_it_comes() {
         let mut bus = Bus::new(Monitoring::Refused);
-        let peer = bus.broker.connect(credentials(1000));
+        let peer = bus.connected(credentials(1000));
         bus.clients.insert(peer, Client::default());
         // Half a line: nothing to answer yet.
         bus.send_bytes(peer, b"\0AUTH EXTER").expect("taken");
@@ -2620,5 +2718,283 @@ mod tests {
         assert!(reply.destination().is_none());
         bus.send(sender, reply).expect("sent");
         assert!(bus.take(sender).is_empty());
+    }
+
+    /// A unit's identity, as the launcher's verdict names it.
+    fn of_unit(unit: &str) -> Identity {
+        Identity {
+            unit: Some(atomos_peer::unit::Placement {
+                slices: vec!["system.slice".to_owned()],
+                unit: unit.to_owned(),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_hello_waits_until_who_it_is_is_settled_and_is_answered_then() {
+        // Requirement: Hello's reply waits until the connection's identity
+        // settles (research dbus-broker.md §4.1). Technique: state
+        // transition. Oracle: the D-Bus Specification's Hello and its
+        // NameAcquired, once and only then.
+        let mut bus = Bus::new(Monitoring::Refused);
+        let peer = bus.held(1000);
+        assert!(bus.broker.is_held(peer));
+        assert_eq!(bus.broker.awaiting(), 1);
+        bus.send(peer, bus_call("Hello", Vec::new()))
+            .expect("Hello");
+        // A second message behind it waits too, in its order.
+        bus.send(peer, bus_call("GetId", Vec::new()))
+            .expect("GetId");
+        assert!(bus.take(peer).is_empty(), "answered before it was judged");
+        bus.broker
+            .identify(peer, Ok(of_unit("atomos-example.service")));
+        assert!(!bus.broker.is_held(peer));
+        assert_eq!(bus.broker.awaiting(), 0);
+        let answered = bus.take(peer);
+        assert_eq!(
+            answered.iter().map(member).collect::<Vec<_>>(),
+            ["", "NameAcquired", ""],
+            "{answered:?}"
+        );
+        assert_eq!(first_text(&answered[0]), peer.unique_name());
+        assert_eq!(first_text(&answered[2]), GUID.to_string());
+        // A second verdict, or one on a connection that is gone, is passed
+        // over.
+        bus.broker.identify(peer, Err(Unidentified::Late));
+        bus.broker
+            .identify(PeerId::new(99), Ok(Identity::default()));
+        assert_eq!(bus.broker.ended(), []);
+        assert!(bus.broker.is_connected(peer));
+    }
+
+    /// Requirement: authentication is not held, only the first message
+    /// (§4.1). Technique: state transition. Oracle: the D-Bus spec's SASL.
+    #[test]
+    fn authentication_goes_on_while_who_it_is_is_judged() {
+        // The connection authenticates beside its judgment: only its first
+        // message waits.
+        let mut bus = Bus::new(Monitoring::Refused);
+        let peer = bus.broker.connect(credentials(1000));
+        assert!(!bus.broker.is_held(peer), "authenticating, not held");
+        bus.broker
+            .receive(peer, b"\0AUTH EXTERNAL 31303030\r\n", Vec::new())
+            .expect("authenticated");
+        let lines = bus
+            .broker
+            .outbox(peer)
+            .and_then(|outbox| outbox.chunk().map(|chunk| chunk.bytes.to_vec()));
+        assert!(
+            lines.is_some_and(|lines| lines.starts_with(b"OK ")),
+            "authentication answered"
+        );
+    }
+
+    #[test]
+    fn a_connection_that_has_no_identity_is_refused_alone() {
+        // Requirement: a connection that cannot be judged is refused, and
+        // the bus serves the others (decision 0228, CVE-2026-16730's rule).
+        // Technique: partition over the verdicts. Oracle: the endings the
+        // bus names.
+        let mut bus = Bus::new(Monitoring::Refused);
+        let refused = bus.held(1000);
+        let served = bus.held(1000);
+        for peer in [refused, served] {
+            bus.send(peer, bus_call("Hello", Vec::new()))
+                .expect("Hello");
+        }
+        bus.broker.identify(refused, Err(Unidentified::Unnamed));
+        assert_eq!(
+            bus.broker.ended(),
+            [(refused, Ending::Unidentified(Unidentified::Unnamed))]
+        );
+        assert!(!bus.broker.is_connected(refused));
+        bus.broker.identify(served, Ok(Identity::default()));
+        assert_eq!(bus.take(served).len(), 2, "the other is greeted");
+        assert_eq!(
+            Ending::Unidentified(Unidentified::Late).to_string(),
+            "who it is could not be settled"
+        );
+    }
+
+    /// Requirement: a held message is judged once read. Technique: state
+    /// transition. Oracle: the spec's header, a broken one ending its sender.
+    #[test]
+    fn a_held_connection_s_broken_message_ends_it_once_it_is_judged() {
+        let mut bus = Bus::new(Monitoring::Refused);
+        let peer = bus.held(1000);
+        bus.send_bytes(peer, &[b'l', 9, 9, 9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
+            .expect("held, not read");
+        bus.broker.identify(peer, Ok(Identity::default()));
+        assert!(
+            matches!(bus.broker.ended().as_slice(), [(ended, Ending::Violation(_))] if *ended == peer),
+            "ended for what it sent"
+        );
+    }
+
+    #[test]
+    fn a_reload_is_answered_once_the_policy_is_handed_in_and_the_next_request_meets_it() {
+        // Requirement: ReloadConfig compiles the policy again and what the
+        // next request meets is the new one (roadmap M22.37). Technique:
+        // state transition. Oracle: dbus-daemon(1), "ReloadConfig";
+        // decision 0240's AccessDenied.
+        let mut bus = Bus::new(Monitoring::Refused);
+        let peer = bus.join(1000);
+        let serial = bus
+            .send(peer, bus_call("ReloadConfig", Vec::new()))
+            .expect("ReloadConfig");
+        assert!(bus.take(peer).is_empty(), "answered before the policy came");
+        assert!(bus.broker.reload_asked());
+        assert!(!bus.broker.reload_asked(), "asked once");
+        let quiet = bus_call("ReloadConfig", Vec::new()).with_flags(Flags::NO_REPLY_EXPECTED);
+        bus.send(peer, quiet).expect("ReloadConfig without a reply");
+        bus.broker.configure(Options {
+            ownership: Ownership {
+                unlisted: Unlisted::Refused,
+                grants: BTreeMap::new(),
+            },
+            monitoring: Monitoring::Superuser,
+            ..options(Monitoring::Refused, false)
+        });
+        let answered = bus.take(peer);
+        assert_eq!(
+            answered.len(),
+            1,
+            "one answer, the quiet one none: {answered:?}"
+        );
+        assert_eq!(answered[0].reply_serial(), Some(serial));
+        assert_eq!(bus.broker.options().monitoring, Monitoring::Superuser);
+        assert_eq!(bus.broker.options().guid, GUID, "the bus's GUID stays");
+        let refused = bus.ask(
+            peer,
+            "RequestName",
+            vec!["org.atomos.Kept".into(), 0_u32.into()],
+        );
+        assert_eq!(error(&refused), "org.freedesktop.DBus.Error.AccessDenied");
+        assert_eq!(
+            bus.broker.refused(),
+            [(peer, first_text(&refused))],
+            "the refusal is said"
+        );
+        assert!(bus.broker.refused().is_empty(), "said once");
+    }
+
+    /// Requirement: `ReloadConfig` takes none and costs a pending reply.
+    /// Technique: partition, boundary. Oracle: dbus-daemon(1), decision 0240.
+    #[test]
+    fn a_reload_with_arguments_or_over_the_budget_is_refused() {
+        let mut bus = Bus::limited(
+            Monitoring::Refused,
+            Limits {
+                pending_replies: 1,
+                ..Limits::default()
+            },
+        );
+        let peer = bus.join(1000);
+        let wrong = bus.ask(peer, "ReloadConfig", vec!["x".into()]);
+        assert_eq!(error(&wrong), "org.freedesktop.DBus.Error.InvalidArgs");
+        bus.send(peer, bus_call("ReloadConfig", Vec::new()))
+            .expect("ReloadConfig");
+        let over = bus.ask(peer, "ReloadConfig", Vec::new());
+        assert_eq!(error(&over), "org.freedesktop.DBus.Error.LimitsExceeded");
+        bus.broker.configure(options(Monitoring::Refused, true));
+        assert_eq!(bus.take(peer).len(), 1, "the one waiting answered");
+    }
+
+    /// What a step of the model of connections and verdicts does.
+    #[derive(Debug, Clone)]
+    enum Step {
+        /// A connection made, authenticated.
+        Connect,
+        /// Connection `n` (modulo those made) says Hello.
+        Hello(usize),
+        /// Connection `n` is judged.
+        Identify(usize),
+        /// Connection `n` is judged to have no identity.
+        Refuse(usize),
+        /// Connection `n` hangs up.
+        HangUp(usize),
+    }
+
+    fn step() -> impl Strategy<Value = Step> {
+        prop_oneof![
+            Just(Step::Connect),
+            (0_usize..4).prop_map(Step::Hello),
+            (0_usize..4).prop_map(Step::Identify),
+            (0_usize..4).prop_map(Step::Refuse),
+            (0_usize..4).prop_map(Step::HangUp),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// No Hello is answered before its connection's identity is
+        /// settled, over any interleaving of connections, Hellos, verdicts
+        /// and hang-ups; and once both came, it is answered exactly once
+        /// (research §4.1). Technique: model-based, a brute-force model of
+        /// each connection's state. Oracle: the model.
+        #[test]
+        fn no_hello_is_answered_before_its_connection_is_judged(
+            steps in proptest::collection::vec(step(), 1..40)
+        ) {
+            #[derive(Clone, Copy, Default)]
+            #[expect(clippy::struct_excessive_bools, reason = "the model is a connection's facts, each one known or not")]
+            struct Model { said: bool, judged: bool, refused: bool, gone: bool, answered: bool, due: bool }
+            let mut bus = Bus::new(Monitoring::Refused);
+            let mut peers: Vec<(PeerId, Model)> = Vec::new();
+            for step in steps {
+                match step {
+                    Step::Connect => peers.push((bus.held(1000), Model::default())),
+                    Step::Hello(n) | Step::Identify(n) | Step::Refuse(n) | Step::HangUp(n)
+                        if peers.is_empty() => { let _ = n; }
+                    Step::Hello(n) => {
+                        let count = peers.len();
+                        let (peer, model) = &mut peers[n % count];
+                        if !model.said && !model.gone && !model.refused {
+                            bus.send(*peer, bus_call("Hello", Vec::new())).expect("held");
+                            model.said = true;
+                        }
+                    }
+                    Step::Identify(n) => {
+                        let count = peers.len();
+                        let (peer, model) = &mut peers[n % count];
+                        bus.broker.identify(*peer, Ok(Identity::default()));
+                        if !model.gone && !model.refused {
+                            model.judged = true;
+                        }
+                    }
+                    Step::Refuse(n) => {
+                        let count = peers.len();
+                        let (peer, model) = &mut peers[n % count];
+                        bus.broker.identify(*peer, Err(Unidentified::Late));
+                        if !model.gone && !model.judged {
+                            model.refused = true;
+                        }
+                    }
+                    Step::HangUp(n) => {
+                        let count = peers.len();
+                        let (peer, model) = &mut peers[n % count];
+                        bus.broker.hang_up(*peer);
+                        model.gone = true;
+                    }
+                }
+                for (peer, model) in &mut peers {
+                    let replies = bus
+                        .take(*peer)
+                        .iter()
+                        .filter(|message| message.kind() == Kind::MethodReturn)
+                        .count();
+                    prop_assert!(replies == 0 || model.judged, "answered before judged");
+                    prop_assert!(replies <= 1 && !(replies == 1 && model.answered));
+                    model.answered |= replies == 1;
+                    // Once said and judged while connected, the answer is due
+                    // for good: a hang-up after it takes nothing back.
+                    model.due |= model.said && model.judged && !model.gone && !model.refused;
+                    prop_assert_eq!(model.answered, model.due);
+                    prop_assert_eq!(bus.broker.is_connected(*peer), !model.gone && !model.refused);
+                }
+                bus.broker.ended();
+            }
+        }
     }
 }

@@ -14,6 +14,7 @@ use atomos_syscall::net::MAX_DESCRIPTORS;
 
 use super::Credentials;
 use super::outbox::Outbox;
+use crate::identity::{Identity, Unidentified};
 
 /// Where a connection is in its life.
 #[derive(Debug)]
@@ -77,6 +78,11 @@ pub enum Ending {
     /// ([`super::Limits::stall`]).
     #[error("it took nothing of its outbox, over its budget, for as long as the bus waits")]
     Stalled,
+    /// Who it is could not be settled: its process could not be placed,
+    /// or no verdict came in time. It is refused alone, before its
+    /// `Hello` is answered ([`crate::identity`]).
+    #[error("who it is could not be settled")]
+    Unidentified(#[source] Unidentified),
 }
 
 /// The most descriptors that may wait on a connection: those of a message
@@ -91,6 +97,9 @@ pub(super) struct Peer {
     pub(super) unique: String,
     /// Who it is, as the socket said when it connected.
     pub(super) credentials: Credentials,
+    /// Who it is beyond that, once settled ([`crate::identity`]): until
+    /// then its first message, `Hello`, waits unread.
+    pub(super) identity: Option<Identity>,
     /// Where it is in its life.
     pub(super) state: State,
     /// Whether descriptors pass on it: it asked, and the bus agreed.
@@ -131,6 +140,7 @@ impl Peer {
         Self {
             unique,
             credentials,
+            identity: None,
             state: State::Authenticating(Box::new(server)),
             unix_fds: false,
             inbound: Vec::new(),
@@ -231,6 +241,14 @@ impl Peer {
     /// no further.
     pub(super) const fn is_ending(&self) -> bool {
         self.ending
+    }
+
+    /// Whether it is held: it authenticated, and who it is is not yet
+    /// settled -- its `Hello` and what follows wait unread, and its socket
+    /// is read no further, so that what waits is bounded by the kernel's
+    /// buffer.
+    pub(super) const fn is_held(&self) -> bool {
+        self.identity.is_none() && !matches!(self.state, State::Authenticating(_))
     }
 
     /// Whether it said `Hello` and is no monitor: one a message goes to.

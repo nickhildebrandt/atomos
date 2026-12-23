@@ -303,7 +303,8 @@ fn a_listener_that_fails_ends_the_loop_with_its_reason() {
     )
     .expect("a loop");
     assert_eq!(event_loop.broker().peers().count(), 0);
-    let ended = event_loop.run(stopped.as_fd(), &mut |_, _| {});
+    let mut said = |_: atomos_bus::broker::PeerId, _: &atomos_bus::broker::Ending| {};
+    let ended = event_loop.run(&mut event_loop::Local::new(stopped.as_fd(), &mut said));
     assert!(matches!(ended, Err(event_loop::Error::Listener(_))));
     assert_eq!(
         ended.map_err(|error| error.to_string()),
@@ -400,8 +401,9 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
         )
         .expect("a loop");
         loop {
+            let mut said = |_: atomos_bus::broker::PeerId, _: &atomos_bus::broker::Ending| {};
             event_loop
-                .run(pausing.as_fd(), &mut |_, _| {})
+                .run(&mut event_loop::Local::new(pausing.as_fd(), &mut said))
                 .expect("the loop ran");
             // A byte is a pause; the pair's end, the loop's.
             let mut byte = [0_u8; 1];
