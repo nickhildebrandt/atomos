@@ -9371,6 +9371,13 @@ oracle_groups() {
         "atomos-config:/usr/sbin/update-passwd:base_passwds_lists"
         # And which Debian the machine is, which dpkg's presence says it is one.
         "atomos-config:dpkg:the_packages_accounts_are_of_the_release"
+        # The program behaviour catalogue's generator (decision 0276 point
+        # 5): its reading of fixture packages dpkg-deb builds, and its own
+        # table's format; and its observation of them, on the pinned root,
+        # in the namespaces, under strace and ss, beside D-Bus's daemon and
+        # monitor, as it observes every package.
+        "atomos-config:python3 dpkg-deb:the_catalogue_reads_"
+        "atomos-config:pinned python3 dpkg-deb strace ss ip unshare dbus-daemon dbus-monitor systemd-tmpfiles:the_catalogue_observes_"
         # A backup's timer, every interval it may be made at, read by systemd
         # as the claim expects it shown back (Q-331).
         "atomos-config:systemd-analyze:systemd_analyze_calendar"
