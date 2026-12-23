@@ -367,8 +367,6 @@ pub enum Makeshift {
     /// The names of the DHCP leases told to Unbound, a shell daemon over `awk`, `tail -F` and
     /// `unbound-control` (F2).
     LeaseNames,
-    /// The diagnostics account's login shell, a shell script (F3).
-    Diagnose,
     /// What atomos's own OpenZFS package brings: the scrub and trim units' shells, the vdev helper
     /// and the event daemon's scripts (F9).
     OpenZfs,
@@ -481,7 +479,6 @@ impl Makeshift {
         Self::Pools,
         Self::Backup,
         Self::LeaseNames,
-        Self::Diagnose,
         Self::OpenZfs,
         Self::SysvScripts,
         Self::SysvInstall,
@@ -536,7 +533,6 @@ impl Makeshift {
             Self::Pools => POOLS,
             Self::Backup => BACKUP,
             Self::LeaseNames => LEASE_NAMES,
-            Self::Diagnose => DIAGNOSE,
             Self::OpenZfs => OPEN_ZFS,
             Self::SysvScripts => SYSV_SCRIPTS,
             Self::SysvInstall => SYSV_INSTALL,
@@ -728,15 +724,6 @@ const LEASE_NAMES: Record = Record {
     what: "the leases' names, a shell daemon",
     until: "2027-01-15",
     carriers: &["M4.73"],
-};
-
-/// The record of [`Makeshift::Diagnose`].
-const DIAGNOSE: Record = Record {
-    places: &["usr/lib/atomos/diagnose"],
-    kinds: &[Kind::Script],
-    what: "the diagnostics account's login shell, a script",
-    until: "2027-01-15",
-    carriers: &["M17.53"],
 };
 
 /// The record of [`Makeshift::OpenZfs`].
