@@ -24,8 +24,9 @@ fn main() {
     let given = given();
     confine();
     work(&given);
-    // The engine closed the channel without ending the reader, or it was
-    // handed no descriptors to copy: nothing is left to do. A confined
+    // The engine closed the channel without ending the reader, or it
+    // failed, or the reader was handed no descriptors to copy, and it said
+    // why: nothing is left to do. A confined
     // helper does not end by itself (decision 0139) -- its end is a call
     // off its list, and its filter ends it there.
     std::process::exit(0);

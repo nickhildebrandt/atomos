@@ -32,6 +32,14 @@
 //! -- and answers `clone3`, whose flags no filter can read, as a call the
 //! kernel does not have, so that the C library falls back to `clone`
 //! (decision 0139, as amended for the decode helper by decision 0247).
+//!
+//! A list may hold `fcntl`, for the standard library's check that a
+//! descriptor it closes is open: the filter lets it run only with the
+//! command that reads a descriptor's own flags, `F_GETFD`, and ends the
+//! process at any other -- a lock or a lease on a file it was handed, its
+//! status flags changed, a descriptor copied, seals or pipe sizes set
+//! (decision 0247, as amended 2026-12-23). The kernel takes the command as
+//! an `unsigned int`, so the low half of the second argument is all of it.
 //! Its answer for any other call depends on nothing but the call's number,
 //! so the kernel decides each allowed call once and caches it.
 
@@ -255,6 +263,13 @@ const CLONE: u32 = 56;
 /// `clone3`'s number on x86-64.
 const CLONE3: u32 = 435;
 
+/// `fcntl`'s number on x86-64.
+const FCNTL: u32 = 72;
+
+/// `fcntl`'s command that reads a descriptor's own flags, `F_GETFD`: the
+/// one it runs with on a list (the module's documentation says why).
+const F_GETFD: u32 = 1;
+
 /// The flags of a thread as the C library makes one (glibc's
 /// `create_thread`): `CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND |
 /// CLONE_THREAD | CLONE_SYSVSEM`, the thread sharing the process's memory,
@@ -350,7 +365,8 @@ impl AllowList {
     /// word -- and any other `clone`, a process's or one in namespaces of
     /// its own, ends the process; `clone3`, whose flags lie in memory no
     /// filter reads, is answered as unsupported, so that the C library
-    /// makes its thread by `clone`.
+    /// makes its thread by `clone`. `fcntl` on the list runs only with
+    /// `F_GETFD` as its command, and with any other ends the process.
     #[must_use]
     pub fn filter(&self) -> Vec<Instruction> {
         let mut numbers: Vec<u32> = self
@@ -360,7 +376,8 @@ impl AllowList {
             .collect();
         numbers.sort_unstable();
         let threads = numbers.contains(&CLONE);
-        numbers.retain(|&number| number != CLONE);
+        let flags_read = numbers.contains(&FCNTL);
+        numbers.retain(|&number| number != CLONE && number != FCNTL);
         let mut program = vec![
             Instruction::load_architecture(),
             Instruction::jump_if_equal(AUDIT_ARCH_X86_64, 1, 0),
@@ -381,6 +398,15 @@ impl AllowList {
                 Instruction::load_first_argument_low(),
                 Instruction::and(!THREAD_ADDRESSES),
                 Instruction::jump_if_equal(THREAD, 0, 1),
+                Instruction::give(Action::Allow),
+                Instruction::give(Action::KillProcess),
+            ]);
+        }
+        if flags_read {
+            program.extend([
+                Instruction::jump_if_equal(FCNTL, 0, 4),
+                Instruction::load_second_argument_low(),
+                Instruction::jump_if_equal(F_GETFD, 0, 1),
                 Instruction::give(Action::Allow),
                 Instruction::give(Action::KillProcess),
             ]);
@@ -675,6 +701,51 @@ io_uring_setup  # a faster read
                 Instruction::give(Action::Allow),
                 Instruction::give(Action::KillProcess),
                 // The rest of the list, clone not in it again.
+                Instruction::jump_if_equal(1, 0, 1),
+                Instruction::give(Action::Allow),
+                Instruction::give(Action::KillProcess),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_list_with_fcntl_lets_it_run_only_to_read_a_descriptors_flags() {
+        use atomos_syscall::seccomp::{
+            AUDIT_ARCH_X86_64, Action, Instruction, X32_SYSTEM_CALL_BIT,
+        };
+        assert_eq!(call("fcntl").number(), super::FCNTL);
+        assert_eq!(super::why_refused(call("fcntl")), None);
+        let list = AllowList::read("write\nfcntl  # a reason\nclone\nread\n").expect("a list");
+        assert_eq!(
+            list.filter(),
+            [
+                Instruction::load_architecture(),
+                Instruction::jump_if_equal(AUDIT_ARCH_X86_64, 1, 0),
+                Instruction::give(Action::KillProcess),
+                Instruction::load_system_call(),
+                Instruction::jump_if_at_least(X32_SYSTEM_CALL_BIT, 0, 1),
+                Instruction::give(Action::KillProcess),
+                Instruction::jump_if_equal(219, 0, 1),
+                Instruction::give(Action::Allow),
+                Instruction::jump_if_equal(435, 0, 1),
+                Instruction::give(Action::Unsupported),
+                Instruction::jump_if_equal(56, 0, 7),
+                Instruction::load_first_argument_high(),
+                Instruction::jump_if_equal(0, 0, 4),
+                Instruction::load_first_argument_low(),
+                Instruction::and(!0x0038_0000),
+                Instruction::jump_if_equal(0x0005_0f00, 0, 1),
+                Instruction::give(Action::Allow),
+                Instruction::give(Action::KillProcess),
+                // fcntl runs with F_GETFD, 1, and with no other command.
+                Instruction::jump_if_equal(72, 0, 4),
+                Instruction::load_second_argument_low(),
+                Instruction::jump_if_equal(1, 0, 1),
+                Instruction::give(Action::Allow),
+                Instruction::give(Action::KillProcess),
+                // The rest of the list, fcntl not in it again.
+                Instruction::jump_if_equal(0, 0, 1),
+                Instruction::give(Action::Allow),
                 Instruction::jump_if_equal(1, 0, 1),
                 Instruction::give(Action::Allow),
                 Instruction::give(Action::KillProcess),

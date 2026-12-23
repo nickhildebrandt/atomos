@@ -376,3 +376,13 @@ the columns, 2400 by 1600: CIEDE2000 from the whole decode resized in linear lig
     would differ only for a proxy larger than the screen, which the
     research does not ask for.
 
+## Addendum 2026-12-23: the frame's memory made by the program (M0.278)
+
+The part above called "the frame's memory written and sealed" is now "the
+frame written into its memory": decision 0247's §3, as amended that day,
+moved the memory's making and its seals to the program, and the helper
+writes the frame into the memory its request brought by `pwrite(2)`. The
+figures above include the helper's `memfd_create` and seals; the program
+now makes those calls instead -- a `memfd_create(2)` before the request,
+and an `fcntl(2)` for the seals and an `fstat(2)` for the length once the
+header has come -- none of which was measured apart.

@@ -28,10 +28,12 @@
 //!    frame's size, after the resize. A picture of another profile is
 //!    converted first, into BT.2020's primaries with sRGB's transfer, in
 //!    which the resize averages light, and resized after;
-//! 5. the pixels are written into a memory file that is then sealed
-//!    against every change ([`memory`]), and the record, written as a fresh
-//!    EXIF block by the reader's own writer, and the frame's header are
-//!    sent, the memory beside the header.
+//! 5. the pixels are written into the memory file the request brought,
+//!    which the program made and seals once the frame's header has come
+//!    ([`memory`]), and the record, written as a fresh EXIF block by the
+//!    reader's own writer, and the frame's header are sent. The helper
+//!    hands over no descriptor: a descriptor's send depends on how many the
+//!    person's other processes have in flight (`atomos_picture::protocol`).
 //!
 //! What the program sees is a frame it checks, a refusal, or a helper that
 //! ended -- never a decoder's crash in its own process.
@@ -45,7 +47,7 @@ pub mod resize;
 
 use std::fs::File;
 use std::io::{self, Read};
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixDatagram;
 
 use atomos_confinement::layers::{self, Confinement, Limits};
@@ -54,8 +56,9 @@ use atomos_image_viewer_model::metadata::{self, Record};
 use atomos_image_viewer_model::picture::MOST_PIXELS;
 use atomos_image_viewer_model::saving::Location;
 use atomos_picture::protocol::{
-    self, Format, Header, MAXIMUM_IMAGE_BYTES, Message, REQUEST_LENGTH, Refusal, Request, Size,
+    self, Format, Header, MAXIMUM_IMAGE_BYTES, REQUEST_LENGTH, Refusal, Request, Size,
 };
+use atomos_syscall::net::{Received, RecvFlags, recvmsg};
 
 /// The bytes of the largest frame: the most pixels a picture may have, at
 /// sixteen bits a sample with alpha.
@@ -66,9 +69,10 @@ pub const LARGEST_FRAME: u64 = MOST_PIXELS * 8;
 /// for the picture's file and the decoders' working memory; a
 /// memory file the size of the largest frame -- the frame's memory is the
 /// one file it writes, and the kernel counts a memory file's size against
-/// this limit as any file's; eight descriptors; and thirty seconds of
-/// processor time, which a picture at the limit of pixels decodes and
-/// converts within on the development host.
+/// this limit as any file's; eight descriptors: the three it is handed
+/// and the memory each request brings, none handed over; and thirty
+/// seconds of processor time, which a picture at the limit of pixels
+/// decodes and converts within on the development host.
 pub const LIMITS: Limits = Limits {
     address_space: 2 * LARGEST_FRAME + (1 << 30),
     file_size: LARGEST_FRAME,
@@ -128,35 +132,55 @@ pub fn confine() {
 }
 
 /// The helper's work on what it was handed: [`serve`]d, or nothing where
-/// its descriptors could not be taken -- there is nothing to answer on.
-/// `given` is borrowed and never dropped: the descriptors it holds are the
-/// helper's to the end, which its filter makes.
+/// its descriptors could not be taken -- there is nothing to answer on --
+/// and why it ended said to the journal (`layers::ended`). `given` is
+/// borrowed and never dropped: the descriptors it holds are the helper's
+/// to the end, which its filter makes.
 pub fn work(given: &mut Result<Given, io::Error>) {
-    if let Ok(Given { image, channel }) = given {
-        serve(image, channel);
+    match given {
+        Ok(Given { image, channel }) => {
+            let failed = serve(image, channel);
+            layers::ended("the decode helper's work ended", &failed);
+        }
+        Err(error) => layers::ended("the decode helper's descriptors could not be taken", error),
     }
 }
 
 /// The helper's work: the picture read from `image`, then each request
-/// read from `channel` and answered, for as long as requests come. A
-/// channel that fails ends the work.
-pub fn serve(image: &mut impl Read, channel: &UnixDatagram) {
+/// read from `channel` with the memory beside it and answered, for as long
+/// as requests come. A channel that fails ends the work: what it answered
+/// is returned -- as is a record the metadata writer refuses, which a
+/// record the reader read never is.
+pub fn serve(image: &mut impl Read, channel: &UnixDatagram) -> io::Error {
     let picture = read_picture(image);
     let mut request = [0; REQUEST_LENGTH + 1];
-    while let Ok(length) = channel.recv(&mut request) {
-        let answered = Request::read(&request[..length])
-            .map_err(|_| Refusal::Request)
-            .and_then(|request| {
-                let bytes = picture.as_deref().map_err(|refusal| *refusal)?;
-                answer(bytes, request)
-            });
-        let sent = match answered {
-            Ok(answer) => memory::sent(channel, &answer),
-            Err(refusal) => channel.send(&Message::Refused(refusal).bytes()).map(|_| ()),
+    loop {
+        let received = match recvmsg(channel, &mut request, RecvFlags::empty()) {
+            Ok(received) => received,
+            Err(errno) => return io::Error::from(errno),
         };
-        if sent.is_err() {
-            return;
+        let answered = asked(&request, received).and_then(|(request, memory)| {
+            let bytes = picture.as_deref().map_err(|refusal| *refusal)?;
+            Ok((answer(bytes, request)?, memory))
+        });
+        let sent = match answered {
+            Ok((answer, memory)) => memory::handed(channel, &answer, &memory),
+            Err(refusal) => memory::refused(channel, refusal),
+        };
+        if let Err(failed) = sent {
+            return failed;
         }
+    }
+}
+
+/// What came on the channel into `buffer`, as `received` says it: a
+/// request and the one memory beside it, or [`Refusal::Request`] for
+/// anything else. A descriptor beyond the one is closed as it is dropped.
+fn asked(buffer: &[u8], received: Received) -> Result<(Request, File), Refusal> {
+    let request = Request::read(&buffer[..received.length]).map_err(|_| Refusal::Request)?;
+    match <[OwnedFd; 1]>::try_from(received.descriptors) {
+        Ok([memory]) if !received.descriptors_cut => Ok((request, File::from(memory))),
+        _ => Err(Refusal::Request),
     }
 }
 

@@ -85,7 +85,7 @@ pub enum Failure {
     },
     /// It ended, or closed its channel, before its answer was whole: a
     /// limit or its filter ended it, or it crashed.
-    #[error("the archive reader ended before it answered: {}", Ending(*.status))]
+    #[error("the archive reader ended before it answered: {}", launch::Ending(*.status))]
     Ended {
         /// How it ended.
         status: ChildStatus,
@@ -102,24 +102,6 @@ pub enum Failure {
         /// What was wrong with it.
         said: &'static str,
     },
-}
-
-/// How a helper ended, as an error says it.
-#[derive(Debug, Clone, Copy)]
-struct Ending(ChildStatus);
-
-impl fmt::Display for Ending {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
-            ChildStatus::Exited(code) => write!(formatter, "it exited with {code}"),
-            ChildStatus::Killed(signal) => {
-                write!(formatter, "signal {} ended it", signal.as_raw())
-            }
-            ChildStatus::Dumped(signal) => {
-                write!(formatter, "signal {} ended it with a dump", signal.as_raw())
-            }
-        }
-    }
 }
 
 /// What waiting for an answer ended with, where it is no answer.
@@ -347,11 +329,11 @@ fn environment() -> Vec<OsString> {
 
 #[cfg(test)]
 mod tests {
-    //! How a reader's end is said, and a channel that fails as no closed
-    //! one does. Technique: equivalence partitioning, one case of each way
-    //! a process ends, and a channel that is no socket; oracle: the words
-    //! the engine's error carries, and the channel's error as the kernel
-    //! answered it.
+    //! A channel that fails as no closed one does, and a reader's end said.
+    //! Technique: equivalence partitioning, a channel that is no socket;
+    //! oracle: the channel's error as the kernel answered it, and the
+    //! launcher's words for an end (`atomos_confinement::launch::Ending`,
+    //! each way tested there).
 
     use std::ffi::OsStr;
     use std::fs::File;
@@ -362,7 +344,7 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::process::Signal;
 
-    use super::{Ending, Failure, Interrupted, QUIET, Session};
+    use super::{Failure, Interrupted, QUIET, Session};
     use crate::control::Control;
     use crate::protocol::{MAXIMUM_MESSAGE, Request};
 
@@ -404,18 +386,14 @@ mod tests {
     }
 
     #[test]
-    fn each_way_a_reader_ends_is_said() {
+    fn a_reader_its_filter_ended_is_said_so() {
         assert_eq!(
-            Ending(ChildStatus::Exited(3)).to_string(),
-            "it exited with 3"
-        );
-        assert_eq!(
-            Ending(ChildStatus::Killed(Signal::KILL)).to_string(),
-            "signal 9 ended it"
-        );
-        assert_eq!(
-            Ending(ChildStatus::Dumped(Signal::SYS)).to_string(),
-            "signal 31 ended it with a dump"
+            Failure::Ended {
+                status: ChildStatus::Killed(Signal::SYS)
+            }
+            .to_string(),
+            "the archive reader ended before it answered: its filter ended it at a system call \
+             off its list (SIGSYS)"
         );
     }
 }

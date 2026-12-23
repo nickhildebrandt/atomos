@@ -400,14 +400,20 @@ fn a_helper_whose_parent_closes_its_channel_without_ending_it_ends() {
         .into_iter()
         .collect();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+    let (mut said, standard_error) = std::io::pipe().expect("a pipe");
     let mut helper = Helper::start(&Program {
         path: Path::new(HELPER),
         arguments: &[],
-        descriptors: &[(image.as_fd(), 0), (theirs.as_fd(), 1)],
+        descriptors: &[
+            (image.as_fd(), 0),
+            (theirs.as_fd(), 1),
+            (standard_error.as_fd(), 2),
+        ],
         environment: &environment,
     })
     .unwrap_or_else(|error| panic!("the thumbnailer: {}", atomos_error::said(&error)));
     drop(theirs);
+    drop(standard_error);
     channel
         .write_all(&Request::new(32).expect("a size").bytes())
         .expect("the request");
@@ -422,11 +428,21 @@ fn a_helper_whose_parent_closes_its_channel_without_ending_it_ends() {
     }
     assert!(matches!(thumbnail::read(&answer), Ok(Answer::Made(_))));
     drop(channel);
-    // It leaves its wait, and its end is a call off its list.
+    // It leaves its wait, says why on its standard error -- a pipe of the
+    // test's -- and its end is a call off its list.
     let ended = helper
         .wait_within(Timeout::Answer.duration())
         .expect("waited");
     assert_eq!(ended, Some(ChildStatus::Killed(Signal::SYS)));
+    let mut line = String::new();
+    said.read_to_string(&mut line).expect("its standard error");
+    assert_eq!(
+        line,
+        format!(
+            "<3>the thumbnailer's work ended: {}\n",
+            std::io::Error::from(std::io::ErrorKind::UnexpectedEof)
+        )
+    );
 }
 
 /// A JPEG's start, then comments of 65,533 bytes for ever: an image that
@@ -515,9 +531,7 @@ fn a_request_that_is_none_is_refused_and_the_helper_waits_for_its_end() {
         b"ATM",
     ] {
         let (mut ours, mut theirs) = UnixStream::pair().expect("a channel");
-        let serving = std::thread::spawn(move || {
-            serve(&mut std::io::empty(), &mut theirs);
-        });
+        let serving = std::thread::spawn(move || serve(&mut std::io::empty(), &mut theirs));
         ours.write_all(request).expect("the request");
         ours.shutdown(std::net::Shutdown::Write).expect("its end");
         let mut answer = Vec::new();
@@ -526,8 +540,70 @@ fn a_request_that_is_none_is_refused_and_the_helper_waits_for_its_end() {
             thumbnail::read(&answer),
             Ok(Answer::Refused(Refusal::Request))
         );
-        serving.join().expect("the work ended");
+        // Its channel closed, not its end: the work ends, and says why.
+        let ended = serving.join().expect("the work ended");
+        assert_eq!(ended.kind(), std::io::ErrorKind::UnexpectedEof);
     }
+}
+
+#[test]
+fn a_helper_waits_past_whatever_its_parent_sends_after_the_answer_until_the_channel_ends() {
+    let (mut ours, mut theirs) = UnixStream::pair().expect("a channel");
+    let serving = std::thread::spawn(move || serve(&mut std::io::empty(), &mut theirs));
+    // A request that is none, and more after it, which the helper reads
+    // as it waits and leaves unanswered.
+    ours.write_all(b"XXXX\x01\x00\x00\x00more")
+        .expect("the request");
+    ours.shutdown(std::net::Shutdown::Write).expect("its end");
+    let mut answer = Vec::new();
+    ours.read_to_end(&mut answer).expect("the answer");
+    assert_eq!(
+        thumbnail::read(&answer),
+        Ok(Answer::Refused(Refusal::Request))
+    );
+    let ended = serving.join().expect("the work ended");
+    assert_eq!(ended.kind(), std::io::ErrorKind::UnexpectedEof);
+}
+
+/// A channel that holds `request`, takes every answer, and then fails
+/// every read with `ECONNRESET`, as a socket its peer reset does.
+struct Reset {
+    request: std::io::Cursor<Vec<u8>>,
+    answered: Vec<u8>,
+}
+
+impl Read for Reset {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        match self.request.read(buffer)? {
+            0 => Err(std::io::ErrorKind::ConnectionReset.into()),
+            read => Ok(read),
+        }
+    }
+}
+
+impl std::io::Write for Reset {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.answered.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_helper_whose_channel_fails_as_it_waits_ends_its_work_with_the_failure() {
+    let mut channel = Reset {
+        request: std::io::Cursor::new(b"XXXX\x01\x00\x00\x00".to_vec()),
+        answered: Vec::new(),
+    };
+    let ended = serve(&mut std::io::empty(), &mut channel);
+    assert_eq!(ended.kind(), std::io::ErrorKind::ConnectionReset);
+    assert_eq!(
+        thumbnail::read(&channel.answered),
+        Ok(Answer::Refused(Refusal::Request))
+    );
 }
 
 #[test]

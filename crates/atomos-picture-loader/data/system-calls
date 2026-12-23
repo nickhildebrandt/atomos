@@ -4,22 +4,21 @@ brk
 clone
 close
 exit
-fcntl
+fcntl  # the standard library's check, in a build with debug assertions, that a descriptor it closes is open (F_GETFD); the helper built as it ships makes none, and the filter lets it run with F_GETFD alone
 futex
 gettid
 madvise
-memfd_create
 mmap
 mprotect
 mremap
 munmap
+pwrite64
 read
-recvfrom
+recvmsg
 rseq
 rt_sigaction
 rt_sigprocmask
 sched_getaffinity
-sendmsg
 set_robust_list
 sigaltstack
 write

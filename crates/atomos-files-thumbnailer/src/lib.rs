@@ -113,28 +113,41 @@ pub fn confine() {
 }
 
 /// The helper's work on what it was handed: [`serve`]d, or nothing where
-/// its descriptors could not be taken -- there is nothing to answer on.
-/// `given` is borrowed and never dropped: closing a descriptor is a call
-/// off the helper's list.
+/// its descriptors could not be taken -- there is nothing to answer on --
+/// and why it ended said to the journal (`layers::ended`). `given` is
+/// borrowed and never dropped: closing a descriptor is a call off the
+/// helper's list.
 pub fn work(given: &mut Result<Given, io::Error>) {
-    if let Ok(Given { image, channel }) = given {
-        serve(image, channel);
+    match given {
+        Ok(Given { image, channel }) => {
+            let failed = serve(image, channel);
+            layers::ended("the thumbnailer's work ended", &failed);
+        }
+        Err(error) => layers::ended("the thumbnailer's descriptors could not be taken", error),
     }
 }
 
 /// The helper's work: the request read from `channel`, the thumbnail of
 /// `image` made or refused, the answer written, and the channel waited on
-/// until the parent ends the helper -- or closes its end, where this
-/// returns.
-pub fn serve(image: &mut impl Read, channel: &mut (impl Read + Write)) {
+/// until the parent ends the helper. A channel that fails, or that the
+/// parent closes without ending the helper, ends the work: what it
+/// answered is returned -- an unexpected end of file for the one closed.
+pub fn serve(image: &mut impl Read, channel: &mut (impl Read + Write)) -> io::Error {
     let answer = requested(channel).map_or(Answer::Refused(Refusal::Request), |size| {
         thumbnail(image, size)
     });
-    // A parent that is gone hears nothing, and there is nobody else to
-    // tell; the wait below ends at once.
-    let _ = channel.write_all(&answer.bytes());
+    // A parent that is gone hears nothing: the failed answer ends the work.
+    if let Err(error) = channel.write_all(&answer.bytes()) {
+        return error;
+    }
     let mut byte = [0; 1];
-    while matches!(channel.read(&mut byte), Ok(1)) {}
+    loop {
+        match channel.read(&mut byte) {
+            Ok(0) => return io::ErrorKind::UnexpectedEof.into(),
+            Ok(_) => {}
+            Err(error) => return error,
+        }
+    }
 }
 
 /// The size the request on `channel` asks for: none where it is no
