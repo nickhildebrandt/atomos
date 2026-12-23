@@ -166,6 +166,10 @@ fn cargo_lock(profile: &Path, budget: &mut Budget) -> Option<Locked> {
         if began.elapsed() >= budget.lock_wait || budget.over() {
             break None;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of cargo's lock on a profile directory a build holds, every 100 ms, within the budget's wait; the event would be the lock itself, waited for by a blocking flock(2) on a thread of its own, given up at the budget's end"
+        )]
         std::thread::sleep(Duration::from_millis(100));
     };
     budget.lock_wait = budget.lock_wait.saturating_sub(began.elapsed());
@@ -568,6 +572,10 @@ mod tests {
             })
             .expect("set");
         let before = std::fs::metadata(&signal).expect("there");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the case's subject: the change time's clock is coarse, so a tick must pass between planting and arming, and no event marks a tick"
+        )]
         std::thread::sleep(Duration::from_millis(20));
         assert!(armed(&signal));
         let after = std::fs::metadata(&signal).expect("there");
