@@ -123,13 +123,17 @@ pub(crate) struct Hop {
 impl Store {
     /// The store at `at`, made where it is not there yet: the directory's
     /// owner's alone -- and locked, waiting for another command to let it
-    /// go for `wait` at most ([`crate::material::locked`]).
+    /// go for `wait` at most, counted on `clock` ([`crate::material::locked`]).
     ///
     /// # Errors
     ///
     /// The directory cannot be made, or made its owner's, or its lock
     /// cannot be taken or is held past `wait`.
-    pub(crate) fn at(at: PathBuf, wait: std::time::Duration) -> Result<Self, Error> {
+    pub(crate) fn at(
+        at: PathBuf,
+        wait: std::time::Duration,
+        clock: &dyn atomos_monotonic::Clock,
+    ) -> Result<Self, Error> {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&at).with_context(|| format!("making {}", at.display()))?;
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700))
@@ -138,6 +142,7 @@ impl Store {
             &at.join(LOCK),
             &format!("publishing the versions kept in {}", at.display()),
             wait,
+            clock,
         )?;
         Ok(Self { at, _lock: lock })
     }
@@ -658,6 +663,11 @@ pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Ho
 
 #[cfg(test)]
 mod tests {
+    use atomos_monotonic::Moved;
+    use proptest::prelude::{Just, Strategy as _, prop_assert_eq};
+
+    use super::{Hop, Kept, chain};
+
     /// A record of `version`, its root laid from `release` where it names
     /// one: what a build writes beside its image
     /// ([`crate::slot::tests::a_record`]).
@@ -756,7 +766,7 @@ mod tests {
     fn a_record_whose_declaration_has_a_line_changed_is_refused_by_its_image_s_digest() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let first = super::Hop {
             version: "20240101T0000Z".to_owned(),
             requires: None,
@@ -801,7 +811,7 @@ mod tests {
     fn what_a_version_declares_is_its_own_record_s_held_to_what_its_image_says() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let hop = |version: &str| super::Hop {
             version: version.to_owned(),
             requires: None,
@@ -910,7 +920,7 @@ mod tests {
     fn a_machine_runs_a_kept_version_only_as_the_system_kept_under_it() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let version = "20240101T0000Z";
         let uki = store.part(version, atomos_update::manifest::Part::Uki);
         let runs = |root_hash: &[u8; 32]| {
@@ -952,7 +962,7 @@ mod tests {
     fn a_record_that_declares_nothing_or_what_does_not_read_describes_nothing() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let hop = super::Hop {
             version: "20240101T0000Z".to_owned(),
             requires: None,
@@ -999,7 +1009,7 @@ mod tests {
         use atomos_update::manifest::Part;
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let mut hop = super::Hop {
             version: "20240101T0000Z".to_owned(),
             requires: None,
@@ -1105,10 +1115,12 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         // A directory that is another's is never taken for the store.
-        let others = super::Store::at("/".into(), super::LOCK_WAIT).expect_err("root's");
+        let others =
+            super::Store::at("/".into(), super::LOCK_WAIT, &Moved::new()).expect_err("root's");
         let said = atomos_error::said(others.as_ref());
         assert!(said.starts_with("making / its owner's"), "{said}");
-        let store = super::Store::at(at.join("published"), super::LOCK_WAIT).expect("made");
+        let store =
+            super::Store::at(at.join("published"), super::LOCK_WAIT, &Moved::new()).expect("made");
         // Passed over: a directory with no record, one whose record names
         // no release, and one whose record is of another version.
         for (name, written) in [
@@ -1254,7 +1266,7 @@ mod tests {
         );
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
         let recorded = |version: &str| {
             std::fs::create_dir(at.join(version)).expect("made");
             std::fs::write(
@@ -1354,8 +1366,10 @@ mod tests {
     fn one_command_uses_a_store_at_a_time_and_another_is_told_which_lock_holds_it() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), std::time::Duration::ZERO).expect("taken");
-        let held = super::Store::at(at.clone(), std::time::Duration::ZERO).expect_err("held");
+        let store =
+            super::Store::at(at.clone(), std::time::Duration::ZERO, &Moved::new()).expect("taken");
+        let held = super::Store::at(at.clone(), std::time::Duration::ZERO, &Moved::new())
+            .expect_err("held");
         let said = atomos_error::said(held.as_ref());
         assert!(
             said.starts_with(&format!(
@@ -1366,21 +1380,16 @@ mod tests {
             )),
             "{said}"
         );
-        // Waited for, and taken once it is let go.
-        let letting_go = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the second command waiting on the store's lock; \
-                          the event would be its refused try, which the lock's poll says to no one \
-                          (a blocking flock(2) would be listed in /proc/locks)"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            drop(store);
-        });
-        let again = super::Store::at(at.clone(), super::LOCK_WAIT).expect("taken once let go");
-        letting_go.join().expect("let go");
+        // Waited for, and taken once it is let go: let go the moment the
+        // second, having found it held, pauses -- the wait seen by its own
+        // event -- and taken on the next try.
+        let letting_go = crate::material::tests::LettingGo::of(store);
+        let again =
+            super::Store::at(at.clone(), super::LOCK_WAIT, &letting_go).expect("taken once let go");
+        assert_eq!(letting_go.waited(), (1, crate::material::LOCK_POLL));
         drop(again);
-        super::Store::at(at, std::time::Duration::ZERO).expect("let go, and taken again");
+        super::Store::at(at, std::time::Duration::ZERO, &Moved::new())
+            .expect("let go, and taken again");
     }
 
     #[test]
@@ -1412,10 +1421,6 @@ mod tests {
             ("published".to_owned(), "next".to_owned())
         );
     }
-
-    use proptest::prelude::{Just, Strategy as _, prop_assert_eq};
-
-    use super::{Hop, Kept, chain};
 
     fn kept(list: &[(&str, &str)]) -> Vec<Kept> {
         list.iter()

@@ -36,9 +36,10 @@ mod receiver;
 pub(crate) mod store;
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context as _, Error};
+use atomos_monotonic::{Clock, Monotonic};
 use atomos_output::Output;
 use atomos_update::manifest::VALID_DAYS;
 use atomos_update::push::Verdict;
@@ -124,6 +125,7 @@ pub(crate) fn command(
         keys: &keys,
         key: &key,
         patience: Patience::MACHINE,
+        clock: &Monotonic,
         planned: arguments.planned,
     };
     published(&asked, &link, output).map(|_| ())
@@ -155,6 +157,9 @@ pub(crate) struct Asked<'a> {
     pub(crate) key: &'a PrivateKey,
     /// How long each hop is waited for.
     pub(crate) patience: Patience,
+    /// The clock each hop's patience and the wait for the store's lock are
+    /// counted on: in `atomos publish`, the machine's own, [`Monotonic`].
+    pub(crate) clock: &'a dyn Clock,
     /// Whether each hop's manifest is held back until `atomos approve`
     /// approves it (decision 0097).
     pub(crate) planned: bool,
@@ -275,6 +280,7 @@ pub(crate) fn published(
     let waiting = Waiting {
         link,
         patience: asked.patience,
+        clock: asked.clock,
         output,
     };
     // Held to the db certificate the machines enrol, which is to be there:
@@ -289,7 +295,11 @@ pub(crate) fn published(
     );
     // One publication to the machine at a time, from what it runs to the
     // prune: its store locked for all of it.
-    let store = Store::at(asked.keys.join(store::DIRECTORY), store::LOCK_WAIT)?;
+    let store = Store::at(
+        asked.keys.join(store::DIRECTORY),
+        store::LOCK_WAIT,
+        asked.clock,
+    )?;
     // The machine first: the one meant, and settled on what it runs.
     let mut report = link::reported(link)?;
     held_to(&report, (&project_name, name))?;
@@ -481,6 +491,8 @@ struct Waiting<'a> {
     link: &'a dyn Link,
     /// How long, and how often.
     patience: Patience,
+    /// What the patience is counted on, and what pauses.
+    clock: &'a dyn Clock,
     /// Where what happens is said.
     output: &'a Output,
 }
@@ -496,7 +508,7 @@ impl Waiting<'_> {
     ///
     /// It fell back, or did not settle in time.
     fn settled(&self, version: &str) -> Result<Report, Error> {
-        let deadline = Instant::now() + self.patience.settling;
+        let deadline = self.clock.now() + self.patience.settling;
         let mut away = false;
         loop {
             let last = match link::reported(self.link) {
@@ -527,19 +539,13 @@ impl Waiting<'_> {
                 }
             };
             anyhow::ensure!(
-                Instant::now() + self.patience.every <= deadline,
+                self.clock.now() + self.patience.every <= deadline,
                 "the machine did not run {version}, marked good, within {} minutes; \
                  last, {last}",
                 self.patience.settling.as_secs() / 60
             );
             self.output.note(&format!("Waiting for {version}: {last}"));
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the interval between two questions to a machine across the network, which \
-                          restarts into the new version and says nothing when it has: it is asked \
-                          again"
-            )]
-            std::thread::sleep(self.patience.every);
+            self.clock.pause(self.patience.every);
         }
     }
 }
@@ -558,9 +564,9 @@ mod tests {
     use std::time::Duration;
 
     use anyhow::Error;
+    use atomos_monotonic::Moved;
     use atomos_output::Output;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
-    use atomos_testkit::timeout::Timeout;
     use atomos_update::manifest::Part;
     use atomos_update::push::{Files, Verdict};
     use atomos_update::report::{Boot, Report};
@@ -696,7 +702,7 @@ mod tests {
         fn push(&self, files: &dyn Files) -> Result<Verdict, Error> {
             let mut state = self.state.borrow_mut();
             if let Some(store) = state.store.clone() {
-                let held = Store::at(store, Duration::ZERO).is_err();
+                let held = Store::at(store, Duration::ZERO, &Moved::new()).is_err();
                 state.held.push(held);
             }
             let statement = atomos_cryptography::digest::sha256(files.manifest());
@@ -1004,24 +1010,23 @@ mod tests {
             image
         }
 
-        /// `atomos publish` of the build at `image` to `machine`, which is
-        /// waited for until it settles within [`Timeout::Answer`].
+        /// `atomos publish` of the build at `image` to `machine`, waited for
+        /// with the product's patience on a clock of the test's own.
         fn published(&self, image: &Path, machine: &Machine) -> Result<String, Error> {
-            self.publishing(image, machine, false, Timeout::Answer.duration())
+            self.publishing(image, machine, false, &Moved::new())
         }
 
         /// [`Project::published`], held back as a plan where `planned`, the
-        /// machine waited for to settle within `settling`. The patience is
-        /// the product's, on the clock by design: a publication that is to
-        /// settle is given a category, which a loaded machine's run queue
-        /// does not outlast (§5d rule 35); one that is never to settle a
-        /// short patience, which load only ends sooner.
+        /// machine waited for on `clock`. The patience is the product's,
+        /// [`Patience::MACHINE`], and the clock moves by its pauses alone:
+        /// a machine settles within it or not by the questions it is asked,
+        /// never by how loaded the machine the test runs on is.
         fn publishing(
             &self,
             image: &Path,
             machine: &Machine,
             planned: bool,
-            settling: Duration,
+            clock: &Moved,
         ) -> Result<String, Error> {
             let place = self.place();
             let keys = self.keys();
@@ -1031,10 +1036,8 @@ mod tests {
                     image: Image::Finished(image),
                     keys: &keys,
                     key: &self.key,
-                    patience: Patience {
-                        settling,
-                        every: Duration::from_millis(1),
-                    },
+                    patience: Patience::MACHINE,
+                    clock,
                     planned,
                 },
                 machine,
@@ -1061,8 +1064,12 @@ mod tests {
             ("20240101T0000Z", Boot::Good)
         );
         // Kept beside the machine's keys, whole, and nothing staged left.
-        let store = Store::at(project.keys().join("published"), super::store::LOCK_WAIT)
-            .expect("the store");
+        let store = Store::at(
+            project.keys().join("published"),
+            super::store::LOCK_WAIT,
+            &Moved::new(),
+        )
+        .expect("the store");
         assert_eq!(
             store
                 .kept()
@@ -1249,7 +1256,14 @@ mod tests {
         let behind = Machine::running(project.administrators.clone(), "20230601T0000Z");
         behind.state.borrow_mut().store = Some(project.keys().join("published"));
         let image = project.built("20260101T0000Z", "duke", 5);
-        project.published(&image, &behind).expect("published");
+        let clock = Moved::new();
+        project
+            .publishing(&image, &behind, false, &clock)
+            .expect("published");
+        // Each hop waited for until proven: asked while the machine starts
+        // again twice and once on trial, a pause after each -- three pauses
+        // a hop, and no other time passed.
+        assert_eq!(clock.passed(), 9 * Patience::MACHINE.every);
         // The store locked through every hop: no other command keeps,
         // pushes or prunes beside it.
         assert_eq!(behind.state.borrow().held, [true; 3]);
@@ -1267,8 +1281,12 @@ mod tests {
                 ),
             ]
         );
-        let store = Store::at(project.keys().join("published"), super::store::LOCK_WAIT)
-            .expect("the store");
+        let store = Store::at(
+            project.keys().join("published"),
+            super::store::LOCK_WAIT,
+            &Moved::new(),
+        )
+        .expect("the store");
         assert_eq!(
             store
                 .kept()
@@ -1391,9 +1409,10 @@ mod tests {
             project.published(&image, &keeper).expect("published");
         }
         // Cut off while the first hop starts: the machine is not reached again
-        // within the patience.
+        // within the patience, which ends at its hour, to the pause.
         let machine = Machine::running(project.administrators.clone(), "20230601T0000Z");
         let image = project.built("20260101T0000Z", "duke", 5);
+        let clock = Moved::new();
         let cut = {
             let place = project.place();
             let keys = project.keys();
@@ -1407,10 +1426,8 @@ mod tests {
                     image: Image::Finished(&image),
                     keys: &keys,
                     key: &project.key,
-                    patience: Patience {
-                        settling: Duration::from_millis(50),
-                        every: Duration::from_millis(1),
-                    },
+                    patience: Patience::MACHINE,
+                    clock: &clock,
                     planned: false,
                 },
                 &away,
@@ -1418,11 +1435,12 @@ mod tests {
             )
             .expect_err("cut off")
         };
-        let cut = format!("{cut:#}");
-        assert!(
-            cut.contains("did not run 20240101T0000Z, marked good") && cut.contains("not reached"),
-            "{cut}"
+        assert_eq!(
+            atomos_error::said(cut.as_ref()),
+            "the machine did not run 20240101T0000Z, marked good, within 60 minutes; \
+             last, it was not reached: no route to the machine"
         );
+        assert_eq!(clock.passed(), Patience::MACHINE.settling);
         assert_eq!(machine.written(), [("20240101T0000Z".to_owned(), None)]);
         // Run again: the machine is still trying the first hop, which is waited
         // for and not pushed again, then the rest.
@@ -1468,18 +1486,81 @@ mod tests {
             state.boot = Boot::OnTrial;
             state.stuck = true;
         }
-        let unsettled = format!(
-            "{:#}",
-            project
-                .publishing(&image, &trying, false, Duration::from_millis(50))
-                .expect_err("unsettled")
+        let clock = Moved::new();
+        let unsettled = project
+            .publishing(&image, &trying, false, &clock)
+            .expect_err("unsettled");
+        assert_eq!(
+            atomos_error::said(unsettled.as_ref()),
+            "the machine did not run 20230101T0000Z, marked good, within 60 minutes; \
+             last, it runs 20230101T0000Z, on trial"
         );
-        assert!(
-            unsettled.contains("did not run 20230101T0000Z, marked good")
-                && unsettled.contains("it runs 20230101T0000Z, on trial"),
-            "{unsettled}"
-        );
+        // Its patience ended at its hour, and not a pause before.
+        assert_eq!(clock.passed(), Patience::MACHINE.settling);
         assert_eq!(trying.written(), []);
+    }
+
+    #[test]
+    fn a_hop_s_patience_ends_at_its_bound_to_the_pause_and_a_machine_settled_on_it_is_taken() {
+        let project = Project::new();
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        let every = Patience::MACHINE.every;
+        // The hop pushed to a machine of 20230101T0000Z that answers, after
+        // the push, `lingers` times with the version before, twice not at
+        // all as it starts again, once on trial, then marked good
+        // -- asked within `settling`: what it said, and how long it
+        // was waited for.
+        let waited = |lingers: u32, settling: Duration| {
+            let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
+            machine.state.borrow_mut().lingers = lingers;
+            let place = project.place();
+            let keys = project.keys();
+            let clock = Moved::new();
+            let answered = published(
+                &Asked {
+                    place: &place,
+                    image: Image::Finished(&image),
+                    keys: &keys,
+                    key: &project.key,
+                    patience: Patience { settling, every },
+                    clock: &clock,
+                    planned: false,
+                },
+                &machine,
+                &Output::new(false),
+            )
+            .map_err(|error| atomos_error::said(error.as_ref()));
+            (answered, clock.passed())
+        };
+        let unsettled = |said: &str| {
+            said.starts_with("the machine did not run 20240101T0000Z, marked good")
+                && said.ends_with("last, it runs 20240101T0000Z, on trial")
+        };
+        // The least the clock tells, a step either side of a bound.
+        let step = Duration::from_nanos(1);
+        // Settled on the fourth question, three pauses in: taken where the
+        // bound falls on that question, a step past it, and a pause past it,
+        // and waited for no longer than it took.
+        for settling in [3 * every, 3 * every + step, 4 * every] {
+            assert_eq!(
+                waited(0, settling),
+                (Ok("20240101T0000Z".to_owned()), 3 * every),
+                "{settling:?}"
+            );
+        }
+        // A bound a step short of that question: ended after the third,
+        // with what the machine said last.
+        let short = (3 * every)
+            .checked_sub(step)
+            .expect("a pause is longer than a step");
+        let (short, passed) = waited(0, short);
+        assert!(unsettled(&short.clone().expect_err("ended")), "{short:?}");
+        assert_eq!(passed, 2 * every);
+        // A machine that settles on the question after the bound: ended at
+        // the bound, never asked past it.
+        let (late, passed) = waited(1, 3 * every);
+        assert!(unsettled(&late.clone().expect_err("ended")), "{late:?}");
+        assert_eq!(passed, 3 * every);
     }
 
     #[test]
@@ -1520,6 +1601,7 @@ mod tests {
                 keys: &keys,
                 key: &project.key,
                 patience: Patience::MACHINE,
+                clock: &Moved::new(),
                 planned: false,
             },
             &failing,
@@ -1542,6 +1624,7 @@ mod tests {
                 keys: &keys,
                 key: &project.key,
                 patience: Patience::MACHINE,
+                clock: &Moved::new(),
                 planned: false,
             },
             &other,
@@ -1584,6 +1667,7 @@ mod tests {
                 keys: &keys,
                 key: &project.key,
                 patience: Patience::MACHINE,
+                clock: &Moved::new(),
                 planned: false,
             },
             &machine,
@@ -1738,6 +1822,7 @@ mod tests {
                 keys: &keys,
                 key: &project.key,
                 patience: Patience::MACHINE,
+                clock: &Moved::new(),
                 planned: false,
             },
             &machine,
@@ -1912,7 +1997,7 @@ mod tests {
         let waiting = format!(
             "{:#}",
             project
-                .publishing(&image, &machine, true, Timeout::Answer.duration())
+                .publishing(&image, &machine, true, &Moved::new())
                 .expect_err("planned")
         );
         assert!(

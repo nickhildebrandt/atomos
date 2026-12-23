@@ -161,6 +161,9 @@ atomos-image = { workspace = true }
 atomos-init = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
+# The monotonic clock a wait is counted on (§5d rule 28): a publication's
+# hops and a lock let go, each waited for through one seam a test moves.
+atomos-monotonic = { workspace = true }
 atomos-mounts = { workspace = true }
 # The key of atomos's own fields in a CTRF record, built from atomos's
 # namespace (decision 0319).

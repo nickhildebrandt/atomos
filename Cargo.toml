@@ -159,6 +159,7 @@ members = [
     "crates/atomos-picture",
     "crates/atomos-picture-loader",
     "crates/atomos-crc",
+    "crates/atomos-monotonic",
     "crates/atomos-png",
     "crates/atomos-accounts",
     "crates/atomos-access",
@@ -504,6 +505,7 @@ atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-migrate = { path = "crates/atomos-migrate", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
 atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
+atomos-monotonic = { path = "crates/atomos-monotonic", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
 atomos-program-manifest = { path = "crates/atomos-program-manifest", version = "0.1.0" }
 atomos-xml = { path = "crates/atomos-xml", version = "0.1.0" }

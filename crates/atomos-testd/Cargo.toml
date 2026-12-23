@@ -74,6 +74,9 @@ atomos-jsonpath = { workspace = true }
 # answers, by the one reader of mDNS's messages (decision 0271): the
 # queries the scanners' responder answers.
 atomos-mdns = { workspace = true }
+# The monotonic clock a round settles on (§5d rule 28), through the one
+# seam a test moves.
+atomos-monotonic = { workspace = true }
 atomos-mounts = { workspace = true }
 # Its port and the firmware's files, named from atomos's namespace
 # (decision 0319).
