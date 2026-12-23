@@ -279,7 +279,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("8 rule(s) over 7 file(s) of the index: 0 finding(s)"),
+            said.contains("9 rule(s) over 7 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");
