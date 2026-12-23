@@ -213,7 +213,7 @@ pub(crate) fn rights(
     summary.row(["Was", &said(&was)]);
     summary.row(["Is", &said(&appointment)]);
     summary.row(["Signed by", &owner.name]);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
     let opened = vault::opened(project, asking)?;
     let listed = recipients(project)?;
     same_recipients(project, &opened, &listed)?;
