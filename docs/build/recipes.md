@@ -31,7 +31,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/plans/plan
 | `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo` or `kernel` -- and its switches as typed data, each with its `reason` (below). |
 | `profile` | Departures from the build profile and upstream constraints (below); usually nothing. |
 | `check` | The project's own test command, run after the build, or `none` with the reason; a recipe that says neither does not parse. |
-| `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against. |
+| `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. |
 
 Every claim about the release -- a switch, the licence, a constraint, the
 platform, the install's targets, a library's link -- carries `verified_in`:

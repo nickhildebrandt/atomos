@@ -252,20 +252,21 @@ pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> Result<(), io::Erro
     }
     // What overlayfs marked a file with on its way up stays behind with the
     // overlay: on the next run's lower layer it would be read as its marks.
-    // So does an access control list a program set, which the image does
-    // not carry: the next run's programs see the image. Once a file, by the
-    // name that is the file: its other names are the same file, and two
-    // threads taking one mark off it would race for it.
-    let moved: Vec<&String> = changes
+    // So does an access control list a program set, and a capability or a
+    // set-ID bit, which the image does not carry: the next run's programs
+    // see the image. Once a file, by the name that is the file: its other
+    // names are the same file, and two threads taking one mark off it would
+    // race for it.
+    let moved: Vec<(&String, u32)> = changes
         .kept
         .entries()
         .iter()
         .filter(|(_, entry)| matches!(entry.content, Content::File(_)))
-        .map(|(path, _)| path)
+        .map(|(path, entry)| (path, entry.mode))
         .collect();
-    on_every_core(&moved, |path| {
+    on_every_core(&moved, |(path, mode)| {
         within(base, path)
-            .and_then(|path| unmarked(&path))
+            .and_then(|path| unmarked(&path, *mode))
             .map_err(at(path))
     })
     .into_iter()
@@ -359,15 +360,22 @@ fn only(path: &Path, wanted: &BTreeMap<String, Vec<u8>>) -> Result<(), io::Error
     Ok(())
 }
 
-/// Take overlayfs's marks off a file, and any access control list.
-fn unmarked(path: &Path) -> Result<(), io::Error> {
+/// Take overlayfs's marks off a file, any access control list and its
+/// capabilities, and give it the mode the image has it with: `mode`, read
+/// back without a set-ID bit (decision 0325).
+fn unmarked(path: &Path, mode: u32) -> Result<(), io::Error> {
+    use std::os::unix::fs::PermissionsExt as _;
     for name in names(path)? {
         if name.starts_with("user.overlay.")
             || name.starts_with("trusted.overlay.")
             || ACLS.contains(&name.as_str())
+            || name == crate::unprivileged::CAPABILITY
         {
             atomos_syscall::fs::lremovexattr(path, name.as_str())?;
         }
+    }
+    if path.symlink_metadata()?.permissions().mode() & 0o7777 != mode {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
     }
     Ok(())
 }

@@ -112,14 +112,31 @@ fn what_the_package_left(
             !image.exists("/proc/self") && !image.exists("/sys/kernel"),
         ),
         (
-            // The bits `chown(2)` takes away. Every file in the tree is written
-            // by the builder and then given away inside the sandbox, and the
-            // kernel clears set-user-ID on every chown of a file -- so without
-            // the mode being applied again afterwards, `su` and `mount` come
-            // back as 0755 on every build that installs anything, silently.
-            // Every one the root had, not a few by name.
-            "every setuid and setgid file of the root keeps its bits",
-            privileged_lost(base, image).is_some_and(|lost| lost.is_empty()),
+            // No file of an image raises a privilege (decision 0325): every
+            // one the root and the install laid, not a few by name.
+            "no file of the root or of what was installed is set-user-ID, set-group-ID or has \
+             capabilities",
+            raising(base.iter()).is_empty() && raising(image.entries().iter()).is_empty(),
+        ),
+        (
+            // What Debian ships set-user-ID or set-group-ID and something
+            // on a machine calls -- systemd's mounts, pam_unix's helper --
+            // is there, without the bits.
+            "the root's mount, umount and unix_chkpwd are there, without their bits",
+            ["/usr/bin/mount", "/usr/bin/umount", "/usr/sbin/unix_chkpwd"]
+                .iter()
+                .all(|path| {
+                    image
+                        .entry(path)
+                        .is_some_and(|entry| entry.mode & atomos_config::schema::SET_ID == 0)
+                }),
+        ),
+        (
+            // And what nothing calls is not unpacked at all.
+            "the root's set-ID programs with no caller are left out",
+            NO_CALLER
+                .iter()
+                .all(|path| !image.exists(path) && !base.contains_key(&path[1..])),
         ),
         (
             // What `useradd` leaves behind when a package's script makes a
@@ -963,16 +980,16 @@ fn as_their_packages_say(
 /// package sets an owner:
 ///
 /// - `dbus`'s script gives its launch helper to the group it made and sets
-///   it set-user-ID afterwards (`dpkg-statoverride`): `root:messagebus 4754`;
+///   it set-user-ID afterwards (`dpkg-statoverride`) -- where it is: the
+///   build leaves the helper out (decision 0325), and dbus installs;
 /// - `ssl-cert`'s script makes the group `ssl-cert` and gives it its
 ///   private directory to enter: `root:ssl-cert 0710` -- the key it would
 ///   generate there is not made (`machine_unique`);
 /// - `man-db`'s script hands its cache to `man`, and `mandb` writes it as
 ///   `man`: every directory in it is `man:man`;
 /// - `fping`'s script gives its program `cap_net_raw` with `setcap`, and
-///   makes it set-user-ID only where that fails: the image holds the
-///   capability in the form a machine's own root is given it (revision 2,
-///   no namespace's root in it), and the program is not set-user-ID.
+///   makes it set-user-ID only where that fails: it did not fail, and the
+///   image holds the program without the capability (decision 0325).
 fn what_owners_debian_gives(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     supplied: &atomos_engine::run::Supplied<'_>,
@@ -1024,15 +1041,11 @@ fn what_owners_debian_gives(
     vec![
         as_their_packages_say(&tree, supplied, &given),
         (
-            "dbus's launch helper is root:messagebus and set-user-ID (4754), as its script \
-             leaves it"
-                .to_owned(),
-            is(
-                "/usr/lib/dbus-1.0/dbus-daemon-launch-helper",
-                root,
-                id("/etc/group", "messagebus"),
-                0o4754,
-            ),
+            // Its script's `dpkg-statoverride --update` of a file that is not
+            // there is a warning, and changes nothing (decision 0325).
+            "dbus's launch helper is not unpacked, and dbus is installed all the same".to_owned(),
+            !tree.exists("/usr/lib/dbus-1.0/dbus-daemon-launch-helper")
+                && tree.exists("/usr/bin/dbus-daemon"),
         ),
         (
             "ssl-cert's private directory is root:ssl-cert 0710, for the group its script \
@@ -1054,19 +1067,17 @@ fn what_owners_debian_gives(
                 && tree.entry("/etc/ssl/certs/ssl-cert-snakeoil.pem").is_none(),
         ),
         (
-            // VFS_CAP_REVISION_2 with the effective flag, CAP_NET_RAW (13)
-            // permitted, nothing inheritable: what `setcap cap_net_raw+ep`
-            // writes for a machine's own root.
-            "fping holds cap_net_raw for the machine's root, and is not set-user-ID".to_owned(),
+            // Its script's `setcap cap_net_raw+ep` worked, so it did not
+            // make it set-user-ID; the capability is not laid (decision
+            // 0325), and fping reaches the network as a machine's ping
+            // does, through ICMP sockets.
+            "fping is in the image without the capability its script set, and is not \
+             set-user-ID"
+                .to_owned(),
             tree.entry("/usr/bin/fping").is_some_and(|entry| {
                 entry.mode == 0o755
                     && entry.owner == atomos_modulekit::rootfs::Owner::ROOT
-                    && entry.xattrs.get("security.capability").map(Vec::as_slice)
-                        == Some(
-                            &[
-                                1, 0, 0, 2, 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                            ][..],
-                        )
+                    && !entry.xattrs.contains_key("security.capability")
             }),
         ),
         (
@@ -1477,35 +1488,20 @@ fn owned_by_the_builder(directory: &std::path::Path, me: u32) -> bool {
     })
 }
 
-/// Which of the root's setuid and setgid files came back without
-/// their bits; `None` when it had none, which would make the question empty.
-fn privileged_lost(
-    base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    image: &atomos_modulekit::rootfs::Rootfs,
-) -> Option<Vec<String>> {
-    let privileged: Vec<(&String, u32)> = base
-        .iter()
+/// Every file of `entries` that raises a privilege: set-user-ID,
+/// set-group-ID, or with capabilities. A directory's set-group-ID bit hands
+/// down its group, and raises nothing.
+fn raising<'a>(
+    entries: impl Iterator<Item = (&'a String, &'a atomos_modulekit::rootfs::Entry)>,
+) -> Vec<&'a String> {
+    entries
         .filter(|(_, entry)| {
-            matches!(entry.content, atomos_modulekit::rootfs::Content::File(_))
-                && entry.mode & 0o6000 != 0
+            !matches!(entry.content, atomos_modulekit::rootfs::Content::Directory)
+                && (entry.mode & atomos_config::schema::SET_ID != 0
+                    || entry.xattrs.contains_key("security.capability"))
         })
-        .map(|(path, entry)| (path, entry.mode & 0o6000))
-        .collect();
-    if privileged.is_empty() {
-        return None;
-    }
-    Some(
-        privileged
-            .iter()
-            .filter(|(path, bits)| {
-                image
-                    .entries()
-                    .get(path.as_str())
-                    .is_none_or(|entry| entry.mode & 0o6000 != *bits)
-            })
-            .map(|(path, _)| (*path).clone())
-            .collect(),
-    )
+        .map(|(path, _)| path)
+        .collect()
 }
 
 /// A pool of packages of a sandbox's own, empty: outside the sandbox's
@@ -1528,6 +1524,21 @@ fn sandbox_in(work: &std::path::Path, pool: &std::path::Path) -> atomos_engine::
     )
     .expect("a sandbox of its own")
 }
+
+/// What the build leaves out of a package because nothing calls it (decision
+/// 0325), those the root's packages ship: their paths, not their manual
+/// pages, which the root's `path-exclude` lines leave out as well.
+const NO_CALLER: &[&str] = &[
+    "/usr/bin/su",
+    "/usr/bin/passwd",
+    "/usr/bin/chfn",
+    "/usr/bin/chsh",
+    "/usr/bin/gpasswd",
+    "/usr/bin/chage",
+    "/usr/bin/expiry",
+    "/usr/bin/newgrp",
+    "/usr/bin/sg",
+];
 
 #[expect(
     clippy::print_stdout,

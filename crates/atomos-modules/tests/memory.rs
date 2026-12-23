@@ -99,6 +99,28 @@ fn every_login_s_profile_is_there_before_the_package_whose_script_reads_it() {
 }
 
 #[test]
+fn a_login_root_opens_for_an_account_is_every_login_s() {
+    // With no `su` on an image (decision 0325), `runuser -l` is root's way
+    // into an account -- the memory and media claims' -- and its session is
+    // Debian's sessions, every login's, where the profile is.
+    let (image, _) = build_in_order("", &Watching::default());
+    let stack: Vec<String> = text(&image, "/etc/pam.d/runuser-l")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        stack,
+        [
+            "auth\tinclude\trunuser",
+            "session\toptional\tpam_keyinit.so force revoke",
+            "session\trequired\tpam_limits.so",
+            "@include common-session",
+        ]
+    );
+}
+
+#[test]
 fn each_login_has_its_own_temporary_directories_a_fifth_and_all_of_them_a_quarter() {
     let sandbox = Watching::default();
     let (image, _) = build_in_order("", &sandbox);

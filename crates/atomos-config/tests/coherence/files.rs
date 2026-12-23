@@ -152,19 +152,6 @@ fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
 }
 
 #[test]
-fn an_explicit_setuid_mode_is_permitted() {
-    // Reversed deliberately. The danger is the *inherited* bit, which reaches
-    // the image without appearing anywhere in the configuration; an explicit
-    // one is visible and reviewable. The inherited case is caught by the
-    // input part of the check step, which can see the source file.
-    for mode in ["4755", "2755"] {
-        accepts(&format!(
-            "files:\n  - from: ./tool\n    to: /usr/local/bin/tool\n    mode: {mode:?}\n"
-        ));
-    }
-}
-
-#[test]
 fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
     // Q-099: `replaces_atomos` lets a copy replace a file atomos writes -- not
     // one another block of the configuration describes, which would be two

@@ -29,6 +29,12 @@ skips them, which is no failure; the claims
 `media:sound/not_for_system_accounts/<account>` ask `daemon`'s manager
 (`@system`) and `nobody`'s.
 
+**Amended 2026-12-23** (block setidclear,
+[decision 0325](0325-no-file-of-an-image-raises-a-privilege.md)): no image
+carries `su`. The memory module's login claims, and the media module's
+claims asked in an account's login, open their session through
+`runuser -l`, whose PAM stack the memory module writes as a login's.
+
 ## Context
 
 The atomos Desktop plays and records through GStreamer (R22.18) and has one

@@ -913,11 +913,19 @@ fn lay_over_a_test() -> Result<(), Failure> {
     Ok(())
 }
 
+/// The bits of a file's mode that raise the privilege of whoever runs it --
+/// set-user-ID and set-group-ID -- which no file of a machine carries, a
+/// test's no more than an image's ([decision 0325]).
+///
+/// [decision 0325]: ../../../docs/decisions/0325-no-file-of-an-image-raises-a-privilege.md
+const SET_ID: u32 = 0o6000;
+
 /// Everything below `from` written at the same place below `to`: directories
 /// the root lacks made with their modes -- never wider, from the moment they
 /// are made: the daemon's directory of the files a test places is root's
 /// alone -- and those it has kept as they are, files copied with their
-/// modes, links made again. How many files and links there were.
+/// modes less [`SET_ID`], links made again. How many files and links there
+/// were.
 fn lay(from: &Path, to: &Path) -> Result<usize, std::io::Error> {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
     let mut laid = 0;
@@ -942,7 +950,7 @@ fn lay(from: &Path, to: &Path) -> Result<usize, std::io::Error> {
             laid += 1;
         } else {
             std::fs::copy(&source, &target)?;
-            let mode = entry.metadata()?.permissions().mode() & 0o7777;
+            let mode = entry.metadata()?.permissions().mode() & 0o7777 & !SET_ID;
             std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))?;
             laid += 1;
         }
@@ -1180,7 +1188,7 @@ mod tests {
         // Roadmap M3.151, QA's security review -- requirement: the files a
         // test places, laid over the root below the daemon's own directory,
         // are root's alone (`0700`) as the test layer says, so that a file
-        // declared private, or set-user-ID, is no other account's to read
+        // declared private is no other account's to read
         // or run before it is placed. Technique: equivalence partitions of
         // a directory of the layer -- one the root lacks, made with the
         // layer's mode however narrow or wide, and one the root has, kept
@@ -1213,7 +1221,10 @@ mod tests {
             std::fs::Permissions::from_mode(0o644),
         )
         .expect("its mode");
+        // A set-ID file of the layer is laid without the bits, as an image's
+        // is (decision 0325).
         atomos_testkit::executable::write(layer.join(fixtures).join("import"), "x", 0o4755);
+        atomos_testkit::executable::write(layer.join(fixtures).join("export"), "x", 0o2750);
         // The root's own directory, wider than the layer's entry for it:
         // kept, as the image ships it.
         std::fs::set_permissions(
@@ -1227,7 +1238,7 @@ mod tests {
         )
         .expect("its mode");
 
-        assert_eq!(lay(&layer, &root).expect("laid"), 2);
+        assert_eq!(lay(&layer, &root).expect("laid"), 3);
         let mode = |path: &str| {
             std::fs::symlink_metadata(root.join(path))
                 .expect("there")
@@ -1238,7 +1249,16 @@ mod tests {
         assert_eq!(mode(fixtures), 0o700, "root's alone, as the layer says");
         assert_eq!(mode(&format!("{fixtures}/srv")), 0o755);
         assert_eq!(mode(&format!("{fixtures}/srv/readings.csv")), 0o644);
-        assert_eq!(mode(&format!("{fixtures}/import")), 0o4755);
+        assert_eq!(
+            mode(&format!("{fixtures}/import")),
+            0o755,
+            "laid without its set-user-ID bit"
+        );
+        assert_eq!(
+            mode(&format!("{fixtures}/export")),
+            0o750,
+            "laid without its set-group-ID bit"
+        );
         assert_eq!(mode("usr/lib/atomos"), 0o755, "the root's own, kept");
     }
 }
