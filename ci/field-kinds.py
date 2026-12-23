@@ -23,13 +23,14 @@ means. This holds the table to the schema and to the rules:
   its absence is nothing, and its row says it is refused wherever it is
   written. A field that holds others is of a container's kind, and one that
   holds a value of a value's.
-- **One kind for one leaf name** (N1), across both files: `reachable_from`
-  is an opening wherever it is written, `address` a fact. A leaf that holds
-  others in one place and a value in another is two words in one; among
-  the fields that hold a value, the kinds are compared -- a block's kind is
-  what its absence means as a block, so `list`, `feature` and `settings`
-  may differ -- with an opening and its narrowing one kind, the two sides
-  of who reaches what (`ports`: a route's narrows, a service's opens).
+- **One kind for one leaf name** (S-CLASS-13), across both files:
+  `reachable_from` is an opening wherever it is written, `address` a fact.
+  A leaf that holds others in one place and a value in another is two
+  words in one; among the fields that hold a value, the kinds are compared
+  -- a block's kind is what its absence means as a block, so `list`,
+  `feature` and `settings` may differ -- with an opening and its narrowing
+  one kind, the two sides of who reaches what (`ports`: a route's narrows,
+  a service's opens).
   Apart are a record, which no person writes; a removed key, which names
   nothing there is; a reference named, by P3, for the list it refers to,
   in a block that encloses it (`dns.allowances.networks`, the names of
