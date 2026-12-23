@@ -15,7 +15,7 @@ use atomos_composition::resource::{Class, Directory, Identifier, Mode, Owner};
 use atomos_composition::{Footprint, Name, NormalPath, PackageName, ProjectPath, Resource};
 use atomos_config::block::{Keyboard, Networks};
 use atomos_config::error::Location;
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, Why, wire};
+use atomos_config::expectations::{Breaker, Expectation, Origin, Why, wire};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::declare::{
@@ -27,6 +27,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modulekit::step::Step;
+use atomos_test_world::claim::{Check, Level};
 use proptest::prelude::{prop, prop_assert_eq, proptest};
 
 fn name(text: &str) -> Name {

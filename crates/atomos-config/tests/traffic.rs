@@ -13,13 +13,16 @@
 use std::net::Ipv4Addr;
 
 use atomos_config::expectations::traffic::{
-    Answered, CLAIM, Card, Clear, Declared, Error, NamesAsked, Sent, Speaks, Taken, Verdict,
-    answered, classified, declared_in, findings, read, sent, taken,
+    Answered, CLAIM, Card, Clear, Error, Sent, Taken, Verdict, answered, classified, declared_in,
+    findings, read, sent, taken,
 };
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wire};
-use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_config::expectations::{Breaker, Expectation, Origin, wire};
 use atomos_dns::message::{Data, Flag, Flags, Message, Question, Record};
 use atomos_dns::name::Name;
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::Argv;
+use atomos_test_world::claim::wires::{Declared, NamesAsked, Speaks};
+use atomos_test_world::claim::{Check, Level};
 use proptest::collection::vec;
 use proptest::prelude::*;
 
@@ -2260,7 +2263,7 @@ fn a_declaration_is_written_and_read_back_as_it_was() {
         written.ends_with(";over-tls;192.168.10.1/24;198.18.0.1;office.example.com"),
         "{written}"
     );
-    assert_eq!(Declared::read(&written), Ok(declared));
+    assert_eq!(Declared::read(&written), Some(declared));
     let nothing = Declared {
         answers: Vec::new(),
         names: NamesAsked::OfTheNetwork,
@@ -2269,7 +2272,7 @@ fn a_declaration_is_written_and_read_back_as_it_was() {
         project_zones: Vec::new(),
     };
     assert_eq!(nothing.written(), "-;of-the-network;-;-;-");
-    assert_eq!(Declared::read(&nothing.written()), Ok(nothing));
+    assert_eq!(Declared::read(&nothing.written()), Some(nothing));
     let edges = Declared {
         provides: vec![
             (Ipv4Addr::new(10, 9, 0, 1), 0),
@@ -2289,7 +2292,7 @@ fn a_declaration_is_written_and_read_back_as_it_was() {
         "{}",
         edges.written()
     );
-    assert_eq!(Declared::read(&edges.written()), Ok(edges));
+    assert_eq!(Declared::read(&edges.written()), Some(edges));
     for wrong in [
         "tcp/22=ssh;loud;-;-;-",
         "tcp/22=ssh;in-the-clear;-;-;-",
@@ -2323,10 +2326,7 @@ fn a_declaration_is_written_and_read_back_as_it_was() {
         "tcp/22=ssh;over-tls;-;-;.",
         "tcp/22=ssh;over-tls;-;-;-;-",
     ] {
-        assert!(
-            matches!(Declared::read(wrong), Err(Error::Declared(_))),
-            "{wrong}"
-        );
+        assert_eq!(Declared::read(wrong), None, "{wrong}");
     }
     for speaks in [
         Speaks::Ssh,
@@ -2338,7 +2338,7 @@ fn a_declaration_is_written_and_read_back_as_it_was() {
         Speaks::Service,
         Speaks::Discovery,
     ] {
-        assert_eq!(speaks.word().parse::<Speaks>(), Ok(speaks));
+        assert_eq!(Speaks::read(speaks.word()), Some(speaks));
     }
 }
 
@@ -2357,9 +2357,10 @@ fn a_run_s_captures_are_answered_against_the_claim_the_image_carries() {
         check,
         breaker: Breaker::OfItsKind,
     };
-    let claims = wire::write(&[claim(Check::WiresEncrypted(declared_router(
-        NamesAsked::OverTls,
-    )))]);
+    let claims = atomos_test_world::claim::read(&wire::write(&[claim(Check::WiresEncrypted(
+        declared_router(NamesAsked::OverTls),
+    ))]))
+    .0;
     assert_eq!(
         declared_in(&claims),
         Ok(declared_router(NamesAsked::OverTls))
@@ -2423,10 +2424,11 @@ fn a_run_s_captures_are_answered_against_the_claim_the_image_carries() {
         );
     }
     // Claims that declare nothing of the wires.
-    let other = wire::write(&[claim(Check::CommandSucceeds {
-        argv: vec!["true".to_owned()],
-    })]);
-    for claims in ["", other.as_str()] {
+    let other = atomos_test_world::claim::read(&wire::write(&[claim(Check::CommandSucceeds {
+        argv: Argv::new("true".to_owned(), Vec::new()),
+    })]))
+    .0;
+    for claims in [&[][..], other.as_slice()] {
         assert!(
             matches!(
                 answered(&[(card, held.clone())], claims),
@@ -2591,6 +2593,20 @@ fn a_port_took_a_connection_where_the_machine_answered_the_prober_from_its_own_a
     );
     // Seen from another card, the same frames took nothing of its.
     assert_eq!(taken(&read, Card(OTHER), Card(CLIENT)), []);
+    // A capture is outside input: a SYN-ACK from port 0, which no kernel
+    // sends, from the address the card claims, took no connection at any
+    // port.
+    let from_nothing = [
+        arp(MACHINE, OFFICE),
+        addressed(
+            (MACHINE, CLIENT),
+            None,
+            (Protocol::Tcp, 0x12),
+            ((OFFICE, 0), (LAPTOP, 40004)),
+        ),
+    ];
+    let lone = atomos_config::expectations::traffic::read(&capture(&from_nothing)).expect("pcap");
+    assert_eq!(taken(&lone, Card(MACHINE), Card(CLIENT)), []);
 }
 
 /// A name of up to three labels of any bytes, and below them `local.` or,

@@ -3,7 +3,8 @@
 //! The claim that every image's documentation can be read: `man nft`
 //! formats the firewall's page on the running machine.
 
-use atomos_config::expectations::{Breaker, Check, derive};
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_world::claim::Check;
 
 use super::built;
 
@@ -20,7 +21,11 @@ fn every_image_claims_man_nft_formats_its_page_and_a_breaker_moves_the_page_asid
         .expect("every image claims its manual pages readable");
     match &claim.check {
         Check::CommandOutputContains { argv, needle } => {
-            assert_eq!(argv, &["man", "--pager=cat", "nft"], "the page formatted");
+            assert_eq!(
+                argv[..],
+                ["man", "--pager=cat", "nft"],
+                "the page formatted"
+            );
             assert_eq!(needle, "\nSYNOPSIS\n", "a heading as groff sets it");
         }
         other => panic!("manuals:readable checks {other:?}"),

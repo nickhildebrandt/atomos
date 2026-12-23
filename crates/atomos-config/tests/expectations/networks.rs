@@ -3,11 +3,12 @@
 //! The networks a machine joins or runs: their addresses, ways out and
 //! wireless links, and what answers on each.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::Breaker;
+use atomos_test_world::claim::{Argv, Check};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
-use super::{COHERENT, HOME, argv, check_of, decides};
+use super::{COHERENT, HOME, check_of, decides};
 
 #[test]
 fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_and_no_more() {
@@ -130,14 +131,14 @@ fn network_manager_s_script_runner_is_claimed_unknown_to_systemd_and_to_the_bus(
     assert_eq!(
         check_of(&gateway, &unit),
         Check::CommandOutputContains {
-            argv: argv(&["systemctl", "show", "--property=LoadState", DISPATCHER]),
+            argv: Argv::from(["systemctl", "show", "--property=LoadState", DISPATCHER]),
             needle: "LoadState=not-found".to_owned(),
         }
     );
     assert_eq!(
         check_of(&gateway, &bus),
         Check::CommandRefused {
-            argv: argv(&[
+            argv: Argv::from([
                 "busctl",
                 "--system",
                 "--timeout=5",
@@ -333,7 +334,7 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
         .iter()
         .find(|expectation| expectation.id == "networks:serves_nothing/external")
         .expect("claimed");
-    assert_eq!(claim.level, atomos_config::expectations::Level::Three);
+    assert_eq!(claim.level, atomos_test_world::claim::Level::Three);
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
@@ -622,7 +623,7 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
         assert_eq!(
             check_of(&expectations, &format!("networks:up/{network}")),
             Check::CommandSucceeds {
-                argv: argv(&[
+                argv: Argv::from([
                     "sh",
                     "-c",
                     &format!("ip -o link show dev '{network}' | grep -q LOWER_UP && {address}"),
@@ -1042,7 +1043,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&apart, "networks:isolation/lan"),
         Check::CommandOutputExcludes {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: Argv::from(["nft", "list", "ruleset"]),
             needle: rule.clone(),
         }
     );
@@ -1074,7 +1075,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&together, "networks:isolation/lan"),
         Check::CommandOutputContains {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: Argv::from(["nft", "list", "ruleset"]),
             needle: rule,
         }
     );
@@ -1104,7 +1105,7 @@ fn a_wired_network_kept_apart_counts_its_clients_and_is_never_answered_for_by_pr
     assert_eq!(
         check_of(&claims, "networks:peers_counted/lan"),
         Check::CommandOutputContains {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: Argv::from(["nft", "list", "ruleset"]),
             needle: "update @network.lan.peer_attempts { ip saddr counter".to_owned(),
         }
     );
@@ -1476,7 +1477,7 @@ fn dial_claim_script() -> String {
     else {
         panic!("a yes or no");
     };
-    let [shell, flag, script] = argv.as_slice() else {
+    let [shell, flag, script] = &argv[..] else {
         panic!("sh -c and a script: {argv:?}");
     };
     assert_eq!((shell.as_str(), flag.as_str()), ("sh", "-c"));

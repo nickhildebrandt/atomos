@@ -41,8 +41,9 @@ fn asked_of(at: &Path, script: &str) -> bool {
 #[test]
 #[ignore = "an oracle: needs the pinned sh, grep, sed, cut, tr and cp, and the mechanism stage runs it"]
 fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
-    use atomos_config::expectations::{Breaker, Check, derive};
+    use atomos_config::expectations::{Breaker, derive};
     use atomos_secret::SecretBox;
+    use atomos_test_world::claim::Check;
 
     // A machine of a project whose vault is its own: what it refers to, as
     // its build makes it.

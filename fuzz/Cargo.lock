@@ -468,6 +468,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-oci",
  "atomos-password-policy",
+ "atomos-port",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-secret",
@@ -994,6 +995,7 @@ dependencies = [
  "atomos-polkit-agent-model",
  "atomos-pooler",
  "atomos-pools",
+ "atomos-port",
  "atomos-portal",
  "atomos-power",
  "atomos-pppoe",
@@ -1826,6 +1828,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-port"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
@@ -2351,6 +2357,9 @@ name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-dns",
+ "atomos-journal",
+ "atomos-port",
  "thiserror",
 ]
 
@@ -2382,6 +2391,7 @@ dependencies = [
  "atomos-ntp",
  "atomos-pdf-font",
  "atomos-peer",
+ "atomos-port",
  "atomos-secret",
  "atomos-signer",
  "atomos-syscall",

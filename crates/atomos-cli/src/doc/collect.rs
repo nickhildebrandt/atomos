@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Error, bail};
 use atomos_catalogue::Kind;
-use atomos_config::expectations::{self, Breaker, Level};
+use atomos_config::expectations::{self, Breaker};
 use atomos_config::project::{EmergencyContact, Entry, Instances, Project};
 use atomos_config::schema::Config;
 use atomos_doc_model::json::Integer;
@@ -35,6 +35,7 @@ use atomos_doc_model::{
     Reach, RiskAnalysis, Scale, Severity, Sha512, Site, SoftwareInventory, SystemContext,
     TestEvidence, Text, Tier,
 };
+use atomos_test_world::claim::Level;
 
 /// The sources the document is collected from.
 pub(crate) struct Sources<'a> {
@@ -738,10 +739,10 @@ machines:
         );
         assert_eq!(
             [
-                atomos_config::expectations::Level::One,
-                atomos_config::expectations::Level::Two,
-                atomos_config::expectations::Level::Three,
-                atomos_config::expectations::Level::Four
+                atomos_test_world::claim::Level::One,
+                atomos_test_world::claim::Level::Two,
+                atomos_test_world::claim::Level::Three,
+                atomos_test_world::claim::Level::Four
             ]
             .map(level),
             atomos_doc_model::Level::ALL

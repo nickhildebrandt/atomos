@@ -81,7 +81,8 @@ fn a_project_s_test_is_refused_of_the_project_file() {
 
 #[test]
 fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
-    use atomos_config::expectations::{Breaker, Check};
+    use atomos_config::expectations::Breaker;
+    use atomos_test_world::claim::Check;
 
     let machines = office_testing(
         "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    by: desk\n  - \
@@ -176,7 +177,8 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
 
 #[test]
 fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
-    use atomos_config::expectations::{Breaker, Check};
+    use atomos_config::expectations::Breaker;
+    use atomos_test_world::claim::Check;
 
     let machines = office_testing(
         "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    by: desk\n    holds: \
@@ -243,7 +245,7 @@ fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
 /// trusted first; the oracle the script's own words, `$5` and `$6`.
 #[test]
 fn a_certificate_a_machine_asks_is_held_to_its_horizon_by_the_test_daemon() {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let machines = office_testing(
         "tests:\n  - name: wiki-lasts\n    tls: wiki.office.example.com:8443\n    valid_for: \

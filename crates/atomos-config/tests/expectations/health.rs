@@ -3,7 +3,8 @@
 //! The hardware's health: a sensor past its marks, and a kernel's crash
 //! records written, read and journalled (decision 0250).
 
-use atomos_config::expectations::{Breaker, Check, Level, Why};
+use atomos_config::expectations::{Breaker, Why};
+use atomos_test_world::claim::{Check, Level};
 
 use super::check_of;
 use super::common::claims::claims;

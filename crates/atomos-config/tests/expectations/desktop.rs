@@ -5,7 +5,8 @@
 //! one a project's own list of defaults names (Q-528) -- and its session
 //! and each app it carries, running.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::Breaker;
+use atomos_test_world::claim::Check;
 
 use super::common::claims::claims;
 
@@ -171,7 +172,7 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
         panic!("a command's output: {:?}", claim.check);
     };
     assert_eq!(
-        argv,
+        argv[..],
         [
             "systemctl",
             "show",
@@ -284,8 +285,8 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
         panic!("a command's output: {:?}", files.check);
     };
     assert_eq!(
-        argv,
-        &[
+        argv[..],
+        [
             "systemctl",
             "--user",
             "--machine=ada@.host",
@@ -312,8 +313,8 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
         panic!("a command's output: {:?}", session.check);
     };
     assert_eq!(
-        argv,
-        &[
+        argv[..],
+        [
             "systemctl",
             "show",
             "--property=ActiveState",

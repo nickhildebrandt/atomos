@@ -30,28 +30,21 @@ use crate::answer::{Answer, output_within};
 /// How long systemd is given to say every unit's peak.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The kind of the claim it answers.
-pub(crate) const KIND: &str = "memory-peak";
-
 /// The command that says one unit's peak, the unit's name after it.
 const SHOWING_ONE: &[&str] = &["systemctl", "show", "--property=Id,MemoryPeak", "--"];
 
 /// A mebibyte, which the answer says the bytes in as well.
 const MEBIBYTE: u64 = 1 << 20;
 
-/// `memory-peak` asked with `fields`: none where they are not a unit and a
-/// number of bytes.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, [unit, most]) => Some(peak(SHOWING_ONE, unit, most)),
-        _ => None,
-    }
+/// `memory-peak` asked of `unit`, which may take `most` bytes.
+pub(crate) fn about(unit: &str, most: u64) -> Answer {
+    peak(SHOWING_ONE, unit, most)
 }
 
 /// The peak of `unit`, as `showing` with the unit's name after it says
 /// it, held to `most` bytes -- refused, nothing asked, where the unit is
-/// no service's name or `most` no number.
-fn peak(showing: &[&str], unit: &str, most: &str) -> Answer {
+/// no service's name.
+fn peak(showing: &[&str], unit: &str, most: u64) -> Answer {
     let named = unit.ends_with(".service")
         && !unit.starts_with(['.', '-'])
         && !unit.contains(['/', '\0'])
@@ -59,9 +52,6 @@ fn peak(showing: &[&str], unit: &str, most: &str) -> Answer {
     if !named {
         return Answer::Failed(format!("`{unit}` is no service's unit"));
     }
-    let Ok(most) = most.parse::<u64>() else {
-        return Answer::Failed(format!("`{most}` is no number of bytes"));
-    };
     let asked: Vec<&str> = showing.iter().copied().chain([unit]).collect();
     let shown = match output_within(&asked, PATIENCE) {
         Ok(ran) if ran.worked => ran.printed,
@@ -321,7 +311,7 @@ pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KIND, Machine, about, arc, meminfo, peak, said, slabs, told, units, used};
+    use super::{Machine, about, arc, meminfo, peak, said, slabs, told, units, used};
     use crate::answer::Answer;
 
     /// A stand-in for systemd that says the unit asked of had `bytes` at its
@@ -335,7 +325,7 @@ mod tests {
         let shown = showing("1073741824");
         let shown = [shown[0].as_str(), shown[1].as_str()];
         assert_eq!(
-            peak(&shown, "k3s.service", "2147483648"),
+            peak(&shown, "k3s.service", 2_147_483_648),
             Answer::Measured(
                 "k3s.service took 1073741824 bytes (1024 MiB) at its most, of 2147483648 \
                  (2048 MiB) it may"
@@ -344,10 +334,10 @@ mod tests {
         );
         // The most, to the byte, is within it.
         assert!(matches!(
-            peak(&shown, "k3s.service", "1073741824"),
+            peak(&shown, "k3s.service", 1_073_741_824),
             Answer::Measured(_)
         ));
-        let Answer::Failed(why) = peak(&shown, "k3s.service", "1073741823") else {
+        let Answer::Failed(why) = peak(&shown, "k3s.service", 1_073_741_823) else {
             panic!("a byte above the most");
         };
         assert!(
@@ -358,16 +348,12 @@ mod tests {
 
     #[test]
     fn what_is_no_peak_or_no_unit_is_said_and_never_held() {
-        let failed = |showing: &[&str], unit: &str, most: &str| match peak(showing, unit, most) {
+        let failed = |showing: &[&str], unit: &str, most: u64| match peak(showing, unit, most) {
             Answer::Failed(why) => why,
             other => panic!("{unit} {most}: {other:?}"),
         };
         let counted = showing("5");
         let counted = [counted[0].as_str(), counted[1].as_str()];
-        assert_eq!(
-            failed(&counted, "k3s.service", "much"),
-            "`much` is no number of bytes"
-        );
         for unit in [
             "k3s",
             "../k3s.service",
@@ -377,7 +363,7 @@ mod tests {
             "--all.service",
         ] {
             assert_eq!(
-                failed(&counted, unit, "1"),
+                failed(&counted, unit, 1),
                 format!("`{unit}` is no service's unit"),
                 "{unit}"
             );
@@ -388,7 +374,7 @@ mod tests {
             let silent = showing(unsaid);
             let silent = [silent[0].as_str(), silent[1].as_str()];
             assert!(
-                failed(&silent, "k3s.service", "1").starts_with("systemd keeps no peak of"),
+                failed(&silent, "k3s.service", 1).starts_with("systemd keeps no peak of"),
                 "{unsaid}"
             );
         }
@@ -396,27 +382,25 @@ mod tests {
             failed(
                 &["printf", "Id=other.service\nMemoryPeak=1\n"],
                 "k3s.service",
-                "1"
+                1
             )
             .starts_with("systemd keeps no peak of k3s.service")
         );
         // systemd refusing, and no program to ask.
-        assert!(failed(&["false"], "k3s.service", "1").starts_with("false k3s.service: "));
+        assert!(failed(&["false"], "k3s.service", 1).starts_with("false k3s.service: "));
         assert!(
-            failed(&["/nonexistent/systemctl"], "k3s.service", "1")
+            failed(&["/nonexistent/systemctl"], "k3s.service", 1)
                 .starts_with("/nonexistent/systemctl k3s.service: ")
         );
     }
 
     #[test]
-    fn only_its_kind_with_two_fields_is_answered() {
-        assert!(about(KIND, &["k3s.service"]).is_none());
-        assert!(about("hardware-seen", &["k3s.service", "1"]).is_none());
+    fn a_unit_never_started_has_no_peak_to_hold() {
         // A unit this machine has never started: asked of systemd, which
         // keeps no peak of it -- or is not there to ask.
         assert!(matches!(
-            about(KIND, &["atomos-never-started.service", "1"]),
-            Some(Answer::Failed(_))
+            about("atomos-never-started.service", 1),
+            Answer::Failed(_)
         ));
     }
 

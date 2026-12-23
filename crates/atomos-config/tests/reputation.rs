@@ -11,9 +11,10 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, derive};
 use atomos_config::threats::{blocking, country_set, fetched, left_out, narrowings};
 use atomos_feeds::feed::Feed;
+use atomos_test_world::claim::{Argv, Check, Level};
 
 use common::projects::{machine, on};
 use common::refusals::{expect_contradiction_on, expect_invalid_on};
@@ -255,7 +256,7 @@ fn each_feed_s_set_is_claimed_holding_its_canary_and_dropped_by() {
     assert_eq!(
         canary.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "nft",
                 "get",
                 "element",
@@ -263,9 +264,7 @@ fn each_feed_s_set_is_claimed_holding_its_canary_and_dropped_by() {
                 "atomos",
                 "blocked.drop",
                 "{ 192.0.2.4 }"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
         }
     );
     let Breaker::Commands { breaks, mends } = &canary.breaker else {
@@ -495,7 +494,10 @@ fn a_narrowed_port_is_asked_refused_to_the_prober_and_nothing_before_it() {
     let Check::Exposed { ports, .. } = &scanned.check else {
         panic!("{:?}", scanned.check);
     };
-    assert!(!ports.iter().any(|port| port.number == 8080), "{ports:?}");
+    assert!(
+        !ports.iter().any(|port| port.number.get() == 8080),
+        "{ports:?}"
+    );
     // Not narrowed, the same port is asked answered over the internet.
     let ids: Vec<String> = derive(&forwarding(GATEWAY))
         .into_iter()
@@ -617,9 +619,7 @@ fn the_fetcher_s_request_to_fill_the_sets_is_claimed_taken_wherever_they_are_fil
     assert_eq!(
         claimed[0].check,
         Check::CommandSucceeds {
-            argv: ["test", "!", "-e", "/run/atomos-feeds/listed"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["test", "!", "-e", "/run/atomos-feeds/listed"]),
         }
     );
     // Broken by a request made while the path unit sees nothing; mended by

@@ -39,6 +39,8 @@
 //! The record of the last version marked good, the anchored class, is the
 //! TPM's, and claimed with the minimum beside it (`updates:floor`).
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, quoted};
 use crate::schema::Config;
 use crate::state::Place;
@@ -79,11 +81,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 level: Level::Three,
                 origin: Origin::defaulted("pools"),
                 check: Check::CommandSucceeds {
-                    argv: vec![
+                    argv: Argv::new(
                         "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!("! findmnt --noheadings --mountpoint {}", quoted(place.path)),
-                    ],
+                        vec![
+                            "-c".to_owned(),
+                            format!("! findmnt --noheadings --mountpoint {}", quoted(place.path)),
+                        ],
+                    ),
                 },
             })
             .collect();
@@ -115,7 +119,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::CommandSucceeds {
-                    argv: vec!["sh".to_owned(), "-c".to_owned(), outlived(place)],
+                    argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), outlived(place)]),
                 },
             }
         })

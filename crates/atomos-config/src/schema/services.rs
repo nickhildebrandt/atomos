@@ -34,10 +34,10 @@
 //! file comes through `files`, as every file the operator ships does.
 
 use atomos_brake::kept::NAME;
+use atomos_port::Port;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::firewall::Port;
 use super::observation::Metrics;
 use super::removed::{Removed, ServicePorts};
 use super::units::{Program, named};
@@ -212,7 +212,7 @@ impl Service {
     /// the capability that binds one.
     #[must_use]
     pub fn binds_privileged(&self) -> bool {
-        self.ports().any(|(port, _)| port.number < PRIVILEGED)
+        self.ports().any(|(port, _)| port.number.get() < PRIVILEGED)
     }
 }
 

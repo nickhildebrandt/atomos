@@ -7,6 +7,8 @@
 
 #![cfg(test)]
 
+use atomos_test_world::claim::{Argv, WindowScale};
+
 use super::super::{Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
 use super::write;
 use crate::error::Error;
@@ -46,6 +48,7 @@ fn the_new_lines_are_written_as_the_specification_says() {
         body: Some(Body {
             from: "tests/a reading.json".to_owned(),
             media_type: "application/json",
+            content: None,
         }),
         status: 201,
         holds: Holding::Status,
@@ -114,7 +117,7 @@ fn a_port_is_written_with_its_protocol() {
     let written = write(&[claim(Check::PortNotReachableFrom {
         network: "guests".to_owned(),
         on: "private".to_owned(),
-        port: crate::schema::firewall::Port::udp(123),
+        port: atomos_port::Port::udp(123),
     })]);
     assert!(
         written.contains("\tport-closed\tguests\tudp/123\tprivate"),
@@ -220,7 +223,7 @@ fn a_command_is_the_needle_and_then_the_argument_vector() {
     // The vector is however long it is, so it goes last and nothing after
     // it needs counting.
     let written = write(&[claim(Check::CommandOutputContains {
-        argv: vec!["hostname".to_owned(), "--fqdn".to_owned()],
+        argv: Argv::new("hostname".to_owned(), vec!["--fqdn".to_owned()]),
         needle: "gw01.example".to_owned(),
     })]);
     assert_eq!(
@@ -230,7 +233,7 @@ fn a_command_is_the_needle_and_then_the_argument_vector() {
     // A refusal the same way: the words it is refused with, then the
     // vector.
     let written = write(&[claim(Check::CommandRefused {
-        argv: vec!["busctl".to_owned(), "call".to_owned()],
+        argv: Argv::new("busctl".to_owned(), vec!["call".to_owned()]),
         needle: "Access denied".to_owned(),
     })]);
     assert_eq!(
@@ -1192,7 +1195,7 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
         assert!(
             write(&[claim(Check::Attack {
                 takes,
-                argv: vec!["timeout".to_owned(), "420".to_owned()],
+                argv: Argv::new("timeout".to_owned(), vec!["420".to_owned()]),
             })])
             .ends_with(&format!("\tattack\t{word}\ttimeout\t420\n"))
         );
@@ -1201,7 +1204,7 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
         super::breakers(&[Expectation {
             breaker,
             ..claim(Check::CommandSucceeds {
-                argv: vec!["true".to_owned()],
+                argv: Argv::new("true".to_owned(), Vec::new()),
             })
         }])
     };
@@ -1241,7 +1244,7 @@ fn a_client_kept_apart_reaching_the_machine_is_its_network_and_then_the_port() {
     assert!(
         write(&[claim(Check::ReachedApart {
             network: "lan".to_owned(),
-            port: crate::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
         })])
         .ends_with("\treached-apart\tlan\ttcp/22\n")
     );
@@ -1260,13 +1263,13 @@ fn a_memory_peak_is_its_unit_and_the_most_bytes() {
 
 #[test]
 fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
-    let port = crate::schema::firewall::Port::tcp(443);
+    let port = atomos_port::Port::tcp(443);
     let line = |check: Check| write(&[claim(check)]);
     assert!(
         line(Check::Synproxied {
             network: "uplink".to_owned(),
             port,
-            scale: 7,
+            scale: WindowScale::of(7),
         })
         .ends_with("\tsynproxied\tuplink\ttcp/443\t7\n")
     );
@@ -1274,7 +1277,7 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         line(Check::WindowScaled {
             network: "uplink".to_owned(),
             port,
-            scale: 7,
+            scale: WindowScale::of(7),
         })
         .ends_with("\twindow-scaled\tuplink\ttcp/443\t7\n")
     );
@@ -1372,7 +1375,7 @@ fn a_reflection_is_its_protocol_its_two_networks_and_what_is_announced_or_a_dash
         port,
         host: host.map(str::to_owned),
     };
-    let tcp = crate::schema::firewall::Port::tcp;
+    let tcp = atomos_port::Port::tcp;
     let written = write(&[claim(Check::Reflected {
         protocol: Discovery::Mdns,
         announcer: "dmz".to_owned(),
@@ -1400,7 +1403,7 @@ fn a_reflection_is_its_protocol_its_two_networks_and_what_is_announced_or_a_dash
         announcer: "private".to_owned(),
         listener: "dmz".to_owned(),
         seen: None,
-        unseen: Some(at(crate::schema::firewall::Port::udp(5060), None)),
+        unseen: Some(at(atomos_port::Port::udp(5060), None)),
     })]);
     assert!(
         written.ends_with("\treflected\tssdp\tprivate\tdmz\t-\tudp/5060\n"),
@@ -1432,7 +1435,7 @@ fn a_forwarded_port_is_its_two_networks_and_then_the_port() {
     let written = write(&[claim(Check::ForwardsPort {
         from: "private".to_owned(),
         to: "external".to_owned(),
-        port: crate::schema::firewall::Port::tcp(443),
+        port: atomos_port::Port::tcp(443),
     })]);
     assert!(
         written.ends_with("\tforwards-port\tprivate\texternal\ttcp/443\n"),
@@ -1465,7 +1468,7 @@ fn a_crossing_is_its_two_networks_and_then_the_port_where_it_names_one() {
         claim(Check::DoesNotRouteFrom {
             from: "private".to_owned(),
             to: "external".to_owned(),
-            port: Some(crate::schema::firewall::Port::tcp(443)),
+            port: Some(atomos_port::Port::tcp(443)),
         }),
     ]);
     let lines: Vec<&str> = written.lines().collect();
@@ -1528,10 +1531,10 @@ fn a_mode_is_written_the_way_it_is_read() {
 /// A declaration of a machine that answers on no port, asks names over
 /// TLS, provides no link and asks no resolver of its project, for no
 /// zone.
-fn declaring_nothing() -> crate::expectations::traffic::Declared {
-    crate::expectations::traffic::Declared {
+fn declaring_nothing() -> atomos_test_world::claim::wires::Declared {
+    atomos_test_world::claim::wires::Declared {
         answers: Vec::new(),
-        names: crate::expectations::traffic::NamesAsked::OverTls,
+        names: atomos_test_world::claim::wires::NamesAsked::OverTls,
         provides: Vec::new(),
         project_resolvers: Vec::new(),
         project_zones: Vec::new(),
@@ -1592,13 +1595,13 @@ fn of_the_machine() -> Vec<Check> {
         Check::Apart {
             network: String::new(),
         },
-        Check::Unbuilt {
-            why: String::new(),
-            claim: Box::new(Check::PathIs {
+        Check::unbuilt(
+            String::new(),
+            Check::PathIs {
                 path: String::new(),
                 kind: PathKind::Anything,
-            }),
-        },
+            },
+        ),
         Check::PathIs {
             path: String::new(),
             kind: PathKind::Anything,
@@ -1652,20 +1655,22 @@ fn of_the_ingress() -> Vec<Check> {
 fn asked_of_a_command() -> Vec<Check> {
     vec![
         Check::CommandOutputContains {
-            argv: Vec::new(),
+            argv: Argv::from(["true"]),
             needle: String::new(),
         },
         Check::CommandOutputExcludes {
-            argv: Vec::new(),
+            argv: Argv::from(["true"]),
             needle: String::new(),
         },
-        Check::CommandSucceeds { argv: Vec::new() },
+        Check::CommandSucceeds {
+            argv: Argv::from(["true"]),
+        },
         Check::Attack {
             takes: atomos_test_world::answer::Takes::Workload,
-            argv: Vec::new(),
+            argv: Argv::from(["true"]),
         },
         Check::CommandRefused {
-            argv: Vec::new(),
+            argv: Argv::from(["true"]),
             needle: String::new(),
         },
     ]
@@ -1706,31 +1711,31 @@ fn met_from_outside() -> Vec<Check> {
         Check::Latency {
             network: String::new(),
             on: String::new(),
-            port: crate::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
             within: 5,
             answered: true,
         },
         Check::Latency {
             network: String::new(),
             on: String::new(),
-            port: crate::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
             within: 5,
             answered: false,
         },
         Check::Synproxied {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(443),
-            scale: 7,
+            port: atomos_port::Port::tcp(443),
+            scale: WindowScale::of(7),
         },
         Check::WindowScaled {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(443),
-            scale: 7,
+            port: atomos_port::Port::tcp(443),
+            scale: WindowScale::of(7),
         },
         Check::Unspoofed {
             network: String::new(),
             forged: String::new(),
-            port: crate::schema::firewall::Port::tcp(53),
+            port: atomos_port::Port::tcp(53),
         },
         Check::DhcpFloodWithstood {
             network: String::new(),
@@ -1738,11 +1743,11 @@ fn met_from_outside() -> Vec<Check> {
         },
         Check::BogonRefused {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(443),
+            port: atomos_port::Port::tcp(443),
         },
         Check::AnsweredAfar {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(22),
+            port: atomos_port::Port::tcp(22),
         },
         Check::Reflected {
             protocol: crate::expectations::Discovery::Mdns,
@@ -1755,7 +1760,7 @@ fn met_from_outside() -> Vec<Check> {
             announcer: String::new(),
             listener: String::new(),
             announced: crate::expectations::Announced {
-                port: crate::schema::firewall::Port::tcp(22),
+                port: atomos_port::Port::tcp(22),
                 host: None,
             },
         },
@@ -1769,12 +1774,12 @@ fn around_it() -> Vec<Check> {
         Check::PortReachableFrom {
             network: String::new(),
             on: String::new(),
-            port: crate::schema::firewall::Port::tcp(0),
+            port: atomos_port::Port::tcp(1),
         },
         Check::PortNotReachableFrom {
             network: String::new(),
             on: String::new(),
-            port: crate::schema::firewall::Port::tcp(0),
+            port: atomos_port::Port::tcp(1),
         },
         Check::EchoAnswered {
             network: String::new(),
@@ -1791,7 +1796,7 @@ fn around_it() -> Vec<Check> {
         Check::ForwardsPort {
             from: String::new(),
             to: String::new(),
-            port: crate::schema::firewall::Port::tcp(0),
+            port: atomos_port::Port::tcp(1),
         },
         Check::DoesNotRouteFrom {
             from: String::new(),
@@ -1831,7 +1836,7 @@ fn around_it() -> Vec<Check> {
         },
         Check::ReachedApart {
             network: String::new(),
-            port: crate::schema::firewall::Port::tcp(0),
+            port: atomos_port::Port::tcp(1),
         },
         Check::FileMatchesSource {
             path: String::new(),
@@ -1934,7 +1939,7 @@ fn asked_by_the_operator() -> Vec<Check> {
                 Check::Encrypted {
                     network: String::new(),
                     on: String::new(),
-                    port: crate::schema::firewall::Port::tcp(443),
+                    port: atomos_port::Port::tcp(443),
                     answered,
                 },
                 Check::Audited {
@@ -1950,9 +1955,9 @@ fn asked_by_the_operator() -> Vec<Check> {
 
 #[test]
 fn every_kind_has_a_name_and_they_are_all_different() {
-    // The enumeration is exhaustive in `check`, so what is left to check
-    // is that two kinds did not end up with one name -- which would make
-    // the daemon read one claim as another.
+    // The enumeration is exhaustive in the claim's writer, so what is left
+    // to check is that two kinds did not end up with one name -- which
+    // would make the daemon read one claim as another.
     let kinds: Vec<Check> = of_the_machine()
         .into_iter()
         .chain(asked_of_a_command())
@@ -1961,10 +1966,7 @@ fn every_kind_has_a_name_and_they_are_all_different() {
         .chain(met_from_outside())
         .chain(asked_by_the_operator())
         .collect();
-    let mut names: Vec<String> = kinds
-        .iter()
-        .map(|check| super::check(check)[0].clone())
-        .collect();
+    let mut names: Vec<String> = kinds.iter().map(|check| check.word().to_owned()).collect();
     let seen = names.len();
     names.sort();
     names.dedup();

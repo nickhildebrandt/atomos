@@ -42,9 +42,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use atomos_port::{Port, Protocol};
 use serde::de::{self, Deserialize, Deserializer, Visitor};
-
-use crate::schema::firewall::{Port, Protocol};
 
 /// What an application protocol is used for: the upper level of the
 /// catalogue, which what reads traffic by its use selects. A family of
@@ -185,7 +184,7 @@ impl ApplicationProtocol {
         ports
             .iter()
             .all(|port| port.number == first)
-            .then_some(first)
+            .then_some(first.get())
     }
 }
 
@@ -744,17 +743,14 @@ impl Spoken {
                 protocol,
                 moved: Some(number),
             } => match protocol.assignment {
+                // A number moved to is never 0: its text refuses one.
                 Assignment::Ports(ports) => ports
                     .iter()
-                    .map(|port| Port {
-                        protocol: port.protocol,
-                        number,
-                    })
+                    .filter_map(|port| Port::new(port.protocol, number))
                     .collect(),
-                Assignment::Unassigned(transport) => vec![Port {
-                    protocol: transport,
-                    number,
-                }],
+                Assignment::Unassigned(transport) => {
+                    Port::new(transport, number).into_iter().collect()
+                }
             },
             Form::Unlisted(port) => vec![port],
         }
@@ -890,9 +886,11 @@ impl FromStr for Spoken {
             _ => None,
         };
         if let Some(protocol) = transport {
-            let number = number.ok_or_else(malformed)?;
+            let port = number
+                .and_then(|number| Port::new(protocol, number))
+                .ok_or_else(malformed)?;
             return Ok(Self {
-                form: Form::Unlisted(Port { protocol, number }),
+                form: Form::Unlisted(port),
             });
         }
         let protocol = named(word).ok_or_else(|| Unspoken::Unknown {
@@ -961,11 +959,12 @@ impl<'de> Deserialize<'de> for Spoken {
 
 #[cfg(test)]
 mod tests {
+    use atomos_port::Port;
+
     use super::{
         ApplicationProtocol, Assignment, CATALOGUE, Family, Judgement, Spoken, UNLISTED, Unspoken,
         named,
     };
-    use crate::schema::firewall::Port;
 
     /// The entry `text`, read.
     fn read(text: &str) -> Spoken {

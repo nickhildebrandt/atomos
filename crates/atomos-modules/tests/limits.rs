@@ -17,7 +17,7 @@ mod common;
 use atomos_config::openings::{
     Counting, ECHO, Limit, Of, Opening, Source, kinds, openings, table_markdown,
 };
-use atomos_config::schema::firewall::Protocol;
+use atomos_port::Protocol;
 
 use common::files::rules;
 use common::oracle::without;
@@ -285,10 +285,10 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             )
         };
         for claim in &claims {
-            let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+            let atomos_test_world::claim::Check::CommandSucceeds { argv } = &claim.check else {
                 panic!("{} is a command's: {:?}", claim.id, claim.check);
             };
-            let [sh, dash_c, command] = argv.as_slice() else {
+            let [sh, dash_c, command] = &argv[..] else {
                 panic!("{} is `sh -c` of one script: {argv:?}", claim.id);
             };
             assert_eq!((sh.as_str(), dash_c.as_str()), ("sh", "-c"));

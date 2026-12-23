@@ -7,6 +7,7 @@
 
 #![cfg(test)]
 
+use atomos_test_world::claim::Argv;
 use proptest::prelude::*;
 
 use super::{
@@ -282,14 +283,12 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     assert_eq!(
         claim("hardening:confined/atomos-scand.service").check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "systemd-analyze",
                 "security",
                 &format!("--threshold={SCAN_EXPOSURE}"),
                 "atomos-scand.service",
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     assert!(
@@ -302,14 +301,12 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     assert_eq!(
         listening.check,
         Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "systemctl",
                 "show",
                 "--property=ActiveState",
                 "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "ActiveState=active".to_owned(),
         }
     );
@@ -324,14 +321,12 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     assert_eq!(
         at.check,
         Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "systemctl",
                 "show",
                 "--property=Listen",
                 "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)".to_owned(),
         }
     );

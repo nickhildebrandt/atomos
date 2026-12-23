@@ -1313,7 +1313,7 @@ fn services(config: &Config) -> impl Iterator<Item = Decision> + '_ {
         );
         if let Some((port, _)) = service
             .ports()
-            .find(|(port, _)| port.number < crate::schema::services::PRIVILEGED)
+            .find(|(port, _)| port.number.get() < crate::schema::services::PRIVILEGED)
         {
             decided += ", granted the one capability that binds a port below 1024";
             because += "; it answers on ";

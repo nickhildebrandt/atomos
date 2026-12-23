@@ -10,6 +10,8 @@
 //! watchdog, where there is one, which resets a hung machine; and the
 //! temperatures and fans are watched against their limits, and within them.
 
+use atomos_test_world::claim::Argv;
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections, quoted,
 };
@@ -100,9 +102,7 @@ fn crashes() -> [Expectation; 4] {
             // loaded and not told to write nothing, and pstore's file system
             // there for the records it reads back.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(),
                     format!(
                         "backend=$(cat /sys/module/pstore/parameters/backend) && \
                          [ \"$backend\" = {CRASH_STORE} ] || \
@@ -112,8 +112,7 @@ fn crashes() -> [Expectation; 4] {
                          {{ echo '{CRASH_STORE} is not loaded, or writes nothing'; exit 1; }}; \
                          findmnt -n -t pstore /sys/fs/pstore >/dev/null || \
                          {{ echo 'no pstore file system at /sys/fs/pstore'; exit 1; }}"
-                    ),
-                ],
+                    )]),
             },
         },
         Expectation {
@@ -128,16 +127,13 @@ fn crashes() -> [Expectation; 4] {
             // What efivarfs says is free in the store (QueryVariableInfo),
             // at least a record's room.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(),
                     format!(
                         "free=$(stat -f -c '%a %S' {VARIABLES} | {{ read -r blocks size && \
                          echo $((blocks * size)); }}) && [ \"$free\" -ge {CRASH_ROOM} ] || \
                          {{ echo \"the firmware's store has ${{free:-no}} bytes free, and a \
                          panic's record needs {CRASH_ROOM}\"; exit 1; }}"
-                    ),
-                ],
+                    )]),
             },
         },
         Expectation {
@@ -159,15 +155,12 @@ fn crashes() -> [Expectation; 4] {
             // keeps listing a variable `efi_pstore` erased since, which
             // reads as empty (measured, decision 0250).
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(),
                     format!(
                         "left=$(ls -A /sys/fs/pstore; cd {VARIABLES} && for part in {RECORD_PART}*-{CRASH_GUID}; do \
                          [ \"$(head -c 5 \"$part\" 2>/dev/null | wc -c)\" -eq 5 ] && echo \"$part\"; \
                          done); [ -z \"$left\" ] || {{ echo \"crash records unread:\" $left; exit 1; }}"
-                    ),
-                ],
+                    )]),
             },
         },
         Expectation {
@@ -184,16 +177,13 @@ fn crashes() -> [Expectation; 4] {
             // where the machine keeps it, and nowhere else; and takes it out
             // of the store, which has room for the next.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(),
                     "said=$(systemd-analyze cat-config systemd/pstore.conf) && \
                      [ \"$(printf '%s\\n' \"$said\" | sed -n 's/^Storage=//p' | tail -n 1)\" = journal ] \
                      && [ \"$(printf '%s\\n' \"$said\" | sed -n 's/^Unlink=//p' | tail -n 1)\" = yes ] \
                      || { echo 'systemd-pstore keeps its records elsewhere than the journal, or \
                      leaves them in the store'; exit 1; }"
-                        .to_owned(),
-                ],
+                        .to_owned()]),
             },
         },
     ]
@@ -211,12 +201,9 @@ fn sensors() -> [Expectation; 2] {
             level: Level::Three,
             origin: Origin::defaulted("health"),
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "is-active".to_owned(),
+                argv: Argv::new("systemctl".to_owned(), vec!["is-active".to_owned(),
                     "--quiet".to_owned(),
-                    SENSORS.to_owned(),
-                ],
+                    SENSORS.to_owned()]),
             },
         },
         Expectation {
@@ -233,9 +220,7 @@ fn sensors() -> [Expectation; 2] {
             // asked once. A high mark passed is the journal's warning, not
             // this; a machine with no sensors -- a virtual one -- has none.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(),
                     "past=''; for alarm in /sys/class/hwmon/hwmon*/*_alarm; do \
                      [ -r \"$alarm\" ] || continue; read -r raised < \"$alarm\" || continue; \
                      [ \"$raised\" = 1 ] || continue; case \"${alarm##*/}\" in \
@@ -247,8 +232,7 @@ fn sensors() -> [Expectation; 2] {
                      read -r reading < \"$input\" && read -r limit < \"$critical\" || continue; \
                      [ \"$reading\" -ge \"$limit\" ] 2>/dev/null && past=\"$past $input\"; done; \
                      [ -z \"$past\" ] || { echo \"past its limit:$past\"; exit 1; }"
-                        .to_owned(),
-                ],
+                        .to_owned()]),
             },
         },
     ]
@@ -270,16 +254,18 @@ fn watchdog() -> Expectation {
         // systemd has pinged it -- a machine with none goes on as it
         // would.
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                "[ \"$(systemctl show --property=RuntimeWatchdogUSec --value)\" = 1min ] || \
+                vec![
+                    "-c".to_owned(),
+                    "[ \"$(systemctl show --property=RuntimeWatchdogUSec --value)\" = 1min ] || \
                  { echo 'systemd keeps no watchdog'; exit 1; }; \
                  [ -e /dev/watchdog0 ] || exit 0; \
                  [ -n \"$(systemctl show --property=WatchdogLastPingTimestamp --value)\" ] || \
                  { echo 'the watchdog is there and systemd does not ping it'; exit 1; }"
-                    .to_owned(),
-            ],
+                        .to_owned(),
+                ],
+            ),
         },
     }
 }
@@ -297,12 +283,10 @@ fn memory() -> [Expectation; 2] {
             level: Level::Three,
             origin: Origin::defaulted("health"),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "systemctl".to_owned(),
-                    "is-active".to_owned(),
-                    "--quiet".to_owned(),
-                    timer,
-                ],
+                    vec!["is-active".to_owned(), "--quiet".to_owned(), timer],
+                ),
             },
         },
         Expectation {
@@ -318,11 +302,10 @@ fn memory() -> [Expectation; 2] {
             // count nought, or no controller EDAC knows -- a virtual
             // machine's.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "systemctl".to_owned(),
-                    "start".to_owned(),
-                    format!("{MEMORY_ERRORS}.service"),
-                ],
+                    vec!["start".to_owned(), format!("{MEMORY_ERRORS}.service")],
+                ),
             },
         },
     ]
@@ -342,9 +325,7 @@ fn disks() -> [Expectation; 2] {
             // it does not answer. A disk it could not open under its
             // confinement it says it could not.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(),
                     format!(
                         "{SKIPPED} && exit 0; \
                          [ \"$(systemctl show --property=ActiveState --value {UNIT})\" = active ] || \
@@ -356,8 +337,7 @@ fn disks() -> [Expectation; 2] {
                          | grep -qF 'Adding to \"monitor\" list' \
                          || {{ echo \"smartd does not watch $disk\"; exit 1; }}; done",
                         read = super::reading::read("-q -o cat _SYSTEMD_INVOCATION_ID=\"$run\""),
-                    ),
-                ],
+                    )]),
             },
         },
         Expectation {
@@ -373,14 +353,11 @@ fn disks() -> [Expectation; 2] {
             // is a disk to replace. The rest of what smartctl's status says
             // -- a log with an old error in it -- is not.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(),
                     "smartctl --scan | while read -r disk _ kind _; do \
                      smartctl -q silent -H -d \"$kind\" \"$disk\"; said=$?; \
                      [ $((said & 24)) -eq 0 ] || { echo \"$disk says it is failing\"; exit 1; }; done"
-                        .to_owned(),
-                ],
+                        .to_owned()]),
             },
         },
     ]

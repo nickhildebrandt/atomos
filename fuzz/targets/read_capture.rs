@@ -15,8 +15,9 @@
 //!
 //! Checksums: none.
 
-use atomos_config::expectations::traffic::{Card, Declared, NamesAsked, Speaks, classified, read};
-use atomos_config::schema::firewall::Port;
+use atomos_config::expectations::traffic::{Card, classified, read};
+use atomos_port::Port;
+use atomos_test_world::claim::wires::{Declared, NamesAsked, Speaks};
 
 /// One run: the bytes as a capture, and what its frames are classified as.
 fn exercise(data: &[u8]) {

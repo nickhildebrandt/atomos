@@ -10,6 +10,8 @@
 //! A mount that holds a person's home is asked that the home is theirs among
 //! the storage claims, as every home a filesystem holds is.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
 use crate::schema::{Config, mounts::Found};
 
@@ -72,9 +74,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: at,
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(),
                     // Of the filesystem seen there, mounted last: one laid
                     // over it is what a program there meets.
                     format!(
@@ -82,8 +82,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                          && printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nodev && \
                          printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nosuid",
                         quoted(path)
-                    ),
-                ],
+                    )]),
             },
         });
     }
@@ -92,18 +91,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// `findmnt` asked for one column of what is mounted at `path`, as a command
 /// that fails when nothing is.
-fn findmnt(path: &str, column: &str) -> Vec<String> {
-    [
+fn findmnt(path: &str, column: &str) -> Argv {
+    Argv::from([
         "findmnt",
         "--noheadings",
         "--output",
         column,
         "--mountpoint",
         path,
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect()
+    ])
 }
 
 /// The claim that `findmnt` answers exactly this for a column -- the whole

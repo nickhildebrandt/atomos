@@ -6,7 +6,8 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_world::claim::{Argv, Check, Level};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -158,9 +159,7 @@ fn the_host_name_is_claimed_at_the_line_of_the_project_file_that_names_the_machi
     assert_eq!(
         hostname.check,
         Check::CommandSucceeds {
-            argv: ["sh", "-c", "test \"$(hostname)\" = 'gw01'"]
-                .map(str::to_owned)
-                .to_vec()
+            argv: Argv::from(["sh", "-c", "test \"$(hostname)\" = 'gw01'"])
         }
     );
 }
@@ -358,11 +357,13 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
     assert_eq!(
         fqdn.check,
         Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                "test \"$(hostname -f)\" = 'gw01.office.example.com'".to_owned(),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    "test \"$(hostname -f)\" = 'gw01.office.example.com'".to_owned(),
+                ]
+            ),
         }
     );
     assert!(fqdn.level >= Level::Three, "asking the file would not do");
@@ -562,7 +563,7 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
         assert_eq!(
             compiled.check,
             Check::CommandOutputContains {
-                argv: vec!["locale".to_owned(), "-a".to_owned()],
+                argv: Argv::new("locale".to_owned(), vec!["-a".to_owned()]),
                 needle: listed.to_owned(),
             }
         );

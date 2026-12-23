@@ -5,6 +5,8 @@
 //! is asked whether its socket is active and listens where it is to, not
 //! whether the unit runs (decision 0224). The scan service is the one.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted};
 use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
 
@@ -51,12 +53,14 @@ pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
     let socket = starting.socket();
     let named = quoted(&socket);
     let shown = |property: &str| {
-        vec![
+        Argv::new(
             "systemctl".to_owned(),
-            "show".to_owned(),
-            format!("--property={property}"),
-            socket.clone(),
-        ]
+            vec![
+                "show".to_owned(),
+                format!("--property={property}"),
+                socket.clone(),
+            ],
+        )
     };
     [
         Expectation {

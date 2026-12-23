@@ -119,6 +119,10 @@ atomos-oci = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }
+# A port with its protocol, as the schema names one, an opening holds it
+# and a claim asks of it: one type with the firewall and the test daemon
+# (§5d rule 28).
+atomos-port = { workspace = true }
 # One manifest per program (decision 0323): the facts a unit and its
 # claims share.
 atomos-program-manifest = { workspace = true }
@@ -135,9 +139,9 @@ atomos-secret = { workspace = true }
 # (`RENAME_NOREPLACE`; decision 0101, "Written whole").
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-# The world file and the line every file a test image is handed is written
-# in: each kind of line and its fields, and a field's escaping, one
-# definition with the prober that reads them (§5d rule 28).
+# The world file, the claims and the line every file a test image is handed
+# is written in: each kind of line or claim and its fields, and a field's
+# escaping, one definition with the daemons that read them (§5d rule 28).
 atomos-test-world = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what

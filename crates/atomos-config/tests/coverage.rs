@@ -20,9 +20,9 @@ use atomos_config::coverage::record::{self, Connection, Record};
 use atomos_config::coverage::{Coverage, Item, Repeated, Unproposed, covered, surface};
 use atomos_config::expectations::derive;
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_config::schema::operator_tests::open_part;
 use atomos_config::warnings;
+use atomos_port::{Port, Protocol};
 use proptest::prelude::*;
 
 use common::projects::on;

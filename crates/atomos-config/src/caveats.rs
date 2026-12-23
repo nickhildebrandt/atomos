@@ -696,7 +696,7 @@ fn misplaced_entry(spoken: &atomos_yaml::Spanned<crate::protocols::Spoken>, why:
             .value
             .ports()
             .into_iter()
-            .map(crate::schema::firewall::Port::written)
+            .map(atomos_port::Port::written)
             .collect();
         format!(" on {}", ports.join(" and "))
     } else {

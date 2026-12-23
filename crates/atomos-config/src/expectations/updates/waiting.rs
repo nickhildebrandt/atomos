@@ -37,6 +37,8 @@
 //! and wait for nothing, so there is no wait to look at: the units' own
 //! tests hold their confinement there, as everywhere.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::update::RAISE;
@@ -145,13 +147,15 @@ pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectatio
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "timeout".to_owned(),
-                BOUND.to_string(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                script(crate::schema::time::SYNCHRONISER_UNIT, PATIENCE),
-            ],
+                vec![
+                    BOUND.to_string(),
+                    "bash".to_owned(),
+                    "-c".to_owned(),
+                    script(crate::schema::time::SYNCHRONISER_UNIT, PATIENCE),
+                ],
+            ),
         },
     })
 }

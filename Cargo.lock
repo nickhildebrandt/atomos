@@ -599,6 +599,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-peer",
  "atomos-pools",
+ "atomos-port",
  "atomos-programs",
  "atomos-provider-simulator",
  "atomos-qemu",
@@ -841,6 +842,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-oci",
  "atomos-password-policy",
+ "atomos-port",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",
@@ -2198,6 +2200,7 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -2244,6 +2247,7 @@ dependencies = [
  "atomos-oci",
  "atomos-peer",
  "atomos-pools",
+ "atomos-port",
  "atomos-power",
  "atomos-program-manifest",
  "atomos-programs",
@@ -2255,6 +2259,7 @@ dependencies = [
  "atomos-search-feed",
  "atomos-signer",
  "atomos-template",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-time",
  "atomos-time-record",
@@ -2824,6 +2829,14 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-port"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -3772,6 +3785,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-dns",
+ "atomos-journal",
+ "atomos-port",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -3809,6 +3825,7 @@ dependencies = [
  "atomos-ntp",
  "atomos-pdf-font",
  "atomos-peer",
+ "atomos-port",
  "atomos-reflect",
  "atomos-secret",
  "atomos-signer",

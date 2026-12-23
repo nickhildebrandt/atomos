@@ -18,22 +18,10 @@
 use super::units::{Kea, PACE, Pace, Units, answered, kea_of, undisturbed, within};
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "dhcp-held-back";
-
-/// `dhcp-held-back` asked with `fields`: none where they are not an
-/// interface and the scripts that hold the program back from it and
-/// release it.
-pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
-    match fields {
-        [interface, holding, releasing] => Some(answered(held_back(
-            interface,
-            Scripts { holding, releasing },
-            units,
-            &PACE,
-        ))),
-        _ => None,
-    }
+/// `dhcp-held-back` asked of `interface`, held back and released by
+/// `scripts`.
+pub(crate) fn about(interface: &str, scripts: Scripts<'_>, units: &mut dyn Units) -> Answer {
+    answered(held_back(interface, scripts, units, &PACE))
 }
 
 /// The scripts that hold the program back from an interface and release
@@ -296,15 +284,20 @@ mod tests {
     }
 
     #[test]
-    fn asked_with_other_fields_it_is_no_claim_of_this_kind() {
-        assert_eq!(about(&["guests"], &mut Machine::default()), None);
+    fn a_hold_the_machine_refuses_is_said_as_the_claim_s_failure() {
+        // State: the script that holds the program back refused; oracle:
+        // the answer names the interface and what refused it.
         let mut refused = machine(vec![Ok(both(None, Some(kea("a", 1, &[5]))))]);
         refused.refusing = Some("hold back guests");
+        let scripts = Scripts {
+            holding: "hold back guests",
+            releasing: "release",
+        };
         assert_eq!(
-            about(&["guests", "hold back guests", "release"], &mut refused),
-            Some(Answer::Failed(
+            about("guests", scripts, &mut refused),
+            Answer::Failed(
                 "the program was not held back from guests: hold back guests refused".to_owned()
-            ))
+            )
         );
     }
 }

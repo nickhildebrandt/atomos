@@ -2147,7 +2147,7 @@ pub(super) mod tests {
         });
         let mut running = running_on_a_stand_in(at, serial);
         running.asked = Some((socket, None));
-        let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
+        let claims = "hardening:apparmor/nothing_denied\t3\thardening:-\tcommand-succeeds\ttrue\n";
         let carried = super::super::tests::wired("", claims, Vec::new());
         let told =
             super::super::booting::refusals(&mut running, &carried).expect("answered at the end");

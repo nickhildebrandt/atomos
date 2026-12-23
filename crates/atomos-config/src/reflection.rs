@@ -21,9 +21,10 @@
 //! reflector's module writes this as the program's table; the claims are
 //! derived from the same pairs.
 
+use atomos_port::Protocol;
+
 use crate::openings::{self, Hairpin};
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::Internet;
 
 /// Where the reflector's program is on a machine: put there by the build
@@ -246,8 +247,9 @@ fn joined(reach: Vec<Reach>) -> Vec<Reach> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_port::Protocol;
+
     use super::{Reach, joined};
-    use crate::schema::firewall::Protocol;
 
     #[test]
     fn the_reaches_of_one_host_join_to_what_either_reaches() {

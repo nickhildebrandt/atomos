@@ -235,7 +235,7 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
         atomos_config::expectations::derive(config)
             .into_iter()
             .find_map(|claim| match claim.check {
-                atomos_config::expectations::Check::NoPrivateKeyMaterial { root, own } => {
+                atomos_test_world::claim::Check::NoPrivateKeyMaterial { root, own } => {
                     Some((root, own))
                 }
                 _ => None,

@@ -36,6 +36,7 @@ use anyhow::{Context as _, Error, bail};
 use atomos_config::coverage::record::{self as surface, Connection};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
+use atomos_test_world::claim::{Check, Claim as Asked};
 use serde::Serialize;
 
 use super::report::{self, Answer, Broken, BrokenClaim, Claim};
@@ -613,16 +614,13 @@ impl Subject {
         &self,
         broken: &[BrokenClaim],
         unbroken: &BTreeMap<String, String>,
-        claims: &str,
+        claims: &[Asked],
     ) -> Vec<Entry> {
         let kinds = kinds(claims);
         let kind = |id: &str| kinds.get(id).map(String::as_str);
         let origins: BTreeMap<&str, &str> = claims
-            .lines()
-            .filter_map(|line| {
-                let mut fields = line.split('\t');
-                Some((fields.next()?, fields.nth(1)?))
-            })
+            .iter()
+            .map(|claim| (claim.id.as_str(), claim.origin.as_str()))
             .collect();
         let mut entries: Vec<Entry> = broken
             .iter()
@@ -688,19 +686,17 @@ impl Subject {
     }
 }
 
-/// The kind of each claim of a claims file, by its id -- the claim's inside
+/// The kind of each claim of `claims`, by its id -- the claim's inside
 /// one about what is not built.
-pub(crate) fn kinds(claims: &str) -> BTreeMap<String, String> {
+pub(crate) fn kinds(claims: &[Asked]) -> BTreeMap<String, String> {
     claims
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split('\t').collect();
-            let kind = match fields.get(3..)? {
-                ["unbuilt", _, inner, ..] => inner,
-                [kind, ..] => kind,
-                [] => return None,
+        .iter()
+        .map(|claim| {
+            let kind = match &claim.check {
+                Check::Unbuilt { claim, .. } => claim.word(),
+                check => check.word(),
             };
-            Some(((*fields.first()?).to_owned(), (*kind).to_owned()))
+            (claim.id.clone(), kind.to_owned())
         })
         .collect()
 }
@@ -1046,7 +1042,11 @@ pub(crate) struct Recorder<'a> {
 impl<'a> Recorder<'a> {
     /// What the test of `subject`, whose image carries `claims`, records
     /// into `recording`, where a report is asked for.
-    pub(crate) fn new(recording: Option<&'a Recording>, subject: Subject, claims: &str) -> Self {
+    pub(crate) fn new(
+        recording: Option<&'a Recording>,
+        subject: Subject,
+        claims: &[Asked],
+    ) -> Self {
         Self {
             recording,
             subject,
@@ -1129,7 +1129,7 @@ impl<'a> Recorder<'a> {
         &self,
         broken: &[BrokenClaim],
         unbroken: &BTreeMap<String, String>,
-        claims: &str,
+        claims: &[Asked],
     ) -> Result<(), Error> {
         self.add(self.subject.broken(broken, unbroken, claims))
     }
@@ -1198,17 +1198,22 @@ mod tests {
 
     /// A machine's claims file, as the build writes it: one of each whose,
     /// of each form of origin, and of what each daemon answers.
-    const CLAIMS: &str = "\
+    const CLAIMS_FILE: &str = "\
         tests:forwarding-off\t4\ttests.forwarding-off:14:7\tfile-equals\t/proc/sys/net/ipv4/ip_forward\t0\n\
         tests:portal\t4\ttests.portal:20:7\tport-open\tprivate\ttcp/443\tprivate\n\
         system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
-        dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
+        dns:reaches/9.9.9.9\t4\tdns.upstream:12\tcommand-contains\tNOERROR\tdig\ta.root-servers.net\n\
         ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
-        vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
-        time:servers/0\t4\tatomos.project.yaml: time.servers:3:5\tanswered-afar\tntp\n\
+        vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tpath-is\t/run/x\tfile\n\
+        time:servers/0\t4\tatomos.project.yaml: time.servers:3:5\tanswered-afar\tuplink\tudp/123\n\
         output:built/uki\t1\ttarget:2\tartefact\tuki\n\
         tests:left\t4\ttests.left:30:7\tpath-is\t/x\tfile\n\
-        wires:crossed/lan\t4\tnetworks.lan:9\tframes-crossed\tlan\n";
+        wires:crossed/lan\t4\tnetworks.lan:9\twires-encrypted\t-;over-tls;-;-;-\n";
+
+    /// The claims of [`CLAIMS_FILE`].
+    pub(super) fn claims() -> Vec<atomos_test_world::claim::Claim> {
+        crate::testing::tests::claims_of(CLAIMS_FILE)
+    }
 
     /// What the machine's daemon said of them, as `docs/boot/testd.md`
     /// writes its lines, with what a console puts around them: the kernel's
@@ -1244,7 +1249,7 @@ mod tests {
         )
     }
 
-    /// Every claim of [`CLAIMS`] answered by the lines of both daemons, one
+    /// Every claim of [`claims`] answered by the lines of both daemons, one
     /// left out and one the run answered itself.
     pub(super) fn answered() -> Vec<Claim> {
         let left = BTreeMap::from([(
@@ -1255,7 +1260,7 @@ mod tests {
             "wires:crossed/lan".to_owned(),
             Answer::Failed("no frame crossed lan".to_owned()),
         )]);
-        report::answers(CLAIMS, (IMAGE, PROBER), (&left, &here))
+        report::answers(&claims(), (IMAGE, PROBER), (&left, &here))
     }
 
     /// A run's directory, with what a failed run keeps: both consoles and
@@ -1285,7 +1290,7 @@ mod tests {
         use std::time::Duration;
 
         use super::super::{Asker, Entry, Kept, Outcome, Phase, Whose, kinds};
-        use super::{CLAIMS, answered, kept_run, subject};
+        use super::{answered, claims, kept_run, subject};
         use crate::testing::report::{self, Broken, BrokenClaim};
 
         /// How long a break the tests' lines tell took: none.
@@ -1314,7 +1319,7 @@ mod tests {
             Option<&'static str>,
         );
 
-        /// Every claim of [`super::CLAIMS`] as the first round answers it,
+        /// Every claim of [`super::claims`] as the first round answers it,
         /// in its order.
         const FIRST_ROUND: [Row; 10] = [
             (
@@ -1422,19 +1427,18 @@ mod tests {
 
         #[test]
         fn a_claim_s_kind_is_its_own_or_the_one_inside_what_is_not_built() {
-            // Technique: partition -- a kind, an unbuilt claim's, a line too
-            // short to name one. Oracle: the claims file's columns
+            // Technique: partition -- a kind, and an unbuilt claim's.
+            // Oracle: the claims file's columns
             // (`docs/boot/testd.md`).
-            let kinds = kinds(
+            let kinds = kinds(&crate::testing::tests::claims_of(
                 "a:b\t4\tx:1\tfile-equals\t/x\t1\n\
-                               c:d\t4\tx:2\tunbuilt\twhy\tunit-active\tx\n\
-                               e:f\t4\tx:3\n",
-            );
+                     c:d\t4\tx:2\tunbuilt\twhy\tpath-is\t/x\tfile\n",
+            ));
             assert_eq!(
                 kinds.into_iter().collect::<Vec<_>>(),
                 [
                     ("a:b".to_owned(), "file-equals".to_owned()),
-                    ("c:d".to_owned(), "unit-active".to_owned())
+                    ("c:d".to_owned(), "path-is".to_owned())
                 ]
             );
         }
@@ -1505,13 +1509,13 @@ mod tests {
             // what is not built among them.
             assert_eq!(
                 of(&entries, "vault:sealed").kind.as_deref(),
-                Some("unit-active")
+                Some("path-is")
             );
             assert_eq!(
                 of(&entries, "tests:portal").kind.as_deref(),
                 Some("port-open")
             );
-            assert_eq!(kinds(CLAIMS).len(), 10);
+            assert_eq!(kinds(&claims()).len(), 10);
         }
 
         #[test]
@@ -1595,7 +1599,7 @@ mod tests {
                 "tests:portal".to_owned(),
                 "it is the prober's to ask".to_owned(),
             )]);
-            let entries = subject.broken(&broken, &unbroken, CLAIMS);
+            let entries = subject.broken(&broken, &unbroken, &claims());
             let outcomes: BTreeMap<&str, (Outcome, &str)> = entries
                 .iter()
                 .map(|entry| (entry.id.as_str(), (entry.outcome, entry.reason.as_str())))
@@ -1674,7 +1678,7 @@ mod tests {
             let unknown = subject(run.path()).broken(
                 &[],
                 &BTreeMap::from([("gone:claim".to_owned(), "why".to_owned())]),
-                CLAIMS,
+                &claims(),
             );
             assert_eq!(
                 (
@@ -1812,7 +1816,7 @@ mod tests {
         fn a_line_heard_as_it_arrives_is_the_entry_the_round_records() {
             let run = kept_run();
             let subject = subject(run.path());
-            let kinds = kinds(super::CLAIMS);
+            let kinds = kinds(&super::claims());
             let first = subject.first(&answered());
             // Each answer line of either daemon's, heard alone, makes the
             // entry the whole round makes of it.
@@ -2001,7 +2005,7 @@ mod tests {
         use super::super::{
             Listening, Outcome, Phase, Recording, entry_of, kinds, report_written, run_id,
         };
-        use super::{CLAIMS, IMAGE, answered, kept_run, subject};
+        use super::{IMAGE, answered, claims, kept_run, subject};
         use crate::command_line::arguments::{Report, ReportFormat};
 
         /// Verifies: REQ-FILE-1, REQ-FILE-3 for a report. Technique:
@@ -2087,7 +2091,7 @@ mod tests {
             assert_eq!(opened[0]["event"], "stream.started");
             assert!(!file(&reports, ReportFormat::Ctrf).exists());
             // A line heard as the machine says it: in the stream at once.
-            let kinds = kinds(CLAIMS);
+            let kinds = kinds(&claims());
             let listening = Listening {
                 recording: &recording,
                 subject: &subject,
@@ -2146,7 +2150,7 @@ mod tests {
                     "TESTD broken held system:hostname/live [hostname:4]\tgiven back\n",
                 ),
                 &std::collections::BTreeMap::new(),
-                CLAIMS,
+                &claims(),
             );
             recording.add(broken).expect("written");
             assert_eq!(
@@ -2192,12 +2196,12 @@ mod tests {
             // nothing else explains the failure.
             use super::super::Recorder;
             let run = kept_run();
-            let unasked = Recorder::new(None, subject(run.path()), CLAIMS);
+            let unasked = Recorder::new(None, subject(run.path()), &claims());
             assert!(unasked.listening(Phase::First).is_none());
             let first = unasked.first(&answered()).expect("nothing to write");
             assert_eq!(first, subject(run.path()).first(&answered()));
             unasked
-                .broken(&[], &std::collections::BTreeMap::new(), CLAIMS)
+                .broken(&[], &std::collections::BTreeMap::new(), &claims())
                 .expect("nothing to write");
             let said = |ended: anyhow::Result<()>| {
                 ended.map_err(|error| atomos_error::said(error.as_ref()))
@@ -2208,7 +2212,7 @@ mod tests {
             );
             let reports = every_report(run.path());
             let recording = Recording::new(&reports, SystemTime::now()).expect("begun");
-            let asked = Recorder::new(Some(&recording), subject(run.path()), CLAIMS);
+            let asked = Recorder::new(Some(&recording), subject(run.path()), &claims());
             assert!(
                 asked
                     .listening(Phase::Breaking)
@@ -2329,7 +2333,7 @@ mod tests {
                 // next.
                 let image = IMAGE.replace("TESTD ok system", answer);
                 let claims = crate::testing::report::answers(
-                    CLAIMS,
+                    &claims(),
                     (&image, ""),
                     (
                         &std::collections::BTreeMap::new(),

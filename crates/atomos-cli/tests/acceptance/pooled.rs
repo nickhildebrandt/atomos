@@ -1322,7 +1322,7 @@ fn measured_on_a_pool_of(
     capacity: &str,
     shape: Shape,
 ) -> (Machine, u16, PathBuf, String) {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| {
         fixture.replace("capacity: 2GiB", capacity)
     });

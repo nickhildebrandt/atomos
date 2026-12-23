@@ -193,7 +193,7 @@ fn every_image_takes_nothing_of_systemd_s_from_outside_it_but_what_atomos_reads(
 fn each_claim_of_what_comes_from_outside_is_held_by_what_the_module_lays() {
     // The two halves of one statement: every claim of decision 0337's asks
     // of a place this module lays, and each place is asked of by one.
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let claims = expectations::derive(&consumer());
     let asked = |prefix: &str| -> Vec<String> {
@@ -278,7 +278,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     // The rule this file exists for. Each hardening expectation names a
     // sysctl and a value; the image has to contain that pair, or the claim is
     // a sentence in a document.
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let machines: [fn() -> atomos_config::schema::Config; 3] = [consumer, provider, with_udisks];
     for machine in machines {
@@ -426,7 +426,7 @@ fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() 
     // for it, and the packages handed.
     for config in [consumer(), provider()] {
         let reads_back = expectations::derive(&config).iter().any(|claim| {
-            use expectations::Check;
+            use atomos_test_world::claim::Check;
             let (Check::CommandOutputContains { argv, .. }
             | Check::CommandOutputExcludes { argv, .. }
             | Check::CommandSucceeds { argv }) = &claim.check

@@ -7,6 +7,7 @@ mod common;
 
 use atomos_config::machine::{Machine, Profile};
 use atomos_config::schema::Config;
+use atomos_test_world::claim::Argv;
 
 use common::projects::{machine, on};
 
@@ -75,7 +76,7 @@ fn the_settings_name_the_machine_when_the_configuration_does_not() {
         .expect("a hostname claim");
     assert_eq!(
         file.check,
-        atomos_config::expectations::Check::FileEquals {
+        atomos_test_world::claim::Check::FileEquals {
             path: "/etc/hostname".to_owned(),
             content: "hall2".to_owned(),
         }
@@ -215,14 +216,16 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
     };
     assert_eq!(
         claim("networks:on_port/lan").check,
-        atomos_config::expectations::Check::CommandOutputContains {
-            argv: vec![
+        atomos_test_world::claim::Check::CommandOutputContains {
+            argv: Argv::new(
                 "udevadm".to_owned(),
-                "info".to_owned(),
-                "--query=property".to_owned(),
-                "--property=ID_PATH".to_owned(),
-                "/sys/class/net/lan".to_owned()
-            ],
+                vec![
+                    "info".to_owned(),
+                    "--query=property".to_owned(),
+                    "--property=ID_PATH".to_owned(),
+                    "/sys/class/net/lan".to_owned()
+                ]
+            ),
             needle: "ID_PATH=pci-0000:03:00.0\n".to_owned(),
         }
     );
@@ -232,14 +235,14 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
     );
     assert_eq!(
         claim("networks:on_port/wan").check,
-        atomos_config::expectations::Check::FileContains {
+        atomos_test_world::claim::Check::FileContains {
             path: "/sys/class/net/wan/address".to_owned(),
             needle: "a4:bb:6d:00:1f:01\n".to_owned(),
         }
     );
     assert_eq!(
         claim("networks:tagged/guests").check,
-        atomos_config::expectations::Check::FileContains {
+        atomos_test_world::claim::Check::FileContains {
             path: "/proc/net/vlan/config".to_owned(),
             needle: "guests         | 20  | ".to_owned(),
         }
@@ -271,7 +274,7 @@ fn a_wlan_on_a_radio_it_names_is_claimed_on_that_radio_without_a_tag() {
         .expect("the radio claimed");
     assert_eq!(
         on_port.check,
-        atomos_config::expectations::Check::FileContains {
+        atomos_test_world::claim::Check::FileContains {
             path: "/sys/class/net/shop/address".to_owned(),
             needle: "3c:22:fb:5a:10:01\n".to_owned(),
         }
@@ -289,7 +292,7 @@ fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
     // Q-112, Q-121: the device of the network's name is the session's; the
     // socket and the VLAN device under it have names of their own, are up,
     // and carry no address.
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
     let blocks = "networks:\n  - name: external\n    internet: exposed\n    vlan: 7\n";
     let source = "networks:\n  - network: external\n    pppoe:\n      username: isp\n      \
                   password: vault:isp\n    socket: a4:bb:6d:00:1f:09\n    tagged: true\nvault:\n  \
@@ -358,7 +361,7 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
     // The same claim where the settings file says the socket, rather than the
     // configuration: tagged there, the session runs over its VLAN device; not
     // bound at all, nothing says what it runs over yet.
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
     let blocks = "networks:\n  - name: external\n    internet: exposed\n    vlan: 7\n";
     let source = "networks:\n  - network: external\n    pppoe:\n      username: isp\n      \
                   password: vault:isp\nvault:\n  unlock: passphrase\n";

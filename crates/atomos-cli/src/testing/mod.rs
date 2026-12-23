@@ -52,6 +52,7 @@ use atomos_output::timeline::Timed;
 use atomos_output::{Outcome, Output};
 use atomos_qemu::machine::{Card, Network};
 use atomos_secret::SecretBox;
+use atomos_test_world::claim::Claim;
 
 use self::booting::runs;
 use self::building::workspace;
@@ -342,7 +343,9 @@ struct Carried {
     /// The processors it runs on: what its build recorded it needs at the
     /// least, one where it recorded nothing.
     processors: std::num::NonZeroU32,
-    claims: String,
+    /// Its claims, read from its claims file once: an image with a line
+    /// there that is no claim is refused before anything boots.
+    claims: Vec<Claim>,
     networks: String,
     world: String,
     /// Whether it is a test image already, which is booted as it is.
@@ -504,19 +507,14 @@ impl Carried {
     /// Its host name, as it claims to have written it -- where it has one
     /// of its own: a class's device makes its own at boot (Q-273).
     fn host_name(&self) -> Option<String> {
-        self.claims
-            .lines()
-            .find_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
-                [
-                    "system:hostname/file",
-                    _,
-                    _,
-                    "file-equals",
-                    "/etc/hostname",
-                    name,
-                ] => Some(name.to_owned()),
-                _ => None,
-            })
+        self.claims.iter().find_map(|claim| match &claim.check {
+            atomos_test_world::claim::Check::FileEquals { path, content }
+                if claim.id == "system:hostname/file" && path == "/etc/hostname" =>
+            {
+                Some(content.clone())
+            }
+            _ => None,
+        })
     }
 
     /// What of the world the test stands up the image depends on, with
@@ -1136,7 +1134,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         String::from_utf8(bytes.to_vec())
             .with_context(|| format!("{display}: its {} section is not text", section.word()))
     };
-    let claims = section(Section::Claims)?;
+    let claims = claims(&section(Section::Claims)?).map_err(|why| anyhow!("{display}: {why}"))?;
     let networks = section(Section::Networks)?;
     let world = section(Section::World)?;
     let cmdline = section(Section::Cmdline)?;
@@ -1241,6 +1239,27 @@ fn shown_on(screens: &[atomos_config::expectations::wire::Shown]) -> atomos_qemu
     atomos_qemu::machine::Display::for_screen(!screens.is_empty())
 }
 
+/// Every claim of `text`, the claims file an image carries.
+///
+/// # Errors
+///
+/// A line that is no claim -- of a file this atomos cannot read, or one
+/// damaged on the way -- named with the field it fails at, and how many
+/// more there are: a claim nobody reads would be answered by nobody, and
+/// the image is refused before it boots.
+fn claims(text: &str) -> Result<Vec<Claim>, String> {
+    let (claims, unreadable) = atomos_test_world::claim::read(text);
+    match unreadable.split_first() {
+        None => Ok(claims),
+        Some((first, [])) => Err(atomos_error::said(first)),
+        Some((first, rest)) => Err(format!(
+            "{}, and {} more line(s) that are no claim",
+            atomos_error::said(first),
+            rest.len()
+        )),
+    }
+}
+
 /// Whether the prober said a claim about itself does not hold.
 fn prober_doubts_itself(said: &str) -> bool {
     said.lines().any(|line| line.contains("TESTD failed "))
@@ -1251,6 +1270,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_image::uki::Section;
+    use atomos_test_world::claim::Argv;
 
     use super::running::lines_of;
     use super::{Declared, Report, a_configuration, prober_doubts_itself, testable};
@@ -1276,7 +1296,7 @@ mod tests {
             memory: super::plan::memory(0, 0),
             nvme: 0,
             processors: std::num::NonZeroU32::MIN,
-            claims: claims.to_owned(),
+            claims: claims_of(claims),
             networks: networks.to_owned(),
             world: String::new(),
             fitted: false,
@@ -1296,6 +1316,27 @@ mod tests {
             display: atomos_qemu::machine::Display::None,
             cluster: Vec::new(),
             wires,
+        }
+    }
+
+    /// The claims of `text`, a test's claims file every line of which is
+    /// one.
+    pub(crate) fn claims_of(text: &str) -> Vec<atomos_test_world::claim::Claim> {
+        super::claims(text).unwrap_or_else(|why| panic!("a test's claims: {why}"))
+    }
+
+    /// A claim of `id` from `origin` that asks `check`, as the build makes
+    /// one about what the machine does: of level four.
+    pub(super) fn claimed(
+        id: &str,
+        origin: &str,
+        check: atomos_test_world::claim::Check,
+    ) -> atomos_test_world::claim::Claim {
+        atomos_test_world::claim::Claim {
+            id: id.to_owned(),
+            level: atomos_test_world::claim::Level::Four,
+            origin: origin.to_owned(),
+            check,
         }
     }
 
@@ -1496,7 +1537,7 @@ mod tests {
         let recorder = crate::testing::record::Recorder::new(
             None,
             crate::testing::record::Subject::new("files", (&path, None, None), at),
-            "",
+            &[],
         );
         let unbroken = std::collections::BTreeMap::new();
         let boot = super::Boot {
@@ -1804,6 +1845,22 @@ mod tests {
         );
     }
 
+    /// The one claim [`POOLS_IMPORTED`] says.
+    fn pools_imported() -> atomos_test_world::claim::Claim {
+        claimed(
+            "storage:imported/data",
+            "pools.name:2",
+            atomos_test_world::claim::Check::CommandSucceeds {
+                argv: Argv::from(["zpool", "list", "data"]),
+            },
+        )
+    }
+
+    /// The claims file of an image that claims its pool imported, as the
+    /// build writes it: [`pools_imported`].
+    pub(super) const POOLS_IMPORTED: &str =
+        "storage:imported/data\t4\tpools.name:2\tcommand-succeeds\tzpool\tlist\tdata\n";
+
     /// A UKI in `directory` as `image.efi` whose claims are `claims` and
     /// whose world is `world`, the system its command line names beside it
     /// as a build writes it (decision 0061): a UKI that carries `world`, for
@@ -1909,7 +1966,10 @@ mod tests {
     ) -> Result<super::Carried, anyhow::Error> {
         let path = directory.join("image.efi");
         let uki = made_of(&[
-            (Section::Claims, b"base:hostname\tgw\n"),
+            (
+                Section::Claims,
+                b"base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n",
+            ),
             (Section::Networks, networks),
             (Section::World, world),
         ]);
@@ -2134,7 +2194,7 @@ mod tests {
         // Roadmap M3.151: a `fixture` line whose mode is no octal number is
         // no world this program wrote, and the image is refused, saying so.
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
+        let (uki_of, _) = an_image_carrying(directory.path(), POOLS_IMPORTED);
         let path = directory.path().join("image.efi");
         std::fs::write(
             &path,
@@ -2153,7 +2213,7 @@ mod tests {
         // since its build is refused, saying which and where it was to be
         // placed.
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
+        let (uki_of, _) = an_image_carrying(directory.path(), POOLS_IMPORTED);
         let uki = directory.path().join("image.efi");
         std::fs::write(
             &uki,
@@ -2232,7 +2292,7 @@ mod tests {
         // The names its operator's tests ask for, one at an address of its
         // own; and the hub that pulls it (Q-454).
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
+        let (uki_of, _) = an_image_carrying(directory.path(), POOLS_IMPORTED);
         let path = directory.path().join("image.efi");
         std::fs::write(
             &path,
@@ -2277,7 +2337,7 @@ mod tests {
         // by a GUID drawn for the test and listed for the machine to find.
         let world = "partition\tdata\t1073741824\npartition\tcache\t536870912\n";
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
+        let (uki_of, _) = an_image_carrying(directory.path(), POOLS_IMPORTED);
         let uki = uki_of(world);
         let path = directory.path().join("image.efi");
         std::fs::write(&path, &uki).expect("written");
@@ -2501,13 +2561,13 @@ mod tests {
     fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
         let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, verity) = an_image_carrying(directory.path(), "storage:imported/data\n");
+        let (uki_of, verity) = an_image_carrying(directory.path(), POOLS_IMPORTED);
         let uki = uki_of(world);
         let path = directory.path().join("image.efi");
         std::fs::write(&path, &uki).expect("written");
 
         let carried = super::carried(&path).expect("carried");
-        assert_eq!(carried.claims, "storage:imported/data\n");
+        assert_eq!(carried.claims, [pools_imported()]);
         // As a configuration's test has it: no request to fill in.
         let filled = super::requests::carried(&path, (&path, &path)).expect("carried");
         assert_eq!(filled.claims, carried.claims);
@@ -2603,7 +2663,7 @@ mod tests {
         // acceptance tests start a kiosk and a desktop (VGA).
         use atomos_qemu::machine::Display;
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
+        let (uki_of, _) = an_image_carrying(directory.path(), POOLS_IMPORTED);
         for (world, display) in [
             ("", Display::None),
             ("screen\tkiosk\n", Display::Vga),
@@ -2625,7 +2685,7 @@ mod tests {
         // before.
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
-        let (uki_of, _) = an_image_carrying(at, "storage:imported/data\n");
+        let (uki_of, _) = an_image_carrying(at, POOLS_IMPORTED);
         let path = at.join("image.efi");
         let uki = uki_of("floor\t17179869184\t256000000000\n");
         std::fs::write(&path, &uki).expect("written");
@@ -2871,5 +2931,49 @@ mod tests {
         assert_eq!(carried.loader(), None);
         carried.system = Some(slot);
         assert_eq!(carried.loader(), Some(b"MZ, systemd-boot".as_slice()));
+    }
+
+    #[test]
+    fn an_image_whose_claims_file_holds_a_line_that_is_no_claim_is_refused_naming_it() {
+        // Technique: partition of a claims file -- every line a claim, one
+        // line that is none among claims, several that are none. Oracle:
+        // the reader's own error for the first line it refuses, word for
+        // word (atomos_test_world::claim::Error), and how many more.
+        let pools = pools_imported();
+        let line =
+            atomos_test_world::claim::written(&pools.id, pools.level, &pools.origin, &pools.check);
+        assert_eq!(
+            super::claims(&format!("{line}\n{line}")),
+            Ok(vec![pools.clone(), pools])
+        );
+        let refused = super::claims(&format!("{line}a\t2\tf:-\tweather\n"))
+            .expect_err("a kind there is none of");
+        assert_eq!(
+            refused,
+            "claims, line 2, field 4: \"weather\" is no kind of claim"
+        );
+        let refused = super::claims("a\t2\tf:-\tweather\nb\t9\tf:-\tartefact\tuki\n")
+            .expect_err("two lines that are none");
+        assert_eq!(
+            refused,
+            "claims, line 1, field 4: \"weather\" is no kind of claim, and 1 more line(s) \
+             that are no claim"
+        );
+    }
+
+    #[test]
+    fn an_image_whose_claim_line_ends_at_its_origin_is_refused_for_the_kind_it_lacks() {
+        // Technique: boundary value over the claims file's fields -- a line
+        // of three, the kind (the fourth field) missing. Oracle:
+        // docs/boot/testd.md's claim line, which a kind is part of, and the
+        // reader's own error for it, word for word.
+        assert_eq!(
+            super::claims("system:hostname/live\t4\thostname:4\n"),
+            Err(
+                "claims, line 1: 3 field(s); a claim is an id, a level, an origin, a kind and \
+                 what the kind needs"
+                    .to_owned()
+            )
+        );
     }
 }

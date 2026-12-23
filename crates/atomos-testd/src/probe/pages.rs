@@ -229,18 +229,12 @@ impl Prober {
         (network, on): (&str, &str),
         url: &str,
         requested: &Requested<'_>,
-        (status, seconds, held): (&str, &str, &Held<'_>),
+        (status, seconds, held): (u16, u32, &Held<'_>),
         should: bool,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
-        let (Some(page), Ok(status), Ok(seconds)) = (
-            crate::page::Page::of(url),
-            status.parse::<u16>(),
-            seconds.parse::<u32>(),
-        ) else {
-            return unasked(format!(
-                "{url:?}, {status:?} and {seconds:?} are no page, status and time"
-            ));
+        let Some(page) = crate::page::Page::of(url) else {
+            return unasked(format!("{url:?} is no page"));
         };
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,

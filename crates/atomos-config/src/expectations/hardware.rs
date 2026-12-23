@@ -17,6 +17,7 @@
 //! lines in a report and one fact. The name chosen is in each case the one the
 //! category would be useless without.
 
+use atomos_test_world::claim::Argv;
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Why};
@@ -88,7 +89,7 @@ fn codecs(origin: &Origin) -> Vec<Expectation> {
         level: Level::Two,
         origin: origin.clone(),
         check: Check::CommandOutputExcludes {
-            argv: vec!["ls".to_owned(), CODEC_MODULES.to_owned()],
+            argv: Argv::new("ls".to_owned(), vec![CODEC_MODULES.to_owned()]),
             needle: codec_module(NOT_BUILT),
         },
     });
@@ -149,7 +150,7 @@ pub(super) fn derive(
                 level: Level::Three,
                 origin: overridden.cloned().unwrap_or_else(|| origin.clone()),
                 check: Check::CommandOutputContains {
-                    argv: vec!["iw".to_owned(), "reg".to_owned(), "get".to_owned()],
+                    argv: Argv::new("iw".to_owned(), vec!["reg".to_owned(), "get".to_owned()]),
                     needle: format!("country {country}:"),
                 },
             });
@@ -202,7 +203,7 @@ fn supplicant_callers(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandRefused {
-            argv: [
+            argv: Argv::from([
                 "setpriv",
                 "--reuid=65534",
                 "--regid=65534",
@@ -218,9 +219,7 @@ fn supplicant_callers(origin: Origin) -> Expectation {
                 "ss",
                 SUPPLICANT_BUS_NAME,
                 "Interfaces",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Call failed: Access denied".to_owned(),
         },
     }

@@ -343,7 +343,7 @@ pub(crate) fn the_prober_asked_every_one(
     claims: &[atomos_config::expectations::Expectation],
     prober_said: &str,
 ) {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
     let probed: Vec<&str> = reported(prober_said)
         .into_iter()
         .filter_map(|line| line.strip_prefix("TESTD probed "))

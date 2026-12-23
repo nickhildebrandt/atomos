@@ -15,6 +15,7 @@ use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_secret::SecretBox;
 use atomos_test_image::fitting::{Aired, TestFitting, stands_in_for_setup};
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::claim::Claim;
 
 use super::building::{fitted_for_a_test, keeps_what_testd_links};
 use super::connections::Windows;
@@ -475,7 +476,7 @@ impl Boot<'_> {
                 (
                     disk.as_path(),
                     prober.enrolled.firmware(),
-                    carried.claims.as_str(),
+                    carried.claims.as_slice(),
                     keys,
                 )
             }),
@@ -771,7 +772,7 @@ fn machines<'a>(
         Option<qemu::Opened<'a>>,
         Vec<PathBuf>,
     ),
-    prober: Option<(&'a Path, &'a qemu::Firmware, &str, Beside<'_>)>,
+    prober: Option<(&'a Path, &'a qemu::Firmware, &[Claim], Beside<'_>)>,
     (wiring, memory, capture): (Wiring<'_>, Option<std::num::NonZeroU64>, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>), Error> {
     let image = qemu::Machine {
@@ -1054,11 +1055,7 @@ pub(super) fn starting_the_prober(wires: usize) -> String {
 /// within an answer's patience.
 pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<String, Error> {
     let id = atomos_config::expectations::NOTHING_DENIED;
-    if !carried
-        .claims
-        .lines()
-        .any(|line| line.split('\t').next() == Some(id))
-    {
+    if !carried.claims.iter().any(|claim| claim.id == id) {
         return Ok(String::new());
     }
     let line = running.told(&format!("ask {id}"), ANSWERING, |line| {
@@ -1081,9 +1078,12 @@ impl Carried {
         ANSWERING
             + self
                 .claims
-                .lines()
-                .map(|line| {
-                    atomos_test_world::patience::patience_of(&line.split('\t').collect::<Vec<_>>())
+                .iter()
+                .map(|claim| {
+                    let words = atomos_test_world::claim::fields(&claim.check);
+                    atomos_test_world::patience::patience_of(
+                        &words.iter().map(String::as_str).collect::<Vec<_>>(),
+                    )
                 })
                 .max()
                 .unwrap_or(atomos_test_world::patience::PATIENCE)
@@ -1111,10 +1111,10 @@ mod tests {
         // Partitions: a claim under a timeout of its own, beside claims
         // under none; claims under none alone. Oracle: timeout(1)'s
         // duration and `--kill-after`, and the daemon's ten seconds more.
-        let attack = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\ttimeout\t\
+        let attack = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\ttimeout\t\
                       --kill-after=20\t642\tbash\t-c\ttrue";
-        let plain = "system:hostname/file\t1\tatomos.project.yaml: machines.name:20\tfile\t\
-                     /etc/hostname\tgw";
+        let plain = "system:hostname/file\t1\tatomos.project.yaml: machines.name:20\t\
+                     file-equals\t/etc/hostname\tgw";
         let given =
             atomos_test_world::patience::patience_of(&attack.split('\t').collect::<Vec<_>>());
         assert_eq!(given.as_secs(), 642 + 20 + 10);
@@ -1590,7 +1590,7 @@ mod tests {
                 Some(super::qemu::Opened::Credential(&credential)),
                 vec![run.join("left-out.credential")],
             ),
-            Some((&prober_disk, &firmware, "image", super::Beside::default())),
+            Some((&prober_disk, &firmware, &[], super::Beside::default())),
             (
                 super::Wiring {
                     plugged: &plugged,
@@ -1824,7 +1824,8 @@ mod tests {
         // written for it.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = temporary.path();
-        let (uki_of, _) = super::super::tests::an_image_carrying(run, "storage:imported/data\n");
+        let (uki_of, _) =
+            super::super::tests::an_image_carrying(run, super::super::tests::POOLS_IMPORTED);
         let path = run.join("image.efi");
         std::fs::write(&path, uki_of("")).expect("written");
         let mut carried = super::super::carried(&path).expect("carried");
@@ -1849,7 +1850,7 @@ mod tests {
         let recorder = crate::testing::record::Recorder::new(
             None,
             crate::testing::record::Subject::new("gw", (&path, None, None), run),
-            "",
+            &[],
         );
         let boot = super::Boot {
             path: &path,

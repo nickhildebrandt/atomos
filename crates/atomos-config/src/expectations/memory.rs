@@ -5,6 +5,8 @@
 //! -- not the file that asks for it (round 14, the system's defaults) -- and
 //! every login bounded, asked from inside a login (Q-229).
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections};
 use crate::memory::{SURVIVORS, Shares};
 use crate::schema::Config;
@@ -444,18 +446,20 @@ const MADE_AT_BOOT: &str = "what the device was made with at boot, which only ma
 /// opens: the memory module's stack for it opens the session through
 /// Debian's sessions, every login's -- `pam_systemd` and what every login
 /// has (Q-229) -- where `runuser` alone opens none.
-pub(crate) fn in_a_login(account: &str, script: String) -> Vec<String> {
-    vec![
+pub(crate) fn in_a_login(account: &str, script: String) -> Argv {
+    Argv::new(
         "runuser".to_owned(),
-        "-l".to_owned(),
-        "-s".to_owned(),
-        "/bin/sh".to_owned(),
-        "-c".to_owned(),
-        script,
-        account.to_owned(),
-    ]
+        vec![
+            "-l".to_owned(),
+            "-s".to_owned(),
+            "/bin/sh".to_owned(),
+            "-c".to_owned(),
+            script,
+            account.to_owned(),
+        ],
+    )
 }
 
-fn shell(script: &str) -> Vec<String> {
-    vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()]
+fn shell(script: &str) -> Argv {
+    Argv::from(["sh", "-c", script])
 }

@@ -2,7 +2,8 @@
 
 //! A kiosk and an application: what each shows, on what, and as whom.
 
-use atomos_config::expectations::{Breaker, Check, Level};
+use atomos_config::expectations::Breaker;
+use atomos_test_world::claim::{Check, Level};
 
 use super::common::claims::claims;
 
@@ -202,8 +203,8 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
         panic!("systemd asked: {:?}", watched.check);
     };
     assert_eq!(
-        argv,
-        &[
+        argv[..],
+        [
             "systemctl",
             "show",
             "--property=WatchdogUSec",

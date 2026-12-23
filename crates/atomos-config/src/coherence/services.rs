@@ -4,12 +4,14 @@
 //! each reached from networks the file declares, each port the machine's for one thing alone, its package said
 //! in one place, and its name no account's.
 
+use atomos_port::Port;
+
 use super::Anchor;
 use crate::accounts;
 use crate::error::{Contradiction, Error};
 use crate::openings::{Of, Opening};
 use crate::protocols::Spoken;
-use crate::schema::firewall::Port;
+use crate::schema::firewall::overlaps;
 use crate::schema::services::Service;
 use crate::schema::{Config, at as location};
 
@@ -147,7 +149,7 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
     let Some(sender) = openings.iter().find(|opening| {
         matches!(opening.of(), Of::WireGuard(_) | Of::Link(_))
             && opening.protocol() == port.protocol
-            && opening.port() == port.number
+            && opening.port() == port.number.get()
     }) else {
         return Ok(());
     };
@@ -185,7 +187,7 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
 /// address the machine has, whichever network it is opened on, so a second
 /// -- another service, SSH, the resolver, the clock, a `WireGuard` access --
 /// would find it taken and not start. Whether it would is the kernel's
-/// rule ([`Port::overlaps`]): a service declares its port alone, so that it
+/// rule ([`overlaps`]): a service declares its port alone, so that it
 /// binds the port on every address of both families, as atomos's own
 /// programs do.
 fn a_port_is_one_thing_s(
@@ -199,7 +201,7 @@ fn a_port_is_one_thing_s(
     let earlier = config.services[..index].iter().find_map(|other| {
         other
             .ports()
-            .find(|(theirs, _)| theirs.overlaps(port))
+            .find(|(theirs, _)| overlaps(*theirs, port))
             .map(|(_, at)| (other, at))
     });
     let (taken_by, related) = if let Some((other, at)) = earlier {
@@ -213,11 +215,8 @@ fn a_port_is_one_thing_s(
         )
     } else if let Some(opening) = openings.iter().find(|opening| {
         !matches!(opening.of(), Of::Service(_))
-            && Port {
-                protocol: opening.protocol(),
-                number: opening.port(),
-            }
-            .overlaps(port)
+            && Port::new(opening.protocol(), opening.port())
+                .is_some_and(|theirs| overlaps(theirs, port))
     }) {
         (opening.because().to_owned(), whose(config, opening))
     } else {

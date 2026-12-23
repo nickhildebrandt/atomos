@@ -6,9 +6,11 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_port::{Port, Protocol};
+
 use super::clock::emulated;
 use super::crossing::echoed;
-use super::{ECHO, Prober, run};
+use super::{Asked, Prober, run};
 use crate::answer::{Answer, output_within};
 
 /// What a probe of one port found, from what `nmap -oG -` printed.
@@ -17,7 +19,8 @@ use crate::answer::{Answer, output_within};
 /// nothing said anything -- are both not reachable, and for UDP so is
 /// `open|filtered`: a port that never answers a question in its own protocol
 /// is not one a client can use.
-pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool, String> {
+pub(crate) fn open_in(greppable: &str, asked: Port) -> Result<bool, String> {
+    let (port, protocol) = (asked.number, asked.protocol.word());
     let wanted = format!("{port}/");
     let found = greppable
         .lines()
@@ -49,16 +52,16 @@ const UDP_SCANNED: [u16; 17] = [
 /// it hands, or broadcast (RFC 2131, 4.1) -- and never at the port the
 /// question came from, which is where nmap's DHCPINFORM listens for one.
 /// Asked as a client asks instead, on the network the machine serves it on.
-const DHCP: &str = "udp/67";
+const DHCP: Port = Port::udp(67);
 
 /// What nmap is asked to scan, as its `-p` says it: every TCP port, and of
 /// UDP the ports `listed` names and those [`UDP_SCANNED`] adds -- but not
 /// DHCP's, which is not asked of a scanner ([`DHCP`]).
-fn scan_spec(listed: &[&str]) -> String {
+fn scan_spec(listed: &[Port]) -> String {
     let mut udp: Vec<u16> = listed
         .iter()
-        .filter(|port| **port != DHCP)
-        .filter_map(|port| port.strip_prefix("udp/")?.parse().ok())
+        .filter(|port| port.protocol == Protocol::Udp && **port != DHCP)
+        .map(|port| port.number.get())
         .chain(UDP_SCANNED)
         .collect();
     udp.sort_unstable();
@@ -74,15 +77,15 @@ fn scan_spec(listed: &[&str]) -> String {
 fn scan_verdict(
     mut open: Vec<String>,
     dhcp: bool,
-    (listed, should): (&[&str], bool),
+    (listed, should): (&[Port], bool),
     asked: &str,
 ) -> Answer {
     if dhcp {
-        open.push(DHCP.to_owned());
+        open.push(DHCP.written());
         open.sort();
     }
     if should {
-        let mut wanted: Vec<String> = listed.iter().map(|port| (*port).to_owned()).collect();
+        let mut wanted: Vec<String> = listed.iter().map(|port| port.written()).collect();
         wanted.sort();
         if open == wanted {
             Answer::Ok
@@ -96,8 +99,8 @@ fn scan_verdict(
     } else {
         let answering: Vec<String> = listed
             .iter()
-            .filter(|port| open.iter().any(|open| open == *port))
-            .map(|port| (*port).to_owned())
+            .map(|port| port.written())
+            .filter(|port| open.contains(port))
             .collect();
         if answering.is_empty() {
             Answer::Ok
@@ -184,26 +187,20 @@ fn waits(emulated: bool) -> &'static [&'static str] {
     }
 }
 
-/// How nmap is asked whether the port `number` of `protocol` answers at
+/// How nmap is asked whether `port` answers at
 /// `target`, each probe waited for on the clock the prober keeps
 /// ([`waits`]): asked three times, by connecting for TCP's -- one port
 /// holds one socket -- and given up on after twenty seconds of nmap's
 /// clock, which hold three waits of two seconds on the virtual clock and the
 /// backing off between them.
-pub(super) fn reaching(
-    protocol: &str,
-    number: u16,
-    target: Ipv4Addr,
-    emulated: bool,
-) -> Result<Vec<String>, String> {
-    let scan = match protocol {
-        "tcp" => "-sT",
-        "udp" => "-sU",
-        other => return Err(format!("{other:?} is no protocol")),
+pub(super) fn reaching(port: Port, target: Ipv4Addr, emulated: bool) -> Vec<String> {
+    let scan = match port.protocol {
+        Protocol::Tcp => "-sT",
+        Protocol::Udp => "-sU",
     };
     let mut argv = vec!["nmap", "-n", "-Pn", scan];
     argv.extend(waits(emulated));
-    let (number, target) = (number.to_string(), target.to_string());
+    let (number, target) = (port.number.to_string(), target.to_string());
     argv.extend([
         "-p",
         &number,
@@ -215,7 +212,7 @@ pub(super) fn reaching(
         "-",
         &target,
     ]);
-    Ok(argv.into_iter().map(str::to_owned).collect())
+    argv.into_iter().map(str::to_owned).collect()
 }
 
 /// The ports nmap's greppable output says are open, `tcp/22`, in order.
@@ -245,33 +242,31 @@ fn said_of(ports: &[String]) -> String {
 
 impl Prober {
     /// Whether a TCP or UDP port answers at `address`, from inside
-    /// `namespace` -- or, for [`ECHO`], an echo.
+    /// `namespace` -- or an echo.
     pub(super) fn reachable(
         namespace: &str,
         address: Ipv4Addr,
-        port: &str,
+        asked: Asked,
     ) -> Result<bool, String> {
-        if port == ECHO {
-            return Ok(echoed(namespace, address));
-        }
-        let (protocol, number) = port
-            .split_once('/')
-            .and_then(|(protocol, number)| Some((protocol, number.parse::<u16>().ok()?)))
-            .ok_or_else(|| format!("{port:?} is no port"))?;
-        let reached = reaching(protocol, number, address, emulated())?;
+        let port = match asked {
+            Asked::Port(port) => port,
+            Asked::Echo => return Ok(echoed(namespace, address)),
+        };
+        let reached = reaching(port, address, emulated());
         let mut argv = vec!["ip", "netns", "exec", namespace];
         argv.extend(reached.iter().map(String::as_str));
         let printed = run(&argv)?;
-        open_in(&printed, number, protocol)
+        open_in(&printed, port)
     }
 
-    /// Whether `port` answers at the machine's address on `on`, asked from
-    /// `network`, and whether it should -- asked `afresh` where DHCP's
-    /// would otherwise be answered from the lease the prober took.
+    /// Whether `asked` -- a port, an echo -- answers at the machine's
+    /// address on `on`, asked from `network`, and whether it should -- asked
+    /// `afresh` where DHCP's would otherwise be answered from the lease the
+    /// prober took.
     pub(super) fn approached(
         &self,
         (network, on): (&str, &str),
-        port: &str,
+        asked: Asked,
         should: bool,
         afresh: bool,
     ) -> Answer {
@@ -281,15 +276,15 @@ impl Prober {
         };
         // DHCP is asked as a client asks: whether the machine's server
         // hands the prober an address on the network it runs.
-        let reached = if port == DHCP && network == on {
+        let reached = if asked == Asked::Port(DHCP) && network == on {
             Ok(self.dhcp_answers(network, address, &from.namespace, afresh))
         } else {
-            Self::reachable(&from.namespace, address, port)
+            Self::reachable(&from.namespace, address, asked)
         };
         match reached {
             Ok(reached) if reached == should => Answer::Ok,
             Ok(reached) => Answer::Failed(format!(
-                "{port} at {address} {} from {network}",
+                "{asked} at {address} {} from {network}",
                 if reached {
                     "answers"
                 } else {
@@ -309,7 +304,7 @@ impl Prober {
     pub(super) fn scanned(
         &self,
         (network, on): (&str, &str),
-        ports: &str,
+        ports: &[Port],
         should: bool,
         afresh: bool,
     ) -> Answer {
@@ -317,8 +312,7 @@ impl Prober {
             Ok(approached) => approached,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
-        let listed: Vec<&str> = ports.split(',').filter(|port| *port != "-").collect();
-        let spec = scan_spec(&listed);
+        let spec = scan_spec(ports);
         let target = address.to_string();
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
         argv.extend(nmap_scanning(true, &spec, &target, emulated()));
@@ -334,7 +328,7 @@ impl Prober {
         scan_verdict(
             open_ports(&printed),
             dhcp,
-            (&listed, should),
+            (ports, should),
             &format!("at {address} from {network}"),
         )
     }
@@ -343,6 +337,8 @@ impl Prober {
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
+
+    use atomos_port::Port;
 
     use super::{nmap_scanning, open_in, open_ports, reaching, scan_spec, scan_verdict};
     use crate::answer::Answer;
@@ -362,12 +358,12 @@ mod tests {
             "192.168.10.1",
         ];
         // The real clock: nmap's own timing, by connecting.
-        let real = reaching("tcp", 443, target, false).expect("TCP's");
+        let real = reaching(Port::tcp(443), target, false);
         assert_eq!(real[..4], ["nmap", "-n", "-Pn", "-sT"]);
         assert_eq!(real[4..], asked);
         // The virtual clock: by connecting still, each probe waited for two
         // seconds at the least -- the scan's waits, for one port.
-        let emulated = reaching("tcp", 443, target, true).expect("TCP's");
+        let emulated = reaching(Port::tcp(443), target, true);
         assert_eq!(
             emulated[..6],
             ["nmap", "-n", "-Pn", "-sT", "--min-rtt-timeout", "2s"]
@@ -378,15 +374,11 @@ mod tests {
             emulated[4..6]
         );
         // UDP's: waited for as TCP's are, on each clock.
-        let udp = reaching("udp", 443, target, true).expect("UDP's");
+        let udp = reaching(Port::udp(443), target, true);
         assert_eq!(udp[3..6], ["-sU", "--min-rtt-timeout", "2s"]);
         assert_eq!(udp[6..], asked);
-        let udp = reaching("udp", 443, target, false).expect("UDP's");
+        let udp = reaching(Port::udp(443), target, false);
         assert_eq!(udp[3..], [&["-sU"][..], &asked[..]].concat());
-        assert_eq!(
-            reaching("sctp", 443, target, true),
-            Err("\"sctp\" is no protocol".to_owned())
-        );
     }
 
     #[test]
@@ -434,18 +426,18 @@ mod tests {
         // whatever the server does. Listed or not, it is not scanned; a
         // port a test names is, once.
         assert_eq!(
-            scan_spec(&["tcp/22", "udp/67", "udp/53", "udp/5000"]),
+            scan_spec(&[Port::tcp(22), Port::udp(67), Port::udp(53), Port::udp(5000)]),
             "T:1-65535,U:53,69,123,137,138,161,500,514,520,1194,1900,4500,5000,5060,5351,\
              5353,11211,51820"
         );
-        assert_eq!(scan_spec(&[]), scan_spec(&["udp/67"]));
+        assert_eq!(scan_spec(&[]), scan_spec(&[Port::udp(67)]));
     }
 
     #[test]
     fn dhcp_answers_a_scan_where_the_machine_s_server_answers() {
         let found = || vec!["tcp/22".to_owned(), "udp/53".to_owned()];
         let asked = "at 192.168.10.1 from lan";
-        let listed = ["tcp/22", "udp/53", "udp/67"];
+        let listed = [Port::tcp(22), Port::udp(53), Port::udp(67)];
         // Handed one: the ports are the listed ones, in their order.
         assert_eq!(
             scan_verdict(found(), true, (&listed, true), asked),
@@ -462,7 +454,12 @@ mod tests {
         );
         // Handed one where nothing was to answer: DHCP among the extra.
         assert_eq!(
-            scan_verdict(found(), true, (&["tcp/22", "udp/53"], true), asked),
+            scan_verdict(
+                found(),
+                true,
+                (&[Port::tcp(22), Port::udp(53)], true),
+                asked
+            ),
             Answer::Failed(
                 "tcp/22, udp/53, udp/67 answer at 192.168.10.1 from lan, where tcp/22, udp/53 \
                  are to"
@@ -479,11 +476,21 @@ mod tests {
         );
         // Where none of the listed is to answer: DHCP's answer is one.
         assert_eq!(
-            scan_verdict(found(), true, (&["udp/67", "tcp/443"], false), asked),
+            scan_verdict(
+                found(),
+                true,
+                (&[Port::udp(67), Port::tcp(443)], false),
+                asked
+            ),
             Answer::Failed("udp/67 answer at 192.168.10.1 from lan".to_owned())
         );
         assert_eq!(
-            scan_verdict(found(), false, (&["udp/67", "tcp/443"], false), asked),
+            scan_verdict(
+                found(),
+                false,
+                (&[Port::udp(67), Port::tcp(443)], false),
+                asked
+            ),
             Answer::Ok
         );
     }
@@ -509,21 +516,21 @@ mod tests {
                 "# Nmap 7.95 scan\nHost: 10.0.0.1 ()\tStatus: Up\nHost: 10.0.0.1 ()\tPorts: 22/{state}/{protocol}//ssh///\n"
             )
         };
-        assert_eq!(open_in(&line("open", "tcp"), 22, "tcp"), Ok(true));
+        assert_eq!(open_in(&line("open", "tcp"), Port::tcp(22)), Ok(true));
         for state in ["closed", "filtered", "open|filtered"] {
             assert_eq!(
-                open_in(&line(state, "tcp"), 22, "tcp"),
+                open_in(&line(state, "tcp"), Port::tcp(22)),
                 Ok(false),
                 "{state}"
             );
         }
         // Another port, or the other protocol, is not this one.
-        assert!(open_in(&line("open", "tcp"), 23, "tcp").is_err());
-        assert!(open_in(&line("open", "udp"), 22, "tcp").is_err());
-        assert!(open_in("# Nmap done: 1 IP address (0 hosts up)", 22, "tcp").is_err());
+        assert!(open_in(&line("open", "tcp"), Port::tcp(23)).is_err());
+        assert!(open_in(&line("open", "udp"), Port::tcp(22)).is_err());
+        assert!(open_in("# Nmap done: 1 IP address (0 hosts up)", Port::tcp(22)).is_err());
         // Several ports on one line.
         let several = "Host: 10.0.0.1 ()\tPorts: 53/closed/udp//domain///, 123/open/udp//ntp///\n";
-        assert_eq!(open_in(several, 123, "udp"), Ok(true));
-        assert_eq!(open_in(several, 53, "udp"), Ok(false));
+        assert_eq!(open_in(several, Port::udp(123)), Ok(true));
+        assert_eq!(open_in(several, Port::udp(53)), Ok(false));
     }
 }

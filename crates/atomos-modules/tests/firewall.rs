@@ -2195,7 +2195,8 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
     // the wrong reason or fail on nftables' spelling; this asks nftables, and
     // each claim has to come out the way it would on a machine that did what
     // the configuration says.
-    use atomos_config::expectations::{self, Check};
+    use atomos_config::expectations;
+    use atomos_test_world::claim::Check;
 
     let fixtures = [
         router(),
@@ -2266,7 +2267,7 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
             "fixture {n}: too few claims to mean anything"
         );
 
-        let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| argv.as_slice()).collect();
+        let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| &argv[..]).collect();
         let answers = answered(&written, &format!("claims{n}"), &commands);
         for ((id, argv, asked), (said, status)) in claims.iter().zip(&answers) {
             let holds = match asked {
@@ -2287,7 +2288,7 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
 
 /// What the input chain of `written` accepts on the device `device`: each
 /// rule's port, and whether it accepts one address alone.
-fn accepted_on(written: &str, device: &str) -> Vec<(atomos_config::schema::firewall::Port, bool)> {
+fn accepted_on(written: &str, device: &str) -> Vec<(atomos_port::Port, bool)> {
     let input = written
         .split("chain input {")
         .nth(1)
@@ -2302,12 +2303,8 @@ fn accepted_on(written: &str, device: &str) -> Vec<(atomos_config::schema::firew
         .filter_map(|rule| {
             let words: Vec<&str> = rule.split(' ').collect();
             let at = words.iter().position(|word| *word == "dport")?;
-            let port = atomos_config::schema::firewall::parse_port(&format!(
-                "{}/{}",
-                words[at - 1],
-                words[at + 1]
-            ))
-            .unwrap_or_else(|| panic!("{rule}: no port"));
+            let port = atomos_port::Port::read(&format!("{}/{}", words[at - 1], words[at + 1]))
+                .unwrap_or_else(|| panic!("{rule}: no port"));
             Some((port, rule.contains(" ip saddr ")))
         })
         .collect();
@@ -2358,9 +2355,9 @@ fn what_the_internet_reaches_is_what_the_ruleset_accepts_and_the_scan_expects_no
             let mut listed: Vec<_> = atomos_config::openings::internet_reachable(&built.config)
                 .iter()
                 .filter(|opening| opening.network() == network)
-                .map(|opening| atomos_config::schema::firewall::Port {
-                    protocol: opening.protocol(),
-                    number: opening.port(),
+                .map(|opening| {
+                    atomos_port::Port::new(opening.protocol(), opening.port())
+                        .expect("an opening reachable from the internet names a port")
                 })
                 .collect();
             listed.sort();
@@ -2369,7 +2366,7 @@ fn what_the_internet_reaches_is_what_the_ruleset_accepts_and_the_scan_expects_no
             ports.dedup();
             assert_eq!(ports, listed, "{network}:\n{written}");
             let id = format!("firewall:answers/{network}");
-            let Some(atomos_config::expectations::Check::Exposed {
+            let Some(atomos_test_world::claim::Check::Exposed {
                 ports: scanned,
                 answered: true,
                 ..

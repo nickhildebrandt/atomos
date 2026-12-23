@@ -162,6 +162,10 @@ atomos-node = { workspace = true }
 # An app's unit's name, written by the one function every service that
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
+# A port with its protocol, as the configuration names one: the firewall's
+# rules and the reflector's are written from the type (archreview-r20
+# R20-13).
+atomos-port = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit
 # writer puts in the unit.
@@ -283,6 +287,9 @@ atomos-recipe = { workspace = true }
 # name: written again in the module and held equal to the program's own
 # here, so that the build links nothing of the feed's (decision 0205).
 atomos-search-feed = { workspace = true }
+# The claims the modules' tests read back from the configuration, as the
+# test daemon reads them: the protocol's types, which no module needs.
+atomos-test-world = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and

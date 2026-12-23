@@ -50,13 +50,13 @@ use std::collections::BTreeSet;
 use atomos_config::error::Location;
 use atomos_config::openings::REFLECTOR_SEARCH_PORT;
 use atomos_config::reflection::{self, MDNS_UNIT, SSDP_UNIT, TABLE};
-use atomos_config::schema::firewall::Protocol;
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
+use atomos_port::Protocol;
 use atomos_program_manifest::{
     Kind, Limits, Network, ProgramManifest, Recovery, Restart, SystemCalls,
 };
@@ -390,8 +390,8 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_config::reflection::{Pair, Reach};
-    use atomos_config::schema::firewall::Protocol;
     use atomos_modulekit::module::Error;
+    use atomos_port::Protocol;
     use atomos_reflect::table::{self, Table};
 
     use super::{declared_at, held_to_the_reader, reach_of, tabled};

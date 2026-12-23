@@ -29,6 +29,7 @@ mod media;
 
 use atomos_ingress_definition::attachment::Protection;
 use atomos_ingress_definition::units;
+use atomos_test_world::claim::Argv;
 
 use super::{
     AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted,
@@ -957,16 +958,14 @@ fn from_outside() -> Vec<Expectation> {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandOutputExcludes {
-            argv: [
+            argv: Argv::from([
                 "systemctl",
                 "list-units",
                 "--all",
                 "--plain",
                 "--no-legend",
                 "--type=socket",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "sshd-".to_owned(),
         },
     };
@@ -993,9 +992,7 @@ fn from_outside() -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
-                argv: ["systemctl", "show", "--property=LoadState", unit]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["systemctl", "show", "--property=LoadState", unit]),
                 needle: "LoadState=masked".to_owned(),
             },
         }
@@ -1019,16 +1016,14 @@ fn from_outside() -> Vec<Expectation> {
         // asked in -- the service's properties before the unit's -- and
         // [`SYSTEMD_READ_AT`] is the version that is so.
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "systemctl",
                 "show",
                 "--property=ImportCredential",
                 "--property=LoadState",
                 "--",
                 import.asked,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "ImportCredential=\nLoadState=loaded\n".to_owned(),
         },
     });
@@ -1079,9 +1074,7 @@ fn importers_absent() -> impl Iterator<Item = Expectation> {
                 // `LoadState=not-found` is what `show` says of a unit no file of
                 // which is anywhere systemd reads units.
                 check: Check::CommandOutputContains {
-                    argv: ["systemctl", "show", "--property=LoadState", unit]
-                        .map(str::to_owned)
-                        .to_vec(),
+                    argv: Argv::from(["systemctl", "show", "--property=LoadState", unit]),
                     needle: "LoadState=not-found".to_owned(),
                 },
             }
@@ -1106,13 +1099,15 @@ fn no_snakeoil() -> Expectation {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                NO_SNAKEOIL.to_owned(),
-                "sh".to_owned(),
-                "/".to_owned(),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    NO_SNAKEOIL.to_owned(),
+                    "sh".to_owned(),
+                    "/".to_owned(),
+                ],
+            ),
         },
     }
 }
@@ -1602,12 +1597,10 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                script,
-                ATOMOS_UNITS.to_owned(),
-            ],
+                vec!["-c".to_owned(), script, ATOMOS_UNITS.to_owned()],
+            ),
         },
     });
 }
@@ -1810,12 +1803,10 @@ fn every_process_profiled(config: &Config) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                script,
-                CONTROL_GROUPS.to_owned(),
-            ],
+                vec!["-c".to_owned(), script, CONTROL_GROUPS.to_owned()],
+            ),
         },
     }
 }
@@ -1846,17 +1837,19 @@ fn nothing_denied() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "journal=$({}) || {{ echo 'the journal could not be read'; exit 2; }}\n\
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "journal=$({}) || {{ echo 'the journal could not be read'; exit 2; }}\n\
                      denied=$(printf '%s\\n' \"$journal\" | grep -F 'apparmor=\"DENIED\"')\n\
                      test -z \"$denied\" || {{ echo 'AppArmor refused, in this boot:'; \
                      printf '%s\\n' \"$denied\"; exit 1; }}\n",
-                    super::reading::read("--boot --output=cat --no-pager")
-                ),
-            ],
+                        super::reading::read("--boot --output=cat --no-pager")
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -1902,7 +1895,7 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     });
 }
@@ -2024,21 +2017,23 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "test \"{}\" = {RESOLVER_UNIT} && test \"{}\" = unbound && test -z \"{}{}\" && \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "test \"{}\" = {RESOLVER_UNIT} && test \"{}\" = unbound && test -z \"{}{}\" && \
                      case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
                      esac && {}",
-                    shown("FragmentPath"),
-                    shown("User"),
-                    shown("ExecStartPre"),
-                    shown("ExecStopPost"),
-                    shown("ExecReload"),
-                    gone.join(" && "),
-                ),
-            ],
+                        shown("FragmentPath"),
+                        shown("User"),
+                        shown("ExecStartPre"),
+                        shown("ExecStopPost"),
+                        shown("ExecReload"),
+                        gone.join(" && "),
+                    ),
+                ],
+            ),
         },
     })
 }
@@ -2046,24 +2041,28 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
 /// That `unit` is held under `ceiling`.
 fn confined_under(unit: &str, ceiling: u32) -> Check {
     Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "systemd-analyze".to_owned(),
-            "security".to_owned(),
-            format!("--threshold={ceiling}"),
-            unit.to_owned(),
-        ],
+            vec![
+                "security".to_owned(),
+                format!("--threshold={ceiling}"),
+                unit.to_owned(),
+            ],
+        ),
     }
 }
 
 /// That `unit` is running.
 fn running(unit: &str) -> Check {
     Check::CommandOutputContains {
-        argv: vec![
+        argv: Argv::new(
             "systemctl".to_owned(),
-            "show".to_owned(),
-            "--property=ActiveState".to_owned(),
-            unit.to_owned(),
-        ],
+            vec![
+                "show".to_owned(),
+                "--property=ActiveState".to_owned(),
+                unit.to_owned(),
+            ],
+        ),
         needle: "ActiveState=active".to_owned(),
     }
 }
@@ -2346,12 +2345,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputExcludes {
-                argv: vec![
+                argv: Argv::new(
                     "sysctl".to_owned(),
-                    "--all".to_owned(),
-                    "--pattern".to_owned(),
-                    format!("^net\\.ipv4\\.conf\\..*\\.{direction}_redirects$"),
-                ],
+                    vec![
+                        "--all".to_owned(),
+                        "--pattern".to_owned(),
+                        format!("^net\\.ipv4\\.conf\\..*\\.{direction}_redirects$"),
+                    ],
+                ),
                 needle: "= 1".to_owned(),
             },
         });
@@ -2458,14 +2459,16 @@ fn not_periodic(unit: &str) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
                      \"$(systemctl is-enabled {named})\" = disabled"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -2587,8 +2590,8 @@ fn set(key: &str, value: &str) -> Breaker {
     reassigned(key, value)
 }
 
-fn sysctl(key: &str) -> Vec<String> {
-    vec!["sysctl".to_owned(), "-n".to_owned(), key.to_owned()]
+fn sysctl(key: &str) -> Argv {
+    Argv::new("sysctl".to_owned(), vec!["-n".to_owned(), key.to_owned()])
 }
 
 /// Which kernel modules may load, asked of the kernel.
@@ -2667,13 +2670,14 @@ fn modules() -> Vec<Expectation> {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
+                vec![
                 "-c".to_owned(),
                 "configured=$(/usr/sbin/modprobe --showconfig) && ! printf '%s\\n' \"$configured\" \
                  | grep -qE '^(install|blacklist) squashfs( |$)'"
-                    .to_owned(),
-            ],
+                    .to_owned(),],
+            ),
         },
     });
     out.extend(module_tree());
@@ -2770,15 +2774,17 @@ fn module_tree() -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "! find {MODULE_TREE} -name '{module}.ko*' | grep -q . && \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "! find {MODULE_TREE} -name '{module}.ko*' | grep -q . && \
                          /usr/sbin/modprobe --config=/dev/null --show-depends {module} 2>&1 \
                          | grep -q 'not found'"
-                    ),
-                ],
+                        ),
+                    ],
+                ),
             },
         });
     }
@@ -2801,7 +2807,7 @@ fn module_tree() -> Vec<Expectation> {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), NEEDS_MET.to_owned()],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), NEEDS_MET.to_owned()]),
         },
     });
 

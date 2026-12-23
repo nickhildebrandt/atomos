@@ -36,7 +36,7 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
         .into_iter()
         .filter(|claim| claim.id.starts_with("system:hostname/") || claim.id == "system:fqdn")
         .map(|claim| {
-            let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+            let atomos_test_world::claim::Check::CommandSucceeds { argv } = claim.check else {
                 panic!("a command: {:?}", claim.check);
             };
             (claim.id, argv.last().cloned().unwrap_or_default())
@@ -120,7 +120,7 @@ fn a_class_s_device_claims_to_be_told_apart_from_another_of_its_class() {
     );
     assert_eq!(
         kiosk[0].check,
-        atomos_config::expectations::Check::Apart {
+        atomos_test_world::claim::Check::Apart {
             network: "lan".to_owned()
         }
     );

@@ -13,6 +13,8 @@
 //! in full -- opened by that seal at this boot, or sealed so at this boot --
 //! and that the moment its seal opens in is over (decisions 0065, 0258).
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
 use crate::schema::vault::{
@@ -61,7 +63,7 @@ fn not_opened(way: &str, origin: &dyn Fn() -> Origin, falls_back: bool) -> Vec<E
         level: Level::Two,
         origin: origin(),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     };
     let mut claims = vec![claim(
@@ -137,12 +139,14 @@ fn ordered_after_the_bus(origin: Origin) -> Expectation {
 /// What systemd shows of the keyring's `property`, holding `needle`.
 fn shows(property: &str, needle: String) -> Check {
     Check::CommandOutputContains {
-        argv: vec![
+        argv: Argv::new(
             "systemctl".to_owned(),
-            "show".to_owned(),
-            format!("--property={property}"),
-            KEYRING_UNIT.to_owned(),
-        ],
+            vec![
+                "show".to_owned(),
+                format!("--property={property}"),
+                KEYRING_UNIT.to_owned(),
+            ],
+        ),
         needle,
     }
 }
@@ -276,7 +280,10 @@ fn sealed_in_full(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), sealed_in_full_said()],
+            argv: Argv::new(
+                "sh".to_owned(),
+                vec!["-c".to_owned(), sealed_in_full_said()],
+            ),
         },
     }
 }
@@ -333,12 +340,10 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
             origin: origin.clone(),
             // An entry's line is its name and a tab: only an entry has one.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "grep".to_owned(),
-                    "-qP".to_owned(),
-                    format!("^{entry}\\t"),
-                    CARRIED.to_owned(),
-                ],
+                    vec!["-qP".to_owned(), format!("^{entry}\\t"), CARRIED.to_owned()],
+                ),
             },
             breaker: Breaker::Commands {
                 breaks: format!("{aside} && sed -i '/^{entry}\t/d' {CARRIED}"),
@@ -357,13 +362,11 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
             // Its entries, in the order the file keeps them -- by name -- and
             // no other.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec![
                     "-c".to_owned(),
                     format!(
                         "test \"$(grep -P '\\t' {CARRIED} | cut -f1 | tr '\\n' ' ')\" = '{listed}'"
-                    ),
-                ],
+                    ),]),
             },
             breaker: Breaker::Commands {
                 breaks: format!("{aside} && printf 'stranger\\tAAAA\\n' >> {CARRIED}"),

@@ -4,6 +4,7 @@
 //! tunnel.
 
 use atomos_config::error::Error;
+use atomos_test_world::claim::Argv;
 
 use super::{
     BERLIN_DESK, LINKED, assembled, origin, project_file, router, two_sites_and, two_sites_project,
@@ -45,7 +46,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
             },
             entry: "wireguard_ber-ham_gw-berlin".to_owned(),
             address: "192.168.10.1/32".to_owned(),
-            port: 51_820,
+            port: atomos_port::Port::udp(51_820).number,
             port_at: None,
             sends: vec!["lan-ber".to_owned()],
             keepalive: true,
@@ -107,7 +108,7 @@ fn an_end_with_no_fixed_address_is_dialled_at_the_domain_its_dyndns_keeps() {
 
 #[test]
 fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let machines = two_sites(
         LINKED,
@@ -150,7 +151,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     assert_eq!(
         carries.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "ping",
                 "-c",
                 "1",
@@ -159,9 +160,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
                 "-I",
                 "192.168.10.1",
                 "192.168.20.1"
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     assert_eq!(

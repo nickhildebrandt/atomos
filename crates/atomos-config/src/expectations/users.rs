@@ -14,6 +14,8 @@
 //! password is refused is asked of it, because asking the running system
 //! would need a password to try -- a stop-short, written down here.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, quoted};
 use crate::schema::User;
 
@@ -31,7 +33,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
+                argv: Argv::new("getent".to_owned(), vec!["passwd".to_owned(), name.clone()]),
                 needle: format!("{name}:"),
             },
         });
@@ -60,7 +62,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 Origin::written("users.shell", user.shell.as_ref().map(|s| s.defined.line()))
             },
             check: Check::CommandOutputContains {
-                argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
+                argv: Argv::new("getent".to_owned(), vec!["passwd".to_owned(), name.clone()]),
                 needle: user.login_shell().to_owned(),
             },
         });
@@ -79,11 +81,13 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 check: Check::CommandOutputContains {
                     // The system range, which is what `adduser --system` uses and
                     // what tells a service account from a person's at a glance.
-                    argv: vec![
+                    argv: Argv::new(
                         "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!("id -u {name} | awk '$1 < 1000 {{ print \"system\" }}'"),
-                    ],
+                        vec![
+                            "-c".to_owned(),
+                            format!("id -u {name} | awk '$1 < 1000 {{ print \"system\" }}'"),
+                        ],
+                    ),
                     needle: "system".to_owned(),
                 },
             });
@@ -93,7 +97,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 level: Level::Two,
                 origin,
                 check: Check::CommandOutputContains {
-                    argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
+                    argv: Argv::new("getent".to_owned(), vec!["passwd".to_owned(), name.clone()]),
                     needle: "/nonexistent".to_owned(),
                 },
             });
@@ -200,6 +204,6 @@ fn accounts(command: &str) -> Breaker {
 
 /// A script, for a claim whose answer is its yes or no. The names put into one
 /// are held to a login name's characters.
-fn shell(script: &str) -> Vec<String> {
-    vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()]
+fn shell(script: &str) -> Argv {
+    Argv::from(["sh", "-c", script])
 }

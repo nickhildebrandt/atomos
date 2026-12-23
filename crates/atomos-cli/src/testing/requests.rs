@@ -12,27 +12,7 @@ use std::path::Path;
 use anyhow::anyhow;
 use atomos_config::schema::operator_tests::LONGEST_BODY;
 use atomos_modulekit::sources::{Error, Source, Sources};
-
-/// The kinds of a page's claim, whose line says a request's content.
-const PAGES: [&str; 4] = ["http", "http-not", "http-node", "http-node-not"];
-
-/// Where in a page's line, counted from its kind, the file its content is
-/// read from and the content itself are: after the network, the machine's
-/// network, the URL, the status, the seconds, the method and the media
-/// type (docs/boot/testd.md).
-const FROM: usize = 8;
-const CONTENT: usize = 9;
-
-/// The kind of a claim's line, after its id, level and origin -- or, where
-/// it is about work not built yet, of the claim inside it, after `unbuilt`
-/// and why (docs/boot/testd.md): where in `fields` it is.
-fn kind_at(fields: &[String]) -> usize {
-    let mut at = 3;
-    while fields.get(at).is_some_and(|kind| kind == "unbuilt") {
-        at += 2;
-    }
-    at
-}
+use atomos_test_world::claim::Claim;
 
 /// What the image `uki` carries, as a test of the configuration it was
 /// built from has it: its claims' requests filled in ([`filled`]) from
@@ -43,14 +23,16 @@ fn kind_at(fields: &[String]) -> usize {
 /// As [`super::carried`] and [`filled`].
 pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carried, anyhow::Error> {
     let mut carried = super::carried(uki)?;
-    carried.claims = filled(&carried.claims, places)?;
+    filled(&mut carried.claims, places)?;
     Ok(carried)
 }
 
 /// `claims`, every page's request with the content of the file it names
-/// filled in, in base64: read relative to the file that names it -- the
-/// machine's own, `machine`, or its project's, `project`, for a test the
-/// project file writes, which its origin says.
+/// filled in, in base64 -- inside a claim about work not built yet as well:
+/// read relative to the file that names it -- the machine's own, `machine`,
+/// or its project's, `project`, for a test the project file writes, which
+/// its origin says. A request with no file, or whose content is there
+/// already, is left as it is.
 ///
 /// # Errors
 ///
@@ -58,35 +40,25 @@ pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carri
 /// which no source is followed through -- or holds more than
 /// [`LONGEST_BODY`] bytes: said with the claim and the file, before
 /// anything is booted.
-fn filled(claims: &str, (machine, project): (&Path, &Path)) -> Result<String, anyhow::Error> {
+fn filled(claims: &mut [Claim], (machine, project): (&Path, &Path)) -> Result<(), anyhow::Error> {
     let in_project = format!("{}: ", atomos_config::project::FILE);
-    let mut filled = String::with_capacity(claims.len());
-    for line in claims.split_inclusive('\n') {
-        let (text, end) = line
-            .strip_suffix('\n')
-            .map_or((line, ""), |text| (text, "\n"));
-        let mut fields: Vec<String> = text.split('\t').map(str::to_owned).collect();
-        let kind = kind_at(&fields);
-        let (from_at, content_at) = (kind + FROM, kind + CONTENT);
-        let asks = fields.len() > content_at
-            && PAGES.contains(&fields[kind].as_str())
-            && fields[from_at] != "-"
-            && fields[content_at] == "-";
-        if asks {
-            let from = atomos_test_world::unescape(&fields[from_at]);
-            let beside = if fields[2].starts_with(&in_project) {
-                project
-            } else {
-                machine
-            };
-            let content = read(&Sources::new(directory_of(beside)), &from)
-                .map_err(|why| anyhow!("the claim {} sends {from:?}, and {why}", fields[0]))?;
-            fields[content_at] = atomos_cryptography::base64::encode(&content);
+    for claim in claims {
+        let beside = if claim.origin.starts_with(&in_project) {
+            project
+        } else {
+            machine
+        };
+        let Some(body) = claim.check.body_mut() else {
+            continue;
+        };
+        if body.content.is_some() {
+            continue;
         }
-        filled.push_str(&fields.join("\t"));
-        filled.push_str(end);
+        let content = read(&Sources::new(directory_of(beside)), &body.from)
+            .map_err(|why| anyhow!("the claim {} sends {:?}, and {why}", claim.id, body.from))?;
+        body.content = Some(atomos_cryptography::base64::encode(&content));
     }
-    Ok(filled)
+    Ok(())
 }
 
 /// The directory a file is in: `.` for one named without a directory.
@@ -116,7 +88,28 @@ fn read(sources: &Sources, from: &str) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LONGEST_BODY, filled};
+    use super::LONGEST_BODY;
+
+    /// `claims`, a claims file, with its requests filled in as [`super::filled`]
+    /// fills them, written again as the build writes it.
+    fn filled(
+        claims: &str,
+        places: (&std::path::Path, &std::path::Path),
+    ) -> Result<String, anyhow::Error> {
+        let mut claims = crate::testing::tests::claims_of(claims);
+        super::filled(&mut claims, places)?;
+        Ok(claims
+            .iter()
+            .map(|claim| {
+                atomos_test_world::claim::written(
+                    &claim.id,
+                    claim.level,
+                    &claim.origin,
+                    &claim.check,
+                )
+            })
+            .collect())
+    }
 
     /// A page's line as the build writes it (docs/boot/testd.md), from
     /// `origin`, its request's content read from `from`.
@@ -198,30 +191,30 @@ mod tests {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
         let longest = usize::try_from(LONGEST_BODY).expect("a size");
-        std::fs::write(at.join("longest"), vec![b'a'; longest]).expect("written");
-        std::fs::write(at.join("longer"), vec![b'a'; longest + 1]).expect("written");
-        std::fs::create_dir(at.join("folder")).expect("a directory");
-        std::os::unix::fs::symlink("longest", at.join("link")).expect("a link");
+        std::fs::write(at.join("longest.json"), vec![b'a'; longest]).expect("written");
+        std::fs::write(at.join("longer.json"), vec![b'a'; longest + 1]).expect("written");
+        std::fs::create_dir(at.join("folder.json")).expect("a directory");
+        std::os::unix::fs::symlink("longest.json", at.join("link.json")).expect("a link");
         // A tebibyte, sparse: refused by its size, never read into memory.
-        std::fs::File::create(at.join("huge"))
+        std::fs::File::create(at.join("huge.json"))
             .expect("created")
             .set_len(1 << 40)
             .expect("a sparse tebibyte");
         let file = at.join("gw.atomos.yaml");
         let asked = |from: &str| filled(&page("put", "tests.http:9", from), (&file, &file));
-        assert!(asked("longest").is_ok());
+        assert!(asked("longest.json").is_ok());
         for (from, said) in [
             (
-                "longer",
+                "longer.json",
                 "it holds 1048577 bytes, where a request's content is 1048576 at most",
             ),
             (
-                "huge",
+                "huge.json",
                 "it holds 1099511627776 bytes, where a request's content is 1048576 at most",
             ),
-            ("folder", "it is a directory"),
-            ("link", "it is a symbolic link"),
-            ("missing", ""),
+            ("folder.json", "it is a directory"),
+            ("link.json", "it is a symbolic link"),
+            ("missing.json", ""),
         ] {
             let refused = asked(from).expect_err("refused").to_string();
             assert!(

@@ -7,7 +7,7 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
-use super::{Address, CROSSING, Device, Joined, Network, Prober, RUN, Side, Stand, run};
+use super::{Address, Asked, CROSSING, Device, Joined, Network, Prober, RUN, Side, Stand, run};
 use crate::answer::Answer;
 
 /// The devices as `atomos test` hands them, a line each -- the network, the
@@ -151,13 +151,16 @@ impl Prober {
         match self.stood_as(network, name) {
             Ok(joined) if !out => handshaken(joined),
             Ok(joined) => match self.world() {
-                Some(world) => match Self::reachable(&joined.namespace, world, CROSSING) {
-                    Ok(true) => Answer::Ok,
-                    Ok(false) => Answer::Failed(format!(
-                        "{CROSSING} at {world}, the world's, does not answer through the tunnel"
-                    )),
-                    Err(why) => Answer::Failed(why),
-                },
+                Some(world) => {
+                    match Self::reachable(&joined.namespace, world, Asked::Port(CROSSING)) {
+                        Ok(true) => Answer::Ok,
+                        Ok(false) => Answer::Failed(format!(
+                            "{} at {world}, the world's, does not answer through the tunnel",
+                            CROSSING.written()
+                        )),
+                        Err(why) => Answer::Failed(why),
+                    }
+                }
                 None => unasked("the prober is not the world beyond the machine".to_owned()),
             },
             Err(why) => unasked(why),
@@ -289,8 +292,70 @@ fn handshaken(joined: &Joined) -> Answer {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::standing_nowhere;
+    use super::super::{Device, Joined};
     use super::devices;
+    use crate::answer::Answer;
     use crate::probe::layout::networks;
+
+    /// The sensor on the VPN the machine runs at 10.99.0.1, as `atomos test`
+    /// hands it.
+    fn sensor() -> Device {
+        let networks = networks(
+            "external\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n",
+        )
+        .expect("networks");
+        let tunnels = crate::probe::world::world("tunnel\tvpn\t10.99.0.1/24\t51820\t-\t-\n")
+            .expect("the world")
+            .tunnels;
+        let handed = "vpn\tsensor-hall\t10.99.0.2\tcHJpdmF0ZQ==\tc2VydmVy\t51820\t10.99.0.0/24\n";
+        let mut stood = devices(handed, &networks, &tunnels).expect("read");
+        stood.pop().expect("the sensor")
+    }
+
+    #[test]
+    fn a_device_is_joined_only_where_the_prober_is_the_machine_s_way_to_it() {
+        // Partition: no device handed, a device and no way out of the
+        // prober's to the machine, a device stood as and no world beyond the
+        // machine, a device never handed; oracle: what the prober says of
+        // each, asking nothing of a network.
+        let mut prober = standing_nowhere();
+        prober.joining(Vec::new(), &[]).expect("nothing to join");
+        assert_eq!(
+            prober.joined.as_ref().err().map(String::as_str),
+            Some("no device handed")
+        );
+        prober
+            .joining(vec![sensor()], &[])
+            .expect("nothing stood up");
+        let unreached =
+            "a device joins from the internet, and the prober is not the machine's way to it";
+        assert_eq!(
+            prober.joined.as_ref().err().map(String::as_str),
+            Some(unreached)
+        );
+        assert_eq!(
+            prober.as_device("vpn", "sensor-hall", true),
+            Answer::Failed(format!("not asked: {unreached}"))
+        );
+        prober.joined = Ok(vec![Joined {
+            namespace: "device0".to_owned(),
+            interface: "join0".to_owned(),
+            endpoint: "203.0.113.1:51820".to_owned(),
+            device: sensor(),
+        }]);
+        assert_eq!(
+            prober.as_device("vpn", "sensor-hall", true),
+            Answer::Failed("not asked: the prober is not the world beyond the machine".to_owned())
+        );
+        let Answer::Failed(why) = prober.as_device("vpn", "camera", false) else {
+            panic!("a device never handed is stood as");
+        };
+        assert!(
+            why.starts_with("not asked: the test was handed no file of \"camera\" on \"vpn\""),
+            "{why}"
+        );
+    }
 
     #[test]
     fn a_device_is_stood_as_at_its_network_s_address_of_the_machine_s() {

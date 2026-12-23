@@ -30,10 +30,10 @@
 
 use atomos_config::filtering::{self, BOGONS};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
 use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr, parse_octets};
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
+use atomos_port::Protocol;
 use atomos_ruleset::evaluation::Included;
 use atomos_ruleset::proof::{self, Carried, Crossing, Intent, WayIn};
 use atomos_ruleset::rules::{self, Interval, protocols};

@@ -17,7 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use atomos_config::expectations::OPERATORS_TEST;
-use atomos_test_world::answer::{ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::answer::{Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::claim::{Check, Claim as Asked};
 
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +74,7 @@ impl Claim {
 /// (Q-187), by the `--leave-out` given: neither machine asked it. One in
 /// `here` the run answered itself, as it is there.
 pub(crate) fn answers(
-    claims: &str,
+    claims: &[Asked],
     (image, prober): (&str, &str),
     (left, here): (
         &std::collections::BTreeMap<String, String>,
@@ -83,26 +84,26 @@ pub(crate) fn answers(
     let from_the_image = heard(image, Speaker::Machine);
     let from_the_prober = heard(prober, Speaker::Prober);
     claims
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split('\t').collect();
-            let (id, origin) = (*fields.first()?, *fields.get(2)?);
-            let kind = match fields.get(3..) {
-                Some(["unbuilt", _, inner, ..]) => Some((*inner).to_owned()),
-                Some([kind, ..]) => Some((*kind).to_owned()),
-                _ => None,
+        .iter()
+        .map(|asked| {
+            let (id, origin) = (asked.id.as_str(), asked.origin.as_str());
+            // A claim about what is not built yet by the kind inside it.
+            let inner = match &asked.check {
+                Check::Unbuilt { claim, .. } => &**claim,
+                check => check,
             };
-            let artefact = kind.as_deref() == Some("artefact");
+            let kind = Some(inner.word().to_owned());
+            let artefact = matches!(inner, Check::ArtefactExists { .. });
             let claim = |answer, said: Option<&Line>| Claim {
                 kind: kind.clone(),
                 said: said.cloned().map(Box::new),
                 ..Claim::new(id, origin, answer)
             };
             if let Some(why) = left.get(id) {
-                return Some(claim(Answer::Unasked(why.clone()), None));
+                return claim(Answer::Unasked(why.clone()), None);
             }
             if let Some(answer) = here.get(id) {
-                return Some(claim(answer.clone(), None));
+                return claim(answer.clone(), None);
             }
             // The prober's answer where it asked, and otherwise the image's.
             let said = match from_the_prober.get(id) {
@@ -124,7 +125,7 @@ pub(crate) fn answers(
             // The line an answer of the machines' came from, and none for
             // what nobody asked.
             let said = said.filter(|said| said.verdict != Verdict::Elsewhere);
-            Some(claim(answer, said))
+            claim(answer, said)
         })
         .collect()
 }
@@ -246,8 +247,8 @@ pub(crate) fn operators(id: &str) -> bool {
 }
 
 /// Whether a claims file holds any of the operator's own tests.
-pub(crate) fn tests_in(claims: &str) -> bool {
-    claims.lines().any(|line| line.starts_with(OPERATORS_TEST))
+pub(crate) fn tests_in(claims: &[Asked]) -> bool {
+    claims.iter().any(Asked::operators)
 }
 
 /// The operator's own tests the image's daemon left to the prober: each it
@@ -265,17 +266,13 @@ pub(crate) fn left_to_the_prober(said: &str) -> Vec<String> {
     left
 }
 
-/// The claims of the claims file `claims` of the kind [`ATTACK`], by their
+/// The claims of `claims` that are attacks ([`Check::Attack`]), by their
 /// ids: what only a start's attack round asks (decision 0152).
-pub(crate) fn attacks(claims: &str) -> BTreeSet<String> {
+pub(crate) fn attacks(claims: &[Asked]) -> BTreeSet<String> {
     claims
-        .lines()
-        .filter_map(|line| {
-            let mut fields = line.split('\t');
-            let id = fields.next()?;
-            // After the id: its level, its origin, and its kind.
-            (fields.nth(2)? == ATTACK).then(|| id.to_owned())
-        })
+        .iter()
+        .filter(|claim| claim.attack())
+        .map(|claim| claim.id.clone())
         .collect()
 }
 
@@ -395,10 +392,10 @@ mod tests {
     };
 
     const CLAIMS: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
-        dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
+        dns:reaches/9.9.9.9\t4\tdns.upstream:12\tcommand-contains\tNOERROR\tdig\ta.root-servers.net\n\
         ssh:reachable/private\t4\tssh.reachable_from:20\tport-open\tprivate\ttcp/22\tprivate\n\
         ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
-        vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
+        vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tpath-is\t/run/x\tfile\n\
         services:ntp/dmz\t4\tnetworks.role:31\tport-open\tdmz\tudp/123\tdmz\n\
         output:built/uki\t1\ttarget:2\tartefact\tuki\n";
 
@@ -424,6 +421,13 @@ mod tests {
         TESTD probed failed services:ntp/dmz [networks.role:31]\tudp/123 at 172.16.20.1 does not answer from dmz\n\
         TESTD probed summary 2 answered, 1 failed\n";
 
+    /// The claims of `claims`, a claims file every line of which is one.
+    fn read(claims: &str) -> Vec<super::Asked> {
+        let (claims, unreadable) = atomos_test_world::claim::read(claims);
+        assert_eq!(unreadable, Vec::new());
+        claims
+    }
+
     fn answer<'a>(claims: &'a [super::Claim], id: &str) -> &'a Answer {
         &claims
             .iter()
@@ -444,9 +448,9 @@ mod tests {
             super::answered(line, Speaker::Machine).map(|claim| claim.given),
             Some(Given::Unjudged(why.clone()))
         );
-        let claims = "exhaustion:log_flood\t3\texhaustion:-\tattack\ttrue\n";
+        let claims = read("exhaustion:log_flood\t3\texhaustion:-\tattack\tworkload\ttrue\n");
         let said = format!("{line}\n");
-        let answered = super::answers(claims, (&said, ""), (&BTreeMap::new(), &BTreeMap::new()));
+        let answered = super::answers(&claims, (&said, ""), (&BTreeMap::new(), &BTreeMap::new()));
         assert_eq!(
             answer(&answered, "exhaustion:log_flood"),
             &Answer::Unjudged(why)
@@ -468,10 +472,10 @@ mod tests {
             left_to_the_prober(said),
             ["tests:telnet-closed", "tests:out"]
         );
-        assert!(tests_in(
+        assert!(tests_in(&read(
             "tests:out\t3\ttests.route:46\troutes\tprivate\tuplink\n"
-        ));
-        assert!(!tests_in(CLAIMS));
+        )));
+        assert!(!tests_in(&read(CLAIMS)));
     }
 
     #[test]
@@ -482,7 +486,7 @@ mod tests {
             "dns:reaches/9.9.9.9".to_owned(),
             "left out: --leave-out dns:reaches/".to_owned(),
         )]);
-        let claims = answers(CLAIMS, (IMAGE, PROBER), (&left, &BTreeMap::new()));
+        let claims = answers(&read(CLAIMS), (IMAGE, PROBER), (&left, &BTreeMap::new()));
         assert_eq!(
             answer(&claims, "dns:reaches/9.9.9.9"),
             &Answer::Unasked("left out: --leave-out dns:reaches/".to_owned())
@@ -493,7 +497,7 @@ mod tests {
     #[test]
     fn every_claim_has_one_answer_the_prober_s_where_it_asked() {
         let claims = answers(
-            CLAIMS,
+            &read(CLAIMS),
             (IMAGE, PROBER),
             (&BTreeMap::new(), &BTreeMap::new()),
         );
@@ -542,15 +546,15 @@ mod tests {
         // specification's answer line (docs/boot/testd.md, "What it says"):
         // the values after the reason, the kind the claims file's.
         let claims = "tests:forwarding\t3\ttests.sysctl:14:7\tfile-equals\t/proc/sys/net/ipv4/ip_forward\t0\n\
-            tests:page\t4\ttests.http:20:5\thttp\tlan\tlan\thttp://gw/\t200\t10\n\
-            vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
+            tests:page\t4\ttests.http:20:5\thttp\tlan\tlan\thttp://gw/\t200\t10\tGET\t-\t-\t-\n\
+            vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tpath-is\t/run/x\tfile\n\
             tests:quiet\t3\ttests.command:30:5\tcommand-succeeds\ttrue\n";
         let image = "TESTD failed tests:forwarding [tests.sysctl:14:7]\tit holds \"1\"\ttook=3\texpected=0\tfound=1\n\
             TESTD elsewhere tests:page [tests.http:20:5]\tasked from a network\n\
             TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits\n";
         let prober = "TESTD probed failed tests:page [tests.http:20:5]\tanswered with 404\tfrom=lan\ttook=41\texpected=200\tfound=404, \"\"\n";
         let answered = answers(
-            claims,
+            &read(claims),
             (image, prober),
             (&BTreeMap::new(), &BTreeMap::new()),
         );
@@ -584,7 +588,7 @@ mod tests {
         );
         assert_eq!(
             of("vault:sealed").kind.as_deref(),
-            Some("unit-active"),
+            Some("path-is"),
             "the claim inside"
         );
         let quiet = of("tests:quiet");
@@ -600,7 +604,11 @@ mod tests {
                     TESTD ok system:hostname/live [hostname:4]\n";
         assert_eq!(
             answer(
-                &answers(CLAIMS, (said, ""), (&BTreeMap::new(), &BTreeMap::new())),
+                &answers(
+                    &read(CLAIMS),
+                    (said, ""),
+                    (&BTreeMap::new(), &BTreeMap::new())
+                ),
                 "system:hostname/live"
             ),
             &Answer::Held
@@ -758,22 +766,6 @@ mod tests {
             broken("TESTD broken mended dns:forwards [dns.upstream:12]\tagain"),
             None
         );
-    }
-
-    #[test]
-    fn a_claim_whose_line_ends_at_its_origin_has_no_kind_and_is_answered_as_any() {
-        // Technique: boundary value over the claims file's fields; oracle:
-        // docs/boot/testd.md's claim line -- the kind is the fourth field,
-        // and a line of three carries none, still answered by the image.
-        let claims = answers(
-            "system:hostname/live\t4\thostname:4\n",
-            (IMAGE, PROBER),
-            (&BTreeMap::new(), &BTreeMap::new()),
-        );
-        assert_eq!(claims.len(), 1);
-        assert_eq!(claims[0].kind, None);
-        assert_eq!(claims[0].origin, "hostname:4");
-        assert_eq!(claims[0].answer, Answer::Held);
     }
 
     #[test]

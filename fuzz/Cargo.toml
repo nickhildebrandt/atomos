@@ -326,6 +326,9 @@ atomos-pools = { path = "../crates/atomos-pools" }
 # (`drive_pooler_engine`), and the rows it reads off its servers' answers
 # (`read_pooler_rows`).
 atomos-pooler = { path = "../crates/atomos-pooler" }
+# A port with its protocol, as the configuration and a claim write one
+# (`read_port`), and as a capture's segment is judged by (`read_capture`).
+atomos-port = { path = "../crates/atomos-port" }
 # The portal front end's readers of the person's settings: GVariant, GVDB,
 # dconf's profile and the compiled schemas; of a call, and of the tokens in
 # its options that name a request or a session (`read_portal_input`,
@@ -387,10 +390,11 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
-# (`read_world`), the world's clock as a line (`read_world_clock`), and a
-# test daemon's answer as `atomos test` reads it off a console
-# (`read_answer_line`), and a coverage run's answer as it reads that
-# (`read_coverage_answer`).
+# (`read_world`), the world's clock as a line (`read_world_clock`), the claims
+# file (`read_claims`), a test daemon's answer as `atomos test` reads it off a
+# console (`read_answer_line`), a coverage run's answer as it reads that
+# (`read_coverage_answer`), and what a claim of a machine's wires declares
+# (`read_traffic_declaration`, `read_capture`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
@@ -1309,6 +1313,14 @@ path = "targets/read_answer_line.rs"
 [[bin]]
 name = "read_coverage_answer"
 path = "targets/read_coverage_answer.rs"
+
+[[bin]]
+name = "read_claims"
+path = "targets/read_claims.rs"
+
+[[bin]]
+name = "read_port"
+path = "targets/read_port.rs"
 
 [[bin]]
 name = "read_xdp_attachment"

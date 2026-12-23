@@ -16,6 +16,7 @@
 //! (`atomos test`, a member of its cluster beside it).
 
 use atomos_feeds::sets::TABLE;
+use atomos_test_world::claim::Argv;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Takes, Why};
 use crate::project::{
@@ -98,12 +99,17 @@ pub(super) fn taken_by_an_attack(config: &Config) -> Takes {
 }
 
 /// `script`, run by the shell with `arguments` after it as `$0`, `$1`...
-fn shell(script: &str, arguments: &[&str]) -> Vec<String> {
-    ["sh", "-c", script]
-        .into_iter()
-        .chain(arguments.iter().copied())
-        .map(str::to_owned)
-        .collect()
+fn shell(script: &str, arguments: &[&str]) -> Argv {
+    let mut argv = Argv::from(["sh", "-c", script]);
+    argv.extend(arguments.iter().map(|argument| (*argument).to_owned()));
+    argv
+}
+
+/// `argv`, given up after `within`, as `timeout(1)` writes a duration.
+fn timed(within: &str, argv: &[String]) -> Argv {
+    let mut timed = Argv::from(["timeout", within]);
+    timed.extend(argv.iter().cloned());
+    timed
 }
 
 /// k3s's own client, asked as root with the configuration k3s writes for
@@ -240,7 +246,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: origin("sites.cluster"),
             check: Check::CommandOutputContains {
-                argv: vec!["sha256sum".to_owned(), K3S_PROGRAM.to_owned()],
+                argv: Argv::new("sha256sum".to_owned(), vec![K3S_PROGRAM.to_owned()]),
                 needle: format!("{K3S_SHA256}  {K3S_PROGRAM}"),
             },
         },
@@ -250,9 +256,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin("sites.cluster"),
             check: Check::CommandSucceeds {
-                argv: ["systemctl", "is-active", "--quiet", K3S_UNIT]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["systemctl", "is-active", "--quiet", K3S_UNIT]),
             },
         },
         // Ready as the API server says it: etcd answering with its quorum,
@@ -360,10 +364,7 @@ fn pod_security(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), POD_SECURITY_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(POD_SECURITY, &[POLICY]))
-                .collect(),
+            argv: timed(POD_SECURITY_WITHIN, &shell(POD_SECURITY, &[POLICY])),
         },
     }
 }
@@ -491,9 +492,9 @@ fn workload_objects(name: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), WORKLOAD_OBJECTS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                WORKLOAD_OBJECTS_WITHIN,
+                &shell(
                     WORKLOAD_OBJECTS,
                     &[
                         OBJECTS_POLICY,
@@ -504,8 +505,8 @@ fn workload_objects(name: &str, origin: Origin) -> Expectation {
                         REFUSAL,
                         CONTROLLERS,
                     ],
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }
@@ -538,10 +539,7 @@ fn pod_sources(name: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), POD_SOURCES_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(POD_SOURCES, &[name, PODS_SET]))
-                .collect(),
+            argv: timed(POD_SOURCES_WITHIN, &shell(POD_SOURCES, &[name, PODS_SET])),
         },
     }
 }
@@ -604,13 +602,13 @@ fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectati
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), PODS_RESOLVER_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                PODS_RESOLVER_WITHIN,
+                &shell(
                     PODS_RESOLVER_CLAIM,
                     &[name, PODS_RESOLVER, address.unwrap_or("")],
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }
@@ -629,9 +627,9 @@ fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), TLS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                TLS_WITHIN,
+                &shell(
                     TLS,
                     &[
                         &cluster.address,
@@ -640,8 +638,8 @@ fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
                         &certificate,
                         &key,
                     ],
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }
@@ -678,17 +676,17 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
             origin,
             check: Check::Attack {
                 takes: Takes::Voter,
-                argv: ["timeout".to_owned(), BELOW_THE_BASE_WITHIN.to_owned()]
-                    .into_iter()
-                    .chain(shell(
+                argv: timed(
+                    BELOW_THE_BASE_WITHIN,
+                    &shell(
                         &below_the_base(),
                         &[
                             crate::layers::WORKLOAD,
                             PODS_SLICE,
                             &KUBELET_PORT.to_string(),
                         ],
-                    ))
-                    .collect(),
+                    ),
+                ),
             },
         },
     ]
@@ -773,7 +771,7 @@ mod tests {
             .expect("claimed")
             .check
         {
-            Check::CommandSucceeds { argv } | Check::Attack { argv, .. } => argv.clone(),
+            Check::CommandSucceeds { argv } | Check::Attack { argv, .. } => argv.to_vec(),
             other => panic!("{id}: {other:?}"),
         }
     }

@@ -18,8 +18,9 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_test_world::unescape;
+
 use crate::answer::output_within;
-use crate::claim::unescape;
 
 /// How long one of the commands that stand an access point up is given.
 const PATIENCE: Duration = Duration::from_secs(10);
