@@ -39,6 +39,9 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's id and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The start of poweroff.target, through the one client of systemd's
+# manager.
+atomos-systemd-client = { workspace = true }
 # The interface de.ts13.atomos.Power: Varlink, atomos's own (decision 0136).
 atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
