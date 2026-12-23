@@ -91,7 +91,12 @@ pub fn reaped(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
     let driver = std::env::current_exe()
         .map_err(Error::Program)
-        .map(|program| Program::new(program).arg("ci").args(arguments));
+        .map(|program| {
+            Program::new(program)
+                .with_the_caller_s_variables()
+                .arg("ci")
+                .args(arguments)
+        });
     match driver.and_then(|driver| reaping(&driver, &output)) {
         Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(u8::MAX)),
         Err(error) => {

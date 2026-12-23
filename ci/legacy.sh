@@ -5385,7 +5385,7 @@ stage_coverage() {
         case "$kind" in
             FAIL)
                 fail "$text (§7)"
-                action "cover the lines -- a list is lowered, never raised; ATOMOS_COVERAGE_GAPS=write writes what was measured" ;;
+                action "cover the lines -- a list is lowered, never raised; cargo xtask ci coverage --write-gaps writes what was measured" ;;
             NOTE) note "$text" ;;
         esac
     done <<<"$said"

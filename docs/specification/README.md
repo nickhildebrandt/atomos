@@ -306,6 +306,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/generate.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §7 | every generated file written again and checked; a stale file fails the stage, visibly |
 | crates/atomos-ci/src/hardware/ | major | [0263](../decisions/0263-the-hardware-test-harness.md); M22.33 | drives the hardware test harness from the developer's machine; a fault is a failed claim run |
 | crates/atomos-ci/src/history.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); Q-269; REQ-CI-387; REQ-CI-390; REQ-CI-391; REQ-CI-395 | the times each run took, kept a line per run; a lost line weakens the judge's measure, visibly |
+| crates/atomos-ci/src/inputs.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); M0.242; REQ-CI-601 | the caller's variables a job is handed, each with its reason and effect, and no other; a writer's mode handed to a job lets a gate write what it judges and pass |
 | crates/atomos-ci/src/json.rs | minor | [0200](../decisions/0200-the-ci-in-rust.md) | says where a JSON document does not parse |
 | crates/atomos-ci/src/judge.rs | critical | Q-269; Q-286; REQ-CI-392; REQ-CI-393; REQ-CI-394 | fails a run whose time is not its own; a wrong level or spread lets a regression pass the gate |
 | crates/atomos-ci/src/lib.rs | major | [0200](../decisions/0200-the-ci-in-rust.md) | the crate's surface |
