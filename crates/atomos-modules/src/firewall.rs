@@ -31,7 +31,7 @@
 //! | `fib saddr . mark . iif oif missing drop`, in `early` | Strict reverse-path filtering; loose on a tunnel. Where there are several ways out, what arrives by one is marked for the lookup to ask that one's table (Q-272) |
 //! | TCP flags no stack sends, dropped in `early` | A scan's or a flood's, before the tracker looks them up |
 //! | `limit name "handshakes.<network>.tcp<port>" notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into, but the backup's endpoint, which one address alone reaches | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are a file `atomos-init` writes for the table it sizes |
-//! | `udp dport <port> notrack`, and its answers in `early_output`, for `WireGuard` on a network the internet reaches into | A forged datagram is no entry of the table; `WireGuard` limits each sender's handshakes itself |
+//! | `udp dport <port> notrack`, and its answers in `early_output`, for `WireGuard` on a network the internet reaches into | A forged datagram is no entry of the table. Each sender's handshakes are counted by what the datagram carries (`@th,64,32 0x1000000`, an initiation), since no new conversation can be told of an untracked port; `WireGuard`'s own limiter stays behind it |
 //! | `ct timeout set "translated"`, in `translation` before each `masquerade`: after the tracker, which a timeout object needs | A connection this machine translates is remembered idle for 2 h 4 min (RFC 5382); every other for the kernel's five days |
 //! | `ip saddr @own.<way out> meta mark set <table>`, in `ways_out`, where there are several | What this machine sends from its address on one way out leaves by that one, its address learnt as what arrives asks for it (Q-272) |
 //! | `ip saddr @bogons drop`, on a network the internet reaches into | A new conversation from an address no internet sender has (RFC 6890), where this machine's own address is one the internet routes to |
@@ -103,7 +103,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::filtering::{self, WINDOW_SCALE};
-use atomos_config::openings::{self, Of};
+use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
     AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, Way,
@@ -162,11 +162,6 @@ struct Opening {
     /// Whether the SYN proxy answers it on its network's wire
     /// ([`filtering::is_proxied`]).
     proxied: bool,
-    /// Whether it is kept from the connection tracker, a `WireGuard` port on
-    /// a network the internet reaches into ([`filtering::is_untracked`]):
-    /// guarded by `WireGuard` itself, as a guard here counts new connections
-    /// and an untracked packet is never one.
-    untracked: bool,
     /// The one IPv4 address it is accepted from, where it is narrowed to
     /// one: the backup's endpoint, which one peer alone logs in at.
     peer: Option<String>,
@@ -177,25 +172,18 @@ struct Opening {
     countries: Option<(String, String)>,
 }
 
-/// How much one client may have of one opening.
-///
-/// **Per client**, always, where the mechanism allows it. A single ceiling that
-/// one machine can exhaust is a denial of service with extra steps: the client
-/// that shouts would take the service away from everybody else, which is the
-/// thing a rate limit exists to prevent (§12).
+/// How one opening's limit is kept: the set that counts its sources, and
+/// how an IPv6 sender is counted -- the ruleset's own business -- around the
+/// limit the opening carries ([`atomos_config::openings::Limit`]), which
+/// is per source, always (§12).
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Flood {
     /// The set that remembers who has been asking, as it is named in the
     /// ruleset.
     set: String,
-    /// What counts as one client.
-    by: Who,
-    /// The ceiling, as nftables writes it.
-    rate: &'static str,
-    /// What is counted.
-    counting: Counting,
-    /// Why this number and not another, for whoever reads the ruleset.
-    because: &'static str,
+    /// The limit: what counts as one source, what is counted, the ceiling
+    /// and what it counts.
+    limit: Limit,
     /// Whether an IPv6 sender is counted by the /64 it is in on every
     /// network, not on the one the internet reaches into alone: for an
     /// opening whose connections each address holds a few of -- the
@@ -204,32 +192,6 @@ struct Flood {
     /// it chooses) would be as many clients, each with its share of the
     /// connections.
     by_prefix: bool,
-}
-
-/// What identifies one client.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Who {
-    /// Its address. What almost everything is counted by.
-    Address,
-    /// Its hardware address.
-    ///
-    /// For a service a client reaches **before it has an address**: a DHCP
-    /// discover comes from `0.0.0.0`, so counting by address would put every
-    /// client in the world into one bucket — and the first machine to misbehave
-    /// would take the address service away from the whole network.
-    Hardware,
-}
-
-/// Whether a limit counts packets or conversations.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Counting {
-    /// Every packet. Right for a service with no connections, where a packet
-    /// *is* a request.
-    EveryPacket,
-    /// Only the first packet of a new conversation. Right for anything over
-    /// TCP: it is what a flood looks like, and it does not put a ceiling on a
-    /// transfer somebody wanted.
-    NewConnection,
 }
 
 /// The state every machine starts from.
@@ -1416,18 +1378,17 @@ fn openings(config: &Config) -> Vec<Opening> {
         .map(|opening| {
             let flood = flood(&opening);
             let proxied = filtering::is_proxied(config, &opening);
-            let untracked = filtering::is_untracked(config, &opening);
-            let peer = match &opening.of {
+            let peer = match opening.of() {
                 atomos_config::openings::Of::Backup(address)
                 | atomos_config::openings::Of::Failover(address) => Some(address.clone()),
                 _ => None,
             };
-            let countries = match &opening.of {
+            let countries = match opening.of() {
                 Of::Service(_) => atomos_config::threats::narrowed_on(
                     config,
-                    &opening.from,
-                    opening.protocol,
-                    opening.port,
+                    opening.network(),
+                    opening.protocol(),
+                    opening.port(),
                 )
                 .map(|service| {
                     (
@@ -1442,11 +1403,10 @@ fn openings(config: &Config) -> Vec<Opening> {
             Opening {
                 countries,
                 proxied,
-                untracked,
-                from: opening.from,
-                protocol: opening.protocol,
-                port: opening.port,
-                because: opening.because,
+                from: opening.network().to_owned(),
+                protocol: opening.protocol(),
+                port: opening.port(),
+                because: opening.because().to_owned(),
                 flood,
                 peer,
             }
@@ -1454,229 +1414,43 @@ fn openings(config: &Config) -> Vec<Opening> {
         .collect()
 }
 
-/// How much of `opening` one client may have, by what it is for.
+/// How `opening`'s limit is kept: its set, named like every set the
+/// ruleset declares (see `route_limit`), and how it counts an IPv6 sender.
 fn flood(opening: &atomos_config::openings::Opening) -> Flood {
-    let from = &opening.from;
-    // Named like every set the ruleset declares: see `route_limit`.
-    let per_port = format!("{}{}.{from}", opening.protocol.word(), opening.port);
-    let (set, by, rate, because) = match &opening.of {
-        Of::Resolver => (
-            format!("served.dns.{from}"),
-            Who::Address,
-            DNS_RATE,
-            "queries from one client",
-        ),
-        Of::ResolverOverTcp => (
-            format!("served.dns_tcp.{from}"),
-            Who::Address,
-            DNS_RATE,
-            "the same, over TCP",
-        ),
-        Of::Dhcp => (
-            format!("served.dhcp.{from}"),
-            Who::Hardware,
-            DHCP_RATE,
-            "requests from one piece of hardware, which is what a client has before it has \
-             an address",
-        ),
-        Of::Clock => (
-            format!("served.ntp.{from}"),
-            Who::Address,
-            NTP_RATE,
-            "questions about the time from one client",
-        ),
-        Of::ClockKeys => (
-            format!("served.nts.{from}"),
-            Who::Address,
-            NTS_RATE,
-            "key exchanges for the clock from one client",
-        ),
-        Of::Ssh => (
-            format!("ssh.{from}"),
-            Who::Address,
-            SSH_RATE,
-            "attempts from one client",
-        ),
-        // An administrator's `atomos publish`: a report every quarter of a
-        // minute while it waits, and a push, never a flood.
-        Of::Receiver => (
-            format!("receive.{from}"),
-            Who::Address,
-            SSH_RATE,
-            "connections from one client",
-        ),
-        // The hub, or a machine fetching back: a pull is a connection a
-        // dataset and a few listings, never a flood.
-        Of::Backup(_) => (
-            format!("backup.{from}"),
-            Who::Address,
-            SSH_RATE,
-            "connections from one client",
-        ),
-        // The partner's DHCP server: the connections it keeps, its
-        // heartbeat's again while this one's is down.
-        Of::Failover(_) => (
-            format!("failover.{from}"),
-            Who::Address,
-            FAILOVER_RATE,
-            "connections from one client",
-        ),
-        // The ceiling counts the flows a peer starts, never what they carry.
-        Of::WireGuard(network) => (
-            format!("wireguard.{network}"),
-            Who::Address,
-            WIREGUARD_RATE,
-            "flows started from one address",
-        ),
-        Of::Link(link) => (
-            format!("link.{link}"),
-            Who::Address,
-            WIREGUARD_RATE,
-            "flows started from one address",
-        ),
-        Of::Reflector => (
-            format!("reflect.{per_port}"),
-            Who::Address,
-            REFLECTOR_RATE,
-            "packets from one client",
+    let from = opening.network();
+    let set = match opening.of() {
+        Of::Resolver => format!("served.dns.{from}"),
+        Of::ResolverOverTcp => format!("served.dns_tcp.{from}"),
+        Of::Dhcp => format!("served.dhcp.{from}"),
+        Of::Clock => format!("served.ntp.{from}"),
+        Of::ClockKeys => format!("served.nts.{from}"),
+        Of::Ssh => format!("ssh.{from}"),
+        Of::Receiver => format!("receive.{from}"),
+        Of::Backup(_) => format!("backup.{from}"),
+        Of::Failover(_) => format!("failover.{from}"),
+        Of::WireGuard(network) => format!("wireguard.{network}"),
+        Of::Link(link) => format!("link.{link}"),
+        // A set for each port, as a service's: multicast DNS, SSDP and the
+        // answers to the reflector's searches are three rules.
+        Of::Reflector => format!(
+            "reflect.{}{}.{from}",
+            opening.protocol().word(),
+            opening.port()
         ),
         // A set for each port: two ports of one service are two rules, and a
         // set is declared once.
-        Of::Service(service) => (
-            format!("service.{service}.{per_port}"),
-            Who::Address,
-            SERVICE_RATE,
-            match opening.protocol {
-                Protocol::Tcp => "connections from one client",
-                Protocol::Udp => "packets from one client",
-            },
+        Of::Service(service) => format!(
+            "service.{service}.{}{}.{from}",
+            opening.protocol().word(),
+            opening.port()
         ),
     };
     Flood {
         set,
-        by,
-        by_prefix: opening.of == Of::Receiver,
-        rate,
-        // By the protocol, as everywhere: a question over TCP is a handshake
-        // and several packets, and counting them all would hold a client to
-        // a fraction of the rate. A tunnel's ceiling counts the flows a peer
-        // starts, never what they carry.
-        counting: match (&opening.of, opening.protocol) {
-            (Of::WireGuard(_) | Of::Link(_), _) | (_, Protocol::Tcp) => Counting::NewConnection,
-            (_, Protocol::Udp) => Counting::EveryPacket,
-        },
-        because,
+        limit: *opening.limit(),
+        by_prefix: *opening.of() == Of::Receiver,
     }
 }
-
-/// How many queries one client may make of the resolver.
-///
-/// A machine at work makes a handful a second; a browser opening a page with
-/// fifty hosts on it makes a burst of perhaps a hundred -- an address of each
-/// family for every host, at once. Two hundred a second is several times that,
-/// and still two orders of magnitude below what a reflection attack needs to
-/// be useful; and the burst is said, because nftables' own is five packets,
-/// which drops a page's questions and leaves the browser waiting five seconds
-/// to ask again.
-const DNS_RATE: &str = "200/second burst 100 packets";
-
-/// How often one piece of hardware may ask for an address.
-///
-/// A client asks when it arrives and then twice per lease. Sixty a minute is a
-/// machine rebooting in a loop and still being served; it is nowhere near what
-/// it takes to exhaust a pool. The XDP program in front of the stack holds a
-/// known client to the same (decision 0086); what bounds a flood of made-up
-/// clients is its budget for newcomers, which no rule per address can be.
-const DHCP_RATE: &str = "60/minute";
-
-/// How often one client may ask what time it is.
-///
-/// A client polls every sixty-four seconds at its most eager. Sixty a minute is
-/// sixty times that -- and a client starting up asks several times at once
-/// (chrony's `iburst`), which the burst lets through.
-const NTP_RATE: &str = "60/minute burst 8 packets";
-
-/// How often one client may agree the keys of its clock with this machine
-/// (Q-263).
-///
-/// A client agrees them when it starts, and again when it has used up the
-/// cookies they gave it -- eight, one an exchange, most of a day at its most
-/// eager. Thirty a minute is a machine restarting chrony in a loop and still
-/// being served, and a handshake of TLS each is a cost a flood would pay.
-const NTS_RATE: &str = "30/minute";
-
-/// How often one client may start an SSH connection, and how many at once.
-///
-/// A person makes one, or a few if they are careless with a terminal. Thirty a
-/// minute leaves that untouched and makes a password-guessing run — which
-/// cannot succeed here anyway, since there are no passwords — pointless as well
-/// as slow. The burst is said rather than left to nftables' own five: the
-/// prober waits on it after an SSH audit, which opens four connections
-/// (atomos-testd's `AUDIT_REFILL`), and a test holds the two to the same
-/// numbers.
-pub const SSH_PER_MINUTE: u32 = 30;
-/// See [`SSH_PER_MINUTE`].
-pub const SSH_BURST: u32 = 5;
-/// The two as the rule says them, which a test holds to them.
-const SSH_RATE: &str = "30/minute burst 5 packets";
-
-/// How often a router pair's partner may begin a connection to this
-/// member's failover (decision 0128), the one address its port admits.
-///
-/// The partner keeps a connection open for each of its threads that asks
-/// (`kea::FAILOVER_THREADS`, four), and sends a heartbeat every two seconds;
-/// while this member's Kea is down -- stopped, restarted, or between
-/// renewals of its certificate -- each heartbeat begins a connection anew,
-/// thirty a minute, which SSH's ceiling would spend whole. Twice that, and
-/// a burst that lets every thread's connection through with its SYN sent
-/// again a few times, once this Kea is back and its partner syncs with it:
-/// measured with each member's own ruleset loaded (measurement 0114).
-const FAILOVER_RATE: &str = "120/minute burst 30 packets";
-
-/// How often one address may start a `WireGuard` flow.
-///
-/// A peer starts one when it comes up, again when its address or its port
-/// changes -- a phone moving between networks, a NAT that forgot it -- and
-/// again after lying idle longer than the kernel remembers the flow. Its
-/// handshakes, and everything its tunnel carries, ride the flow it started,
-/// which nothing here counts. Thirty a minute leaves room for several peers
-/// behind one address -- an office's NAT -- coming up together.
-const WIREGUARD_RATE: &str = "30/minute";
-
-/// How often one client may reach a service of the operator's own (M3.22).
-///
-/// As with the database, this project does not know what the program does,
-/// so the number is the one ordinary use cannot reach: a browser opens six
-/// connections to a host at once, and a page of a hundred files a few dozen;
-/// three hundred new connections a second from one address, fifty at once,
-/// is not a person. It counts connections over TCP, never what is inside
-/// one; over UDP every packet, which a service that streams over UDP may
-/// find too few -- the next slice's to say, with a field of its own if one
-/// is needed.
-const SERVICE_RATE: &str = "300/second burst 50 packets";
-
-/// How many packets one client may send the reflector of multicast DNS and
-/// SSDP (roadmap M5.68), on each of its ports: a set for each, as a
-/// service's -- multicast DNS, SSDP and the answers to the reflector's
-/// searches are three rules.
-///
-/// The reflector holds each sender to its own budget, 20 packets a second
-/// and 50 at once (`atomos_reflect::limit::PER_SENDER`), and drops and
-/// counts what is over it, where a person reading its journal sees who.
-/// This ceiling is the kernel's, deliberately above that one -- five times
-/// the rate, and twice the burst -- so that the reflector's own budget is
-/// what an ordinary chatty device meets, and this one a flood that should
-/// never reach the program at all: a device announcing its services as it
-/// joins a network sends a few dozen packets at once, a phone browsing
-/// asks a few a second.
-const REFLECTOR_RATE: &str = "100/second burst 100 packets";
-
-/// How many echoes one client may send this machine (Q-255).
-///
-/// `ping` sends one a second; a monitor that watches a few addresses sends a
-/// few. Ten a second, and twenty at once, leaves both untouched and makes
-/// this machine no use to somebody who would have it answer a flood.
-const ECHO_RATE: &str = "10/second burst 20 packets";
 
 /// The set an echo's ceiling counts in, on `network`: named like every set
 /// the ruleset declares.
@@ -1751,15 +1525,15 @@ fn written(config: &Config, openings: &[Opening]) -> String {
         // the set refuses.
         let exposed = is_exposed(config, &opening.from);
         let set = &opening.flood.set;
-        let (ipv4, ipv6) = match opening.flood.by {
-            Who::Address => (
+        let (ipv4, ipv6) = match opening.flood.limit.by {
+            Source::Address => (
                 format!("update @{set}{SEEN} {{ ip saddr }}"),
                 Some(format!(
                     "update @{set}{SIXTY_FOUR}{SEEN} {{ {} }}",
                     ipv6_sender(config, opening).0
                 )),
             ),
-            Who::Hardware => (format!("update @{set}{SEEN} {{ ether saddr }}"), None),
+            Source::Hardware => (format!("update @{set}{SEEN} {{ ether saddr }}"), None),
         };
         for device in reached_over(config, opening) {
             let (protocol, port) = (opening.protocol.word(), opening.port);
@@ -1916,7 +1690,7 @@ fn pairs(config: &Config, from: &str, to: &str) -> Vec<(Device, Device)> {
 fn reached_over(config: &Config, opening: &Opening) -> Vec<String> {
     devices(config, &opening.from)
         .into_iter()
-        .filter(|device| device.wired || opening.flood.by == Who::Address)
+        .filter(|device| device.wired || opening.flood.limit.by == Source::Address)
         .map(|device| device.name)
         .collect()
 }
@@ -1929,14 +1703,16 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
     // And one per opening, which is where a rate limit keeps its count. These
     // are written rather than declared by anybody: §12 says every service is
     // rate limited and that nobody has to switch it on.
-    for opening in openings.iter().filter(|opening| !opening.untracked) {
+    for opening in openings {
         out.push_str(&sender_sets(config, opening));
     }
     for network in atomos_config::openings::echoed(config) {
         let _ = writeln!(
             out,
-            "\t# On {network}: echoes from one client, counted per packet at {ECHO_RATE}.\n\
+            "\t# On {network}: {}, counted per packet at {}.\n\
              \tset {} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n{}\t}}\n",
+            ECHO.counts,
+            ECHO.nft(),
             echo_set(network),
             IDLE.lines()
         );
@@ -1994,20 +1770,21 @@ fn sender_sets(config: &Config, opening: &Opening) -> String {
         out,
         "\t# On {}: {}, counted per {} at {}.",
         opening.from,
-        opening.flood.because,
-        match opening.flood.counting {
+        opening.flood.limit.counts,
+        match opening.flood.limit.counting {
             Counting::EveryPacket => "packet",
             Counting::NewConnection => "new connection",
+            Counting::HandshakeBegun => "handshake begun",
         },
-        opening.flood.rate
+        opening.flood.limit.nft()
     );
     let _ = writeln!(out, "\tset {} {{", opening.flood.set);
     let _ = writeln!(
         out,
         "\t\ttype {}",
-        match opening.flood.by {
-            Who::Address => "ipv4_addr",
-            Who::Hardware => "ether_addr",
+        match opening.flood.limit.by {
+            Source::Address => "ipv4_addr",
+            Source::Hardware => "ether_addr",
         }
     );
     // As many clients as a network can hold, and no memory until one of
@@ -2020,7 +1797,7 @@ fn sender_sets(config: &Config, opening: &Opening) -> String {
     out.push_str(&IDLE.lines());
     let _ = writeln!(out, "\t}}\n");
     // The same over IPv6, in a set of its own: see `ipv6_sender`.
-    if opening.flood.by == Who::Address {
+    if opening.flood.limit.by == Source::Address {
         let _ = writeln!(
             out,
             "\t# The same over IPv6, counted per {}.\n\
@@ -2035,9 +1812,9 @@ fn sender_sets(config: &Config, opening: &Opening) -> String {
     // carry a limit matches nothing, and an update into a full plain set
     // fails, so the accept that makes it refuses.
     if !is_exposed(config, &opening.from) {
-        let (ipv4, ipv6) = match opening.flood.by {
-            Who::Address => ("ipv4_addr", true),
-            Who::Hardware => ("ether_addr", false),
+        let (ipv4, ipv6) = match opening.flood.limit.by {
+            Source::Address => ("ipv4_addr", true),
+            Source::Hardware => ("ether_addr", false),
         };
         let _ = writeln!(out, "{}", seen_set(&opening.flood.set, ipv4));
         if ipv6 {
@@ -2087,7 +1864,7 @@ const NEW_KEPT: Expiry = Expiry(60);
 fn guards(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
     let echoed = atomos_config::openings::echoed(config);
-    if openings.iter().all(|opening| opening.untracked) && echoed.is_empty() {
+    if openings.is_empty() && echoed.is_empty() {
         return out;
     }
 
@@ -2103,15 +1880,11 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
     // `add` lapses ten minutes after its first packet however busy the
     // sender, and an accepted sender could outlive its count -- uncounted,
     // where the ceiling's set had meanwhile filled.
-    for opening in openings.iter().filter(|opening| !opening.untracked) {
-        let new = match opening.flood.counting {
-            Counting::EveryPacket => "",
-            Counting::NewConnection => " ct state new",
-        };
-        let key = match opening.flood.by {
-            Who::Address => "ip saddr",
-            Who::Hardware => "ether saddr",
-        };
+    for opening in openings {
+        let (new, key) = (
+            opening.flood.limit.counting.nft(),
+            opening.flood.limit.by.nft(),
+        );
         for device in reached_over(config, opening) {
             if opening.proxied && device == opening.from {
                 out.push_str(&proven(opening));
@@ -2122,10 +1895,10 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
                 opening.protocol.word(),
                 opening.port,
                 opening.flood.set,
-                opening.flood.rate,
-                opening.flood.because
+                opening.flood.limit.nft(),
+                opening.flood.limit.counts
             );
-            if opening.flood.by == Who::Address {
+            if opening.flood.limit.by == Source::Address {
                 let (key, per) = ipv6_sender(config, opening);
                 let _ = writeln!(
                     out,
@@ -2134,7 +1907,7 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
                     opening.protocol.word(),
                     opening.port,
                     opening.flood.set,
-                    opening.flood.rate,
+                    opening.flood.limit.nft(),
                 );
             }
         }
@@ -2146,9 +1919,11 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
             let _ = writeln!(
                 out,
                 "\t\tiifname \"{}\" icmp type echo-request update @{} {{ ip saddr limit rate over \
-                 {ECHO_RATE} }} drop\t# echoes from one client",
+                 {} }} drop\t# {}",
                 device.name,
-                echo_set(network)
+                echo_set(network),
+                ECHO.nft(),
+                ECHO.counts
             );
         }
     }
@@ -2168,8 +1943,8 @@ fn proven(opening: &Opening) -> String {
          handshake\n",
         port = opening.port,
         set = opening.flood.set,
-        rate = opening.flood.rate,
-        because = opening.flood.because,
+        rate = opening.flood.limit.nft(),
+        because = opening.flood.limit.counts,
     )
 }
 
@@ -2632,30 +2407,32 @@ mod tests {
     }
 
     #[test]
-    fn the_ssh_rule_says_the_rate_and_burst_its_numbers_are() {
-        assert_eq!(
-            super::SSH_RATE,
-            format!(
-                "{}/minute burst {} packets",
-                super::SSH_PER_MINUTE,
-                super::SSH_BURST
-            )
-        );
-    }
-
-    #[test]
     fn the_dhcp_limit_per_client_is_the_xdp_program_s() {
         // Decision 0086: the program in front of the stack lets a known
-        // client through at the rate the ruleset means, and nftables' own
-        // burst is five packets, which `60/minute` leaves unsaid.
+        // client through at the rate the ruleset means, its burst too.
+        // Technique: equivalence of two independent tables (oracle: the
+        // XDP program's own budget, which the kernel enforces first).
         use atomos_ingress::xdp::budgets::{Budget, Class, Scope, rate};
         let program = rate(Budget {
             class: Class::Dhcp,
             scope: Scope::Source,
         })
         .expect("a budget per client");
-        assert_eq!(super::DHCP_RATE, format!("{}/minute", program.frames));
-        assert_eq!((program.seconds, program.burst), (60, 5));
+        let limit = atomos_config::openings::DHCP;
+        assert_eq!(
+            (
+                u64::from(limit.rate.get()),
+                u64::from(limit.per.seconds()),
+                u64::from(limit.burst.get()),
+                limit.by
+            ),
+            (
+                program.frames,
+                program.seconds,
+                program.burst,
+                atomos_config::openings::Source::Hardware
+            )
+        );
     }
 
     #[test]

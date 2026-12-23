@@ -77,7 +77,11 @@ fn the_worked_example_validates() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("Configuration valid"), "{stdout}");
+<<<<<<< ours
     assert!(stdout.contains("\u{2502} Expectations  331"), "{stdout}");
+=======
+    assert!(stdout.contains("\u{2502} Expectations  316"), "{stdout}");
+>>>>>>> theirs
 }
 
 #[test]

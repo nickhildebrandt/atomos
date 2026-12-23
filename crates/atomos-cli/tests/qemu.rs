@@ -82,6 +82,9 @@ mod slotted;
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
+// Every topology of the protection matrix booted, by construction (Q-494).
+#[path = "qemu/protection.rs"]
+mod protection;
 
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]

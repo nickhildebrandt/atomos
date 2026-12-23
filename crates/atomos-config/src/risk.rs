@@ -9,7 +9,7 @@
 //! administrator -- and never that an existing finding stops holding the
 //! build (decision 0154).
 
-use crate::openings::{Of, openings};
+use crate::openings::{Of, internet_reachable};
 use crate::schema::Config;
 use crate::schema::networks::Role;
 use crate::warnings::Warning;
@@ -115,17 +115,16 @@ pub(crate) fn reach(config: &Config) -> Factor {
             why: "no network the internet reaches into".to_owned(),
         };
     }
-    let every = openings(config);
-    let mut public: Vec<String> = every
+    let reachable = internet_reachable(config);
+    let mut public: Vec<String> = reachable
         .iter()
-        .filter(|opening| config.is_exposed(&opening.from))
-        .filter(|opening| !matches!(opening.of, Of::WireGuard(_) | Of::Link(_)))
+        .filter(|opening| !matches!(opening.of(), Of::WireGuard(_) | Of::Link(_)))
         .map(|opening| {
             format!(
                 "{} on {}/{}",
-                opening.because,
-                opening.protocol.word(),
-                opening.port
+                opening.because(),
+                opening.protocol().word(),
+                opening.port()
             )
         })
         .collect();
@@ -139,7 +138,7 @@ pub(crate) fn reach(config: &Config) -> Factor {
             why: format!("the internet reaches {}", public.join(", ")),
         };
     }
-    let tunnelled = every.iter().any(|opening| config.is_exposed(&opening.from));
+    let tunnelled = !reachable.is_empty();
     Factor {
         about: "reach",
         weight: u8::from(tunnelled),

@@ -175,11 +175,11 @@ What is opened, and from where. Nothing else is:
 | Opening | Protocol and port | From | Ceiling per client | Counted |
 | --- | --- | --- | --- | --- |
 | The resolver | `udp/53`, `tcp/53` | each `provider` network | 200 a second, a burst of 100, by address | every packet |
-| DHCP | `udp/67` | each `provider` network with a `dhcp` block | 60 a minute, **by hardware address** | every packet |
+| DHCP | `udp/67` | each `provider` network with a `dhcp` block | 60 a minute, a burst of 5, **by hardware address** | every packet |
 | The clock | `udp/123` | each `provider` network | 60 a minute, a burst of 8, by address | every packet |
-| SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
-| The keys of the clock | `tcp/4460` | each `provider` network, where the machine serves NTS | 30 a minute, by address | new connections |
-| A WireGuard access | `udp/<port>`, 51820 unless written | the exposed network | 30 a minute, by address | new flows |
+| SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, a burst of 5, by address | new connections |
+| The keys of the clock | `tcp/4460` | each `provider` network, where the machine serves NTS | 30 a minute, a burst of 5, by address | new connections |
+| A WireGuard access | `udp/<port>`, 51820 unless written | the exposed network | 60 a second, a burst of 256, by address | handshakes begun |
 | A router pair's DHCP failover | `tcp/8001` | each network the pair hands addresses out on -- provided, with `dhcp` -- **from the partner's own address there alone** | 120 a minute, a burst of 30, by address | new connections |
 | The reflector of multicast DNS and SSDP | `udp/5353`, `udp/1900`; `udp/61900`, the answers to its searches | each network that takes part in a reflected pair ([reflect](reflect.md)); the search port on each one whose announcements are reflected | 100 a second, a burst of 100, by address | every packet |
 
@@ -204,12 +204,19 @@ Why each number is what it is, as the module records it:
 - **SSH**: a person opens one connection, or a few. Thirty a minute leaves that
   untouched and makes a password-guessing run pointless as well as slow — it
   cannot succeed anyway, since there are no passwords.
-- **A WireGuard access** ([`wireguard`](wireguard.md)): a peer starts a flow
-  when it comes up, again when its address or its port changes — a phone
-  moving between networks, a NAT that forgot it — and again after lying idle
-  longer than the kernel remembers the flow. Its handshakes, and everything its
-  tunnel carries, ride the flow it started. Thirty a minute leaves room for
-  several peers behind one address coming up together.
+- **A WireGuard access or link** ([`wireguard`](wireguard.md)): its port,
+  where the internet reaches it, is kept from the connection tracker, so no
+  new conversation can be told of it; the ruleset counts what the datagram
+  carries instead -- a handshake's initiation begins with message type 1 and
+  three reserved zeros (`@th,64,32 0x1000000`) -- and never the tunnel's
+  data. The ceiling is a hub's: 256 peers behind one translated address, as a
+  branch office's site-to-site peers are, each beginning a handshake every two
+  minutes in steady state (about two a second together), every five seconds
+  while the hub is away (51 a second) and all at once when the line returns
+  -- so 60 a second and a burst of 256. WireGuard's own limiter in the kernel
+  (`ratelimiter.c`, 20 a second, 5 at once) stays behind it, counting while
+  handshakes queue; a source without the server's public key cannot make a
+  handshake's first MAC and is dropped unanswered.
 - **A router pair's DHCP failover** ([kea](kea.md#a-router-pair),
   [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)):
   the partner's Kea keeps a connection open for each of its threads that
@@ -218,7 +225,7 @@ Why each number is what it is, as the module records it:
   stopped, restarted, or between renewals of its certificate -- each
   heartbeat begins a connection anew, thirty a minute, which SSH's ceiling
   would spend whole. So the port has a ceiling of its own,
-  `FAILOVER_RATE`, `120/minute burst 30 packets`: twice that, and a burst
+  `openings::FAILOVER`, `120/minute burst 30 packets`: twice that, and a burst
   that lets every thread's connection through with its SYN sent again a
   few times, once the Kea is back and its partner syncs with it. Measured
   with each member's own ruleset loaded: 2 connections begun each way to
@@ -249,6 +256,13 @@ Why each number is what it is, as the module records it:
   `224.0.0.251:5353` and `239.255.255.250:1900`, and hear nothing sent to
   the machine's own, and the search port answers nothing it did not ask
   first.
+
+Every limit is part of the opening it guards (`atomos_config::openings::Limit`,
+no `Option`): the module writes what the opening carries, and the claim
+`firewall:limit/<network>/<protocol>/<port>` holds each on the running
+ruleset. The manual's [rate limits and
+floods](../../manual/src/concepts/rate-limits-and-floods.md) lists them all,
+generated from the same table.
 
 Each ceiling counts into a set keyed by the client — up to 65535 clients, an
 entry forgotten after ten idle minutes — so a client that shouts takes the
@@ -685,6 +699,7 @@ prober asks a pair it stands on both of.
 | `firewall:unspoofed/<network>` | L4 | On a network this machine serves, a SYN to its resolver over TCP whose source is the prober's address on another network is dropped: nothing reaches that network, where an honest SYN is answered ([`unspoofed`](../boot/testd.md#the-file-it-reads)). Broken by the ruleset's `fib saddr` rules taken out: the kernel's own filter is off, so nothing else drops it. And on a network the internet reaches into, a SYN to its first proxied port whose source is the prober's address on the first network this machine serves -- a client's of its own, which nothing from the internet carries -- is dropped the same; broken there by the `fib saddr` rules and the `@bogons` rules taken out, as an address of a private range is a bogon as well |
 | `firewall:reverse_path/<tunnel>` | L2 | Each `WireGuard` tunnel's interface, an access's or a link's, is filtered loosely: the early chain's loose rule names it and the strict one leaves it out. Broken by the loose rules taken out |
 | `firewall:bogons/<network>` | L4 | On a network the internet reaches into at a written address it routes to, a handshake from 192.0.2.66 to the first proxied port is refused, where the prober's own is answered ([`bogon-refused`](../boot/testd.md#the-file-it-reads)). Broken by the `@bogons` rules taken out |
+| `firewall:limit/<network>/<protocol>/<port>` | L2 | `nft list ruleset` on the machine holds each opening's limit per source, at the ceiling the opening carries, as nft lists it back |
 | `firewall:ceiling/concurrent`, `firewall:ceiling/new` | L2 | `nft list ruleset` on the machine holds every client's ceilings, the same for each |
 | `firewall:ceiling/<network>/concurrent`, `firewall:ceiling/<network>/new` | L2 | And a network's own, for each it says, of its line in the project file |
 

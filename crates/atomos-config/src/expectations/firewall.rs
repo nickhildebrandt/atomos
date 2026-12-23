@@ -88,6 +88,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(echoes(config));
     out.extend(within_the_subnet(config));
     out.extend(ceilings(config));
+    out.extend(opening_limits(config));
     out.extend(answering(config));
     out.extend(flood_and_forgery(config));
     out.extend(reputation(config));
@@ -99,16 +100,109 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                  the reading is shown to find plaintext by its own tests, with frames made \
                  for them",
             ),
-            id: "traffic:encrypted".to_owned(),
+            id: super::traffic::CLAIM.to_owned(),
             level: Level::Four,
             origin: Origin::declared("networks.name", first.name.defined.line()),
-            check: Check::WiresEncrypted,
+            check: Check::WiresEncrypted(declared_traffic(config)),
         });
     }
     if !config.networks.is_empty() {
         out.push(before_the_network());
     }
     out
+}
+
+/// Each opening's limit per source (§12, Q-036), as the running machine's
+/// ruleset holds it: the opening's rule counts its sources in a set of its
+/// own, at the ceiling the opening carries, matched as `nft list ruleset`
+/// prints it back. Broken by the opening's rules taken out.
+///
+/// Verifies: STD-SEC-53
+/// Class: P.
+fn opening_limits(config: &Config) -> Vec<Expectation> {
+    let openings = crate::openings::openings(config);
+    // Each opening of each network, which every opening is reached from.
+    let mut out: Vec<Expectation> = config
+        .networks
+        .iter()
+        .flat_map(|network| {
+            openings
+                .iter()
+                .filter(move |opening| opening.network() == network.name.value)
+                .map(move |opening| (network, opening))
+        })
+        .map(|(network, opening)| {
+            let (new, key) = (opening.limit().counting.nft(), opening.limit().by.nft());
+            let rule = format!(
+                "iifname \"{}\" {} dport {}{new} update @",
+                opening.network(),
+                opening.protocol().word(),
+                opening.port()
+            );
+            let limit = format!("{{ {key} limit rate over {} }} drop", opening.limit().nft());
+            Expectation {
+                breaker: without_rules("input", &rule),
+                id: format!(
+                    "firewall:limit/{}/{}/{}",
+                    opening.network(),
+                    opening.protocol().word(),
+                    opening.port()
+                ),
+                level: Level::Two,
+                origin: Origin::declared("networks.name", network.name.defined.line()),
+                check: Check::CommandSucceeds {
+                    argv: vec![
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        format!(
+                            "nft list ruleset | grep -F -- {} | grep -qF -- {}",
+                            quoted(&rule),
+                            quoted(&limit)
+                        ),
+                    ],
+                },
+            }
+        })
+        .collect();
+    // Several openings on one port -- the backup's endpoint for each of its
+    // sources -- share one rule's limit: one claim of it. The openings of a
+    // network come in order of their protocol and port.
+    out.dedup_by(|one, other| one.id == other.id);
+    out
+}
+
+/// What the configuration declares of the machine's traffic, for the
+/// classification of its wires ([`super::traffic`]): the protocol it
+/// answers in on each port it opens, by what the opening is for, and how it
+/// asks for names -- its own resolver over TLS, a declared upstream with no
+/// exemption (STD-SEC-59, Q-634), or one a network it joins names where it
+/// runs none.
+fn declared_traffic(config: &Config) -> super::traffic::Declared {
+    use super::traffic::{Declared, NamesAsked, Speaks};
+    let mut answers: Vec<(Port, Speaks)> = crate::openings::openings(config)
+        .iter()
+        .map(|opening| {
+            (
+                Port {
+                    protocol: opening.protocol(),
+                    number: opening.port(),
+                },
+                Speaks::of(opening.of()),
+            )
+        })
+        .collect();
+    answers.sort();
+    answers.dedup();
+    let runs_a_resolver = config
+        .networks
+        .iter()
+        .any(|network| network.role.value == crate::schema::networks::Role::Provider);
+    let names = if runs_a_resolver {
+        NamesAsked::OverTls
+    } else {
+        NamesAsked::OfTheNetwork
+    };
+    Declared { answers, names }
 }
 
 /// What is dropped or proxied before the connection tracker, asked from
@@ -783,7 +877,6 @@ fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origi
 /// to a scanner a port that is closed -- and so is one only a group's
 /// address is listened on at, as the reflector's are.
 fn answering(config: &Config) -> Vec<Expectation> {
-    use crate::openings::Of;
     let openings = crate::openings::openings(config);
     config
         .networks
@@ -792,6 +885,7 @@ fn answering(config: &Config) -> Vec<Expectation> {
             let name = &network.name.value;
             let mut ports: Vec<Port> = openings
                 .iter()
+<<<<<<< ours
                 .filter(|opening| &opening.from == name)
                 // The backup's endpoint and a pair's failover answer their one
                 // peer alone, never the scanner's address: to it, closed.
@@ -828,9 +922,12 @@ fn answering(config: &Config) -> Vec<Expectation> {
                     )
                     .is_none()
                 })
+=======
+                .filter(|opening| opening.network() == name && opening.answers_a_scanner(config))
+>>>>>>> theirs
                 .map(|opening| Port {
-                    protocol: opening.protocol,
-                    number: opening.port,
+                    protocol: opening.protocol(),
+                    number: opening.port(),
                 })
                 .collect();
             ports.sort();
@@ -1177,7 +1274,8 @@ fn core_services(config: &Config) -> Vec<Expectation> {
         };
         // The standby of a pair answers no client while its partner serves:
         // whether DHCP answers is the serving member's claim.
-        if !config.is_tunnel(served) && (served.dhcp.is_none() || !standby(config)) {
+        if !config.is_tunnel(served) && (served.dhcp.is_none() || !crate::openings::standby(config))
+        {
             out.push(pooled_or_not);
         }
 
@@ -1303,8 +1401,8 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
             || Origin::declared("networks.address", network.address.defined.line()),
             |range| Origin::declared("networks.range", range.defined.line()),
         );
-        for opening in openings.iter().filter(|opening| &opening.from == name) {
-            let (protocol, port) = (opening.protocol.word(), opening.port);
+        for opening in openings.iter().filter(|opening| opening.network() == name) {
+            let (protocol, port) = (opening.protocol().word(), opening.port());
             // Up to the port and the space after it: an opening is accepted
             // from a sender its ceiling's set holds, which the rule says
             // after the port, and the space keeps port 22 from matching 2222.
@@ -1520,13 +1618,4 @@ fn flushed() -> Breaker {
 
 fn nft_ruleset() -> Vec<String> {
     vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()]
-}
-
-/// Whether the machine is the standby of a router pair (decision 0128): its
-/// DHCP servers answer no client while its partner's serve, in hot standby.
-fn standby(config: &Config) -> bool {
-    config
-        .pair
-        .as_ref()
-        .is_some_and(|pair| pair.member == crate::project::Member::B)
 }

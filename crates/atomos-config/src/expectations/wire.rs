@@ -1155,7 +1155,9 @@ fn check(check: &Check) -> Vec<String> {
             asking,
             holder: None,
         } => three("name-refused", network, name, asking),
-        Check::WiresEncrypted => vec!["wires-encrypted".to_owned()],
+        Check::WiresEncrypted(declared) => {
+            vec!["wires-encrypted".to_owned(), declared.written()]
+        }
         Check::CommandOutputContains { argv, needle } => {
             listed("command-contains", Some(needle), argv)
         }
@@ -2531,7 +2533,10 @@ mod tests {
                 unit: String::new(),
                 record: String::new(),
             },
-            Check::WiresEncrypted,
+            Check::WiresEncrypted(crate::expectations::traffic::Declared {
+                answers: Vec::new(),
+                names: crate::expectations::traffic::NamesAsked::OverTls,
+            }),
             Check::Apart {
                 network: String::new(),
             },
