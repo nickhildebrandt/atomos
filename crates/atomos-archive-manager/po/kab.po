@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Amḍan n yifuyla"
 
-msgid "_New Archive…"
-msgstr "Aɣbaṛ amaynut… (_N)"
+msgid "_New Archive"
+msgstr "Aɣbaṛ amaynut (_N)"
 
-msgid "_Open…"
+msgid "_Open"
 msgstr "Ldi (_O)"
 
-msgid "_Save As…"
-msgstr "_Sekles am…"
+msgid "_Save As"
+msgstr "_Sekles am"
 
 msgid "_Test Integrity"
 msgstr "Sekyed timmad (_T)"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Ldi"
 
-msgid "_Open With…"
-msgstr "Ldi s… (_O)"
+msgid "_Open With"
+msgstr "Ldi s (_O)"
 
 msgid "Open _Item Location"
 msgstr "Ldi adig n yiferdisen (_I)"
 
-msgid "_Extract…"
-msgstr "Ssef… (_E)"
-
-msgid "_Rename…"
-msgstr "_Beddel isem…"
+msgid "_Rename"
+msgstr "Beddel isem (_R)"
 
 msgid "Main Menu"
 msgstr "Umuɣ agejdan"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Ssef ifuyla"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "Ssef… (_S)"
+msgid "_Extract"
+msgstr "Ssef (_S)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -577,9 +574,6 @@ msgstr "Isem n ufaylu amay_nut:"
 
 msgid "_New folder name:"
 msgstr "Isem amaynut n ukaram: (_N)"
-
-msgid "_Rename"
-msgstr "Beddel isem (_R)"
 
 msgid "Save"
 msgstr "Sekles"

@@ -85,6 +85,10 @@ impl Window {
         let menu = &*imp.camera_menu;
         menu.remove_all();
         for listed in imp.cameras.borrow().iter() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the camera menu's entry names a camera, by its own name (ci/owners.tsv)"
+            )]
             let item = gio::MenuItem::new(Some(&listed.camera.name), None);
             item.set_action_and_target_value(
                 Some("win.camera"),

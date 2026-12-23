@@ -44,6 +44,10 @@ impl ConversionPanel {
             imp.dec_buttons.upcast_ref(),
             imp.hex_buttons.upcast_ref(),
         ]);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the decimal point's key shows the locale's radix, a symbol and no command (ci/owners.tsv)"
+        )]
         imp.calc_numeric_point_button
             .set_label(&sheet.equation().radix());
         let mut digits: Vec<gtk::Button> =

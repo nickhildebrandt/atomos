@@ -117,7 +117,7 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
+msgid "_Reorder Pages"
 msgstr "…ਸਫ਼ਿਆਂ ਦੀ ਲੜੀ ਬਦਲੋ(_R)"
 
 #. Title of scan window
@@ -450,7 +450,7 @@ msgstr "ਇਕੱਲੇ ਸਫ਼ੇ ਨੂੰ ਸਕੈਨ ਕਰੋ"
 msgid "Scan Multiple Pages"
 msgstr "ਕਈ ਸਫ਼ਿਆਂ ਨੂੰ ਸਕੈਨ ਕਰੋ"
 
-msgid "Save As…"
+msgid "Save As"
 msgstr "…ਵਜੋਂ ਸੰਭਾਲੋ"
 
 msgid "_Save"

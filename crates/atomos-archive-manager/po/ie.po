@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Númere de files"
 
-msgid "_New Archive…"
-msgstr "_Crear archive…"
+msgid "_New Archive"
+msgstr "_Crear archive"
 
-msgid "_Open…"
-msgstr "_Aperter…"
+msgid "_Open"
+msgstr "_Aperter"
 
-msgid "_Save As…"
-msgstr "_Gardar quam…"
+msgid "_Save As"
+msgstr "_Gardar quam"
 
 msgid "_Test Integrity"
 msgstr "_Provar li integritá"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Aperter"
 
-msgid "_Open With…"
-msgstr "_Aperter per…"
+msgid "_Open With"
+msgstr "_Aperter per"
 
 msgid "Open _Item Location"
 msgstr "Aperter li local_isation del element"
 
-msgid "_Extract…"
-msgstr "_Extraer…"
-
-msgid "_Rename…"
-msgstr "_Renominar…"
+msgid "_Rename"
+msgstr "_Renominar"
 
 msgid "Main Menu"
 msgstr "Menú principal"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extraer files"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extraer…"
+msgid "_Extract"
+msgstr "_Extraer"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -577,9 +574,6 @@ msgstr "_Nov nómine del file:"
 
 msgid "_New folder name:"
 msgstr "_Nov nómine del fólder:"
-
-msgid "_Rename"
-msgstr "_Renominar"
 
 msgid "Save"
 msgstr "Gardar"

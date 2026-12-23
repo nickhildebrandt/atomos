@@ -31,9 +31,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_gettext::Message;
 
 use crate::program::Program;
-use crate::{translation, widgets};
+use crate::{label, translation, widgets};
 
 /// The window's action that runs an action an app offers on the file a
 /// window shows (decision 0329): a menu's item names it with the app's
@@ -50,22 +51,23 @@ const ABOUT: &str = "app.about";
 #[must_use]
 pub fn standard(program: &Program) -> gio::Menu {
     let group = gio::Menu::new();
-    let item = |label: String, action: &str| group.append(Some(&label), Some(action));
+    let translate = |message: Message| translation::message(program.domain, &message);
     if program.preferences.is_some() {
-        item(
-            translation::message(program.domain, &translation::MENU_PREFERENCES),
+        label::append_entry(
+            &group,
+            translation::MENU_PREFERENCES,
             "app.preferences",
+            translate,
         );
     }
-    item(
-        translation::message(program.domain, &translation::MENU_SHORTCUTS),
+    label::append_entry(
+        &group,
+        translation::MENU_SHORTCUTS,
         "app.shortcuts",
+        translate,
     );
-    item(
-        translation::message(program.domain, &translation::MENU_HELP),
-        "app.help",
-    );
-    item(translation::text(program.domain, program.about), ABOUT);
+    label::append_entry(&group, translation::MENU_HELP, "app.help", translate);
+    label::append_entry(&group, program.about, ABOUT, translate);
     group
 }
 

@@ -87,7 +87,7 @@ Window AtomosArchiveManagerWindow [named]
                                       Group AdwButtonContent
                                         Generic GtkBox
                                           Presentation GtkImage
-                                          Label GtkLabel "_Entpacken \u{2026}" [named]
+                                          Label GtkLabel "_Entpacken" [named]
                                     Button GtkMenuButton [named]
                                       ToggleButton GtkToggleButton [named]
                                         Generic GtkBox

@@ -144,24 +144,24 @@ msgstr "_Minnekart"
 msgid "_Open Files"
 msgstr "_Opne filer"
 
-msgid "_Pause…"
-msgstr "_Pause …"
+msgid "_Pause"
+msgstr "_Pause"
 
 msgid "_Resume"
 msgstr "_Hald fram"
 
-msgid "_End…"
-msgstr "_Avslutt …"
+msgid "_End"
+msgstr "_Avslutt"
 
-msgid "_Force Stop…"
-msgstr "_Tving avslutting …"
+msgid "_Force Stop"
+msgstr "_Tving avslutting"
 
 msgid "Search processes and users"
 msgstr "Søk i prosessar og brukarar"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Avslutt prosess …"
+msgid "_End Process"
+msgstr "_Avslutt prosess"
 
 msgid "More Actions"
 msgstr "Fleire handlingar"
@@ -283,23 +283,14 @@ msgstr[1] "Stopp mellombels %d valde prosessar?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Å tvinge prosessar til å stoppe kan føre til tap av data, krasj og systemfeil"
 
-msgid "_Force Stop"
-msgstr "_Tving avslutting"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Å avslutte prosessar kan føre til tap av data, krasj og systemfeil"
-
-msgid "_End"
-msgstr "_Avslutt"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Å stoppe (pause) prosessar kan føre til tap av data, krasj og systemfeil"
-
-msgid "_Pause"
-msgstr "_Pause"
 
 msgid "Name"
 msgstr "Namn"

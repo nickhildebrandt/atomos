@@ -105,7 +105,7 @@
         <attribute name="action">win.new-document</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes" context="menu">_Reorder Pages…</attribute>
+        <attribute name="label" translatable="yes" context="menu">_Reorder Pages</attribute>
         <attribute name="action">win.reorder</attribute>
       </item>
     </section>

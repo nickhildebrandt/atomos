@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
+msgid "_New Archive"
 msgstr ""
 
-msgid "_Open…"
+msgid "_Open"
 msgstr ""
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "_Oscail Le…"
+msgid "_Open With"
+msgstr "_Oscail Le"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "_Asbhain…"
-
-msgid "_Rename…"
-msgstr "_Athainmnigh…"
+msgid "_Rename"
+msgstr "_Athainmigh"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -583,9 +580,6 @@ msgstr "Ainm _nua an chomhaid:"
 
 msgid "_New folder name:"
 msgstr "Ainm _nua an fhillteáin:"
-
-msgid "_Rename"
-msgstr "_Athainmigh"
 
 msgid "Save"
 msgstr "Sábháil"

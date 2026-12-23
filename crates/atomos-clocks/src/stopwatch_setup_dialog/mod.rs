@@ -11,6 +11,7 @@ mod imp;
 
 use adw::prelude::*;
 use atomos_clocks_model::record::NAME_LIMIT;
+use atomos_desktop_kit::label;
 use atomos_palette::Accent;
 use glib::subclass::prelude::*;
 
@@ -36,7 +37,7 @@ impl StopwatchSetupDialog {
             .set_max_length(i32::try_from(NAME_LIMIT).unwrap_or(i32::MAX));
         if let Some(item) = item {
             dialog.set_title(&translated(messages::EDIT_STOPWATCH));
-            imp.add_button.set_label(&translated(messages::DONE));
+            label::set_button(&*imp.add_button, messages::DONE, translated);
             imp.name_entry.set_text(&item.name());
             colour::choose(&imp.colour_row, Accent::of_word(&item.colour()));
         }

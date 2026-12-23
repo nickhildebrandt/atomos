@@ -64,8 +64,8 @@ msgstr "ამო_ჭრა"
 msgid "_Copy"
 msgstr "კოპირება"
 
-msgid "Rena_me…"
-msgstr "გადარქმევა…"
+msgid "Rena_me"
+msgstr "გადარქმევა"
 
 msgid "Mo_ve to Trash"
 msgstr "სანაგვე ყუთში გადატანა"
@@ -73,8 +73,8 @@ msgstr "სანაგვე ყუთში გადატანა"
 msgid "_Restore From Trash"
 msgstr "_ნაგვიდან აღდგენა"
 
-msgid "_Delete Permanently…"
-msgstr "_სამუდამოდ წაშლა…"
+msgid "_Delete Permanently"
+msgstr "_სამუდამოდ წაშლა"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_ახალი საქაღალდე…"
+msgid "New _Folder"
+msgstr "_ახალი საქაღალდე"
 
 msgid "_Paste"
 msgstr "_ჩასმა"
@@ -97,8 +97,8 @@ msgstr "_ჩასმა"
 msgid "Select _All"
 msgstr "ყველაფრის _მონიშვნა"
 
-msgid "Empty _Trash…"
-msgstr "სა_ნაგვე ყუთის დაცარიელება…"
+msgid "Empty _Trash"
+msgstr "სა_ნაგვე ყუთის დაცარიელება"
 
 msgid "Files"
 msgstr "ფაილები"
@@ -124,8 +124,8 @@ msgstr "სიისებრი ხედი"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_ნაგვის ყუთის დაცარიელება…"
+msgid "_Empty Trash"
+msgstr "_ნაგვის ყუთის დაცარიელება"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -472,9 +472,6 @@ msgstr "დავაცარიელო ნაგვის ყუთი?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "ნაგვის ყუთში არსებული ელემენტები სამუდამოდ წაიშლება"
-
-msgid "Empty _Trash"
-msgstr "სა_ნაგვე ყუთის დაცარიელება"
 
 msgid "Emptying Trash"
 msgstr "სანაგვე ყუთის დაცარიელება"

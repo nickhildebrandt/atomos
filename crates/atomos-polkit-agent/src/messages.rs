@@ -5,12 +5,22 @@
 //! ([`atomos_polkit_agent_model::text`]), GNOME Shell's words or the
 //! port's.
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 use atomos_polkit_agent_model::conversation::Shown;
+use atomos_polkit_agent_model::text;
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-polkit-agent";
+
+/// The dialog's button that cancels: the model's words as a label.
+pub const CANCEL: Label = Label::of(text::CANCEL);
+/// The dialog's button that authenticates.
+pub const AUTHENTICATE: Label = Label::of(text::AUTHENTICATE);
+/// Every label of the agent's, marked so in its translations (the
+/// desktop's rulebook, R23.6).
+pub const LABELS: [Label; 2] = [CANCEL, AUTHENTICATE];
 
 /// A message in the person's language.
 #[must_use]

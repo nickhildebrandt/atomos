@@ -116,8 +116,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "Endre _rekkefølge…"
+msgid "_Reorder Pages"
+msgstr "Endre _rekkefølge"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -455,8 +455,8 @@ msgstr "Skann én side"
 msgid "Scan Multiple Pages"
 msgstr "Skann flere sider"
 
-msgid "Save As…"
-msgstr "Lagre som…"
+msgid "Save As"
+msgstr "Lagre som"
 
 msgid "_Save"
 msgstr "_Lagre"

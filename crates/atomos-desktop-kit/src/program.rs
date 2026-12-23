@@ -13,6 +13,7 @@ use adw::prelude::*;
 use atomos_journal::Priority;
 
 use crate::application::{self, Application};
+use crate::label::Label;
 use crate::operations::{self, Operations};
 use crate::shortcuts::{self, Shortcut};
 use crate::{about, help, journal, menu, translation, window_state};
@@ -176,8 +177,8 @@ pub struct Program {
     /// One sentence of what it does, untranslated: a message of its domain.
     pub summary: &'static str,
     /// The primary menu's item that shows the about dialog, with its access
-    /// key, untranslated: a message of its domain (`A_bout Calculator`).
-    pub about: &'static str,
+    /// key, untranslated: a label of its domain (`A_bout Calculator`).
+    pub about: Label,
     /// Its translation domain, which is also the name it is installed
     /// under and says with its version (`atomos-calculator`; the desktop's
     /// rulebook, R9.1).

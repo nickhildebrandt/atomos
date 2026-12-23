@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "புதிய காப்பகம்… (_N)"
+msgid "_New Archive"
+msgstr "புதிய காப்பகம் (_N)"
 
-msgid "_Open…"
-msgstr "(_O) திற..."
+msgid "_Open"
+msgstr "(_O) திற"
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "இதனால் திறக்கவும் (_O)..."
+msgid "_Open With"
+msgstr "இதனால் திறக்கவும் (_O)"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "பிரித்தல் (_E)..."
-
-msgid "_Rename…"
-msgstr "மறுபெயரிடு (_R)…"
+msgid "_Rename"
+msgstr "மறுபெயர் (_R)"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -568,9 +565,6 @@ msgstr "_N புதிய கோப்பு பெயர்:"
 
 msgid "_New folder name:"
 msgstr "_N புதிய அடைவு பெயர்:"
-
-msgid "_Rename"
-msgstr "மறுபெயர் (_R)"
 
 msgid "Save"
 msgstr "சேமி"

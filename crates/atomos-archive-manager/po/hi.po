@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "फाइलों की संख्या"
 
-msgid "_New Archive…"
-msgstr "नया पुरालेख (_N)…"
+msgid "_New Archive"
+msgstr "नया पुरालेख (_N)"
 
-msgid "_Open…"
-msgstr "खोलें (_O)…"
+msgid "_Open"
+msgstr "खोलें (_O)"
 
-msgid "_Save As…"
-msgstr "ऐसे सहेजें (_S)…"
+msgid "_Save As"
+msgstr "ऐसे सहेजें (_S)"
 
 msgid "_Test Integrity"
 msgstr "अखंडता जांचे (_T)"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "खोलें"
 
-msgid "_Open With…"
-msgstr "इससे खोलें (_O)…"
+msgid "_Open With"
+msgstr "इससे खोलें (_O)"
 
 msgid "Open _Item Location"
 msgstr "मद स्थान खोलें (_O)"
 
-msgid "_Extract…"
-msgstr "निष्कर्षित करें (_E)…"
-
-msgid "_Rename…"
-msgstr "नाम बदलें (_R)…"
+msgid "_Rename"
+msgstr "नाम बदलें (_R)"
 
 msgid "Main Menu"
 msgstr "मुख्य मेनू"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "फाइलें निष्कर्षित करें"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "निष्कर्षित करें (_E)…"
+msgid "_Extract"
+msgstr "निष्कर्षित करें (_E)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -582,9 +579,6 @@ msgstr "नया फाइल नाम (_N):"
 
 msgid "_New folder name:"
 msgstr "नया फोल्डर नाम (_N):"
-
-msgid "_Rename"
-msgstr "नाम बदलें (_R)"
 
 msgid "Save"
 msgstr "सहेजें"

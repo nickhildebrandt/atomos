@@ -18,6 +18,7 @@
 //! ([`note`]).
 
 use atomos_calculator_model::text::Text;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 
@@ -30,7 +31,7 @@ const SHORTCUTS: &str = "shortcuts dialog";
 /// The program's name.
 pub const CALCULATOR: Message = Message::new("Calculator");
 /// The primary menu's item that shows the about dialog, as upstream's.
-pub const ABOUT: Message = Message::new("A_bout Calculator");
+pub const ABOUT: Label = Label::new("A_bout Calculator");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message =
     Message::new("Perform arithmetic, scientific or financial calculations");
@@ -161,105 +162,108 @@ pub const IN: Message = Message::new("in");
 pub const TO: Message = Message::new("to");
 
 /// Opening a window.
-pub const SHORTCUT_NEW_WINDOW: Message = Message::in_context(SHORTCUTS, "Open a New Window");
+pub const SHORTCUT_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "Open a New Window");
 /// Opening a tab (new in the port, as every key of the tabs).
-pub const SHORTCUT_NEW_TAB: Message = Message::in_context(SHORTCUTS, "Open a New Tab");
+pub const SHORTCUT_NEW_TAB: Label = Label::in_context(SHORTCUTS, "Open a New Tab");
 /// Opening the tab closed last again.
-pub const SHORTCUT_REOPEN_TAB: Message = Message::in_context(SHORTCUTS, "Reopen the Closed Tab");
+pub const SHORTCUT_REOPEN_TAB: Label = Label::in_context(SHORTCUTS, "Reopen the Closed Tab");
 /// Selecting the next tab.
-pub const SHORTCUT_NEXT_TAB: Message = Message::in_context(SHORTCUTS, "Switch to the Next Tab");
+pub const SHORTCUT_NEXT_TAB: Label = Label::in_context(SHORTCUTS, "Switch to the Next Tab");
 /// Selecting the previous tab.
-pub const SHORTCUT_PREVIOUS_TAB: Message =
-    Message::in_context(SHORTCUTS, "Switch to the Previous Tab");
+pub const SHORTCUT_PREVIOUS_TAB: Label = Label::in_context(SHORTCUTS, "Switch to the Previous Tab");
 /// Showing or hiding the history pane (new in the port: upstream's
 /// history was the tape above the display, always shown).
-pub const SHORTCUT_HISTORY: Message = Message::in_context(SHORTCUTS, "Show History");
+pub const SHORTCUT_HISTORY: Label = Label::in_context(SHORTCUTS, "Show History");
 /// Clearing the history.
-pub const SHORTCUT_CLEAR_HISTORY: Message = Message::in_context(SHORTCUTS, "Clear History");
+pub const SHORTCUT_CLEAR_HISTORY: Label = Label::in_context(SHORTCUTS, "Clear History");
 /// The section of the views (new in the port, as the views' keys: upstream
 /// switched modes).
 pub const SECTION_VIEWS: Message = Message::in_context(SHORTCUTS, "Switching Views");
 /// The Basic view.
-pub const SHORTCUT_BASIC: Message = Message::in_context(SHORTCUTS, "Switch to Basic View");
+pub const SHORTCUT_BASIC: Label = Label::in_context(SHORTCUTS, "Switch to Basic View");
 /// The Scientific view.
-pub const SHORTCUT_SCIENTIFIC_VIEW: Message =
-    Message::in_context(SHORTCUTS, "Switch to Scientific View");
+pub const SHORTCUT_SCIENTIFIC_VIEW: Label =
+    Label::in_context(SHORTCUTS, "Switch to Scientific View");
 /// The Programming view.
-pub const SHORTCUT_PROGRAMMING: Message =
-    Message::in_context(SHORTCUTS, "Switch to Programming View");
+pub const SHORTCUT_PROGRAMMING: Label = Label::in_context(SHORTCUTS, "Switch to Programming View");
 /// The Financial view.
-pub const SHORTCUT_FINANCIAL: Message = Message::in_context(SHORTCUTS, "Switch to Financial View");
+pub const SHORTCUT_FINANCIAL: Label = Label::in_context(SHORTCUTS, "Switch to Financial View");
 /// The Conversion view.
-pub const SHORTCUT_CONVERSION: Message =
-    Message::in_context(SHORTCUTS, "Switch to Conversion View");
+pub const SHORTCUT_CONVERSION: Label = Label::in_context(SHORTCUTS, "Switch to Conversion View");
 /// Showing or hiding the keys: upstream's keyboard mode.
-pub const SHORTCUT_KEYPAD: Message = Message::in_context(SHORTCUTS, "Show or Hide the Keypad");
+pub const SHORTCUT_KEYPAD: Label = Label::in_context(SHORTCUTS, "Show or Hide the Keypad");
 /// The section of the programming mode.
 pub const SECTION_PROGRAMMING: Message = Message::in_context(SHORTCUTS, "Programming Mode");
 /// Base 2.
-pub const SHORTCUT_BINARY: Message = Message::in_context(SHORTCUTS, "Switch to Binary");
+pub const SHORTCUT_BINARY: Label = Label::in_context(SHORTCUTS, "Switch to Binary");
 /// Base 8.
-pub const SHORTCUT_OCTAL: Message = Message::in_context(SHORTCUTS, "Switch to Octal");
+pub const SHORTCUT_OCTAL: Label = Label::in_context(SHORTCUTS, "Switch to Octal");
 /// Base 10.
-pub const SHORTCUT_DECIMAL: Message = Message::in_context(SHORTCUTS, "Switch to Decimal");
+pub const SHORTCUT_DECIMAL: Label = Label::in_context(SHORTCUTS, "Switch to Decimal");
 /// Base 16.
-pub const SHORTCUT_HEXADECIMAL: Message = Message::in_context(SHORTCUTS, "Switch to Hexadecimal");
+pub const SHORTCUT_HEXADECIMAL: Label = Label::in_context(SHORTCUTS, "Switch to Hexadecimal");
 /// The section of typing.
 pub const SECTION_ENTRY: Message = Message::in_context(SHORTCUTS, "Keyboard Entry");
 /// `\u{d7}`.
-pub const SHORTCUT_MULTIPLY: Message = Message::in_context(SHORTCUTS, "Multiply (\u{d7})");
+pub const SHORTCUT_MULTIPLY: Label = Label::in_context(SHORTCUTS, "Multiply (\u{d7})");
 /// `\u{f7}`.
-pub const SHORTCUT_DIVIDE: Message = Message::in_context(SHORTCUTS, "Divide (\u{f7})");
+pub const SHORTCUT_DIVIDE: Label = Label::in_context(SHORTCUTS, "Divide (\u{f7})");
 /// `\u{b2}`.
-pub const SHORTCUT_SQUARE: Message = Message::in_context(SHORTCUTS, "Square (\u{b2})");
+pub const SHORTCUT_SQUARE: Label = Label::in_context(SHORTCUTS, "Square (\u{b2})");
 /// `\u{221a}`.
-pub const SHORTCUT_SQUARE_ROOT: Message = Message::in_context(SHORTCUTS, "Square Root (\u{221a})");
+pub const SHORTCUT_SQUARE_ROOT: Label = Label::in_context(SHORTCUTS, "Square Root (\u{221a})");
 /// `\u{207b}\u{b9}`.
-pub const SHORTCUT_INVERSE: Message = Message::in_context(SHORTCUTS, "Inverse (\u{207b}\u{b9})");
+pub const SHORTCUT_INVERSE: Label = Label::in_context(SHORTCUTS, "Inverse (\u{207b}\u{b9})");
 /// `\u{3c0}`.
-pub const SHORTCUT_PI: Message = Message::in_context(SHORTCUTS, "Pi (\u{3c0})");
+pub const SHORTCUT_PI: Label = Label::in_context(SHORTCUTS, "Pi (\u{3c0})");
 /// `\u{b0}`.
-pub const SHORTCUT_DEGREE: Message = Message::in_context(SHORTCUTS, "Degree (\u{b0})");
+pub const SHORTCUT_DEGREE: Label = Label::in_context(SHORTCUTS, "Degree (\u{b0})");
 /// `\u{230a}\u{230b}`.
-pub const SHORTCUT_FLOOR: Message = Message::in_context(SHORTCUTS, "Floor (\u{230a}\u{230b})");
+pub const SHORTCUT_FLOOR: Label = Label::in_context(SHORTCUTS, "Floor (\u{230a}\u{230b})");
 /// `\u{2308}\u{2309}`.
-pub const SHORTCUT_CEILING: Message = Message::in_context(SHORTCUTS, "Ceiling (\u{2308}\u{2309})");
+pub const SHORTCUT_CEILING: Label = Label::in_context(SHORTCUTS, "Ceiling (\u{2308}\u{2309})");
 /// `\u{d7}10`.
-pub const SHORTCUT_SCIENTIFIC: Message =
-    Message::in_context(SHORTCUTS, "Enter Numbers in Scientific Format");
+pub const SHORTCUT_SCIENTIFIC: Label =
+    Label::in_context(SHORTCUTS, "Enter Numbers in Scientific Format");
 /// Subscript digits.
-pub const SHORTCUT_SUBSCRIPT: Message = Message::in_context(SHORTCUTS, "Enter Subscript Numbers");
+pub const SHORTCUT_SUBSCRIPT: Label = Label::in_context(SHORTCUTS, "Enter Subscript Numbers");
 /// Superscript digits.
-pub const SHORTCUT_SUPERSCRIPT: Message =
-    Message::in_context(SHORTCUTS, "Enter Superscript Numbers");
+pub const SHORTCUT_SUPERSCRIPT: Label = Label::in_context(SHORTCUTS, "Enter Superscript Numbers");
 /// `\u{207b}`.
-pub const SHORTCUT_SUPERSCRIPT_MINUS: Message =
-    Message::in_context(SHORTCUTS, "Enter Superscript Minus Sign");
+pub const SHORTCUT_SUPERSCRIPT_MINUS: Label =
+    Label::in_context(SHORTCUTS, "Enter Superscript Minus Sign");
 /// The section of the equation.
 pub const SECTION_EQUATION: Message = Message::in_context(SHORTCUTS, "Equation");
 /// Copying.
-pub const SHORTCUT_COPY: Message = Message::in_context(SHORTCUTS, "Copy");
+pub const SHORTCUT_COPY: Label = Label::in_context(SHORTCUTS, "Copy");
 /// Pasting.
-pub const SHORTCUT_PASTE: Message = Message::in_context(SHORTCUTS, "Paste");
+pub const SHORTCUT_PASTE: Label = Label::in_context(SHORTCUTS, "Paste");
 /// Undoing.
-pub const SHORTCUT_UNDO: Message = Message::in_context(SHORTCUTS, "Undo");
+pub const SHORTCUT_UNDO: Label = Label::in_context(SHORTCUTS, "Undo");
 /// Redoing.
-pub const SHORTCUT_REDO: Message = Message::in_context(SHORTCUTS, "Redo");
+pub const SHORTCUT_REDO: Label = Label::in_context(SHORTCUTS, "Redo");
 /// The history's previous equation.
-pub const SHORTCUT_PREVIOUS: Message = Message::in_context(SHORTCUTS, "Previous Equation");
+pub const SHORTCUT_PREVIOUS: Label = Label::in_context(SHORTCUTS, "Previous Equation");
 /// The history's next equation.
-pub const SHORTCUT_NEXT: Message = Message::in_context(SHORTCUTS, "Next Equation");
+pub const SHORTCUT_NEXT: Label = Label::in_context(SHORTCUTS, "Next Equation");
 /// Clearing the display.
-pub const SHORTCUT_CLEAR: Message = Message::in_context(SHORTCUTS, "Clear Display");
+pub const SHORTCUT_CLEAR: Label = Label::in_context(SHORTCUTS, "Clear Display");
 /// Factorising.
-pub const SHORTCUT_FACTORISE: Message = Message::in_context(SHORTCUTS, "Factorize");
+pub const SHORTCUT_FACTORISE: Label = Label::in_context(SHORTCUTS, "Factorize");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 1] = [ABOUT];
 
 /// Every message of this module, for the translation template.
 #[must_use]
 pub fn all() -> Vec<Message> {
     vec![
         CALCULATOR,
-        ABOUT,
+        ABOUT.message(),
         SUMMARY,
         BASIC,
         SCIENTIFIC,
@@ -306,48 +310,48 @@ pub fn all() -> Vec<Message> {
         DEFINED_VARIABLES,
         IN,
         TO,
-        SHORTCUT_NEW_WINDOW,
-        SHORTCUT_NEW_TAB,
-        SHORTCUT_REOPEN_TAB,
-        SHORTCUT_NEXT_TAB,
-        SHORTCUT_PREVIOUS_TAB,
-        SHORTCUT_HISTORY,
-        SHORTCUT_CLEAR_HISTORY,
+        SHORTCUT_NEW_WINDOW.message(),
+        SHORTCUT_NEW_TAB.message(),
+        SHORTCUT_REOPEN_TAB.message(),
+        SHORTCUT_NEXT_TAB.message(),
+        SHORTCUT_PREVIOUS_TAB.message(),
+        SHORTCUT_HISTORY.message(),
+        SHORTCUT_CLEAR_HISTORY.message(),
         SECTION_VIEWS,
-        SHORTCUT_BASIC,
-        SHORTCUT_SCIENTIFIC_VIEW,
-        SHORTCUT_PROGRAMMING,
-        SHORTCUT_FINANCIAL,
-        SHORTCUT_CONVERSION,
-        SHORTCUT_KEYPAD,
+        SHORTCUT_BASIC.message(),
+        SHORTCUT_SCIENTIFIC_VIEW.message(),
+        SHORTCUT_PROGRAMMING.message(),
+        SHORTCUT_FINANCIAL.message(),
+        SHORTCUT_CONVERSION.message(),
+        SHORTCUT_KEYPAD.message(),
         SECTION_PROGRAMMING,
-        SHORTCUT_BINARY,
-        SHORTCUT_OCTAL,
-        SHORTCUT_DECIMAL,
-        SHORTCUT_HEXADECIMAL,
+        SHORTCUT_BINARY.message(),
+        SHORTCUT_OCTAL.message(),
+        SHORTCUT_DECIMAL.message(),
+        SHORTCUT_HEXADECIMAL.message(),
         SECTION_ENTRY,
-        SHORTCUT_MULTIPLY,
-        SHORTCUT_DIVIDE,
-        SHORTCUT_SQUARE,
-        SHORTCUT_SQUARE_ROOT,
-        SHORTCUT_INVERSE,
-        SHORTCUT_PI,
-        SHORTCUT_DEGREE,
-        SHORTCUT_FLOOR,
-        SHORTCUT_CEILING,
-        SHORTCUT_SCIENTIFIC,
-        SHORTCUT_SUBSCRIPT,
-        SHORTCUT_SUPERSCRIPT,
-        SHORTCUT_SUPERSCRIPT_MINUS,
+        SHORTCUT_MULTIPLY.message(),
+        SHORTCUT_DIVIDE.message(),
+        SHORTCUT_SQUARE.message(),
+        SHORTCUT_SQUARE_ROOT.message(),
+        SHORTCUT_INVERSE.message(),
+        SHORTCUT_PI.message(),
+        SHORTCUT_DEGREE.message(),
+        SHORTCUT_FLOOR.message(),
+        SHORTCUT_CEILING.message(),
+        SHORTCUT_SCIENTIFIC.message(),
+        SHORTCUT_SUBSCRIPT.message(),
+        SHORTCUT_SUPERSCRIPT.message(),
+        SHORTCUT_SUPERSCRIPT_MINUS.message(),
         SECTION_EQUATION,
-        SHORTCUT_COPY,
-        SHORTCUT_PASTE,
-        SHORTCUT_UNDO,
-        SHORTCUT_REDO,
-        SHORTCUT_PREVIOUS,
-        SHORTCUT_NEXT,
-        SHORTCUT_CLEAR,
-        SHORTCUT_FACTORISE,
+        SHORTCUT_COPY.message(),
+        SHORTCUT_PASTE.message(),
+        SHORTCUT_UNDO.message(),
+        SHORTCUT_REDO.message(),
+        SHORTCUT_PREVIOUS.message(),
+        SHORTCUT_NEXT.message(),
+        SHORTCUT_CLEAR.message(),
+        SHORTCUT_FACTORISE.message(),
     ]
 }
 

@@ -42,11 +42,11 @@ msgstr "متن درشت"
 msgid "High Contrast"
 msgstr "کنتراست بالا"
 
-msgid "Power Off…"
-msgstr "خاموش کردن…"
+msgid "Power Off"
+msgstr "خاموش کردن"
 
-msgid "Restart…"
-msgstr "راه‌اندازی دوباره…"
+msgid "Restart"
+msgstr "راه‌اندازی دوباره"
 
 msgctxt "title"
 msgid "Power Off"

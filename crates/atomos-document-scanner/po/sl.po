@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "_Prerazporedi strani …"
+msgid "_Reorder Pages"
+msgstr "_Prerazporedi strani"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -467,8 +467,8 @@ msgstr "Optično preberi eno stran"
 msgid "Scan Multiple Pages"
 msgstr "Optično preberi več strani"
 
-msgid "Save As…"
-msgstr "Shrani kot …"
+msgid "Save As"
+msgstr "Shrani kot"
 
 msgid "_Save"
 msgstr "_Shrani"

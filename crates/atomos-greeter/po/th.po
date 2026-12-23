@@ -42,11 +42,11 @@ msgstr "อักษรขนาดใหญ่"
 msgid "High Contrast"
 msgstr "สีตัดกัน"
 
-msgid "Power Off…"
-msgstr "ปิดเครื่อง…"
+msgid "Power Off"
+msgstr "ปิดเครื่อง"
 
-msgid "Restart…"
-msgstr "รีสตาร์ท…"
+msgid "Restart"
+msgstr "รีสตาร์ท"
 
 msgctxt "title"
 msgid "Power Off"
