@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The one table of namespaces (decision 0275 point 5 (a), amending 0264;
-//! 0275 proposed, not yet on develop): for each namespace, whether its keys
+//! with the draft decision on conflict detection, point 1, roadmap M3.165:
+//! `control:` and the full socket key of `listen:`): for each namespace,
+//! whether its keys
 //! are interfaces -- needed, and met by providers -- owned objects --
 //! decided by one resource -- or both.
 
@@ -47,10 +49,21 @@ pub enum Namespace {
     Alternative,
     /// A path tmpfiles makes at boot.
     Tmpfiles,
-    /// A socket a machine listens on: protocol, address and port.
+    /// A socket a machine listens on, keyed as the kernel compares two
+    /// binds (the draft decision on conflict detection, point 1; roadmap
+    /// M3.165).
     Listen,
-    /// A Debian package's name: a real package or a virtual one.
+    /// A package's name: a real package or a virtual one.
     Package,
+    /// An exclusive control of state with no file, port or name of its
+    /// own: the clock's discipline, a network's DHCP service (the draft
+    /// decision on conflict detection, point 1; roadmap M3.165).
+    Control,
+    /// A credential the keyring hands a unit.
+    Credential,
+    /// An aggregate's ownership: the accounts, the firewall's ruleset, a
+    /// unit's drop-ins (decision 0275 point 4: one owner each).
+    Aggregate,
 }
 
 /// A word that names no namespace.
@@ -88,7 +101,7 @@ pub enum Role {
 
 impl Namespace {
     /// Every namespace, once, in the table's order.
-    pub const EVERY: [Self; 19] = [
+    pub const EVERY: [Self; 22] = [
         Self::Path,
         Self::Key,
         Self::Soname,
@@ -108,6 +121,9 @@ impl Namespace {
         Self::Tmpfiles,
         Self::Listen,
         Self::Package,
+        Self::Control,
+        Self::Credential,
+        Self::Aggregate,
     ];
 
     /// The word a key of the namespace is written with: `path:/usr/bin/env`.
@@ -133,6 +149,9 @@ impl Namespace {
             Self::Tmpfiles => "tmpfiles",
             Self::Listen => "listen",
             Self::Package => "package",
+            Self::Control => "control",
+            Self::Credential => "credential",
+            Self::Aggregate => "aggregate",
         }
     }
 
@@ -159,7 +178,10 @@ impl Namespace {
             | Self::Cmdline
             | Self::Alternative
             | Self::Tmpfiles
-            | Self::Listen => Role::Object,
+            | Self::Listen
+            | Self::Control
+            | Self::Credential
+            | Self::Aggregate => Role::Object,
         }
     }
 
@@ -209,6 +231,9 @@ mod tests {
                 ("tmpfiles", Role::Object),
                 ("listen", Role::Object),
                 ("package", Role::Interface),
+                ("control", Role::Object),
+                ("credential", Role::Object),
+                ("aggregate", Role::Object),
             ]
         );
     }
