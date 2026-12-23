@@ -74,6 +74,7 @@ use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
+use crate::systemd::GENERATORS;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -90,13 +91,9 @@ const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 /// `ucf`, until the time service took its place (decision 0207).
 const PROCPS: &str = "procps";
 
-/// Where systemd looks for a generator of the administrator's, before its
-/// own under `/usr/lib/systemd/system-generators`: a link here to
-/// `/dev/null` by a generator's name keeps that one from running, as
+/// What a masked generator's link points at, in [`GENERATORS`]: a link there
+/// to `/dev/null` by a generator's name keeps that one from running, as
 /// `systemd.generator(7)` says a generator is disabled.
-const GENERATORS: &str = "/etc/systemd/system-generators";
-
-/// What a masked generator's link points at.
 const MASKED: &str = "/dev/null";
 
 /// systemd's generators no atomos machine runs, each with why.
