@@ -35,7 +35,6 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitCode, ExitStatus};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use atomos_testkit::bus::{self, Bus, Configuration};
@@ -49,9 +48,6 @@ use crate::warnings;
 
 /// The variable that tells the child it is one.
 const CHILD: &str = "ATOMOS_DESKTOP_TEST_CHILD";
-
-/// How often the parent looks whether its child has ended.
-const POLL: Duration = Duration::from_millis(20);
 
 /// The variables of the parent's environment the child is given: those a
 /// run of tests is configured by, and none of a desktop session's -- the
@@ -298,19 +294,30 @@ fn data_directories(named: &[PathBuf], system: &Path) -> OsString {
 /// `bound` -- having killed it.
 fn waited(child: &mut Child, bound: Duration) -> Result<ExitStatus, Error> {
     let began = Instant::now();
-    while began.elapsed() < bound {
-        if let Some(status) = child.try_wait().map_err(Error::Wait)? {
-            return Ok(status);
-        }
-        thread::sleep(POLL);
+    let ended = atomos_testkit::processes::ended_within(child.id(), bound);
+    settled(child, ended.map_err(io::Error::from), began)
+}
+
+/// How `child` ended, as the wait for its end since `began` said: its status
+/// where it ended; else -- the bound passed, or the wait could not be asked
+/// -- the child killed and reaped, so that no failed wait leaves it running,
+/// and why.
+fn settled(
+    child: &mut Child,
+    ended: Result<bool, io::Error>,
+    began: Instant,
+) -> Result<ExitStatus, Error> {
+    if matches!(ended, Ok(true)) {
+        return child.wait().map_err(Error::Wait);
     }
-    // Ended in the meantime is as good as killed: the wait that follows
-    // reaps it either way.
     let _ = child.kill();
     let _ = child.wait();
-    Err(Error::Late {
-        waited: began.elapsed(),
-    })
+    match ended {
+        Err(error) => Err(Error::Wait(error)),
+        Ok(_) => Err(Error::Late {
+            waited: began.elapsed(),
+        }),
+    }
 }
 
 /// The exit code of a run whose child ended so.
@@ -376,10 +383,11 @@ fn kept(
 mod tests {
     use std::ffi::OsString;
     use std::process::ExitCode;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use super::{
-        CHILD, Error, Test, data_directories, exit_code, kept, opened_since, trials, waited,
+        CHILD, Error, Test, data_directories, exit_code, kept, opened_since, settled, trials,
+        waited,
     };
     use crate::display;
 
@@ -526,6 +534,31 @@ mod tests {
         );
         assert_eq!(
             atomos_error::said(&signalled),
+            "the tests' process ended by signal: 9 (SIGKILL)"
+        );
+    }
+
+    /// Fault injection: a wait for the child's end that could not be asked
+    /// -- the kernel refused its pidfd or its poll -- fails the run saying
+    /// so, and leaves no child running: it is killed and reaped as a late
+    /// one is (oracle: the child's status, SIGKILL, taken by the wait).
+    #[test]
+    fn a_child_whose_end_could_not_be_asked_is_killed_and_reaped() {
+        let mut child = atomos_testkit::run::command("/usr/bin/sleep")
+            .arg("600")
+            .spawn()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let refused = std::io::Error::from_raw_os_error(12);
+        let failed = settled(&mut child, Err(refused), Instant::now())
+            .map(|_| ())
+            .expect_err("the wait could not be asked");
+        assert!(matches!(failed, Error::Wait(_)), "{failed:?}");
+        let status = child
+            .try_wait()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .unwrap_or_else(|| panic!("the child is still running"));
+        assert_eq!(
+            atomos_error::said(&exit_code(status).map(|_| ()).expect_err("killed")),
             "the tests' process ended by signal: 9 (SIGKILL)"
         );
     }
