@@ -161,6 +161,7 @@ members = [
     "crates/atomos-greeter-model",
     "crates/atomos-greeter",
     "crates/atomos-login-client",
+    "crates/atomos-jsonpath",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -422,6 +423,7 @@ atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
 atomos-pools = { path = "crates/atomos-pools", version = "0.1.0" }
 atomos-jinja = { path = "crates/atomos-jinja", version = "0.1.0" }
 atomos-journal = { path = "crates/atomos-journal", version = "0.1.0" }
+atomos-jsonpath = { path = "crates/atomos-jsonpath", version = "0.1.0" }
 atomos-keyring = { path = "crates/atomos-keyring", version = "0.1.0" }
 atomos-kiosk-options = { path = "crates/atomos-kiosk-options", version = "0.1.0" }
 atomos-mdns = { path = "crates/atomos-mdns", version = "0.1.0" }

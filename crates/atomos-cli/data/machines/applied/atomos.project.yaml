@@ -1,0 +1,116 @@
+# A sensor's application behind a router, asked as its people ask it (roadmap
+# M3.150): the router serves the sensor's JSON document and takes a reading
+# by WebDAV's PUT with Debian's nginx, a service of the operator's own, logs
+# to the journal, and serves its network NTS from the instance's CA -- whose
+# certificate is held to a horizon both by the prober, from the network, and
+# by the desk, as any client of the network asks it.
+
+name: applied
+domain: applied.example.com
+
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+
+networks:
+  - name: uplink
+    internet: exposed
+
+  - name: lan
+    range: 192.168.32.0/24
+    vlan: 32
+    dhcp: 192.168.32.100-192.168.32.200
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+machines:
+  - name: router
+    instances: one
+  - name: desk
+    instances: one
+
+tests:
+  # A node of the answer, by RFC 9535's JSONPath: a string, a number by its
+  # decimal form and a truth value, each by its value.
+  - name: the-sensor-is-up
+    on: router
+    http: http://router.applied.example.com:8080/state.json
+    json: $.state
+    value: up
+    from: lan
+  - name: the-offset-is-a-half
+    on: router
+    http: http://router.applied.example.com:8080/state.json
+    json: $.calibration.offset
+    value: "0.50"
+    from: lan
+  - name: the-sensor-is-calibrated
+    on: router
+    http: http://router.applied.example.com:8080/state.json
+    json: $.calibration.done
+    value: "true"
+    from: lan
+  # A node a filter selects, by an I-Regexp (RFC 9485) -- and turned round,
+  # none: no sensor of the list is faulty.
+  - name: a-hall-sensor-is-listed
+    on: router
+    http: http://router.applied.example.com:8080/state.json
+    json: "$.sensors[?match(@.name, 'hall-[0-9]+')]"
+    from: lan
+  - name: no-sensor-is-faulty
+    on: router
+    http: http://router.applied.example.com:8080/state.json
+    json: "$.sensors[?@.state == 'faulty']"
+    from: lan
+    holds: false
+  # A reading put by WebDAV, its content the file beside this one, which
+  # nginx creates anew at each request -- and the state deleted, which it
+  # is not to take.
+  - name: a-reading-is-put
+    on: router
+    http: http://router.applied.example.com:8080/readings/today.json
+    method: PUT
+    body: reading.json
+    status: 201
+    from: lan
+  - name: the-state-is-not-deleted
+    on: router
+    http: http://router.applied.example.com:8080/state.json
+    method: DELETE
+    status: 204
+    from: lan
+    holds: false
+  # The clock's certificate, valid for a day from the moment it is asked:
+  # from the network, and by the desk.
+  - name: the-clock-lasts-a-day
+    on: router
+    tls: router.applied.example.com:4460
+    valid_for: 1d
+    from: lan
+  - name: the-clock-lasts-a-day-for-the-desk
+    tls: router.applied.example.com:4460
+    valid_for: 1d
+    by: desk
+  # What the service logged since the router started: systemd's line that
+  # it started, by its identifier and by its text, and nothing nginx found
+  # critical, which it logs at syslog's severity.
+  - name: the-sensor-was-started
+    on: router
+    journal: sensor.service
+    message_id: 39f53479d3a045ac8e11786248231fbf
+  - name: the-sensor-said-it-started
+    on: router
+    journal: sensor.service
+    contains: Started
+    severity: info
+  - name: the-sensor-said-nothing-critical
+    on: router
+    journal: sensor.service
+    severity: crit
+    holds: false
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations

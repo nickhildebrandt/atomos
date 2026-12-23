@@ -17,7 +17,8 @@
 use atomos_yaml::Spanned;
 
 use super::{
-    Breaker, CertFrom, Check, Expectation, Level, NameFrom, Origin, PageFrom, PathKind, Why,
+    Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom, Origin,
+    PageFrom, PathKind, Why,
 };
 use crate::schema::Config;
 use crate::schema::firewall::parse_port;
@@ -27,6 +28,10 @@ use crate::schema::operator_tests::{Kind, Test};
 /// asked of the machine and not how to make it untrue.
 const AN_OPERATORS_COMMAND: &str = "an operator's test of a command: it says what is asked, and \
                                     nothing says how to make that untrue";
+
+/// Why a test of a unit's journal has no breaker.
+const A_LINE_SAID: &str = "a unit's lines in this boot's journal: a line written cannot be \
+                           unwritten, and no test logs as another unit";
 
 /// Every test of the block, a claim each.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -259,6 +264,25 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 "a filesystem filled is a disturbance of its own (Q-265), not a test's breaker",
             ),
         ),
+        Kind::Journal(unit) => (
+            "tests.journal",
+            unit.defined,
+            Level::Three,
+            Check::Logged(LoggedBy {
+                unit: unit.value.clone(),
+                contains: test.contains.as_ref().map(|text| text.value.clone()),
+                message_id: test
+                    .message_id
+                    .as_ref()
+                    .map(|identifier| identifier.value.clone()),
+                severity: test
+                    .severity
+                    .as_ref()
+                    .and_then(|severity| atomos_journal::Priority::of_word(&severity.value)),
+                logged: !not,
+            }),
+            Breaker::Unbreakable(Why::Said, A_LINE_SAID),
+        ),
         Kind::Port(_)
         | Kind::Route(..)
         | Kind::Ping(_)
@@ -337,8 +361,13 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 network: from(test)?,
                 on: test.asked_at()?.value.clone(),
                 url: url.value.clone(),
+                method: test.method_or_default().to_owned(),
+                body: test.body.as_ref().map(|body| Body {
+                    from: body.value.clone(),
+                    media_type: super::media_type(&body.value),
+                }),
                 status: test.status_or_default(),
-                contains: contains.map(|text| text.value.clone()),
+                holds: held(test, contains),
                 seconds: test.timeout_seconds(),
                 answered: !not,
             }),
@@ -366,7 +395,8 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Link(..)
         | Kind::Listening(_)
         | Kind::Memory(_)
-        | Kind::Disk(..) => return None,
+        | Kind::Disk(..)
+        | Kind::Journal(_) => return None,
     })
 }
 
@@ -385,6 +415,7 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                     on: test.asked_at()?.value.clone(),
                     name: name.to_owned(),
                     port: port.parse().ok()?,
+                    valid_for: horizon(test),
                     answered: !not,
                 }),
                 unless_turned(
@@ -447,7 +478,8 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Reachable(_)
         | Kind::Encrypted(_)
         | Kind::Audit(_)
-        | Kind::Latency(..) => return None,
+        | Kind::Latency(..)
+        | Kind::Journal(_) => return None,
     })
 }
 
@@ -562,8 +594,29 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Tls(_)
         | Kind::Ntp(_)
         | Kind::Dhcp(_)
-        | Kind::Latency(..) => return None,
+        | Kind::Latency(..)
+        | Kind::Journal(_) => return None,
     })
+}
+
+/// What a page's answer is to hold beside its status: the text it holds,
+/// the node a query selects -- with the value it is -- or nothing more.
+fn held(test: &Test, contains: Option<&Spanned<String>>) -> Holding {
+    match (contains, &test.json) {
+        (Some(written), _) => Holding::Text(written.value.clone()),
+        (None, Some(path)) => Holding::Node {
+            path: path.value.clone(),
+            value: test.value.as_ref().map(|value| value.value.clone()),
+        },
+        (None, None) => Holding::Status,
+    }
+}
+
+/// A certificate's horizon, in seconds, where the test names one.
+pub(super) fn horizon(test: &Test) -> Option<u64> {
+    test.valid_for
+        .as_ref()
+        .map(|valid_for| valid_for.value.seconds())
 }
 
 /// How a kind asked from outside is broken: as its kind is -- closed, at

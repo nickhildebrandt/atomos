@@ -36,6 +36,7 @@ crates/atomos-jinja/src/defaults.rs:center	Jinja2's filter center, which a templ
 crates/atomos-jinja/src/filters.rs:capitalize	Jinja2's filter capitalize, which a template writes by that name
 crates/atomos-jinja/src/filters.rs:center	Jinja2's filter center, which a template writes by that name
 tokenizer	html5ever's tokenizer module, its Tokenizer and TokenizerOpts, which read the built manual's pages (decision 0070)
+crates/atomos-matching/src/lib.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose UNICODE_VERSION atomos-matching exports as atomos's one Unicode version
 crates/atomos-matching/src/folding/mod.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust
 crates/atomos-clocks/src/clock/system.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-shell/src/wall_clock/system.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
@@ -86,3 +87,4 @@ crates/atomos-desktop-kit/src/colour.rs:color	libadwaita's adw::AccentColor, the
 crates/atomos-desktop-kit/tests/patterns.rs:color	libadwaita's adw::AccentColor and its to_standalone_rgba, and GTK's Widget::color, which the tests read the drawn colours by
 crates/atomos-clocks/src/colour.rs:color	libadwaita's adw::AccentColor, the palette a label colour is drawn from (decision 0267)
 crates/atomos-password-policy/src/normalisation.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
+normalized	RFC 9535, section 2.7, which names a node's one path its Normalized Path
