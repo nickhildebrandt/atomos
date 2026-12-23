@@ -79,12 +79,13 @@ pub trait Discovery: Send + Sync {
     /// Why nothing could be asked.
     fn found(&self) -> Result<Vec<Instance>, atomos_mdns::browse::Unasked>;
 
-    /// Whether a scanner at `address` is one to speak to: one of the local
-    /// network's ([`found::is_local`]) -- never this machine's own
-    /// ([`found::is_own`]), which anybody answering a browse could name to
-    /// reach its local services.
+    /// Whether a scanner at `address` is one to speak to: as
+    /// `atomos-mdns` admits an address for every service that reaches what
+    /// a browse found ([`atomos_mdns::admission::admits`], roadmap M12.75)
+    /// -- the local network's, never this machine's own, which anybody
+    /// answering a browse could name to reach its local services.
     fn admits(&self, address: IpAddr) -> bool {
-        found::is_local(address) && !found::is_own(address)
+        atomos_mdns::admission::admits(address)
     }
 }
 

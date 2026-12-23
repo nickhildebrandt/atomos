@@ -28,7 +28,9 @@
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`]. And an eSCL scanner a test stands up, scripted to fail
 //! as real devices fail, over HTTP and over TLS: [`escl`]; and the same
-//! scanner on IPP over USB, over in-memory interfaces: [`ippusb`].
+//! scanner on IPP over USB, over in-memory interfaces: [`ippusb`]; and an
+//! IPP Everywhere printer, scripted the same way: [`ipp`] -- the scanners
+//! and the printer served as one device's HTTP server is.
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
 //! program the testkit starts; and
@@ -70,6 +72,8 @@ pub mod escl;
 pub mod executable;
 pub mod heard;
 pub mod hosted;
+mod http_device;
+pub mod ipp;
 pub mod ippusb;
 pub mod journal_files;
 pub mod kernel_module;

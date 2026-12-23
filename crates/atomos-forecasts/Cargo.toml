@@ -16,9 +16,6 @@ carried = false
 role = "service"
 
 [dependencies]
-# The persons' lines of /etc/passwd, read by the one reader of the account
-# databases (decision 0290).
-atomos-accounts = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the

@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A printer's worker (decision 0249, roadmap M12.72): a job sent again
+//! while its printer cannot take it, and aborted, said, once what it needs
+//! is gone -- its printer from the directory, its document, its printer's
+//! confirmed key, its printer's TLS, its printer; a job its printer took
+//! followed until its printer says it is over, cancelled there, or left
+//! to its printer once followed as long as the service follows a job.
+//!
+//! Each test names the requirement it verifies, its technique and its
+//! oracle; the oracle of what reaches a printer is the simulator.
+
+mod common;
+
+use std::str::FromStr as _;
+use std::time::Duration;
+
+use atomos_dns::name::Name;
+use atomos_ipp::message::{Attribute, Value};
+use atomos_printd::jobs::{Patience, State, Wait};
+use atomos_testkit::ipp::{self as simulator, Device, Faults};
+use atomos_testkit::timeout::Timeout;
+
+use common::{OFFICE, PAGE, QUICK, Served, alice, instance, job_id, print_job, request};
+
+/// A printer busy for every job sent: a job waits for it as long as the
+/// test needs.
+fn busy() -> Faults {
+    Faults {
+        busy_before_job: u32::MAX,
+        ..Faults::default()
+    }
+}
+
+/// The job `id` of `served` once it waits for its printer.
+fn waiting(served: &Served, id: i32) {
+    served.when(
+        id,
+        |job| matches!(job.state, State::Waiting(Wait::Busy)),
+        Timeout::Answer,
+    );
+}
+
+/// The reason the job `id` of `served` was aborted for, once it is.
+fn aborted(served: &Served, id: i32) -> String {
+    match served.over(id, Timeout::Answer).state {
+        State::Aborted(why) => why,
+        state => panic!("job {id} is {state:?}"),
+    }
+}
+
+/// Verifies: M12.72 (a job held while its printer is busy, and aborted,
+/// said, once its printer is no longer the directory's; a second job for
+/// the printer waiting behind it, a job created beside them untouched).
+/// Technique: state transition, waiting -> aborted. Oracle: the outcome's
+/// reason.
+#[test]
+fn a_waiting_job_whose_printer_left_the_directory_is_aborted() {
+    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let served = Served::office(&simulated, QUICK);
+    let created = job_id(&served.ask(
+        &alice(),
+        &request(0x0005, "office", Vec::new(), Vec::new(), b""),
+    ));
+    let first = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    let second = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    waiting(&served, first);
+    served.printers("");
+    let why = "the printer office is no longer the directory's".to_owned();
+    assert_eq!(aborted(&served, first), why);
+    assert_eq!(aborted(&served, second), why);
+    assert_eq!(
+        served.when(created, |_| true, Timeout::Answer).state,
+        State::Incoming
+    );
+    assert_eq!(simulated.jobs(), []);
+}
+
+/// Verifies: M12.72 (a job whose document is gone while it waits is
+/// aborted, said). Technique: fault injection. Oracle: the outcome's
+/// reason.
+#[test]
+fn a_waiting_job_whose_document_is_gone_is_aborted() {
+    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let served = Served::office(&simulated, QUICK);
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    waiting(&served, id);
+    std::fs::remove_file(served.spooled(id)).expect("the document removed");
+    let why = aborted(&served, id);
+    assert!(why.starts_with("its document could not be read: "), "{why}");
+}
+
+/// Verifies: decision 0249 and Q-487 (a printer that shows another key
+/// than the one confirmed while a job waits for it is sent nothing: the
+/// job is aborted, saying so). Technique: fault injection -- the printer's
+/// key replaced. Oracle: the outcome's reason, and the simulator's jobs.
+#[test]
+fn a_waiting_job_whose_printer_now_shows_another_key_is_aborted() {
+    let mut simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let served = Served::office(&simulated, QUICK);
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    waiting(&served, id);
+    simulated.presenting_another();
+    let why = aborted(&served, id);
+    assert!(
+        why.starts_with("the printer shows the key SHA256:"),
+        "{why}"
+    );
+    assert_eq!(simulated.jobs(), []);
+}
+
+/// Verifies: decision 0249 (IPPS alone: a printer found speaking plain
+/// IPP alone while a job waits for it is sent nothing). Technique: fault
+/// injection -- the printer found under `_ipp._tcp` alone. Oracle: the
+/// outcome's reason.
+#[test]
+fn a_waiting_job_whose_printer_now_speaks_no_tls_is_aborted() {
+    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    // What a browse found is taken anew at each look.
+    let patience = Patience {
+        fresh: Duration::ZERO,
+        ..QUICK
+    };
+    let served = Served::office(&simulated, patience);
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    waiting(&served, id);
+    let mut plain = instance(&simulated, OFFICE);
+    plain.service = Name::from_str("_ipp._tcp.local").expect("a service");
+    plain.name = Name::below(b"Office", &plain.service).expect("a name");
+    *served.instances.lock().expect("the instances") = vec![plain];
+    assert_eq!(
+        aborted(&served, id),
+        "the printer speaks no TLS, and the print service prints over IPPS alone"
+    );
+}
+
+/// Verifies: M12.72 (a printer that stops answering while a job waits for
+/// it is waited for as long as the service waits, then the job aborted,
+/// said). Technique: state transition, waiting (busy) -> waiting
+/// (unreachable) -> aborted. Oracle: the outcome's reason.
+#[test]
+fn a_waiting_job_whose_printer_stopped_answering_is_aborted_in_time() {
+    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let patience = Patience {
+        busy: Duration::from_millis(300),
+        ..QUICK
+    };
+    let served = Served::office(&simulated, patience);
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    waiting(&served, id);
+    drop(simulated);
+    let why = aborted(&served, id);
+    assert!(
+        why.starts_with("its printer could not take it for as long as the service waits: "),
+        "{why}"
+    );
+}
+
+/// Verifies: M12.72 (a printer that answers no IPP has its job aborted,
+/// said). Technique: fault injection. Oracle: the outcome, and the
+/// simulator's jobs.
+#[test]
+fn a_job_for_a_printer_that_answers_no_ipp_is_aborted() {
+    let simulated = simulator::Printer::start_tls(
+        Device::office(),
+        Faults {
+            not_ipp: true,
+            ..Faults::default()
+        },
+        "localhost",
+    );
+    // Should the service take it for a printer away, it waits not long.
+    let patience = Patience {
+        busy: Duration::from_millis(300),
+        ..QUICK
+    };
+    let served = Served::office(&simulated, patience);
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    let why = aborted(&served, id);
+    // Aborted as the printer answered, never waited for.
+    assert!(!why.starts_with("its printer could not take it"), "{why}");
+    assert_eq!(simulated.jobs(), []);
+}
+
+/// Verifies: M12.72 (a job cancelled at its printer by a person there is
+/// over, said as cancelled there; a job its printer never ends is asked
+/// after, and left to its printer once followed as long as the service
+/// follows a job). Technique: state transition, printing -> aborted and
+/// printing -> unfollowed. Oracle: the outcomes.
+#[test]
+fn a_job_its_printer_keeps_is_followed_until_cancelled_there_or_left_to_it() {
+    let simulated = simulator::Printer::start_tls(
+        Device::office(),
+        Faults {
+            printing: true,
+            ..Faults::default()
+        },
+        "localhost",
+    );
+    let served = Served::office(&simulated, QUICK);
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    served.when(
+        id,
+        |job| matches!(job.state, State::Printing { .. }),
+        Timeout::Answer,
+    );
+    simulated.cancel(1);
+    assert_eq!(aborted(&served, id), "cancelled at its printer");
+    let patience = Patience {
+        followed: Duration::from_millis(300),
+        ..QUICK
+    };
+    let served = Served::office(&simulated, patience);
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    assert_eq!(served.over(id, Timeout::Answer).state, State::Unfollowed);
+    assert_eq!(simulated.jobs()[1].state, 5, "left printing at its printer");
+}
+
+/// Verifies: M12.72 (a job its owner cancels while it prints, its
+/// printer no longer the directory's, is cancelled here, as nothing can
+/// be asked of its printer). Technique: state transition, printing ->
+/// cancelled. Oracle: the outcome.
+#[test]
+fn a_printing_job_cancelled_once_its_printer_left_the_directory_is_cancelled_here() {
+    // A printer that keeps its jobs printing.
+    let simulated = simulator::Printer::start_tls(
+        Device::office(),
+        Faults {
+            printing: true,
+            ..Faults::default()
+        },
+        "localhost",
+    );
+    // A job its printer took is asked after at once, then an hour on.
+    let patience = Patience {
+        following: Duration::from_hours(1),
+        ..QUICK
+    };
+    let served = Served::office(&simulated, patience);
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    served.when(
+        id,
+        |job| matches!(job.state, State::Printing { .. }),
+        Timeout::Answer,
+    );
+    served.printers("");
+    let cancelled = served.ask(
+        &alice(),
+        &request(
+            0x0008,
+            "office",
+            vec![Attribute::new("job-id", vec![Value::Integer(id)])],
+            Vec::new(),
+            b"",
+        ),
+    );
+    // The printer gone from the directory, the request names no printer
+    // of the service's; the job is the caller's all the same.
+    assert_eq!(cancelled.code, 0x0000);
+    assert_eq!(served.over(id, Timeout::Answer).state, State::Cancelled);
+    assert_eq!(simulated.jobs()[0].state, 5, "its printer was not asked");
+}
+
+/// Verifies: decision 0249 (one job sent at a time, in the order they
+/// came: a job queued behind one waiting for its busy printer is not sent
+/// before it). Technique: state transition -- the first waiting, the
+/// second queued. Oracle: the order the simulator took them in.
+#[test]
+fn jobs_are_sent_in_the_order_they_came_however_long_the_first_waits() {
+    let simulated = simulator::Printer::start_tls(
+        Device::office(),
+        Faults {
+            busy_before_job: 1,
+            ..Faults::default()
+        },
+        "localhost",
+    );
+    let patience = Patience {
+        first: Duration::from_millis(300),
+        ..QUICK
+    };
+    let served = Served::office(&simulated, patience);
+    let first = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    waiting(&served, first);
+    let mut later = PAGE.to_vec();
+    later.extend_from_slice(b"% the second\n");
+    let second = job_id(&served.ask(&alice(), &print_job("office", &later)));
+    assert_eq!(served.over(first, Timeout::Answer).state, State::Completed);
+    assert_eq!(served.over(second, Timeout::Answer).state, State::Completed);
+    let taken: Vec<Vec<u8>> = simulated
+        .jobs()
+        .into_iter()
+        .map(|job| job.document)
+        .collect();
+    assert_eq!(taken, [PAGE.to_vec(), later]);
+}
