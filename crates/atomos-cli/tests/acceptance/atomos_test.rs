@@ -653,3 +653,182 @@ pub(crate) fn zfs_loaded_under_secure_boot(said: &str) {
         );
     }
 }
+
+/// The four reports `--report` asks for, in `directory`, by their format's
+/// word: the arguments that ask for every one of them.
+pub(crate) fn every_report(directory: &Path) -> Vec<String> {
+    ["ctrf", "junit", "tap", "events"]
+        .into_iter()
+        .flat_map(|format| {
+            [
+                "--report".to_owned(),
+                format!("{format}={}", directory.join(format).display()),
+            ]
+        })
+        .collect()
+}
+
+/// What libxml2's `xmllint` says of `file` asked with `arguments`: its
+/// output, its last line break taken off -- or, where it refused, why.
+fn xmllint(file: &Path, arguments: &[&str]) -> Result<String, String> {
+    let read = atomos_testkit::run::Run::new("xmllint")
+        .args(arguments)
+        .args([file])
+        .output()
+        .map_err(|error| atomos_error::said(&error))?;
+    if read.status.success() && read.stderr.is_empty() {
+        Ok(String::from_utf8_lossy(&read.stdout)
+            .trim_end_matches('\n')
+            .to_owned())
+    } else {
+        Err(String::from_utf8_lossy(&read.stderr).into_owned())
+    }
+}
+
+/// Every report a run that passed wrote in `directory` ([`every_report`]),
+/// each held to its format by its oracle -- CTRF's schema and CTRF Stream's
+/// lifecycle (`atomos-report-oracles`), TAP 14's grammar, and libxml2's
+/// reading of the JUnit XML -- and all four saying the same tests: each
+/// claim of each of `machines`, one entry a phase, none failed, and `place`
+/// -- the project's own test named first, then its file's name -- at its
+/// file, line and column.
+pub(crate) fn reported_alike(directory: &Path, machines: &[&str], place: (&str, &str)) {
+    let read = |format: &str| {
+        std::fs::read_to_string(directory.join(format))
+            .unwrap_or_else(|error| panic!("the {format} report: {}", atomos_error::said(&error)))
+    };
+    // CTRF 0.4: its schema, and the testId of each test.
+    let ctrf: serde_json::Value = serde_json::from_str(&read("ctrf")).expect("CTRF's JSON");
+    assert_eq!(atomos_report_oracles::ctrf::report(&ctrf), Ok(()));
+    let tests = ctrf["results"]["tests"].as_array().expect("its tests");
+    let summary = &ctrf["results"]["summary"];
+    assert_eq!(summary["tests"].as_u64(), u64::try_from(tests.len()).ok());
+    assert_eq!(summary["failed"], 0, "{summary}");
+    let ids: std::collections::BTreeSet<String> = tests
+        .iter()
+        .map(|test| {
+            let id = test["testId"].as_str().expect("a testId").to_owned();
+            let machine = id.split_once('/').map(|(machine, _)| machine);
+            assert!(
+                machine.is_some_and(|machine| machines.contains(&machine)),
+                "{id}"
+            );
+            id
+        })
+        .collect();
+    assert_eq!(ids.len(), tests.len(), "each test once");
+    let (own, file) = place;
+    let declared = tests
+        .iter()
+        .find(|test| test["name"] == own)
+        .unwrap_or_else(|| panic!("{own} is not reported"));
+    assert!(
+        declared["filePath"]
+            .as_str()
+            .is_some_and(|path| path.ends_with(file)),
+        "{declared}"
+    );
+    assert!(declared["line"].as_u64().is_some(), "{declared}");
+    assert!(
+        declared["extra"]["org.atomos.test"]["place"]["column"]
+            .as_u64()
+            .is_some(),
+        "{declared}"
+    );
+    // CTRF Stream: complete, every record of the run's, each test's
+    // execution finished once.
+    let stream = read("events");
+    assert_eq!(
+        atomos_report_oracles::stream::read(&stream),
+        Ok(atomos_report_oracles::stream::Ended::Complete)
+    );
+    let events: Vec<serde_json::Value> = stream
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a record a line"))
+        .collect();
+    let streamed: Vec<String> = events
+        .iter()
+        .filter(|event| event["event"] == "execution.finished")
+        .map(|event| event["testId"].as_str().expect("a testId").to_owned())
+        .collect();
+    assert_eq!(streamed.len(), ids.len(), "each test once");
+    assert_eq!(
+        streamed
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>(),
+        ids
+    );
+    assert!(events.iter().all(|event| event["runId"] == ctrf["runId"]));
+    // TAP 14, read by its grammar: a test point each, none failed, none
+    // bailed out.
+    let tap = read("tap");
+    let points = atomos_report_oracles::tap::read(&tap)
+        .unwrap_or_else(|why| panic!("TAP 14 does not read it: {why}"));
+    assert_eq!(points.planned, ids.len());
+    assert!(points.bailed.is_empty(), "{:?}", points.bailed);
+    assert!(points.points.iter().all(|point| point.ok), "{tap}");
+    assert_eq!(
+        points
+            .points
+            .iter()
+            .map(|point| point.description.clone())
+            .collect::<std::collections::BTreeSet<_>>(),
+        ids
+    );
+    junit_read_alike(directory, machines, ids.len(), place);
+    told((own, declared, summary), (&stream, &tap, &read("junit")));
+}
+
+/// The JUnit report in `directory`, read by libxml2 as a CI's reader reads
+/// it: well-formed, a suite each of `machines`, a case each of its `tests`,
+/// no failure and no error, and `place` -- the project's own test, then its
+/// file's name -- where it was declared.
+fn junit_read_alike(directory: &Path, machines: &[&str], tests: usize, (own, file): (&str, &str)) {
+    let junit = directory.join("junit");
+    xmllint(&junit, &["--noout"]).unwrap_or_else(|why| panic!("not well-formed XML: {why}"));
+    let asked = |expression: &str| {
+        xmllint(&junit, &["--xpath", expression])
+            .unwrap_or_else(|why| panic!("{expression}: {why}"))
+    };
+    assert_eq!(
+        asked("count(/testsuites/testsuite)"),
+        machines.len().to_string()
+    );
+    assert_eq!(
+        asked("concat(count(//testcase), ' ', /testsuites/@tests)"),
+        format!("{tests} {tests}")
+    );
+    assert_eq!(asked("count(//failure | //error)"), "0");
+    assert!(
+        asked(&format!("string(//testcase[@name='{own}']/@file)")).ends_with(file),
+        "{own}"
+    );
+}
+
+/// What each report said of the test `own` -- CTRF's `test` of it and the
+/// run's `summary`, the event stream's `events`, `tap` and `junit` -- read
+/// back into the test's output: what a reader of the run looks at first.
+fn told(
+    (own, test, summary): (&str, &serde_json::Value, &serde_json::Value),
+    (events, tap, junit): (&str, &str, &str),
+) {
+    let named = format!("/{own}");
+    let point: Vec<&str> = tap
+        .lines()
+        .skip_while(|line| !line.ends_with(&named))
+        .take_while(|line| *line != "  ...")
+        .collect();
+    let of = |text: &str, said: &str| -> String {
+        text.lines()
+            .filter(|line| line.contains(said))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    eprintln!(
+        "CTRF summary: {summary}\nCTRF test:\n{}\nevents:\n{}\nTAP:\n{}\n  ...\nJUnit:\n{}",
+        serde_json::to_string_pretty(test).expect("JSON"),
+        of(events, &format!("{named}\"")),
+        point.join("\n"),
+        of(junit, &format!("name=\"{own}\"")),
+    );
+}

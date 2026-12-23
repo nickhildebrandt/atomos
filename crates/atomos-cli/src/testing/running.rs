@@ -8,20 +8,21 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use atomos_cli::arguments::{LeftOut, Report};
+use atomos_cli::arguments::LeftOut;
 use atomos_config::expectations::traffic;
 use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
 
 use super::booting::asked_by_both;
 use super::breaking::{broken_by, broken_summary};
-use super::building::{prober, whole};
+use super::building::prober;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
+use super::record::{Phase, Recorder};
 use super::report::{Answer, Broken};
 use super::{
-    Asked, Beside, Boot, Carried, disturbing, enrolling, leaving, plan, prober_doubts_itself,
-    report, stand_in, summary,
+    Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
+    prober_doubts_itself, report, stand_in, summary,
 };
 
 /// Whether the image is booted again to break what it claims (Q-239): as
@@ -60,7 +61,11 @@ fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<()> {
 
 /// Test the image at `path`, called `display`, with what it `carried`: booted
 /// beside the prober in `run`, every claim asked and summed up, a failure
-/// where one did not hold, and the breaking run after it where it breaks.
+/// where one did not hold, and the breaking run after it where it breaks --
+/// each phase taken into the run's record as it is answered, where a report
+/// is asked for, and what stopped the test where no claim of the record says
+/// why -- a machine that did not start, a breaking boot that ended midway --
+/// taken in as a fault of the machine's.
 pub(super) fn tested(
     (path, display): (&Path, &str),
     carried: &Carried,
@@ -68,7 +73,21 @@ pub(super) fn tested(
     asked: &Asked<'_>,
     output: &Output,
 ) -> Result<()> {
-    let started = std::time::Instant::now();
+    let subject = Declared::subject(asked.declared, asked.found.named, (path, display), run);
+    let recorder = Recorder::new(asked.recording, subject, &carried.claims);
+    let tested = asked_and_recorded((path, display), carried, run, (asked, &recorder), output);
+    recorder.ended(tested)
+}
+
+/// [`tested`], each phase's entries taken into the record by `recorder` as
+/// they are answered.
+fn asked_and_recorded(
+    (path, display): (&Path, &str),
+    carried: &Carried,
+    run: &Path,
+    (asked, recorder): (&Asked<'_>, &Recorder<'_>),
+    output: &Output,
+) -> Result<()> {
     let display = display.to_owned();
     can_be_tested(&display, carried, asked.neighbours.is_empty())?;
     let breaking = breaks(asked, carried, &display, output);
@@ -118,6 +137,7 @@ pub(super) fn tested(
         capture,
         neighbours: asked.neighbours,
         found: asked.found,
+        recorder,
     };
 
     let (image_said, prober_said, disturbed) =
@@ -129,21 +149,18 @@ pub(super) fn tested(
                 run,
                 (image, prober),
                 (providers, links),
+                recorder.listening(Phase::First),
             )
         })?;
     let said = (image_said.as_str(), prober_said.as_str());
     let here = answered_here(carried, run, capture)?;
     let claims = report::answers(&carried.claims, said, (&left, &here));
+    let first = recorder.first(&claims)?;
     let failed = claims
         .iter()
         .filter(|claim| matches!(claim.answer, Answer::Failed(_)))
         .count();
     output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
-    // Whether every claim held or not: a CI reads it either way.
-    if let Some(Report::Junit(file)) = asked.report {
-        whole(file, &report::junit(&display, &claims, started.elapsed()))
-            .with_context(|| format!("writing the JUnit report to {}", file.display()))?;
-    }
     if prober_doubts_itself(&prober_said) {
         crate::reading::warn(
             output,
@@ -165,6 +182,11 @@ pub(super) fn tested(
             run.display()
         );
     }
+    recorder.add(disturbing::after_each(
+        &disturbed,
+        &recorder.subject,
+        &first,
+    ))?;
     came_back(output, &display, &disturbed, run)?;
     if breaking {
         broke(output, &boot, run, &prober_said)?;
@@ -257,8 +279,9 @@ pub(super) fn lines_of<'a>(ids: impl Iterator<Item = &'a String>) -> String {
 }
 
 /// The breaking run (Q-239): the image booted once more, each claim that held
-/// broken, asked, mended and asked again; a failure where one held while
-/// broken or did not hold again.
+/// broken, asked, mended and asked again -- each line heard by the boot's
+/// recorder as it is said, and every claim's entry taken into the record -- with a
+/// failure where one held while broken or did not hold again.
 fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()> {
     let display = boot.display;
     let at = run.join("broken");
@@ -269,11 +292,13 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
             (display, first),
             (boot.carried, boot.unbroken),
             &at,
-            image,
-            prober,
+            (image, prober),
+            boot.recorder.listening(Phase::Breaking),
         )
     })?;
     let broken = report::every_broken(&said);
+    boot.recorder
+        .broken(&broken, boot.unbroken, &boot.carried.claims)?;
     output.summary(&broken_summary(display, &broken));
     let wrong = broken
         .iter()
@@ -309,6 +334,8 @@ fn came_back(output: &Output, display: &str, disturbed: &[Disturbed], run: &Path
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::super::tests::{asked_plainly, wire, wired};
 
     #[test]
@@ -330,6 +357,80 @@ mod tests {
             ..asked_plainly(&asking)
         };
         assert!(!super::breaks(&unbroken, &shipped, "gw.efi", &output));
+    }
+
+    #[test]
+    fn what_crossed_the_wires_is_answered_from_each_card_s_frames() {
+        // Technique: partition -- not captured, a capture with nothing in
+        // the clear, one that is no capture, one not kept. Oracle: the pcap
+        // file format (its global header) and round 14's scan.
+        let run = tempfile::Builder::new()
+            .prefix("atomos-running-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        // The image's claim of its wires, as the build writes it: it answers
+        // on no port, asks for names over TLS and provides no link.
+        let claimed = format!(
+            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-\n",
+            super::WIRES
+        );
+        let carried = wired("", &claimed, vec![wire("52:54:00:00:00:02", "lan")]);
+        let answered = |captured| super::answered_here(&carried, run.path(), captured);
+        assert!(answered(false).expect("nothing captured").is_empty());
+        let card = run.path().join("card0.pcap");
+        assert!(
+            format!("{:#}", answered(true).expect_err("not kept"))
+                .starts_with(&format!("reading {}", card.display()))
+        );
+        // pcap's global header, little-endian: version 2.4, Ethernet.
+        let mut header = vec![0xd4, 0xc3, 0xb2, 0xa1, 2, 0, 4, 0];
+        header.extend([0; 8]);
+        header.extend(65_535_u32.to_le_bytes());
+        header.extend(1_u32.to_le_bytes());
+        std::fs::write(&card, &header).expect("written");
+        assert_eq!(
+            answered(true).expect("read"),
+            BTreeMap::from([(super::WIRES.to_owned(), super::Answer::Held)])
+        );
+        std::fs::write(&card, [0; 24]).expect("written");
+        assert_eq!(
+            format!("{:#}", answered(true).expect_err("no capture")),
+            format!(
+                "the capture of the card {}: not a pcap capture",
+                carried.wires[0].card
+            )
+        );
+    }
+
+    #[test]
+    fn the_frames_are_kept_where_the_image_claims_what_crosses_its_wires() {
+        // Technique: partition -- the claim made or not, left out or not,
+        // wires or none. Oracle: round 14's security scan, which reads the
+        // frames of the first boot alone where the claim is asked.
+        let claimed = format!(
+            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-\n",
+            super::WIRES
+        );
+        let wires = || vec![wire("52:54:00:00:00:02", "lan")];
+        let nothing_left = BTreeMap::new();
+        assert!(super::capturing(
+            &wired("", &claimed, wires()),
+            &nothing_left
+        ));
+        let left = BTreeMap::from([(super::WIRES.to_owned(), "left out".to_owned())]);
+        assert!(!super::capturing(&wired("", &claimed, wires()), &left));
+        assert!(!super::capturing(
+            &wired("", &claimed, Vec::new()),
+            &nothing_left
+        ));
+        assert!(!super::capturing(
+            &wired(
+                "",
+                "base:hostname\t4\thostname:1\tcommand-contains\tgw\n",
+                wires()
+            ),
+            &nothing_left
+        ));
     }
 
     #[test]

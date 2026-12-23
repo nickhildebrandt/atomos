@@ -557,6 +557,8 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
     // Q-254: a group, a package of Debian's -- of a version beginning so --
     // a link and where it points, a port something listens on; Q-256: memory
     // available and space free, at least. Each turned round by `not`.
+    // Technique: partition, each kind held and not. Oracle: what this
+    // machine is, asked by the claim's own command.
     let ran = |block: &str| holds_here(&test_claim(block, "t").check);
     let both = |block: &str, holds: bool| {
         assert_eq!(ran(block), holds, "{block}");
@@ -584,10 +586,30 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
         "  - name: t\n    link: /etc/hostname\n    to: anything\n",
         false,
     );
-    both("  - name: t\n    memory: 1MiB\n", true);
-    both("  - name: t\n    memory: 1048576GiB\n", false);
-    both("  - name: t\n    disk: /\n    free: 1KiB\n", true);
-    both("  - name: t\n    disk: /\n    free: 1048576GiB\n", false);
+    // Memory and space are compared by the daemon itself, which says the
+    // bytes it found (docs/boot/testd.md, "What it says"): the claim is the
+    // bytes and the side of them, turned round by `not`.
+    for (holds, at_least) in [("", true), ("    holds: false\n", false)] {
+        assert_eq!(
+            test_claim(&format!("  - name: t\n    memory: 1MiB\n{holds}"), "t").check,
+            Check::MemoryAvailable {
+                bytes: 1_048_576,
+                at_least
+            }
+        );
+        assert_eq!(
+            test_claim(
+                &format!("  - name: t\n    disk: /\n    free: 1KiB\n{holds}"),
+                "t"
+            )
+            .check,
+            Check::SpaceAvailable {
+                path: "/".to_owned(),
+                bytes: 1024,
+                at_least
+            }
+        );
+    }
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();
     both(&format!("  - name: t\n    listening: tcp/{port}\n"), true);

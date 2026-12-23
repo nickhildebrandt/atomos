@@ -33,16 +33,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     config.tests.iter().filter_map(claimed).collect()
 }
 
-/// A claim as a kind makes it: the field it is written under and its line,
+/// A claim as a kind makes it: the field it is written under and its place,
 /// how much it proves, what is asked, and how it is broken.
-type Made = (&'static str, u64, Level, Check, Breaker);
+type Made = (&'static str, atomos_yaml::Location, Level, Check, Breaker);
 
 /// One test's claim, for a test with its one kind -- which the check holds
 /// every test to.
 fn claimed(test: &Test) -> Option<Expectation> {
     let not = test.negated();
     let kind = test.kind()?;
-    let (field, line, level, check, breaker) = if kind.from_outside().is_some() {
+    let (field, place, level, check, breaker) = if kind.from_outside().is_some() {
         from_outside(test, kind, not)?
     } else {
         of_itself(test, kind, not)?
@@ -51,7 +51,7 @@ fn claimed(test: &Test) -> Option<Expectation> {
         breaker,
         id: format!("tests:{}", test.name.value),
         level,
-        origin: Origin::declared(field, line),
+        origin: Origin::located(field, place),
         check,
     })
 }
@@ -68,7 +68,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         Kind::Command(argv) => match (&test.logged_by, &test.contains) {
             (Some(unit), Some(contains)) => (
                 "tests.logged_by",
-                unit.defined.line(),
+                unit.defined,
                 Level::Three,
                 journal_after(
                     &argv.value,
@@ -79,7 +79,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             ),
             _ => (
                 "tests.command",
-                argv.defined.line(),
+                argv.defined,
                 Level::Three,
                 command(&argv.value, test.timeout_seconds(), not),
                 Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
@@ -89,7 +89,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             let contains = contains.map(|needle| needle.value.as_str());
             (
                 "tests.file",
-                file.defined.line(),
+                file.defined,
                 Level::One,
                 a_file(&file.value, contains, not),
                 file_breaker(&test.name.value, &file.value, contains, not),
@@ -97,7 +97,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         }
         Kind::Directory(directory) => (
             "tests.directory",
-            directory.defined.line(),
+            directory.defined,
             Level::One,
             a_directory(&directory.value, not),
             if not {
@@ -111,21 +111,21 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Mount(mount) => (
             "tests.mount",
-            mount.defined.line(),
+            mount.defined,
             Level::Three,
             turned(&["findmnt", "--mountpoint", &mount.value], not),
             mounted(&mount.value, not),
         ),
         Kind::Unit(unit) => (
             "tests.unit",
-            unit.defined.line(),
+            unit.defined,
             Level::Three,
             active(&unit.value, not),
             started_otherwise(&unit.value, not),
         ),
         Kind::Process(process) => (
             "tests.process",
-            process.defined.line(),
+            process.defined,
             Level::Three,
             running(&process.value, not),
             Breaker::Unbreakable(
@@ -135,7 +135,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Sysctl(key, value) => (
             "tests.sysctl",
-            key.defined.line(),
+            key.defined,
             Level::Three,
             set_to(&key.value, value.map(|value| value.value.as_str()), not),
             Breaker::Unbreakable(
@@ -146,7 +146,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Kernel(module) => (
             "tests.kernel",
-            module.defined.line(),
+            module.defined,
             Level::Three,
             loaded(&module.value, not),
             Breaker::Unbreakable(
@@ -157,7 +157,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::User(account) => (
             "tests.user",
-            account.defined.line(),
+            account.defined,
             Level::Two,
             turned(&["getent", "passwd", &account.value], not),
             Breaker::Unbreakable(
@@ -167,7 +167,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Group(group) => (
             "tests.group",
-            group.defined.line(),
+            group.defined,
             Level::Two,
             turned(&["getent", "group", &group.value], not),
             Breaker::Unbreakable(
@@ -177,7 +177,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Package(package, version) => (
             "tests.package",
-            package.defined.line(),
+            package.defined,
             Level::Two,
             scripted(
                 &format!(
@@ -199,7 +199,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Link(link, target) => (
             "tests.link",
-            link.defined.line(),
+            link.defined,
             Level::One,
             scripted(
                 "test \"$(readlink -- \"$0\")\" = \"$1\"",
@@ -224,7 +224,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Listening(port) => (
             "tests.listening",
-            port.defined.line(),
+            port.defined,
             Level::Three,
             listening(&port.value, not)?,
             Breaker::Unbreakable(
@@ -234,13 +234,12 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Memory(size) => (
             "tests.memory",
-            size.defined.line(),
+            size.defined,
             Level::Three,
-            scripted(
-                "awk -v want=\"$0\" '/^MemAvailable:/ { exit !($2 >= want) }' /proc/meminfo",
-                &[&(size.value.bytes() / 1024).to_string()],
-                not,
-            ),
+            Check::MemoryAvailable {
+                bytes: size.value.bytes(),
+                at_least: !not,
+            },
             Breaker::Unbreakable(
                 Why::Operators,
                 "the machine's memory, which nothing here takes away without taking what runs",
@@ -248,13 +247,13 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Disk(path, free) => (
             "tests.disk",
-            path.defined.line(),
+            path.defined,
             Level::Three,
-            scripted(
-                "test \"$(df --output=avail -B1 -- \"$0\" | tail -n 1)\" -ge \"$1\"",
-                &[&path.value, &free?.value.bytes().to_string()],
-                not,
-            ),
+            Check::SpaceAvailable {
+                path: path.value.clone(),
+                bytes: free?.value.bytes(),
+                at_least: !not,
+            },
             Breaker::Unbreakable(
                 Why::Operators,
                 "a filesystem filled is a disturbance of its own (Q-265), not a test's breaker",
@@ -285,7 +284,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             let port = parse_port(&written.value)?;
             (
                 "tests.port",
-                written.defined.line(),
+                written.defined,
                 Level::Three,
                 if not {
                     Check::PortNotReachableFrom { network, on, port }
@@ -297,14 +296,14 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         }
         Kind::Route(to, port) => (
             "tests.route",
-            to.defined.line(),
+            to.defined,
             Level::Three,
             routed(from(test)?, to.value.clone(), port, not)?,
             Breaker::OfItsKind,
         ),
         Kind::Ping(to) => (
             "tests.ping",
-            to.defined.line(),
+            to.defined,
             Level::Three,
             Check::Echoed {
                 from: from(test)?,
@@ -317,7 +316,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             let address = test.address.as_ref().map(|address| address.value.clone());
             (
                 "tests.resolves",
-                name.defined.line(),
+                name.defined,
                 Level::Four,
                 Check::Resolves(NameFrom {
                     network: from(test)?,
@@ -332,7 +331,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         }
         Kind::Http(url, contains) => (
             "tests.http",
-            url.defined.line(),
+            url.defined,
             Level::Four,
             Check::Page(PageFrom {
                 network: from(test)?,
@@ -379,7 +378,7 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
             (
                 "tests.tls",
-                site.defined.line(),
+                site.defined,
                 Level::Four,
                 Check::Certified(CertFrom {
                     network: from(test)?,
@@ -397,7 +396,7 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         }
         Kind::Ntp(network) => (
             "tests.ntp",
-            network.defined.line(),
+            network.defined,
             Level::Three,
             Check::Clocked {
                 network: from(test)?,
@@ -412,7 +411,7 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Dhcp(within) => (
             "tests.dhcp",
-            within.defined.line(),
+            within.defined,
             Level::Three,
             Check::Leased {
                 network: from(test)?,
@@ -462,7 +461,7 @@ fn waited(
 ) -> Option<Made> {
     Some((
         "tests.latency",
-        port.defined.line(),
+        port.defined,
         Level::Three,
         Check::Latency {
             network: from(test)?,
@@ -486,7 +485,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         Kind::Reachable(ports) => (
             "tests.reachable",
-            ports.defined.line(),
+            ports.defined,
             Level::Four,
             Check::Exposed {
                 network,
@@ -502,7 +501,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Encrypted(port) => (
             "tests.encrypted",
-            port.defined.line(),
+            port.defined,
             Level::Four,
             Check::Encrypted {
                 network,
@@ -518,7 +517,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Audit(target) => (
             "tests.audit",
-            target.defined.line(),
+            target.defined,
             Level::Four,
             Check::Audited {
                 network,

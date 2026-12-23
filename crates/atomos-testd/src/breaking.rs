@@ -806,16 +806,14 @@ fn broken(
     let again = asked_until((claim, ask), patience.mending, Answer::holds);
     match (failed, mended, again) {
         (_, Err(why), _) => Broken::Unmended(why),
-        (_, Ok(()), Answer::Failed(why) | Answer::Unbuilt(why)) => {
-            Broken::Unmended(format!("it does not hold again: {why}"))
-        }
         (_, Ok(()), Answer::Elsewhere(whose)) => {
             Broken::Unmended(format!("it is asked elsewhere now: {whose}"))
         }
-        (None, Ok(()), Answer::Ok | Answer::Measured(_)) => {
-            Broken::Held("it held while it was broken".to_owned())
+        (_, Ok(()), again) if !again.holds() => {
+            Broken::Unmended(format!("it does not hold again: {}", again.detail()))
         }
-        (Some(why), Ok(()), Answer::Ok | Answer::Measured(_)) => Broken::Failed(why),
+        (None, Ok(()), _) => Broken::Held("it held while it was broken".to_owned()),
+        (Some(why), Ok(()), _) => Broken::Failed(why),
     }
 }
 
@@ -823,9 +821,9 @@ fn broken(
 /// question it is -- none where it holds.
 fn why_failed(answer: Answer) -> Option<String> {
     match answer {
-        Answer::Ok | Answer::Measured(_) => None,
-        Answer::Failed(why) | Answer::Unbuilt(why) => Some(why),
+        held if held.holds() => None,
         Answer::Elsewhere(whose) => Some(format!("asked elsewhere: {whose}")),
+        failed => Some(failed.detail().to_owned()),
     }
 }
 
