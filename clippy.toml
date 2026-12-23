@@ -136,6 +136,11 @@ disallowed-methods = [
     # holds off is held by the kit's one inhibitor, which lets go on drop.
     { path = "gtk4::prelude::GtkApplicationExt::inhibit", reason = "an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)", allow-invalid = true },
     { path = "gtk4::prelude::GtkApplicationExt::uninhibit", reason = "an inhibition is let go by atomos_desktop_kit::inhibit::Inhibitor's drop (the desktop's rulebook, R23.15)", allow-invalid = true },
+    # A test and a program wait for an event, never for a while (§5d rule 44).
+    # A pause kept as a debt is granted by its function's row of ci/pauses.tsv
+    # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for
+    # as long as the row stands; a pause that is a test's subject, or a backoff
+    # no event can end, by its file named in its row of ci/owners.tsv.
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
