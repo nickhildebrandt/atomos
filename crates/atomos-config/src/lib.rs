@@ -51,6 +51,7 @@ pub mod substitution;
 pub mod threats;
 pub mod unbuilt;
 pub mod warnings;
+pub mod workload;
 pub mod wrapped;
 
 use crate::error::{Error, Location};

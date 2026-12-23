@@ -46,6 +46,7 @@ pub(crate) fn every(
         places,
         reminders,
         acknowledged,
+        project,
     } = crate::reading::located(config)?;
     // What the project's machines need of each other, whichever of them
     // are validated (Q-464): a need no machine meets refused before any is
@@ -98,6 +99,19 @@ pub(crate) fn every(
     if places.len() > 1 {
         output.summary(&across(&public));
     }
+    // The project's workloads and entries, said of the project once, after
+    // its machines: none of them is a machine's.
+    let platform = project
+        .map(crate::reading::platform)
+        .transpose()?
+        .unwrap_or_default();
+    if !platform.said.is_empty() {
+        output.summary(&workloads(&platform.said));
+    }
+    let (of_the_project, answered_here) =
+        atomos_config::warnings::said_of_the_project(&acknowledged.acknowledge, platform.findings);
+    crate::reading::warned(output, &of_the_project);
+    answered.extend(answered_here);
     crate::reading::remind(output, &reminders);
     // Each machine held, said as it is with what it was read as; the last
     // is what the command fails with. What the project acknowledges is
@@ -108,19 +122,31 @@ pub(crate) fn every(
         return Err(last);
     }
     unread.map_or(Ok(()), Err)?;
-    let findings: Vec<atomos_config::warnings::Stopped> =
-        atomos_config::warnings::unanswered_by_the_project(
-            &acknowledged.file,
-            &acknowledged.acknowledge,
-            &answered,
-        )
+    // A finding of the project's own lines its acknowledgements leave
+    // unanswered holds the project as a machine's holds the machine.
+    let findings: Vec<atomos_config::warnings::Stopped> = of_the_project
         .into_iter()
-        .map(|warning| atomos_config::warnings::Stopped {
+        .filter(atomos_config::warnings::stops)
+        .map(|said| atomos_config::warnings::Stopped {
             path: acknowledged.file.clone(),
-            warning,
-            in_the_project: false,
-            lapsed: None,
+            in_the_project: true,
+            lapsed: said.lapsed,
+            warning: said.warning,
         })
+        .chain(
+            atomos_config::warnings::unanswered_by_the_project(
+                &acknowledged.file,
+                &acknowledged.acknowledge,
+                &answered,
+            )
+            .into_iter()
+            .map(|warning| atomos_config::warnings::Stopped {
+                path: acknowledged.file.clone(),
+                warning,
+                in_the_project: false,
+                lapsed: None,
+            }),
+        )
         .collect();
     if findings.is_empty() {
         Ok(())
@@ -361,6 +387,24 @@ fn risk(summary: &mut Summary, config: &atomos_config::schema::Config) {
     for factor in &assessment.factors {
         summary.row([factor.about, factor.why.as_str()]);
     }
+}
+
+/// What the project's workloads and entries derive (roadmap M5.87): each
+/// line with what it is about, which aspect, what follows, and the line of
+/// the project file it follows from (decision 0100).
+pub(crate) fn workloads(said: &[atomos_config::workload::shown::Said]) -> Summary {
+    let mut summary = Summary::new("Workloads and the entries that keep their data");
+    for line in said {
+        summary.row([
+            line.subject.clone(),
+            line.aspect.clone(),
+            line.from.map_or_else(
+                || line.said.clone(),
+                |from| format!("{} (line {})", line.said, from.line),
+            ),
+        ]);
+    }
+    summary
 }
 
 /// What the internet reaches across a project's machines (Q-336): one list,

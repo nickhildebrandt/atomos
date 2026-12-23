@@ -252,6 +252,13 @@ machines:
   - name: branch
     site: vaduz
     instances: one
+  # The two application servers, whose pools hold the workloads' data.
+  - name: apps
+    site: berlin
+    instances: one
+  - name: records
+    site: berlin
+    instances: one
   - name: desk
     site: berlin
     instances: many
@@ -263,8 +270,9 @@ machines:
 # Q-621); written, it makes the project a managed one, and `atomos
 # validate` names the machine the placement model chooses where it is
 # missing. One field, one machine: nothing of the plane is switched off,
-# placed apart or listed.
-plane: gateway
+# placed apart or listed. Here the application server, off the perimeter
+# the gateway guards, where the placement model puts it too.
+plane: apps
 
 # WireGuard between two sites' machines, each the provider of its site's
 # networks and on an exposed network. Default: none.
@@ -414,6 +422,142 @@ telemetry:
     G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
     -----END CERTIFICATE-----
 
+# The project's database clusters, each a CloudNativePG cluster of its own
+# (roadmap M5.87): what holds state is an entry written here, and a workload
+# refers to it by name -- a reference creates nothing. Default: none.
+database_clusters:
+  # Its name: its endpoints and objects carry it. Required.
+  - name: shop-db
+    # The machines it has an instance on, one each, in no order: a choice
+    # where several single machines may hold workloads' data, refused
+    # written where one may (a consequence); never a machine that provides
+    # a network, as a router never depends on the cluster (F11).
+    # Recommended: two of them.
+    machines: [apps, records]
+    # The memory of one instance, from which its settings and connections
+    # follow. A choice, refused unwritten; 1GiB is recommended.
+    memory: 2GiB
+    # Its databases, one at least; their names share one namespace with
+    # the key-value stores, buckets and volumes. Required. The PostgreSQL
+    # major is no field: atomos releases the newest stable one.
+    databases:
+      - name: shop
+        # PostgreSQL extensions created in it, each once. Default: none.
+        extensions: [pg_trgm]
+        # Its share of the cluster's connections: a choice where the
+        # cluster holds several databases, refused written where it holds
+        # one (the cluster's connections less atomos's are its).
+        connection_limit: 40
+      - name: reports
+        connection_limit: 10
+        # The networks an outside system reaches it from. Default: none --
+        # only the workloads that refer to it.
+        reachable_from: [lan]
+        # An outside system's password, SCRAM inside TLS, where it cannot
+        # present a certificate: the warning database-password. Default:
+        # none -- a certificate alone; refused where a workload refers to
+        # the database.
+        password_authentication: scram-sha-256
+  - name: search-db
+    machines: [records]
+    memory: 1GiB
+    databases:
+      - name: search
+
+# The project's key-value stores, each a Valkey of its own. Default: none.
+key_value_stores:
+  # Its name. Required.
+  - name: shop-cache
+    # Its maxmemory. A choice, refused unwritten; 256MiB is recommended.
+    memory: 256MiB
+    # Whether it evicts the least recently used key when full: a cache
+    # does, and keeps nothing; a queue does not, and persists. Required.
+    evicting: true
+  - name: shop-queue
+    memory: 64MiB
+    evicting: false
+    # The one machine whose pool holds its append-only file: a choice for a
+    # store that does not evict, where several machines may hold data;
+    # refused on one that evicts.
+    machines: [apps]
+    # Written `false` only for content fetched or rebuilt: the warning
+    # not-backed-up. Default: none -- backed up, the standard; `true` is
+    # refused.
+    backed_up: false
+
+# The project's buckets, on atomos's own object storage, whose servers
+# place them. Default: none.
+buckets:
+  # Its name, and its name in the S3 API: three characters at least, none
+  # of the affixes S3 keeps. Required.
+  - name: shop-media
+  - name: shop-exports
+    # As a store's. Default: none -- backed up.
+    backed_up: false
+
+# The project's volumes, each a dataset of a machine's pool that a
+# workload mounts. Default: none.
+volumes:
+  # Its name. Required.
+  - name: search-index
+    # The machines whose pools hold it: a choice where several may hold
+    # data; recommended where its workload's other local entries are.
+    machines: [records]
+    # As a store's. Default: none -- backed up.
+    backed_up: false
+
+# The project's workloads: each a program from an image, run on the
+# cluster, with what it keeps its data in named. Default: none.
+workloads:
+  # Its name: <name>.<domain>, and its identity's last part. No machine's,
+  # network's or subdomain's, none of the reserved names, never beginning
+  # atomos-. Required.
+  - name: shop
+    # The image, pinned by its digest. Required.
+    image: registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011
+    # The program and its arguments, where not the image's own. Default:
+    # the image's.
+    command: [/app/server, --port, "8080"]
+    # How many copies run: a choice, refused unwritten; a consequence (one)
+    # where the workload mounts a volume, and refused written there. 2 is
+    # recommended.
+    replicas: 2
+    # The memory one copy is granted. A choice, refused unwritten.
+    memory: 512MiB
+    # Its database, by name: one workload's alone. Default: none.
+    database: shop
+    # How its schema changes, beside `database`: the command the migrator
+    # runs before a new version rolls out, or `at_start: true` -- the
+    # warning database-migrates-at-start. Required beside `database`.
+    migrations:
+      command: [/app/migrate]
+    # Its key-value stores, by name. Default: none.
+    key_value_stores: [shop-cache, shop-queue]
+    # Its buckets, by name. Default: none.
+    buckets: [shop-media, shop-exports]
+    # The other workloads it calls. Default: none.
+    uses:
+      - workload: search
+        # Whether the two come back to one instant when one is restored:
+        # a choice where both keep data that is backed up, refused written
+        # elsewhere. `together` is recommended.
+        restore: apart
+    # Whether the application keeps access rules of its own -- its users,
+    # its roles -- which a restore of it brings back with its data.
+    # Default: assumed that it does, the conservative answer.
+    own_access: false
+  - name: search
+    image: registry.example.org/search@sha256:9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef
+    memory: 1GiB
+    database: search
+    migrations:
+      at_start: true
+    # The volumes it mounts, each at a path once: it then runs once, where
+    # the volume is -- the warning local-state. Default: none.
+    mounts:
+      - volume: search-index
+        path: /srv/index
+
 # Tests between machines: each a machine's own kind, with the machine it is
 # a test of or the machine that asks it. Default: none.
 tests:
@@ -461,6 +605,33 @@ acknowledge:
   - warning: unbuilt-password-policy
     digest: 363a94b1509c36a0aeb20289f476e99db5191144313e4ec46378faead8f25aaa
     because: the minimum is held once the login daemon is in the images (M6.29)
+  - warning: unbuilt-workloads
+    digest: 982bf28cc0918e00e9b18ea4a93622e978c92f17a883e229c6cf1d376b05382d
+    because: the workloads are checked now and run once the cluster is built (M5.87)
+  - warning: local-state
+    subject: search
+    digest: 35f5e61a3a0848f4ee5e373a8c88566ad4efe7ae36994ee657f246c48a6f0e19
+    because: the search index is rebuilt from the shop's database in minutes
+  - warning: database-migrates-at-start
+    subject: search
+    digest: 36c824ed4e79b30ab80a68c65e2205010e5cae204778df32d2bf649ab358fafa
+    because: the search engine migrates only at its start, and its maker offers no command
+  - warning: database-password
+    subject: reports
+    digest: d86430075ec2681d436ff17e5ed8a7fc6cef7db4c3aab62d682565fff49e1a8d
+    because: the accounting suite connects with a password alone
+  - warning: not-backed-up
+    subject: shop-queue
+    digest: 1643152834a0ec83aa00711f5a36d2157b9e7ea092d86d5ed2abdca211c8134e
+    because: the queue's jobs are written again by the shop when they are lost
+  - warning: not-backed-up
+    subject: shop-exports
+    digest: 7dc7afa230a9fc31f4e831b25631051603b24f3824835235c0cb4dbb409c6290
+    because: the exports are made again from the database on request
+  - warning: not-backed-up
+    subject: search-index
+    digest: 6c75451296d82f5277204bb138e24fe0c2ff1fc06554bb30536e12433f7c926f
+    because: the index is rebuilt from the shop's database whenever it is missing
 
 # Each single machine's SSH host key, which the project's SSH host
 # authority certifies at every build of the machine, for its names (decision

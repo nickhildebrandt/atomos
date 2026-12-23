@@ -149,6 +149,8 @@ pub enum Fill {
     Tunnel(usize, usize, Tunnel),
     /// The project's `plane`: the machine's name.
     Plane(String),
+    /// A choice of an entry or a workload ([`crate::workload::choices`]).
+    Platform(crate::workload::choices::Fill),
 }
 
 /// The files refused: every choice they do not write where it applies.
@@ -832,8 +834,14 @@ fn pushes(project: &Project) -> bool {
 
 /// The spaces before an entry's keys: those before its `name`, whose value
 /// a file's location is of.
-fn indent_of(name: &Spanned<String>) -> String {
-    indent_at(name.defined.column(), "name")
+pub(crate) fn indent_of(name: &Spanned<String>) -> String {
+    indent_of_key(name, "name")
+}
+
+/// The spaces before an entry's keys: those before its `key`, whose value
+/// `value` is.
+pub(crate) fn indent_of_key<T>(value: &Spanned<T>, key: &str) -> String {
+    indent_at(value.defined.column(), key)
 }
 
 /// The project's choices -- its sites, its time servers, its threat feeds,
@@ -852,6 +860,7 @@ fn project_choices(
     threats(project, path, read, missing)?;
     location(project, path, read, missing)?;
     tunnels(project, path, missing);
+    crate::workload::choices::gathered(project, path, read, missing)?;
     Ok(backup(project, path, read, missing))
 }
 
@@ -982,6 +991,11 @@ fn sites(project: &Project, path: &str, missing: &mut Vec<Missing>) {
 /// reader would take as the count, but a placeholder that reads as none
 /// until the file writes its own.
 pub const COUNT: &str = "<count>";
+
+/// What a missing size only the project knows is proposed with -- a
+/// workload's memory -- read as none until the file writes its own, as
+/// [`COUNT`] is.
+pub const AMOUNT: &str = "<size>";
 
 /// The line a site's missing `people` is proposed as: [`COUNT`], which the
 /// file replaces with its own, as the comment says.
