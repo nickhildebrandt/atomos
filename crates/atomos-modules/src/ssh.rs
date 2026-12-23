@@ -4,9 +4,10 @@
 //!
 //! The block is the one way in by SSH that is built. The owner's default of
 //! 2026-12-16 -- the administrators' shell on wherever a machine provides
-//! services or serves networks, off elsewhere, a read-only diagnostics
-//! principal on every machine -- is one of the SSH CA's short-lived
-//! certificates (Q-392), and this module is rebuilt on it (roadmap M18.11).
+//! services or serves networks, off elsewhere -- is one of the SSH CA's
+//! short-lived certificates (Q-392), and this module is rebuilt on it
+//! (roadmap M18.11). An administrator's rights make no account here
+//! (decision 0096): `sshd` lets in exactly the accounts `ssh.users` names.
 //!
 //! There are no hardening knobs here and there will not be any: the
 //! configuration from the master prompt — keys only, no root, no legacy
@@ -94,25 +95,6 @@
 //! keyword, and the include is the first line of Debian's file, so what this
 //! writes wins without anything being overwritten.
 //!
-//! ## The administrators' principals
-//!
-//! An administrator reaches a machine with the rights they hold on it
-//! ([decision 0096]) as a principal: an account of its own, whose keys are
-//! those of the administrators who hold its right on this machine -- `full`
-//! among them -- in a file of root's that the project's signed list is the
-//! only source of, and whose shell is its one program, which does what the
-//! right allows and refuses every command a client asks for. Today there is
-//! one, `atomos-diagnostics`, for `diagnostics`: its program says the
-//! machine's state and changes nothing. An administrator whose rights do not
-//! reach this machine has no key here at all, and a machine nobody holds
-//! the right on has no such account. Its keys are its account's file of
-//! [`SSH_AUTHORISED_KEYS`](atomos_config::expectations::SSH_AUTHORISED_KEYS),
-//! as every account's are; a `Match` block at the end of
-//! `/etc/ssh/sshd_config.d/10-atomos.conf` takes the terminal away; the
-//! account is allowed beside `ssh.users`.
-//!
-//! [decision 0096]: ../../../docs/decisions/0096-the-administrators-rights.md
-//!
 //! **The port is not configurable.** A non-standard port is obscurity, and the
 //! firewall already decides who may reach it — `reachable_from` is a firewall
 //! statement and is read by [`crate::firewall`], not here.
@@ -120,10 +102,10 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    SSH_CLIENT_CONFIGURATION, SSH_DIAGNOSTICS_PROGRAM, SSH_HOST_CERTIFICATE, SSH_HOST_KEY,
-    SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED,
-    SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KNOWN_HOSTS, SSH_POLICY,
-    SSH_REVOKED_HOSTS, SshDirective, authorised_keys,
+    SSH_CLIENT_CONFIGURATION, SSH_HOST_CERTIFICATE, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
+    SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN,
+    SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS,
+    SshDirective,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -132,9 +114,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
-use atomos_vault::administrator::rights::Principal;
 
-use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
     self, Changed, Conditions, Daemon, Device, Kind, Limits, Network, Output, Restart, Root,
@@ -265,7 +245,7 @@ impl Module for Ssh {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     /// openssh-server's server and the unit that makes its host key, which this
@@ -289,18 +269,12 @@ impl Module for Ssh {
             .collect();
 
         let certificate = config.ssh_hosts.certificate.as_deref();
-        let diagnosing = config.principal(Principal::Diagnostics);
-        let principals = if diagnosing.is_empty() {
-            ""
-        } else {
-            Principal::Diagnostics.account()
-        };
 
         // Two steps: the server, which is the same for every configuration
         // that has one, and who may log in, which is what an operator edits --
         // a step of its own the plan can put last, so that letting somebody
         // else in does not install the server again (Q-106). A third where
-        // an administrator reaches the machine as its diagnostics principal.
+        // the project has an SSH host authority: the trust in it.
         let mut steps = vec![
             systemd::Failed::carried(
                 apt::installing(
@@ -319,7 +293,6 @@ impl Module for Ssh {
             .reads_nothing()
             .writes(Place::path(CONFIGURATION))
             .with("users", allowed.join(&SEPARATOR.to_string()))
-            .with("principals", principals)
             .with(CERTIFICATE, certificate.unwrap_or_default())
             .declared("ssh.users", Some(at(&ssh.users))),
         ];
@@ -332,43 +305,12 @@ impl Module for Ssh {
         if let Some(authority) = &config.ssh_hosts.authority {
             steps.push(trusting(config, authority, &ssh.users));
         }
-        if let Some(first) = diagnosing.first() {
-            let names: Vec<&str> = diagnosing
-                .iter()
-                .map(|appointed| appointed.name.as_str())
-                .collect();
-            let step = account::DATABASES
-                .iter()
-                .fold(
-                    Step::new(
-                        ID,
-                        format!("Let administrators diagnose: {}", names.join(", ")),
-                        crate::limits::WRITES,
-                    ),
-                    |step, file| step.reads(Place::path(file)).writes(Place::path(file)),
-                )
-                .writes(Place::path(authorised_keys(
-                    Principal::Diagnostics.account(),
-                )))
-                .writes(Place::path(SSH_DIAGNOSTICS_PROGRAM))
-                .with(
-                    DIAGNOSTICS,
-                    config
-                        .principal_keys(Principal::Diagnostics)
-                        .unwrap_or_default(),
-                )
-                .declared("administrators.rights", Some(first.defined));
-            steps.push(step);
-        }
         Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        // The step that names who may log in writes that; the principal's
-        // makes its account; the other installs the server.
-        if let Some(keys) = step.inputs.get(DIAGNOSTICS) {
-            return diagnosing(build, keys);
-        }
+        // The step that names who may log in writes that; the trust step
+        // the authority's files; the other installs the server.
         if let Some(authority) = step.inputs.get(AUTHORITY) {
             return trust(build, step, authority);
         }
@@ -399,16 +341,6 @@ impl Module for Ssh {
         for account in allowed.split(SEPARATOR).filter(|name| !name.is_empty()) {
             let _ = writeln!(contents, "AllowUsers {account}");
         }
-        let principals: Vec<&str> = step
-            .inputs
-            .get("principals")
-            .map_or("", String::as_str)
-            .split(SEPARATOR)
-            .filter(|name| !name.is_empty())
-            .collect();
-        for account in &principals {
-            let _ = writeln!(contents, "AllowUsers {account}");
-        }
         let _ = writeln!(
             contents,
             "\n# The host key: Ed25519 alone (Q-128), held by an agent of its own. sshd\n\
@@ -437,18 +369,6 @@ impl Module for Ssh {
                 )
                 .map_err(|error| Error::tree(ID, "the host certificate", error))?;
         }
-        if !principals.is_empty() {
-            let _ = writeln!(
-                contents,
-                "\n# The administrators' principals (decision 0096): no terminal. Their keys\n\
-                 # are each principal's file of root's, as every account's are.\n\
-                 # Last in the file, where a Match block ends."
-            );
-            for account in &principals {
-                let _ = writeln!(contents, "Match User {account}\n    PermitTTY no");
-            }
-        }
-
         systemfile::install(
             build.image,
             &SystemFile {
@@ -572,70 +492,6 @@ fn client_configuration(patterns: &str) -> String {
 /// The account every image has, which logs in only where `ssh.users` names
 /// it (Q-178).
 const ROOT: &str = "root";
-
-/// The input the diagnostics principal's step carries its keys in, as
-/// [`Config::principal_keys`] writes them.
-const DIAGNOSTICS: &str = "diagnostics";
-
-/// The diagnostics principal (decision 0096): its account, whose shell is
-/// its one program, the program, and the keys that log in to it, a line
-/// each administrator holds the right by, in the account's file of root's
-/// as every account's keys are ([`account::authorise`]).
-fn diagnosing(build: &mut Build<'_>, keys: &str) -> Result<(), Error> {
-    let name = Principal::Diagnostics.account();
-    account::install(
-        build.image,
-        &Account::service(name).restricted_to(SSH_DIAGNOSTICS_PROGRAM),
-    )?;
-    build
-        .image
-        .write(SSH_DIAGNOSTICS_PROGRAM, DIAGNOSE.as_bytes(), 0o755)
-        .map_err(|error| Error::tree(ID, "the diagnostics principal's program", error))?;
-    let lines: Vec<String> = keys.lines().map(str::to_owned).collect();
-    account::authorise(build.image, name, &lines)
-}
-
-/// The diagnostics principal's program: the machine's name, its version and
-/// kernel, how long it has run, its load, its memory, systemd's word for its
-/// state and every unit that failed -- each read where any account reads it,
-/// none changed. `sshd` runs it as the account's shell: with no argument for
-/// a login, and with `-c` and the command a client asked for, which it
-/// refuses.
-const DIAGNOSE: &str = r#"#!/bin/sh
-# Written by atomos: the diagnostics principal's one program, and its
-# account's shell -- says the machine's state and changes nothing
-# (decision 0096). Whatever a client asks, this is what runs.
-# Changes here are replaced on the next build; change the configuration instead.
-set -euf
-refused() { echo "refused: $*" >&2; exit 2; }
-[ "$#" -eq 0 ] || refused "a command, where the machine's state alone is said"
-read -r machine < /proc/sys/kernel/hostname
-read -r kernel < /proc/sys/kernel/osrelease
-version=unknown
-while IFS='=' read -r key value; do
-    if [ "$key" = IMAGE_VERSION ]; then
-        value=${value#'"'}
-        version=${value%'"'}
-    fi
-done < /etc/os-release
-read -r up _ < /proc/uptime
-up=${up%.*}
-read -r one five fifteen _ < /proc/loadavg
-total=0 available=0
-while read -r key value _; do
-    case $key in
-        MemTotal:) total=$((value / 1024)) ;;
-        MemAvailable:) available=$((value / 1024)) ;;
-    esac
-done < /proc/meminfo
-state=$(systemctl is-system-running 2>/dev/null) || :
-printf '%-8s %s
-'     machine "$machine"     version "$version"     kernel "$kernel"     up "$((up / 86400)) days $((up % 86400 / 3600)) hours $((up % 3600 / 60)) minutes"     load "$one $five $fifteen"     memory "$available of $total MiB available"     state "${state:-unknown}"
-systemctl --failed --plain --no-legend --no-pager 2>/dev/null | while read -r unit _; do
-    printf '%-8s %s
-' failed "$unit"
-done
-"#;
 
 /// The server -- its host keys, which its script made in the sandbox, taken
 /// out by the package facility -- the unit that makes a machine's own key --

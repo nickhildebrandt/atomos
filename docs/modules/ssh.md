@@ -8,13 +8,16 @@ that is built, so a machine without the block lets nobody in.
 **The default the owner decided (2026-12-16, by voice), not built yet.** The
 administrators' shell is on wherever a machine provides services or serves
 networks, and off until enabled elsewhere -- derived from what the
-configuration holds, never from a label of what the machine is. A read-only
-diagnostics principal, no shell, answering on internal networks alone, is on
-every machine. Both log in with short-lived certificates of the SSH CA
+configuration holds, never from a label of what the machine is. It logs in
+with short-lived certificates of the SSH CA
 ([Q-392](../QUESTIONS.md#settled)), never with a long-lived key on an
-account, so they come with the CA and this module rebuilt on it
-([roadmap M18.11](../planning/roadmap.md)) and the diagnostics report
-([M17](../planning/roadmap.md)). Until then nothing changes below: switching
+account, so it comes with the CA and this module rebuilt on it
+([roadmap M18.11](../planning/roadmap.md)). The machine's state is to be
+read from afar by no SSH account: by the attested report over atomos's own
+mutual TLS ([Q-473](../QUESTIONS.md#settled), [M17.17](../planning/roadmap.md),
+not built yet), which the right `diagnostics` is to admit an administrator
+to ([decision 0096](../decisions/0096-the-administrators-rights.md), amended
+2026-12-23). Until then nothing changes below: switching
 a root shell on by default with the administrators' long-lived keys would be
 weaker than the decision, not a step towards it.
 
@@ -480,39 +483,16 @@ per-device certificate through atomos Setup, kept outside it, is a row of
 its own. A project of classes alone, without a domain, names no machine a
 certificate is for, and trusts no authority.
 
-## The administrators' principals
+## The administrators' rights
 
-An administrator reaches a machine with the rights they hold on it
-([decision 0096](../decisions/0096-the-administrators-rights.md)) as a
-principal: an account of its own, which their right lets their key in to and
-nothing else does. Today there is one, `atomos-diagnostics`, for
-`diagnostics` -- `full` holds it too. Where an administrator of the project
-holds it on this machine and the `ssh` block is there, the module
-
-- makes the account, a service account whose shell is its one program,
-  `/usr/lib/atomos/diagnose`, as the backup's endpoint is (OpenSSH runs a
-  forced program through the account's shell, `$SHELL -c`): it prints the
-  machine's name, version, kernel, uptime, load, memory, systemd's state and
-  every failed unit, read where any account reads them, and refuses with
-  status 2 any command a client sends;
-- writes `/etc/atomos/ssh/atomos-diagnostics`, the account's file as every
-  account's is -- root's, `0640`, in the account's own group: the keys of
-  exactly the administrators who hold the right here, each named by its
-  comment, from the project's signed list, and each `restrict`ed -- no
-  forwarding, no terminal, no agent -- beside the fragment's own
-  `DisableForwarding yes`;
-- allows the account beside `ssh.users`, and ends the fragment with a
-  `Match User atomos-diagnostics` block that says `PermitTTY no`; `sshd`
-  finds the keys where it finds every account's,
-  `AuthorizedKeysFile /etc/atomos/ssh/%u`. A `Match` block ends with the
-  file that includes it (OpenSSH 10.0, checked with `sshd -T`), so it is
-  last.
-
-An administrator whose rights do not reach this machine has no key in the
-file; a machine nobody holds `diagnostics` on has no account, no file and no
-`Match` block, and its claims say `sshd` allows nobody in as it. The keys are
-the administrators' own until the atomos CA signs certificates for the
-principals (M18.11).
+An administrator's rights on this machine
+([decision 0096](../decisions/0096-the-administrators-rights.md)) make no
+account here and no key in any account's file: `sshd` lets in exactly the
+accounts `ssh.users` names, whatever the project's administrators hold and
+wherever. The right `diagnostics` is to admit an administrator to the
+machine's attested report read from afar over atomos's own mutual TLS
+(Q-473, roadmap M17.17, not built yet), never to a login: one way to read a
+machine's state, and no program of this module's at the machine for it.
 
 ## The host key agent
 
@@ -746,9 +726,7 @@ about either.
 | Root named in the block: `PermitRootLogin prohibit-password`, `AllowUsers root`, and its keys -- the build's, the operator's own, or both (Q-250) -- in `/etc/atomos/ssh/root`, `0640`, root's; without it, `PermitRootLogin no` and no key there | Root by key alone, and only where the block says so (Q-178) |
 | The algorithm lines are written, and nothing with `hmac-sha1` or `cbc` | Not left to the distribution |
 | `AllowUsers nick`, and `archivist` — an account that exists and was not granted — nowhere | A key is not a permission |
-| An owner and an administrator holding `diagnostics` at the machine's site: `atomos-diagnostics` in `/etc/passwd` with the report as its shell, the keys file holding both keys, `0640`, root's and in the account's own group, `AllowUsers atomos-diagnostics`, the `Match` block last, the step `Let administrators diagnose: ada, dora`; at another site, only the owner's key; with nobody holding it, no account, file or `Match` block; without SSH, no principal | A right reaches the machine where its scope does, and nowhere else (decision 0096) |
-| The report run as `sshd` runs it: every line with no argument, status 2 and `refused:` with `-c` | Its one command, whatever a client asks |
-| The claims: the keys file exactly, `sshd -T`'s reading for the account and the program, each with its breaker; `ssh:principal_refused/atomos-diagnostics` where nobody holds it | Each shown able to fail |
+| An owner and an administrator holding `diagnostics` at the machine's site: the module's steps are the server's and the login's (and the trust's, with an authority), each writing its declared places and no program; the fragment its golden copy, `AllowUsers nick` alone and no `Match` block; for any rights held anywhere and any site, `AllowUsers` exactly `ssh.users` and the accounts those of the machine without administrators (a property) | A right is no login at the machine (decision 0096, amended 2026-12-23) |
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
 | `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets the conditions, asks the packaged unit's other two again, and `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` | The machine makes its own keys, on any boot that has none |
 | With a pool or without, the command is replaced — an empty `ExecStart=`, then `ssh-keygen -q -t ed25519` — and the fragment has one `HostKey` | One key, Ed25519 |

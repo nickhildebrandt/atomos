@@ -113,7 +113,7 @@ atomos-reflect = { workspace = true }
 atomos-ruleset = { workspace = true }
 atomos-template = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
-# the administrators' keys and the principals they hold, written as
+# the host authority's key and the keys it revoked, written as
 # atomos-vault's `ssh` module reads them.
 atomos-vault = { workspace = true }
 # The broker that wakes the machine for a person's alarm (decision 0138):

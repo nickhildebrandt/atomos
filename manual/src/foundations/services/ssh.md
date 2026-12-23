@@ -162,9 +162,8 @@ described in its `PROTOCOL.certkeys` document, and no chain of authorities.
   describes.
 - Each machine makes its own Ed25519 host key on its first start; a machine
   with a pool keeps it in its vault, so that it survives an update.
-- An administrator who holds the right to look logs in as
-  `atomos-diagnostics`, whose shell is one forced program that reports the
-  machine's state and refuses any command, as
+- An administrator's rights are no login: the right to look is to read a
+  machine's state from afar, never as an account on it, as
   [Administrators and their rights](../../concepts/administrators-and-rights.md)
   explains.
 - Every machine's host key is certified by the project's own SSH host
