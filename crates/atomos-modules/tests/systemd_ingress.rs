@@ -12,6 +12,7 @@ fn pinned_at() -> String {
     let mut rootfs = Rootfs::new();
     systemd::bpf(
         &mut rootfs,
+        atomos_modules::systemd::ID,
         "/run/atomos-ingress/bpf",
         (64_123, 64_124),
         "What the ingress program pins",
@@ -49,9 +50,15 @@ fn a_bpf_file_system_of_its_own_is_its_owner_s_and_runs_nothing() {
         ("/run/pins", "Pins, 100%", "cannot be one line of a unit"),
     ] {
         let mut rootfs = Rootfs::new();
-        let said = systemd::bpf(&mut rootfs, path, (1, 1), because)
-            .expect_err(named)
-            .to_string();
+        let said = systemd::bpf(
+            &mut rootfs,
+            atomos_modules::systemd::ID,
+            path,
+            (1, 1),
+            because,
+        )
+        .expect_err(named)
+        .to_string();
         assert!(said.contains(named), "{named}: {said}");
         assert!(rootfs.entries().is_empty(), "nothing is written: {said}");
     }
