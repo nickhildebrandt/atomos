@@ -70,7 +70,7 @@ each release under `/usr/lib/modules`:
   module that needs a blocked one refuses the image, naming both: the
   blocklist names every module that depends on one it names, and a kernel
   that grew a new one is found at the build, not on a machine that cannot
-  load it. The reader (`atomos_modules::kernel::modinfo`) is held to kmod's
+  load it. The reader (`atomos_kernel_modules::modinfo`) is held to kmod's
   `modinfo` over every module of the build machine's kernel, and fuzzed
   (`read_modinfo`).
 

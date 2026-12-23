@@ -100,6 +100,10 @@ atomos-matching = { path = "../crates/atomos-matching" }
 # A journal file's header as the format reads it, which the shipper's reader
 # must refuse exactly where it does (`read_journal_entries`).
 atomos-journal = { path = "../crates/atomos-journal" }
+# A kernel's module tree as depmod describes it (`read_module_tree`) and a
+# module's `.modinfo` (`read_modinfo`), read by the one reader the build and
+# PID 1 share (roadmap M15.71).
+atomos-kernel-modules = { path = "../crates/atomos-kernel-modules" }
 # A call to the login daemon, as the greeter and a lock screen send it
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
@@ -108,9 +112,6 @@ atomos-modulekit = { path = "../crates/atomos-modulekit" }
 # a new password judged (`read_password_blocklist`, `read_password_attempts`,
 # `check_password`).
 atomos-password-policy = { path = "../crates/atomos-password-policy" }
-# A kernel module's `.modinfo`, which the kernel step reads every module of
-# the image's kernel for (`read_modinfo`).
-atomos-modules = { path = "../crates/atomos-modules" }
 atomos-mounts = { path = "../crates/atomos-mounts" }
 # The central search's names index as it is kept (`read_search_names`), and
 # a result's identifier the shell hands back (`read_result_id`).
@@ -1005,6 +1006,10 @@ path = "targets/read_key_capabilities.rs"
 [[bin]]
 name = "read_modinfo"
 path = "targets/read_modinfo.rs"
+
+[[bin]]
+name = "read_module_tree"
+path = "targets/read_module_tree.rs"
 
 [[bin]]
 name = "read_elf"

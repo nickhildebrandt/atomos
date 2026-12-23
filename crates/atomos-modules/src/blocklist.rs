@@ -23,6 +23,8 @@
 //! The categories are the owner's (Q-064, Q-074); the names are the Debian
 //! kernel's, each root with everything that depends on it.
 
+use atomos_kernel_modules::Name;
+
 /// What no atomos machine loads, by category, with the reason each category is
 /// here.
 ///
@@ -127,27 +129,22 @@ pub fn names() -> impl Iterator<Item = &'static str> {
         .flat_map(|(_, modules)| modules.iter().copied())
 }
 
-/// A module's name as the kernel and `modprobe` compare it: a `-` and a `_`
-/// are one character to both.
+/// Whether the module `name` is one [`BLOCKED`] lists, its name compared as
+/// the kernel and `modprobe` compare one ([`Name`]).
 #[must_use]
-pub fn normalised(name: &str) -> String {
-    name.replace('-', "_")
-}
-
-/// Whether `name`, spelt with dashes or underscores, is a module
-/// [`BLOCKED`] lists.
-#[must_use]
-pub fn blocked(name: &str) -> bool {
-    let name = normalised(name);
-    names().any(|blocked| normalised(blocked) == name)
+pub fn blocked(name: &Name) -> bool {
+    names().any(|blocked| Name::new(blocked) == *name)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BLOCKED, blocked, names, normalised};
+    use atomos_kernel_modules::Name;
+
+    use super::{BLOCKED, blocked, names};
 
     #[test]
     fn a_name_is_blocked_however_its_separators_are_spelt() {
+        let blocked = |name: &str| blocked(&Name::new(name));
         assert!(blocked("firewire-core"));
         assert!(blocked("firewire_core"));
         assert!(blocked("snd_firewire_lib"));
@@ -157,12 +154,11 @@ mod tests {
         // UDF is mounted, read-only (Q-636); HFS+ is not.
         assert!(!blocked("udf"));
         assert!(blocked("hfsplus"));
-        assert_eq!(normalised("snd-firewire-lib"), "snd_firewire_lib");
     }
 
     #[test]
     fn every_name_is_listed_once_and_every_category_says_why() {
-        let mut seen: Vec<String> = names().map(normalised).collect();
+        let mut seen: Vec<Name> = names().map(Name::new).collect();
         let listed = seen.len();
         seen.sort();
         seen.dedup();

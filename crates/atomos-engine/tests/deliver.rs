@@ -9,15 +9,85 @@
 
 mod common;
 
+// The kernel's modules the initramfs carries, chosen from its roots by the
+// one reader of the kernel's module files (roadmap M15.71): a seam of its
+// own.
+#[path = "deliver/initramfs_modules.rs"]
+mod initramfs_modules;
+
+use std::fmt::Write as _;
+
 use atomos_engine::deliver::{self, Kernel};
 use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::Rootfs;
 
 /// A kernel configuration with everything this system needs in it.
-const CAPABLE: &str = "CONFIG_SQUASHFS=m\n\
-                       CONFIG_OVERLAY_FS=m\n\
-                       CONFIG_SQUASHFS_ZSTD=y\n\
+const CAPABLE: &str = "CONFIG_SQUASHFS_ZSTD=y\n\
                        # CONFIG_SOMETHING_ELSE is not set\n";
+
+/// The kernel's modules every image's initramfs carries, by their places
+/// below the module directory, each with the modules it needs as Linux
+/// 7.3's `depmod` lists them: what `atomos-init` declares it loads --
+/// squashfs, the overlay, dm-verity with what it needs, the kernel's hash
+/// for programs and the EFI variables.
+const DECLARED: &[(&str, &[&str])] = &[
+    ("kernel/fs/squashfs/squashfs.ko.xz", &[]),
+    ("kernel/fs/overlayfs/overlay.ko.xz", &[]),
+    ("kernel/drivers/md/dm-mod.ko.xz", &[]),
+    (
+        "kernel/drivers/md/dm-bufio.ko.xz",
+        &["kernel/drivers/md/dm-mod.ko.xz"],
+    ),
+    ("kernel/lib/reed_solomon/reed_solomon.ko.xz", &[]),
+    (
+        "kernel/drivers/md/dm-verity.ko.xz",
+        &[
+            "kernel/drivers/md/dm-bufio.ko.xz",
+            "kernel/lib/reed_solomon/reed_solomon.ko.xz",
+            "kernel/drivers/md/dm-mod.ko.xz",
+        ],
+    ),
+    ("kernel/crypto/af_alg.ko.xz", &[]),
+    (
+        "kernel/crypto/algif_hash.ko.xz",
+        &["kernel/crypto/af_alg.ko.xz"],
+    ),
+    ("kernel/fs/efivarfs/efivarfs.ko.xz", &[]),
+];
+
+/// `image`'s kernel given the module tree of [`DECLARED`] and `more`: each
+/// module's file, holding its place, and the files `depmod` writes for them
+/// -- `modules.dep`, `modules.softdep` and `modules.weakdep`, `softdep` the
+/// soft dependencies' lines, `modules.alias` of `aliases`' lines, and
+/// `modules.builtin` of `builtin`'s places.
+fn with_modules(
+    image: &mut Rootfs,
+    more: &[(&str, &[&str])],
+    (softdep, aliases, builtin): (&str, &str, &str),
+) {
+    let under = format!("/usr/lib/modules/{VERSION}");
+    let mut dependencies = String::new();
+    for (path, needs) in DECLARED.iter().chain(more) {
+        image
+            .write(&format!("{under}/{path}"), path.as_bytes(), 0o644)
+            .expect("a module");
+        writeln!(dependencies, "{path}: {}", needs.join(" ")).expect("a string takes it");
+    }
+    for (file, text) in [
+        ("modules.dep", dependencies.as_str()),
+        ("modules.softdep", softdep),
+        (
+            "modules.weakdep",
+            "# Weak dependencies extracted from modules themselves.\n",
+        ),
+        ("modules.alias", aliases),
+        ("modules.builtin", builtin),
+    ] {
+        image
+            .write(&format!("{under}/{file}"), text.as_bytes(), 0o644)
+            .expect("a file of depmod's");
+    }
+}
 
 const VERSION: &str = "6.12.0-atomos-amd64";
 
@@ -105,7 +175,7 @@ fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
 }
 
 /// An image with a kernel in it, its configuration beside it, the stub, the
-/// two drivers and an os-release.
+/// modules every initramfs carries ([`DECLARED`]) and an os-release.
 fn bootable(settings: &str) -> Rootfs {
     let mut image = Rootfs::new();
     image
@@ -136,18 +206,7 @@ fn bootable(settings: &str) -> Rootfs {
         .write("/usr/lib/os-release", b"IMAGE_ID=gw\n", 0o644)
         .expect("what it says it is");
 
-    for (driver, where_it_lives) in [
-        ("squashfs", "kernel/fs/squashfs"),
-        ("overlay", "kernel/fs/overlayfs"),
-    ] {
-        image
-            .write(
-                &format!("/usr/lib/modules/{VERSION}/{where_it_lives}/{driver}.ko.xz"),
-                driver.as_bytes(),
-                0o644,
-            )
-            .expect("a driver");
-    }
+    with_modules(&mut image, &[], ("", "", "kernel/fs/fat/fat.ko\n"));
 
     // The microcode both packages ship, in the shape Debian ships it: one file
     // per processor signature for Intel, one container per family for AMD, and
@@ -1246,160 +1305,6 @@ fn the_rescue_shell_is_where_the_init_looks_for_one() {
 }
 
 #[test]
-fn the_drivers_for_the_disks_and_dm_verity_go_into_the_initrd_with_what_they_need() {
-    // Decision 0061: atomos-init finds the system's slot on whatever disk it
-    // is and reads it through dm-verity, with drivers the initramfs carries
-    // -- those and what they need, as modules.dep says, and nothing else.
-    let mut image = bootable(CAPABLE);
-    let under = format!("/usr/lib/modules/{VERSION}");
-    for (path, bytes) in [
-        ("kernel/drivers/md/dm-verity.ko.xz", "verity"),
-        ("kernel/drivers/md/dm-mod.ko.xz", "device-mapper"),
-        ("kernel/drivers/nvme/host/nvme.ko.xz", "nvme"),
-        ("kernel/crypto/algif_hash.ko.xz", "hash"),
-        ("kernel/crypto/af_alg.ko.xz", "algorithms"),
-        ("kernel/fs/efivarfs/efivarfs.ko.xz", "variables"),
-        ("kernel/sound/core/snd.ko.xz", "sound"),
-    ] {
-        image
-            .write(&format!("{under}/{path}"), bytes.as_bytes(), 0o644)
-            .expect("a module");
-    }
-    image
-        .write(
-            &format!("{under}/modules.dep"),
-            b"kernel/drivers/md/dm-verity.ko.xz: kernel/drivers/md/dm-mod.ko.xz\n\
-              kernel/drivers/md/dm-mod.ko.xz:\n\
-              kernel/drivers/nvme/host/nvme.ko.xz:\n\
-              kernel/crypto/algif_hash.ko.xz: kernel/crypto/af_alg.ko.xz\n\
-              kernel/crypto/af_alg.ko.xz:\n\
-              kernel/fs/efivarfs/efivarfs.ko.xz:\n\
-              kernel/sound/core/snd.ko.xz:\n\
-              a line that names no module\n",
-            0o644,
-        )
-        .expect("modules.dep");
-    image
-        .write(
-            &format!("{under}/modules.alias"),
-            b"alias pci:v*d*sv*sd*bc01sc08i02* nvme\nalias snd-card-* snd\nalias dm-verity dm_verity\n",
-            0o644,
-        )
-        .expect("modules.alias");
-    let made = uki(&image, b"x", false).expect("an image");
-    let entries = entries_of(initrd_of(&made));
-    let carried = |name: &str| {
-        entries
-            .iter()
-            .find(|(path, _)| path == &format!("modules/disks/{name}"))
-            .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
-    };
-    assert_eq!(
-        carried("kernel/drivers/md/dm-verity.ko.xz").as_deref(),
-        Some("verity")
-    );
-    assert_eq!(
-        carried("kernel/drivers/md/dm-mod.ko.xz").as_deref(),
-        Some("device-mapper"),
-        "what it needs"
-    );
-    assert_eq!(
-        carried("kernel/drivers/nvme/host/nvme.ko.xz").as_deref(),
-        Some("nvme")
-    );
-    // The kernel's hash, which the slot is told by, and the EFI variables,
-    // which say the version.
-    for (module, bytes) in [
-        ("kernel/crypto/algif_hash.ko.xz", "hash"),
-        ("kernel/crypto/af_alg.ko.xz", "algorithms"),
-        ("kernel/fs/efivarfs/efivarfs.ko.xz", "variables"),
-    ] {
-        assert_eq!(carried(module).as_deref(), Some(bytes), "{module}");
-    }
-    assert_eq!(
-        carried("kernel/sound/core/snd.ko.xz"),
-        None,
-        "and nothing else"
-    );
-    let dependencies = carried("modules.dep").expect("modules.dep");
-    assert!(dependencies.contains("dm-verity.ko.xz: kernel/drivers/md/dm-mod.ko.xz"));
-    assert!(!dependencies.contains("snd"), "{dependencies}");
-    // A line that is no module's is passed over, not carried.
-    assert!(!dependencies.contains("names no module"), "{dependencies}");
-    let aliases = carried("modules.alias").expect("modules.alias");
-    assert!(
-        aliases.contains(" nvme\n") && aliases.contains(" dm_verity\n"),
-        "{aliases}"
-    );
-    assert!(!aliases.contains("snd"), "{aliases}");
-
-    // A kernel depmod never ran for carries none, and says nothing it
-    // cannot know.
-    let bare = uki(&bootable(CAPABLE), b"x", false).expect("an image");
-    assert!(
-        !entries_of(initrd_of(&bare))
-            .iter()
-            .any(|(path, _)| path.starts_with("modules/disks/"))
-    );
-}
-
-#[test]
-fn every_driver_atomos_init_loads_for_the_slot_goes_into_the_initrd() {
-    // atomos-init loads `verity::MODULES` from the initramfs, and passes
-    // over one `modules.dep` does not name: a driver missing from it is a
-    // slot it cannot hash or read, found only at a boot. Each, where
-    // Debian's kernel builds it, with what modules.dep says it needs: the
-    // list a build carries holds every one, the one list `atomos-init`
-    // loads from.
-    const BUILT_AS: [(&str, &str); 6] = [
-        ("dm-mod", "kernel/drivers/md/dm-mod.ko.xz"),
-        ("dm-bufio", "kernel/drivers/md/dm-bufio.ko.xz"),
-        ("reed_solomon", "kernel/lib/reed_solomon/reed_solomon.ko.xz"),
-        ("dm-verity", "kernel/drivers/md/dm-verity.ko.xz"),
-        ("af_alg", "kernel/crypto/af_alg.ko.xz"),
-        ("algif_hash", "kernel/crypto/algif_hash.ko.xz"),
-    ];
-    let mut image = bootable(CAPABLE);
-    let under = format!("/usr/lib/modules/{VERSION}");
-    for (_, path) in BUILT_AS {
-        image
-            .write(&format!("{under}/{path}"), path.as_bytes(), 0o644)
-            .expect("a module");
-    }
-    // As Debian's depmod writes it for the 6.12 kernel.
-    image
-        .write(
-            &format!("{under}/modules.dep"),
-            b"kernel/drivers/md/dm-mod.ko.xz:\n\
-              kernel/drivers/md/dm-bufio.ko.xz:\n\
-              kernel/lib/reed_solomon/reed_solomon.ko.xz:\n\
-              kernel/drivers/md/dm-verity.ko.xz: kernel/drivers/md/dm-bufio.ko.xz \
-              kernel/lib/reed_solomon/reed_solomon.ko.xz kernel/drivers/md/dm-mod.ko.xz\n\
-              kernel/crypto/af_alg.ko.xz:\n\
-              kernel/crypto/algif_hash.ko.xz: kernel/crypto/af_alg.ko.xz\n",
-            0o644,
-        )
-        .expect("modules.dep");
-    let made = uki(&image, b"x", false).expect("an image");
-    let entries = entries_of(initrd_of(&made));
-    for module in atomos_init::verity::MODULES {
-        let (_, path) = BUILT_AS
-            .iter()
-            .find(|(name, _)| name == module)
-            .unwrap_or_else(|| {
-                panic!("atomos-init loads {module}: name the file Debian's kernel builds it as")
-            });
-        assert!(
-            entries.iter().any(
-                |(carried, bytes)| carried == &format!("modules/disks/{path}")
-                    && bytes == path.as_bytes()
-            ),
-            "atomos-init loads {module}, and the initrd does not carry {path}"
-        );
-    }
-}
-
-#[test]
 fn the_kernel_is_taken_out_rather_than_copied() {
     // On a machine that boots a UKI the kernel is in its own section, and the
     // copy under /boot is twelve megabytes of memory for the life of the
@@ -1507,18 +1412,7 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
 }
 
 #[test]
-fn a_kernel_without_the_drivers_at_all_is_refused() {
-    let image = bootable(&CAPABLE.replace("CONFIG_OVERLAY_FS=m", ""));
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
-        panic!("a kernel that cannot stack an overlay cannot boot this");
-    };
-    let said = error.to_string();
-    assert!(said.contains("CONFIG_OVERLAY_FS"), "{said}");
-    assert!(said.contains("mount its own root filesystem"), "{said}");
-}
-
-#[test]
-fn a_driver_the_kernel_says_is_a_module_has_to_be_in_the_image() {
+fn a_driver_modules_dep_names_has_to_be_in_the_image() {
     let mut image = bootable(CAPABLE);
     image
         .remove(&format!(
@@ -1534,20 +1428,6 @@ fn a_driver_the_kernel_says_is_a_module_has_to_be_in_the_image() {
         "{}",
         atomos_error::said(&error)
     );
-}
-
-#[test]
-fn a_driver_built_into_the_kernel_needs_no_file() {
-    // "Not there" and "not needed" are different answers, and the kernel's own
-    // configuration is what tells them apart.
-    let mut image = bootable(&CAPABLE.replace("CONFIG_SQUASHFS=m", "CONFIG_SQUASHFS=y"));
-    image
-        .remove(&format!(
-            "/usr/lib/modules/{VERSION}/kernel/fs/squashfs/squashfs.ko.xz"
-        ))
-        .expect("taking it out");
-
-    uki(&image, b"x", false).expect("nothing to carry, and fine");
 }
 
 #[test]
@@ -2665,47 +2545,53 @@ fn measured_init() -> Vec<u8> {
     init
 }
 
-/// [`bootable`] with the kernel's modules a measured image's share needs, and
-/// `modules.dep` as Debian's depmod writes it for them.
+/// [`bootable`] with the kernel's modules a measured image's share needs, as
+/// Debian 13's depmod writes them: ext4 asking for its checksum by an alias,
+/// which its soft dependency names.
 fn with_the_share_s_drivers() -> Rootfs {
     let mut image = bootable(CAPABLE);
-    let under = format!("/usr/lib/modules/{VERSION}");
-    let modules = [
-        "kernel/crypto/crc32c_generic.ko.xz",
-        "kernel/drivers/nvdimm/libnvdimm.ko.xz",
-        "kernel/drivers/nvdimm/nd_virtio.ko.xz",
-        "kernel/drivers/nvdimm/virtio_pmem.ko.xz",
-        "kernel/drivers/nvdimm/nd_btt.ko.xz",
-        "kernel/drivers/nvdimm/nd_pmem.ko.xz",
-        "kernel/fs/jbd2/jbd2.ko.xz",
-        "kernel/fs/mbcache.ko.xz",
-        "kernel/lib/crc16.ko.xz",
-        "kernel/fs/ext4/ext4.ko.xz",
-    ];
-    for path in modules {
-        image
-            .write(&format!("{under}/{path}"), path.as_bytes(), 0o644)
-            .expect("a module");
-    }
-    image
-        .write(
-            &format!("{under}/modules.dep"),
-            b"kernel/fs/mbcache.ko.xz:\n\
-              kernel/fs/ext4/ext4.ko.xz: kernel/lib/crc16.ko.xz kernel/fs/mbcache.ko.xz \
-              kernel/fs/jbd2/jbd2.ko.xz\n\
-              kernel/fs/jbd2/jbd2.ko.xz:\n\
-              kernel/lib/crc16.ko.xz:\n\
-              kernel/crypto/crc32c_generic.ko.xz:\n\
-              kernel/drivers/nvdimm/libnvdimm.ko.xz:\n\
-              kernel/drivers/nvdimm/nd_pmem.ko.xz: kernel/drivers/nvdimm/nd_btt.ko.xz \
-              kernel/drivers/nvdimm/libnvdimm.ko.xz\n\
-              kernel/drivers/nvdimm/nd_btt.ko.xz: kernel/drivers/nvdimm/libnvdimm.ko.xz\n\
-              kernel/drivers/nvdimm/virtio_pmem.ko.xz: kernel/drivers/nvdimm/nd_virtio.ko.xz \
-              kernel/drivers/nvdimm/libnvdimm.ko.xz\n\
-              kernel/drivers/nvdimm/nd_virtio.ko.xz:\n",
-            0o644,
-        )
-        .expect("modules.dep");
+    with_modules(
+        &mut image,
+        &[
+            ("kernel/fs/mbcache.ko.xz", &[]),
+            (
+                "kernel/fs/ext4/ext4.ko.xz",
+                &[
+                    "kernel/lib/crc16.ko.xz",
+                    "kernel/fs/mbcache.ko.xz",
+                    "kernel/fs/jbd2/jbd2.ko.xz",
+                ],
+            ),
+            ("kernel/fs/jbd2/jbd2.ko.xz", &[]),
+            ("kernel/lib/crc16.ko.xz", &[]),
+            ("kernel/crypto/crc32c_generic.ko.xz", &[]),
+            ("kernel/drivers/nvdimm/libnvdimm.ko.xz", &[]),
+            (
+                "kernel/drivers/nvdimm/nd_pmem.ko.xz",
+                &[
+                    "kernel/drivers/nvdimm/nd_btt.ko.xz",
+                    "kernel/drivers/nvdimm/libnvdimm.ko.xz",
+                ],
+            ),
+            (
+                "kernel/drivers/nvdimm/nd_btt.ko.xz",
+                &["kernel/drivers/nvdimm/libnvdimm.ko.xz"],
+            ),
+            (
+                "kernel/drivers/nvdimm/virtio_pmem.ko.xz",
+                &[
+                    "kernel/drivers/nvdimm/nd_virtio.ko.xz",
+                    "kernel/drivers/nvdimm/libnvdimm.ko.xz",
+                ],
+            ),
+            ("kernel/drivers/nvdimm/nd_virtio.ko.xz", &[]),
+        ],
+        (
+            "softdep ext4 pre: crypto-crc32c\n",
+            "alias crypto-crc32c crc32c_generic\n",
+            "",
+        ),
+    );
     image
 }
 
@@ -2745,7 +2631,6 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
     assert_eq!(
         drivers,
         [
-            "crc32c_generic.ko.xz",
             "libnvdimm.ko.xz",
             "nd_virtio.ko.xz",
             "virtio_pmem.ko.xz",
@@ -2754,6 +2639,8 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
             "jbd2.ko.xz",
             "mbcache.ko.xz",
             "crc16.ko.xz",
+            // ext4's soft dependency, before it.
+            "crc32c_generic.ko.xz",
             "ext4.ko.xz",
         ]
     );
@@ -2827,13 +2714,9 @@ fn a_measured_image_without_a_driver_list_or_a_shell_to_start_its_share_is_refus
         Err(error) => atomos_error::said(&error),
         Ok(_) => panic!("refused"),
     };
-    // A kernel depmod never ran for: which modules the share needs, and what
-    // each needs, is nowhere said.
+    // A kernel without the share's drivers.
     let said = refusal(uki_around(&bootable(CAPABLE), &measured_init(), true));
-    assert!(
-        said.contains(&format!("/usr/lib/modules/{VERSION}/modules.dep")),
-        "{said}"
-    );
+    assert!(said.contains("modules.dep: virtio_pmem"), "{said}");
     // The share's first program is a script of the initramfs's busybox.
     let said = refusal(uki_around(
         &with_the_share_s_drivers(),

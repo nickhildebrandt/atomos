@@ -206,10 +206,14 @@ record.
 Part 2, 2026-12-13:
 
 - **The system out of the UKI.** The initramfs carries the init, the rescue
-  shell and the drivers (`modules/disks`), and no system; `atomos-init`
+  shell and the drivers (`modules`), and no system; `atomos-init`
   finds both partitions by the root hash's GUIDs, loads dm-verity with its
   parity through the device-mapper and mounts the root from it. A UKI is
-  about forty megabytes.
+  about forty megabytes. *(Amended 2026-12-23, roadmap M15.71: one tree of
+  modules, `modules/disks` merged into it, chosen from the disks' drivers
+  and atomos-init's declarations as roots with what their `modules.dep` and
+  soft dependencies need, and loaded in modprobe's order by the one reader
+  the build chose them with.)*
 - **Gone with it**: decision 0002's FAT32 check (the same number stands as
   the PE format's own, whose offsets are 32-bit), `large-boot-image` and
   measurement 0089's memory rule -- a test machine gets its UKI three times
@@ -254,11 +258,12 @@ stops the boot.
 trixie's packages -- boot from a slot too, as every machine does: they test
 the writers (cpio, squashfs, UKI, the disk) and `atomos-init`'s handover on
 a disk with systemd-boot, the system in slot A and its verity partition
-beside it. The `modules.dep` and `modules.alias` of the slot's drivers are
-derived from each module's own `.modinfo` section -- its dependencies and
-its aliases, as the module declares them and `depmod` reads them -- rather
-than written by hand: no second truth about Debian's kernel. *(Amended
-2026-12-13, roadmap M20.1.)*
+beside it. The `modules.dep`, `modules.softdep` and `modules.alias` of the
+slot's drivers are derived from each module's own `.modinfo` section -- its
+dependencies, soft dependencies and aliases, as the module declares them
+and `depmod` reads them -- rather than written by hand: no second truth
+about Debian's kernel. *(Amended 2026-12-13, roadmap M20.1; the soft
+dependencies 2026-12-23, roadmap M15.71.)*
 
 **Boot counting.** Part 1's ESP has no boot loader: the firmware starts the
 UKI at the fallback path, `EFI/BOOT/BOOTX64.EFI`, and nothing counts a boot

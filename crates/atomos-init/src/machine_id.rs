@@ -19,6 +19,9 @@ use std::time::{Duration, Instant};
 
 use atomos_init::esp;
 use atomos_init::slot;
+use atomos_kernel_modules::builtin::Builtin;
+use atomos_kernel_modules::tree::Tree;
+use atomos_kernel_modules::{Name, aliases, dependencies, soft};
 
 use crate::sys;
 
@@ -150,6 +153,14 @@ pub(crate) enum Error {
     Unhashed {
         /// What the system said.
         why: std::io::Error,
+    },
+    /// A file of `depmod`'s is not of its form.
+    #[error("reading {}: {why}", path.display())]
+    Unformed {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong with it, said whole.
+        why: String,
     },
     /// A module could not be loaded.
     #[error("loading {file}: {why}")]
@@ -837,52 +848,77 @@ fn entries_on(disk: &str) -> Option<(Vec<u8>, u32)> {
     Some((table, entries.size))
 }
 
-/// The image's kernel modules: where they are, and what `depmod` said of them.
+/// The image's kernel modules: where they are, and what `depmod` said of
+/// them, read by the one reader the build lays them by
+/// ([`atomos_kernel_modules`]).
 pub(crate) struct Modules {
     directory: PathBuf,
-    dependencies: String,
-    aliases: Vec<(String, String)>,
+    tree: Tree,
 }
 
 impl Modules {
-    /// The modules below `directory` and what its `modules.dep` and
-    /// `modules.alias` say of them: the image's, or the initramfs's own for
-    /// the disks (decision 0061).
+    /// The modules below `directory` and what its `modules.dep`,
+    /// `modules.softdep` and `modules.alias` say of them: the image's, or
+    /// the initramfs's own (decision 0061).
     pub(crate) fn of(directory: &Path) -> Result<Self, Error> {
         let read = |name: &str| {
             let path = directory.join(name);
             match std::fs::read_to_string(&path) {
-                Ok(text) => Ok(text),
+                Ok(text) => Ok((path, text)),
                 Err(why) => Err(Error::Unread { path, why }),
             }
         };
+        let unformed = |path: PathBuf, error: &dyn std::error::Error| Error::Unformed {
+            path,
+            why: atomos_error::said(error),
+        };
+        let (path, text) = read(dependencies::FILE)?;
+        let dependencies = dependencies::read(&text).map_err(|error| unformed(path, &error))?;
+        let (path, text) = read(soft::SOFTDEP_FILE)?;
+        let soft = soft::read(&text).map_err(|error| unformed(path, &error))?;
+        let (path, text) = read(aliases::FILE)?;
+        let aliases = aliases::read(&text).map_err(|error| unformed(path, &error))?;
         Ok(Self {
-            dependencies: read("modules.dep")?,
-            aliases: esp::aliases(&read("modules.alias")?),
+            tree: Tree::new(dependencies, soft, aliases, Builtin::default()),
             directory: directory.to_owned(),
         })
     }
 
     /// The modules whose aliases match a device's modalias.
     fn for_device(&self, modalias: &str) -> Vec<String> {
-        self.aliases
-            .iter()
-            .filter(|(pattern, _)| esp::matches(pattern, modalias))
-            .map(|(_, module)| module.clone())
+        self.tree
+            .aliases()
+            .modules(modalias)
+            .into_iter()
+            .map(ToString::to_string)
             .collect()
     }
 
-    /// Load a module and what it needs. One built into the kernel is not in
-    /// `modules.dep`, and is there already; one loaded already is too.
+    /// Load a module, in the order `modprobe` loads it: what it needs and
+    /// what its soft dependency places around it. One built into the
+    /// kernel is not in `modules.dep`, and is there already; one loaded
+    /// already is too. One only a soft dependency places may refuse the
+    /// machine, as modprobe lets it -- said, and passed over.
     pub(crate) fn load(&self, module: &str) -> Result<(), Error> {
-        let Some(order) = esp::load_order(&self.dependencies, module) else {
-            return Ok(());
-        };
-        for file in order {
-            match sys::load_module(&self.directory.join(&file)) {
+        let name = Name::new(module);
+        for file in self.tree.load_order(&name) {
+            match sys::load_module(&self.directory.join(&file.path)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(why) => return Err(Error::Unloaded { file, why }),
+                Err(why) if !self.tree.requires(&name, file) => crate::say(
+                    atomos_journal::Priority::Notice,
+                    &format!(
+                        "atomos-init: {} did not load, which only {module}'s soft dependency \
+                         asks for, and {module} loads without it: {why}\n",
+                        file.path
+                    ),
+                ),
+                Err(why) => {
+                    return Err(Error::Unloaded {
+                        file: file.path.clone(),
+                        why,
+                    });
+                }
             }
         }
         Ok(())

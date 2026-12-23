@@ -2,16 +2,22 @@
 
 //! A kernel module's `.modinfo`, which the kernel step reads from every
 //! module of the image's kernel to prove that no module that stayed needs
-//! one the blocklist kept out (§7: every parser boundary). Whatever the
-//! object holds -- headers that point past its end, a count of sections
-//! that lies, a `.modinfo` that is no text -- the reading ends in the
-//! modules it names or in a message, never in a panic.
+//! one the blocklist kept out, and from which a module's firmware, aliases
+//! and soft dependencies are read (§7: every parser boundary; roadmap
+//! M15.71). Whatever the object holds -- headers that point past its end, a
+//! count of sections that lies, a `.modinfo` that is no text -- the reading
+//! ends in what the module says or in a message, never in a panic. Its seeds
+//! are objects made by hand at the format's margins and Linux 7.3's own
+//! modules' `.modinfo`.
 
 /// One run: the input read as a module's object.
 fn exercise(data: &[u8]) {
-    match atomos_modules::kernel::modinfo::read(data) {
+    match atomos_kernel_modules::modinfo::read(data) {
         Ok(modinfo) => {
             assert!(modinfo.depends.iter().all(|name| !name.is_empty()));
+            assert!(modinfo.firmware.iter().all(|file| !file.is_empty()));
+            assert!(modinfo.alias.iter().all(|pattern| !pattern.is_empty()));
+            assert!(modinfo.weakdep.iter().all(|name| !name.is_empty()));
         }
         Err(error) => {
             let _ = error.to_string();

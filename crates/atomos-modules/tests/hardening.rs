@@ -741,9 +741,15 @@ fn udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw() {
         );
     }
     // HFS+ stays blocked, and FireWire audio too.
-    assert!(atomos_modules::blocklist::blocked("hfsplus"));
-    assert!(atomos_modules::blocklist::blocked("snd-firewire-lib"));
-    assert!(!atomos_modules::blocklist::blocked("udf"));
+    assert!(atomos_modules::blocklist::blocked(
+        &atomos_kernel_modules::Name::new("hfsplus")
+    ));
+    assert!(atomos_modules::blocklist::blocked(
+        &atomos_kernel_modules::Name::new("snd-firewire-lib")
+    ));
+    assert!(!atomos_modules::blocklist::blocked(
+        &atomos_kernel_modules::Name::new("udf")
+    ));
 }
 
 #[test]

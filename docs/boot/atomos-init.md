@@ -129,14 +129,21 @@ atomos-init reads the words itself, as no systemd runs in the initramfs
 wrong, or with an option atomos does not write, stops the boot: a root is
 never believed in part, and the superblock on the disk is never read.
 
-1. **The drivers**, from a tree of the kernel's own modules the initramfs
-   carries below `/modules/disks` with their `modules.dep` and
-   `modules.alias` -- every storage controller a machine boots from, and
-   dm-verity with what it needs (`dm-mod`, `dm-bufio`, `reed_solomon`), the
-   kernel's hash for programs (`af_alg`, `algif_hash`) and the EFI variables
-   (`efivarfs`): the build's `deliver::DISK_DRIVERS`. Loaded as the ESP's
-   are: a driver for each device on the buses a disk can be behind, round
-   after round, until the slot is there or fifteen seconds are spent.
+1. **The drivers**, from the one tree of the kernel's own modules the
+   initramfs carries below `/modules` with its `modules.dep`,
+   `modules.softdep` and `modules.alias`. The build chooses them from
+   roots: every storage controller a machine boots from (the build's
+   `deliver::FOR_THE_DISKS`) and every module atomos-init declares it loads
+   -- `boot::MODULES`, dm-verity's (`verity::MODULES`) and the EFI
+   variables' (`esp::EFIVARS_MODULE`) -- each with what `modules.dep` and
+   its soft dependencies say it needs and nothing else (roadmap M15.71). A
+   module atomos-init declares that the kernel lacks refuses the build by
+   name. Each is loaded in the order modprobe would load it, its soft
+   dependencies before and after it, by the one reader of the kernel's
+   module files the build chose them with (`atomos-kernel-modules`).
+   Loaded as the ESP's are: a driver for each device on the buses a disk
+   can be behind, round after round, until the slot is there or fifteen
+   seconds are spent.
 2. **The slot**: of each disk's own partition table, each root partition
    and the verity partition that begins where it ends; the one whose verity
    partition's top block -- the block at `hash-offset` -- hashed with the

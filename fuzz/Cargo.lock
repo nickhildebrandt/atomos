@@ -133,6 +133,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-graph",
+ "atomos-kernel-modules",
  "hex",
  "thiserror",
 ]
@@ -317,6 +318,8 @@ dependencies = [
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
+ "atomos-init",
+ "atomos-kernel-modules",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-secret",
@@ -487,13 +490,13 @@ dependencies = [
  "atomos-init",
  "atomos-jinja",
  "atomos-journal",
+ "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-location",
  "atomos-login",
  "atomos-matching",
  "atomos-mdns",
  "atomos-modulekit",
- "atomos-modules",
  "atomos-mounts",
  "atomos-multiprecision",
  "atomos-network-manager",
@@ -661,6 +664,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-journal",
+ "atomos-kernel-modules",
  "atomos-syscall",
  "atomos-version",
  "hex",
@@ -676,6 +680,13 @@ name = "atomos-journal"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-kernel-modules"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -760,34 +771,6 @@ dependencies = [
  "atomos-config",
  "atomos-graph",
  "thiserror",
-]
-
-[[package]]
-name = "atomos-modules"
-version = "0.1.0"
-dependencies = [
- "atomos-archive",
- "atomos-brake",
- "atomos-config",
- "atomos-cryptography",
- "atomos-epoch",
- "atomos-error",
- "atomos-feeds",
- "atomos-graph",
- "atomos-hardware",
- "atomos-image",
- "atomos-ingress",
- "atomos-modulekit",
- "atomos-node",
- "atomos-template",
- "atomos-vault",
- "atomos-wake",
- "atomos-yaml",
- "hex",
- "liblzma",
- "openssl",
- "thiserror",
- "tracing",
 ]
 
 [[package]]

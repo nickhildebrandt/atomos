@@ -38,6 +38,8 @@
 //! And the builds a test runs weighed below the test and its machines, and the
 //! load a timed bound met: [`contention`]; and a boot held to a bound by
 //! the kernel's clock, a failure naming its slowest stretch: [`timed`].
+//! And a kernel module's object, as far as its `.modinfo` is read:
+//! [`kernel_module`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -54,6 +56,7 @@ pub mod executable;
 pub mod heard;
 pub mod held;
 pub mod hosted;
+pub mod kernel_module;
 pub mod linked;
 pub mod listening;
 pub mod measured;

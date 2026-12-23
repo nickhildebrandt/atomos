@@ -132,7 +132,7 @@ pub(crate) fn kept(setup: bool) {
 /// systemd-boot's `LoaderBootCountPath`, as efivarfs gives it, read with
 /// the disks' drivers: nothing where the start counted no try.
 fn counted() -> Result<Option<Vec<u8>>, Error> {
-    Modules::of(Path::new(atomos_init::boot::DISK_DRIVERS))
+    Modules::of(Path::new(atomos_init::boot::MODULE_DIRECTORY))
         .and_then(|modules| machine_id::variable(&modules, slot::LOADER_BOOT_COUNT_PATH))
         .map_err(Error::Unread)
 }

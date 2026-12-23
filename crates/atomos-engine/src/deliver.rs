@@ -56,6 +56,9 @@ use atomos_config::accounts::MACHINE_PIDS;
 use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE};
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Profile, Section};
+use atomos_kernel_modules::Name;
+use atomos_kernel_modules::dependencies::Module;
+use atomos_kernel_modules::tree::Tree;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_test_world::TEST_SLICE;
 
@@ -205,22 +208,13 @@ fn profiles<'a>(system: &'a [Payload<'a>], setup: &'a [Payload<'a>]) -> [Profile
     ]
 }
 
-/// Where `atomos-init` looks for drivers.
-const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
-
-/// Where `atomos-init` finds the drivers for the disks the system's slot may
-/// be on, and for dm-verity, with their `modules.dep` and `modules.alias`:
-/// its `boot::DISK_DRIVERS` (decision 0061).
-pub const DISK_DRIVERS: &str = "modules/disks";
-
-/// The kernel's modules a disk is found and the verified root read with,
-/// by where they sit below the kernel's module directory: every storage
-/// controller a machine boots from -- SATA, `NVMe`, SCSI disks, USB storage
-/// and its host controllers, virtio, SD and eMMC -- dm-verity, the kernel's
-/// hash for programs, which `atomos-init` tells the slot holding the system
-/// by its verity partition's top block with, and the EFI variables, which
-/// say the entry systemd-boot started and so the version. What each needs
-/// comes with it, as `modules.dep` says.
+/// The boot storage: the kernel's modules every disk a machine boots from is
+/// found with, by where they sit below the kernel's module directory -- every
+/// storage controller -- SATA, `NVMe`, SCSI disks, USB storage and its host
+/// controllers, virtio, SD and eMMC. A definition of its own, written once
+/// (decision 0264): with what `atomos-init` declares it loads itself
+/// ([`DECLARED`]), the roots of the initramfs's modules, every module each
+/// needs derived from them ([`initramfs_modules`]).
 const FOR_THE_DISKS: &[&str] = &[
     "kernel/drivers/ata/",
     "kernel/drivers/nvme/host/",
@@ -231,10 +225,17 @@ const FOR_THE_DISKS: &[&str] = &[
     "kernel/drivers/block/virtio_blk.",
     "kernel/drivers/virtio/",
     "kernel/drivers/mmc/",
-    "kernel/drivers/md/dm-verity.",
-    "kernel/crypto/af_alg.",
-    "kernel/crypto/algif_hash.",
-    "kernel/fs/efivarfs/",
+];
+
+/// The modules `atomos-init` loads by name, as it declares them: squashfs
+/// and the overlay, which the system is and the writable layer lies over it
+/// with; dm-verity and what reads the slot's top block; the EFI variables,
+/// which say the entry systemd-boot started. Each the kernel has neither as
+/// a module nor built in refuses the build, naming it.
+const DECLARED: [&[&str]; 3] = [
+    atomos_init::boot::MODULES,
+    atomos_init::verity::MODULES,
+    &[atomos_init::esp::EFIVARS_MODULE],
 ];
 
 /// Where the rescue shell is in the archive: where `atomos-init` looks.
@@ -409,18 +410,6 @@ fn cmdline(virtual_machine: bool, verity: &str, measured: bool) -> String {
     line
 }
 
-/// The drivers this system cannot start without, and what the kernel calls
-/// each of them in its own configuration: squashfs and the overlay.
-///
-/// A driver may be built into the kernel rather than beside it, and then there
-/// is no file and nothing to carry. What must never happen is the third case —
-/// neither built in nor available — and that is what asking the configuration
-/// is for.
-const REQUIRED: &[(&str, &str)] = &[
-    ("squashfs", "CONFIG_SQUASHFS"),
-    ("overlay", "CONFIG_OVERLAY_FS"),
-];
-
 /// Settings that must be built in, because there is no module for them and
 /// nothing works without them.
 ///
@@ -478,6 +467,28 @@ pub enum Error {
         setting: String,
         /// What the setting is, as the kernel's configuration writes it.
         found: String,
+        /// Which kernel.
+        version: String,
+    },
+
+    /// A file `depmod` wrote for the kernel's modules is not of its form.
+    #[error("{path} is not as depmod writes it: {why}")]
+    Unformed {
+        /// The file, in the image.
+        path: String,
+        /// What is wrong with it, said whole.
+        why: String,
+    },
+
+    /// A module `atomos-init` loads is one the kernel does not have.
+    #[error(
+        "the kernel {version} has {module} neither as a module nor built in, and atomos-init \
+         loads it from the initramfs: a machine with this kernel stops before its system is \
+         mounted"
+    )]
+    Undriven {
+        /// The module, as `atomos-init` names it.
+        module: String,
         /// Which kernel.
         version: String,
     },
@@ -620,11 +631,10 @@ pub struct Ingredients {
     stub: Vec<u8>,
     /// systemd-boot, unsigned, as the image holds it.
     loader: Vec<u8>,
-    /// The driver modules, as they will be named in the archive.
-    drivers: Vec<(String, Vec<u8>)>,
-    /// The drivers for the disks and for dm-verity, by their paths below
-    /// [`DISK_DRIVERS`], with the `modules.dep` and `modules.alias` of them.
-    disks: Vec<(String, Vec<u8>)>,
+    /// The kernel's modules `atomos-init` loads, by their paths below its
+    /// `boot::MODULE_DIRECTORY`, with the `modules.dep`,
+    /// `modules.softdep` and `modules.alias` of them.
+    modules: Vec<(String, Vec<u8>)>,
     /// What the image says it is.
     os_release: Vec<u8>,
     /// Each vendor's microcode, as the early loader names it.
@@ -687,23 +697,7 @@ pub fn ingredients(
         }
     }
 
-    let mut drivers = Vec::new();
-    for (driver, setting) in REQUIRED {
-        match settings.get(*setting).map(String::as_str) {
-            // Built into the kernel: there is no file, and nothing to carry.
-            Some("y") => {}
-            Some("m") => drivers.push(module(rootfs, version, driver)?),
-            other => {
-                return Err(Error::Kernelless {
-                    need: "mount its own root filesystem",
-                    setting: (*setting).to_owned(),
-                    found: other.unwrap_or("not set").to_owned(),
-                    version: version.clone(),
-                });
-            }
-        }
-    }
-
+    let tree = kernel_modules(rootfs, version)?;
     Ok(Ingredients {
         stub: read(
             rootfs,
@@ -726,8 +720,7 @@ pub fn ingredients(
             "the `identity` module writes it, and the boot menu reads it out of the image",
         )?
         .to_vec(),
-        drivers,
-        disks: disk_drivers(rootfs, version)?,
+        modules: initramfs_modules(rootfs, &tree, version)?,
         microcode: if microcode {
             early_microcode(rootfs)?
         } else {
@@ -736,6 +729,7 @@ pub fn ingredients(
         init_needs: needs(rootfs, init, "atomos-init")?,
         measurement: measurement_drivers(
             rootfs,
+            &tree,
             version,
             atomos_image::elf::measured(init).map_err(|why| Error::Unusable {
                 program: "atomos-init",
@@ -747,15 +741,17 @@ pub fn ingredients(
 
 /// The drivers of a measured image's share ([`crate::measured::DRIVERS`]),
 /// by their files' names, in the order they load in, taken out of the image
-/// as `modules.dep` names them: where the `init` is `measured` -- keeps
+/// as its kernel's tree says: where the `init` is `measured` -- keeps
 /// LLVM's coverage counters ([`atomos_image::elf::measured`]) --, and none
 /// where it is not, as no `atomos-init` that ships is.
 ///
 /// # Errors
 ///
-/// [`Error::Missing`] for a kernel without `modules.dep` or a driver.
+/// [`Error::Missing`] for a driver the kernel does not have as a module,
+/// and one `modules.dep` names that the image does not hold.
 fn measurement_drivers(
     rootfs: &Rootfs,
+    tree: &Tree,
     version: &str,
     measured: bool,
 ) -> Result<Vec<(String, Vec<u8>)>, Error> {
@@ -763,23 +759,21 @@ fn measurement_drivers(
         return Ok(Vec::new());
     }
     let under = format!("/{MODULES}{version}/");
-    let dependencies = read(
-        rootfs,
-        &format!("{under}modules.dep"),
-        "list of the kernel's modules",
-        "a measured image loads the drivers of its share in the order it names them, and depmod \
-         did not run for this kernel",
-    )?;
-    crate::measured::ordered(&String::from_utf8_lossy(dependencies))?
+    crate::measured::ordered(tree)?
         .into_iter()
-        .map(|path| {
+        .map(|module| {
             let bytes = read(
                 rootfs,
-                &format!("{under}{path}"),
+                &format!("{under}{}", module.path),
                 "driver file",
                 "modules.dep names it, and the image does not hold it: depmod ran for other files",
             )?;
-            let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+            let name = module
+                .path
+                .rsplit('/')
+                .next()
+                .unwrap_or(&module.path)
+                .to_owned();
             Ok((name, bytes.to_vec()))
         })
         .collect()
@@ -1229,16 +1223,12 @@ pub fn bootable(
     if let Some(shell) = rescue {
         archive.add(RESCUE_SHELL, 0o755, Content::File(shell.to_vec()))?;
     }
-    for (name, bytes) in parts.drivers {
+    for (path, bytes) in parts.modules {
         archive.add(
-            &format!("{DRIVERS_IN_THE_ARCHIVE}/{name}"),
-            0o644,
-            Content::File(bytes),
-        )?;
-    }
-    for (path, bytes) in parts.disks {
-        archive.add(
-            &format!("{DISK_DRIVERS}/{path}"),
+            &format!(
+                "{}/{path}",
+                atomos_init::boot::MODULE_DIRECTORY.trim_start_matches('/')
+            ),
             0o644,
             Content::File(bytes),
         )?;
@@ -2029,108 +2019,109 @@ fn early_microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Erro
     Ok(out)
 }
 
-/// The drivers for the disks and for dm-verity ([`FOR_THE_DISKS`]) and what
-/// they need, by their paths below the kernel's module directory, and the
-/// lines of `modules.dep` and `modules.alias` that name them -- what
-/// `atomos-init` finds the system's slot and reads it with (decision 0061).
-/// None of a kernel `depmod` never ran for, which says nothing of what its
-/// modules need.
-fn disk_drivers(rootfs: &Rootfs, version: &str) -> Result<Vec<(String, Vec<u8>)>, Error> {
+/// The kernel's module tree in the image, as `depmod` described it there:
+/// its `modules.dep`, soft and weak dependencies, aliases and the modules
+/// built in, read by the one reader `atomos-init` reads the initramfs's by
+/// ([`atomos_kernel_modules`]).
+///
+/// # Errors
+///
+/// [`Error::Missing`] for a file `depmod` and the kernel's package write
+/// that the image does not hold, and [`Error::Unformed`] for one that is not
+/// of its form.
+fn kernel_modules(rootfs: &Rootfs, version: &str) -> Result<Tree, Error> {
+    use atomos_kernel_modules::{aliases, builtin, dependencies, soft};
+
     let under = format!("/{MODULES}{version}/");
-    let Some(dependencies) = rootfs.read(&format!("{under}modules.dep")) else {
-        return Ok(Vec::new());
-    };
-    let dependencies = String::from_utf8_lossy(dependencies);
-    let mut chosen = std::collections::BTreeSet::new();
-    let mut lines = String::new();
-    for line in dependencies.lines() {
-        let Some((path, needs)) = line.split_once(':') else {
-            continue;
-        };
-        if FOR_THE_DISKS.iter().any(|prefix| path.starts_with(prefix)) {
-            chosen.insert(path.trim().to_owned());
-            chosen.extend(needs.split_whitespace().map(str::to_owned));
-        }
-    }
-    for line in dependencies.lines() {
-        if line
-            .split_once(':')
-            .is_some_and(|(path, _)| chosen.contains(path.trim()))
-        {
-            lines.push_str(line);
-            lines.push('\n');
-        }
-    }
-    // A module's name, as `modules.alias` writes it: its file's, without
-    // the ending, a hyphen an underscore.
-    let module_of = |path: &str| {
-        let file = path.rsplit('/').next().unwrap_or(path);
-        file.split('.').next().unwrap_or(file).replace('-', "_")
-    };
-    let modules: std::collections::BTreeSet<String> =
-        chosen.iter().map(|path| module_of(path)).collect();
-    let mut aliases = String::new();
-    let known = rootfs
-        .read(&format!("{under}modules.alias"))
-        .map_or_else(Default::default, String::from_utf8_lossy);
-    for line in known.lines().filter(|line| {
-        line.split_whitespace()
-            .nth(2)
-            .is_some_and(|module| modules.contains(&module.replace('-', "_")))
-    }) {
-        aliases.push_str(line);
-        aliases.push('\n');
-    }
-    let mut out = Vec::with_capacity(chosen.len() + 2);
-    for path in chosen {
+    let text = |name: &'static str| -> Result<(String, String), Error> {
+        let path = format!("{under}{name}");
         let bytes = read(
             rootfs,
-            &format!("{under}{path}"),
-            "driver file",
-            "modules.dep names it, and the image does not hold it: depmod ran for other files",
-        )?
-        .to_vec();
-        out.push((path, bytes));
-    }
-    out.push(("modules.dep".to_owned(), lines.into_bytes()));
-    out.push(("modules.alias".to_owned(), aliases.into_bytes()));
-    Ok(out)
+            &path,
+            "list of the kernel's modules",
+            "the kernel's package runs depmod for its modules as it is installed, and an image \
+             without its files is one something took them out of",
+        )?;
+        Ok((path, String::from_utf8_lossy(bytes).into_owned()))
+    };
+    let unformed = |path: String, error: &dyn std::error::Error| Error::Unformed {
+        path,
+        why: atomos_error::said(error),
+    };
+    let (path, listed) = text(dependencies::FILE)?;
+    let dependencies = dependencies::read(&listed).map_err(|error| unformed(path, &error))?;
+    let (path, listed) = text(soft::SOFTDEP_FILE)?;
+    let softdeps = soft::read(&listed).map_err(|error| unformed(path, &error))?;
+    let (path, listed) = text(soft::WEAKDEP_FILE)?;
+    let weakdeps = soft::read(&listed).map_err(|error| unformed(path, &error))?;
+    let soft = softdeps.joined(weakdeps);
+    let (path, listed) = text(aliases::FILE)?;
+    let aliases = aliases::read(&listed).map_err(|error| unformed(path, &error))?;
+    let (path, listed) = text(builtin::FILE)?;
+    let builtin = builtin::read(&listed).map_err(|error| unformed(path, &error))?;
+    Ok(Tree::new(dependencies, soft, aliases, builtin))
 }
 
-/// One driver module, by name, wherever in the kernel's tree it lives.
+/// The kernel's modules the initramfs carries, each by its path below the
+/// kernel's module directory, and the `modules.dep`, `modules.softdep` and
+/// `modules.alias` of just them: the closure of the initramfs's roots --
+/// every module of the boot storage ([`FOR_THE_DISKS`]) and every module
+/// `atomos-init` declares it loads ([`DECLARED`]) -- each with what it
+/// needs and what its soft dependency loads around it, as `modprobe`
+/// would load it (decision 0061, roadmap M15.71).
 ///
-/// Searched rather than looked up at a fixed path: which directory a driver
-/// sits in is the kernel's business and has changed between versions, and the
-/// name is what both this and `atomos-init` know it by.
-fn module(rootfs: &Rootfs, version: &str, driver: &str) -> Result<(String, Vec<u8>), Error> {
-    let under = format!("{MODULES}{version}/");
-    let wanted = format!("{driver}.ko");
+/// # Errors
+///
+/// [`Error::Undriven`] for a module `atomos-init` declares that the kernel
+/// has neither as a module nor built in, and [`Error::Missing`] for a
+/// module `modules.dep` names that the image does not hold.
+fn initramfs_modules(
+    rootfs: &Rootfs,
+    tree: &Tree,
+    version: &str,
+) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    use atomos_kernel_modules::{aliases, dependencies, soft};
 
-    let found = rootfs.entries().keys().find(|path| {
-        path.starts_with(&under)
-            && path
-                .rsplit('/')
-                .next()
-                .is_some_and(|name| name == wanted || name.starts_with(&format!("{wanted}.")))
-    });
-
-    let Some(path) = found else {
-        return Err(Error::Missing {
-            what: "driver",
-            path: format!("{under}**/{wanted}*"),
-            remedy: "the kernel says this driver is a module, and the module is not in the image",
-        });
-    };
-    let name = path.rsplit('/').next().unwrap_or(path).to_owned();
-    let bytes = read(
-        rootfs,
-        &format!("/{path}"),
-        "driver file",
-        "it is there as a link or as a second name for another file, and the initramfs carries \
-         the module's own bytes",
-    )?
-    .to_vec();
-    Ok((name, bytes))
+    let mut root_modules: Vec<Name> = tree
+        .dependencies()
+        .under(FOR_THE_DISKS)
+        .map(Module::name)
+        .collect();
+    for declared in DECLARED.iter().flat_map(|list| list.iter()) {
+        let name = Name::new(declared);
+        if !tree.knows(&name) {
+            return Err(Error::Undriven {
+                module: (*declared).to_owned(),
+                version: version.to_owned(),
+            });
+        }
+        root_modules.push(name);
+    }
+    let carried = tree.restricted(&tree.carried(root_modules));
+    let under = format!("/{MODULES}{version}/");
+    let mut out = Vec::new();
+    for module in carried.dependencies().modules() {
+        let bytes = read(
+            rootfs,
+            &format!("{under}{}", module.path),
+            "driver file",
+            "modules.dep names it, and the image does not hold it: depmod ran for other files",
+        )?;
+        out.push((module.path.clone(), bytes.to_vec()));
+    }
+    out.push((
+        dependencies::FILE.to_owned(),
+        carried.dependencies().written().into_bytes(),
+    ));
+    out.push((
+        soft::SOFTDEP_FILE.to_owned(),
+        carried.soft().softdeps_written().into_bytes(),
+    ));
+    out.push((
+        aliases::FILE.to_owned(),
+        carried.aliases().written().into_bytes(),
+    ));
+    Ok(out)
 }
 
 /// A file out of the image, or a message saying which one was missing.

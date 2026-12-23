@@ -28,7 +28,7 @@ use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use super::drivers::{FOR_THE_DISKS, drivers_of};
+use super::drivers::{FOR_THE_INITRAMFS, drivers_of};
 use super::setup::every_image_s_uki;
 use super::{
     LOADER_VARIABLES, Parts, VERSION, firmware, handed_over_with, machine, reported, slot_disk,
@@ -131,7 +131,11 @@ fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
             content: Content::File(data),
         }
     }
-    let modules: Vec<&str> = FOR_THE_DISKS.iter().chain(&FOR_THE_ESP).copied().collect();
+    let modules: Vec<&str> = FOR_THE_INITRAMFS
+        .iter()
+        .chain(&FOR_THE_ESP)
+        .copied()
+        .collect();
     let drivers = drivers_of(parts, &modules);
     let mut tree = Tree::new();
     tree.add("usr/lib/os-release", node(0o644, b"ID=atomos\n"))

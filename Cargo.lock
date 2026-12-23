@@ -437,6 +437,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-graph",
+ "atomos-kernel-modules",
  "hex",
  "proptest",
  "thiserror",
@@ -759,6 +760,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-init",
  "atomos-journal",
+ "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-oci",
@@ -1078,6 +1080,7 @@ dependencies = [
  "atomos-error",
  "atomos-image",
  "atomos-journal",
+ "atomos-kernel-modules",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -1103,6 +1106,17 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-kernel-modules"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "liblzma",
+ "proptest",
  "thiserror",
 ]
 
@@ -1264,6 +1278,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-init",
  "atomos-journal",
+ "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-node",
@@ -2134,6 +2149,7 @@ dependencies = [
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-kernel-modules",
  "atomos-modules",
  "atomos-oci",
  "atomos-qemu",

@@ -440,20 +440,21 @@ fn parse_size(value: &str) -> Result<UpperSize, Error> {
     Ok(UpperSize::Bytes(bytes))
 }
 
-/// The kernel modules to load, in the order they are loaded: `squashfs`,
-/// which the system is, then `overlay`, which lays the writable layer over
-/// it. A module already built into the kernel is not an error: the file is
-/// simply absent, and the driver is there anyway.
+/// The kernel modules to load first, in the order they are loaded:
+/// `squashfs`, which the system is, then `overlay`, which lays the writable
+/// layer over it. A module built into the kernel is not there to load, and
+/// is no error. Roots of the initramfs's modules, as the build lays them
+/// (`deliver::DECLARED`).
 pub const MODULES: &[&str] = &["squashfs", "overlay"];
 
-/// Where the initramfs keeps them.
+/// Where the initramfs keeps the kernel's modules `atomos-init` loads: a
+/// tree of the kernel's own, by their places below its module directory,
+/// with the `modules.dep`, `modules.softdep` and `modules.alias` of just
+/// those -- [`MODULES`], the drivers that find the disks the system's slot
+/// may be on and read the verified root from it ([`crate::verity::MODULES`]),
+/// and the EFI variables' ([`crate::esp::EFIVARS_MODULE`]), each with what it
+/// needs (decision 0061, roadmap M15.71).
 pub const MODULE_DIRECTORY: &str = "/modules";
-
-/// The drivers that find the disks the system's slot may be on, and read
-/// the verified root from it: a tree of the kernel's own modules, with the
-/// `modules.dep` and `modules.alias` of just those -- the build's
-/// `deliver::DISK_DRIVERS` (decision 0061).
-pub const DISK_DRIVERS: &str = "/modules/disks";
 
 /// A test's parts, where an image fitted for a test carries them: an archive
 /// of their own beside the image's, the root's paths below it -- laid over

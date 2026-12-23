@@ -28,11 +28,15 @@
 //!   ([`Composition::canonical`], [`Composition::read`]) with its digest.
 //! - [`Accounts`]: the accounts and groups Debian makes, from decision
 //!   0026's tables, as the derivation `accounts`.
+//! - [`KernelModules`]: a kernel's modules, from the one reader of them, as
+//!   the derivations `kernel-dependency`, `softdep`, `weakdep` and
+//!   `firmware` (roadmap M15.71).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 mod accounts;
+mod kernel;
 mod namespace;
 mod node;
 mod number;
@@ -41,6 +45,7 @@ mod reason;
 mod record;
 
 pub use accounts::{Accounts, NoAccounts};
+pub use kernel::KernelModules;
 pub use namespace::{Namespace, NoNamespace, Role};
 pub use node::{
     Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Object,

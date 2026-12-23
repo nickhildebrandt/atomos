@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The kernel's modules the initramfs carries (decision 0061, roadmap
+//! M15.71): the closure of its roots -- the disks' drivers and what
+//! atomos-init declares it loads -- by the one reader of the kernel's
+//! module files, a module the kernel lacks refused by name, and Linux
+//! 7.3's own tree carrying the set the build's walk before it carried.
+
+use std::fmt::Write as _;
+
+use atomos_engine::deliver;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_testkit::kernel_module::LINUX_7_3;
+
+use super::{
+    CAPABLE, DECLARED, VERSION, bootable, common, entries_of, initrd_of, kernel, uki, with_modules,
+};
+
+#[test]
+fn the_initramfs_carries_its_roots_modules_with_what_each_needs_and_nothing_else() {
+    // Requirement: decision 0061 and roadmap M15.71 -- the initramfs's
+    // modules are the closure of its roots: every module of the boot
+    // storage, and every module atomos-init declares it loads, each with
+    // what modules.dep says it needs and what its soft dependency loads
+    // before it. Technique: example-based; oracle: the closure worked out by
+    // hand from the lines below.
+    let mut image = bootable(CAPABLE);
+    with_modules(
+        &mut image,
+        &[
+            ("kernel/drivers/nvme/host/nvme-core.ko.xz", &[]),
+            (
+                "kernel/drivers/nvme/host/nvme.ko.xz",
+                &["kernel/drivers/nvme/host/nvme-core.ko.xz"],
+            ),
+            ("kernel/drivers/usb/host/ehci-hcd.ko.xz", &[]),
+            ("kernel/drivers/usb/host/uhci-hcd.ko.xz", &[]),
+            (
+                "kernel/drivers/pci/ehci-pci.ko.xz",
+                &["kernel/drivers/usb/host/ehci-hcd.ko.xz"],
+            ),
+            ("kernel/sound/core/snd.ko.xz", &[]),
+        ],
+        (
+            "softdep uhci_hcd pre: ehci_pci\nsoftdep snd pre: soundcore\n",
+            "alias pci:v*d*sv*sd*bc01sc08i02* nvme\nalias snd-card-* snd\nalias dm-verity dm_verity\n",
+            "",
+        ),
+    );
+    let made = uki(&image, b"x", false).expect("an image");
+    let entries = entries_of(initrd_of(&made));
+    let carried = |name: &str| {
+        entries
+            .iter()
+            .find(|(path, _)| path == &format!("modules/{name}"))
+            .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+    };
+    let modules: Vec<&str> = entries
+        .iter()
+        .filter_map(|(path, _)| path.strip_prefix("modules/kernel/"))
+        // The files, not the directories the archive lays them in.
+        .filter(|path| path.contains(".ko"))
+        .collect();
+    let mut expected: Vec<String> = DECLARED
+        .iter()
+        .map(|(path, _)| path.trim_start_matches("kernel/").to_owned())
+        .chain(
+            [
+                "drivers/nvme/host/nvme-core.ko.xz",
+                "drivers/nvme/host/nvme.ko.xz",
+                "drivers/usb/host/ehci-hcd.ko.xz",
+                "drivers/usb/host/uhci-hcd.ko.xz",
+                // Outside the boot storage's places, and carried: what a
+                // module of it loads before itself.
+                "drivers/pci/ehci-pci.ko.xz",
+            ]
+            .map(str::to_owned),
+        )
+        .collect();
+    expected.sort();
+    let mut modules: Vec<String> = modules.iter().map(|path| (*path).to_owned()).collect();
+    modules.sort();
+    assert_eq!(modules, expected, "and nothing else");
+    // Each the image's own bytes.
+    assert_eq!(
+        carried("kernel/drivers/md/dm-verity.ko.xz").as_deref(),
+        Some("kernel/drivers/md/dm-verity.ko.xz")
+    );
+    let dependencies = carried("modules.dep").expect("modules.dep");
+    assert!(dependencies.contains(
+        "kernel/drivers/nvme/host/nvme.ko.xz: kernel/drivers/nvme/host/nvme-core.ko.xz\n"
+    ));
+    assert!(!dependencies.contains("snd"), "{dependencies}");
+    assert_eq!(
+        carried("modules.softdep").as_deref(),
+        Some(
+            "# Soft dependencies extracted from modules themselves.\nsoftdep uhci_hcd pre: ehci_pci\n"
+        )
+    );
+    let aliases = carried("modules.alias").expect("modules.alias");
+    assert!(
+        aliases.contains(" nvme\n") && aliases.contains(" dm_verity\n"),
+        "{aliases}"
+    );
+    assert!(!aliases.contains("snd"), "{aliases}");
+    // What atomos-init reads it by is the one reader the build laid it by.
+    let tree = atomos_kernel_modules::tree::Tree::new(
+        atomos_kernel_modules::dependencies::read(&dependencies).expect("read back"),
+        atomos_kernel_modules::soft::read(&carried("modules.softdep").unwrap_or_default())
+            .expect("read back"),
+        atomos_kernel_modules::aliases::read(&aliases).expect("read back"),
+        atomos_kernel_modules::builtin::Builtin::default(),
+    );
+    let order: Vec<String> = tree
+        .load_order(&atomos_kernel_modules::Name::new("uhci_hcd"))
+        .iter()
+        .map(|module| module.name().to_string())
+        .collect();
+    assert_eq!(order, ["ehci_hcd", "ehci_pci", "uhci_hcd"]);
+}
+
+#[test]
+fn the_initramfs_of_linux_7_3_carries_the_set_the_walks_before_it_carried() {
+    // Requirement: M15.71's differential -- the set derived from the roots
+    // equals the one the build's walk before it carried on every example,
+    // each difference explained; and pinned, so that a change to what the
+    // roots carry, or to how an alias resolves, cannot grow the real
+    // initramfs unseen. Technique: differential against the old rule's
+    // result on a real kernel's tree; oracle: the old rule (the
+    // modules.dep closure of every module below the disks' places and of
+    // dm-verity, af_alg, algif_hash and efivarfs, into modules/disks, and
+    // of squashfs and overlay, into modules/), worked out over the same
+    // files, 2026-12-23. There is no difference: the only soft
+    // dependencies among the roots place ehci_pci, which the disks' places
+    // carried anyway.
+    let mut image = bootable(CAPABLE);
+    let under = format!("/usr/lib/modules/{VERSION}");
+    for (file, text) in LINUX_7_3 {
+        image
+            .write(&format!("{under}/{file}"), text.as_bytes(), 0o644)
+            .expect("a file of depmod's");
+        if file == "modules.dep" {
+            for line in text.lines() {
+                let module = line.split(':').next().unwrap_or_default();
+                image
+                    .write(&format!("{under}/{module}"), module.as_bytes(), 0o644)
+                    .expect("a module, holding its place");
+            }
+        }
+    }
+    let made = uki(&image, b"x", false).expect("an image");
+    let mut carried: Vec<String> = entries_of(initrd_of(&made))
+        .into_iter()
+        .filter_map(|(path, _)| path.strip_prefix("modules/").map(str::to_owned))
+        .filter(|path| path.contains(".ko"))
+        .collect();
+    carried.sort();
+    let walked = [
+        // Atomos-init's own declarations now (verity::MODULES); below the
+        // old rule's places of their own before.
+        "kernel/crypto/af_alg.ko.zst",
+        "kernel/crypto/algif_hash.ko.zst",
+        // The disks' places, both rules.
+        "kernel/drivers/ata/ahci.ko.zst",
+        "kernel/drivers/ata/ata_piix.ko.zst",
+        "kernel/drivers/ata/libahci.ko.zst",
+        "kernel/drivers/ata/libata.ko.zst",
+        "kernel/drivers/ata/pata_amd.ko.zst",
+        "kernel/drivers/ata/pata_oldpiix.ko.zst",
+        "kernel/drivers/ata/pata_sch.ko.zst",
+        "kernel/drivers/block/virtio_blk.ko.zst",
+        // What dm-verity's line of modules.dep names, both rules.
+        "kernel/drivers/dax/dax.ko.zst",
+        // Declared now; named by dm-verity's line before.
+        "kernel/drivers/md/dm-bufio.ko.zst",
+        "kernel/drivers/md/dm-mod.ko.zst",
+        // Declared now; a place of its own before.
+        "kernel/drivers/md/dm-verity.ko.zst",
+        "kernel/drivers/mmc/core/mmc_block.ko.zst",
+        "kernel/drivers/mmc/core/mmc_core.ko.zst",
+        "kernel/drivers/mmc/host/cqhci.ko.zst",
+        "kernel/drivers/mmc/host/sdhci-pci.ko.zst",
+        "kernel/drivers/mmc/host/sdhci-uhs2.ko.zst",
+        "kernel/drivers/mmc/host/sdhci.ko.zst",
+        "kernel/drivers/nvme/host/nvme-core.ko.zst",
+        "kernel/drivers/nvme/host/nvme.ko.zst",
+        "kernel/drivers/scsi/sd_mod.ko.zst",
+        "kernel/drivers/scsi/virtio_scsi.ko.zst",
+        "kernel/drivers/usb/host/ehci-hcd.ko.zst",
+        // uhci_hcd's and ohci_pci's soft dependency now; a module of the
+        // disks' places before.
+        "kernel/drivers/usb/host/ehci-pci.ko.zst",
+        "kernel/drivers/usb/host/ohci-hcd.ko.zst",
+        "kernel/drivers/usb/host/ohci-pci.ko.zst",
+        "kernel/drivers/usb/host/uhci-hcd.ko.zst",
+        "kernel/drivers/usb/host/xhci-hcd.ko.zst",
+        "kernel/drivers/usb/host/xhci-pci.ko.zst",
+        "kernel/drivers/usb/storage/uas.ko.zst",
+        "kernel/drivers/usb/storage/usb-storage.ko.zst",
+        // Declared now (esp::EFIVARS_MODULE); a place of its own before.
+        "kernel/fs/efivarfs/efivarfs.ko.zst",
+        // Declared now (boot::MODULES); the build's REQUIRED before.
+        "kernel/fs/overlayfs/overlay.ko.zst",
+        "kernel/fs/squashfs/squashfs.ko.zst",
+        // Declared now; named by dm-verity's line before.
+        "kernel/lib/reed_solomon/reed_solomon.ko.zst",
+    ];
+    assert_eq!(
+        carried, walked,
+        "the set the walks before carried, and no more"
+    );
+    assert_eq!(walked.len(), 37);
+}
+
+#[test]
+fn every_module_atomos_init_declares_goes_into_the_initrd() {
+    // Requirement: decision 0061 -- a module atomos-init loads that the
+    // initramfs lacks is a slot it cannot hash or read, found only at a
+    // boot. Technique: example-based; oracle: atomos-init's own lists.
+    let made = uki(&bootable(CAPABLE), b"x", false).expect("an image");
+    let entries = entries_of(initrd_of(&made));
+    for module in atomos_init::boot::MODULES
+        .iter()
+        .chain(atomos_init::verity::MODULES)
+        .chain([&atomos_init::esp::EFIVARS_MODULE])
+    {
+        let wanted = atomos_kernel_modules::Name::new(module);
+        assert!(
+            entries.iter().any(|(path, _)| {
+                path.strip_prefix("modules/kernel/")
+                    .is_some_and(|path| atomos_kernel_modules::Name::of_path(path) == wanted)
+            }),
+            "atomos-init loads {module}, and the initrd does not carry it"
+        );
+    }
+}
+
+#[test]
+fn a_module_atomos_init_declares_that_the_kernel_lacks_refuses_the_build_by_name() {
+    // Requirement: M15.71 -- a root the kernel has neither as a module nor
+    // built in is named. Technique: decision table over (module, built in,
+    // neither).
+    let mut image = bootable(CAPABLE);
+    with_modules(
+        &mut image,
+        &[],
+        ("", "", "kernel/fs/overlayfs/overlay.ko\n"),
+    );
+    let without_overlay = |image: &mut Rootfs| {
+        let under = format!("/usr/lib/modules/{VERSION}");
+        let mut listed = String::new();
+        for (path, needs) in DECLARED
+            .iter()
+            .filter(|(path, _)| !path.contains("overlay"))
+        {
+            writeln!(listed, "{path}: {}", needs.join(" ")).expect("a string takes it");
+        }
+        image
+            .write(&format!("{under}/modules.dep"), listed.as_bytes(), 0o644)
+            .expect("modules.dep");
+    };
+    // Built in: nothing to carry, and fine.
+    without_overlay(&mut image);
+    let made = uki(&image, b"x", false).expect("built in");
+    assert!(
+        !entries_of(initrd_of(&made))
+            .iter()
+            .any(|(path, _)| path.contains("overlay"))
+    );
+    // Neither: refused, naming it and the kernel.
+    with_modules(&mut image, &[], ("", "", ""));
+    without_overlay(&mut image);
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
+        panic!("a kernel without the overlay cannot boot this");
+    };
+    let said = atomos_error::said(&error);
+    assert!(said.contains("overlay") && said.contains(VERSION), "{said}");
+    assert!(said.contains("neither as a module nor built in"), "{said}");
+}
+
+#[test]
+fn a_kernel_whose_module_files_are_missing_or_not_depmod_s_is_refused_naming_the_file() {
+    // Requirement: M15.71 -- one strict reader. Technique: partition over
+    // the files depmod writes (missing, not of its form).
+    for file in [
+        "modules.dep",
+        "modules.softdep",
+        "modules.weakdep",
+        "modules.alias",
+        "modules.builtin",
+    ] {
+        let mut image = bootable(CAPABLE);
+        image
+            .remove(&format!("/usr/lib/modules/{VERSION}/{file}"))
+            .expect("taking it out");
+        let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
+            panic!("a kernel without {file}");
+        };
+        let said = atomos_error::said(&error);
+        assert!(
+            said.contains(&format!("/usr/lib/modules/{VERSION}/{file}")),
+            "{said}"
+        );
+    }
+    for (file, text) in [
+        ("modules.dep", "a line that names no module\n"),
+        ("modules.softdep", "options squashfs x=1\n"),
+        ("modules.alias", "alias\n"),
+        ("modules.builtin", "/kernel/x.ko\n"),
+    ] {
+        let mut image = bootable(CAPABLE);
+        image
+            .write(
+                &format!("/usr/lib/modules/{VERSION}/{file}"),
+                text.as_bytes(),
+                0o644,
+            )
+            .expect("a file");
+        let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
+            panic!("{file} of {text:?}");
+        };
+        let said = atomos_error::said(&error);
+        assert!(said.contains(file) && said.contains("line 1"), "{said}");
+    }
+}

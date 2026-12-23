@@ -3,8 +3,9 @@
 What the kernel unpacks into a tmpfs before anything else runs: `atomos-init`
 as PID 1, the kernel modules for a squashfs under an overlay, the drivers
 that find the system's slot on any disk and read it
-through dm-verity -- below `modules/disks`, with their own `modules.dep` and
-`modules.alias`, about 2.5 MB ([the init](../boot/atomos-init.md#the-system-from-its-slot-through-dm-verity),
+through dm-verity -- below `modules`, with their own `modules.dep`,
+`modules.softdep` and `modules.alias`, chosen from the disks' drivers and
+atomos-init's declarations as roots (roadmap M15.71), about 2.5 MB ([the init](../boot/atomos-init.md#the-system-from-its-slot-through-dm-verity),
 decision 0061) -- the rescue shell `atomos.rescue` opens (Debian's static busybox, Q-094,
 [the init](../boot/atomos-init.md)), the image's own command line at
 `atomos/cmdline` -- the bytes of the UKI's `.cmdline` again, where no boot
