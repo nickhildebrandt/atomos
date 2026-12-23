@@ -8039,7 +8039,8 @@ It follows that:
   output a default.
 - **Where the journal is kept and for how long is decided once**, by the
   [`journal`](docs/modules/journal.md) module: on the first pool, or in memory
-  at most 64 MiB, ninety days unless the configuration says otherwise.
+  at most 64 MiB, for as long as the project's `retention:` keeps its class,
+  security evidence (decision 0160).
 - **Who logs where is written down**, program by program, on the journal
   module's page, and checked on a booted machine. A module that adds a program
   adds its row.

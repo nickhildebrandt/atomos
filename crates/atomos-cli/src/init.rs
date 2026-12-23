@@ -375,6 +375,12 @@ fn project_file(name: &str, proprietary: bool, people: Option<u32>) -> String {
          # the decoders Mesa carries: a weakening, proprietary-left-out.\n\
          proprietary: {proprietary}\n\
          \n\
+         # How long each class of data is kept (decision 0160): the journal,\n\
+         # incidents and the audit are security evidence. Yours to set: a works\n\
+         # council may agree another period. The sources are in the manual.\n\
+         retention:\n\
+         \x20 security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)\n\
+         \n\
          # Whom a desktop's applications have the machine's position looked up\n\
          # with, as a person grants it: beacondb, free and keyless; google, with\n\
          # the project's key; none asks nobody. A project with a desktop chooses.\n\
@@ -417,10 +423,6 @@ fn machine_file(name: &str) -> String {
          # The console's keyboard, and the language of messages and formats.\n\
          keyboard: us\n\
          locale: C.UTF-8\n\
-         \n\
-         # How long the journal keeps what it is told: incidents surface late, and\n\
-         # nothing personal is kept longer than needed.\n\
-         journal: {{ keep: 90d }}\n\
          \n\
          # Whether a lid, a sleep key or idle time may suspend it; never for one\n\
          # that must stay up.\n\
