@@ -70,7 +70,10 @@ scraping `--help`, with a floor of ten.
    (M3.85).
 
 **Details decided here.** `doctor` is a top-level verb (Q-318 names
-`atomos doctor`). `restore` is the verb of the noun `backup` (`backup
+`atomos doctor`) -- **changed 2026-12-23** (Nick, voice, 03:43,
+D-20261223-0343): `atomos doctor` becomes a part of `atomos status`, so
+`doctor` stays a verb only until the studies corecommands and statusview
+write that record. `restore` is the verb of the noun `backup` (`backup
 restore`, `backup accept`), as the adopted review's details have it.
 `installer` is a noun (decision 0133), and `image` is none. `check` is no
 verb: `vault check` becomes `vault verify`, `settings check` becomes
