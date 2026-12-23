@@ -266,7 +266,8 @@ pub(crate) struct Disturbed {
     beyond: Vec<(String, String, String)>,
     /// What was measured of it, where something was: how long the machine
     /// took to go out by the next way out, and by the first again; what the
-    /// degraded link did to the frames it was handed.
+    /// degraded link did to the frames it was handed; or, of the disk, each
+    /// place filled.
     took: Option<String>,
 }
 
@@ -394,7 +395,7 @@ fn once(
             image.tell("ask")?;
         }
         Disturbance::Disk => {
-            filled(image, from)?;
+            took = Some(filled(image, from, held)?);
             image.tell("ask")?;
         }
         // Each started again in place -- QEMU, told a machine ends when it
@@ -553,28 +554,79 @@ fn asked_meanwhile(asking: Asking<'_>) -> Result<BTreeMap<String, String>> {
 }
 
 /// Each place the machine writes to filled and emptied by its daemon
-/// (Q-265) -- what it said since `from` saying each was, or why not.
-fn filled(image: &mut Running, from: usize) -> Result<()> {
+/// (Q-265), a pool's room watch asked while it was full (Q-296) -- what it
+/// said since `from` of each, as the summary says it ([`each_filled`]), of
+/// every pool whose room claim held before.
+fn filled(image: &mut Running, from: usize, held: &BTreeMap<String, String>) -> Result<String> {
     let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
     let said = image.said();
-    unfilled(said.get(from..).unwrap_or(&line))
+    each_filled(said.get(from..).unwrap_or(&line), &pools_of(held))
 }
 
-/// Whether every place the daemon said of in `since` was filled: each it
-/// could not fill says so after a tab, which is why.
-fn unfilled(since: &str) -> Result<()> {
-    let unfilled: Vec<&str> = since
+/// The pools of the claims that held, `held`, by name: each whose room is
+/// claimed.
+fn pools_of(held: &BTreeMap<String, String>) -> Vec<&str> {
+    held.keys()
+        .filter_map(|id| id.strip_prefix(ROOM_CLAIM))
+        .collect()
+}
+
+/// The claim of each pool's room, before the pool's name: the configuration
+/// declares a pool, and its room is claimed (atomos-config's expectations).
+const ROOM_CLAIM: &str = "storage:room/";
+
+/// The places the daemon said in `since` it filled, `filled: upper, pool
+/// data at /srv` -- or, where it could not fill one, or a pool's watch did
+/// not say it was full, why, after the place: each it could not says so
+/// after a tab. And each of `pools` among them: a pool the daemon said
+/// nothing of was never full.
+fn each_filled(since: &str, pools: &[&str]) -> Result<String> {
+    let said: Vec<&str> = since
         .lines()
         .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
+        .filter(|after| *after != "done")
+        .collect();
+    let unfilled: Vec<&str> = said
+        .iter()
+        .copied()
         .filter(|after| after.contains('\t'))
         .collect();
     if !unfilled.is_empty() {
         anyhow::bail!(
-            "a place it writes to was not filled: {}",
+            "a place it writes to was not filled, or not seen full: {}",
             unfilled.join("; ").replace('\t', ": ")
         );
     }
-    Ok(())
+    // Each once, though the console may carry a line twice: as the daemon
+    // said it, and as the journal gives it back.
+    let mut places: Vec<&str> = Vec::new();
+    for place in said
+        .iter()
+        .filter_map(|after| after.rsplit_once(' ').map(|(place, _)| place))
+    {
+        if !places.contains(&place) {
+            places.push(place);
+        }
+    }
+    let unsaid: Vec<&str> = pools
+        .iter()
+        .copied()
+        .filter(|pool| {
+            !places.iter().any(|place| {
+                place
+                    .strip_prefix("pool ")
+                    .and_then(|of| of.split_once(' '))
+                    .is_some_and(|(name, _)| name == *pool)
+            })
+        })
+        .collect();
+    if !unsaid.is_empty() {
+        anyhow::bail!(
+            "a pool it has was never filled, the daemon saying nothing of it: {}",
+            unsaid.join(", ")
+        );
+    }
+    Ok(format!("filled: {}", places.join(", ")))
 }
 
 /// What the prober serves of the world taken away, or given back: `word`
@@ -785,18 +837,56 @@ mod tests {
     use super::{Disturbance, Disturbed, LeftOut, World, summary};
 
     #[test]
-    fn a_place_the_daemon_could_not_fill_is_said_with_why() {
-        let filled = "[ 9.1] atomos-testd[1]: TESTD full upper 1073741824\r\n\
-                      TESTD full pool at /srv/home 1006632960\nTESTD full done\n";
-        assert!(super::unfilled(filled).is_ok());
-        let why = super::unfilled(
-            "TESTD full upper 1073741824\nTESTD full pool at /srv/home\tno space taken\n\
-             TESTD full done\n",
-        )
-        .expect_err("the pool was not filled");
+    fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
+        // Each line as the daemon said it, and once more as the journal
+        // gives it back to the console.
+        let filled = "TESTD full upper 1073741824\r\n\
+                      [ 9.1] atomos-testd[1]: TESTD full upper 1073741824\r\n\
+                      TESTD full pool data at /srv/home 1006632960\nTESTD full done\n";
+        assert_eq!(
+            super::each_filled(filled, &["data"]).expect("each filled"),
+            "filled: upper, pool data at /srv/home"
+        );
+        // A pool filled through the daemon's own dataset is a pool filled.
+        assert_eq!(
+            super::each_filled(
+                "TESTD full upper 1\nTESTD full pool tank through tank/atomos-full 2\n\
+                 TESTD full done\n",
+                &["tank"]
+            )
+            .expect("each filled"),
+            "filled: upper, pool tank through tank/atomos-full"
+        );
+        // The pools: those whose room claim held, and no other claim's.
+        let held: BTreeMap<String, String> = [
+            "storage:room/data",
+            "storage:room/tank",
+            "storage:room_watched/data",
+            "storage:disks/more",
+        ]
+        .map(|id| (id.to_owned(), "pools.name:1".to_owned()))
+        .into_iter()
+        .collect();
+        assert_eq!(super::pools_of(&held), ["data", "tank"]);
+        // A pool the configuration declares that the daemon said nothing of
+        // -- one it did not find -- was never full: refused. A pool whose
+        // name begins another's is not that pool.
+        let why = super::each_filled(filled, &["data", "dat", "more"])
+            .expect_err("two pools never filled");
         assert_eq!(
             why.to_string(),
-            "a place it writes to was not filled: pool at /srv/home: no space taken"
+            "a pool it has was never filled, the daemon saying nothing of it: dat, more"
+        );
+        let why = super::each_filled(
+            "TESTD full upper 1073741824\nTESTD full pool data at /srv/home\tits room watch, \
+             atomos-pool-room-data.service, passed on the full pool\nTESTD full done\n",
+            &["data"],
+        )
+        .expect_err("the pool was not seen full");
+        assert_eq!(
+            why.to_string(),
+            "a place it writes to was not filled, or not seen full: pool data at /srv/home: its \
+             room watch, atomos-pool-room-data.service, passed on the full pool"
         );
     }
 

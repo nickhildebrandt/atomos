@@ -120,13 +120,14 @@ pub fn past(
     })
 }
 
-/// What a machine asked again by its daemon's line, which answered no
-/// round within `patience`, says: the bound, the load it met, and what the
-/// machine `said` since it was asked.
+/// What a machine told `line` on its daemon's line -- `ask`, a round, or
+/// `full`, the places filled -- which answered it not within `patience`,
+/// says: the line, the bound, the load it met, and what the machine `said`
+/// since it was told.
 #[must_use]
-pub fn unanswered(patience: Duration, said: &str) -> String {
+pub fn unanswered(line: &str, patience: Duration, said: &str) -> String {
     format!(
-        "no round within {patience:?} of asking; the load it met: {}\n{said}",
+        "no answer to {line:?} within {patience:?} of asking; the load it met: {}\n{said}",
         Contention::now()
     )
 }
@@ -277,10 +278,12 @@ mod tests {
     }
 
     #[test]
-    fn a_round_unanswered_names_its_patience_the_load_and_what_was_said() {
-        let said = unanswered(BOUND, "TESTD round 2\n");
+    fn a_line_unanswered_names_itself_its_patience_the_load_and_what_was_said() {
+        let said = unanswered("ask", BOUND, "TESTD round 2\n");
         assert!(
-            said.starts_with("no round within 30s of asking; the load it met: the host's tasks "),
+            said.starts_with(
+                "no answer to \"ask\" within 30s of asking; the load it met: the host's tasks "
+            ),
             "{said}"
         );
         assert!(said.ends_with("\nTESTD round 2\n"), "{said}");

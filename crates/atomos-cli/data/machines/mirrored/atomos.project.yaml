@@ -1,0 +1,18 @@
+# The project of the machine installed on a mirror of two disks: that
+# machine, on a network somebody else runs, which the internet is not on.
+
+name: mirrored
+
+networks:
+  - name: lan
+    internet: none
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+machines:
+  - name: mirrored
+    instances: one
+sites:
+  - name: mirrored
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10

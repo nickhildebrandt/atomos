@@ -52,9 +52,22 @@ const IMPORTED: &str = "the pool imported, which every dataset mounted from it s
                         exported to break the claim, each would be unmounted from under the \
                         services that keep their state there";
 
-/// Why a pool's error counters are not broken.
-const COUNTED: &str = "the count of the errors each of the pool's devices met, which nothing short \
-                       of a failing device raises";
+/// Why a pool's health is not broken: shown failing on a machine of its
+/// own started into the state, `a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back`.
+const COUNTED: &str = "the pool's health as OpenZFS says it, which nothing short of a disk missing \
+                       or failing changes: shown failing on a machine of its own, a mirror \
+                       started with a member absent";
+
+/// Why a pool's disks are not broken: shown failing on the same machine.
+const SPANNED: &str = "how many disks the pool spans, which only a disk taken out changes: shown \
+                       failing on a machine of its own, a mirror started with a member absent, \
+                       which is resilvered once the member is back";
+
+/// Why a pool's room is not broken: shown failing by the disk disturbance
+/// (Q-265), which fills the pool and runs its watch while it is full.
+const ROOM: &str = "how full the pool is, which only writing to it changes: shown failing by the \
+                    disk disturbance, which fills the pool until a write is refused and runs its \
+                    watch while it is full";
 
 /// What `zed` says in the journal as it starts: ZFS's event daemon, its
 /// version after it.
@@ -250,11 +263,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
             check: imported(name),
         },
         Expectation {
-            breaker: Breaker::Unbreakable(
-                Why::Data,
-                "how many disks the pool spans: one taken out of it to break the claim, the pool \
-                 would be resilvered when it came back",
-            ),
+            breaker: Breaker::Unbreakable(Why::Elsewhere, SPANNED),
             id: format!("storage:disks/{name}"),
             level: Level::Three,
             origin: Origin::declared("pools.disks", pool.disks.defined.line()),
@@ -538,12 +547,8 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
                     Section::Service,
                     "ExecStart=\nExecStart=/bin/false",
                 ),
-                ("device-errors", None) => Breaker::Unbreakable(Why::Hardware, COUNTED),
-                (_, None) => Breaker::Unbreakable(
-                    Why::Data,
-                    "how full the pool is, which only writing to it changes: filled to break \
-                     the claim, everything on it would be refused its next write",
-                ),
+                ("device-errors", None) => Breaker::Unbreakable(Why::Elsewhere, COUNTED),
+                (_, None) => Breaker::Unbreakable(Why::Elsewhere, ROOM),
             },
             id: format!("storage:{runs}/{name}"),
             level: Level::Three,
