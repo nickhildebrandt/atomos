@@ -28,3 +28,4 @@ crates/atomos-config/src/expectations/ingress.rs	the XDP program every machine o
 crates/atomos-config/src/expectations/reading.rs	how a claim of any block reads the journal: by the test daemon, never by journalctl in a script, for every block alike
 crates/atomos-config/src/expectations/media.rs	the sound and media stack, which a desktop session and a sound card among the hardware each bring (decision 0220)
 crates/atomos-config/src/expectations/traffic.rs	what crossed a run's wires, classified for `traffic:encrypted`: a capture of every card read, and each opening's protocol and the way names are asked, for every block alike
+crates/atomos-config/src/expectations/blocklist.rs	the kernel modules every image blocks: the one list the kernel's command line, the package filters and the kernel step read, which no block of a machine's file writes

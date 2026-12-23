@@ -3,9 +3,9 @@
 ## Summary
 
 The kernel settings every image gets, the one the role decides, and the kernel
-modules no atomos machine may load. Three files, `/etc/sysctl.d/90-atomos.conf`,
-`/etc/modprobe.d/90-atomos-blocklist.conf` and udisks's
-`/etc/udisks2/mount_options.conf` ([UDF, read-only](#udf-read-only)), a link
+modules no atomos machine may load. Two files, `/etc/sysctl.d/90-atomos.conf`
+and udisks's `/etc/udisks2/mount_options.conf`
+([UDF, read-only](#udf-read-only)), a link
 that masks the one generator of systemd's no machine runs
 ([below](#the-generators-no-atomos-machine-runs)), and the kernel's command
 line, which the UKI carries ([below](#the-kernels-command-line)). There is no block
@@ -76,6 +76,7 @@ ask the running kernel about word by word. After the writable layer's share
 | Word | Why | Claimed |
 | --- | --- | --- |
 | `lockdown=integrity`, `module.sig_enforce=1` | Only a signed module loads: what replaced locking module loading ([below](#hardening), §12, Q-064) | both |
+| `module_blacklist=dccp,dccp_diag,…,vivid` | And of the signed ones, none [the blocklist](#the-blocklist) names: the kernel refuses each by its name, however it is asked to load it | yes |
 | `init_on_alloc=1`, `init_on_free=1` | Memory is wiped as it is handed out and as it is given back: what a freed page held is not there for whoever is given it next. The first is Debian's default | both |
 | `slab_nomerge` | Every kind of the kernel's objects in a cache of its own: an overflow in one cannot reach another that only happened to be the same size. Debian's kernel merged 124 caches into others | yes |
 | `page_alloc.shuffle=1` | Free pages handed out in an order nobody can predict | yes |
@@ -107,14 +108,34 @@ the two the kernel reports nowhere among them.
 
 ### The blocklist
 
-Every module is written twice, `install <module> /bin/false` and
-`blacklist <module>`. A `blacklist` line alone only stops loading by alias —
-udev seeing a device — and anything that asks for the module by name still gets
-it; `install … /bin/false` replaces loading it with a program that fails. And
-every module that depends on a blocked one is named in its own right, so each
-is refused cleanly rather than halfway through, and a person reading the file
-sees everything it stops. Each category carries its reason as a comment in the
-file.
+The kernel holds it: one word of its command line, `module_blacklist=`, every
+name the list holds, apart by commas, as Kbuild spells a module's name (with
+`_` where a file's name has `-`). The kernel reads it once, as it boots, into a
+parameter nobody can change while it runs, and compares every module's name
+with it before anything of the module runs, right after the signature is
+checked (`blacklisted()`, called by `early_mod_check()` from `load_module()`
+after `module_sig_check()`, read in Debian's `linux-source-6.12`
+6.12.122-1, `kernel/module/main.c`, and seen in the testkit's QEMU guest): a
+listed module is refused with `EPERM`, and the
+kernel's log says `Module <name> is blacklisted`. Whoever asks -- the kernel's
+own `request_module`, `modprobe` from udev by a device's alias, `modprobe` for
+a dependency of another module, or `insmod` of a signed copy from any path --
+is refused alike, and no program runs for it. kmod's
+`install <module> /bin/false`, which this replaced, ran a shell line for each
+refusal (`modprobe.d(5)`) and stopped nothing that did not ask `modprobe`.
+
+Every module that depends on a blocked one is named in its own right, so each
+is refused by its own name. The word is some 580 bytes of the line; the whole
+line, a test image's longest and atomos Setup's profile included, stays under
+the 2,047 bytes an x86-64 kernel takes (`COMMAND_LINE_SIZE`,
+`arch/x86/include/asm/setup.h`, held by `deliver`'s tests).
+
+The word is for Debian's kernel, which builds these modules and signs them
+with Debian's key. Once the images boot atomos's own kernel, built with the
+listed modules `=n` (01-kernelline) and signing its modules with a key of
+atomos's own (02-kernelsign), no listed module can exist or be signed for
+it, and the block that switches the images over removes the word (roadmap
+M4.144).
 
 | Category | Modules |
 | --- | --- |
@@ -124,14 +145,19 @@ file.
 | A test driver | `vivid`, a virtual video device that has been the way in for more than one privilege escalation |
 
 The names are the Debian kernel's own. The full list is
-`atomos_modules::blocklist::BLOCKED`, in the crate documentation.
+`atomos_config::expectations::blocklist::BLOCKED`, in the crate
+documentation: the one source of the word, of dpkg's filters and of the
+kernel step's proofs. The list is atomos's, one for every image (Q-064):
+no project has an exception from it, and no file on a machine makes one.
 
 **What is blocked is not shipped either** (the owner, 2026-12-20): the same
 list keeps each module's file out of the kernel's package as dpkg unpacks it,
 and the kernel step proves that no module that stayed needs one that went
 ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)). The
-file here stays, as defence in depth: a module that reaches the image another
-way is refused all the same. A Mac's HFS+ disk or a FireWire audio interface
+kernel's refusal stays, as defence in depth: a module that reaches the machine
+another way is refused all the same. None of them is built into Debian's
+kernel, where no refusal by name would meet it: the kernel step refuses a
+kernel whose `modules.builtin` names one. A Mac's HFS+ disk or a FireWire audio interface
 does not work on an atomos machine. ISO 9660 discs are not affected: `isofs`
 is not blocked, and neither is UDF.
 
@@ -180,7 +206,7 @@ file every UDF mount is `ro` and every `rw` asked for is refused (``Mount
 option `rw' is not allowed``), FAT keeps `rw`; without it the writable UDF is
 mounted read and written by default.
 
-The file is laid on every machine, as the blocklist is, whether or not
+The file is laid on every machine, as the kernel's settings are, whether or not
 udisks is there: a package that brings it finds its rule waiting. It is a
 place the hardening lives, which no copy reaches ([files](files.md)).
 
@@ -405,12 +431,12 @@ Not taken, each with its reason:
 | `hardening:kernel/command_line` | L2 | Every word above is the last of its name on `/proc/cmdline`, its quotes taken off as the kernel takes them, read by `sh` word by word | The kernel was given the image's hardening, and nothing after it took a word of it back ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)). The one claim that reads the line, beside those that ask what the kernel made of each word -- and the only one of `randomize_kstack_offset=on` and `hardened_usercopy=1`. A quoted value that holds a word of the image's fails it: the safe side of a reading by words |
 | `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |
 | `hardening:kernel/kfence_deferrable` | L2 | `/sys/module/kfence/parameters/deferrable` is `Y` | KFENCE takes its sample while the processor is awake anyway, and wakes no idle one for it. Set at boot alone, so not broken on a running machine |
-| `hardening:blocked/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | `modprobe --dry-run --verbose` for `dccp`, `firewire-core`, `hfsplus`, `vivid` says `install /bin/false` | Each category is closed. One module per category, because the claim is about the category; the oracle below checks every name |
+| `hardening:modules/blocked` | L2 | `/sys/module/kernel/parameters/module_blacklist` (root's alone to read) is the whole list, each name as Kbuild spells it | The kernel refuses every blocked module by its name. Set as it boots alone, so not broken on a running machine; the testkit's guest boots without the word and loads the module (below) |
 | `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | No file of `dccp`, `firewire-core`, `hfsplus` or `vivid` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
 | `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, in the tree or built in | Leaving the blocked modules out broke nothing |
-| `hardening:filesystems/udf_read_only` | L3 | The daemon writes an image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 bridge, its partition read-only, `autorun.inf` and a `sources/install.wim` of 5 GiB less 8 KiB, sparse -- to the directory the claim names, `/run`, and `mount --read-write -t udf -o loop` it: refused as write-protected. `mount --read-only`: mounted as `udf`, `ro` in `mountinfo`, the ISO 9660 note not shown, `autorun.inf` as written, `install.wim` of its size, nought at its start and its last block past 4 GiB as written. Unmounted -- every mount left there undone, the kernel's table read for it -- and the files taken away. Broken by UDF blocked again and the driver taken out | The kernel loads UDF, mounts it read-only and refuses a read-only medium read and written |
+| `hardening:filesystems/udf_read_only` | L3 | The daemon writes an image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 bridge, its partition read-only, `autorun.inf` and a `sources/install.wim` of 5 GiB less 8 KiB, sparse -- to the directory the claim names, `/run`, and `mount --read-write -t udf -o loop` it: refused as write-protected. `mount --read-only`: mounted as `udf`, `ro` in `mountinfo`, the ISO 9660 note not shown, `autorun.inf` as written, `install.wim` of its size, nought at its start and its last block past 4 GiB as written. Unmounted -- every mount left there undone, the kernel's table read for it -- and the files taken away. Broken by a `blacklist udf` line in `modprobe.d`, which the mount's request for the alias `fs-udf` meets with no module and no program run, and the driver taken out | The kernel loads UDF, mounts it read-only and refuses a read-only medium read and written |
 | `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine; what udisks does with it is measurement 0153's and the module's test's |
-| `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs`. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
+| `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs` -- none of a package's: the kernel's own list leaves it out, as `hardening:modules/blocked` holds. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
 | `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for chrony on every machine, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
 | `hardening:running/<unit>` | L3 | `systemctl show --property=ActiveState <unit>` says `ActiveState=active` | It runs, confined: a measure of a unit nothing started says nothing |
@@ -437,8 +463,7 @@ tie the two halves together: every sysctl claim is a line the module writes, for
 a provider and for a consumer configuration; the empty configuration gets every
 setting; forwarding is `1` and `0` for the two roles and the line is never left
 out; neither `modules_disabled` nor the unit that used to apply it can come back;
-every blocked module is refused by name and by alias; what the owner named is
-blocked while what the owner kept is not; and `systemd-ssh-generator` is masked
+what the owner named is blocked while what the owner kept is not; and `systemd-ssh-generator` is masked
 on the empty configuration and on a router's. And
 `udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw` holds
 udisks's file to udisks 2.10's built-in lists and its rule of merging them:
@@ -452,15 +477,31 @@ list of signatures: 46, in udisks's lower case, every filesystem udisks has
 lists of among them. What udisks itself does with the file is measurement
 0153's.
 
-The **oracle** — `modprobe_reads_the_blocklist_the_way_it_is_meant`, run by the
-`mechanism` stage on a Debian kernel — asks the three things a test of our own
-cannot: that `modprobe --showconfig` read every line, that every blocked module
-the kernel has would run `/bin/false` -- as `modprobe --show-depends` says it,
-whether or not the build machine has the module loaded, where a dry run says
-nothing -- and, from the kernel's own
-`modules.dep`, that nothing depending on a blocked module was left out. A driver
-Debian adds next year that needs `firewire-core` is found there
+The blocklist's own tests are `atomos-config`'s: every name of the list on
+the command line once, as the kernel spells it, the word the one of its name
+on the line; and a property test holding the kernel's comparison, modelled
+on `blacklisted()`, to the list -- a module of any name, spelt with dashes or
+underscores, is refused exactly when the list blocks it. `deliver`'s tests
+hold every line an image or its test image boots with, measured or not,
+under the kernel's `COMMAND_LINE_SIZE`.
+
+The **oracle** --
+`debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted`,
+run by the `mechanism` stage on a Debian kernel -- asks the two things a test
+of our own cannot: from the kernel's own `modules.builtin`, that no blocked
+module is built in, where the kernel's refusal by name never meets it; and
+from its `modules.dep`, that nothing depending on a blocked module was left
+out. A driver Debian adds next year that needs `firewire-core` is found there
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)).
+
+The **QEMU test** --
+`blocked::a_blocked_module_is_refused_by_the_kernel_by_its_name_and_loads_where_the_line_leaves_it_out`,
+`atomos-testkit`'s -- boots Debian's kernel under Secure Boot with the
+image's line and has PID 1, as root, load Debian's own signed `minix` with
+`insmod` from a path of its own: refused with `Operation not permitted`, the
+kernel saying `Module minix is blacklisted`, while `fat`, as signed and as
+free of needs, loads beside it. Its breaker boots the same guest without the
+word: the kernel lists nothing, and `minix` loads.
 
 ## Pitfalls
 

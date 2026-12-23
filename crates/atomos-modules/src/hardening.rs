@@ -19,34 +19,23 @@
 //! which a USB network adapter, a sound card or a dock plugged in after boot
 //! does nothing at all, with nothing in the journal saying a policy is why.
 //!
-//! Two things replace it, and neither is a service of ours:
+//! Two things replace it, neither a service of ours nor a file of this
+//! module's, both words of the kernel's command line (the delivery step
+//! writes it from `atomos_config::expectations::KERNEL_COMMAND_LINE`, because
+//! the command line is part of the signed UKI):
 //!
-//! - **Only signed modules load.** The kernel command line carries
-//!   `lockdown=integrity` and `module.sig_enforce=1` (the delivery step writes
-//!   it from `atomos_config::expectations::KERNEL_COMMAND_LINE`, because the
-//!   command line is part of the UKI). Debian signs every module it builds, so
-//!   its own kernel loads everything it ships and nothing else.
-//! - **A blocklist of what no atomos machine needs**, written here: signed is
-//!   not the same as wanted.
-//!
-//! ## How the blocklist is written, and why every dependent is named
-//!
-//! `install <module> /bin/false` rather than `blacklist <module>`: a
-//! `blacklist` line only stops a module being loaded *by its alias* — udev
-//! seeing a device — and anybody or anything that asks for it by name still
-//! gets it. `install … /bin/false` replaces loading it with a program that
-//! fails. Both lines are written, so the alias path never even tries.
-//!
-//! `modprobe` does run an `install` command for a dependency, so blocking
-//! `firewire-core` would already stop `firewire-ohci` from loading — but by
-//! failing halfway through. Every module that needs a blocked one is named in
-//! its own right, so each one is refused cleanly and a person reading the file
-//! sees everything it stops. The names are the Debian kernel's own, and the
-//! oracle that asks `modprobe` checks them against a real one. The list is
-//! [`crate::blocklist`]'s, which the image's module tree is cut by as well:
-//! what is blocked is not shipped either (the owner, 2026-12-20), and this
-//! file stays as defence in depth -- a module a later package brings, or one
-//! put there by hand, is refused all the same.
+//! - **Only signed modules load**: `lockdown=integrity` and
+//!   `module.sig_enforce=1`. Debian signs every module it builds, so its own
+//!   kernel loads everything it ships and nothing else.
+//! - **Of those, none the blocklist names**: `module_blacklist=`, from
+//!   `atomos_config::expectations::blocklist`, which the image's module tree
+//!   is cut by as well -- what is blocked is not shipped either (the owner,
+//!   2026-12-20) -- and which the kernel holds as defence in depth: a module a
+//!   later package brings, or one put there by hand, is refused by its name
+//!   however it is loaded, `insmod` from any path among them. Every module
+//!   that needs a blocked one is named in its own right, so each one is
+//!   refused by its own name; the names are the Debian kernel's own, and an
+//!   oracle holds them to a real one's `modules.dep`.
 //!
 //! ## UDF, loaded and mounted read-only
 //!
@@ -71,7 +60,6 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
-use crate::blocklist::BLOCKED;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -80,10 +68,6 @@ pub const ID: &str = "hardening";
 /// Where the settings go. The number puts them after a distribution's own,
 /// which is where a system's own answer belongs.
 const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
-
-/// Where the blocklist goes. The number puts it after a distribution's own
-/// files, so a later one cannot quietly undo it.
-const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
 
 /// Where systemd looks for a generator of the administrator's, before its
 /// own under `/usr/lib/systemd/system-generators`: a link here to
@@ -243,7 +227,6 @@ impl Module for Hardening {
         )
         .reads_nothing()
         .writes(Place::path(SYSCTL))
-        .writes(Place::path(BLOCKLIST))
         .writes(Place::path(UDISKS_MOUNT_OPTIONS));
         Ok(vec![
             masked()
@@ -286,17 +269,6 @@ impl Module for Hardening {
             },
         )?;
 
-        systemfile::install(
-            image,
-            &SystemFile {
-                path: BLOCKLIST.to_owned(),
-                contents: blocklist(),
-                because: "§12: only signed modules load, and of those only the ones a machine \
-                          can have a use for"
-                    .to_owned(),
-            },
-        )?;
-
         // The text the claim holds the machine to, its header in it.
         systemfile::install_value(
             image,
@@ -321,17 +293,4 @@ fn masked() -> impl Iterator<Item = (String, &'static str)> {
     MASKED_GENERATORS
         .iter()
         .map(|(generator, why)| (format!("{GENERATORS}/{generator}"), *why))
-}
-
-/// The blocklist, as `modprobe` reads it.
-fn blocklist() -> String {
-    let mut out = String::new();
-    for (why, modules) in BLOCKED {
-        let _ = writeln!(out, "\n# {why}");
-        for module in *modules {
-            let _ = writeln!(out, "install {module} /bin/false");
-            let _ = writeln!(out, "blacklist {module}");
-        }
-    }
-    out
 }

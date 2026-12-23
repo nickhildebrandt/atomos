@@ -5,7 +5,8 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
-    Breaker, Check, KERNEL_COMMAND_LINE, Level, UDF_SIGNATURES, udisks_mount_options,
+    Breaker, Check, KERNEL_COMMAND_LINE, Level, UDF_SIGNATURES, Why, blocklist,
+    udisks_mount_options,
 };
 use indoc::indoc;
 
@@ -31,13 +32,10 @@ fn every_image_claims_the_standing_hardening() {
         "hardening:dmesg",
         "hardening:ipv6/all",
         // What replaced the module lock (§12, Q-064): the kernel refuses what
-        // is unsigned, modprobe refuses what is blocked, and squashfs is not.
+        // is unsigned and what is blocked, and squashfs is not blocked.
         "hardening:modules/signed_only",
         "hardening:modules/lockdown",
-        "hardening:blocked/protocols",
-        "hardening:blocked/firewire",
-        "hardening:blocked/filesystems",
-        "hardening:blocked/test_drivers",
+        "hardening:modules/blocked",
         "hardening:blocked/not_squashfs",
     ] {
         assert!(ids.contains(&facet), "missing {facet}");
@@ -50,7 +48,7 @@ fn every_image_claims_the_standing_hardening() {
 }
 
 #[test]
-fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
+fn the_blocklist_is_asked_of_the_kernel_and_squashfs_stays_loadable() {
     let expectations = claims("");
     let find = |id: &str| {
         expectations
@@ -59,17 +57,23 @@ fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
             .unwrap_or_else(|| panic!("{id}"))
     };
 
-    // What modprobe would do, asked without doing it: a blocked module is one
-    // whose loading is replaced by a program that fails.
-    let Check::CommandOutputContains { argv, needle } = &find("hardening:blocked/protocols").check
-    else {
-        panic!("a command claim");
-    };
+    // What the kernel took from its command line, the whole list: the
+    // parameter it compares every module's name with, root's alone to read,
+    // and set only as it boots.
+    let blocked = find("hardening:modules/blocked");
     assert_eq!(
-        argv,
-        &["/usr/sbin/modprobe", "--dry-run", "--verbose", "dccp"]
+        blocked.check,
+        Check::FileEquals {
+            path: "/sys/module/kernel/parameters/module_blacklist".to_owned(),
+            content: blocklist::LISTED.to_owned(),
+        }
     );
-    assert_eq!(needle, "install /bin/false");
+    assert_eq!(blocked.level, Level::Two);
+    let Breaker::Unbreakable(why, said) = &blocked.breaker else {
+        panic!("a word of the command line, which only a boot sets");
+    };
+    assert_eq!(*why, Why::SetAtStart);
+    assert!(said.contains("testkit's guest"), "{said}");
 
     // And the one module the owner said must stay: the image is a squashfs,
     // and it is always loaded, so it is asked of modprobe's configuration --
@@ -93,8 +97,7 @@ fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
 #[test]
 fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
     // Q-636: UDF comes off the blocklist on every machine, mounted
-    // read-only alone; HFS+ stays blocked, and is the filesystem the
-    // blocklist's claim asks about.
+    // read-only alone; HFS+ stays blocked.
     let expectations = claims("");
     let find = |id: &str| {
         expectations
@@ -117,7 +120,10 @@ fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
     let Breaker::Commands { breaks, mends } = &kernel.breaker else {
         panic!("broken by its module's commands");
     };
-    assert!(breaks.contains("install udf /bin/false"), "{breaks}");
+    assert!(
+        breaks.starts_with("printf 'blacklist udf\\n' > "),
+        "{breaks}"
+    );
     assert!(breaks.contains("rmmod udf"), "{breaks}");
     assert_eq!(mends, "rm /etc/modprobe.d/zz-atomos-broken-udf.conf");
     assert!(
@@ -155,12 +161,10 @@ fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
     }
     assert!(text.starts_with("# Written by atomos: "), "{text}");
 
-    // And HFS+ is still what the blocklist's filesystem claim asks for.
-    let Check::CommandOutputContains { argv, .. } = &find("hardening:blocked/filesystems").check
-    else {
-        panic!("a command claim");
-    };
-    assert_eq!(argv.last().map(String::as_str), Some("hfsplus"));
+    // And HFS+ is still on the list the kernel is asked about, UDF not.
+    let listed: Vec<&str> = blocklist::LISTED.split(',').collect();
+    assert!(listed.contains(&"hfsplus"), "{listed:?}");
+    assert!(!listed.contains(&"udf"), "{listed:?}");
 }
 
 #[test]
@@ -180,6 +184,7 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
         let id = match *word {
             "lockdown=integrity" => "hardening:modules/lockdown",
             "module.sig_enforce=1" => "hardening:modules/signed_only",
+            blocklist::WORD => "hardening:modules/blocked",
             "init_on_alloc=1" => "hardening:kernel/init_on_alloc",
             "init_on_free=1" => "hardening:kernel/init_on_free",
             "slab_nomerge" => "hardening:kernel/slab_nomerge",

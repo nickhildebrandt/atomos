@@ -17,6 +17,7 @@
 mod asks;
 mod backup;
 mod base;
+pub mod blocklist;
 mod bus;
 mod delivery;
 mod desktop;

@@ -78,6 +78,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
+use atomos_config::expectations::blocklist;
 use atomos_config::schema::Config;
 use atomos_debian::status;
 use atomos_modulekit::build::Build;
@@ -324,21 +325,22 @@ path-exclude /usr/share/omf/*/*-*.emf
 ";
 
 /// What [`DPKG_SETTINGS`] is followed by: the kernel modules every image
-/// blocks are not unpacked at all ([`crate::blocklist`], the owner,
+/// blocks are not unpacked at all (`atomos_config::expectations::blocklist`, the owner,
 /// 2026-12-20). Where the module tree is, under any release, and whatever
 /// directory of it the module is in: dpkg's `*` takes a `/` as well.
 const DPKG_BLOCKED_MODULES: &str = "\
 # Kernel modules no atomos machine loads are not shipped either: dpkg leaves
 # their files out of the kernel's package, and the kernel's postinst runs
 # depmod over what it did unpack (the owner, 2026-12-20; Q-064, Q-074). The
-# blocklist in /etc/modprobe.d stays, as defence in depth.
+# kernel refuses each by name as well, as defence in depth: module_blacklist=
+# on its command line.
 ";
 
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
 /// each blocked kernel module.
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
-    for name in crate::blocklist::names() {
+    for name in blocklist::names() {
         let _ = writeln!(settings, "path-exclude {MODULE_TREE}/*/{name}.ko*");
     }
     settings
