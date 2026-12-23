@@ -28,7 +28,10 @@ service): every certificate judged before the clock is set counts only
 inside its window; every session agreed before the clock was set is
 agreed again once it is; the server a key exchange names is checked where
 it is read; and what is left is said in plain words. Each is written below
-where it applies.
+where it applies. · **Amended 2026-12-22** by [decision
+0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
+`retain-journal`, keeps the journal for `journal.keep` days by the clock
+as the steerer's records say it was set.
 
 ## Context
 
@@ -53,7 +56,10 @@ the daemon is written here, as `atomos-time`.
 
 **One program, its role named by its first argument** (as decision 0067's
 updater): `atomos-time synchronise`, `steer`, `wait`, `status` and
-`check`; `serve` follows with the server slice (M5.155).
+`check`; `serve` follows with the server slice (M5.155). And
+`retain-journal` (decision 0295, 2026-12-22): the journal's files removed
+once `journal.keep` days have passed by the clock as set, read from the
+steerer's own records of its steps in the journal.
 
 **The process that talks to the network sets nothing.** `synchronise`
 holds no capability. It asks the NTS servers, reads the hypervisor's clock,

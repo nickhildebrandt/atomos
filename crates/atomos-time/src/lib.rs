@@ -17,6 +17,9 @@
 //! - [`synchronise`]: the clock kept, the process with the network.
 //! - [`program`]: the roles the units run, their journal lines and exit
 //!   codes.
+//! - [`record`]: what the steerer records of the clock in the journal.
+//! - [`retention`]: the journal kept for `journal.keep` days by the clock
+//!   as the service set it, judged across the boot's step.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -27,6 +30,8 @@ pub mod kernel;
 pub mod key_exchange;
 pub mod lookup;
 pub mod program;
+pub mod record;
+pub mod retention;
 pub mod status;
 pub mod steered;
 pub mod steering;

@@ -27,7 +27,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{built_with_its_desktop, enrolled_firmware, started_from};
 use super::kept::with_ssh_forwarded;
-use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in_as};
+use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in_as, ssh_as, written_as};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 
@@ -90,22 +90,7 @@ impl Desktop {
     /// `ssh` to `ada`, with `script` to run: its bytes in and out are the
     /// caller's, unread as text.
     fn ssh_as_ada(&self, script: &str) -> Command {
-        let mut ssh = atomos_testkit::run::command("ssh");
-        ssh.args(["-q", "-i"]).arg(&self.key).args([
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/dev/null",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=10",
-            "-p",
-            &self.port.to_string(),
-            "ada@127.0.0.1",
-            script,
-        ]);
-        ssh
+        ssh_as("ada", self.port, &self.key, script)
     }
 
     /// The bytes of `ada`'s file at `path`, as they are.
@@ -125,19 +110,7 @@ impl Desktop {
 
     /// `bytes` written to `ada`'s file at `path`.
     pub(crate) fn write_as_ada(&self, path: &str, bytes: &[u8]) {
-        use std::io::Write as _;
-        let mut ssh = self
-            .ssh_as_ada(&format!("cat > {path}"))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()
-            .expect("ssh runs");
-        ssh.stdin
-            .take()
-            .expect("its input")
-            .write_all(bytes)
-            .expect("written");
-        assert!(ssh.wait().expect("it ends").success(), "{path} not written");
+        written_as("ada", self.port, &self.key, path, bytes);
     }
 
     /// What `script` says, run by `ada`.

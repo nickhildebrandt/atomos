@@ -65,6 +65,17 @@ pub const NOT_TAMPER_EVIDENT: &str = "journald seals nothing, and atomos's own s
                                       not tamper-evident: whoever becomes root on the machine \
                                       can change or remove an entry without a trace";
 
+/// Where it keeps the journal in memory: on a machine with no pool all of
+/// it, and on one with a pool what arrives before the pool is mounted.
+pub const VOLATILE_DIRECTORY: &str = "/run/log/journal";
+
+/// The unit that keeps the journal for [`Journal::keep`] by the clock as
+/// the time service set it (decision 0295): `atomos-time retain-journal`,
+/// now and then, in place of journald's own `MaxRetentionSec=`, which
+/// judges an entry by the clock as it read when the entry came -- off by
+/// the boot's step on a machine whose clock started wrong.
+pub const RETENTION: &str = "atomos-time-retain-journal";
+
 /// The group the journal's directory belongs to, which journald writes it
 /// as and its readers read it through: systemd's own rule of `tmpfiles.d`
 /// gives [`DIRECTORY`] to `root` and this group, setgid, as the machine

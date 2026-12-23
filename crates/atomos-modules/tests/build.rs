@@ -527,7 +527,8 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         );
     }
     // What a step needs past its first input: identity's target after its
-    // name, and wireguard's wires after its tunnels.
+    // name, wireguard's wires after its tunnels, and the journal's days as
+    // a number.
     let partly = |id: &'static str| {
         Step::new(
             id,
@@ -545,6 +546,14 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
             &atomos_modules::wireguard::WireGuard,
             partly("wireguard").with("tunnels", ""),
             "no wires to answer on",
+        ),
+        (
+            &atomos_modules::journal::Journal,
+            partly("journal")
+                .with("keep", "a fortnight")
+                .with("pool", "")
+                .with("keeper", "steered"),
+            "no number of days kept",
         ),
     ] {
         let Err(error) = run_alone(module, &step, workspace.rootfs()) else {

@@ -67,6 +67,21 @@ against, and `publicsuffix`, the list an operator is told by: a server's
 registrable domain is its operator. On every machine, whichever keeps its
 clock, `atomos-time wait` is how a unit that judges by the clock asks the
 kernel whether it is set -- the updater's among them ([updates](updates.md)).
+And on every machine the [journal](journal.md) module runs `atomos-time
+retain-journal` hourly, which keeps the journal for `journal.keep` days by
+the clock as the steerer set it: the steerer's own lines of its steps,
+`atomos-time: the clock stepped by N nanoseconds`, date what journald
+stamped before them ([decision
+0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)). Those
+lines are a record the retention reads, so their words are one constant
+of the program's (`atomos_time::record`), written and read alike; each run
+says how the running boot's clock was set. Where chrony keeps the clock --
+a machine that serves time -- nothing records its steps: the retention
+judges there by the stamps once the kernel says the clock is set, so a
+boot started wrong on such a machine still loses its beginning to its
+stamps until the time service serves (roadmap M5.155). Where the clock is
+not set, the retention holds the journal and warns, never removing by the
+stamps.
 
 **Where chrony keeps it**, what the module writes is one file,
 `/etc/chrony/chrony.conf`, whole. Debian's names
@@ -414,16 +429,21 @@ and the steerer's 500 parts per million -- not its speed, measured at 115
 and 21 parts per million beyond the kept drift instead of the controller's
 200, which roadmap M5.176 mends and then asserts. A clock started a year behind was
 raised by systemd to its build date and then stepped forward once
-(+252.8 days), every `time:` claim holding -- but the journal lost the
-step's line and the boot's earlier ones across the step (on e596247da,
-without journalseal, as with it). The cause is presumed, not known:
-journald said it had rotated ("Suppressing rotation, as we already rotated
-immediately before write attempt"), and its directory held the one file
-begun at the step and no archive -- so either the retention the `journal`
-block's `keep` writes (`MaxRetentionSec=90d`) removed at once an archive
-whose entries are dated a year back, or the archive was never written;
-journald names a file its vacuum deletes only at its debug level. The
-claims that read the journal fail there; open with the journal module. What follows
+(+252.8 days), every `time:` claim holding. journald archives its file as
+the clock jumps; until 2026-12-22 the retention `journal.keep` wrote into
+journald (`MaxRetentionSec=90d`) then removed at once the archive whose
+entries were stamped a year back -- the kernel's lines and the boot's first
+units (measured with journald's debug output, [decision
+0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)). Now
+`atomos-time retain-journal` keeps the journal by the clock as set (above),
+and journald seals nothing (Q-439 as amended 2026-12-22), whose seal had
+dropped the step's own line and failed after a step back: both clocked
+tests assert that the boot's first line, the kernel's, is still there
+after the step; that the build's retention unit, its days changed by a
+drop-in, keeps the journal of a boot set on 2026-12-01 for as many days as
+it is old and thirty more, removes it and nothing of the boot when told
+one day, and says the running boot's clock was stepped by the steerer's
+step; and that `journalctl --verify` passes after it. What follows
 was measured with chrony on every machine, before decision 0207: the desk
 behind its router
 (`a_desk_keeps_its_clock_through_the_router_it_goes_out_by`) is now a

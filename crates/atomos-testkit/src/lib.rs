@@ -17,7 +17,9 @@
 //! [`held`] open, as the kernel and the client's descriptors say. And the
 //! log of a test's process, [`heard`]. And what a page's [`transcript`]
 //! shows, held to what the program printed. And journald's own files, with
-//! journalctl asked as their reader's oracle: [`journal_files`]. And systemd
+//! journalctl asked as their reader's oracle: [`journal_files`]; and journal
+//! files of boots whose clock the time service set and stepped, [`stepped`].
+//! And systemd
 //! [`credentials`] sealed every way systemd seals one. And a program a test
 //! [`run`]s to its end, typed its input, what it says kept, within a
 //! timeout of its own time that ends its whole process group.
@@ -74,6 +76,7 @@ pub mod screen;
 pub mod served;
 pub mod shallow;
 pub mod sockets;
+pub mod stepped;
 pub mod systemd;
 pub mod timed;
 pub mod timeout;

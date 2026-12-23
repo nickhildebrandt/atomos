@@ -1447,6 +1447,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "atomos-yaml",
+ "hex",
  "serde",
  "thiserror",
 ]

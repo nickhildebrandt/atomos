@@ -9,9 +9,11 @@
 
 mod common;
 
-use common::build;
+use atomos_modulekit::rootfs::Rootfs;
+
 use common::files::text;
 use common::sandboxes::Nothing;
+use common::{build, build_config, on};
 
 /// The lines of a file that are settings, comments and blank lines left out.
 fn settings(text: &str) -> Vec<&str> {
@@ -23,6 +25,39 @@ fn settings(text: &str) -> Vec<&str> {
 const CONFIGURATION: &str = "/etc/systemd/journald.conf.d/atomos.conf";
 const NOT_TO_SYSLOG: &str = "/etc/systemd/journald.conf.d/syslog.conf";
 const MOUNT: &str = "/etc/systemd/system/var-log-journal.mount";
+const RETENTION: &str = "/etc/systemd/system/atomos-time-retain-journal.service";
+const RETAINED_EVERY: &str = "/etc/systemd/system/atomos-time-retain-journal.timer";
+
+/// The journal kept for `days` by `atomos-time retain-journal` (decision
+/// 0295), told what keeps the machine's clock, `keeper`, and the
+/// directories it is given, `directories` -- `-` before one that may be
+/// missing: its unit run hourly from its timer, which `timers.target`
+/// wants, as root with no capability, allowed to write those directories
+/// alone.
+fn kept_by_the_retention(image: &Rootfs, days: u32, keeper: &str, directories: &str) {
+    let unit = text(image, RETENTION);
+    let writable: Vec<String> = directories
+        .split(' ')
+        .map(|directory| format!("-{}", directory.trim_start_matches('-')))
+        .collect();
+    for line in [
+        "Type=oneshot\n".to_owned(),
+        format!(
+            "ExecStart=/usr/lib/atomos/atomos-time retain-journal {days} {keeper} {directories}\n"
+        ),
+        "User=root\n".to_owned(),
+        "CapabilityBoundingSet=\n".to_owned(),
+        format!("ReadWritePaths={}\n", writable.join(" ")),
+        "TimeoutStartSec=10min\n".to_owned(),
+    ] {
+        assert!(unit.contains(&line), "{line:?} in:\n{unit}");
+    }
+    let timer = text(image, RETAINED_EVERY);
+    assert!(timer.contains("OnCalendar=hourly\n"), "{timer}");
+    assert!(
+        image.exists("/etc/systemd/system/timers.target.wants/atomos-time-retain-journal.timer")
+    );
+}
 
 const WITH_A_POOL: &str = "\
 pools:
@@ -52,9 +87,17 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
             "Seal=no",
             "RuntimeMaxUse=64M",
             "Compress=yes",
-            "MaxRetentionSec=90d"
+            "MaxRetentionSec=0",
+            "MaxFileSec=777600s",
+            "SystemMaxFiles=1100",
+            "RuntimeMaxFiles=1100"
         ]
     );
+    // The ninety days are the retention's, over journald's directory in
+    // memory, which must be there -- by the clock as it runs, as nothing
+    // can set it on a machine with no way to a time server and no
+    // hypervisor's clock.
+    kept_by_the_retention(&image, 90, "unsettable", "/run/log/journal");
     // Debian's drop-in has journald hand every line to a syslog daemon; one
     // of the same name in /etc takes its place, and Debian's stays.
     assert_eq!(
@@ -76,8 +119,17 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() 
             "Seal=no",
             "RuntimeMaxUse=64M",
             "Compress=yes",
-            "MaxRetentionSec=30d"
+            "MaxRetentionSec=0",
+            "MaxFileSec=259200s",
+            "SystemMaxFiles=1100",
+            "RuntimeMaxFiles=1100"
         ]
+    );
+    kept_by_the_retention(
+        &image,
+        30,
+        "unsettable",
+        "/var/log/journal -/run/log/journal",
     );
     let mount = text(&image, MOUNT);
     for line in [
@@ -202,5 +254,88 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
     assert!(
         read.contains("journald.conf.d/atomos.conf:") && read.contains("NoSuchSetting"),
         "{read}"
+    );
+}
+
+#[test]
+fn a_file_is_written_for_a_tenth_of_the_days_kept_and_as_many_kept_as_they_need() {
+    // The ruling of 2026-12-23 on review 2's decision: MaxFileSec= the
+    // smaller of journald's month and a tenth of journal.keep, so an entry
+    // outlives its days by no more than that tenth; and journald's count of
+    // files raised to what those days need in a hundred journals -- the
+    // system's and each person's -- so that no file goes by its count
+    // before its days. Technique: boundary value analysis -- a day, a week,
+    // the last days a tenth of which is under a month, the longest keep.
+    for (days, file_for, files) in [
+        (1, 8_640, 1_100),
+        (7, 60_480, 1_100),
+        (304, 2_626_560, 1_100),
+        (305, 2_629_800, 1_200),
+        (3650, 2_629_800, 12_100),
+    ] {
+        let configuration = text(
+            &build(&format!("journal:\n  keep: {days}d\n"), &Nothing),
+            CONFIGURATION,
+        );
+        for setting in [
+            "# Kept for journal.keep by the clock as the time service set it, by\n\
+             # atomos-time-retain-journal: never by the clock as it read when an entry came.\n\
+             MaxRetentionSec=0\n"
+                .to_owned(),
+            format!("MaxFileSec={file_for}s\n"),
+            format!("SystemMaxFiles={files}\nRuntimeMaxFiles={files}\n"),
+        ] {
+            assert!(
+                configuration.contains(&setting),
+                "{days}: {setting:?} in:\n{configuration}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_retention_is_told_what_keeps_the_clock() {
+    // Review 1's first finding: a machine that serves time keeps its clock
+    // with chrony, which records nothing in the journal -- judged by the
+    // stamps once the kernel says the clock is set; one the time service
+    // keeps the clock of, by its steerer's records; one nothing can set,
+    // by the clock as it runs (above).
+    // The time module's own router of a network (`tests/time.rs`).
+    let gateway = on(
+        "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+         vlan: 10\n  - name: wan\n    internet: exposed\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  - \
+         network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+    );
+    kept_by_the_retention(
+        &build_config(&gateway, &Nothing),
+        90,
+        "served",
+        "/run/log/journal",
+    );
+    let laptop = on(
+        "networks:\n  - name: office\n    internet: outbound\n",
+        "networks:\n  - network: office\n",
+    );
+    kept_by_the_retention(
+        &build_config(&laptop, &Nothing),
+        90,
+        "steered",
+        "/run/log/journal",
+    );
+}
+
+#[test]
+fn the_steerer_s_records_are_read_by_the_unit_the_time_module_names() {
+    // Review 1's eighth finding: the retention finds the steerer's lines by
+    // journald's field of the unit they came from; a unit renamed in the
+    // time module and not there would date every boot as never set.
+    assert_eq!(
+        atomos_time::retention::STEERER_RECORDS,
+        format!(
+            "_SYSTEMD_UNIT={}",
+            atomos_config::schema::time::STEERER_UNIT
+        )
+        .as_bytes()
     );
 }
