@@ -68,6 +68,7 @@ crates/atomos-engine/src/watchdog.rs	Duration::from_millis(259_000 + 657_600)	a 
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(1)	a limit handed to the code under test, and the claim that it was waited
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(20)	until: 2027-01-31	row: M0.162	the claim: an overrun is stopped within it
 crates/atomos-engine/tests/facility.rs	Duration::from_hours(498_984)	a time computed with: a day after the release whose signature is read was signed
+crates/atomos-engine/tests/index.rs	Duration::from_hours(48)	an index's age, set as its modification time
 crates/atomos-engine/tests/manifest.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
 crates/atomos-engine/tests/sandbox.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a run past its limit ends within it
 crates/atomos-engine/tests/upstream.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from

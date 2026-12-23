@@ -49,7 +49,7 @@ pub(crate) const KERNEL: &str = "6.12.0-atomos-amd64";
 const SUITE: &str = "dists/trixie";
 
 /// Where the test archive is in the source tree.
-fn fixtures() -> PathBuf {
+pub(crate) fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/archive")
 }
 
@@ -158,6 +158,16 @@ impl Served {
     /// The archive's root, as a release file's address starts.
     pub(crate) fn root(&self) -> String {
         format!("http://{}", self.address)
+    }
+
+    /// Every file served whole, by its path under the root, as many times
+    /// as it was, in no order that matters.
+    pub(crate) fn every_fetched(&self) -> std::collections::BTreeMap<String, usize> {
+        let mut counted = std::collections::BTreeMap::new();
+        for path in self.fetched.lock().expect("held by nobody else").iter() {
+            *counted.entry(path.clone()).or_insert(0) += 1;
+        }
+        counted
     }
 
     /// How many times the file at `path` under the root was served whole.

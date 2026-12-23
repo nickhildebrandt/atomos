@@ -1166,11 +1166,11 @@ fn through_the_cache(
     std::fs::create_dir_all(packages).expect("a directory for the cache");
     let cached = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("cached"),
+        packages,
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
-    .expect("a sandbox of its own")
-    .with_packages(packages);
+    .expect("a sandbox of its own");
     // Every package the archive is asked for through the cache, in order.
     let asking = Counted {
         asked: std::sync::Mutex::new(Vec::new()),
@@ -1192,9 +1192,12 @@ fn through_the_cache(
     let second = install_of(entries.clone(), &cached, PACKAGES);
     let kept = find_deb(packages, supplies.catalogue, "tcpdump");
     let again = asked.lock().expect("held by nobody").split_off(before);
-    // And once without it, which must make the same image (Q-103).
+    // And once with a pool of its own, empty, which must make the same
+    // image (Q-103).
+    let unshared = pool_of_its_own();
     let fresh = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("fresh"),
+        unshared.path(),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
@@ -1360,6 +1363,27 @@ fn privileged_lost(
     )
 }
 
+/// A pool of packages of a sandbox's own, empty: outside the sandbox's
+/// directory, whose every directory no build holds is cleared, and gone
+/// with the test.
+fn pool_of_its_own() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("atomos-apt-packages-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
+/// The sandbox the run installs in: in `work`, its packages in `pool`.
+fn sandbox_in(work: &std::path::Path, pool: &std::path::Path) -> atomos_engine::sandbox::Sandbox {
+    atomos_engine::sandbox::Sandbox::with_helper(
+        work,
+        pool,
+        std::env::current_exe().expect("this binary"),
+        SENTINEL,
+    )
+    .expect("a sandbox of its own")
+}
+
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -1370,12 +1394,8 @@ fn run() -> ExitCode {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let work = temporary.path();
-    let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
-        work,
-        std::env::current_exe().expect("this binary"),
-        SENTINEL,
-    )
-    .expect("a sandbox of its own");
+    let pool = pool_of_its_own();
+    let sandbox = sandbox_in(work, pool.path());
 
     // What a build gives its package steps in place of a network (§15.5),
     // found out as a build does.

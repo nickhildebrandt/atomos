@@ -63,6 +63,7 @@ fn the_plain_package_builds() -> ExitCode {
         .expect("a directory of the test's own");
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
         temporary.path().join("sandbox"),
+        temporary.path().join("packages"),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )

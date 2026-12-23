@@ -75,6 +75,15 @@ const TESTS: &[(&str, Test)] = &[
         from_the_cache,
     ),
     (
+        "a fresh build runs every step again and fetches no download the cache holds",
+        fresh_from_the_cache,
+    ),
+    (
+        "a package, an index and the rescue shell's package damaged in the cache are each \
+         thrown away and fetched again, and the image is the same",
+        damaged_in_the_cache,
+    ),
+    (
         "a build held to the lock list it wrote installs what it pins and writes none back",
         held_to_its_lock_list,
     ),
@@ -321,11 +330,11 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let sources = Sources::new(work);
     let sandbox = Sandbox::with_helper(
         work.join("sandbox"),
+        work.join("packages"),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
-    .expect("a sandbox of its own")
-    .with_packages(work.join("packages"));
+    .expect("a sandbox of its own");
     let material = material::Material::produced(
         &material::Material::wanted(&config),
         &material::Given::new(),
@@ -683,6 +692,148 @@ fn from_the_cache(work: &Path) {
     assert_eq!(served.fetched(RESCUE.file), 1);
 }
 
+/// The release file every build asks, whatever its cache holds: what the
+/// archive's state is now (Q-079).
+const RELEASE_FILE: &str = "dists/trixie/InRelease";
+
+fn fresh_from_the_cache(work: &Path) {
+    // Requirement: Q-307 -- `--fresh` runs every step again and nothing
+    // more; verified downloads come from the one cache. Technique: state
+    // transition, an empty cache, then warm, then a fresh build on it.
+    // Oracle: the owner's answer -- every step ran, no download was
+    // fetched twice, only the release file asked again -- and §13, the
+    // same image from either path.
+    let served = Served::start();
+    let (cache, lock) = empty_cache(work);
+    let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
+    let first = finished(&first);
+    let downloads = served.every_fetched();
+    assert!(
+        downloads
+            .keys()
+            .any(|path| path.contains("/by-hash/SHA256/")),
+        "the indexes fetched by their hash: {downloads:?}"
+    );
+
+    let fresh = a_whole_build(
+        work,
+        &cache.clone().fresh(),
+        Building::of(served.root(), lock),
+    );
+    let built = finished(&fresh);
+
+    assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
+    assert!(built.report.reused.is_empty(), "{:?}", built.report);
+    assert!(
+        built.manifest.steps.iter().all(|step| !step.from_cache),
+        "{:?}",
+        built.manifest.steps
+    );
+    // Every download the first build fetched, fetched once; the release
+    // file asked again, as every build asks it.
+    let again = served.every_fetched();
+    for (path, times) in &again {
+        let wanted = if path == RELEASE_FILE { 2 } else { 1 };
+        assert_eq!(*times, wanted, "{path}: {again:?}");
+    }
+    assert_eq!(
+        again.keys().collect::<Vec<_>>(),
+        downloads.keys().collect::<Vec<_>>(),
+        "nothing else asked"
+    );
+    // The same image, the same record of what it is made of.
+    assert_eq!(holds(built), holds(first));
+    assert_eq!(built.lock, first.lock);
+    assert_eq!(said_ids(built), said_ids(first));
+    assert!(
+        built.report.unstored.is_empty(),
+        "{:?}",
+        built.report.unstored
+    );
+}
+
+fn damaged_in_the_cache(work: &Path) {
+    // Requirement: Q-307 -- each download checked against its signed
+    // checksum on every read, a broken one thrown away and fetched again.
+    // Technique: fault injection -- a byte changed in the kept package the
+    // step installs, in each kept index and in the rescue shell's kept
+    // package -- then a fresh build, which reads every one of them. Oracle:
+    // each damaged file fetched exactly once more and whole again on the
+    // disk afterwards, every other download not at all, and the image the
+    // one the undamaged cache built (§13).
+    let served = Served::start();
+    let (cache, lock) = empty_cache(work);
+    let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
+    let first = finished(&first);
+    let before = served.every_fetched();
+
+    let flipped = |path: &Path| {
+        let mut bytes = std::fs::read(path).expect("kept");
+        let last = bytes.len() - 1;
+        bytes[last] ^= 0x01;
+        std::fs::write(path, &bytes).expect("damaged");
+    };
+    let greeting = std::fs::read(served_file(GREETING.file)).expect("the archive's file");
+    let greeting_sha256 = common::sha256(&greeting);
+    let pooled = work
+        .join("packages/pool")
+        .join(format!("{greeting_sha256}.deb"));
+    flipped(&pooled);
+    let rescue_sha256 = common::sha256(&std::fs::read(served_file(RESCUE.file)).expect("its file"));
+    let blobs = work.join("cache/blobs");
+    let blob = |sha256: &str| blobs.join(&sha256[..2]).join(&sha256[2..]);
+    flipped(&blob(&rescue_sha256));
+    let indexes: Vec<&String> = before
+        .keys()
+        .filter(|path| path.contains("/by-hash/SHA256/"))
+        .collect();
+    assert!(!indexes.is_empty(), "{before:?}");
+    for index in &indexes {
+        let named = index.rsplit('/').next().expect("its hash");
+        flipped(&blob(named));
+    }
+
+    let again = a_whole_build(
+        work,
+        &cache.clone().fresh(),
+        Building::of(served.root(), lock),
+    );
+    let built = finished(&again);
+
+    let after = served.every_fetched();
+    for (path, times) in &after {
+        let damaged = path == GREETING.file || path == RESCUE.file || indexes.contains(&path);
+        let wanted = before[path] + usize::from(damaged || path == RELEASE_FILE);
+        assert_eq!(*times, wanted, "{path}: before {before:?}, after {after:?}");
+    }
+    // Whole again where they are kept.
+    assert_eq!(
+        common::sha256(&std::fs::read(&pooled).expect("kept again")),
+        greeting_sha256
+    );
+    let digest = |sha256: &str| {
+        atomos_oci::digest::Digest::read(&format!("sha256:{sha256}")).expect("a digest")
+    };
+    assert!(
+        cache.blob(&digest(&rescue_sha256), None).is_some(),
+        "kept again"
+    );
+    for index in &indexes {
+        let named = index.rsplit('/').next().expect("its hash");
+        assert!(
+            cache.blob(&digest(named), None).is_some(),
+            "{index} kept again"
+        );
+    }
+    assert_eq!(holds(built), holds(first));
+    assert_eq!(built.lock, first.lock);
+}
+
+/// The file at `path` under the test archive's root, as it is served.
+fn served_file(path: &str) -> PathBuf {
+    common::offline::fixtures().join(path)
+}
+
 fn held_to_its_lock_list(work: &Path) {
     let served = Served::start();
     let (cache, lock) = empty_cache(work);
@@ -908,6 +1059,18 @@ fn cache_unkept(work: &Path) {
         .map(|unstored| unstored.summary.as_str())
         .collect();
     assert!(unstored.contains(&"the packed image"), "{unstored:?}");
+    // And the downloads it fetched and could not keep, each said (Q-307):
+    // an index as it was fetched, and the rescue shell's package.
+    assert!(
+        unstored
+            .iter()
+            .any(|summary| summary.ends_with("/binary-amd64/Packages.xz")),
+        "{unstored:?}"
+    );
+    assert!(
+        unstored.contains(&"the rescue shell's package"),
+        "{unstored:?}"
+    );
     assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
 }
 

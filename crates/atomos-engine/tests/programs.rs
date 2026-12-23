@@ -222,11 +222,11 @@ fn compiled(
     let cache = common::cache(&work.join("cache"));
     let sandbox = Sandbox::with_helper(
         work.join("sandbox"),
+        work.join("packages"),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
-    .expect("a sandbox of its own")
-    .with_packages(work.join("packages"));
+    .expect("a sandbox of its own");
     let pin = String::from_utf8(common::fixture("programs", "release-key.pin")).expect("text");
     let key = common::fixture("programs", "release-key.asc");
     let project = programs::toolchain::Project {

@@ -164,6 +164,11 @@ fn planned(wanted: Wanted, asks: &'static str) -> (atomos_modulekit::registry::R
     (registry, plan)
 }
 
+/// The digest the blob store keeps the file `pin` names under.
+fn digest_of_pin(pin: &Pin) -> atomos_oci::digest::Digest {
+    atomos_oci::digest::Digest::read(&format!("sha256:{}", pin.sha256)).expect("a digest")
+}
+
 /// The pin of `wanted` in `month`, of `body`.
 fn pin_of(wanted: &Wanted, month: &str, body: &[u8]) -> Pin {
     Pin {
@@ -274,7 +279,10 @@ fn a_build_that_keeps_the_lock_list_fetches_this_month_s_file_and_pins_and_keeps
     // Kept by its SHA-256, in the store pinned sources are kept in.
     let digest =
         atomos_oci::digest::Digest::read(&format!("sha256:{}", pin.sha256)).expect("a digest");
-    assert_eq!(cache.blob(&digest).as_deref(), Some(&b"DE,1.0.0.0\n"[..]));
+    assert_eq!(
+        cache.blob(&digest, None).as_deref(),
+        Some(&b"DE,1.0.0.0\n"[..])
+    );
     // And pinned in the lock list the build leaves, and said as added.
     let left = lock::held(
         Some(&taking),
@@ -408,7 +416,7 @@ fn a_download_larger_than_its_module_takes_is_refused_and_not_kept() {
     );
     let digest = atomos_oci::digest::Digest::read(&format!("sha256:{}", common::sha256(b"hello")))
         .expect("a digest");
-    assert_eq!(cache.blob(&digest), None, "nothing kept of it");
+    assert_eq!(cache.blob(&digest, None), None, "nothing kept of it");
     // Far more: the client stops reading.
     posted(&published, "2026-12", &[b'x'; 64]);
     let refused = download::resolved(&plan, None, &fetching, december())
@@ -843,6 +851,67 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
              (`Step::downloading`), and it is given nothing else"
                 .to_owned()
         )
+    );
+}
+
+#[test]
+fn a_pinned_download_kept_is_given_to_a_fresh_build_and_one_damaged_is_fetched_again() {
+    // Requirement: Q-307 -- every download from the one cache, `--fresh`
+    // included, checked on every read and fetched again if broken.
+    // Technique: state transition (kept, fresh, damaged) and fault
+    // injection. Oracle: the pin.
+    let published = Published::start();
+    posted(&published, "2026-10", b"DE,1.0.0.0\n");
+    let wanted = countries(&published, 1 << 20);
+    let (registry, _) = planned(wanted, wanted.name);
+    let config = common::config("");
+    let mut aux = Auxiliary::new();
+    let pin = pin_of(&wanted, "2026-10", b"DE,1.0.0.0\n");
+    aux.pin(wanted.name, pin.clone());
+    let pinned = plan::derive(&config, &registry, &aux).expect("a plan");
+    let directory = common::directory("given-fresh");
+    let cache = common::cache(directory.path());
+    let fetch = from(&published);
+    let fetching = Fetching {
+        cache: &cache,
+        fetch: &fetch,
+        files: &fetch,
+    };
+    assert_eq!(
+        ran(&pinned, wanted, wanted.name, Some(&fetching)),
+        Ok(b"DE,1.0.0.0\n".to_vec())
+    );
+    assert_eq!(published.heard().len(), 1, "fetched into an empty cache");
+    // A fresh build takes it from the store too; a byte of the kept file
+    // changed is never given, and the file is fetched again and kept whole.
+    let fresh = cache.clone().fresh();
+    let fresh_fetching = Fetching {
+        cache: &fresh,
+        ..fetching
+    };
+    assert_eq!(
+        ran(&pinned, wanted, wanted.name, Some(&fresh_fetching)),
+        Ok(b"DE,1.0.0.0\n".to_vec())
+    );
+    assert_eq!(published.heard().len(), 1, "a fresh build, from the store");
+    let kept = directory
+        .path()
+        .join("blobs")
+        .join(&pin.sha256[..2])
+        .join(&pin.sha256[2..]);
+    let mut damaged = std::fs::read(&kept).expect("kept");
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0x01;
+    std::fs::write(&kept, &damaged).expect("damaged");
+    assert_eq!(
+        ran(&pinned, wanted, wanted.name, Some(&fresh_fetching)),
+        Ok(b"DE,1.0.0.0\n".to_vec())
+    );
+    assert_eq!(published.heard().len(), 2, "fetched again");
+    assert_eq!(
+        cache.blob(&digest_of_pin(&pin), Some(pin.size)).as_deref(),
+        Some(&b"DE,1.0.0.0\n"[..]),
+        "kept again, whole"
     );
 }
 
