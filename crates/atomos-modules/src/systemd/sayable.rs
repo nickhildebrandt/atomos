@@ -7,8 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Device, Exception, Kind, Mounting, Network, Restart, Root, Service, Succeeding, SystemCalls,
-    User, families, literal, unloadable,
+    Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Restart, Root, Screen, Service,
+    Succeeding, SystemCalls, User, families, literal, unloadable,
 };
 
 /// A word of any command of a service's that holds a NUL byte, said, if
@@ -538,6 +538,16 @@ fn unsayable_session(service: &Service) -> Option<String> {
             return Some(format!(
                 "tty{} is not a virtual console: they are numbered from 1 to 63",
                 session.console
+            ));
+        }
+        if session.screen == Screen::NodesFromLogind
+            && let Some((name, _)) = MESA_ENVIRONMENT
+                .iter()
+                .find(|(name, _)| service.environment.contains_key(*name))
+        {
+            return Some(format!(
+                "{name} is said by a compositor's confinement, once, and never by its unit's own \
+                 environment (measurement 0237)"
             ));
         }
     }
