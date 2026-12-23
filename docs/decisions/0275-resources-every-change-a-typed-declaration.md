@@ -12,8 +12,16 @@ interfaces, one table of namespaces, the owner and the writer of a path
 apart (point 5); 0049 -- its WIT interface exchanges resources; 0022 and
 §13's chained key (point 7) · **Amended by:** [0264](0264-one-composition-model-for-everything-an-image-ships.md) (accepted 2026-12-22, Q-646) -- `package`
 an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md)
-(2026-12-23) -- no plugins and no foreign installation program (below) · builds on 0010, 0022, 0049, 0056, 0091,
+(2026-12-23) -- no plugins and no foreign installation program (below);
+[0326](0326-a-project-s-build-time-commands.md) (2026-12-23) -- no
+`network` grant for a command (point 8 and F2) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
+
+**Narrowed 2026-12-23** (the owner, 08:03; [decision
+0326](0326-a-project-s-build-time-commands.md#the-network)) in point 8
+and F2: a command gets no network, so the network is no grant; everything
+a command needs arrives as a pinned download through the lock, on the
+owner's condition that a person can realise everything that way.
 
 ## Context
 
