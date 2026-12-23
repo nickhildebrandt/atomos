@@ -134,10 +134,25 @@ another key. Every build has one (Q-405).
 
 Nothing of one machine is in such a key, so one `recipes/` can serve many
 builds: the acceptance tests link theirs to one directory under `target/`,
-as they do the downloads, and the first test that builds a pool compiles
-OpenZFS for all. Two builds that keep the same key at once each write aside
-and rename into place; what is found is the one or the other, whole, and
-checked against its seal.
+as they do the downloads, and the effect stage's recipes job builds every
+recipe the example projects reach there before the first test starts
+(`atomos build --recipes-only`, [its recipes alone](../cli.md#its-recipes-alone)),
+holding the store at the stage's end to what it left: a test that built one
+itself fails the stage, named.
+
+A build holds a recipe's key from the moment it looks for the result until
+it is kept: `.making-<key>.lock` in the store's staging folder, taken as
+every file arriving there is. A build that asks for a key another holds
+waits for it, and finds the result kept when its turn comes -- so two builds
+that need one recipe at once build it once. The lock is the kernel's
+(`flock`), let go with its holder however that ends: one killed while it
+builds holds nobody up, and the next takes the name it left behind. Its name
+is taken away only by its holder, while it holds it, and a waiter that gets a
+lock whose name has gone since it opened it opens it anew -- so the
+collection, which takes away a name a day old only under the same lock,
+never takes one somebody holds or waits for. Two builds that keep the same
+key at once each write aside and rename into place; what is found is the one
+or the other, whole, and checked against its seal.
 
 ## And the image it was packed into
 

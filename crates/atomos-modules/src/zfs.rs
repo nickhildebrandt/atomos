@@ -73,7 +73,7 @@ use std::io::Write as _;
 use atomos_config::schema::Config;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::facility::{Facility, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
@@ -335,12 +335,13 @@ impl Module for Zfs {
             .packages(&named)
             .map_err(refused("naming the environment's packages"))?;
         let key = key(self.cache_epoch(), &kernel, &packages);
-        let (results, from) = if let Some(results) = facility.built(&key) {
-            (results, "kept")
-        } else {
-            let results = built(facility, (&named, &packages), build)?;
-            facility.keep(&key, &results);
-            (results, "built")
+        let what = format!("OpenZFS {VERSION} for {kernel}");
+        let (results, made) = facility.recipe((&what, &key), &mut || {
+            built(facility, (&named, &packages), build)
+        })?;
+        let from = match made {
+            Made::Kept => "kept",
+            Made::Built => "built",
         };
         let compiled = started.elapsed();
         let package = packaged(facility, &results, &kernel)?;
@@ -759,7 +760,7 @@ mod tests {
     use std::sync::{Mutex, PoisonError};
 
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::{Facility, Package, Pinned};
+    use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Built, Chosen, Packages};
@@ -1030,17 +1031,20 @@ mod tests {
             Ok(b"the release".to_vec())
         }
 
-        fn built(&self, _: &[u8; 32]) -> Option<Rootfs> {
-            self.kept
-                .clone()
-                .map(|kept| Rootfs::seeded(kept).expect("a tree"))
-        }
-
-        fn keep(&self, key: &[u8; 32], _: &Rootfs) {
+        fn recipe(
+            &self,
+            (_, key): (&str, &[u8; 32]),
+            build: &mut dyn FnMut() -> Result<Rootfs, Error>,
+        ) -> Result<(Rootfs, Made), Error> {
+            if let Some(kept) = self.kept.clone() {
+                return Ok((Rootfs::seeded(kept).expect("a tree"), Made::Kept));
+            }
+            let results = build()?;
             self.keys
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(*key);
+            Ok((results, Made::Built))
         }
 
         fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
@@ -1287,6 +1291,67 @@ mod tests {
         assert!(
             !image.exists("/var/cache/atomos"),
             "the package's file is taken away again"
+        );
+    }
+
+    /// Requirement: the key OpenZFS is kept under is the same for a build
+    /// of the recipes alone, whose image the steps before laid with public
+    /// halves made for the run, as for a build of the image, whose steps
+    /// laid the project's own -- so that a store warmed by the first serves
+    /// the second (`atomos build --recipes-only`). Technique: equivalence
+    /// classes of what the steps before wrote -- the project's keys, keys
+    /// made for the run, none -- and the key's own inputs, another kernel's
+    /// another.
+    #[test]
+    fn the_key_is_the_same_whatever_keys_the_steps_before_laid_and_another_for_another_kernel() {
+        let key_of = |laid: &[(&str, &str)]| {
+            let workshop = Workshop::default();
+            let mut image = image_with(&[KERNEL]);
+            for (path, contents) in laid {
+                image
+                    .write(path, contents.as_bytes(), 0o644)
+                    .expect("written");
+            }
+            ran(Some(&workshop), &mut image).0.expect("built");
+            let keys = workshop.keys.lock().unwrap_or_else(PoisonError::into_inner);
+            keys[0]
+        };
+        let project = [
+            (
+                "/etc/ssh/backup-pull-keeper.pub",
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMq",
+            ),
+            (
+                "/etc/wireguard/ber-ham.pub",
+                "q0dAyOTn1pPfEuvxvS9aKgcfhzbr5KnBqPFNYdLcqU8=",
+            ),
+        ];
+        let for_the_run = [
+            (
+                "/etc/ssh/backup-pull-keeper.pub",
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK9x",
+            ),
+            (
+                "/etc/wireguard/ber-ham.pub",
+                "7yQXcmvPdoMKtl4UFdrhUW0lQ4o8f6ZmIs1jN0dXrmo=",
+            ),
+        ];
+        let kept = key_of(&project);
+        assert_eq!(key_of(&for_the_run), kept, "keys made for the run");
+        assert_eq!(key_of(&[]), kept, "no keys at all");
+        let packages: Vec<Package> = environment(KERNEL)
+            .iter()
+            .map(|name| {
+                let mut package = package(name, "1");
+                package.sha256 = "ab".repeat(32);
+                package
+            })
+            .collect();
+        assert_eq!(kept, key(Zfs.cache_epoch(), KERNEL, &packages));
+        assert_ne!(
+            key(Zfs.cache_epoch(), "6.12.122+deb13-amd64", &packages),
+            kept,
+            "another kernel, another result"
         );
     }
 

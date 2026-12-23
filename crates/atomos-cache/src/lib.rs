@@ -202,6 +202,25 @@ impl Store {
         Ok(self.staging().join(format!("arriving-{key}")))
     }
 
+    /// The key `key` held for whoever is to make its entry, waited for as
+    /// long as another holds it ([`arriving::Lock::waited`]): so that two
+    /// builds that would make the same entry at once make it once -- the
+    /// second finds it kept when its turn comes. The lock is
+    /// `.making-<key>.lock` in the staging folder, of the protocol every arriving
+    /// file keeps, so the collection never takes it from its holder; a
+    /// holder that is killed leaves nobody waiting. `waiting` is told once,
+    /// before the wait, where another holds the key then.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadKey`] for a key that is not a name, [`Error::Unusable`]
+    /// where the lock cannot be opened or taken.
+    pub fn making(&self, key: &str, waiting: impl FnOnce()) -> Result<arriving::Lock, Error> {
+        self.entry(key)?;
+        arriving::Lock::waited(&self.staging().join(format!(".making-{key}.lock")), waiting)
+            .map_err(|source| self.unusable(source))
+    }
+
     /// What is stored under a key, if anything this version can read is.
     ///
     /// # Errors

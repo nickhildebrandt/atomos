@@ -93,7 +93,7 @@ use atomos_ingress::xdp::layout::{
 use atomos_ingress::xdp::{Attachment, Protection};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::facility::{Facility, Package};
+use atomos_modulekit::facility::{Facility, Made, Package};
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::Rootfs;
@@ -266,12 +266,12 @@ impl Ingress {
             Error::sandboxed(ID, "naming the environment's packages", refusal)
         })?;
         let key = key(self.cache_epoch(), &packages, pinned);
-        let (results, from) = if let Some(results) = facility.built(&key) {
-            (results, "kept")
-        } else {
-            let results = compiled(facility, (&named, &packages), build, pinned)?;
-            facility.keep(&key, &results);
-            (results, "compiled")
+        let (results, made) = facility.recipe(("the XDP ingress program", &key), &mut || {
+            compiled(facility, (&named, &packages), build, pinned)
+        })?;
+        let from = match made {
+            Made::Kept => "kept",
+            Made::Built => "compiled",
         };
         let Some(object) = results.read(&format!("/{COMPILED}")) else {
             return Err(unsupported(format!(
@@ -702,7 +702,7 @@ mod tests {
 
     use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::{Facility, Package, Pinned};
+    use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Chosen, Packages};
     use atomos_modulekit::rootfs::Rootfs;
@@ -835,20 +835,24 @@ mod tests {
             Err(Refusal("the program's sources are atomos's own".to_owned()))
         }
 
-        fn built(&self, _: &[u8; 32]) -> Option<Rootfs> {
-            let kept = self.kept?;
-            let mut results = Rootfs::new();
-            results
-                .write(&format!("/{COMPILED}"), kept, 0o644)
-                .expect("written");
-            Some(results)
-        }
-
-        fn keep(&self, key: &[u8; 32], _: &Rootfs) {
+        fn recipe(
+            &self,
+            (_, key): (&str, &[u8; 32]),
+            build: &mut dyn FnMut() -> Result<Rootfs, Error>,
+        ) -> Result<(Rootfs, Made), Error> {
+            if let Some(kept) = self.kept {
+                let mut results = Rootfs::new();
+                results
+                    .write(&format!("/{COMPILED}"), kept, 0o644)
+                    .expect("written");
+                return Ok((results, Made::Kept));
+            }
+            let results = build()?;
             self.keys
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(*key);
+            Ok((results, Made::Built))
         }
 
         fn sign_module(&self, _: &[u8]) -> Result<Vec<u8>, Refusal> {
@@ -1236,11 +1240,12 @@ mod tests {
             fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
                 self.0.source(pinned)
             }
-            fn built(&self, _: &[u8; 32]) -> Option<Rootfs> {
-                Some(Rootfs::new())
-            }
-            fn keep(&self, key: &[u8; 32], result: &Rootfs) {
-                self.0.keep(key, result);
+            fn recipe(
+                &self,
+                _: (&str, &[u8; 32]),
+                _: &mut dyn FnMut() -> Result<Rootfs, Error>,
+            ) -> Result<(Rootfs, Made), Error> {
+                Ok((Rootfs::new(), Made::Kept))
             }
             fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
                 self.0.sign_module(module)

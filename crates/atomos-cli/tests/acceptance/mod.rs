@@ -24,6 +24,7 @@ pub(crate) mod pooled;
 pub(crate) mod portal;
 pub(crate) mod prober;
 pub(crate) mod projects;
+pub(crate) mod recipes;
 pub(crate) mod record;
 pub(crate) mod reproducible;
 pub(crate) mod rights;

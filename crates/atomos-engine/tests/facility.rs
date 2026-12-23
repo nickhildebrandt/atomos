@@ -15,7 +15,7 @@ use atomos_engine::index::Catalogue;
 use atomos_engine::resolve::Universe;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Unfetched;
-use atomos_modulekit::facility::{Package, Pinned};
+use atomos_modulekit::facility::{Made, Package, Pinned};
 use atomos_modulekit::rootfs::Rootfs;
 
 /// OpenZFS 2.4.5's clear-signed list of checksums.
@@ -363,6 +363,140 @@ fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
     );
 }
 
+/// The variable that makes this test binary a build of the recipe test
+/// below: the directory it builds in, its name and the recipe's key byte.
+const BUILDER: &str = "ATOMOS_ENGINE_FACILITY_BUILDER";
+
+/// One build of the recipe under `key` in the store at `directory`, as a
+/// process of its own: it says it began building, waits for its standard
+/// input to end before it builds, counts its build, and says where the
+/// result came from.
+fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
+    let cache = Cache::at(directory.join("cache")).expect("the store");
+    let (_, made) = facility::recipe(&cache, ("a recipe", &[key; 32]), &mut || {
+        std::fs::write(directory.join(format!("building-{name}")), b"").expect("said");
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut Vec::new()).expect("told");
+        let mut builds = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(directory.join("builds"))
+            .expect("counted");
+        std::io::Write::write_all(&mut builds, format!("{name}\n").as_bytes()).expect("counted");
+        let mut result = Rootfs::new();
+        result
+            .write("/modules/zfs.ko", name.as_bytes(), 0o644)
+            .expect("written");
+        Ok(result)
+    })
+    .expect("a result");
+    std::fs::write(directory.join(format!("made-{name}")), format!("{made:?}")).expect("said");
+}
+
+/// Requirement: two builds that ask for one recipe at once build it once --
+/// the second waits for the key and finds the result kept -- and a builder
+/// killed while it holds the key holds nobody up: the one that waited
+/// builds it. Technique: state transitions across processes of this test
+/// binary, the waiter seen blocked on the key in the kernel's list of
+/// locks, and the holder killed as a build is.
+#[test]
+fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nobody_up() {
+    if let Some(given) = std::env::var_os(BUILDER) {
+        let given = given.into_string().expect("ASCII");
+        let mut fields = given.split('\n');
+        let (Some(directory), Some(name), Some(key)) =
+            (fields.next(), fields.next(), fields.next())
+        else {
+            panic!("{given}: a directory, a name and a key");
+        };
+        a_builder(
+            std::path::Path::new(directory),
+            name,
+            key.parse().expect("a byte"),
+        );
+        return;
+    }
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let at = directory.path();
+    let builder = |name: &str, key: u8, told: std::process::Stdio| {
+        atomos_testkit::run::command(std::env::current_exe().expect("this test"))
+            .args([
+                "--exact",
+                "two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nobody_up",
+                "--test-threads=1",
+            ])
+            .env(BUILDER, format!("{}\n{name}\n{key}", at.display()))
+            .stdin(told)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::inherit())
+            .spawn()
+            .expect("started")
+    };
+    let deadline =
+        || std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
+    let until = |what: &str, holds: &dyn Fn() -> bool| {
+        let by = deadline();
+        while !holds() {
+            assert!(std::time::Instant::now() < by, "{what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    // Blocked on a lock, as the kernel lists it: `<n>: -> FLOCK ... <pid> ...`.
+    let blocked = |pid: u32| {
+        std::fs::read_to_string("/proc/locks").is_ok_and(|locks| {
+            locks.lines().any(|line| {
+                let mut fields = line.split_whitespace().skip(1);
+                fields.next() == Some("->")
+                    && fields
+                        .nth(3)
+                        .is_some_and(|holder| holder == pid.to_string())
+            })
+        })
+    };
+    let said = |name: &str| std::fs::read_to_string(at.join(format!("made-{name}"))).ok();
+    let builds = || std::fs::read_to_string(at.join("builds")).unwrap_or_default();
+
+    // Killed while it builds: the one that waited for it builds the recipe.
+    let mut first = builder("first", 1, std::process::Stdio::piped());
+    until("the first began building", &|| {
+        at.join("building-first").exists()
+    });
+    let second = builder("second", 1, std::process::Stdio::null());
+    until("the second waits for the key", &|| blocked(second.id()));
+    assert!(
+        !at.join("building-second").exists(),
+        "nor builds while it waits"
+    );
+    first.kill().expect("killed");
+    let _ = first.wait().expect("ended");
+    let ended = second.wait_with_output().expect("ended");
+    assert!(ended.status.success(), "the second went on: {ended:?}");
+    assert_eq!(said("second").as_deref(), Some("Built"));
+    assert_eq!(said("first"), None, "the first was killed before it said");
+    assert_eq!(builds(), "second\n", "built once, by the one that went on");
+
+    // Two at once: the one that holds the key builds, the other finds it kept.
+    let mut third = builder("third", 2, std::process::Stdio::piped());
+    until("the third began building", &|| {
+        at.join("building-third").exists()
+    });
+    let fourth = builder("fourth", 2, std::process::Stdio::null());
+    until("the fourth waits for the key", &|| blocked(fourth.id()));
+    drop(third.stdin.take());
+    assert!(third.wait().expect("ended").success(), "the third built");
+    let ended = fourth.wait_with_output().expect("ended");
+    assert!(ended.status.success(), "the fourth went on: {ended:?}");
+    assert_eq!(said("third").as_deref(), Some("Built"));
+    assert_eq!(said("fourth").as_deref(), Some("Kept"));
+    assert!(
+        !at.join("building-fourth").exists(),
+        "the fourth built nothing"
+    );
+    assert_eq!(builds(), "second\nthird\n", "each recipe built once");
+    let found =
+        facility::built(&Cache::at(at.join("cache")).expect("the store"), &[2; 32]).expect("kept");
+    assert_eq!(found.read("/modules/zfs.ko"), Some(&b"third"[..]));
+}
+
 #[test]
 fn builds_that_keep_one_key_at_once_leave_one_whole_result_and_nothing_aside() {
     // The acceptance tests share one store of recipe results: two of them
@@ -535,16 +669,23 @@ impl atomos_modulekit::module::Module for Recipe {
             })
             .expect("kept");
         say(String::from_utf8_lossy(&source).into_owned());
-        let mut result = Rootfs::new();
-        result.write("/out", b"built", 0o644).expect("written");
+        let result = || {
+            let mut result = Rootfs::new();
+            result.write("/out", b"built", 0o644).expect("written");
+            result
+        };
+        let (_, first) = facility
+            .recipe(("the test's recipe", &[1; 32]), &mut || Ok(result()))
+            .expect("built");
+        say(format!("first: {first:?}"));
+        let (found, again) = facility
+            .recipe(("the test's recipe", &[1; 32]), &mut || {
+                panic!("built again under a kept key")
+            })
+            .expect("kept");
         say(format!(
-            "built before: {}",
-            facility.built(&[1; 32]).is_some()
-        ));
-        facility.keep(&[1; 32], &result);
-        say(format!(
-            "built after: {}",
-            facility.built(&[1; 32]).is_some()
+            "again: {again:?}, the same: {}",
+            found.entries() == result().entries()
         ));
         say(format!(
             "signed: {:?}",
@@ -680,6 +821,12 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
         assert_eq!(image.read("/recipe"), Some(&b"installed"[..]));
     };
     built(Some(&supplies));
+    let asked = |made| facility::Asked {
+        what: "the test's recipe".to_owned(),
+        digest: [1; 32],
+        made,
+    };
+    assert_eq!(recipes.asked(), [asked(Made::Built), asked(Made::Kept)]);
     assert_eq!(
         said(),
         [
@@ -687,8 +834,8 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
             "3 packages",
             "held: true",
             "release",
-            "built before: false",
-            "built after: true",
+            "first: Built",
+            "again: Kept, the same: true",
             "signed: Ok(true)",
             "ran true dated Some(\"1796256000\")",
             "environment: None None true",

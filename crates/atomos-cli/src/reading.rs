@@ -811,8 +811,23 @@ pub(crate) fn trusting(config: &mut atomos_config::schema::Config, keys: &[&Path
     Ok(())
 }
 
+/// What binding a public half that is in none of the places it is looked
+/// for does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Absent {
+    /// Refuses, naming the command that makes it: a build's, whose image
+    /// is to trust it.
+    Refused,
+    /// Binds the public half of a pair made for the run and dropped with it:
+    /// a build of the recipes alone, which no such key reaches and which
+    /// ships nothing -- the only one that can name it
+    /// ([`crate::recipes::NothingShipped`]).
+    MadeForTheRun(crate::recipes::NothingShipped),
+}
+
 /// Each link's other end's public half, which the build of either end wrote
-/// beside the project (Q-274), read from the first of `keys` that has it.
+/// beside the project (Q-274), read from the first of `keys` that has it --
+/// or, in none of them, as `absent` says.
 ///
 /// # Errors
 ///
@@ -822,6 +837,7 @@ pub(crate) fn linking(
     display: &str,
     config: &mut atomos_config::schema::Config,
     keys: &[&Path],
+    absent: Absent,
 ) -> Result<()> {
     for link in &mut config.links {
         let name = atomos_config::project::LinkEnd::public_file(&link.name, &link.peer.name);
@@ -838,6 +854,12 @@ pub(crate) fn linking(
                     return Err(error).with_context(|| format!("reading {}", file.display()));
                 }
             }
+        }
+        if found.is_none() && matches!(absent, Absent::MadeForTheRun(_)) {
+            let made = atomos_engine::material::WireGuardPair::made()
+                .context("making a link's key for the run")?;
+            link.peer.key = Some(made.public().to_owned());
+            continue;
         }
         let Some((file, public)) = found else {
             anyhow::bail!(
@@ -867,10 +889,10 @@ pub(crate) fn linking(
 }
 
 /// The backup's public halves the machine is configured with (Q-454), read
-/// from the first of `keys` holding each: the hub's pulling and host keys a
-/// machine it pulls admits and knows, and its own signing key it verifies
-/// its snapshots by; and each pulled machine's host and fetching keys its
-/// hub knows and admits.
+/// from the first of `keys` holding each -- or, in none of them, as
+/// `absent` says: the hub's pulling and host keys a machine it pulls admits
+/// and knows, and its own signing key it verifies its snapshots by; and
+/// each pulled machine's host and fetching keys its hub knows and admits.
 ///
 /// One in none of them, naming the command that makes it, or one that is no
 /// SSH key.
@@ -878,18 +900,30 @@ pub(crate) fn backing_up(
     display: &str,
     config: &mut atomos_config::schema::Config,
     keys: &[&Path],
+    absent: Absent,
 ) -> Result<()> {
     use atomos_config::schema::backup;
     let Some(backed) = config.backup.as_mut() else {
         return Ok(());
     };
     if let Some(hub) = backed.to.as_mut() {
-        hub.key = Some(public_half(display, keys, &backup::pull_entry(&hub.name))?);
-        hub.host_key = Some(public_half(display, keys, &backup::host_entry(&hub.name))?);
+        hub.key = Some(public_half(
+            display,
+            keys,
+            &backup::pull_entry(&hub.name),
+            absent,
+        )?);
+        hub.host_key = Some(public_half(
+            display,
+            keys,
+            &backup::host_entry(&hub.name),
+            absent,
+        )?);
         backed.signer = Some(public_half(
             display,
             keys,
             &backup::signer_entry(&config.name.value),
+            absent,
         )?);
     }
     if let Some(holding) = backed.holding.as_mut() {
@@ -898,11 +932,13 @@ pub(crate) fn backing_up(
                 display,
                 keys,
                 &backup::host_entry(&source.name),
+                absent,
             )?);
             source.key = Some(public_half(
                 display,
                 keys,
                 &backup::restore_entry(&source.name),
+                absent,
             )?);
         }
     }
@@ -970,7 +1006,7 @@ pub(crate) fn restoring(
 
 /// The public half of the backup's key `entry`, as `authorized_keys` and
 /// `known_hosts` take it: its type and key, without the comment.
-fn public_half(display: &str, keys: &[&Path], entry: &str) -> Result<String> {
+fn public_half(display: &str, keys: &[&Path], entry: &str, absent: Absent) -> Result<String> {
     let name = atomos_config::schema::backup::public_file(entry);
     for keys in keys {
         let file = keys.join(&name);
@@ -991,6 +1027,16 @@ fn public_half(display: &str, keys: &[&Path], entry: &str) -> Result<String> {
                 return Err(error).with_context(|| format!("reading {}", file.display()));
             }
         }
+    }
+    if matches!(absent, Absent::MadeForTheRun(_)) {
+        let made = atomos_engine::material::made("made for the run")
+            .context("making a backup's key for the run")?;
+        let mut words = made.public().split_whitespace();
+        return Ok(format!(
+            "{} {}",
+            words.next().unwrap_or_default(),
+            words.next().unwrap_or_default()
+        ));
     }
     anyhow::bail!(
         "{display}: its backup is configured with the public half of {entry}, and {name} is not \
@@ -1272,8 +1318,8 @@ mod tests {
     use atomos_config::warnings::{self, Said, Warning};
 
     use super::{
-        Place, Reading, Saying, assembled, backing_up, cache_size, checked, hand_written, linking,
-        named_by_its_file, places, restoring, saying, warned,
+        Absent, Place, Reading, Saying, assembled, backing_up, cache_size, checked, hand_written,
+        linking, named_by_its_file, places, restoring, saying, warned,
     };
 
     /// The journal of one write, `id`, under `key`, in `directory`: the
@@ -1601,7 +1647,8 @@ mod tests {
         let file = "wireguard-ber-ham-gw-hamburg.pub";
         let linked = |keys: &[&Path]| {
             let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
-            linking("gw-berlin", &mut config, keys).map(|()| config.links[0].peer.key.clone())
+            linking("gw-berlin", &mut config, keys, Absent::Refused)
+                .map(|()| config.links[0].peer.key.clone())
         };
         // In none of the places it is looked for: the command that makes it
         // anew.
@@ -1610,6 +1657,22 @@ mod tests {
             said.contains(file) && said.contains("`atomos vault rotate ber-ham`"),
             "{said}"
         );
+        // For a run of the recipes alone: a key made for the run, a new one
+        // each time.
+        let made = || {
+            let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
+            linking(
+                "gw-berlin",
+                &mut config,
+                &[&keys],
+                Absent::MadeForTheRun(crate::recipes::NothingShipped::for_a_test()),
+            )
+            .expect("made");
+            config.links[0].peer.key.clone().expect("bound")
+        };
+        let (one, other) = (made(), made());
+        assert!(atomos_config::schema::wireguard::public_key(&one), "{one}");
+        assert_ne!(one, other, "made for each run");
         // Something there that is no key.
         std::fs::write(shared.join(file), "not a key\n").expect("written");
         let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("no key"));
@@ -1734,7 +1797,7 @@ mod tests {
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
         let backed = |name: &str| {
             let (mut config, _) = assembled(&project, name).expect("assembled");
-            backing_up(name, &mut config, &[&keys]).map(|()| config.backup)
+            backing_up(name, &mut config, &[&keys], Absent::Refused).map(|()| config.backup)
         };
         // In none of the places it is looked for: the command that makes it.
         let said = format!("{:#}", backed("files").expect_err("not there"));
@@ -1742,6 +1805,28 @@ mod tests {
             said.contains("backup-pull-keeper.pub")
                 && said.contains("`atomos vault rotate backup_pull_keeper`"),
             "{said}"
+        );
+        // For a run of the recipes alone: each half made for the run, as the
+        // build writes one, without its comment.
+        let (mut config, _) = assembled(&project, "files").expect("assembled");
+        backing_up(
+            "files",
+            &mut config,
+            &[&keys],
+            Absent::MadeForTheRun(crate::recipes::NothingShipped::for_a_test()),
+        )
+        .expect("made");
+        let made = config
+            .backup
+            .expect("backed up")
+            .to
+            .expect("a hub")
+            .key
+            .expect("bound");
+        let words: Vec<&str> = made.split(' ').collect();
+        assert!(
+            matches!(words.as_slice(), ["ssh-ed25519", key] if key.starts_with("AAAAC3NzaC1lZDI1NTE5")),
+            "{made}"
         );
         // Something there that is no key: refused, naming it.
         std::fs::write(keys.join("backup-pull-keeper.pub"), "not a key\n").expect("written");
@@ -1776,7 +1861,7 @@ mod tests {
         // A machine of no backup is told nothing.
         let (mut config, _) = assembled(&project, "files").expect("assembled");
         config.backup = None;
-        backing_up("files", &mut config, &[&keys]).expect("nothing to read");
+        backing_up("files", &mut config, &[&keys], Absent::Refused).expect("nothing to read");
         // And a place that cannot be read is said, not passed over.
         std::fs::remove_file(keys.join("backup-pull-keeper.pub")).expect("removed");
         std::fs::create_dir(keys.join("backup-pull-keeper.pub")).expect("a folder");

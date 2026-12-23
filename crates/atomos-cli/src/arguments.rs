@@ -425,6 +425,23 @@ pub enum Command {
         /// Without it a build without the key is refused (decision 0065).
         #[arg(long)]
         new_pcr_policy_key: bool,
+
+        /// Build only the configuration's recipes -- what its steps build
+        /// from source, OpenZFS for the image's kernel and the XDP ingress
+        /// program -- into the cache, and say of each whether it was there
+        /// or built: for a build machine whose cache is to hold them before
+        /// its builds start. No image, record or key is written, and so no
+        /// option of one is taken.
+        #[arg(
+            long,
+            help_heading = "Development options",
+            conflicts_with_all = [
+                "output", "init", "keys", "settings", "for_a_test", "keyring", "dyndns",
+                "node", "pools", "update", "threats", "ingress", "manual", "desktop",
+                "from_record", "locked", "new_pcr_policy_key", "cache_size",
+            ]
+        )]
+        recipes_only: bool,
     },
 
     /// Test an image: boot it beside a machine on every one of its networks,

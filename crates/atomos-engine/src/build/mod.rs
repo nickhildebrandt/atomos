@@ -71,6 +71,25 @@ pub struct Assembled {
     pub material: Material,
     /// What this build fetched, for its summary.
     pub fetched: atomos_oci::fetch::Totals,
+    /// Every recipe a step that ran asked for, in order
+    /// ([`crate::facility::Recipes::asked`]).
+    pub recipes: Vec<crate::facility::Asked>,
+}
+
+/// What a build of a configuration's recipes alone found of them
+/// ([`recipes`]).
+#[derive(Debug, Default)]
+pub struct Prebuilt {
+    /// How many steps of the plan ran, the first through the last that
+    /// builds from source: none where no step does.
+    pub steps: usize,
+    /// Every recipe a step that ran asked for, in order: what it makes, its
+    /// key, and whether it was in the cache or built.
+    pub asked: Vec<crate::facility::Asked>,
+    /// The steps that build from source whose whole result was in the cache,
+    /// as their module and summary: their recipes were asked for by the
+    /// build that kept it, not by this one.
+    pub kept: Vec<(String, String)>,
 }
 
 /// What a build did.
@@ -1409,6 +1428,57 @@ pub fn assemble(
     overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))
 }
 
+/// Run the steps of `prepared`'s plan the first through the last that builds
+/// from source in the facility (decision 0056), and say what each recipe
+/// they asked for was: in the cache, or built and kept there -- so that a
+/// build machine's cache holds them before the builds that need them start.
+/// Nothing is made of the result: no image, no record. A plan with no such
+/// step runs nothing.
+///
+/// # Errors
+///
+/// [`Error`], naming which piece failed and what it said.
+pub fn recipes(
+    (config, registry, sources): (&Config, &Registry, &Sources),
+    (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
+    cache: &Cache,
+    mut prepared: Prepared,
+    progress: &dyn Progress,
+) -> Result<Prebuilt, Error> {
+    let from_source = |planned: &plan::Planned| {
+        registry
+            .get(planned.module)
+            .is_some_and(atomos_modulekit::module::Module::builds_from_source)
+    };
+    let Some(last) = prepared.plan.steps.iter().rposition(from_source) else {
+        return Ok(Prebuilt::default());
+    };
+    prepared.plan.steps.truncate(last + 1);
+    let stages = prepared.stages(config);
+    let (assembled, overran) =
+        crate::watchdog::within(stages.bounds(), (progress, sandbox), None, |watching| {
+            assembled(
+                (config, registry, sources),
+                (sandbox, signer),
+                cache,
+                prepared,
+                stages.at(),
+                watching,
+            )
+        });
+    let assembled = overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))?;
+    let kept = (assembled.plan.steps.iter())
+        .zip(&assembled.report.from_cache)
+        .filter(|(planned, from_cache)| **from_cache && from_source(planned))
+        .map(|(planned, _)| (planned.module.to_owned(), planned.step.summary.clone()))
+        .collect();
+    Ok(Prebuilt {
+        steps: last + 1,
+        asked: assembled.recipes,
+        kept,
+    })
+}
+
 /// Say to whoever watches what each step that installs packages may take
 /// besides its own limit: what they weigh, what an earlier step installs
 /// counted there (decision 0051). `first` is the first step's stage.
@@ -1479,12 +1549,7 @@ fn assembled(
 ) -> Result<Assembled, Error> {
     let (recorded, locking) = (prepared.recorded.take(), prepared.locking.take());
     let fetcher = prepared.fetcher.take().unwrap_or_default();
-    let Prepared {
-        material,
-        plan,
-        aux,
-        ..
-    } = prepared;
+    let (material, plan, aux) = (prepared.material, prepared.plan, prepared.aux);
     let from_source = builds_from_source(&plan, registry);
     // Before the archive is asked: a build whose first package step cannot
     // run should say so before anything is downloaded (§13: both paths).
@@ -1597,6 +1662,7 @@ fn assembled(
         rootfs,
         material,
         fetched: fetcher.totals(),
+        recipes: recipes.asked(),
     })
 }
 
@@ -1650,7 +1716,14 @@ fn pinned(
     };
     progress::stage(progress, stage, || {
         let now = std::time::SystemTime::now();
-        crate::download::pinned((config, registry), (&plan, aux), locking, fetching, now)
+        let pinned =
+            crate::download::pinned((config, registry), (&plan, aux), locking, fetching, now);
+        // Derived again, as many steps as it was given: a build of the
+        // recipes alone runs the first few ([`recipes`]).
+        pinned.map(|(mut pinned, pins)| {
+            pinned.steps.truncate(plan.len());
+            (pinned, pins)
+        })
     })
 }
 
