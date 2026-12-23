@@ -233,6 +233,28 @@ icons the about dialog shows:
    - the interaction review (R23.14);
    - the measured numbers.
 
+## Every port's specification
+
+The specification each port starts with (step 0), one a port:
+
+| Port | What it ports |
+|---|---|
+| [`ports/calculator.md`](ports/calculator.md) | GNOME Calculator 51.1, the pilot |
+| [`ports/camera.md`](ports/camera.md) | GNOME Camera (Snapshot) |
+| [`ports/clocks.md`](ports/clocks.md) | GNOME Clocks 51.0 |
+| [`ports/compositor.md`](ports/compositor.md) | Mutter and gnome-shell 51, onto Smithay |
+| [`ports/console.md`](ports/console.md) | GNOME Console 51.0 |
+| [`ports/file-roller.md`](ports/file-roller.md) | GNOME File Roller 44.8, the Archive Manager |
+| [`ports/files.md`](ports/files.md) | GNOME Files 52.alpha |
+| [`ports/notifications.md`](ports/notifications.md) | the notification daemon |
+| [`ports/polkit-agent.md`](ports/polkit-agent.md) | GNOME Shell's polkit agent |
+| [`ports/settings.md`](ports/settings.md) | GNOME Settings 52.alpha, its first slice |
+| [`ports/shell.md`](ports/shell.md) | the shell's top bar, overview and switcher |
+| [`ports/sound-recorder.md`](ports/sound-recorder.md) | GNOME Sound Recorder (Vocalis) |
+| [`ports/system-monitor.md`](ports/system-monitor.md) | GNOME System Monitor |
+| [`ports/text-editor.md`](ports/text-editor.md) | GNOME Text Editor 51.0 |
+| [`ports/weather.md`](ports/weather.md) | GNOME Weather 50.0 |
+
 ## The Calculator, for reference
 
 | Step | Where it is |
