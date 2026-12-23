@@ -61,7 +61,7 @@ accident — which is how ports get left open.
 | Block | Shape | What it says |
 | --- | --- | --- |
 | `name` | string | **The project's**: the machine's entry in `atomos.project.yaml`, never its file. Identifies the build and is its host name, and is written into the image's identity — so renaming re-runs that step and every one after it |
-| `description` | string | For a human reader |
+| `description` | string | For a human reader: the machine's name for a person ([identity](../modules/identity.md)) |
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
 | `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block, and each a choice ([decision 0100](../decisions/0100-no-implicit-choices.md)): the console's keyboard layout, written on every machine -- `us` the recommendation, which `atomos init` writes --; the locale, written on every machine -- `C.UTF-8` recommended where nobody sits at it, a person's language where people use it --; and `sleep`, written on a machine that provides nothing and refused on one that provides something, which never sleeps: `allowed`, the recommendation, or `never`, the lid, the keys and idling ignored ([sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
@@ -114,9 +114,11 @@ before LTS ends, on 2030-06-30 ([`debian-support-ending`](../warnings/debian-sup
 says `release:` is refused, because a field that is read and ignored is a
 configuration whose author believes something false.
 
-Which codename `stable` meant for one build is read back out of the image —
-`VERSION_CODENAME` in `/usr/lib/os-release` — and the package sources are written
-for that codename, so they can never name a suite the image is not.
+Which Debian an image's packages are is read back from what `base-files`
+says, `/etc/debian_version` — `13` and a point release, which is no other
+Debian — and not from `os-release`, which says what the system is: atomos
+([identity](../modules/identity.md), M24.56). The package sources name
+trixie's suites, from the one place the release is named.
 
 All four components are active on every target:
 

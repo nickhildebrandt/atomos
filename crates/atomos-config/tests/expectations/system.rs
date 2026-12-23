@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Check, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Level, derive};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -42,6 +42,9 @@ fn a_minimal_file_still_makes_claims() {
         "system:keyboard/file",
         "system:locale/file",
         "identity:image_id",
+        "identity:named",
+        "identity:hostnamectl",
+        "identity:issue",
     ] {
         assert!(ids.contains(expected), "missing {expected} from {ids:?}");
     }
@@ -240,16 +243,80 @@ fn identifiers_are_unique() {
 #[test]
 fn a_description_is_claimed_when_present_and_not_when_absent() {
     let with = claims("description: a gateway\n");
+    let claim = with
+        .iter()
+        .find(|expectation| expectation.id == "identity:pretty_hostname")
+        .expect("claimed");
     assert!(
-        with.iter()
-            .any(|expectation| expectation.id == "identity:pretty_name")
+        matches!(&claim.check, Check::FileContains { path, needle }
+            if path == "/etc/machine-info" && needle == "PRETTY_HOSTNAME=\"a gateway\""),
+        "{:?}",
+        claim.check
     );
 
     let without = claims("");
     assert!(
         !without
             .iter()
-            .any(|expectation| expectation.id == "identity:pretty_name")
+            .any(|expectation| expectation.id == "identity:pretty_hostname")
+    );
+}
+
+/// Requirement: M24.56, the running system names itself atomos with the
+/// release that built it -- in os-release, hostnamectl and a console's
+/// login -- and each claim can be shown to fail. Technique: the claims of
+/// an empty file. Oracle: the release every program says
+/// (`atomos_config::os_release`), and a breaker that changes what each reads.
+#[test]
+fn the_running_system_is_claimed_to_name_itself_atomos_with_its_release() {
+    let expectations = claims("");
+    let version = atomos_config::os_release::VERSION;
+    let needle = |id: &str| match expectations
+        .iter()
+        .find(|expectation| expectation.id == id)
+        .map(|expectation| (&expectation.check, &expectation.breaker))
+    {
+        Some((
+            Check::CommandOutputContains { needle, .. },
+            Breaker::Commands { breaks, mends },
+        )) => {
+            assert!(
+                breaks.contains("/etc/os-release") && breaks.contains("ID=debian"),
+                "{breaks}"
+            );
+            assert!(mends.contains("umount /etc/os-release"), "{mends}");
+            needle.clone()
+        }
+        other => panic!("{id}: {other:?}"),
+    };
+    assert_eq!(
+        needle("identity:named"),
+        format!("NAME=atomos ID=atomos VERSION_ID={version}")
+    );
+    assert_eq!(
+        needle("identity:hostnamectl"),
+        format!("Operating System: atomos {version}")
+    );
+    assert_eq!(needle("identity:issue"), format!("atomos {version}"));
+}
+
+/// Requirement: Q-099, a copy that replaces a file atomos writes is the
+/// copy's, so what atomos would have said of it is not claimed. Technique:
+/// with and without the copy. Oracle: the claim's presence.
+#[test]
+fn a_login_banner_of_one_s_own_takes_the_issue_claim_with_it() {
+    let replaced =
+        claims("files:\n  - from: ./issue\n    to: /etc/issue\n    replaces_atomos: true\n");
+    assert!(
+        !replaced
+            .iter()
+            .any(|expectation| expectation.id == "identity:issue")
+    );
+    let beside = claims("files:\n  - from: ./notice\n    to: /etc/issue.d/notice.issue\n");
+    assert!(
+        beside
+            .iter()
+            .any(|expectation| expectation.id == "identity:issue")
     );
 }
 

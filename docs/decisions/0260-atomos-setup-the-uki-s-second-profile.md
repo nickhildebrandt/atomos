@@ -51,7 +51,10 @@ none, and was wrong: the measurement says nothing where it succeeds.)
      `TITLE=atomos Setup`, `.cmdline`, the image's line and
      `systemd.unit=atomos-setup.target` after it, and `.osrel`, the
      image's without its sort key (`IMAGE_ID=`, `ID=`), named `atomos`
-     where nothing else names it. systemd-boot sorts an entry without a
+     where nothing else names it -- *since 2026-12-23 (M24.56) nothing is
+     added: the `identity` module writes `NAME` and `PRETTY_NAME`, atomos's,
+     into every image, so the fallback could no longer run and was
+     removed*. systemd-boot sorts an entry without a
      sort key after every entry with one, so every version's system comes
      first in its menu and is the one it starts by default.
 

@@ -45,8 +45,10 @@ pub struct Manifest {
     pub image: Image,
     /// Every file the build wrote, one per format (Q-085).
     pub outputs: Vec<Output>,
-    /// The Debian release its root was laid from, by its codename, as the
-    /// image's own `os-release` says.
+    /// The Debian release its root was laid from, by its codename:
+    /// [`atomos_config::debian::RELEASE`], trixie, the release whose number
+    /// the image's `/etc/debian_version` says (the file `base-files` writes;
+    /// `os-release` says atomos, M24.56).
     pub release: String,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,

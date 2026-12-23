@@ -466,7 +466,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  150                                                                                │
+│ Expectations  153                                                                                │
 │ Build steps   18                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -513,7 +513,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  368                                                                                │
+│ Expectations  371                                                                                │
 │ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -631,7 +631,7 @@ machine with a pool keeps what it writes there, one without is stateless — eac
 with what it was derived from (§6a). They are always in the summary, of
 `validate` and of `build` alike, because a derived decision only somebody who
 asked for it can see is a silent one for everybody else. `build` adds one more:
-which Debian release `stable` meant for that build.
+which Debian release the image's packages are, as `base-files` says it.
 
 **Warnings** come last, all of them together, each by its identifier in
 [the catalogue](warnings/README.md), whose page says why it warns and what to
@@ -669,7 +669,10 @@ $ atomos validate examples/office/gw01.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
 │ identity:image_id               level One    from atomos.project.yaml: machines.name:45          │
-│ identity:pretty_name            level One    from description:12                                 │
+│ identity:named                  level Two    from atomos.project.yaml: machines.name:45          │
+│ identity:hostnamectl            level Three  from atomos.project.yaml: machines.name:45          │
+│ identity:issue                  level Two    from atomos.project.yaml: machines.name:45          │
+│ identity:pretty_hostname        level One    from description:12                                 │
 │ system:hostname/file            level One    from atomos.project.yaml: machines.name:45          │
 │ system:hostname/live            level Three  from atomos.project.yaml: machines.name:45          │
 │ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │

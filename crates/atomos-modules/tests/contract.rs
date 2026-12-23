@@ -204,7 +204,10 @@ const ROWS: &[Row] = &[
     Row {
         id: "identity",
         claims: Claimed::Ids(&["identity:", "target:", "boot:machine_id_kept"]),
-        oracle: Tests(&["a_description_a_shell_would_read_differently_is_written_as_it_was_meant"]),
+        oracle: Tests(&[
+            "the_system_names_itself_atomos_with_atomos_s_version",
+            "a_description_a_shell_would_read_differently_is_written_as_it_was_meant",
+        ]),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },

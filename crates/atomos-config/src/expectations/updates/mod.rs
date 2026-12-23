@@ -1212,7 +1212,7 @@ mod tests {
         let log = at.join("said");
         std::fs::write(&log, said).expect("written");
         let os_release = at.join("os-release");
-        std::fs::write(&os_release, format!("ID=debian\nIMAGE_VERSION={version}\n"))
+        std::fs::write(&os_release, format!("ID=atomos\nIMAGE_VERSION={version}\n"))
             .expect("written");
         if let Some(count) = count {
             std::fs::write(&kept, count.to_be_bytes()).expect("written");
@@ -1976,7 +1976,7 @@ mod tests {
         } else {
             String::new()
         };
-        std::fs::write(&os_release, format!("ID=debian\n{line}")).expect("written");
+        std::fs::write(&os_release, format!("ID=atomos\n{line}")).expect("written");
         // A stand-in that answers the next of `states` each time it is run.
         let answers = states.join("\n") + "\n";
         std::fs::write(at.join("answers"), answers).expect("written");

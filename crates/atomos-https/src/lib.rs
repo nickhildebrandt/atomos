@@ -14,6 +14,10 @@
 //! so it depends on `atomos-cryptography`, `atomos-secret` and `ureq` alone
 //! (section 5).
 //!
+//! Every agent names itself as the system does, `atomos/<version>`
+//! ([`USER_AGENT`]), whoever made its configuration: the one identity
+//! `os-release` says, never a library's.
+//!
 //! A request that fails is said as a [`Failure`]: `ureq`'s error without the
 //! address, which `ureq` says in some of its words and which may carry a key
 //! in its path or its query, so that a crate a secret passes through holds a
@@ -104,9 +108,22 @@ pub fn agent(config: Configuration) -> ureq::Agent {
     agent_resolving(config, Patient::default())
 }
 
-/// `config` finished: no proxy, the environment's least of all.
+/// How an HTTP client of atomos's names itself (RFC 9110, 10.1.5): one
+/// product, the system's name and its release, as its `os-release` says them
+/// (M24.56) -- nothing of the machine or of a person. The release is the
+/// workspace's version, the one every program says (decision 0068), as Cargo
+/// states it to this crate: `atomos-version`'s build script runs again on
+/// every commit, and this library, below every client, would with it.
+pub const USER_AGENT: &str = concat!("atomos/", env!("CARGO_PKG_VERSION"));
+
+/// `config` finished: no proxy, the environment's least of all, and the
+/// system's own name for a user agent, [`USER_AGENT`]
+/// (`atomos/<version>`, M24.56) -- not `ureq`'s, which names a library, and
+/// not one of each client's making. A request whose service asks, in its
+/// terms, to be told the program says its own in its header, which `ureq`
+/// sends in place of this one.
 fn finished(config: Configuration) -> ureq::config::Config {
-    config.proxy(None).build()
+    config.proxy(None).user_agent(USER_AGENT).build()
 }
 
 /// How many times a name is asked where the answer is that the failure is
@@ -1458,6 +1475,71 @@ mod tests {
                 _ => Err(ureq::Error::HostNotFound),
             }
         }
+    }
+
+    /// The head a request of `agent` to a server of the test's own sends,
+    /// with `named` as its own `User-Agent` header where it gives one.
+    fn head_sent(agent: &ureq::Agent, named: Option<&str>) -> String {
+        let (port, server) = heard_once(OK);
+        let request = agent.get(&format!("http://127.0.0.1:{port}/"));
+        let request = match named {
+            Some(named) => request.header("User-Agent", named),
+            None => request,
+        };
+        let answered = request.call().map(|answer| answer.status().as_u16());
+        let head = server.join().expect("the server");
+        assert_eq!(answered.ok(), Some(200), "{head}");
+        // A field's name is the same in any case (RFC 9110 5.1).
+        head.to_ascii_lowercase()
+    }
+
+    /// Requirement: M24.56, the agent's name is one product, the system's
+    /// name and the workspace's version said apart. Technique:
+    /// specification check. Oracle: RFC 9110 10.1.5's `product = token
+    /// ["/" product-version]`, its token RFC 9110 5.6.2's characters.
+    #[test]
+    fn the_user_agent_is_one_product_the_name_and_the_version() {
+        let token = |text: &str| {
+            !text.is_empty()
+                && text
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+        };
+        let (name, version) = super::USER_AGENT
+            .split_once('/')
+            .expect("a product version");
+        assert_eq!((name, version), ("atomos", env!("CARGO_PKG_VERSION")));
+        assert!(token(name) && token(version), "{}", super::USER_AGENT);
+    }
+
+    /// Requirement: M24.56, every client names the system as its
+    /// `os-release` does, and a service's terms may ask for the program.
+    /// Technique: one request per way an agent is made. Oracle: the head
+    /// the server received (RFC 9110 10.1.5).
+    #[test]
+    fn every_agent_names_the_system_unless_its_request_names_the_program() {
+        let named = format!("\r\nuser-agent: {}\r\n", super::USER_AGENT);
+        // Whatever the configuration said: a client of its own making, and
+        // ureq's own.
+        let own = config().user_agent("another/1");
+        for agent in [
+            super::agent_resolving(config(), Loopback),
+            super::agent_resolving(own, Loopback),
+        ] {
+            let head = head_sent(&agent, None);
+            assert!(head.contains(&named), "{head}");
+            assert_eq!(head.matches("user-agent:").count(), 1, "{head}");
+        }
+        // A request that names its program, as MET's terms ask.
+        let head = head_sent(
+            &super::agent_resolving(config(), Loopback),
+            Some("atomos-forecasts/1"),
+        );
+        assert!(
+            head.contains("\r\nuser-agent: atomos-forecasts/1\r\n"),
+            "{head}"
+        );
+        assert_eq!(head.matches("user-agent:").count(), 1, "{head}");
     }
 
     #[test]
