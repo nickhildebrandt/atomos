@@ -30,7 +30,7 @@ use atomos_desktop_testkit::session::{self, Services};
 use super::{
     act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, enabled, laid_out,
     made, made_of, names, opened, part, registered, respond, said, scratch, select, settled,
-    toasted, until, window,
+    toasted, until, until_telling, window,
 };
 
 /// The tests of this module.
@@ -93,8 +93,13 @@ fn operated(name: &str) -> (Window, tempfile::TempDir, PathBuf) {
 }
 
 /// Runs the main context until the session's work has ended.
+#[track_caller]
 fn idle(window: &Window) {
-    until("the work ends", || !window.session().busy());
+    until_telling(
+        "the work ends",
+        || !window.session().busy(),
+        || super::state(window),
+    );
 }
 
 /// Waits until the window says an extraction ended, and closes the toast,
@@ -313,7 +318,11 @@ fn extract_answering(
     for answer in answers {
         respond(window, answer);
     }
-    until("the extraction ends", || ended.get().is_some());
+    until_telling(
+        "the extraction ends",
+        || ended.get().is_some(),
+        || super::state(window),
+    );
     ended.get().unwrap_or(false)
 }
 

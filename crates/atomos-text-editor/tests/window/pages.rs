@@ -14,7 +14,7 @@ use std::future::Future;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
@@ -242,8 +242,8 @@ fn finished<T: 'static>(what: &str, future: impl Future<Output = T> + 'static) -
 
 /// Runs the main loop for `pause`.
 fn rested(pause: Duration) {
-    let end = Instant::now() + pause;
-    until("a pause", || Instant::now() >= end);
+    atomos_desktop_testkit::main_loop::passed(pause);
+    settled();
 }
 
 /// The page of `document`, added to `window` and shown.

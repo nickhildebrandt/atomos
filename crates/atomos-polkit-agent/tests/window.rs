@@ -27,7 +27,6 @@ mod program_tests;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
@@ -38,9 +37,10 @@ use atomos_polkit_agent::dialog::Dialog;
 use atomos_polkit_agent::interface;
 use atomos_polkit_agent::session::Session;
 use atomos_testkit::bus::Configuration;
-use atomos_testkit::timeout::Timeout;
 
 use fakes::{Helper, Polkitd, Said, Script, World};
+
+pub(crate) use atomos_desktop_testkit::main_loop::until;
 
 fn main() -> ExitCode {
     let mut tests = Vec::new();
@@ -49,6 +49,7 @@ fn main() -> ExitCode {
     tests.extend(dialog_tests::dialog_tests());
     tests.extend(program_tests::program_tests());
     Harness::new(tests)
+        .language(atomos_polkit_agent::program::translate_from)
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         // Watched as well: the breakers read what the agent sent.
         .system_bus(
@@ -72,18 +73,6 @@ pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
 pub(crate) fn settled() {
     let context = glib::MainContext::default();
     while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    settled();
 }
 
 /// Waits for `future` on the main context, an answer's timeout at most.

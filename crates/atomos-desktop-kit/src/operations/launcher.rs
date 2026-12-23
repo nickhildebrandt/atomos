@@ -87,6 +87,7 @@ pub(super) fn told(application: &Application, identifier: &str, progress: Option
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::floats;
     use proptest::prelude::*;
 
     use super::{PROGRESS, PROGRESS_VISIBLE, percent, properties, uri};
@@ -130,7 +131,7 @@ mod tests {
         /// Every fraction is a percent from 0 to 100, never moving back as
         /// the fraction moves on.
         #[test]
-        fn percent_is_bounded_and_monotonic(first in 0.0_f64..=1.0, second in 0.0_f64..=1.0) {
+        fn percent_is_bounded_and_monotonic(first in floats::within(0.0_f64..=1.0), second in floats::within(0.0_f64..=1.0)) {
             let (low, high) = if first <= second { (first, second) } else { (second, first) };
             prop_assert!(percent(low) <= percent(high));
             prop_assert!(percent(high) <= 100);

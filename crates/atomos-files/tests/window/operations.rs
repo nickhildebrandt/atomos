@@ -18,6 +18,7 @@ use atomos_activation::{self as activation, Request};
 use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::activation::{App, tokens};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::until_telling;
 use atomos_files::browser::{State, starred_file};
 use atomos_files::history::History;
 use atomos_files::item::Item;
@@ -28,7 +29,6 @@ use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 use atomos_files_model::starred::Starred;
 use atomos_files_model::thumbnail;
-use atomos_testkit::timeout::Timeout;
 
 use super::{
     AtHome, act, broken_trash, descendants, dialog, dismissed, enabled, history, image, loaded,
@@ -181,17 +181,17 @@ fn ended() {
 /// where `listed` is false.
 #[track_caller]
 fn listing(window: &Window, name: &str, listed: bool) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while names(window).iter().any(|shown| shown == name) != listed {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{name} listed: {listed} did not happen in time; listed: {:?} in {:?}",
-            names(window),
-            window.browser().place()
-        );
-        settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    until_telling(
+        &format!("{name} listed: {listed}"),
+        || names(window).iter().any(|shown| shown == name) == listed,
+        || {
+            format!(
+                "listed: {:?} in {:?}",
+                names(window),
+                window.browser().place()
+            )
+        },
+    );
 }
 
 /// Selects `chosen` once the window lists them all.
@@ -1164,23 +1164,22 @@ pub(crate) fn apps() {
             gio::AppInfo::default_for_type("audio/mpeg", false).and_then(|app| app.id()),
         )
     };
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    loop {
-        let (plain, sound) = found();
-        if plain.is_some_and(|id| id == format!("{VIEWER}.desktop")) && sound.is_some() {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "GIO knows the apps: {:?}",
-            gio::AppInfo::all()
-                .iter()
-                .map(AppInfoExt::id)
-                .collect::<Vec<_>>()
-        );
-        settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    until_telling(
+        "GIO knows the apps",
+        || {
+            let (plain, sound) = found();
+            plain.is_some_and(|id| id == format!("{VIEWER}.desktop")) && sound.is_some()
+        },
+        || {
+            format!(
+                "GIO knows {:?}",
+                gio::AppInfo::all()
+                    .iter()
+                    .map(AppInfoExt::id)
+                    .collect::<Vec<_>>()
+            )
+        },
+    );
 }
 
 /// A folder opened goes there; a file without an app, or whose app is

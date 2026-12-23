@@ -11,7 +11,6 @@ use atomos_calculator::names::Names;
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::{View, keys as setting};
 use atomos_calculator::window::Window;
-use atomos_testkit::timeout::Timeout;
 
 use super::{keyed, on, press, said, settled, solved, window};
 
@@ -127,11 +126,10 @@ pub(crate) fn calculating() {
     assert!(equation.in_solve());
     equation.solve();
     equation.factorise();
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while equation.status() != "Calculating" {
-        assert!(std::time::Instant::now() < deadline, "no progress said");
-        glib::MainContext::default().iteration(true);
-    }
+    // Only until it is said: what is pending after is the solve itself.
+    atomos_desktop_testkit::main_loop::until_only("the progress said", || {
+        equation.status() == "Calculating"
+    });
     equation.clear();
     solved(&equation);
     assert_eq!(equation.display(), "");

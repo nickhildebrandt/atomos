@@ -31,7 +31,7 @@ use atomos_desktop_testkit::picture;
 use crate::stopwatch::pictured;
 use crate::{
     act, clock, dialog, engine, fresh_settings, key_pressed, narrowest, of_type, part, routed,
-    said, settled, test, toasted, undo, until, window_with,
+    said, settled, test, toasted, undo, until_only, window_with,
 };
 
 /// The places of the world clocks the tests show.
@@ -321,12 +321,12 @@ fn selected_and_deleted() {
         assert!(!window.is_selecting(), "{panel:?}: deleting ends it");
         assert!(!bar.is_revealed());
         assert!(new_button.is_visible());
-        until("one deleted", || {
+        until_only("one deleted", || {
             listed_rows(&window, panel).len() == before - 1
         });
         toasted(&window, " deleted");
         undo(&window);
-        until("the item back", || {
+        until_only("the item back", || {
             listed_rows(&window, panel).len() == before
         });
         assert!(
@@ -362,18 +362,18 @@ fn deleted_by_rows() {
             .and_downcast::<gtk::Button>()
             .unwrap_or_else(|| panic!("{panel:?}: no delete button"));
         delete.emit_clicked();
-        until("one deleted", || {
+        until_only("one deleted", || {
             listed_rows(&window, panel).len() == before - 1
         });
         toasted(&window, "1 ");
         undo(&window);
-        until("the item back", || {
+        until_only("the item back", || {
             listed_rows(&window, panel).len() == before
         });
         assert!(delete_first(&window, panel, false).is_none(), "{panel:?}");
         let toast =
             delete_first(&window, panel, true).unwrap_or_else(|| panic!("{panel:?}: no toast"));
-        until("one deleted", || {
+        until_only("one deleted", || {
             listed_rows(&window, panel).len() == before - 1
         });
         toast.dismiss();
@@ -427,11 +427,11 @@ fn selected_by_keys() {
         assert!(!deletes(&window));
         act(&window, "win.select-all", None);
         act(&window, "win.delete-selected", None);
-        until("all deleted", || listed_rows(&window, panel).is_empty());
+        until_only("all deleted", || listed_rows(&window, panel).is_empty());
         toasted(&window, " deleted");
         assert!(!window.is_selecting());
         undo(&window);
-        until("the items back", || {
+        until_only("the items back", || {
             listed_rows(&window, panel).len() == before
         });
         // Without a selection, Delete deletes nothing, even an item
@@ -480,7 +480,7 @@ fn keys_routed() {
             .count();
         assert_eq!(checked, before, "{panel:?}: every item selected");
         assert!(routed(&window, gtk::gdk::Key::Delete, none), "{panel:?}");
-        until("all deleted", || listed_rows(&window, panel).is_empty());
+        until_only("all deleted", || listed_rows(&window, panel).is_empty());
         toasted(&window, " deleted");
         window.destroy();
     }
@@ -631,7 +631,7 @@ fn undo_within_bounds() {
         .delete(std::slice::from_ref(&berlin))
         .unwrap_or_else(|| panic!("no toast"));
     world.add(PLACES[0]);
-    until("Berlin added again", || world.item(PLACES[0]).is_some());
+    until_only("Berlin added again", || world.item(PLACES[0]).is_some());
     // Its Undo, as the toast's button gives it.
     toast.emit_by_name::<()>("button-clicked", &[]);
     settled();
@@ -687,6 +687,6 @@ fn enter_accepts() {
     let entry = edit.name_entry();
     entry.set_text("Green Tea");
     entry.emit_by_name::<()>("entry-activated", &[]);
-    until("the timer renamed", || tea.name() == "Green Tea");
+    until_only("the timer renamed", || tea.name() == "Green Tea");
     window.destroy();
 }

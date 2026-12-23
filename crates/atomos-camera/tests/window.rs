@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_camera::application;
@@ -27,8 +27,8 @@ use atomos_camera_model::capture::State;
 use atomos_camera_model::path::JPEG_DECODERS;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::{accessibility, picture};
-use atomos_testkit::timeout::Timeout;
 
+pub(crate) use atomos_desktop_testkit::main_loop::until;
 pub(crate) use common::portal::{self, Answers};
 pub(crate) use common::provider::{self, Plugged, Sends};
 
@@ -62,6 +62,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
+        .language(atomos_camera::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -235,26 +236,22 @@ pub(crate) fn settled() {
     while context.iteration(false) {}
 }
 
-/// Runs the main context until `done`, an answer's timeout at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    settled();
+/// Runs the main context until the video `window` records holds
+/// `seconds` seconds of the camera's frames: what a person filming that
+/// long gets, whatever the machine's load (a wait of the clock's seconds
+/// found no frame recorded on a loaded machine, 2026-12-23).
+pub(crate) fn recorded_for(window: &Window, seconds: u64) {
+    until(&format!("{seconds} s of video recorded"), || {
+        window
+            .pipeline()
+            .and_then(|pipeline| pipeline.recorded())
+            .is_some_and(|length| length >= gstreamer::ClockTime::from_seconds(seconds))
+    });
 }
 
 /// Runs the main context for `seconds` seconds, as a recording runs.
 pub(crate) fn running(seconds: u64) {
-    let end = Instant::now() + Duration::from_secs(seconds);
-    let context = glib::MainContext::default();
-    while Instant::now() < end {
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    atomos_desktop_testkit::main_loop::passed(Duration::from_secs(seconds));
 }
 
 /// Every widget under `root`, depth first.

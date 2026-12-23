@@ -27,7 +27,7 @@ use atomos_desktop_testkit::harness::Test;
 use crate::stopwatch::pictured;
 use crate::{
     SECOND, TENTH, act, advance, clock, dialog, engine, fresh_settings, key_pressed, narrowest,
-    of_type, part, said, settled, test, toasted, undo, window_with,
+    of_type, part, said, settled, test, toasted, undo, until_only, window_with,
 };
 
 /// The tests of the timers.
@@ -226,6 +226,10 @@ fn fields_carried() {
     let hours: gtk::SpinButton = part(&setup, "h_spinbutton");
     let minutes: gtk::SpinButton = part(&setup, "m_spinbutton");
     let seconds: gtk::SpinButton = part(&setup, "s_spinbutton");
+    // The dialog's sheet maps its content on a frame after the dialog
+    // shows, and a spin button that is realized writes its value over the
+    // text typed into it: what is typed below is typed once it is shown.
+    until_only("the timer's fields shown", || seconds.is_mapped());
     assert!(!start.is_sensitive(), "Start needs a duration");
     assert_eq!(minutes.text(), "00", "the fields show two digits");
     minutes.set_text("75");

@@ -15,7 +15,6 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
@@ -27,9 +26,10 @@ use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::SCHEMA;
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::text::Text;
-use atomos_testkit::timeout::Timeout;
 
 use crate::service::ScanService;
+
+pub(crate) use atomos_desktop_testkit::main_loop::until;
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -73,6 +73,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     let code = Harness::new(tests)
+        .language(atomos_document_scanner::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -217,19 +218,6 @@ pub(crate) fn act(window: &Window, action: &str, target: Option<&glib::Variant>)
 pub(crate) fn settled() {
     let context = glib::MainContext::default();
     while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, within an answer's bound.
-#[track_caller]
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    settled();
 }
 
 /// `message`, as the app says it.

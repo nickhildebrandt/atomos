@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_scanner_interface::reply::INTERFACE;
 use atomos_testkit::timeout::Timeout;
@@ -329,8 +329,8 @@ fn answered(stream: UnixStream, served: &Mutex<Served>) {
 /// Waits, where the scanner `id`'s answers are withheld, until the test
 /// lets them go or an answer's time passed.
 fn withheld_until_let_go(served: &Mutex<Served>, id: &str) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while Instant::now() < deadline {
+    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
+    while !within.passed() {
         let state = locked(served);
         if state.let_go || !state.script.withheld.iter().any(|withheld| withheld == id) {
             return;
@@ -420,8 +420,8 @@ fn held(connection: &mut Connection, served: &Mutex<Served>, page: u64) {
     let part = paper(Shade::Green);
     let _ = writer.write_all(&part[..part.len() / 2]);
     locked(served).holding = true;
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while Instant::now() < deadline {
+    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
+    while !within.passed() {
         match connection.fill() {
             Ok(Filled::Waiting) => std::thread::sleep(Duration::from_millis(2)),
             Ok(Filled::Read) => {}
@@ -435,7 +435,7 @@ fn held(connection: &mut Connection, served: &Mutex<Served>, page: u64) {
 /// The next call on `connection`; none once the app ended it, sent
 /// something else, or was silent for an answer's time.
 fn next_call(connection: &mut Connection) -> Option<Call> {
-    let deadline = Instant::now() + Timeout::Answer.duration();
+    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
     loop {
         match connection.received() {
             Ok(Some(received)) => {
@@ -449,7 +449,7 @@ fn next_call(connection: &mut Connection) -> Option<Call> {
         }
         match connection.fill() {
             Ok(Filled::Read) => {}
-            Ok(Filled::Waiting) if Instant::now() < deadline => {
+            Ok(Filled::Waiting) if !within.passed() => {
                 std::thread::sleep(Duration::from_millis(2));
             }
             Ok(Filled::Waiting | Filled::Ended) | Err(_) => return None,
@@ -460,11 +460,11 @@ fn next_call(connection: &mut Connection) -> Option<Call> {
 /// Sends `reply` with `descriptors` to its end; whether the app took it.
 fn sent(connection: &mut Connection, reply: &Reply, descriptors: Vec<OwnedFd>) -> bool {
     connection.send(&reply.json(), descriptors);
-    let deadline = Instant::now() + Timeout::Answer.duration();
+    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
     loop {
         match connection.flush() {
             Ok(true) => return true,
-            Ok(false) if Instant::now() < deadline => {
+            Ok(false) if !within.passed() => {
                 std::thread::sleep(Duration::from_millis(2));
             }
             Ok(false) | Err(_) => return false,

@@ -10,7 +10,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_calculator::application;
@@ -24,6 +23,7 @@ use atomos_calculator_model::history::Calculation;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::{until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_testkit::timeout::Timeout;
 
@@ -103,6 +103,7 @@ fn main() -> ExitCode {
     ];
     tests.extend(part_tests());
     Harness::new(tests)
+        .language(atomos_calculator::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -719,16 +720,7 @@ fn settled() {
 
 /// Runs the main context until a solve ends, within an answer's bound.
 fn solved(equation: &Equation) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while equation.in_solve() {
-        assert!(
-            Instant::now() < deadline,
-            "the solve did not end within an answer's bound"
-        );
-        context.iteration(true);
-    }
-    settled();
+    until("the solve's end", || !equation.in_solve());
 }
 
 /// Activates a key's action in the visible panel.
@@ -1200,31 +1192,12 @@ fn toasted(window: &Window, words: &str) {
         .into_iter()
         .find_map(|widget| widget.downcast::<adw::ToastOverlay>().ok())
         .unwrap_or_else(|| panic!("no toast overlay"));
-    let deadline = Instant::now() + Timeout::Start.duration();
-    let context = glib::MainContext::default();
-    while !descendants(overlay.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-        .any(|label| label.label().contains(words))
-    {
-        assert!(
-            Instant::now() < deadline,
-            "no toast saying {words:?} within a start's bound"
-        );
-        context.iteration(true);
-    }
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    settled();
+    until_within(&format!("a toast saying {words:?}"), Timeout::Start, || {
+        descendants(overlay.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .any(|label| label.label().contains(words))
+    });
 }
 
 /// Every widget under `root`, depth first.

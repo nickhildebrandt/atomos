@@ -22,7 +22,7 @@ use serde_json::json;
 
 use crate::provider::shell;
 use crate::service::{Answer, fake};
-use crate::{OSLO, in_oslo, said, settled, test, until};
+use crate::{OSLO, in_oslo, said, settled, test, until_only};
 
 /// The tests of the date menu's entry.
 pub(crate) fn date_menu_tests() -> Vec<Test> {
@@ -66,7 +66,7 @@ fn items_asked(shell: &gio::DBusConnection) -> Vec<Item> {
             kept.replace(Some(result));
         },
     );
-    until("the answer to GetItems", || answer.borrow().is_some());
+    until_only("the answer to GetItems", || answer.borrow().is_some());
     let answer = answer
         .take()
         .unwrap_or_else(|| panic!("no answer"))
@@ -81,7 +81,7 @@ fn served_when(
     done: impl Fn(&[Item]) -> bool,
 ) -> Vec<Item> {
     let last = RefCell::new(Vec::new());
-    until(what, || {
+    until_only(what, || {
         last.replace(items_asked(shell));
         done(&last.borrow())
     });
@@ -173,7 +173,7 @@ fn changed() {
         },
     );
     set(&settings, keys::SHOWN, "NO/Bergen");
-    until("the change said", || {
+    until_only("the change said", || {
         heard
             .borrow()
             .iter()
@@ -253,7 +253,7 @@ fn overtaken() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     menu.refresh();
     menu.refresh();
-    until("the later answer", || {
+    until_only("the later answer", || {
         menu.items()
             .first()
             .is_some_and(|entry| entry.subtitle.is_some())
@@ -281,7 +281,7 @@ fn overtaken() {
     let _ = own.close_sync(gio::Cancellable::NONE);
     fake().answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
     menu.refresh();
-    until("the entry without a forecast", || {
+    until_only("the entry without a forecast", || {
         menu.items()
             .first()
             .is_some_and(|entry| entry.subtitle.is_none())

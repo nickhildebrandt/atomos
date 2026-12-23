@@ -23,8 +23,8 @@ use gstreamer_pbutils::prelude::*;
 
 use super::{
     Answers, BACK, FRONT, TESTED, act, asked_turn, closed, files, fresh_settings, opened,
-    opened_with, part, places, provider, running, said, scratch, settled, streaming, toasted, turn,
-    until,
+    opened_with, part, places, provider, recorded_for, running, said, scratch, settled, streaming,
+    toasted, turn, until,
 };
 
 /// A picture as upstream encodes it.
@@ -330,7 +330,7 @@ fn video() {
     started(&window);
     let label: gtk::Label = part(&window, "recording_label");
     assert_eq!(label.label(), "0\u{2236}00");
-    running(2);
+    recorded_for(&window, 2);
     assert!(!part::<adw::ToggleGroup>(&window, "mode_toggles").is_sensitive());
     // The mode does not change while a video records.
     act(&window, "win.mode", Some(&"picture".to_variant()));
@@ -347,12 +347,10 @@ fn video() {
         let drawn = drawn.clone();
         move |_| drawn.set(drawn.get() + 1)
     });
-    running(1);
+    until("the viewfinder draws on after the recording", || {
+        drawn.get() > 0
+    });
     paintable.disconnect(handler);
-    assert!(
-        drawn.get() > 0,
-        "the viewfinder draws on after the recording"
-    );
     // The recording's end did not end the camera's stream.
     assert_eq!(window.state(), State::Viewing);
     let written = files(&root.path().join("Videos"));
@@ -377,7 +375,7 @@ fn closed_recording() {
     let root = scratch("closing-");
     let window = opened(places(root.path()), &[FRONT]);
     started(&window);
-    running(1);
+    recorded_for(&window, 1);
     window.close();
     assert!(window.is_visible());
     // Closed again while it finishes, it waits all the same.
@@ -452,7 +450,7 @@ fn destroyed_recording() {
     let window = opened(places(root.path()), &[FRONT]);
     let graph = shown_graph(&window);
     started(&window);
-    running(1);
+    recorded_for(&window, 1);
     destroy(window);
     until("the camera stops", || stopped(&graph));
     let written = files(&root.path().join("Videos"));
@@ -550,12 +548,19 @@ fn unplugged_recording() {
     let root = scratch("unplugged-");
     let window = opened(places(root.path()), &[FRONT]);
     started(&window);
-    running(1);
+    recorded_for(&window, 1);
     provider::plug(&[]);
     until("no camera is left", || window.state() == State::Absent);
-    // The camera given up finishes its video on its own: a pause for it.
-    running(2);
+    // The camera given up finishes its video on its own, and the gallery
+    // shows it once it is written.
+    until("the video of the camera given up is finished", || {
+        window.gallery().is_some()
+    });
     let written = files(&root.path().join("Videos"));
+    assert_eq!(
+        window.gallery().map(|capture| capture.path),
+        written.first().cloned()
+    );
     assert_eq!(written.len(), 1, "{written:?}");
     let (container, codecs, _, length) = discovered(&written[0]);
     assert_eq!(container, "video/webm");
@@ -697,6 +702,16 @@ fn refusals() {
     // said at once, and leaves no file.
     let held = provider::held();
     started(&window);
+    // While no frame comes, the video's counter stands at nought, however
+    // long the recording runs: its time is its frames', never the
+    // pipeline's clock, which runs on (2026-12-23). Two and a half seconds
+    // pass at least one of the window's ticks, each a second apart.
+    atomos_desktop_testkit::main_loop::passed(std::time::Duration::from_millis(2_500));
+    assert_eq!(pipeline.recorded(), None);
+    assert_eq!(
+        part::<gtk::Label>(&window, "recording_label").label(),
+        "0\u{2236}00"
+    );
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
     assert_eq!(window.state(), State::Viewing);
@@ -711,7 +726,7 @@ fn refusals() {
         matches!(again, Err(atomos_camera::pipeline::Error::Recording)),
         "{again:?}"
     );
-    running(1);
+    recorded_for(&window, 1);
     act(&window, "win.shutter", None);
     // Asked again while its end is on its way, the recording waits for it.
     pipeline.stop_recording();
@@ -753,18 +768,17 @@ fn stuck() {
     );
     streaming(&window);
     started(&window);
-    running(1);
+    recorded_for(&window, 1);
     window.close();
     assert_eq!(window.state(), State::Finishing);
-    let deadline =
-        std::time::Instant::now() + atomos_camera::pipeline::FINISHING + Timeout::Answer.duration();
-    while window.is_visible() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the window did not close"
-        );
-        glib::MainContext::default().iteration(true);
-    }
+    let bound = atomos_camera::pipeline::FINISHING + Timeout::Answer.duration();
+    assert!(
+        atomos_desktop_testkit::main_loop::ran_until(
+            &atomos_testkit::own_time::Within::new(bound),
+            || !window.is_visible()
+        ),
+        "the window did not close within {bound:?} of the test's own time"
+    );
     window.destroy();
 }
 

@@ -200,6 +200,15 @@ pub struct Head {
 /// ([`crate::headless::Headless`]) or a DRM device's monitors
 /// ([`crate::kms::Kms`]), each a [`Head`] the session gives a frame clock.
 pub trait Screen: Debug {
+    /// Now on the clock the screen's frames count in: when one was drawn,
+    /// and at which vertical blank it is shown ([`crate::time::Clock`]).
+    /// The session reads the time of a frame from it alone.
+    ///
+    /// # Errors
+    ///
+    /// Where the clock cannot be read.
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno>;
+
     /// The heads, in the order the desktop lays them out from the left:
     /// the first is the primary, which answers the clients' frame
     /// callbacks. Never none.
@@ -638,7 +647,7 @@ impl<S: Screen> Session<S> {
             kiosk_client: None,
             console: None,
         };
-        session.take_seat(now_us()?)?;
+        session.take_seat(session.now_us()?)?;
         Ok(session)
     }
 
@@ -706,6 +715,16 @@ impl<S: Screen> Session<S> {
     /// The screen.
     pub const fn screen(&mut self) -> &mut S {
         &mut self.screen
+    }
+
+    /// Now on the screen's clock ([`Screen::now_us`]): the time every
+    /// reading handed to the session is in.
+    ///
+    /// # Errors
+    ///
+    /// Where the clock cannot be read.
+    pub fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.screen.now_us()
     }
 
     /// How long the last frame drawn took to draw, GPU included, in
@@ -1110,10 +1129,10 @@ impl<S: Screen> Session<S> {
             ));
             return;
         }
-        // The time its first frame is counted from. The monotonic clock
+        // The time its first frame is counted from. The screen's clock
         // reads wherever the session runs; were it not to, the clients'
         // last reading stands in.
-        let connected_us = now_us().unwrap_or(self.desktop.dispatched_us);
+        let connected_us = self.now_us().unwrap_or(self.desktop.dispatched_us);
         // A client of the public socket, as every client of the kiosk's
         // is; what the display holds of it says once it left.
         let access = Arc::new(ClientAccess::public());
@@ -1796,7 +1815,7 @@ impl<S: Screen> Session<S> {
         }
         let area = head.area;
         let neutral = self.desktop.leaves_the_screen();
-        let started_us = crate::time::now_us()?;
+        let started_us = self.screen.now_us()?;
         let at_us = match self
             .screen
             .render(index, &mut self.desktop, area, interval_us)
@@ -1818,7 +1837,7 @@ impl<S: Screen> Session<S> {
             Err(error) => return Err(error),
         };
         self.heads[index].drawn_alone = neutral;
-        let done_us = crate::time::now_us()?;
+        let done_us = self.screen.now_us()?;
         let head = &mut self.heads[index];
         head.dirty = false;
         head.clock.record_flip_time(done_us);
@@ -2287,7 +2306,7 @@ pub fn event_loop<S: Screen + 'static>(
     let clients = session.display.backend().poll_fd().try_clone_to_owned()?;
     handle.insert_source(Generic::new(clients), |(), session: &mut Session<S>| {
         session
-            .dispatch_clients(now_us()?)
+            .dispatch_clients(session.now_us()?)
             .map_err(io::Error::other)?;
         Ok(PostAction::Continue)
     })?;
@@ -2323,12 +2342,16 @@ pub fn watch_seat<S: Screen + 'static>(
     };
     let devices = seat.devices.descriptor()?;
     handle.insert_source(Generic::new(devices), |(), session: &mut Session<S>| {
-        session.read_devices(now_us()?).map_err(io::Error::other)?;
+        session
+            .read_devices(session.now_us()?)
+            .map_err(io::Error::other)?;
         Ok(PostAction::Continue)
     })?;
     let bus = seat.logind.borrow().watch()?;
     handle.insert_source(Generic::new(bus), |(), session: &mut Session<S>| {
-        session.read_logind(now_us()?).map_err(io::Error::other)?;
+        session
+            .read_logind(session.now_us()?)
+            .map_err(io::Error::other)?;
         Ok(PostAction::Continue)
     })?;
     Ok(())
@@ -2377,7 +2400,7 @@ pub fn turn<S: Screen + 'static>(
             })
             .map_err(Error::from)?;
     }
-    let now = now_us()?;
+    let now = session.now_us()?;
     let wait = session.deadline().map_or(longest, |deadline| {
         Duration::from_micros(u64::try_from(deadline.saturating_sub(now)).unwrap_or(0)).min(longest)
     });
@@ -2385,9 +2408,9 @@ pub fn turn<S: Screen + 'static>(
     listen_on_sandboxes(&event_loop.handle(), session);
     // Whatever was asked of logind in the turn may have read its signals
     // with the answer.
-    session.read_logind(now_us()?)?;
+    session.read_logind(session.now_us()?)?;
     session.say_refusals_overdue(Instant::now());
-    session.advance(now_us()?)
+    session.advance(session.now_us()?)
 }
 
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
@@ -2421,7 +2444,7 @@ pub fn serve<S: Screen + 'static>(
     // started -- is said before the loop first waits; what giving the
     // screen up says, in the last turn, before the loop ends.
     loop {
-        let stopping = session.may_stop(now_us()?);
+        let stopping = session.may_stop(session.now_us()?);
         if stopping {
             session.give_up_screen();
         }

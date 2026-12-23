@@ -31,6 +31,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 
 /// The person's service manager's name.
@@ -128,12 +129,9 @@ impl Host {
             state.restart = true;
             state.owner.clone()
         };
-        let started = std::time::Instant::now();
+        let within = Within::new(Timeout::Answer.duration());
         while self.state().owner == before {
-            assert!(
-                started.elapsed() < Timeout::Answer.duration(),
-                "the service started again"
-            );
+            assert!(!within.passed(), "the service started again");
             std::thread::sleep(POLL);
         }
     }
@@ -211,7 +209,7 @@ fn start() -> Host {
 fn named_on(address: &str, state: &Mutex<State>) -> Connection {
     let mut connection =
         Connection::open(address, Timeout::Answer.duration()).expect("the service's bus");
-    let started = std::time::Instant::now();
+    let within = Within::new(Timeout::Answer.duration());
     for name in [interface::NAME, SYSTEMD] {
         // DBUS_NAME_FLAG_DO_NOT_QUEUE; 1 is DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER.
         while connection
@@ -219,10 +217,7 @@ fn named_on(address: &str, state: &Mutex<State>) -> Connection {
             .expect("the name")
             != 1
         {
-            assert!(
-                started.elapsed() < Timeout::Answer.duration(),
-                "{name} let go"
-            );
+            assert!(!within.passed(), "{name} let go");
             std::thread::sleep(POLL);
         }
     }

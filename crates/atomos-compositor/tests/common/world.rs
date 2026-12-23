@@ -2,8 +2,9 @@
 
 //! A session and a Wayland client of it in one thread: the client speaks
 //! the protocol through `wayland-client`, the session runs its frames on
-//! the real clock, and the screen -- headless, unless a test brings its own
-//! -- is read back.
+//! its screen's clock -- the real one, or a [`Stepped`] one a test that
+//! counts frames moves --, and the screen -- headless, unless a test brings
+//! its own -- is read back.
 
 use std::io::Write as _;
 use std::os::fd::AsFd as _;
@@ -16,7 +17,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{Screen, Seat, Session};
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Clock, Monotonic};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::socket::Accepted;
@@ -40,6 +41,7 @@ use wayland_client::{
 };
 use wayland_server::Resource as _;
 
+use super::clock::Stepped;
 use super::keyboard::us;
 
 /// The screen's size in the tests.
@@ -177,6 +179,9 @@ pub(crate) struct World<S: Screen = Headless> {
     pub(crate) queue: EventQueue<Told>,
     /// What it was told.
     pub(crate) told: Told,
+    /// The clock the session's screen reads, where the test moves it: the
+    /// session's deadlines are reached by moving it there, not waited for.
+    stepped: Option<Stepped>,
 }
 
 /// A window of the client: its surface, roles and buffer.
@@ -196,25 +201,41 @@ impl World {
         Self::sized(WIDTH, HEIGHT, refresh_millihertz)
     }
 
+    /// A world as [`World::new`] makes it, its screen on a clock the test
+    /// moves ([`Stepped`]): every deadline the session names is reached by
+    /// moving the clock there.
+    pub(crate) fn stepped(refresh_millihertz: u32) -> Self {
+        let clock = Stepped::new();
+        let mut world = Self::headless(WIDTH, HEIGHT, refresh_millihertz, None, clock.clone());
+        world.stepped = Some(clock);
+        world
+    }
+
     /// A headless session of `width` x `height` at `refresh_millihertz`,
     /// and a client as [`World::new`] makes it.
     pub(crate) fn sized(width: u32, height: u32, refresh_millihertz: u32) -> Self {
-        Self::headless(width, height, refresh_millihertz, None)
+        Self::headless(width, height, refresh_millihertz, None, Monotonic)
     }
 
     /// A headless session of the tests' size at 60 Hz on `seat`, logind's,
     /// and a client as [`World::new`] makes it.
     pub(crate) fn on_seat(seat: Seat) -> Self {
-        Self::headless(WIDTH, HEIGHT, 60_000, Some(seat))
+        Self::headless(WIDTH, HEIGHT, 60_000, Some(seat), Monotonic)
     }
 
-    /// A headless session of `width` x `height` at `refresh_millihertz`, on
-    /// `seat` where it is logind's, and a client.
-    fn headless(width: u32, height: u32, refresh_millihertz: u32, seat: Option<Seat>) -> Self {
+    /// A headless session of `width` x `height` at `refresh_millihertz` on
+    /// `clock`, on `seat` where it is logind's, and a client.
+    fn headless(
+        width: u32,
+        height: u32,
+        refresh_millihertz: u32,
+        seat: Option<Seat>,
+        clock: impl Clock + 'static,
+    ) -> Self {
         let screen = Headless::new(
             atomos_graphics::Size { width, height },
             refresh_millihertz,
-            now_us().expect("the clock"),
+            clock,
         )
         .expect("a headless screen");
         let session = Session::new(screen, us(), seat).expect("a session");
@@ -241,10 +262,19 @@ impl<S: Screen> World<S> {
         Self::of_client(session, connection, queue)
     }
 
+    /// `session`, whose screen reads `clock`, and a client as
+    /// [`World::new`] makes it: the session's deadlines are reached by
+    /// moving `clock` there.
+    pub(crate) fn serving_stepped(session: Session<S>, clock: Stepped) -> Self {
+        let mut world = Self::serving(session);
+        world.stepped = Some(clock);
+        world
+    }
+
     /// `session` made a kiosk's as `kiosk` says, and a client connected to
     /// it as the kiosk's program connects.
     pub(crate) fn kiosk(mut session: Session<S>, kiosk: Kiosk) -> Self {
-        session.set_kiosk(kiosk, now_us().expect("the clock"));
+        session.set_kiosk(kiosk, session.now_us().expect("the clock"));
         let (client, server) = UnixStream::pair().expect("a socket pair");
         session.accept(Accepted::Client(server));
         let connection = Connection::from_socket(client).expect("a connection");
@@ -259,6 +289,7 @@ impl<S: Screen> World<S> {
             connection,
             queue,
             told: Told::default(),
+            stepped: None,
         };
         world.introduce();
         world
@@ -333,12 +364,12 @@ impl<S: Screen> World<S> {
             // The compositor ended the client: the test asks why.
             self.told.ended = true;
         }
+        let now_us = self.now_us();
         self.session
-            .dispatch_clients(now_us().expect("the clock"))
+            .dispatch_clients(now_us)
             .expect("the clients read");
-        self.session
-            .advance(now_us().expect("the clock"))
-            .expect("the session's frame");
+        let now_us = self.now_us();
+        self.session.advance(now_us).expect("the session's frame");
         if let Some(guard) = self.connection.prepare_read() {
             // Nothing to read is not an error here.
             let _read = guard.read();
@@ -368,29 +399,46 @@ impl<S: Screen> World<S> {
                 return;
             }
             assert!(start.elapsed() < PATIENCE, "waited in vain for {what}");
-            let wait = self
-                .session
-                .deadline()
-                .map_or(Duration::from_millis(2), |deadline| {
-                    Duration::from_micros(
-                        u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0),
-                    )
-                    .min(Duration::from_millis(2))
-                });
-            thread::sleep(wait);
+            match (&self.stepped, self.session.deadline()) {
+                (Some(clock), Some(deadline)) => clock.reach(deadline),
+                (_, deadline) => {
+                    let wait = deadline.map_or(Duration::from_millis(2), |deadline| {
+                        Duration::from_micros(u64::try_from(deadline - self.now_us()).unwrap_or(0))
+                            .min(Duration::from_millis(2))
+                    });
+                    thread::sleep(wait);
+                }
+            }
+        }
+    }
+
+    /// Now on the session's screen's clock.
+    pub(crate) fn now_us(&self) -> i64 {
+        self.session.now_us().expect("the clock")
+    }
+
+    /// The session's clock at `deadline_us`: moved there where the test
+    /// moves it, slept until on the real one.
+    pub(crate) fn reach(&self, deadline_us: i64) {
+        match &self.stepped {
+            Some(clock) => clock.reach(deadline_us),
+            None => thread::sleep(Duration::from_micros(
+                u64::try_from(deadline_us - self.now_us()).unwrap_or(0),
+            )),
         }
     }
 
     /// Hands the session `event`, and pumps.
     pub(crate) fn input(&mut self, event: Event) {
-        self.session.input(event, now_us().expect("the clock"));
+        let now_us = self.now_us();
+        self.session.input(event, now_us);
         self.pump();
     }
 
     /// The key `code` pressed or released.
     pub(crate) fn key(&mut self, code: u32, pressed: bool) {
         self.input(Event::Key {
-            time_us: now_us().expect("the clock"),
+            time_us: self.now_us(),
             code,
             pressed,
         });
@@ -405,7 +453,7 @@ impl<S: Screen> World<S> {
     /// The pointer placed at `x`, `y`.
     pub(crate) fn point(&mut self, x: f64, y: f64) {
         self.input(Event::Position {
-            time_us: now_us().expect("the clock"),
+            time_us: self.now_us(),
             x,
             y,
         });
@@ -414,7 +462,7 @@ impl<S: Screen> World<S> {
     /// The button `button` pressed or released.
     pub(crate) fn button(&mut self, button: u32, pressed: bool) {
         self.input(Event::Button {
-            time_us: now_us().expect("the clock"),
+            time_us: self.now_us(),
             button,
             pressed,
         });

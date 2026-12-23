@@ -14,7 +14,7 @@ use atomos_weather::portal::{self, Watch};
 use atomos_weather::window::{Location, Shown};
 
 use crate::service::{Answer, fake};
-use crate::{OSLO, fresh_settings, in_oslo, said, settled, test, until, window_with};
+use crate::{OSLO, fresh_settings, in_oslo, said, settled, test, until_only, window_with};
 
 /// The tests of the portal.
 pub(crate) fn portal_tests() -> Vec<Test> {
@@ -200,7 +200,7 @@ fn located() {
     fake().answer(Answer::CURRENT, Answer::CURRENT);
     let portal = portal(Behaviour::Locates);
     let window = window_with(&fresh_settings());
-    until("the position", || {
+    until_only("the position", || {
         matches!(window.location(), Location::Located(..)) && !window.busy()
     });
     assert_eq!(window.shown(), Shown::Current);
@@ -219,7 +219,7 @@ fn located() {
         latitude: f64::NAN,
         longitude: f64::NAN,
     }));
-    until("the position's forecast", || !window.busy());
+    until_only("the position's forecast", || !window.busy());
     assert_eq!(window.shown(), Shown::Current);
     assert_eq!(window.located_city().map(|city| city.identifier), None);
     assert_eq!(window.current_location().description(), "\u{2014}");
@@ -236,7 +236,7 @@ fn located() {
 fn refused() {
     let portal = portal(Behaviour::Refuses);
     let window = window_with(&fresh_settings());
-    until("the refusal", || window.location() == Location::Unavailable);
+    until_only("the refusal", || window.location() == Location::Unavailable);
     assert_eq!(window.located_city().map(|city| city.identifier), None);
     window.destroy();
     drop(portal);
@@ -247,7 +247,7 @@ fn refused() {
 fn malformed() {
     let portal = portal(Behaviour::Malformed);
     let window = window_with(&fresh_settings());
-    until("the malformed answer", || {
+    until_only("the malformed answer", || {
         window.location() == Location::Unavailable
     });
     window.destroy();
@@ -408,7 +408,7 @@ fn late() {
     let other = portal::watch(&connection, "late", |_| {});
     assert_ne!(watch.token(), other.token());
     drop(other);
-    until("the session asked for", || {
+    until_only("the session asked for", || {
         portal
             .calls()
             .contains(&format!("CreateSession {}", watch.token()))
@@ -416,7 +416,7 @@ fn late() {
     let token = watch.token().to_owned();
     drop(watch);
     portal.release();
-    until("the late session closed", || {
+    until_only("the late session closed", || {
         portal
             .calls()
             .iter()
@@ -442,14 +442,14 @@ fn awaited() {
     assert_eq!(window.page_name().as_deref(), Some("place"));
     assert_eq!(window.shown(), Shown::Place(OSLO.to_owned()));
     assert_eq!(settings.string(atomos_weather::settings::keys::SHOWN), "");
-    until("the session asked for", || {
+    until_only("the session asked for", || {
         portal
             .calls()
             .iter()
             .any(|call| call.starts_with("CreateSession"))
     });
     portal.release();
-    until("the current location shown", || {
+    until_only("the current location shown", || {
         window.shown() == Shown::Current && !window.busy()
     });
     window.destroy();

@@ -266,14 +266,14 @@ fn run_started(socket: Option<BorrowedFd<'_>>, displayed: bool) -> (ChildStatus,
         std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let process = started(socket, writer.as_fd(), displayed);
     drop(writer);
-    let deadline = Instant::now() + Timeout::Start.duration();
+    let within = atomos_testkit::own_time::Within::new(Timeout::Start.duration());
     let status = loop {
         let waited = waitid_pidfd(&process, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         if let Some(status) = waited {
             break status;
         }
-        if Instant::now() > deadline {
+        if within.passed() {
             let _ = pidfd_send_signal(&process, Signal::KILL);
             panic!("the greeter did not end in time");
         }

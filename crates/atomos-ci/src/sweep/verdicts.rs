@@ -202,6 +202,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
+    use atomos_testkit::floats;
     use proptest::prelude::*;
 
     use super::{DAY, GRACE, Reason, owner, verdicts};
@@ -270,8 +271,11 @@ mod tests {
         /// other units of its slot: a build may still be using it.
         #[test]
         fn nothing_read_within_the_grace_goes(
-            ages in proptest::collection::vec((0.0..GRACE, 0.0..10.0 * DAY), 1..6),
-            sweeps in proptest::collection::vec(0.0..10.0 * DAY, 0..5),
+            ages in proptest::collection::vec(
+                (floats::within(0.0..GRACE), floats::within(0.0..10.0 * DAY)),
+                1..6,
+            ),
+            sweeps in proptest::collection::vec(floats::within(0.0..10.0 * DAY), 0..5),
             days in 1u32..5,
         ) {
             let now = 1e9;

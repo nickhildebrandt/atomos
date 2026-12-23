@@ -30,10 +30,11 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_activation::{self as activation, ACTIVATABLE, ACTIVATE_ACTION, Request};
 use atomos_desktop_kit::program::Program;
+use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use gtk::gio;
 use gtk::glib;
@@ -438,11 +439,11 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
     }
     let shown = || windows().iter().any(gtk::prelude::WidgetExt::is_visible);
     if activated.is_ok() {
-        main_loop::ran_until(Instant::now() + Timeout::Answer.duration(), shown);
+        main_loop::ran_until(&Within::new(Timeout::Answer.duration()), shown);
     }
     // What the activation left pending, dispatched until nothing is, or
     // for SETTLING at most.
-    main_loop::drained(Instant::now() + SETTLING);
+    main_loop::drained(&Within::new(SETTLING));
     if !shown() {
         found.push("Activate showed no window".to_owned());
     }
