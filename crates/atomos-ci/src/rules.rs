@@ -360,9 +360,17 @@ mod tests {
     }
 
     /// The records the rules read (§8), each at its least: a repository
-    /// without them is one the records' rule fails.
+    /// without them is one the records' rule fails -- CONTRIBUTING with the
+    /// two tables of §7a the specification's cells are read against.
     const RECORDS: [(&str, &str); 5] = [
-        ("CONTRIBUTING.md", "# Contributing\n"),
+        (
+            "CONTRIBUTING.md",
+            "# Contributing\n\n## \u{a7}7a The test strategy\n\n\
+             | Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n\
+             | `partition` | 5.2.1 | every class |\n\n\
+             | Key | Quality | Its requirements state |\n| --- | --- | --- |\n\
+             | `functional` | functional suitability: completeness, correctness | behaviour |\n",
+        ),
         ("docs/QUESTIONS.md", "| Q-1 | a |\n"),
         ("docs/planning/roadmap.md", "# Roadmap\n"),
         ("docs/measurements/README.md", "# Measurements\n"),
@@ -590,6 +598,21 @@ mod tests {
         (
             "crates/atomos-secret/Cargo.toml",
             "[package]\nname = \"atomos-secret\"\n",
+        ),
+        // The specification's book at its least (CONTRIBUTING §7a), which
+        // levels every crate the tree holds: the one above.
+        (
+            "docs/specification/README.md",
+            "# The specification\n\n\
+             | Code | Area | Ids | Page | Crates and modules |\n| --- | --- | --- | --- | --- |\n\
+             | FIXTURE | the fixture | `REQ-FIXTURE-<n>` | -- | `atomos-secret` |\n\n\
+             | Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+             | crates/atomos-secret/ | minor | Q-1 | a crate a secret passes through |\n",
+        ),
+        (
+            "docs/specification/sources.md",
+            "# Sources\n\n| Source | Newest amendment | Status | Yields |\n| --- | --- | --- | --- |\n\
+             | Q-1 | - | in force | none: a fixture |\n",
         ),
         (
             "crates/atomos-modules/src/time.rs",
