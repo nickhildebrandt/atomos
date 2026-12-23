@@ -18,7 +18,7 @@
 //! (Q-263):
 //!
 //! ```text
-//! issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com
+//! issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com
 //! ```
 //!
 //! `peer` a unit a router pair's member's certificate (decision 0128), its
@@ -504,12 +504,16 @@ mod tests {
         let mut table = Table::default();
         table
             .read(
-                "chrony",
-                "issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com\n",
+                "atomos-time-serve",
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com\n",
             )
             .expect("a table");
-        let certificate = table.given("chrony.service", "nts.pem").expect("given");
-        let key = table.given("chrony.service", "nts.key").expect("given");
+        let certificate = table
+            .given("atomos-time-serve.service", "nts.pem")
+            .expect("given");
+        let key = table
+            .given("atomos-time-serve.service", "nts.key")
+            .expect("given");
         assert!(certificate.starts_with(super::ISSUED), "{certificate}");
         assert_eq!(key, format!("{certificate}/key"));
         let servers: Vec<(String, String, Vec<String>)> = table
@@ -529,19 +533,19 @@ mod tests {
         );
         for (line, why) in [
             (
-                "issue\tchrony.service\tnts.pem\tnts.key\tgw..example.com\n",
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw..example.com\n",
                 "no server's name",
             ),
             (
-                "issue\tchrony.service\tnts.pem\tnts.key\t-gw.example.com\n",
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\t-gw.example.com\n",
                 "no server's name",
             ),
             (
-                "issue\tchrony.service\tnts.pem\tnts.pem\tgw.example.com\n",
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.pem\tgw.example.com\n",
                 "given twice",
             ),
             (
-                "issue\tchrony\tnts.pem\tnts.key\tgw.example.com\n",
+                "issue\tatomos-time-serve\tnts.pem\tnts.key\tgw.example.com\n",
                 "no unit's name",
             ),
         ] {

@@ -17,6 +17,8 @@ exposed is encrypted") · Q-202, Q-204, Q-237, Q-249; extends
 of 2026-12-20 (the WireGuard preshared key decided 2026-12-13, M4.22;
 chrony's NTS exceptions leave with chrony, Q-632)
 
+**Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** chrony is in no image and no test. Its two rows below -- the NTS key exchange held to X25519 and the NTS client a named exception, both for GnuTLS without ML-KEM -- end: the time service's NTS client (`tls::NtsClient`) and server (`tls::NtsServer`) are OpenSSL's, offer and agree the hybrid X25519MLKEM768 first, and `time:nts_audited` holds the server to it as every TLS server of atomos's is held. The rows stay as the record of 2026-12-13; the one exception left outside OpenSSL is the kiosk's Chromium.
+
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
 ## Context
@@ -237,8 +239,8 @@ wait for OpenSSH and the browsers.
 - P-384 for PostgreSQL: its share and its arithmetic cost a few times
   P-256's, once per connection.
 - The port to Debian 14 ([0044](0044-one-debian-trixie.md)) gains two items:
-  PostgreSQL 18's `ssl_groups` with its claim moved to the hybrid, and
-  chrony's if forky's GnuTLS has an ML-KEM provider.
+  PostgreSQL 18's `ssl_groups` with its claim moved to the hybrid (chrony's
+  item ended with chrony, 2026-12-22).
 
 ## What is left
 
@@ -249,7 +251,7 @@ NTS key exchange and client, named below as exceptions waiting for an
 ML-KEM provider in GnuTLS, leave with it; how the adopted service's NTS
 meets this record's groups is for the adoption's roadmap row to settle.*
 
-- PostgreSQL and chrony, as above.
+- PostgreSQL, as above (chrony's ended with chrony, 2026-12-22).
 - WireGuard has no post-quantum key exchange. A preshared key per peer --
   32 random bytes, in the file each peer is handed -- makes a recorded
   tunnel unreadable to a quantum computer later, as WireGuard's paper
