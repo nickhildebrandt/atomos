@@ -16,8 +16,8 @@ wayland-server = { optional = true, workspace = true }
 [dev-dependencies]
 # A refusal said with every cause under it, as every test says one.
 atomos-error = { workspace = true }
-# The checked-in code generated again from the pinned XML, and compared
-# byte for byte (tests/generated.rs).
+# The pins read and written again as the update writes them
+# (tests/generated.rs).
 atomos-wayland-scanner = { workspace = true }
 # A copy of the crate, broken in each way the comparison must find, in a
 # directory of the test's own (tests/generated.rs, §5d rule 31).

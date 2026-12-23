@@ -6,6 +6,8 @@
 //! caron, the Greek letters with iota subscript, the ligatures, the sharp S
 //! and the Georgian letters -- it is [`TITLECASE`]'s.
 
+// @generated: the table below, from Python 3.13.5's titlecase mapping, by a
+// program run by hand; ci/generated.tsv names it.
 /// The characters whose titlecase is not their uppercase, and what it is
 /// instead: Python's own table, generated from it.
 ///

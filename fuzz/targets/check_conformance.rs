@@ -10,14 +10,17 @@
 //! macros, the exceptions and names of §5d rules 10 to 19 and §10, the
 //! digests a build computes itself, the crates' direction and the data's
 //! places), Cargo's configuration, `ci/pauses.tsv` (C-TEST-44) and
-//! `ci/polls.tsv` (C-CODE-44), read row by row, the owner table and the two
-//! files it generates (§7a rule 17), the test kinds' table, a module's page,
-//! read as CommonMark by the docs rules, and the bench's scenarios and its
-//! list of accepted slowdowns, as §10's rule reads them; and the same bytes
-//! stand as a member's manifest, its crate root and its `raw` module, so that
-//! the rules of decision 0286 read them too: the manifests' keys, a root's
-//! attributes, a precondition's definition and its `SAFETY:` comments.
-//! Whoever changes the checkout writes them.
+//! `ci/polls.tsv` (C-CODE-44), read row by row, and the registry of
+//! generated files, held to the files it names (C-GENERATED-1), the owner
+//! table and the two files it generates (§7a rule 17), the test kinds'
+//! table, a module's page, read as CommonMark by the docs rules, and the
+//! bench's scenarios and its list of accepted slowdowns, as §10's rule
+//! reads them, and the documentation's two entries and a page, whose links
+//! are walked (C-DOCS-1); and the same bytes stand as a member's manifest,
+//! its crate root and its `raw` module, so that the rules of decision 0286
+//! read them too: the manifests' keys, a root's attributes, a
+//! precondition's definition and its `SAFETY:` comments. Whoever changes
+//! the checkout writes them.
 //! Whatever they are, the rules answer with findings, each in a file of the
 //! tree or the absence, at no line, of a path under the finding rule's own
 //! places that the tree does not hold (D8) -- a docs rule's page, a deps
@@ -32,7 +35,7 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 33] = [
+const PATHS: [&str; 37] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -66,6 +69,10 @@ const PATHS: [&str; 33] = [
     "ci/data-places.tsv",
     "ci/pauses.tsv",
     "ci/polls.tsv",
+    "ci/generated.tsv",
+    "docs/README.md",
+    "docs/fuzzed.md",
+    "manual/src/SUMMARY.md",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.

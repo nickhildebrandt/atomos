@@ -393,6 +393,20 @@ impl Fixture {
                 "ci/bench-accepted.tsv",
                 "# No slowdown accepted.\n# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
             ),
+            // What the repository's rules ask of every tree besides: the
+            // registry of generated files and the documentation's two
+            // entries, every page of the brain linked from its own.
+            (
+                "ci/generated.tsv",
+                "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+            ),
+            (
+                "docs/README.md",
+                "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
+                 [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
+                 [the modules](modules/README.md)\n",
+            ),
+            ("manual/src/SUMMARY.md", "# Summary\n"),
         ] {
             fixture.write(path, text);
         }

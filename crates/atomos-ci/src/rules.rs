@@ -531,6 +531,12 @@ mod tests {
             "{said}"
         );
         staged(root, "ci/stage-one.tsv", BOUND);
+        // The registry of generated files, which C-GENERATED-1 reads.
+        staged(
+            root,
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
         let log = root.join("clean.log");
         let outcome = run(
             root,
@@ -976,6 +982,12 @@ mod tests {
             staged(root, &path, &text);
         }
         staged(root, "ci/stage-one.tsv", BOUND);
+        // The registry of generated files, which C-GENERATED-1 reads.
+        staged(
+            root,
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
         git(
             root,
             &[
