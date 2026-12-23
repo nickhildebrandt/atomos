@@ -7,6 +7,15 @@ test laptop · **Paragraphs:** §3,
 for the host command line and its release; restores
 [0039](0039-linked-against-debian.md) and [0020](0020-jemalloc.md) for it
 
+> **Scope note 2026-12-23** ([decision 0300](0300-the-exit-from-debian.md);
+> the owner, voice, 02:06, 02:29): this record stands. The person's own
+> computer is the command line's host and may run Debian; this package is
+> for Debian 13 and links Debian 13's libraries, Debian's jemalloc
+> included. It is not the product: the programs an image carries
+> (`atomos-init`, `atomos-update` and the others) are built against the
+> base line's SDK and come with the base line's artefacts, not from this
+> package, once the image programs move (roadmap M24.4, M24.8).
+
 ## Context
 
 [0045](0045-a-static-cli-and-image-programs-built-on-trixie.md) made the

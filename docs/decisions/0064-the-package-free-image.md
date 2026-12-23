@@ -6,6 +6,16 @@ package that stays needs kept, and not said, by voice the same day (see
 *The owner's answer*); built (M15.29, M15.31) ·
 **Paragraphs:** §12a, §12c, §14 ("The build sandbox")
 
+> **Superseded for the base 2026-12-23** by
+> [decision 0300](0300-the-exit-from-debian.md) (the owner, voice, 02:06,
+> 02:29), effective at stage B5 (roadmap M24.29): an image laid from
+> recipes never brings package tooling, a dpkg database, Perl, Python or a
+> compiler, so [Q-402](../QUESTIONS.md#settled)'s rule holds by
+> construction, and the claim that an image carries no package manager and
+> no Perl stays as a positive claim. The tooling's removal described below
+> (`atomos_engine::tooling`) serves only the images still built from
+> Debian, and goes with the package path at B5.
+
 ## Context
 
 Every package of an image is settled at build time: atomos resolves it,

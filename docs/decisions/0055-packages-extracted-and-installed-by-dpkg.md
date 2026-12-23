@@ -13,6 +13,23 @@ removed (M15.20, M15.23); the extractor built, with no base image anywhere
 **Paragraphs:** §3, §12a, §13, §14 ("The build sandbox"), §15's fourth and
 fifth exceptions
 
+> **Superseded 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06, 02:29, 02:37, 04:09), effective at stage B5
+> (roadmap M24.29): atomos takes no package from Debian. Its base is built
+> from each component's official release in atomos's release
+> ([0056](0056-the-build-sandbox-a-central-facility.md) as amended) and
+> laid as data (M24.3); dpkg, the maintainer scripts, the extractor, the
+> resolver over `Depends` and the subordinate ids the scripts needed leave
+> with the package path, each in the block that makes it unneeded (04:09).
+> Foreign programs live in the dev environments of Debian stable, where
+> Debian's own apt installs (02:29). "An operator must be able to install
+> any Debian package" is superseded by 02:29's "no software catalogue". The
+> lock list survives as the pin of atomos's base line and of the project's
+> own inputs (Q-372 as amended). The sandbox's one-id shape of
+> [0050](0050-owners-as-data.md) -- owners as data, no setuid
+> `newuidmap` -- returns for the facility's builds (M24.6). Until B5 the
+> package path below builds the images that still come from Debian.
+
 ## Context
 
 Debian's packages give files to `man`, `postgres`, `_apt` and a hundred

@@ -9,6 +9,27 @@ in the pipeline (M2.14) · **Amends:** [0059](0059-the-test-strategy.md)'s
 "the test laptop makes the releases" · **Paragraphs:** §5, §9, §10 ·
 [the release](../releases.md)
 
+> **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06, 02:29). The rule covers every atomos version,
+> the base included: the second builder rebuilds the whole base line from
+> the same commit and the same pinned sources -- every component atomos
+> builds from its official release, not only the release's programs and
+> package -- and a patch version of the base is signed only on equality,
+> like any release. **Signing is autonomous** (02:29): the release key
+> signs in the trusted build environment without a person once
+> the two builds agree and every test and analysis is green, for every
+> version, a new series or a new major included, with no owner statement.
+> The release key is a file whose security the owner looks after, with no
+> hardware token, no security module and no purchase (the owner, 06:52).
+> The plan (0300, point 8): the signer is a host that builds nothing; it holds
+> that key, signs only through its policy gate (0300, point 8) and
+> logs each signature before it leaves (roadmap M24.11); it also issues
+> each release's ephemeral module certificate and signs the compared
+> modules ([0054](0054-zfs-the-one-filesystem.md) as amended, M24.14).
+> The test laptop as signer is superseded (it leaves on 2026-12-31). The
+> plan: the two builders run on different host distributions; after 2027-02-28 the
+> second builder is a rented machine off the owner's network (M24.12).
+
 ## Context
 
 Stage 3 made every release on the test laptop: it built the release's

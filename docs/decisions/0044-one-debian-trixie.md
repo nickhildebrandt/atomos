@@ -7,6 +7,21 @@ base is laid by atomos's extractor from the lock list (M15.28); the one
 Debian, by its name in one place, stands ·
 **Paragraphs:** §12c, §13 · round 15's 3.5
 
+> **Superseded 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06), effective at stage B5 (roadmap M24.29): atomos
+> builds on no Debian release. The principle passes to atomos's own **base
+> line**: one atomos line pins one set of component versions, each from its
+> project's official release; a different version read back is a hard
+> error; the support dates are per component (the kernel's longterm series,
+> glibc's release branch, OpenSSL's LTS and the rest), and
+> `debian-support-ending` gives way to a warning per component whose
+> upstream support for the pinned series nears its end. There is no port to
+> forky. Debian stable is named only for the dev environments and for the
+> host command line's package
+> ([0069](0069-a-debian-package-for-debian-13.md)). Until B5,
+> `atomos_config::debian` and the trixie pin keep building the images that
+> still come from the Debian path.
+
 ## Context
 
 Every build started from `debian:stable-slim` and read back which codename

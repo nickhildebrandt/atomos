@@ -6,6 +6,16 @@ MPFR stays the engine") · **Paragraphs:** §3, §4, §5, §7, §11, §15 ·
 amends [decision 0106](0106-the-calculator-counts-with-mpfr.md) ·
 [measurement 0119](../measurements/0119-the-adopted-multiprecision-crate.md)
 
+> **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06): GMP, MPFR and MPC are atomos's builds of
+> their projects' official releases, unpatched, linked dynamically;
+> "Debian's" reads "atomos's build". A newer MPC is taken when GNU
+> publishes it, not when Debian packages it (the recipe list names MPC
+> 1.4.1). The hand-written declarations of `src/raw.rs` are held to the
+> headers of atomos's build, for amd64 alone, and the test that ties them
+> to the headers changes in the commit that switches the build (roadmap
+> M24.18). Until then they stay Debian 13's, as written below.
+
 ## Context
 
 Decision 0106 chose GNU MPFR and MPC, with GMP under them, for the
