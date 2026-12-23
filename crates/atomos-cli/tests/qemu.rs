@@ -47,7 +47,8 @@ mod sealed;
 mod crashed;
 // A person's desktop session: its start from power-on (decision 0269), a timer
 // waking the suspended machine (0138), sound through a card (0220), every app
-// drawing (M12.1), a secret kept from the session bus (0242).
+// drawing (M12.1) and its time to serve (measurement 0208), the session kept
+// when logins fill memory (Q-229), a secret kept from the session bus (0242).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
 
@@ -126,7 +127,7 @@ mod backed_up;
 mod realtime;
 // A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
 // creates it, a mirror without a member, the journal and a router's kept
-// places on it (decisions 0054, 0094).
+// places on it (decisions 0054, 0094; Q-370).
 #[path = "qemu/pools.rs"]
 mod pools;
 // The vault a machine opens, from its hypervisor and by a passphrase asked
@@ -138,7 +139,8 @@ mod vault_opened;
 #[path = "qemu/host_key.rs"]
 mod host_key;
 // `atomos test` from the command line: claims answered, files placed, the
-// vault copied, the provider stood for (Q-144, Q-157, Q-170, Q-185).
+// vault copied (Q-144, Q-170, Q-185); and a machine dialling a provider the
+// test stands for, booted by itself and by `atomos test` (Q-157).
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
 

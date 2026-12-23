@@ -2042,7 +2042,7 @@ pub(crate) mod tests {
     }
 
     // The whole way onto a device, as root, is a QEMU test in
-    // crates/atomos-testkit/tests/qemu.rs, whose guest is root and has disks
-    // of its own of both sector sizes:
-    // atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
+    // crates/atomos-testkit/tests/qemu/installer.rs, whose guest is root and
+    // has disks of its own of both sector sizes:
+    // installer::atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
 }

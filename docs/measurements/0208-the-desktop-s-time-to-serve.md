@@ -64,7 +64,7 @@ and 7.99 s, at 10 % at 7.92 and 8.36 s.
 ## 1. What was measured
 
 The ignored test `the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving`
-(`crates/atomos-cli/tests/qemu.rs`) measures what the desktop test
+(`crates/atomos-cli/tests/qemu/desktop_session.rs`) measures what the desktop test
 (`a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`)
 waits for. It builds the same image: the bounded fixture with `ada`'s
 desktop session and `socat`, built with the atomos Manual and the atomos
@@ -122,7 +122,7 @@ stage does:
 ```sh
 VM_HOST=atomos-build3 vm-qemu.sh <worktree> -- -p atomos-cli --features qemu \
     --test qemu -- --ignored --nocapture --exact \
-    the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving
+    desktop_session::the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving
 ```
 
 ## 2. The spread

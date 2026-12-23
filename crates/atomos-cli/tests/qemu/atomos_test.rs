@@ -4,8 +4,10 @@
 //! answered and an untrue one failed (Q-144); `atomos build --test` placing
 //! what ships, then testing it (Q-185); a test's files placed on the pool's
 //! dataset just before it is asked (roadmap M3.151); a copy of the vault
-//! opened, never the operator's (Q-170); and the provider an image dials,
-//! stood for by the test, which hangs up and whose line dies (Q-157).
+//! opened, never the operator's (Q-170). And a machine dialling a provider
+//! the test stands for (Q-157): booted by itself, the provider hanging up
+//! and its line dying, and by `atomos test`, which stands the provider in
+//! front of the network the image dials.
 
 use std::path::Path;
 
