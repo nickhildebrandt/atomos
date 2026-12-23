@@ -18,6 +18,13 @@ processes at once are answered one after another: one thread answers.
 
 ## Method
 
+*(2026-12-23, block alltestsrun, roadmap M0.256: the program is removed,
+last in commit ea4b699394. The emulation it measured went with decision
+0055 (Q-375, M15.10 dropped), and its last run, on line J at 6bb33c927,
+found the sandbox's subordinate ids answering as the build machine does:
+200,000 `lstat` in 0.32 s against 0.36 s, 20,000 links given away in
+0.61 s against 0.41 s.)*
+
 `crates/atomos-modules/tests/flood.rs`, run by hand
 (`ATOMOS_MEASURE=1 cargo test --release -p atomos-modules --features
 network --test flood`): one Perl program, on the build machine and in the

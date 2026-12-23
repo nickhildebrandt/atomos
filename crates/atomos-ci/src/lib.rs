@@ -41,7 +41,9 @@
 //! chooses cryptography ([`cryptography`]) and its job of the toolchain's
 //! currency ([`toolchain`]), each the driver's own program started again
 //! for it, `cargo xtask job <stage>/<name>` ([`task`]), so that every job
-//! is a program. The `deps` stage is the driver's own whole
+//! is a program. Every test target is run by the stages of its suite,
+//! which the stages of the script ask the driver for and the contract
+//! stage holds ([`suites`]). The `deps` stage is the driver's own whole
 //! ([`deps`]), judged against the local snapshots of the advisories and of
 //! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
 //! ([`schedule`]). A stage moves into Rust whole, its
@@ -123,6 +125,7 @@ pub mod secrets;
 pub mod skips;
 pub mod snapshot;
 pub mod style;
+pub mod suites;
 pub mod sweep;
 pub mod task;
 pub mod times;
