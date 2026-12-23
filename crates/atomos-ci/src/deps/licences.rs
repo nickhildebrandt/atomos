@@ -418,7 +418,7 @@ pub fn desktop_members(workspaces: &[(&str, &Metadata)]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use proptest::prelude::*;
 
@@ -441,7 +441,8 @@ mod tests {
                     categories: Vec::new(),
                     links: None,
                     dependencies: Vec::new(),
-                    features: std::collections::BTreeMap::new(),
+                    targets: Vec::new(),
+                    features: BTreeMap::new(),
                 })
                 .collect(),
             workspace_members: members.iter().map(|name| (*name).to_owned()).collect(),
