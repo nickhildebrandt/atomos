@@ -61,6 +61,7 @@ pub mod world;
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 
+pub use desktop::SCREEN_COMMAND_LINE;
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DHCP_EXPOSURE,
     DYNDNS_EXPOSURE, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE,

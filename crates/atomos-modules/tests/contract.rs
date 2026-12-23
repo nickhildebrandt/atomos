@@ -448,6 +448,7 @@ const ROWS: &[Row] = &[
         ),
         scenario: Tests(&[
             "a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws",
+            "a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it",
         ]),
         faults: Not(RUNS_NOTHING),
     },

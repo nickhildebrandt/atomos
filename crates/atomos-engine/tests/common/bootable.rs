@@ -48,7 +48,7 @@ pub(crate) fn uki_of(
         &kernel(),
         &super::init(),
         Some(b"a rescue shell"),
-        (virtual_machine, named.as_str()),
+        booted(virtual_machine, named.as_str()),
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",
@@ -57,6 +57,16 @@ pub(crate) fn uki_of(
         },
         super::policy_key(),
     )
+}
+
+/// How a machine with no session on a screen is booted: a virtual machine
+/// where `virtual_machine`, its system by `verity`.
+pub(crate) fn booted(virtual_machine: bool, verity: &str) -> deliver::Booted<'_> {
+    deliver::Booted {
+        virtual_machine,
+        screen: false,
+        verity,
+    }
 }
 
 /// The verity partition of `system`, padded to whole blocks, as a build

@@ -375,6 +375,27 @@ opens on a machine with no network as it does on one with a network. How
 the browser itself is confined in a session is the desktop's milestone's
 (M12.1, M12.3).
 
+**The screen keeps the firmware's logo from power-on** (decision 0269):
+the kernel's line of a desktop machine maps every virtual console to a
+framebuffer no driver registers (`fbcon=map:9`), so that the framebuffer
+console takes over neither the firmware's framebuffer nor the GPU
+driver's, and no text is drawn on the screen on the way -- Debian's
+kernel has no deferred takeover, and its console otherwise wipes the logo
+half a second after the kernel starts (measurement 0187). A boot that
+cannot go on puts the consoles back on the screen before `atomos-init`
+says why ([atomos-init](../boot/atomos-init.md)), and so does every
+failure after it: emergency and rescue mode, by a drop-in that starts
+`atomos-consoles.service` before their shell, and a session that cannot
+start -- its compositor's restarts past systemd's start limit -- by the
+session's `OnFailure=`. The unit runs `atomos-init
+consoles-onto-the-screen`, which the build lays in the image's root for
+it. The compositor reads
+the logo from the firmware's table (`/sys/firmware/acpi/bgrt`), draws it
+where the firmware did as its first frame, and fades the session in
+through it -- from its first frame, as it starts no client of its own to
+wait for; asked to stop, it fades back to it. The serial line and the
+journal keep every line the kernel and systemd say.
+
 ## Tests
 
 | Claim | Level | What is asked | What it proves |
@@ -382,6 +403,7 @@ the browser itself is confined in a session is the desktop's milestone's
 | `desktop:manual/<page>` | L2 | `manual-page`: the page, every file it loads or links to on the disk, and the search index it names (`path_to_searchindex_js`) are there | One claim for each page of the manual's part The atomos Desktop -- `desktop/index.html` and every app's page, `desktop/calculator.html` among them -- read from the manual's own table of contents, never a second list (`atomos_config::schema::desktop::pages`). Help's page shows, with its style and its search, offline. The breaker moves the page aside |
 | `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
+| `desktop:screen/console` | L2 | `command-succeeds`: no virtual console in `/sys/class/vtconsole` is drawn by the framebuffer console (`(M) frame buffer device` with `bind` 1) | The firmware's logo stays on the screen from power-on until the compositor takes it with the same picture (decision 0269): the kernel's line maps every virtual console to a framebuffer no driver registers (`fbcon=map:9`), as Debian's kernel has no deferred takeover. Unbreakable: a word of the kernel's line, read once as it boots |
 
 Both are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
 `atomos-cli`'s QEMU test

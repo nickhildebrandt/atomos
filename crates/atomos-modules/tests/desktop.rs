@@ -247,6 +247,12 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // The DMA-BUF planes of 256 clients at their quota of 256, and
         // systemd's own 1024 besides.
         "LimitNOFILE=66560\n",
+        // A session that cannot start puts the consoles back on the screen
+        // rather than leave the firmware's logo standing (decision 0269).
+        "OnFailure=atomos-consoles.service\n",
+        // ... once it failed for good: a crash its restart answers passes
+        // no failed state, and starts nothing.
+        "RestartMode=direct\n",
         "Environment=XDG_SESSION_CLASS=user\n",
         "Environment=XDG_SESSION_DESKTOP=atomos\n",
         "Environment=XDG_SESSION_TYPE=wayland\n",
@@ -367,6 +373,119 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
             "{bus_file}"
         );
     }
+}
+
+#[test]
+fn a_desktop_session_puts_the_consoles_back_on_the_screen_where_a_failure_starts_it() {
+    use atomos_config::schema::desktop::{CONSOLES_UNIT, RESCUE_UNITS};
+    use atomos_modules::desktop::CONSOLES_DROP_IN;
+
+    // Decision 0269: a desktop machine's kernel line keeps the consoles off
+    // the screen; the unit puts them back, once, as root with no capability
+    // and the first framebuffer alone of the devices, without the default
+    // dependencies that would keep it from running in emergency mode.
+    let image = build(&desktop(""), &Recording::default());
+    let unit = text(&image, &format!("/etc/systemd/system/{CONSOLES_UNIT}"));
+    for line in [
+        "Description=Put every console back on the screen\n",
+        "DefaultDependencies=no\n",
+        "ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen\n",
+        "Type=oneshot\n",
+        "User=root\n",
+        "PrivatePIDs=yes\n",
+        "StandardError=journal+console\n",
+        "CapabilityBoundingSet=\n",
+        "NoNewPrivileges=yes\n",
+        "DevicePolicy=closed\n",
+        "DeviceAllow=/dev/fb0 w\n",
+        "ProtectSystem=strict\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in {unit}");
+    }
+    // Nothing starts it but a failure: no target wants it.
+    assert!(!unit.contains("WantedBy="), "{unit}");
+    // Emergency and rescue mode each start it before their shell.
+    for rescue in RESCUE_UNITS {
+        let drop_in = text(
+            &image,
+            &format!("/etc/systemd/system/{rescue}.d/{CONSOLES_DROP_IN}.conf"),
+        );
+        for line in [
+            "Wants=atomos-consoles.service\n",
+            "After=atomos-consoles.service\n",
+        ] {
+            assert!(drop_in.contains(line), "{line:?} in {drop_in}");
+        }
+    }
+    // A machine without a desktop session carries none of it.
+    let bare = build("", &Recording::default());
+    assert!(!bare.exists(&format!("/etc/systemd/system/{CONSOLES_UNIT}")));
+    for rescue in RESCUE_UNITS {
+        assert!(!bare.exists(&format!(
+            "/etc/systemd/system/{rescue}.d/{CONSOLES_DROP_IN}.conf"
+        )));
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes() {
+    use atomos_config::schema::desktop::{CONSOLES_UNIT, RESCUE_UNITS};
+    use atomos_modules::desktop::CONSOLES_DROP_IN;
+
+    // Every word of the unit and of the drop-in over the units Debian's
+    // systemd ships read by systemd itself; atomos-init stood in for by the
+    // build machine's `env`, as verify asks that the program is there.
+    let image = build(&desktop(""), &Recording::default());
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-desktop-consoles-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    let unit = text(&image, &format!("/etc/systemd/system/{CONSOLES_UNIT}")).replace(
+        "ExecStart=/usr/lib/atomos/atomos-init ",
+        "ExecStart=/usr/bin/env ",
+    );
+    let mut paths = vec![directory.join(CONSOLES_UNIT)];
+    std::fs::write(&paths[0], unit).expect("the unit");
+    for name in RESCUE_UNITS {
+        let path = directory.join(name);
+        std::fs::copy(
+            std::path::Path::new("/usr/lib/systemd/system").join(name),
+            &path,
+        )
+        .expect("Debian's unit");
+        let drop_ins = directory.join(format!("{name}.d"));
+        std::fs::create_dir_all(&drop_ins).expect("made");
+        std::fs::write(
+            drop_ins.join(format!("{CONSOLES_DROP_IN}.conf")),
+            text(
+                &image,
+                &format!("/etc/systemd/system/{name}.d/{CONSOLES_DROP_IN}.conf"),
+            ),
+        )
+        .expect("the drop-in");
+        paths.push(path);
+    }
+    let argv = atomos_testkit::systemd::verify(&paths);
+    let out = atomos_testkit::run::command(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .expect("systemd-analyze runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let complaints: Vec<&str> = said
+        .lines()
+        .filter(|line| {
+            ["ignoring", "bad unit file setting", "fatal error"]
+                .iter()
+                .any(|complaint| line.contains(complaint))
+        })
+        .collect();
+    assert!(complaints.is_empty(), "systemd-analyze verify:\n{said}");
 }
 
 #[test]

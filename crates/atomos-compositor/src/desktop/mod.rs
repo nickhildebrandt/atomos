@@ -54,6 +54,7 @@ mod activation;
 mod chrome;
 mod expose;
 mod focus;
+pub mod handover;
 mod input_method;
 mod layers;
 mod lock;
@@ -315,6 +316,9 @@ pub struct Desktop {
     /// A capture's flash over the scene, its area and its colour in the
     /// frame to draw ([`crate::capture::Flash`]).
     flash: Option<(Rect, Colour)>,
+    /// The handover frame over the content (decision 0269), and what it
+    /// shows of the firmware's logo.
+    handover: handover::Screen,
     text_input: TextInputState,
     input_method: InputMethodState,
     /// The text input the input method is active for.
@@ -509,6 +513,7 @@ impl Desktop {
             // access table gives it alone (`Privilege::Shell`).
             shell: ShellState::new::<Self>(display),
             flash: None,
+            handover: handover::Screen::default(),
             dispatched_us: 0,
             dmabuf: None,
             imported: HashMap::new(),
@@ -628,7 +633,8 @@ impl Desktop {
 
     /// Whether something moves at the frame being drawn, or is to start
     /// moving with the next: the overview's passage, a window lifting or
-    /// settling, or the switcher's component fading out.
+    /// settling, the switcher's component fading out, or the handover frame
+    /// revealing or concealing the content (decision 0269).
     #[must_use]
     pub fn is_animating(&self) -> bool {
         self.management
@@ -637,22 +643,27 @@ impl Desktop {
             .is_moving(self.management.frame_us)
             || self.lifts_moving()
             || self.switcher_fading()
+            || self.handover_moving()
     }
 
     /// Where something moves ([`Self::is_animating`]), none while nothing
     /// does: the primary output, which the overview, its windows' lifts
     /// and the switcher's component are drawn on, and while the overview's
     /// passage moves, the place of each window it moves to or from its
-    /// slot, on whichever monitor that is. Each frame of a head that shows
-    /// any of it asks for that head's next, as Clutter's timelines keep
-    /// their stage's frame clock ticking while they run; a head that shows
-    /// none of it draws nothing for it.
+    /// slot, on whichever monitor that is; while the handover frame's
+    /// passage runs, every output, which it covers. Each frame of a head
+    /// that shows any of it asks for that head's next, as Clutter's
+    /// timelines keep their stage's frame clock ticking while they run; a
+    /// head that shows none of it draws nothing for it.
     #[must_use]
     pub fn moving_areas(&self) -> Vec<Rectangle<Logical>> {
         if !self.is_animating() {
             return Vec::new();
         }
         let mut areas = vec![self.output_rect()];
+        if self.handover_moving() {
+            areas.extend(self.areas());
+        }
         if self
             .management
             .overview
@@ -692,6 +703,7 @@ impl Desktop {
             self.management.overview.passage.start(at_us);
             self.start_lifts(at_us);
             self.start_switcher_fade(at_us);
+            self.set_handover_time(at_us);
         }
         if passage_was_moving && !self.management.overview.passage.is_moving(at_us) {
             self.pointer.stale = true;
@@ -845,6 +857,7 @@ impl Desktop {
         rows.clear();
         rows.shrink_to(KEPT_ROWS);
         self.rows = rows;
+        self.upload_handover(renderer);
         // What changed is drawn: what moves asks each head showing it for
         // its next frame itself ([`Self::moving_areas`]).
         self.damaged = false;

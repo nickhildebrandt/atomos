@@ -10,11 +10,59 @@ GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
 account  required  pam_unix.so
 session  required  pam_unix.so
 session  required  pam_systemd.so
+== /etc/systemd/system/atomos-consoles.service  file, 0644, 0:0
+# Written by atomos: the atomos-consoles service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Put every console back on the screen
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+StandardError=journal+console
+ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen
+Restart=no
+# As root (§12b): this unit puts the consoles back on the screen where a failure would leave the firmware's logo there: the framebuffer's device is root's until udev gives it to its group, which a failed boot may not have reached.
+User=root
+Group=root
+PrivatePIDs=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/fb0 w
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/atomos-desktop.service  file, 0644, 0:0
 # Written by atomos: the atomos-desktop service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The atomos Desktop, ada's session
+OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service
 
@@ -22,6 +70,7 @@ After=getty@tty1.service systemd-user-sessions.service
 Type=simple
 ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus /usr/lib/atomos/atomos-compositor
 Restart=always
+RestartMode=direct
 User=ada
 Group=ada
 PAMName=atomos-desktop
@@ -142,7 +191,23 @@ Accept=no
 
 [Install]
 WantedBy=sockets.target
+== /etc/systemd/system/emergency.service.d/20-atomos-consoles.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of emergency.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The consoles on the screen first (decision 0269): the shell's prompt,
+# and every word before it, are read there.
+[Unit]
+Wants=atomos-consoles.service
+After=atomos-consoles.service
 == /etc/systemd/system/multi-user.target.wants/atomos-desktop.service  link to ../atomos-desktop.service, 0777, 0:0
+== /etc/systemd/system/rescue.service.d/20-atomos-consoles.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of rescue.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The consoles on the screen first (decision 0269): the shell's prompt,
+# and every word before it, are read there.
+[Unit]
+Wants=atomos-consoles.service
+After=atomos-consoles.service
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
 == /etc/systemd/system/user-36398.slice.d/30-atomos-person.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-36398.slice holds of the memory.

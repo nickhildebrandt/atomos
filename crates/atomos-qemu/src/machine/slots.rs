@@ -6,8 +6,8 @@
 //! SATA disk on the chipset's next port.
 
 use super::{
-    BLOCK, Bus, DISPLAY_SLOT, Display, Error, FIRST_SLOT, Format, Identity, LAST_SLOT, Machine,
-    SATA_PORTS, Sound,
+    BLOCK, Bus, DISPLAY_SLOT, Error, FIRST_SLOT, Format, Identity, LAST_SLOT, Machine, SATA_PORTS,
+    Sound,
 };
 
 /// A device of a machine that takes a slot, as an error names it.
@@ -171,7 +171,7 @@ impl Machine {
             cards,
             ports,
             watchdog,
-            display: (self.display == Display::Vga).then_some(DISPLAY_SLOT),
+            display: self.display.device().map(|_| DISPLAY_SLOT),
             sound,
             measurement,
         })

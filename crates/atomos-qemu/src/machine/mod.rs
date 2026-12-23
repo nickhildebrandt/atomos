@@ -815,8 +815,24 @@ pub struct Port {
 pub enum Display {
     /// None.
     None,
-    /// A VGA card.
+    /// QEMU's standard VGA card, which the kernel drives by `bochs-drm`.
     Vga,
+    /// A virtio GPU with a VGA card's interface for the firmware
+    /// (`virtio-vga`), which the kernel drives by `virtio_gpu`: a mode set
+    /// scans out a buffer of the guest's own, and clears none.
+    VirtioVga,
+}
+
+impl Display {
+    /// The device QEMU is told to plug in for it, where there is one.
+    #[must_use]
+    pub fn device(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Vga => Some("VGA"),
+            Self::VirtioVga => Some("virtio-vga"),
+        }
+    }
 }
 
 impl Display {
@@ -1666,6 +1682,13 @@ mod tests {
              virtserialport,chardev=port1,name=org.atomos.other -device i6300esb,addr=0x1d \
              -device VGA,addr=0x01"
         ));
+        // A virtio GPU in the same slot, by its own device.
+        let virtio = Machine {
+            display: Display::VirtioVga,
+            ..machine.clone()
+        };
+        assert_eq!(virtio.slots().expect("placed").display, Some(DISPLAY_SLOT));
+        assert!(told(&virtio).ends_with("-device virtio-vga,addr=0x01"));
         // A port found by its name, and none by another.
         assert_eq!(
             machine.port(TESTD_PORT).map(|port| port.socket.clone()),
@@ -2413,7 +2436,7 @@ mod tests {
             ports.dedup();
             prop_assert_eq!(ports.len(), sata, "a port used twice");
             prop_assert!(ports.iter().all(|port| usize::from(*port) < SATA_PORTS));
-            prop_assert_eq!(slots.display.is_some(), machine.display == Display::Vga);
+            prop_assert_eq!(slots.display.is_some(), machine.display != Display::None);
             // A card more moves no disk, and a disk bound where it was put
             // stays there with every other device: the hardware a machine
             // keeps is placed again as it was.

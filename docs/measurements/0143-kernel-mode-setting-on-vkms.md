@@ -99,6 +99,24 @@ Each in all three runs:
   `vkms`. Its connectors are `Virtual-1` and `Writeback-1`, and
   `GETRESOURCES` lists `Virtual-1` first.
 
+## A framebuffer closed (2026-12-22)
+
+`close_framebuffer` (`DRM_IOCTL_MODE_CLOSEFB`, decision 0294) came with
+a fifth test, run in the same guest on atomos-build3 with the kernel
+`6.12.122+deb13-amd64`: once on the legacy requests (all five tests
+passing in 0.41 s), and again on 2026-12-23 on the atomic ones of
+decision 0157's amendment (all five passing in 0.42 s). A master sets
+the mode, by an atomic commit, on one of its framebuffers while a second open of
+the card, the next holder's, stands beside it, and the master's open is
+then closed. Left as it was, the framebuffer went with its open: the
+primary plane showed none (its `FB_ID` property read 0 by the second
+open).
+Closed first, the framebuffer stayed on the CRTC after the master's open
+was gone, and was no framebuffer of the master's any more: removing or
+closing it again was refused with `ENOENT`, and closing another open's
+framebuffer was refused alike. The flips of the first test came
+16,665 or 16,666 µs apart, as before.
+
 ## How it was run, and why the procedure is not in `ci/`
 
 The guest above is all there is to it: build the tests and `vkms.ko`, lay

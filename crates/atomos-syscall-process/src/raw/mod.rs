@@ -246,6 +246,13 @@ mod tests {
             // 0157's atomic KMS).
             "export_sync_file",
             "file_info",
+            // the virtual consoles put on the screen again where a boot
+            // ends, on a machine whose kernel line keeps them off it
+            // (decision 0269).
+            "ioctl_fbioput_con2fbmap",
+            // `DRM_IOCTL_MODE_CLOSEFB`, a session's handover frame left on
+            // the screen for the next holder (decision 0294).
+            "close_framebuffer",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

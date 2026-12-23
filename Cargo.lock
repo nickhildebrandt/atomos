@@ -385,6 +385,7 @@ dependencies = [
  "atomos-login",
  "atomos-modulekit",
  "atomos-modules",
+ "atomos-motion",
  "atomos-mounts",
  "atomos-node",
  "atomos-oci",

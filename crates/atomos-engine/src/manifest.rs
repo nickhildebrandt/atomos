@@ -238,10 +238,12 @@ pub struct Laid {
     /// What it is.
     pub kind: Kind,
     /// The part of the image it is in, where that is not the system:
-    /// `initramfs`.
+    /// `initramfs`, where its first file lies.
     pub part: Option<&'static str>,
     /// Its files, in path order: a program's and an object's one, a
-    /// tree's every one.
+    /// tree's every one -- and `atomos-init`'s two on a machine with a
+    /// screen, its first in the initramfs and its copy in the system's root
+    /// (decision 0269).
     pub files: Vec<LaidFile>,
     /// What a program is built from: the crates the list handed with it
     /// names, as the release that built it wrote it beside it

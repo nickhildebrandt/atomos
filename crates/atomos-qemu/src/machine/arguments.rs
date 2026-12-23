@@ -145,8 +145,8 @@ impl Machine {
         if let Some(slot) = slots.watchdog {
             told.extend(["-device".to_owned(), format!("i6300esb,addr={slot:#04x}")]);
         }
-        if let Some(slot) = slots.display {
-            told.extend(["-device".to_owned(), format!("VGA,addr={slot:#04x}")]);
+        if let (Some(slot), Some(device)) = (slots.display, self.display.device()) {
+            told.extend(["-device".to_owned(), format!("{device},addr={slot:#04x}")]);
         }
         if let Some(slot) = slots.sound {
             told.extend(
