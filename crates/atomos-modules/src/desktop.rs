@@ -249,15 +249,35 @@ pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 /// starts once it serves.
 const UNITS: &str = "atomos-desktop";
 
-/// How many files the compositor may hold open, soft and hard alike: the
-/// DMA-BUF planes of 256 clients each at its whole quota
-/// (`atomos_wayland::quota::DMABUF_PLANES`, 256 a client), and systemd's
-/// own 1024 for everything else -- its sockets, the devices logind hands
-/// it, its clients' pools and keymaps. At systemd's 1024 alone, four
-/// clients at their quota left no descriptor for the next to connect. The
-/// 256 clients are a size, not a bound: the compositor takes any number,
-/// and backs off at its ceiling (the accepting socket's F-3).
-const COMPOSITOR_FILES: u32 = 256 * 256 + 1024;
+/// The descriptors the compositor opens of its own, beside those its
+/// clients have it hold: its listening socket and its lock, the event
+/// loop's, the devices logind hands it, its bus, the shell's processes and
+/// Mesa's -- systemd's own soft limit for a service, which is what the
+/// compositor ran within before its clients' descriptors were counted.
+const COMPOSITOR_OWN_FILES: usize = 1024;
+
+/// How many files the compositor may hold open, soft and hard alike: every
+/// descriptor its clients may have it hold at once
+/// (`atomos_wayland::quota::HELD_DESCRIPTORS`: each of its
+/// `CONNECTIONS` at its bound of `DESCRIPTORS` kept, its own two and what
+/// waits to be sent it, and every security context's), and its own
+/// besides. Derived here and nowhere else, so that the clients' bounds and
+/// the compositor's own never exceed it: no client can fill its table by
+/// any road the bounds close and keep another's descriptor from arriving.
+/// The one road still open is the backend's: the descriptors a client sends
+/// beside messages that take none, which it queues uncounted (the porting
+/// record's D-1).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "held to u32's range by the assertion before it, which the constant's evaluation runs"
+)]
+const COMPOSITOR_FILES: u32 = {
+    let files = atomos_wayland::quota::HELD_DESCRIPTORS + COMPOSITOR_OWN_FILES;
+    // systemd reads a limit as a 32-bit number: a count past it fails the
+    // build, never the machine.
+    assert!(files <= u32::MAX as usize, "a limit systemd can read");
+    files as u32
+};
 
 /// What an app is started again after, once it was closed or ended.
 const RESTARTED_AFTER: &str = "2s";
