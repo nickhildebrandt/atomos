@@ -1,7 +1,15 @@
 # 0090 — `socket2` for a socket bound to its device
 
-**Date:** 2026-12-15 · **Status:** amended; accepted · **Paragraphs:** §3, §4 ·
-**Amended by:** [0125](0125-atomos-syscall.md)
+**Date:** 2026-12-15 · **Status:** superseded 2026-12-23 · **Paragraphs:**
+§3, §4 · **Superseded by:** [0125](0125-atomos-syscall.md)
+
+> **Superseded 2026-12-23** by [decision 0125](0125-atomos-syscall.md)
+> (the owner's A-2 of 2026-12-18; roadmap M21.7): `SO_BINDTODEVICE` is
+> `atomos-syscall`'s `net::sockopt::set_socket_bindtodevice`, which refuses
+> a name the kernel would cut short, and `socket2` has left the workspace
+> -- `atomos-testd`'s server and `atomos-dhcp`'s oracle bind through it.
+> What this record says of the server -- one socket bound to its device,
+> which hears and answers that network alone -- stands.
 
 ## Context
 

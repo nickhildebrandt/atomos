@@ -21,15 +21,17 @@ thiserror = { workspace = true }
 # The oracle's packet socket read with its timeout through `Uninterrupted`,
 # which a signal never ends (§5d rule 38).
 atomos-cryptography = { workspace = true }
+# The oracle's sockets, through the kernel's interface as atomos calls it
+# (decision 0125): a datagram socket bound to the client's card
+# (`SO_BINDTODEVICE`), and a packet socket that hears what Kea answers
+# before the card has an address.
+atomos-syscall = { workspace = true }
 # How long an oracle test waits for Kea's answer: the harness's categories
 # (§7), and Debian's pinned Kea laid over the machine's own (decision 0077).
 atomos-testkit = { workspace = true }
 # The codec and the client held to their laws over any input (§7); the afl
 # targets are fuzz/targets/read_dhcp4_*.rs and drive_dhcp4_client.rs.
 proptest = { workspace = true }
-# The oracle's sockets: a datagram socket bound to the client's card, and a
-# packet socket that hears what Kea answers before the card has an address.
-socket2 = { features = ["all"], workspace = true }
 
 [lints]
 workspace = true
