@@ -839,6 +839,9 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
          systemd-pcrmachine.service systemd-pcrfs-root.service\n",
         "\nBefore=sysinit.target sshd-keygen.service shutdown.target\n",
         "\nConditionPathExists=/run/atomos-init/ssh-host-key.tpm\n",
+        // Never in atomos Setup, whose PCRs the seal is not bound to
+        // (decision 0260, roadmap M8.29).
+        "\nConditionKernelCommandLine=!systemd.unit=atomos-setup.target\n",
         "\nType=oneshot\n",
         "\nRemainAfterExit=yes\n",
         "\nExecStart=/usr/bin/systemd-creds decrypt --name=ssh_host_ed25519_key \

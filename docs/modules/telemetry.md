@@ -304,6 +304,8 @@ telemetry:
 # gw01.atomos.yaml
 networks:
   - network: lan
+    socket: pci-0000:00:10.0
+    tagged: false
     address: 192.168.10.2
 vault:
   unlock: passphrase

@@ -130,6 +130,8 @@ the keyring and OpenSSL:
 # gw01.atomos.yaml
 networks:
   - network: external
+    socket: pci-0000:00:10.0
+    tagged: false
     pppoe:
       username: isp
       password: vault:isp

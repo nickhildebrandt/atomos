@@ -1,0 +1,61 @@
+[package]
+name = "atomos-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos Setup's install program, in every image (roadmap M8.29): the image the machine started -- its UKI and the system atomos-init verified -- installed onto the disks the settings on its ESP name, by the installer's core library, asking nobody"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "service"
+
+[dependencies]
+atomos-error = { workspace = true }
+# What the machine's processor can do, as CPUID says it, which the image
+# is held to (decision 0099).
+atomos-hardware = { workspace = true }
+# The UKI's command line, and the verity partition made again from the
+# system the kernel verified, by the build's own writer.
+atomos-image = { workspace = true }
+# Where atomos-init recorded the root hash and mounted the ESP, and the
+# readers of systemd-boot's variables: one definition with PID 1's.
+atomos-init = { workspace = true }
+# The one installation, as `atomos install` installs.
+atomos-installer = { workspace = true }
+# Where the kernel says what is mounted, which the program reads under its
+# root.
+atomos-mounts = { workspace = true }
+# How every atomos program shows what it does (§6b).
+atomos-output = { workspace = true }
+# The settings on the ESP, as the installation hands them to the front end.
+atomos-settings = { workspace = true }
+# Whom the image takes the proof of its version from, read as its updater
+# reads them (decision 0078).
+atomos-update = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+# The root hash the kernel shows, written as a command line names it
+# (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
+# An administrator's key, whose signature a test's image takes.
+atomos-vault = { workspace = true }
+# The properties of what it reads of the line that started the machine
+# (src/started.rs).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

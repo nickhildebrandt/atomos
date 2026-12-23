@@ -257,6 +257,7 @@ atomos validate
     [CONFIG]
     --expectations
     --plan
+    --settings <SETTINGS>
 
 atomos vault
 

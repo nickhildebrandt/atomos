@@ -563,12 +563,12 @@ pub(super) fn around(
         .into_iter()
         .collect();
     disk::write(
-        &atomos_engine::disks::around_the_uki(
+        &atomos_installer::layout::around_the_uki(
             machine,
             (uki, &beside),
             system,
             data.to_vec(),
-            SECTOR,
+            (SECTOR, atomos_config::requirements::BOOT_DISK),
         ),
         &mut file,
     )
@@ -890,7 +890,7 @@ mod tests {
         let mut uki = vec![0x5A; 3 * 4096 + 17];
         uki[..2].copy_from_slice(b"MZ");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let system = a_system(&image, &written);
         let path = around(temporary.path(), "gw", &uki, (b"", system), &[]).expect("written");
         assert_eq!(path, temporary.path().join("gw.disk.qcow2"));
@@ -979,11 +979,12 @@ mod tests {
         assert_eq!(world.partitions, config.virtual_partitions());
         assert_eq!(world.partitions.len(), 2, "{:?}", world.partitions);
         let data = crate::testing::stand_in::partitions(&world.partitions).expect("drawn");
-        let listed = atomos_engine::disks::listed(&data, atomos_image::disk::Transport::Internal);
+        let listed =
+            atomos_installer::layout::listed(&data, atomos_image::disk::Transport::Internal);
         let mut uki = vec![0x5A; 3 * 4096 + 17];
         uki[..2].copy_from_slice(b"MZ");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let system = a_system(&image, &written);
         let tested = around(
             temporary.path(),
@@ -999,12 +1000,12 @@ mod tests {
         }];
         let installed = temporary.path().join("installed.raw");
         atomos_image::disk::write(
-            &atomos_engine::disks::around_the_uki(
+            &atomos_installer::layout::around_the_uki(
                 &config.name.value,
                 (&uki, &beside),
                 system,
                 data,
-                super::SECTOR,
+                (super::SECTOR, atomos_config::requirements::BOOT_DISK),
             ),
             &mut std::fs::File::create(&installed).expect("created"),
         )
@@ -1030,7 +1031,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let updated = [atomos_image::fat::File {
             path: "EFI/Linux/atomos_20261215T0900Z+3-0.efi",
             contents: b"MZ, the update's UKI",
@@ -1445,7 +1446,7 @@ mod tests {
         // Its system, as its build wrote it beside its UKI.
         let system = || {
             let root = vec![7; atomos_image::verity::BLOCK];
-            let written = atomos_image::verity::write(&root, [1; 32], [2; 16]).expect("held");
+            let written = atomos_image::verity::write(&root, [1; 32]).expect("held");
             std::fs::write(temporary.path().join("prober.root.raw"), &root).expect("written");
             std::fs::write(
                 temporary.path().join("prober.root-verity.raw"),
@@ -1603,16 +1604,18 @@ mod tests {
 
         use crate::program::Where;
 
-        let (project, named, cache, keys, init, time, other) = (
+        let (project, named, cache, keys, init, time, setup, other) = (
             PathBuf::from("/project/keys"),
             PathBuf::from("/cache/prober/prober"),
             PathBuf::from("/cache/prober/cache"),
             PathBuf::from("/cache/prober/prober.atomos.keys"),
             PathBuf::from("/bin/init"),
             PathBuf::from("/bin/time"),
+            PathBuf::from("/bin/setup"),
             PathBuf::from("/project/elsewhere"),
         );
-        // Every program elsewhere, the init and the time service where each is.
+        // Every program elsewhere, the init, the time service and atomos
+        // Setup's install program where each is.
         let programs: Vec<_> = crate::program::every_program_at(&other)
             .into_iter()
             .map(|mut given| {
@@ -1620,6 +1623,8 @@ mod tests {
                     given.path.clone_from(&init);
                 } else if given.program == &atomos_programs::TIME {
                     given.path.clone_from(&time);
+                } else if given.program == &atomos_programs::SETUP {
+                    given.path.clone_from(&setup);
                 }
                 given
             })
@@ -1648,9 +1653,10 @@ mod tests {
             (
                 prober.program(atomos_programs::INIT.name),
                 prober.program(atomos_programs::TIME.name),
+                prober.program(atomos_programs::SETUP.name),
                 prober.cache_size
             ),
-            (Some(&init), Some(&time), Some(7))
+            (Some(&init), Some(&time), Some(&setup), Some(7))
         );
         for program in atomos_programs::beside() {
             if !every_image().contains(&program) {

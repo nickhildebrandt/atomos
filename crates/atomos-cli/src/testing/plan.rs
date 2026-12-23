@@ -452,7 +452,7 @@ pub(crate) fn world(
 /// UKI needs.
 pub(crate) fn memory(uki: u64, floor: u64) -> std::num::NonZeroU64 {
     // What the UKI needs is whole quarters of a gibibyte already.
-    let mebibytes = (atomos_config::requirements::memory(uki) >> 20).max(floor.div_ceil(1 << 20));
+    let mebibytes = (atomos_hardware::requirements::memory(uki) >> 20).max(floor.div_ceil(1 << 20));
     // Never none -- every image needs what it runs in -- and said so by
     // the type rather than by a branch no image takes.
     std::num::NonZeroU64::MIN.saturating_add(mebibytes.saturating_sub(1))

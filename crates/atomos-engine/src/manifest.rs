@@ -934,8 +934,8 @@ pub(crate) mod tests {
     /// records fills with what it reads, never a record written by hand.
     pub(crate) fn a_record() -> super::Manifest {
         let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
-        let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
-            .expect("held");
+        let held =
+            atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
         let version = "20261209T0130Z";
         let moment = crate::moment::of_version(version).expect("a version");
         super::Manifest::of(
@@ -1011,8 +1011,8 @@ pub(crate) mod tests {
                 peer: None,
             };
         // As a build begins its record.
-        let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
-            .expect("held");
+        let held =
+            atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
         let version = "20261209T0130Z";
         let moment = crate::moment::of_version(version).expect("a version");
         let begun = super::Manifest::of(
@@ -1173,7 +1173,7 @@ pub(crate) mod tests {
         .expect("parses");
         let uki = vec![0x4d; 3 << 20];
         let system = vec![7; 2 * atomos_image::verity::BLOCK];
-        let held = atomos_image::verity::write(&system, [1; 32], [2; 16]).expect("held");
+        let held = atomos_image::verity::write(&system, [1; 32]).expect("held");
         let moment = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_796_779_859);
         let root = super::Output {
             format: "root",

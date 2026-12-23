@@ -38,6 +38,10 @@ mod shipping;
 // and beside another system (decisions 0061, 0133).
 #[path = "qemu/installed.rs"]
 mod installed;
+// atomos Setup's install program: the image it started installed onto the
+// disk its settings name, and the disk it runs from refused (roadmap M8.29).
+#[path = "qemu/installed_by_setup.rs"]
+mod installed_by_setup;
 // The SSH host key of a machine whose vault keeps none, sealed to its TPM
 // across reboots, another TPM and none (decision 0065).
 #[path = "qemu/sealed.rs"]

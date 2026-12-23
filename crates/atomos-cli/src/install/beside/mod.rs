@@ -10,7 +10,7 @@
 //! fallback path where atomos owns it already, what was there before kept as
 //! `EFI/atomos/previous.efi` -- and a boot entry that names atomos's
 //! systemd-boot and hands it no load options, first in the firmware's boot
-//! order ([`super::boot_entry`]), which a disk whose fallback path another
+//! order ([`atomos_installer::firmware::boot_entry`]), which a disk whose fallback path another
 //! system owns cannot start without (decision 0102); the four partitions of the two slots go into
 //! the first free stretch that holds them, slot A holding the system under
 //! the UUIDs its root hash names and slot B `_empty`; and the table gains
@@ -64,7 +64,7 @@
 //! off, the summary says so.
 //!
 //! The disk and the ESP are read and written past the kernel's page cache
-//! ([`crate::direct`]), the ESP through its own partition's device where
+//! ([`atomos_installer::direct`]), the ESP through its own partition's device where
 //! there is one, opened for this alone: a mount of it, or another program
 //! holding it, is refused. The kernel learns of the slots' partitions at
 //! the next start: telling it now takes an `ioctl` (`BLKPG`), which only
@@ -80,13 +80,15 @@ use atomos_image::load_option::{HardDrive, LoadOption, Node};
 use atomos_image::medium::{Journal, Pretend};
 use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::Shared;
+use atomos_installer::admission::{Disk, SharedDiskBeside};
+use atomos_installer::direct::{self, Alignment, Direct};
+use atomos_installer::firmware::boot_entry::Efivars;
+use atomos_installer::firmware::{Firmware, device_path};
+use atomos_installer::install::{DEVICES, destination, external, machine_id};
+use atomos_installer::installation::{Image, hardware_held};
 use atomos_output::{Output, Summary};
 
-use super::boot_entry::Efivars;
-use super::device_path;
-use super::firmware::{self, Firmware, SecureBoot};
-use crate::admission::{Disk, SharedDiskBeside};
-use crate::direct::{self, Alignment, Direct};
+use super::firmware::{self, SecureBoot};
 use crate::program::Where;
 use crate::reading;
 use kernel::{esp_device, esp_known};
@@ -169,9 +171,9 @@ impl Machine {
     /// says so (`--for-another-machine`).
     pub(super) fn this(another: bool) -> Self {
         Self {
-            firmware: Firmware::found(
+            firmware: Firmware::read(
                 Path::new(atomos_init::esp::EFIVARS),
-                &atomos_mounts::table().unwrap_or_default(),
+                Path::new(atomos_mounts::MOUNTINFO),
             ),
             root: firmware::root_device(Path::new("/")),
             another,
@@ -213,12 +215,12 @@ pub(super) fn prepared(
     // the systems on it: every fact of it the opened device's, by its
     // numbers -- a link in /dev/disk/by-id is named for a serial, not for
     // the device -- and what is written what was admitted.
-    let admitted = crate::admission::admitted(at, &SharedDiskBeside, files)?;
+    let admitted = atomos_installer::admission::admitted(at, &SharedDiskBeside, files)?;
     let (device, numbers) = (admitted.is_device(), admitted.numbers);
     let file = match admitted.disk {
         Disk::Device(file) | Disk::FileStandIn(file) => file,
     };
-    let devices = Path::new(super::DEVICES);
+    let devices = Path::new(DEVICES);
     let alignment = direct::device_past_the_cache(&file, device, at)?;
     let plan = Plan::of(
         &Direct::new(&file, alignment),
@@ -252,11 +254,11 @@ pub(super) fn prepared(
     told(device, yes, &machine, at)?;
     let settings =
         std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
-    let hardware = super::destination(
+    let hardware = destination(
         machine_here.another,
         [(
             device,
-            super::external(&atomos_pools::Machine::this(), (device, numbers), devices),
+            external(&atomos_pools::Machine::this(), (device, numbers), devices),
         )],
     );
     Ok(Prepared {
@@ -341,7 +343,17 @@ pub(super) fn finished(
         selected,
     } = prepared;
     let (uki, slot) = crate::slot::read(built)?;
-    super::hardware_held(&config, built, (&hardware, super::this_machine()), output)?;
+    // Held as every installation holds it, by the installer's own holds, to
+    // what the build recorded.
+    let declared = atomos_modules::setup::declared(&config);
+    let needs = crate::doctor::needs(built)?;
+    let image = Image {
+        declared: &declared,
+        needs: &needs,
+        uki: (built, &uki),
+        system: slot.in_its_slot(),
+    };
+    hardware_held(&image, &hardware, &super::this_machine(), output)?;
     super::selection_said(output, &selected, &hardware, Path::new("/"));
     let system = slot.in_its_slot();
     let proof = super::proof_beside(&config, built, &uki, (system.version, system.proof))?;
@@ -349,7 +361,7 @@ pub(super) fn finished(
     let esp_disk = esp_direct(esp.as_ref());
     let esp_at = esp_medium(&disk, esp_disk.as_ref(), &plan);
     let id = if ours.id.is_none() {
-        Some(super::fresh_machine_id()?)
+        Some(machine_id()?)
     } else {
         None
     };
@@ -546,7 +558,7 @@ fn written(
         Journal::over(esp.0, spools.1),
     );
     let mut done: Vec<&str> = Vec::new();
-    let result = (|| {
+    let result = (|| -> Result<Option<u16>, Error> {
         let slot = |slot: usize| plan.bytes(plan.beside.slots[slot].0);
         journals.0.store(system.image, slot(0))?;
         journals.0.store(system.verity, slot(1))?;
@@ -574,11 +586,11 @@ fn written(
         esp_read_back(esp, plan, files)?;
         settled(&journals)?;
         done.push("all of it on the disk past every cache");
-        firmware
+        Ok(firmware
             .map(|(efivars, option, guid)| {
                 efivars.first(option, (guid, atomos_image::load_option::LOADER))
             })
-            .transpose()
+            .transpose()?)
     })();
     let error = match result {
         Ok(number) => return Ok(number),
@@ -1028,13 +1040,13 @@ pub(crate) mod tests {
     use atomos_image::uki::{Section, open};
     use atomos_init::esp::medium::Medium;
     use atomos_init::esp::shared::Shared;
+    use atomos_installer::direct::Alignment;
     use atomos_output::Output;
 
     use super::{
         Entry, Files, Ours, Plan, Starting, esp_read_back, finished, installed, prepared,
         slots_read_back, table_read_back, told, written,
     };
-    use crate::direct::Alignment;
     use crate::program::Where;
     use crate::reading;
     use crate::slot::tests::{a_uki_of, stub};
@@ -1148,7 +1160,7 @@ pub(crate) mod tests {
     /// bytes, the system image's and its verity partition's.
     fn built(directory: &Path) -> (PathBuf, Vec<u8>, Vec<u8>, atomos_image::verity::Written) {
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let uki = a_uki_of(Section::Cmdline, &written.verity.cmdline());
         let path = directory.join("laptop.efi");
         std::fs::write(&path, &uki).expect("written");
@@ -2892,7 +2904,9 @@ pub(crate) mod tests {
                 atomos_s_entry(),
                 efivars.clone(),
                 "a boot entry of its firmware names the disk's ESP",
-                named.map_err(str::to_owned),
+                named.map_err(|why| {
+                    atomos_installer::firmware::device_path::Unnamed(why.to_owned())
+                }),
             )),
             secure_boot: None,
         };

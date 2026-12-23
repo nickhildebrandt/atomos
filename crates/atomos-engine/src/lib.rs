@@ -20,7 +20,6 @@ pub mod deliver;
 mod der;
 pub mod desktop;
 pub mod disabled;
-pub mod disks;
 pub mod download;
 pub mod edges;
 pub mod facility;

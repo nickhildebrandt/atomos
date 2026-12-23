@@ -36,7 +36,6 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_image::sector;
 use atomos_image::sparse::Extent;
 use atomos_mounts::Mount;
@@ -45,7 +44,8 @@ use atomos_syscall::fs::{Mode, OFlags};
 
 use crate::admission::{Admitted, Disk, EspExclusive, WholeDiskExclusive, reopened};
 use crate::direct::{self, Alignment};
-use crate::install::finished::Held;
+use crate::error::{Error, Said as _};
+use crate::held::Held;
 
 /// How much is read and written at once.
 const CHUNK: usize = 4 << 20;
@@ -55,6 +55,9 @@ const CHUNK: usize = 4 << 20;
 /// before the end, a whole-disk ZFS vdev's two labels in the last 512 KiB
 /// -- which blkid, udev and mdadm would find beside the new table.
 const END: u64 = 1 << 20;
+
+/// A page, which a file system holds what is written in: x86-64's, 4 KiB.
+const PAGE: u64 = 4096;
 
 /// How far the write is, said to the step it is.
 struct Moved<'a> {
@@ -76,7 +79,7 @@ impl Moved<'_> {
 /// device larger than it, nothing is written but the table's backup at the
 /// end.
 #[derive(Debug)]
-pub(crate) struct Laid<'a> {
+pub struct Laid<'a> {
     reach: u64,
     of: Of<'a>,
     streams: Vec<Stream<'a>>,
@@ -87,11 +90,11 @@ pub(crate) struct Laid<'a> {
 /// was verified -- a system and its verity partition, which a medium of
 /// many machines would otherwise hold in memory all at once.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Stream<'a> {
+pub struct Stream<'a> {
     /// Where on the disk it goes, in bytes.
-    pub(crate) at: u64,
+    pub at: u64,
     /// The file, as it was opened and verified.
-    pub(crate) from: &'a Held,
+    pub from: &'a Held,
 }
 
 /// What [`Laid`] lays out.
@@ -109,11 +112,11 @@ impl<'a> Laid<'a> {
     /// # Errors
     ///
     /// What [`atomos_image::disk::lay_out`] refuses.
-    pub(crate) fn disk(layout: &atomos_image::disk::Layout<'a>) -> Result<Self, Error> {
+    pub fn disk(layout: &atomos_image::disk::Layout<'a>) -> Result<Self, Error> {
         Ok(Self {
             reach: atomos_image::disk::place(&layout.data, layout.sector).bytes(),
             of: Of::Disk(Box::new(
-                atomos_image::disk::lay_out(layout).context("laying the disk out")?,
+                atomos_image::disk::lay_out(layout).said("laying the disk out")?,
             )),
             streams: Vec::new(),
         })
@@ -127,11 +130,11 @@ impl<'a> Laid<'a> {
     /// # Errors
     ///
     /// What [`atomos_image::installer::lay_out`] refuses.
-    pub(crate) fn medium(
+    pub fn medium(
         medium: &atomos_image::installer::Medium<'a>,
         files: &[[&'a Held; 2]],
     ) -> Result<Self, Error> {
-        let laid = atomos_image::installer::lay_out(medium).context("laying the medium out")?;
+        let laid = atomos_image::installer::lay_out(medium).said("laying the medium out")?;
         let one = medium.sector.bytes();
         let streams = laid
             .placed()
@@ -161,11 +164,32 @@ impl<'a> Laid<'a> {
 
     /// How large the disk is, in bytes: the whole device where it is laid
     /// out for one.
-    pub(crate) fn bytes(&self) -> u64 {
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
         match &self.of {
             Of::Disk(laid) => laid.bytes(),
             Of::Medium(laid) => laid.bytes(),
         }
+    }
+
+    /// How many bytes its image holds at most where it is laid out before
+    /// it is written ([`raw_at`]): every extent and every stream, each in
+    /// whole pages, the holes between them nothing -- what a file system
+    /// that keeps holes as holes, a `tmpfs` among them, is asked for.
+    #[must_use]
+    pub fn stored(&self) -> u64 {
+        // In whole pages, one more for an extent that starts within one:
+        // what a file system holds of a page written at all.
+        let page = |bytes: u64| bytes.div_ceil(PAGE).saturating_add(1).saturating_mul(PAGE);
+        let extents = self
+            .extents()
+            .iter()
+            .map(|extent| page(extent.bytes.len() as u64))
+            .fold(0, u64::saturating_add);
+        self.streams
+            .iter()
+            .map(|stream| page(stream.from.bytes))
+            .fold(extents, u64::saturating_add)
     }
 
     /// What is on it.
@@ -181,7 +205,7 @@ impl<'a> Laid<'a> {
 /// standing for a disk of the sectors said of it -- found and opened in one
 /// step, by its own name.
 #[derive(Debug)]
-pub(crate) enum Onto {
+pub enum Onto {
     /// A whole disk: a stick, a card, a drive.
     Device(Device),
     /// A regular file there, opened: written over through what was opened.
@@ -218,7 +242,7 @@ impl Onto {
     /// A name under `/dev` the kernel made nothing of, a directory that is
     /// not there, or what [`crate::admission::Found::of`] refuses under
     /// [`WholeDiskExclusive`].
-    pub(crate) fn opened(at: &Path, files: Option<sector::Size>) -> Result<Self, Error> {
+    pub fn opened(at: &Path, files: Option<sector::Size>) -> Result<Self, Error> {
         // Opened and asked what it is in one step, never through a link:
         // what is asked is what was opened.
         let Some(found) = crate::admission::Found::opened(at, OFlags::NOFOLLOW)? else {
@@ -235,13 +259,13 @@ impl Onto {
                 atomos_syscall::fs::fstat(&directory).map(|stat| (directory, stat.st_dev))
             });
             let (directory, filesystem) =
-                directory.with_context(|| format!("cannot write {}", at.display()))?;
+                directory.said_with(|| format!("cannot write {}", at.display()))?;
             if crate::admission::under_devices(at, filesystem) {
                 return Err(crate::admission::not_made(at));
             }
             let name = at
                 .file_name()
-                .with_context(|| format!("{} names no file", at.display()))?
+                .said_with(|| format!("{} names no file", at.display()))?
                 .to_owned();
             return Ok(Self::New {
                 directory,
@@ -264,7 +288,8 @@ impl Onto {
 
     /// The sectors the disk is laid out in: the device's own, or the file's
     /// as said.
-    pub(crate) fn sector(&self) -> sector::Size {
+    #[must_use]
+    pub fn sector(&self) -> sector::Size {
         match self {
             Self::Device(device) => device.sector,
             Self::File { sector, .. } | Self::New { sector, .. } => *sector,
@@ -273,7 +298,8 @@ impl Onto {
 
     /// How many of those sectors the disk is, where it is a device: the
     /// table's backup goes at its end. A file is as large as its layout.
-    pub(crate) fn whole(&self) -> Option<u64> {
+    #[must_use]
+    pub fn whole(&self) -> Option<u64> {
         match self {
             Self::Device(device) => Some(device.bytes / device.sector.bytes()),
             Self::File { .. } | Self::New { .. } => None,
@@ -281,7 +307,8 @@ impl Onto {
     }
 
     /// The device, where it is one.
-    pub(crate) fn device(&self) -> Option<&Device> {
+    #[must_use]
+    pub fn device(&self) -> Option<&Device> {
         match self {
             Self::Device(device) => Some(device),
             Self::File { .. } | Self::New { .. } => None,
@@ -294,10 +321,10 @@ impl Onto {
     /// # Errors
     ///
     /// Where it cannot be looked at.
-    pub(crate) fn identity(&self) -> Result<Option<(u64, u64)>, Error> {
+    pub fn identity(&self) -> Result<Option<(u64, u64)>, Error> {
         match self {
             Self::File { file, .. } => {
-                let there = file.metadata().context("cannot look at the file")?;
+                let there = file.metadata().said("cannot look at the file")?;
                 Ok(Some((there.dev(), there.ino())))
             }
             Self::Device(_) | Self::New { .. } => Ok(None),
@@ -305,26 +332,27 @@ impl Onto {
     }
 
     /// The disk `laid` written at `at` -- onto the device, from an image of
-    /// it laid out first under `named` beside the build's cache (`cache`,
-    /// the user cache where none is named), or into the file -- how it is
-    /// said, its path and a device as a person recognises it, and what was
-    /// written, open to be read back through: never opened again by name.
+    /// it laid out first under `named` in the directory `beside` gives, one
+    /// nobody but the writer may write to and asked for only for a device,
+    /// or into the file -- how it is said, its path and a device as a
+    /// person recognises it, and what was written, open to be read back
+    /// through: never opened again by name.
     ///
     /// # Errors
     ///
-    /// As [`Device::laid_out`] and [`raw_into`]; a file that cannot be made.
-    pub(crate) fn written(
+    /// As [`Device::laid_out`] and [`raw_into`]; a file that cannot be
+    /// made, or no directory `beside` gives.
+    pub fn written(
         self,
         at: &Path,
         (named, laid): (&str, &Laid<'_>),
-        cache: Option<&PathBuf>,
+        beside: impl FnOnce() -> Result<PathBuf, Error>,
         output: &Output,
     ) -> Result<(String, std::fs::File), Error> {
         match self {
             Self::Device(device) => {
                 let said = format!("{} ({device})", at.display());
-                let beside = crate::install::written_beside(cache)?;
-                let written = device.laid_out((named, laid), &beside, output)?;
+                let written = device.laid_out((named, laid), &beside()?, output)?;
                 Ok((said, written))
             }
             Self::File { mut file, .. } => {
@@ -350,14 +378,14 @@ impl Onto {
     /// # Errors
     ///
     /// A device.
-    pub(crate) fn into_file(self, at: &Path, what: &str) -> Result<IntoFile, Error> {
+    pub fn into_file(self, at: &Path, what: &str) -> Result<IntoFile, Error> {
         match self {
-            Self::Device(device) => anyhow::bail!(
+            Self::Device(device) => Err(Error::new(format!(
                 "{} is the disk {}, and {what} goes into a file its hypervisor imports: name a \
-                 file -- nothing has been written",
+             file -- nothing has been written",
                 at.display(),
                 device.name
-            ),
+            ))),
             Self::File { file, .. } => Ok(IntoFile::There(file)),
             Self::New {
                 directory, name, ..
@@ -369,7 +397,7 @@ impl Onto {
 /// A file a virtual machine's disk or its descriptor is written into, found
 /// and opened as [`Onto`] finds it, and not written to yet.
 #[derive(Debug)]
-pub(crate) enum IntoFile {
+pub enum IntoFile {
     /// A regular file there, opened: emptied and written through what was
     /// opened.
     There(std::fs::File),
@@ -389,11 +417,11 @@ impl IntoFile {
     /// # Errors
     ///
     /// A file that cannot be emptied, or made.
-    pub(crate) fn emptied(self, at: &Path) -> Result<std::fs::File, Error> {
+    pub fn emptied(self, at: &Path) -> Result<std::fs::File, Error> {
         match self {
             Self::There(file) => {
                 file.set_len(0)
-                    .with_context(|| format!("cannot write {}", at.display()))?;
+                    .said_with(|| format!("cannot write {}", at.display()))?;
                 Ok(file)
             }
             Self::New { directory, name } => made_in(&directory, &name, at),
@@ -411,7 +439,37 @@ fn made_in(directory: &OwnedFd, name: &std::ffi::OsStr, at: &Path) -> Result<std
         Mode::from_raw_mode(0o644),
     )
     .map(std::fs::File::from)
-    .with_context(|| format!("cannot write {}", at.display()))
+    .said_with(|| format!("cannot write {}", at.display()))
+}
+
+/// The disk `laid` written as a raw disk image of its size into a file of
+/// atomos's own made anew at `at`, beside the build's cache or in the memory
+/// atomos Setup runs in -- what is written onto a device, from what it was
+/// made as: never from what is at its name by then. Whatever was at the
+/// name -- a link someone else put there among them -- is taken away, and
+/// the file is readable by its owner alone.
+///
+/// # Errors
+///
+/// A file that cannot be made or written, said by its name.
+pub fn raw_at(at: &Path, laid: &Laid<'_>) -> Result<std::fs::File, Error> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    match std::fs::remove_file(at) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).said_with(|| format!("removing {}", at.display()));
+        }
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(at)
+        .said_with(|| format!("cannot write {}", at.display()))?;
+    raw_into(&mut file, at, laid)?;
+    Ok(file)
 }
 
 /// The disk `laid` written into `file`, at `at`, whole: what it held before
@@ -420,7 +478,7 @@ fn made_in(directory: &OwnedFd, name: &std::ffi::OsStr, at: &Path) -> Result<std
 /// # Errors
 ///
 /// What went wrong writing it, naming `at`.
-pub(crate) fn raw_into(file: &mut std::fs::File, at: &Path, laid: &Laid<'_>) -> Result<(), Error> {
+pub fn raw_into(file: &mut std::fs::File, at: &Path, laid: &Laid<'_>) -> Result<(), Error> {
     let extents = laid.extents();
     let disk = atomos_image::sparse::Disk {
         sectors: laid.bytes() / atomos_image::sparse::SECTOR,
@@ -428,9 +486,9 @@ pub(crate) fn raw_into(file: &mut std::fs::File, at: &Path, laid: &Laid<'_>) -> 
     };
     file.set_len(0)
         .and_then(|()| atomos_image::raw::write(&disk, file).map_err(std::io::Error::other))
-        .with_context(|| format!("writing {}", at.display()))?;
+        .said_with(|| format!("writing {}", at.display()))?;
     for stream in &laid.streams {
-        streamed(file, stream).with_context(|| {
+        streamed(file, stream).said_with(|| {
             format!(
                 "writing {} into {} at byte {}",
                 stream.from.path.display(),
@@ -440,7 +498,7 @@ pub(crate) fn raw_into(file: &mut std::fs::File, at: &Path, laid: &Laid<'_>) -> 
         })?;
     }
     file.sync_all()
-        .with_context(|| format!("making sure it reached {}", at.display()))
+        .said_with(|| format!("making sure it reached {}", at.display()))
 }
 
 /// `stream`'s bytes written into `file` where it goes, read through what
@@ -451,8 +509,19 @@ fn streamed(file: &mut std::fs::File, stream: &Stream<'_>) -> Result<(), Error> 
     let held = stream.from;
     std::io::Seek::rewind(&mut &held.file)?;
     file.seek(SeekFrom::Start(stream.at))?;
-    let mut hashing = atomos_engine::manifest::Hashing::new(file);
-    let copied = std::io::copy(&mut (&held.file).take(held.bytes), &mut hashing)?;
+    let mut digest = atomos_cryptography::digest::Sha256::new();
+    let mut copied = 0;
+    let mut buffer = vec![0; CHUNK];
+    let mut from = (&held.file).take(held.bytes);
+    loop {
+        let read = from.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        digest.update(&buffer[..read]);
+        file.write_all(&buffer[..read])?;
+        copied += read as u64;
+    }
     if copied != held.bytes {
         return Err(std::io::Error::new(
             std::io::ErrorKind::UnexpectedEof,
@@ -463,7 +532,7 @@ fn streamed(file: &mut std::fs::File, stream: &Stream<'_>) -> Result<(), Error> 
         )
         .into());
     }
-    held.unchanged(&hashing.sha256())
+    held.unchanged(&hex::encode(digest.finish()))
 }
 
 /// A whole disk, opened to be written by this program alone once
@@ -472,7 +541,7 @@ fn streamed(file: &mut std::fs::File, stream: &Stream<'_>) -> Result<(), Error> 
 /// recognises it -- read once, as it was admitted
 /// ([`crate::admission::WholeDiskExclusive`]).
 #[derive(Debug)]
-pub(crate) struct Device {
+pub struct Device {
     path: PathBuf,
     out: Out,
     bytes: u64,
@@ -494,7 +563,7 @@ impl Device {
     /// Why it will not be written, said before anything is: not root, a
     /// partition, mounted, held by something else, of sectors no disk atomos
     /// lays out has, or one the kernel says nothing of.
-    pub(crate) fn admitted(
+    pub fn admitted(
         at: &Path,
         found: &OwnedFd,
         numbers: (u32, u32),
@@ -502,11 +571,11 @@ impl Device {
         let sys = whole(at, numbers)?;
         let used = in_use(&sys, &atomos_mounts::table().unwrap_or_default());
         if !used.is_empty() {
-            anyhow::bail!(
+            return Err(Error::new(format!(
                 "{} is in use -- mounted at {} -- and nothing has been written: unmount it first",
                 at.display(),
                 used.join(", ")
-            );
+            )));
         }
         // Exclusively, and through what was found: the kernel refuses a
         // device something else holds, which is what a check of the mounts
@@ -519,7 +588,7 @@ impl Device {
         let bytes = out
             .file
             .seek(SeekFrom::End(0))
-            .with_context(|| format!("cannot tell how large {} is", at.display()))?;
+            .said_with(|| format!("cannot tell how large {} is", at.display()))?;
         out.file.seek(SeekFrom::Start(0))?;
         Ok(Admitted {
             disk: Disk::Device(Self {
@@ -536,73 +605,43 @@ impl Device {
         })
     }
 
-    /// Writing over it confirmed by its name: given as `--yes`'s value where
-    /// `yes` says nobody is there to ask -- `named`, which has to be it --
-    /// and otherwise typed, it said as a person recognises it.
-    ///
-    /// # Errors
-    ///
-    /// Under `--yes`, no name or another; at a terminal, another typed, or
-    /// nobody there to type it.
-    pub(crate) fn confirmed(
-        &self,
-        (yes, named): (bool, Option<&str>),
-        output: &Output,
-    ) -> Result<(), Error> {
-        let name = &self.name;
-        if yes {
-            return match named {
-                Some(given) if given == name => Ok(()),
-                Some(given) => anyhow::bail!(
-                    "--yes={given} names another disk than {}, which is {name} ({}): nothing has \
-                     been written",
-                    self.path.display(),
-                    self.said
-                ),
-                None => anyhow::bail!(
-                    "writing over {} ({name}: {}) is confirmed by its name, under --yes as well: \
-                     --yes={name} -- nothing has been written",
-                    self.path.display(),
-                    self.said
-                ),
-            };
-        }
-        let confirmed = output.suspended(|| {
-            atomos_tui::confirm(
-                &format!(
-                    "Everything on {} -- {name}: {} -- will be overwritten.",
-                    self.path.display(),
-                    self.said
-                ),
-                name,
-            )
-        })?;
-        if !confirmed {
-            anyhow::bail!(
-                "not confirmed, and nothing has been written to {}",
-                self.path.display()
-            );
-        }
-        Ok(())
+    /// Its name as the kernel gives it, `sdc`: what writing over it is
+    /// confirmed by.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// What it is as a person recognises it: its maker, model, size and
+    /// serial, and whether it comes out.
+    #[must_use]
+    pub fn said(&self) -> &str {
+        &self.said
+    }
+
+    /// Where it was opened.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     /// The disk `laid` written onto it, from an image of it laid out first
     /// in `beside` under `named`, which is taken away after, written or not.
     /// Every partition within what the layout places is zeroed where nothing
-    /// is written, and the device's last mebibyte ([`END`]) with the table's
+    /// is written, and the device's last mebibyte (`END`) with the table's
     /// backup; between them, on a device larger than the layout, what was
     /// there is left. What was written, open to be read back through.
     ///
     /// # Errors
     ///
     /// As [`raw_into`] and [`Device::written`].
-    pub(crate) fn laid_out(
+    pub fn laid_out(
         self,
         (named, laid): (&str, &Laid<'_>),
         beside: &Path,
         output: &Output,
     ) -> Result<std::fs::File, Error> {
-        std::fs::create_dir_all(beside).with_context(|| format!("making {}", beside.display()))?;
+        std::fs::create_dir_all(beside).said_with(|| format!("making {}", beside.display()))?;
         let image = beside.join(format!("install-{named}.raw"));
         // Passed over: from the end of what the layout places to the last
         // mebibyte, in no partition and with no signature of what was there.
@@ -610,8 +649,8 @@ impl Device {
         // Written onto the device through what it was made as, never
         // opened by its name again: whatever is put at the name meanwhile
         // is never read.
-        let onto = crate::install::raw_at(&image, laid)
-            .and_then(|staged| self.written((&image, staged), passed, output));
+        let onto =
+            raw_at(&image, laid).and_then(|staged| self.written((&image, staged), passed, output));
         let _ = std::fs::remove_file(&image);
         onto
     }
@@ -631,7 +670,7 @@ impl Device {
     /// An image larger than it, refused before a byte; or what went wrong
     /// while it was written, saying that what is there now is neither what
     /// was nor the image.
-    pub(crate) fn written(
+    pub fn written(
         mut self,
         (image, mut source): (&Path, std::fs::File),
         passed: std::ops::Range<u64>,
@@ -647,15 +686,15 @@ impl Device {
         route.plan();
         let size = source
             .metadata()
-            .with_context(|| format!("cannot look at {}", image.display()))?
+            .said_with(|| format!("cannot look at {}", image.display()))?
             .len();
         if self.bytes < size {
-            anyhow::bail!(
+            return Err(Error::new(format!(
                 "{} holds {} bytes and the disk laid out for it {size}: it does not fit, and \
                  nothing has been written",
                 self.path.display(),
                 self.bytes
-            );
+            )));
         }
         let moved = Moved {
             route: &route,
@@ -663,12 +702,15 @@ impl Device {
             done: Cell::new(0),
             total: size,
         };
-        let interrupted = |error: anyhow::Error| {
-            error.context(format!(
-                "writing {} to {}: what is there now is neither the old contents nor the image",
-                image.display(),
-                self.path.display()
-            ))
+        let interrupted = |error: Error| {
+            Error::because(
+                format!(
+                    "writing {} to {}: what is there now is neither the old contents nor the image",
+                    image.display(),
+                    self.path.display()
+                ),
+                error,
+            )
         };
         route
             .run(writing, || {
@@ -682,12 +724,12 @@ impl Device {
                 self.out
                     .file
                     .sync_all()
-                    .context("making sure it reached the device")
+                    .said("making sure it reached the device")
             })
             .map_err(interrupted)?;
         self.out
             .through_the_cache()
-            .with_context(|| format!("reading {} back", self.path.display()))?;
+            .said_with(|| format!("reading {} back", self.path.display()))?;
         Ok(self.out.file)
     }
 }
@@ -712,7 +754,7 @@ impl std::fmt::Display for Device {
 ///
 /// Not root, a partition, a device that cannot be opened to be written, or
 /// of sectors no disk atomos lays out has: each before anything is written.
-pub(crate) fn shared(
+pub fn shared(
     at: &Path,
     found: &OwnedFd,
     numbers: (u32, u32),
@@ -736,7 +778,7 @@ pub(crate) fn shared(
 ///
 /// Another device than the ESP the kernel lists, mounted, held by another
 /// program, or one that cannot be opened: each before anything is written.
-pub(crate) fn esp_alone(
+pub fn esp_alone(
     esp: &EspExclusive<'_>,
     at: &Path,
     found: &OwnedFd,
@@ -745,14 +787,14 @@ pub(crate) fn esp_alone(
     let disk = esp.disk.display();
     let (major, minor) = numbers;
     if numbers != esp.numbers {
-        anyhow::bail!(
+        return Err(Error::new(format!(
             "{} is the device {major}:{minor}, not the ESP of {disk}, which the kernel lists as \
              {}:{} -- its partitions changed while they were read -- and nothing has been \
              written: run it again",
             at.display(),
             esp.numbers.0,
             esp.numbers.1
-        );
+        )));
     }
     esp_unmounted(esp)?;
     let file = reopened(found, OFlags::RDWR | OFlags::EXCL)
@@ -768,16 +810,16 @@ pub(crate) fn esp_alone(
 /// # Errors
 ///
 /// The ESP mounted.
-pub(crate) fn esp_unmounted(esp: &EspExclusive<'_>) -> Result<(), Error> {
+pub fn esp_unmounted(esp: &EspExclusive<'_>) -> Result<(), Error> {
     let (major, minor) = esp.numbers;
     let mounted = mounted(&[format!("{major}:{minor}")], esp.mounts);
     if !mounted.is_empty() {
-        anyhow::bail!(
+        return Err(Error::new(format!(
             "the ESP of {} is mounted at {}, and nothing has been written: unmount it first, as \
              what is written beneath a mounted filesystem its driver writes over again",
             esp.disk.display(),
             mounted.join(", ")
-        );
+        )));
     }
     Ok(())
 }
@@ -785,16 +827,16 @@ pub(crate) fn esp_unmounted(esp: &EspExclusive<'_>) -> Result<(), Error> {
 /// Why the ESP's partition at `at` was not opened for this program alone,
 /// as `error` says: held -- mounted or in another program's hands -- where
 /// the kernel says it is busy.
-fn esp_unopened(at: &Path, error: std::io::Error) -> anyhow::Error {
+fn esp_unopened(at: &Path, error: std::io::Error) -> Error {
     if error.raw_os_error() == Some(atomos_syscall_process::Errno::BUSY.raw_os_error()) {
-        return anyhow::anyhow!(
+        return Error::new(format!(
             "the ESP, {}, is mounted or held by another program, and nothing has been written: \
              what is written beneath a filesystem in use its driver writes over again -- \
              unmount it, or close what holds it",
             at.display()
-        );
+        ));
     }
-    anyhow::Error::new(error).context(format!("opening the ESP, {}", at.display()))
+    Error::because(format!("opening the ESP, {}", at.display()), error)
 }
 
 /// The device opened as `file`, at `at`, of the kernel's `numbers`,
@@ -811,7 +853,7 @@ fn measured(
     let sector = sector_of(&file, at)?;
     let bytes = (&file)
         .seek(SeekFrom::End(0))
-        .with_context(|| format!("cannot tell how large {} is", at.display()))?;
+        .said_with(|| format!("cannot tell how large {} is", at.display()))?;
     Ok(Admitted {
         disk: Disk::Device(file),
         bytes,
@@ -830,12 +872,12 @@ fn measured(
 /// Not root, or a partition.
 fn whole(at: &Path, (major, minor): (u32, u32)) -> Result<PathBuf, Error> {
     if !atomos_syscall::process::geteuid().is_root() {
-        anyhow::bail!(
+        return Err(Error::new(format!(
             "writing onto {} needs root, and nothing has been written: run it again as root, \
              with what was built named (`--image` for `atomos install`, `--images` for `atomos \
              installer write`) -- root never builds",
             at.display()
-        );
+        )));
     }
     let sys = PathBuf::from(format!("/sys/dev/block/{major}:{minor}"));
     whole_disk(at, &sys)?;
@@ -852,11 +894,11 @@ fn whole(at: &Path, (major, minor): (u32, u32)) -> Result<PathBuf, Error> {
 /// A partition.
 fn whole_disk(at: &Path, sys: &Path) -> Result<(), Error> {
     if sys.join("partition").exists() {
-        anyhow::bail!(
+        return Err(Error::new(format!(
             "{} is a partition, and a disk is written whole, its table and all: name the disk \
              it is on -- nothing has been written",
             at.display()
-        );
+        )));
     }
     Ok(())
 }
@@ -872,7 +914,7 @@ fn alone(found: &OwnedFd, device: &Path) -> Result<std::fs::File, Error> {
 
 /// Why the device at `device` was not opened, as `error` says: something
 /// holds it, or it cannot be opened at all.
-fn unopened(error: std::io::Error, device: &Path) -> anyhow::Error {
+fn unopened(error: std::io::Error, device: &Path) -> Error {
     let why = if error.raw_os_error() == Some(atomos_syscall_process::Errno::BUSY.raw_os_error()) {
         format!(
             "{} could not be opened for this program alone -- something holds it, a swap, a \
@@ -885,7 +927,7 @@ fn unopened(error: std::io::Error, device: &Path) -> anyhow::Error {
             device.display()
         )
     };
-    anyhow::Error::new(error).context(why)
+    Error::because(why, error)
 }
 
 /// The size of the logical sector of the device opened as `file`, at `at`,
@@ -901,8 +943,8 @@ fn unopened(error: std::io::Error, device: &Path) -> anyhow::Error {
 ///
 /// Where the kernel does not say it, or says a size no disk atomos lays out
 /// has.
-pub(crate) fn sector_of(file: &std::fs::File, at: &Path) -> Result<sector::Size, Error> {
-    let block = atomos_syscall::fs::ioctl_blksszget(file).with_context(|| {
+pub fn sector_of(file: &std::fs::File, at: &Path) -> Result<sector::Size, Error> {
+    let block = atomos_syscall::fs::ioctl_blksszget(file).said_with(|| {
         format!(
             "cannot ask the kernel how large the sectors of {} are (ioctl, BLKSSZGET), and \
              nothing has been written",
@@ -915,7 +957,7 @@ pub(crate) fn sector_of(file: &std::fs::File, at: &Path) -> Result<sector::Size,
 /// Sectors of `block` bytes, the device's at `at`, as a size the disk is
 /// laid out in.
 fn sector_said(at: &Path, block: u32) -> Result<sector::Size, Error> {
-    sector::Size::try_from(u64::from(block)).with_context(|| {
+    sector::Size::try_from(u64::from(block)).said_with(|| {
         format!(
             "the kernel says {} has sectors of {block} bytes, and nothing has been written",
             at.display()
@@ -1072,7 +1114,7 @@ fn copy(
         image.seek(SeekFrom::Start(at))?;
         let mut left = hole.min(size) - at;
         while left > 0 {
-            let take = usize::try_from(left.min(CHUNK as u64))?;
+            let take = usize::try_from(left.min(CHUNK as u64)).map_err(std::io::Error::other)?;
             image.read_exact(&mut buffer[..take])?;
             out.write(&buffer[..take])?;
             progress.advance(take as u64);
@@ -1169,7 +1211,7 @@ impl Out {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use std::path::Path;
 
     use atomos_image::sector;
@@ -1195,7 +1237,7 @@ pub(crate) mod tests {
         let refused = IntoFile::There(read_only)
             .emptied(&at)
             .expect_err("refused");
-        let said = atomos_error::said(refused.as_ref());
+        let said = atomos_error::said(&refused);
         assert!(
             said.contains(&format!("cannot write {}", at.display())),
             "{said}"
@@ -1223,7 +1265,7 @@ pub(crate) mod tests {
         );
         for block in [1024, 8192] {
             let refused = sector_said(device, block).expect_err("no such disk");
-            let said = atomos_error::said(refused.as_ref());
+            let said = atomos_error::said(&refused);
             assert!(
                 said.starts_with(&format!(
                     "the kernel says /dev/sdx has sectors of {block} bytes, and nothing has been \
@@ -1243,7 +1285,7 @@ pub(crate) mod tests {
         std::fs::write(&path, [0u8; 512]).expect("written");
         let file = std::fs::File::open(&path).expect("opened");
         let refused = sector_of(&file, Path::new("/dev/sdx")).expect_err("not said");
-        let said = atomos_error::said(refused.as_ref());
+        let said = atomos_error::said(&refused);
         assert!(
             said.starts_with(
                 "cannot ask the kernel how large the sectors of /dev/sdx are (ioctl, BLKSSZGET), \
@@ -1251,9 +1293,12 @@ pub(crate) mod tests {
             ),
             "{said}"
         );
+        let mut cause: &(dyn std::error::Error + 'static) = &refused;
+        while let Some(beneath) = cause.source() {
+            cause = beneath;
+        }
         assert_eq!(
-            refused
-                .root_cause()
+            cause
                 .downcast_ref::<atomos_syscall_process::Errno>()
                 .copied(),
             Some(atomos_syscall_process::Errno::NOTTY),
@@ -1265,7 +1310,7 @@ pub(crate) mod tests {
     /// before, of `sector`-byte sectors, opened as one is: written through
     /// the page cache, as a file of the test's own directory may not be
     /// written past it.
-    pub(crate) fn stood_in(path: &Path, bytes: u64, sector: sector::Size) -> Device {
+    fn stood_in(path: &Path, bytes: u64, sector: sector::Size) -> Device {
         std::fs::write(path, vec![0xee; usize::try_from(bytes).expect("small")])
             .expect("what was there before");
         let file = std::fs::OpenOptions::new()
@@ -1318,33 +1363,26 @@ pub(crate) mod tests {
             (there.sector(), there.whole()),
             (sector::Size::Bytes4096, None)
         );
-        let directory_refused = atomos_error::said(
-            Onto::opened(directory.path(), None)
-                .expect_err("refused")
-                .as_ref(),
-        );
+        let directory_refused =
+            atomos_error::said(&Onto::opened(directory.path(), None).expect_err("refused"));
         assert!(
             directory_refused.contains("is neither a disk nor a file"),
             "{directory_refused}"
         );
         // Under a file, which nothing is: what was asked said.
         let under = atomos_error::said(
-            Onto::opened(&file.join("medium.img"), None)
-                .expect_err("not a directory")
-                .as_ref(),
+            &Onto::opened(&file.join("medium.img"), None).expect_err("not a directory"),
         );
         assert!(under.starts_with("cannot look at "), "{under}");
         // A link whose end is gone: said as a link, with where it led.
         let link = directory.path().join("link.img");
         std::os::unix::fs::symlink(directory.path().join("gone"), &link).expect("a link");
-        let led = atomos_error::said(Onto::opened(&link, None).expect_err("a link").as_ref());
+        let led = atomos_error::said(&Onto::opened(&link, None).expect_err("a link"));
         assert!(led.contains("is a link to "), "{led}");
         // A device answers for itself, and is refused a size it is told.
-        if let Some(device) = crate::admission::tests::a_disk_of_this_machine() {
+        if let Some(device) = atomos_testkit::disks::a_disk_of_this_machine() {
             let told = atomos_error::said(
-                Onto::opened(&device, Some(sector::Size::Bytes512))
-                    .expect_err("told")
-                    .as_ref(),
+                &Onto::opened(&device, Some(sector::Size::Bytes512)).expect_err("told"),
             );
             assert!(
                 told.contains("--sector-size is for a disk that is a file"),
@@ -1352,58 +1390,90 @@ pub(crate) mod tests {
             );
             // Not told: opened as a device, which only root does.
             if !atomos_syscall::process::geteuid().is_root() {
-                let root =
-                    atomos_error::said(Onto::opened(&device, None).expect_err("not root").as_ref());
+                let root = atomos_error::said(&Onto::opened(&device, None).expect_err("not root"));
                 assert!(root.contains("needs root"), "{root}");
             }
         }
     }
 
     #[test]
-    fn writing_over_a_device_is_confirmed_by_its_name_and_by_no_other() {
+    fn a_device_is_confirmed_by_its_name_and_said_as_a_person_recognises_it() {
+        // What a front end confirms writing over it by, and says it as: its
+        // name, what it is, where it was opened. Technique: example.
         let directory = tempfile::tempdir().expect("a directory");
-        let device = stood_in(
-            &directory.path().join("device"),
-            4096,
-            sector::Size::Bytes512,
-        );
-        let output = atomos_output::Output::new(false);
-        device
-            .confirmed((true, Some("sdx")), &output)
-            .expect("its name");
-        let other = atomos_error::said(
-            device
-                .confirmed((true, Some("sdy")), &output)
-                .expect_err("another")
-                .as_ref(),
-        );
-        assert!(
-            other.starts_with(&format!(
-                "--yes=sdy names another disk than {}, which is sdx (a test's, 1 MiB, removable)",
-                directory.path().join("device").display()
-            )),
-            "{other}"
-        );
-        let none = atomos_error::said(
-            device
-                .confirmed((true, None), &output)
-                .expect_err("no name")
-                .as_ref(),
+        let at = directory.path().join("device");
+        let device = stood_in(&at, 4096, sector::Size::Bytes512);
+        assert_eq!(device.name(), "sdx");
+        assert_eq!(device.said(), "a test's, 1 MiB, removable");
+        assert_eq!(device.path(), at);
+        assert_eq!(device.to_string(), "sdx: a test's, 1 MiB, removable");
+    }
+
+    #[test]
+    fn a_device_is_no_file_a_virtual_machine_s_disk_goes_into() {
+        // Decision 0141: a virtual machine's disk goes into a file in its
+        // hypervisor's format, never onto a device, which is refused before
+        // anything is written. Technique: example. Oracle: the decision.
+        let directory = tempfile::tempdir().expect("a directory");
+        let stick = directory.path().join("stick.img");
+        let device = stood_in(&stick, 1 << 20, sector::Size::Bytes512);
+        let said = atomos_error::said(
+            &Onto::Device(device)
+                .into_file(&stick, "the virtual machine runner's disk")
+                .map(drop)
+                .expect_err("a device"),
         );
         assert!(
-            none.contains("is confirmed by its name, under --yes as well: --yes=sdx"),
-            "{none}"
+            said.contains("is the disk sdx")
+                && said.contains("the virtual machine runner's disk goes into a file"),
+            "{said}"
         );
-        // Asked of a person, where there is one; never answered for one.
-        if !atomos_tui::attended() {
-            let unattended = atomos_error::said(
-                device
-                    .confirmed((false, None), &output)
-                    .expect_err("nobody there")
-                    .as_ref(),
-            );
-            assert!(unattended.contains("-- sdx: a test's"), "{unattended}");
-        }
+    }
+
+    #[test]
+    fn an_image_of_its_own_is_made_anew_and_never_through_a_link_someone_left() {
+        // Root writes it on its way onto a device: a link at its name to a
+        // file of somebody's is taken away, and the file left as it was.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-install-raw-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let theirs = at.join("theirs");
+        std::fs::write(&theirs, b"not to be written over").expect("written");
+        let image = at.join("install-S1.raw");
+        std::os::unix::fs::symlink(&theirs, &image).expect("a link");
+        let layout = a_layout(sector::Size::Bytes512, None);
+        let laid = Laid::disk(&layout).expect("laid out");
+        let bytes = laid.bytes();
+        super::raw_at(&image, &laid).expect("written");
+        assert_eq!(
+            std::fs::read(&theirs).expect("theirs"),
+            b"not to be written over"
+        );
+        let written = std::fs::symlink_metadata(&image).expect("there");
+        assert!(written.is_file(), "a file of its own, not the link");
+        assert_eq!(written.len(), bytes);
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(&written.permissions()) & 0o777,
+            0o600
+        );
+        // At a name nothing is at, made; at a directory, refused; somewhere
+        // nothing can be made, said.
+        super::raw_at(&at.join("install-S2.raw"), &laid).expect("made");
+        std::fs::create_dir(at.join("install-S3.raw")).expect("a directory");
+        let directory = super::raw_at(&at.join("install-S3.raw"), &laid).expect_err("a directory");
+        assert!(
+            atomos_error::said(&directory).starts_with("removing "),
+            "{}",
+            atomos_error::said(&directory)
+        );
+        let nowhere = super::raw_at(&at.join("gone/disk.raw"), &laid).expect_err("no directory");
+        assert!(
+            atomos_error::said(&nowhere).starts_with("cannot write "),
+            "{}",
+            atomos_error::said(&nowhere)
+        );
     }
 
     #[test]
@@ -1450,6 +1520,12 @@ pub(crate) mod tests {
         std::fs::write(sys.join("serial"), "virtio-1\n").expect("written");
         assert_eq!(said(&sys, 1 << 30), "1.0 GiB, serial virtio-1, removable");
         std::fs::remove_file(sys.join("serial")).expect("removed");
+        // A USB device without a serial ends the search: its hub's, above
+        // it, is no serial of the disk's.
+        std::fs::remove_file(usb.join("serial")).expect("removed");
+        std::fs::write(usb.join("idVendor"), "0781\n").expect("written");
+        std::fs::write(directory.path().join("usb1/serial"), "HUB00001\n").expect("written");
+        assert_eq!(said(&sys, 1 << 30), "1.0 GiB, removable");
         // In use where it, or a partition of it, is mounted.
         std::fs::write(sys.join("dev"), "8:0\n").expect("written");
         for (name, partition) in [("sda1", true), ("queue", false)] {
@@ -1487,11 +1563,8 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&sys).expect("made");
         whole_disk(Path::new("/dev/sda"), &sys).expect("a whole disk");
         std::fs::write(sys.join("partition"), "1\n").expect("written");
-        let said = atomos_error::said(
-            whole_disk(Path::new("/dev/sda1"), &sys)
-                .expect_err("a partition")
-                .as_ref(),
-        );
+        let said =
+            atomos_error::said(&whole_disk(Path::new("/dev/sda1"), &sys).expect_err("a partition"));
         assert_eq!(
             said,
             "/dev/sda1 is a partition, and a disk is written whole, its table and all: name the \
@@ -1533,9 +1606,9 @@ pub(crate) mod tests {
         // A boot disk is larger than this device: refused as it is laid out.
         let refused = Laid::disk(&a_layout(large.sector(), large.whole())).expect_err("small");
         assert!(
-            atomos_error::said(refused.as_ref()).contains("laying the disk out"),
+            atomos_error::said(&refused).contains("laying the disk out"),
             "{}",
-            atomos_error::said(refused.as_ref())
+            atomos_error::said(&refused)
         );
         // Laid out for a larger device than the one opened: the image laid
         // out first, refused before a byte of it reaches the device, and
@@ -1543,15 +1616,14 @@ pub(crate) mod tests {
         let laid = Laid::disk(&a_layout(sector::Size::Bytes4096, Some(8 << 20))).expect("laid out");
         let beside = directory.path().join("beside");
         let said = atomos_error::said(
-            large
+            &large
                 .written(
                     &device,
                     ("medium", &laid),
-                    Some(&beside),
+                    || Ok(beside.clone()),
                     &atomos_output::Output::new(false),
                 )
-                .expect_err("too small")
-                .as_ref(),
+                .expect_err("too small"),
         );
         assert!(said.contains("it does not fit"), "{said}");
         assert!(
@@ -1562,7 +1634,7 @@ pub(crate) mod tests {
             "not a byte written"
         );
         assert!(
-            !beside.join("atomos-install/install-medium.raw").exists(),
+            !beside.join("install-medium.raw").exists(),
             "the image laid out first taken away"
         );
         // Into a file, made: as large as the layout, its table where a
@@ -1576,7 +1648,7 @@ pub(crate) mod tests {
             .written(
                 &made,
                 ("medium", &laid),
-                None,
+                || Ok(directory.path().to_owned()),
                 &atomos_output::Output::new(false),
             )
             .expect("written");
@@ -1588,15 +1660,14 @@ pub(crate) mod tests {
         // Made anew only: something put at the name meanwhile is refused.
         std::fs::write(&made_later, b"put there meanwhile").expect("written");
         let refused = atomos_error::said(
-            later
+            &later
                 .written(
                     &made_later,
                     ("medium", &laid),
-                    None,
+                    || Ok(directory.path().to_owned()),
                     &atomos_output::Output::new(false),
                 )
-                .expect_err("there now")
-                .as_ref(),
+                .expect_err("there now"),
         );
         assert!(refused.starts_with("cannot write "), "{refused}");
     }
@@ -1606,7 +1677,7 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let from = directory.path().join("system.raw");
         std::fs::write(&from, b"a system").expect("written");
-        let held = crate::install::finished::Held::opened(&from).expect("opened");
+        let held = crate::held::Held::opened(&from).expect("opened");
         let into = directory.path().join("disk.raw");
         let mut file = std::fs::File::create(&into).expect("made");
         // Another file put at its name after it was verified: what was
@@ -1628,7 +1699,7 @@ pub(crate) mod tests {
         assert!(written[..4096].iter().all(|byte| *byte == 0));
         // The file itself written to after it was verified: refused, by the
         // bytes that were written.
-        let held = crate::install::finished::Held::opened(&from).expect("opened");
+        let held = crate::held::Held::opened(&from).expect("opened");
         std::fs::write(&from, b"changed!").expect("written over");
         let said = format!(
             "{:#}",
@@ -1658,13 +1729,12 @@ pub(crate) mod tests {
         let laid = Laid::disk(&a_layout(sector::Size::Bytes512, None)).expect("laid out");
         // A file that is not open for writing.
         let said = atomos_error::said(
-            super::raw_into(
+            &super::raw_into(
                 &mut std::fs::File::open(&into).expect("opened"),
                 &into,
                 &laid,
             )
-            .expect_err("read only")
-            .as_ref(),
+            .expect_err("read only"),
         );
         assert!(
             said.contains(&format!("writing {}", into.display())),
@@ -1673,7 +1743,7 @@ pub(crate) mod tests {
         // A system shorter than it was verified: said with where it went.
         let from = directory.path().join("system.raw");
         std::fs::write(&from, b"a system").expect("written");
-        let held = crate::install::finished::Held::opened(&from).expect("opened");
+        let held = crate::held::Held::opened(&from).expect("opened");
         std::fs::write(&from, b"a sys").expect("shortened");
         let streamed = Laid {
             streams: vec![super::Stream {
@@ -1683,7 +1753,7 @@ pub(crate) mod tests {
             ..laid
         };
         let said = atomos_error::said(
-            super::raw_into(
+            &super::raw_into(
                 &mut std::fs::OpenOptions::new()
                     .write(true)
                     .open(&into)
@@ -1691,8 +1761,7 @@ pub(crate) mod tests {
                 &into,
                 &streamed,
             )
-            .expect_err("shorter")
-            .as_ref(),
+            .expect_err("shorter"),
         );
         assert!(
             said.contains(&format!(
@@ -1708,10 +1777,9 @@ pub(crate) mod tests {
     #[test]
     fn a_destination_with_no_name_or_not_to_be_written_is_refused_before_it_is() {
         let said = atomos_error::said(
-            Onto::opened(Path::new(""), None)
+            &Onto::opened(Path::new(""), None)
                 .map(drop)
-                .expect_err("no name")
-                .as_ref(),
+                .expect_err("no name"),
         );
         assert!(said.contains(" names no file"), "{said}");
         // A file this user may not write, where the user is not root, who
@@ -1722,12 +1790,8 @@ pub(crate) mod tests {
             std::fs::write(&kept, b"kept").expect("written");
             std::fs::set_permissions(&kept, std::os::unix::fs::PermissionsExt::from_mode(0o444))
                 .expect("read only");
-            let said = atomos_error::said(
-                Onto::opened(&kept, None)
-                    .map(drop)
-                    .expect_err("read only")
-                    .as_ref(),
-            );
+            let said =
+                atomos_error::said(&Onto::opened(&kept, None).map(drop).expect_err("read only"));
             assert!(
                 said.contains(&format!("cannot write {}", kept.display())),
                 "{said}"
@@ -1801,14 +1865,13 @@ pub(crate) mod tests {
         let device = directory.path().join("device");
         let output = atomos_output::Output::new(false);
         let small = atomos_error::said(
-            stood_in(&device, 2 * 4096, sector::Size::Bytes512)
+            &stood_in(&device, 2 * 4096, sector::Size::Bytes512)
                 .written(
                     (&image, std::fs::File::open(&image).expect("opened")),
                     4 * 4096..4 * 4096,
                     &output,
                 )
-                .expect_err("refused")
-                .as_ref(),
+                .expect_err("refused"),
         );
         assert!(small.contains("it does not fit"), "{small}");
         assert!(
@@ -1948,15 +2011,10 @@ pub(crate) mod tests {
             b'x',
             "what was found is what was written"
         );
-        let said = atomos_error::said(
-            unopened(
-                std::io::Error::from_raw_os_error(
-                    atomos_syscall_process::Errno::NOENT.raw_os_error(),
-                ),
-                &directory.path().join("missing"),
-            )
-            .as_ref(),
-        );
+        let said = atomos_error::said(&unopened(
+            std::io::Error::from_raw_os_error(atomos_syscall_process::Errno::NOENT.raw_os_error()),
+            &directory.path().join("missing"),
+        ));
         assert!(
             said.starts_with(&format!(
                 "cannot open {}/missing to write it, and nothing has been written: ",
@@ -1969,7 +2027,7 @@ pub(crate) mod tests {
             std::io::Error::from_raw_os_error(atomos_syscall_process::Errno::BUSY.raw_os_error()),
             Path::new("/dev/sdx"),
         );
-        let said = atomos_error::said(held.as_ref());
+        let said = atomos_error::said(&held);
         assert!(
             said.starts_with(
                 "/dev/sdx could not be opened for this program alone -- something holds it, a \
@@ -1995,11 +2053,11 @@ pub(crate) mod tests {
                  been written"
             ),
             "{}",
-            atomos_error::said(busy.as_ref())
+            atomos_error::said(&busy)
         );
         let other = esp_unopened(at, std::io::Error::other("refused"));
         assert_eq!(
-            atomos_error::said(other.as_ref()),
+            atomos_error::said(&other),
             "opening the ESP, /dev/block/8:1: refused"
         );
     }

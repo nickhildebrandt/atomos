@@ -1,3 +1,114 @@
+== /etc/systemd/system/atomos-setup-restart.service  file, 0644, 0:0
+# Written by atomos: the atomos-setup-restart service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos Setup: start the machine again from the disks it installed
+DefaultDependencies=no
+SuccessAction=reboot
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionPathExists=/run/atomos-setup/installed
+
+[Service]
+Type=oneshot
+Slice=workload.slice
+Restart=no
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-setup.service  file, 0644, 0:0
+# Written by atomos: the atomos-setup service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos Setup: install this image onto the disks its settings name
+DefaultDependencies=no
+OnSuccess=atomos-setup-restart.service
+Conflicts=shutdown.target
+After=sysinit.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Slice=workload.slice
+StandardError=journal+console
+StandardOutput=journal+console
+ExecStart=/usr/lib/atomos/atomos-setup
+Restart=no
+# As root (§12b): this unit installs the machine onto its disks in atomos Setup: the disks, their ESPs and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+RuntimeDirectory=atomos-setup
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
+ReadWritePaths=/sys/firmware/efi/efivars
+ReadOnlyPaths=/efi /usr/lib/atomos/installation
+TimeoutStartSec=2h
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=block-sd rw
+DeviceAllow=block-virtblk rw
+DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
+DeviceAllow=block-device-mapper r
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=atomos-setup.target
 == /etc/systemd/system/atomos-setup.target  file, 0644, 0:0
 # Written by atomos: atomos Setup (roadmap M8.24).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -7,3 +118,110 @@ Requires=sysinit.target
 Conflicts=rescue.service rescue.target
 After=sysinit.target rescue.service rescue.target
 AllowIsolate=yes
+== /etc/systemd/system/atomos-setup.target.wants/atomos-setup.service  link to ../atomos-setup.service, 0777, 0:0
+== /usr/lib/atomos/installation  file, 0644, 0:0
+machine gw01
+naming itself
+session external
+sealed
+hardware-minimum boot 0 memory 0 cores 1 disks 20000000000,20000000000 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 0 memory 0 cores 1 disks 20000000000,20000000000 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-floor boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none
+pool system 2 810549248 internal
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable atomos-connection-table.service
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-memory-errors.timer
+enable atomos-sensors.service
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the kea module runs:
+enable atomos-kea@.service private
+enable atomos-lease-names.service
+
+# The units the keyboard module runs:
+enable console-setup.service
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-keyring.service
+enable atomos-vault-mark.service
+enable atomos-vault-open.service
+enable atomos-vault-seal.service
+
+# The units the networks module runs:
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable NetworkManager.service
+enable unbound.service
+
+# The units the setup module runs:
+enable atomos-setup.service
+
+# The units the ssh module runs:
+enable ssh.service
+enable sshd-keygen.service
+
+# The units the storage module runs:
+enable atomos-device-errors-system.timer
+enable atomos-pool-create-system.service
+enable atomos-pool-import-system.service
+enable atomos-pool-reserve-system.service
+enable atomos-pool-room-system.timer
+enable atomos-scrub-system.timer
+enable atomos-trim-system.timer
+enable atomos-zfs-arc.service
+enable srv.mount
+enable var-lib-atomos\x2dfeeds.mount
+enable var-lib-atomos\x2dkeyring-vault.mount
+enable var-lib-kea.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
+enable var-log-journal.mount
+enable zfs-zed.service
+enable zfs.target
+
+# The units the systemd-unit module runs:
+enable getty@.service tty1
+enable remote-fs.target
+enable systemd-pstore.service
+
+# The units the threats module runs:
+enable atomos-feeds-load.path
+enable atomos-feeds-sets.path
+enable atomos-feeds-sets.service
+enable atomos-feeds.service
+enable atomos-feeds.timer
+
+# The units the time module runs:
+enable atomos-time-serve.service
+enable atomos-time-serve.socket
+enable atomos-time-steer.socket
+enable atomos-time-wait.service
+enable atomos-time.service
+
+# The units the updates module runs:
+enable systemd-boot-check-no-failures.service
+
+disable *

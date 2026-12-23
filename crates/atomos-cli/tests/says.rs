@@ -562,6 +562,58 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
     }
 }
 
+fn an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its_disks() {
+    // Requirement: §6b, a run that would stop to ask is refused before
+    // anything else where nobody is there to answer -- for `atomos
+    // install`, before the build and before its disks are looked for or
+    // waited for (setupinstall review, finding 1). Technique: example of a
+    // pool's disk whose serial `--disk` names nothing, which udev is to
+    // find, run without --yes as nobody runs it ([`unattended`]'s way, but
+    // unconfirmed). Oracle: the refusal's words, the disk the settings
+    // name counted, within the time of a start, which no build or wait
+    // for udev fits in.
+    let at = Workspace::new("install-unattended");
+    for (file, text) in [
+        (
+            "atomos.project.yaml",
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\n    people: 4\nmachines:\n  - \
+             name: gw\n    instances: one\n",
+        ),
+        (
+            "gw.atomos.yaml",
+            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
+             name: srv\n        path: /srv\n",
+        ),
+        (
+            "gw.settings.yaml",
+            "hostname: gw\npools:\n  - pool: data\n    disks: [S1]\n",
+        ),
+    ] {
+        std::fs::write(at.join(file), text).expect("written");
+    }
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let ran = common::atomos()
+        .args([
+            "install",
+            "gw.atomos.yaml",
+            "--settings",
+            "gw.settings.yaml",
+        ])
+        .current_dir(&*at)
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = stderr(&ran);
+    assert!(
+        !ran.status.success()
+            && said.contains(
+                "installing gw onto 1 disk(s) has to be confirmed by a person, and there is no \
+                 terminal to ask one on: --yes confirms it in advance"
+            ),
+        "{said}"
+    );
+}
+
 fn a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused() {
     // Each says how the breaking run goes, and the two cannot both hold:
     // refused before anything is read or built.
@@ -927,6 +979,10 @@ const TESTS: &[Test] = &[
         name: "a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused",
         body:
             a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused,
+    },
+    Test {
+        name: "an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its_disks",
+        body: an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its_disks,
     },
     Test {
         name: "every_command_runs_to_its_end_without_a_person",

@@ -82,6 +82,10 @@ atomos-ingress = { workspace = true }
 # build writes it. The build knows what runs on the target, never the other
 # way.
 atomos-init = { workspace = true }
+# The one rule a disk's derived identifiers are named by, the
+# installer's, which the system's verity salt is derived by as well
+# (§13): the build knows what runs on the target, never the other way.
+atomos-installer = { workspace = true }
 # The kernel's modules as depmod describes them, read by the one reader
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
@@ -145,9 +149,6 @@ atomos-journal = { workspace = true }
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.
 atomos-keyring = { workspace = true }
-# The name `atomos-pools` finds a pool's member by as the machine starts,
-# held equal to the one the build writes and the one a claim finds it by.
-atomos-pools = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 # The order of a build's steps is a property of any graph of them, not of the

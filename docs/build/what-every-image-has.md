@@ -133,6 +133,11 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the time service, whose units keep the clock on every machine and serve
   it where the machine runs a network, and whose `wait` is how a unit that judges by the clock waits
   for it to be set ([decision 0207](../decisions/0207-the-time-service.md)).
+- **`atomos-setup`**, as `/usr/lib/atomos/atomos-setup`, in every image:
+  atomos Setup's install program, which installs the image the machine
+  started from onto the disks its settings name, run by
+  `atomos-setup.service` once `atomos-setup.target` is reached
+  ([setup](../modules/setup.md), roadmap M8.29).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

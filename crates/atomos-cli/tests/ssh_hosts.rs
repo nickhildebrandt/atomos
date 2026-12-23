@@ -44,6 +44,15 @@ const GW: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n  - n
                   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF2UfL2IffZcbVWK7xZA38MLGBPs+MlG9L7kB8Hsu/So \
                   nick@laptop\nvault:\n  unlock: passphrase\n";
 
+/// `atomos validate` of `gw`, with the settings [`project`] writes beside
+/// it: its network is theirs, as its build is given them (Q-119).
+const VALIDATE: &[&str] = &[
+    "validate",
+    "gw.atomos.yaml",
+    "--settings",
+    "gw.settings.yaml",
+];
+
 /// The host key `gw` made, and another the next board's TPM makes.
 const HOST_KEY: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp";
@@ -56,6 +65,9 @@ fn project(name: &str) -> Workspace {
     let at = Workspace::new(&format!("ssh-hosts-{name}"));
     std::fs::write(at.join("atomos.project.yaml"), PROJECT).expect("a project");
     std::fs::write(at.join("gw.atomos.yaml"), GW).expect("a machine");
+    // Its network is the settings', as its build is given them (Q-119):
+    // what it is validated with ([`VALIDATE`]).
+    common::fixtures::settings_binding_slots(&at, "gw", &["lan"]);
     let (ok, said) = run(
         &at,
         &[
@@ -235,7 +247,7 @@ fn a_host_key_admitted_is_certified_by_the_build_once_and_trusted_by_one_line() 
     let again = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(!again.contains("Certify gw's"), "{again}");
     assert_eq!(certificate(&at), issued);
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--expectations"], &[]);
+    let (ok, said) = run(&at, &[VALIDATE, &["--expectations"][..]].concat(), &[]);
     assert!(ok && said.contains("ssh:host_certified"), "{said}");
 
     trusted_beside_its_own(&at, &authority);
@@ -255,7 +267,7 @@ fn a_host_key_admitted_is_certified_by_the_build_once_and_trusted_by_one_line() 
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(said.contains("Certify gw's"), "{said}");
     assert_eq!(certificate(&at).key().to_string(), NEXT_KEY);
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--expectations"], &[]);
+    let (ok, said) = run(&at, &[VALIDATE, &["--expectations"][..]].concat(), &[]);
     assert!(
         ok && said.contains("ssh:host_certified") && said.contains("ssh:hosts_revoked"),
         "{said}"
@@ -303,7 +315,7 @@ fn a_revoked_key_is_refused_everywhere_and_never_admitted_again() {
     );
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(!said.contains("Certify gw's"), "{said}");
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--expectations"], &[]);
+    let (ok, said) = run(&at, &[VALIDATE, &["--expectations"][..]].concat(), &[]);
     assert!(
         ok && !said.contains("ssh:host_certified")
             && said.contains("ssh:host_uncertified_refused")
@@ -507,7 +519,7 @@ fn a_build_no_owner_s_key_opens_the_vault_for_ships_what_is_kept_and_says_so() {
         "{said}"
     );
     assert_eq!(certificate(&at), issued);
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    let (ok, said) = run(&at, VALIDATE, &[]);
     assert!(
         ok && !said.contains("ssh-host-certificate-ending"),
         "{said}"

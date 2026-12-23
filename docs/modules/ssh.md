@@ -974,6 +974,8 @@ One account, its declared key, reachable from the one network the machine is on:
 # workstation.atomos.yaml
 networks:
   - network: office
+    socket: pci-0000:00:10.0
+    tagged: false
 users:
   - name: nick
     service: false
@@ -993,12 +995,18 @@ account that exists and is not let in:
 # gw01.atomos.yaml
 networks:
   - network: private
+    socket: pci-0000:00:10.0
+    tagged: false
     role: provider
 
   - network: admin
+    socket: pci-0000:00:11.0
+    tagged: false
     role: provider
 
   - network: external
+    socket: pci-0000:00:12.0
+    tagged: false
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

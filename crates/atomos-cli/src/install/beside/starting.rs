@@ -12,10 +12,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Error;
 use atomos_image::load_option::LoadOption;
+use atomos_installer::firmware::boot_entry::Efivars;
+use atomos_installer::firmware::{Firmware, device_path};
 
-use super::super::boot_entry::Efivars;
-use super::super::device_path;
-use super::super::firmware::{self, Firmware, SecureBoot};
+use super::super::firmware::{self, SecureBoot};
 use super::{Machine, Ours, Plan};
 
 /// How the firmware starts atomos from the disk, decided before the build:
@@ -92,6 +92,7 @@ pub(super) fn of(
         (Firmware::Absent, false) => {
             return Ok(unwritten("this machine was not started by UEFI".to_owned()));
         }
+        (Firmware::Unread(why), false) => return Ok(unwritten(Firmware::unread(why))),
         (Firmware::Unmounted(efivars_at), true) => anyhow::bail!(
             "this machine's firmware variables are not mounted at {}, where atomos's boot entry \
              is written -- the fallback path of {}'s ESP is another system's: mount them, `mount \
@@ -106,6 +107,12 @@ pub(super) fn of(
              entry into, and the fallback path of {}'s ESP is another system's: nothing here \
              would start atomos from it. Give --for-another-machine where the disk is for a \
              machine UEFI starts; nothing has been written",
+            at.display()
+        ),
+        (Firmware::Unread(why), true) => anyhow::bail!(
+            "{}, where atomos's boot entry is to be written -- the fallback path of {}'s ESP is \
+             another system's; nothing has been written",
+            Firmware::unread(why),
             at.display()
         ),
     };
@@ -159,7 +166,12 @@ pub(super) enum Entry {
     /// ([`firmware::starts_from`]); and how it names the disk -- by its
     /// path, as the firmware's own entry of that number does, or by the
     /// ESP's partition alone, and why ([`device_path::confirmed`]).
-    Here(LoadOption, PathBuf, &'static str, Result<u16, String>),
+    Here(
+        LoadOption,
+        PathBuf,
+        &'static str,
+        Result<u16, atomos_installer::firmware::device_path::Unnamed>,
+    ),
     /// Into the firmware the disk starts on, which this installation cannot
     /// reach -- said, with why.
     Elsewhere(LoadOption, &'static str),
@@ -298,7 +310,7 @@ mod tests {
             matches!(
                 &starting.entry,
                 Some(Entry::Here(option, _, _, Err(why)))
-                    if *option == atomos_s_entry() && why.starts_with("the kernel shows no device")
+                    if *option == atomos_s_entry() && why.0.starts_with("the kernel shows no device")
             ),
             "{starting:?}"
         );
@@ -312,6 +324,50 @@ mod tests {
         };
         assert!(
             said(asked(&needed, true, &unreadable).expect_err("unreadable")).starts_with("reading")
+        );
+    }
+
+    #[test]
+    fn a_firmware_whose_mount_table_does_not_read_is_said_and_never_taken_for_none() {
+        // Requirement: whether this machine's variables are there is never
+        // guessed from a mount table that did not read (setupinstall review,
+        // finding 2, and its fix round's self-review: the beside path read
+        // the table `unwrap_or_default`). Technique: partition -- an entry
+        // needed, none needed. Oracle: `Firmware::unread`'s words.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let (disk, plan, _) = beside_another_system(at);
+        let certificate = at.join("keys/secure-boot-db.crt");
+        let unread = Machine {
+            firmware: Firmware::Unread("no table".to_owned()),
+            ..no_firmware()
+        };
+        let asked = |fallback: bool| {
+            of(
+                (
+                    &plan,
+                    &Ours {
+                        fallback,
+                        ..Ours::default()
+                    },
+                ),
+                (&disk, true, (8, 0)),
+                &unread,
+                (at, &certificate),
+            )
+        };
+        let refused = atomos_error::said(asked(false).expect_err("no table").as_ref());
+        assert!(
+            refused.starts_with(&Firmware::unread("no table"))
+                && refused.ends_with("nothing has been written"),
+            "{refused}"
+        );
+        let starting = asked(true).expect("no entry needed");
+        let unwritten = Firmware::unread("no table");
+        assert!(
+            matches!(&starting.entry, Some(Entry::Unwritten(why)) if *why == unwritten)
+                && starting.secure_boot.is_none(),
+            "{starting:?}"
         );
     }
 
@@ -348,7 +404,7 @@ mod tests {
                 &starting.entry,
                 Some(Entry::Here(option, _, _, Err(why)))
                     if *option == atomos_s_entry()
-                        && why.starts_with(
+                        && why.0.starts_with(
                             "no entry the firmware made itself names the disk \
                              PciRoot(0x0)/Pci(0x5,0x0), as the kernel shows it"
                         )

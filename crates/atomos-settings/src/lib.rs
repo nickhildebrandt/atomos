@@ -293,6 +293,16 @@ pub struct Pool {
     pub adopt: bool,
 }
 
+/// Whether a network the image `declared` is addressed by `PPPoE`, by its
+/// name: what the socket rule asks of the image (Q-121).
+fn pppoe(declared: &[Declared]) -> impl Fn(&str) -> bool + '_ {
+    |name| {
+        declared
+            .iter()
+            .any(|network| network.name == name && matches!(network.address, Address::Pppoe { .. }))
+    }
+}
+
 impl Settings {
     /// Read a settings file, and refuse one that contradicts itself.
     ///
@@ -352,7 +362,19 @@ impl Settings {
     /// The first [`Error`] found.
     pub fn check_with(&self, declared: &[Declared]) -> Result<(), Error> {
         check::everything(self)?;
-        check::sockets(self, declared)
+        check::sockets(self, &pppoe(declared))
+    }
+
+    /// The socket rule alone, the networks the image addresses by `PPPoE`
+    /// named `sessions`: what an image declares of itself for its
+    /// installation, where the configuration is not there to say it
+    /// (`atomos_installer::declared`).
+    ///
+    /// # Errors
+    ///
+    /// The first [`Error`] found.
+    pub fn check_sessions(&self, sessions: &[String]) -> Result<(), Error> {
+        check::sockets(self, &|name| sessions.iter().any(|session| session == name))
     }
 
     /// [`Self::check_with`], but for the name: for settings a configuration
@@ -364,7 +386,7 @@ impl Settings {
     /// The first [`Error`] found.
     pub fn check_bindings_with(&self, declared: &[Declared]) -> Result<(), Error> {
         check::bindings(self)?;
-        check::sockets(self, declared)
+        check::sockets(self, &pppoe(declared))
     }
 
     /// Whether a network's `socket` names one by its hardware address or its

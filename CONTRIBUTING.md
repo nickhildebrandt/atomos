@@ -1027,6 +1027,12 @@ and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts
 which removed `atomos-installer`, a program that said it was not built yet
 and was never placed: the installer is atomos Setup (roadmap M8.24), and
 `atomos install` and `atomos installer write` are the command line's;
+and roadmap M8.29 (2026-12-23), which made the installer's core a library
+of that freed name, `atomos-installer` -- the one layout, the one writer,
+the disks found by their serials and the firmware's boot entries, which the
+command line's two front ends and atomos Setup's install program each call
+-- and Setup's install program a program of its own in every image,
+`atomos-setup`;
 and [decision 0159](docs/decisions/0159-the-dependency-model-s-engine.md),
 which made the one place atomos's graphs are read -- an order with every
 cycle and why, closures, the structure function of what fails with what --
@@ -1241,6 +1247,8 @@ can test.
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, written to OpenZFS at every start (decision 0054) |
 | `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
+| `atomos-installer` | The installer's core, behind every front end -- atomos install, atomos installer write and atomos Setup's install program: the one installation, every hold before anything is written -- the settings, the disks found by their serials, the machine's hardware, the version's proof -- what an image declares its installation is held to and lays out, the disks laid out by the one layout, written by the one writer, read back, and the firmware's boot entries |
+| `atomos-setup` | atomos Setup's install program, in every image (roadmap M8.29): the image the machine started -- its UKI and the system atomos-init verified -- installed onto the disks the settings on its ESP name, by the installer's core library, asking nobody |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-forecasts` | The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
@@ -1448,7 +1456,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-forecasts`,
-  `atomos-tpm`, `atomos-signer` and `atomos-device-signer`
+  `atomos-tpm`, `atomos-signer`, `atomos-device-signer`,
+  `atomos-installer` and `atomos-setup`
   depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
@@ -1482,6 +1491,33 @@ inherited from the workspace, each by the crate it is:
   types its udev rules link the slots by (decisions 0078, 0097) -- pure
   functions and data -- so that the units the `updates` module writes and
   the program they run are one description.
+- `atomos-installer` is the installer's core (roadmap M8.18, M8.29): what
+  `atomos install`, `atomos installer write` and atomos Setup's install
+  program each call, in one order, rather than three copies. It depends on
+  `atomos-image` -- the one layout and the tables, the FAT and the UKI it
+  writes -- on `atomos-init`, whose FAT and reader of systemd-boot's
+  variables PID 1 reads with, on `atomos-settings`, whose file names the
+  disks, on `atomos-hardware`, whose one definition of what carries a disk
+  it holds a member to, on `atomos-pools`, whose name a member is found by,
+  on `atomos-mounts`, `atomos-cryptography` and `atomos-output`, on
+  `atomos-update`, whose check of the manifest that proves a version, by
+  the administrators the front end hands it, the installation holds an
+  image that takes updates to as the machine will at its start -- never on
+  `atomos-vault` itself, so that no secret passes through it -- and on
+  nothing from the build side: what it holds an installation to and lays
+  out is what the image declares (`atomos_installer::declared`), which the
+  `setup` module derives from the configuration and writes into every
+  image, so that the program on the target knows nothing of the
+  configuration. `atomos-cli`, `atomos-engine` -- for the one rule a
+  disk's derived identifiers and the system's verity salt are named by --
+  and `atomos-modules` depend on it, in that direction alone.
+- `atomos-setup` depends on `atomos-installer` and on what it reads the
+  machine it runs on with -- `atomos-init`, `atomos-image`,
+  `atomos-settings`, `atomos-hardware` for its processor, `atomos-mounts`
+  for the kernel's mount table, `atomos-update` for whom its image takes
+  the proof of its version from -- and on nothing
+  from the build side. It runs on the target, in atomos Setup, as the
+  `setup` module's service asks it.
 - `atomos-update` depends on `atomos-image` -- the reader of a partition
   table udev's `slot-of` reads the boot disk's with, the slots' names, and
   the reader of a UKI's command line, pure functions with no process and no

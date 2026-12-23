@@ -303,6 +303,10 @@ pub struct Service {
     /// virtual machine that keeps its console's log, reads it. A service
     /// that halts the machine says its reason there in any case.
     pub standard_error: Output,
+    /// Where what it says on its standard output goes: the journal, or the
+    /// machine's console as well -- for what a person at the machine reads
+    /// as the result, the summary of atomos Setup's installation among it.
+    pub standard_output: Output,
     /// The one case, if any, in which this unit cannot run under the
     /// baseline. A closed list, decided here rather than by the caller.
     pub exception: Option<Exception>,
@@ -810,6 +814,12 @@ pub enum Root {
     /// for them, by them -- held to [`Exception::ContainerHost`], and
     /// refused without it.
     ContainerHost,
+    /// atomos Setup's install program (roadmap M8.29): what writes the
+    /// disks its settings name, which are root's, every one's ESP and the
+    /// firmware's boot entries, from the system the machine started, read
+    /// through its verity. It runs once to its end in Setup, where nothing
+    /// else of the image's does, and opens no socket.
+    Install,
 }
 
 impl Root {
@@ -842,7 +852,8 @@ impl Root {
             | Self::VaultPassphrase
             | Self::Consoles
             | Self::Sizing
-            | Self::ClusterAuthorities => None,
+            | Self::ClusterAuthorities
+            | Self::Install => None,
         }
     }
 
@@ -861,7 +872,8 @@ impl Root {
             | Self::Consoles
             | Self::Sizing
             | Self::ClusterAuthorities
-            | Self::ContainerHost => false,
+            | Self::ContainerHost
+            | Self::Install => false,
         }
     }
 
@@ -879,6 +891,10 @@ impl Root {
             Self::PasswordAgent => {
                 "answers a question for a passphrase of a unit of root's, on the socket the \
                  question names"
+            }
+            Self::Install => {
+                "installs the machine onto its disks in atomos Setup: the disks, their ESPs and \
+                 the firmware's variables are root's"
             }
             Self::Update => {
                 "keeps the machine's versions: the slots' partitions, the ESP, the TPM and the \
@@ -1275,8 +1291,9 @@ pub enum Device {
     /// 0054).
     Zfs,
     /// The machine's disks, to read and to write: SCSI and SATA disks,
-    /// virtio's, and `NVMe`'s with every partition past a disk's fifteenth
-    /// (`blkext`) -- what a pool is looked for on, and what ZFS opens to
+    /// virtio's, `NVMe`'s with every partition past a disk's fifteenth
+    /// (`blkext`), and eMMC's and SD cards' (`mmc`) -- what a pool is looked
+    /// for on, and what ZFS opens to
     /// write as it imports one, which the kernel holds to the device policy
     /// of the process that asks.
     Disks,
@@ -1298,6 +1315,12 @@ pub enum Device {
     /// consoles are put back on (decision 0269) -- the one call asked of
     /// it, `FBIOPUT_CON2FBMAP`, needs no more of it.
     Framebuffer,
+    /// The device-mapper's devices, to read and nothing else -- among them
+    /// `atomos-init`'s `root`, whose number the kernel gives only at the
+    /// start, and which no udev rule links by name: the system the machine
+    /// started, through the kernel's verity, which atomos Setup installs
+    /// from (roadmap M8.29).
+    VerifiedSystem,
 }
 
 impl Device {
@@ -1309,10 +1332,16 @@ impl Device {
             Self::Tpm => &["/dev/tpmrm0 rw"],
             Self::GraphicsCompute => &["/dev/dri/renderD128 rw"],
             Self::Zfs => &["/dev/zfs rw"],
-            Self::Disks => &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
+            Self::Disks => &[
+                "block-sd rw",
+                "block-virtblk rw",
+                "block-blkext rw",
+                "block-mmc rw",
+            ],
             Self::PtpClocks => &["char-ptp r"],
             Self::SerialLine => &["/dev/ttyS0 rw"],
             Self::Framebuffer => &["/dev/fb0 w"],
+            Self::VerifiedSystem => &["block-device-mapper r"],
             Self::Slot(slot) => {
                 let links = atomos_config::schema::update::SLOT_LINKS;
                 return vec![
@@ -1516,6 +1545,7 @@ impl Service {
             mounts: Vec::new(),
             conditions: Vec::new(),
             standard_error: Output::Journal,
+            standard_output: Output::Journal,
             wanted_by: Vec::new(),
             exception: None,
             session: None,
@@ -1844,6 +1874,21 @@ fn directories(out: &mut String, service: &Service) {
     }
 }
 
+/// The condition that keeps a unit from starting in atomos Setup
+/// (`ConditionKernelCommandLine=`): a kernel's line that ends in Setup's
+/// parameter, `systemd.unit=` and its target, skips it, which is no
+/// failure. For a unit `sysinit.target` pulls in that has no business
+/// there (decision 0260, roadmap M8.29): the SSH host key's opener, whose
+/// seal the TPM refuses in Setup, and each pool's units and the mounts of
+/// its datasets, which the installed machine creates and imports at its
+/// own start (Q-370).
+pub(crate) fn outside_setup() -> (String, String) {
+    (
+        "ConditionKernelCommandLine".to_owned(),
+        format!("!systemd.unit={}", atomos_config::schema::SETUP_TARGET),
+    )
+}
+
 /// Where its standard streams lead: its socket in, for a service its
 /// socket starts, and what it says to the journal -- left to systemd, its
 /// output would go where its input comes from, the socket; and its errors
@@ -1856,9 +1901,15 @@ fn streams(out: &mut String, service: &Service) {
         // where somebody at it reads it.
         let _ = writeln!(out, "StandardError=journal+console");
     }
+    if service.standard_output == Output::JournalAndConsole {
+        // The result, where somebody at the machine reads it.
+        let _ = writeln!(out, "StandardOutput=journal+console");
+    }
     if service.listening.is_some() {
         let _ = writeln!(out, "StandardInput=socket");
-        let _ = writeln!(out, "StandardOutput=journal");
+        if service.standard_output == Output::Journal {
+            let _ = writeln!(out, "StandardOutput=journal");
+        }
         if !to_console {
             let _ = writeln!(out, "StandardError=journal");
         }

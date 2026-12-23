@@ -206,6 +206,9 @@ enable keyboard-setup.service
 enable atomos-ask-password-serial.service
 enable atomos-keyring.service
 
+# The units the setup module runs:
+enable atomos-setup.service
+
 # The units the storage module runs:
 enable atomos-device-errors-data.timer
 enable atomos-pool-create-data.service

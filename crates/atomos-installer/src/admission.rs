@@ -46,11 +46,11 @@
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_image::sector;
 use atomos_syscall::fs::{FileType, Mode, OFlags};
 
 use crate::device::Device;
+use crate::error::{Error, Said as _};
 
 /// Where the kernel names its disks: a file there is no disk.
 const DEVICES: &str = "/dev";
@@ -58,7 +58,7 @@ const DEVICES: &str = "/dev";
 /// What a command may do to the device it names: how a block device is
 /// held and opened ([`admitted`]). A file standing for a disk is admitted
 /// the same under every policy.
-pub(crate) trait Policy {
+pub trait Policy {
     /// A device admitted under the policy, opened as it is written.
     type Device;
 
@@ -80,7 +80,7 @@ pub(crate) trait Policy {
 /// `atomos install` and `atomos installer write`: a whole disk written
 /// over, by this program alone ([`Device::admitted`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct WholeDiskExclusive;
+pub struct WholeDiskExclusive;
 
 impl Policy for WholeDiskExclusive {
     type Device = Device;
@@ -98,7 +98,7 @@ impl Policy for WholeDiskExclusive {
 /// `atomos install --beside`: a whole disk another system lives on, written
 /// beside its partitions ([`crate::device::shared`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SharedDiskBeside;
+pub struct SharedDiskBeside;
 
 impl Policy for SharedDiskBeside {
     type Device = std::fs::File;
@@ -118,14 +118,14 @@ impl Policy for SharedDiskBeside {
 /// disk's own table puts the ESP, by its numbers, nothing of it mounted,
 /// and opened for this program alone ([`crate::device::esp_alone`]).
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct EspExclusive<'a> {
+pub struct EspExclusive<'a> {
     /// The disk it is the ESP of, as it was named.
-    pub(crate) disk: &'a Path,
+    pub disk: &'a Path,
     /// Its numbers, as the kernel lists the partition where the disk's
     /// table puts the ESP.
-    pub(crate) numbers: (u32, u32),
+    pub numbers: (u32, u32),
     /// What is mounted, as the mount table says.
-    pub(crate) mounts: &'a [atomos_mounts::Mount],
+    pub mounts: &'a [atomos_mounts::Mount],
 }
 
 impl Policy for EspExclusive<'_> {
@@ -144,7 +144,7 @@ impl Policy for EspExclusive<'_> {
 /// What an admitted disk is: a device, as its policy opened it, or a file
 /// standing for a disk.
 #[derive(Debug)]
-pub(crate) enum Disk<D> {
+pub enum Disk<D> {
     /// A block device, held to the policy and opened as it says.
     Device(D),
     /// A regular file standing for a disk, opened to be read and written.
@@ -154,23 +154,23 @@ pub(crate) enum Disk<D> {
 /// A disk admitted: what is written, opened as it is written, and what it
 /// is, read once as it was admitted.
 #[derive(Debug)]
-pub(crate) struct Admitted<D> {
+pub struct Admitted<D> {
     /// What is written.
-    pub(crate) disk: Disk<D>,
+    pub disk: Disk<D>,
     /// How large it is: a device's size, as the kernel says it to a seek to
     /// its end, or a file's length.
-    pub(crate) bytes: u64,
+    pub bytes: u64,
     /// The size of its logical sector, which it is laid out in: a device's,
     /// as the kernel says it (`BLKSSZGET`), or the one a file stands for.
-    pub(crate) sector: sector::Size,
+    pub sector: sector::Size,
     /// Its major and minor numbers, by which `/sys/dev/block` names it:
     /// nought for a file.
-    pub(crate) numbers: (u32, u32),
+    pub numbers: (u32, u32),
 }
 
 impl<D> Admitted<D> {
     /// Whether it is a block device rather than a file.
-    pub(crate) const fn is_device(&self) -> bool {
+    pub const fn is_device(&self) -> bool {
         matches!(self.disk, Disk::Device(_))
     }
 }
@@ -179,7 +179,7 @@ impl<D> Admitted<D> {
 /// it is in the same step -- and not yet admitted: what tells it from every
 /// other disk named beside it, read of what was opened, never of the name.
 #[derive(Debug)]
-pub(crate) struct Found {
+pub struct Found {
     at: PathBuf,
     opened: OwnedFd,
     stat: atomos_syscall::fs::Stat,
@@ -189,7 +189,7 @@ pub(crate) struct Found {
 /// by the kernel's number for it, anything else by its file system and
 /// inode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Identity {
+pub enum Identity {
     /// A block device, by its device number (`st_rdev`).
     Device(u64),
     /// Anything else, by its file system's device number and its inode.
@@ -205,7 +205,7 @@ impl Found {
     /// # Errors
     ///
     /// A name that cannot be looked at.
-    pub(crate) fn opened(at: &Path, flags: OFlags) -> Result<Option<Self>, Error> {
+    pub fn opened(at: &Path, flags: OFlags) -> Result<Option<Self>, Error> {
         match atomos_syscall::fs::open(at, OFlags::PATH | OFlags::CLOEXEC | flags, Mode::empty())
             .and_then(|opened| atomos_syscall::fs::fstat(&opened).map(|stat| (opened, stat)))
         {
@@ -215,7 +215,7 @@ impl Found {
                 stat,
             })),
             Err(atomos_syscall_process::Errno::NOENT) => Ok(None),
-            Err(error) => Err(error).with_context(|| format!("cannot look at {}", at.display())),
+            Err(error) => Err(error).said_with(|| format!("cannot look at {}", at.display())),
         }
     }
 
@@ -226,20 +226,21 @@ impl Found {
     ///
     /// Nothing there -- under `/dev`, a disk the kernel has not made -- or
     /// a name that cannot be looked at.
-    pub(crate) fn at(at: &Path) -> Result<Self, Error> {
+    pub fn at(at: &Path) -> Result<Self, Error> {
         match Self::opened(at, OFlags::empty())? {
             Some(found) => Ok(found),
             None if under_devices(at, u64::MAX) => Err(not_made(at)),
-            None => anyhow::bail!(
+            None => Err(Error::new(format!(
                 "{} is not there, and nothing has been written: name a disk, or a file made the \
-                 disk's size",
+             disk's size",
                 at.display()
-            ),
+            ))),
         }
     }
 
     /// What it is, whatever name it was reached by.
-    pub(crate) fn identity(&self) -> Identity {
+    #[must_use]
+    pub fn identity(&self) -> Identity {
         match FileType::from_raw_mode(self.stat.st_mode) {
             FileType::BlockDevice => Identity::Device(self.stat.st_rdev),
             _ => Identity::Node(self.stat.st_dev, self.stat.st_ino),
@@ -247,7 +248,8 @@ impl Found {
     }
 
     /// Where it was found.
-    pub(crate) fn path(&self) -> &Path {
+    #[must_use]
+    pub fn path(&self) -> &Path {
         &self.at
     }
 
@@ -259,7 +261,7 @@ impl Found {
     ///
     /// An empty file -- a disk's size is a file's -- or what [`Found::of`]
     /// refuses.
-    pub(crate) fn admitted<P: Policy>(
+    pub fn admitted<P: Policy>(
         self,
         policy: &P,
         files: Option<sector::Size>,
@@ -267,11 +269,11 @@ impl Found {
         let at = self.at.clone();
         let admitted = self.of(policy, files)?;
         if !admitted.is_device() && admitted.bytes == 0 {
-            anyhow::bail!(
+            return Err(Error::new(format!(
                 "{} is an empty file, and nothing has been written: a file standing for a disk \
                  is made the disk's size first",
                 at.display()
-            );
+            )));
         }
         Ok(admitted)
     }
@@ -289,7 +291,7 @@ impl Found {
     /// without following one, said with where it leads; or what is neither
     /// a disk nor a file -- a directory, a FIFO -- each before anything is
     /// written.
-    pub(crate) fn of<P: Policy>(
+    pub fn of<P: Policy>(
         self,
         policy: &P,
         files: Option<sector::Size>,
@@ -305,19 +307,19 @@ impl Found {
                         atomos_syscall::fs::minor(stat.st_rdev),
                     ),
                 ),
-                Some(_) => anyhow::bail!(
+                Some(_) => Err(Error::new(format!(
                     "{} is a device, whose sectors the kernel says: --sector-size is for a disk \
-                     that is a file, and nothing has been written",
+                 that is a file, and nothing has been written",
                     at.display()
-                ),
+                ))),
             },
-            FileType::RegularFile if under_devices(at, stat.st_dev) => anyhow::bail!(
+            FileType::RegularFile if under_devices(at, stat.st_dev) => Err(Error::new(format!(
                 "{} is a file under {DEVICES}, where the kernel names its disks: no disk, and \
-                 nothing has been written to it -- name the disk the kernel made",
+             nothing has been written to it -- name the disk the kernel made",
                 at.display()
-            ),
+            ))),
             FileType::RegularFile => {
-                let file = reopened(&self.opened, OFlags::RDWR).with_context(|| {
+                let file = reopened(&self.opened, OFlags::RDWR).said_with(|| {
                     format!(
                         "cannot write {}, and nothing has been written",
                         at.display()
@@ -335,17 +337,17 @@ impl Found {
             FileType::Symlink => {
                 let leads = std::fs::read_link(at)
                     .map_or_else(|_| "somewhere".to_owned(), |to| to.display().to_string());
-                anyhow::bail!(
+                Err(Error::new(format!(
                     "{} is a link to {leads}, and a disk is written by its own name: name what it \
                      leads to -- nothing has been written",
                     at.display()
-                )
+                )))
             }
-            _ => anyhow::bail!(
+            _ => Err(Error::new(format!(
                 "{} is neither a disk nor a file, and nothing has been written: name the disk, \
-                 /dev/sdb for example, or a file",
+             /dev/sdb for example, or a file",
                 at.display()
-            ),
+            ))),
         }
     }
 }
@@ -356,7 +358,7 @@ impl Found {
 /// # Errors
 ///
 /// As [`Found::at`] and [`Found::admitted`].
-pub(crate) fn admitted<P: Policy>(
+pub fn admitted<P: Policy>(
     at: &Path,
     policy: &P,
     files: Option<sector::Size>,
@@ -366,19 +368,21 @@ pub(crate) fn admitted<P: Policy>(
 
 /// Why nothing is at `at`, under `/dev`, where only the kernel makes a
 /// disk: it has made none there.
-pub(crate) fn not_made(at: &Path) -> anyhow::Error {
-    anyhow::anyhow!(
+#[must_use]
+pub fn not_made(at: &Path) -> Error {
+    Error::new(format!(
         "{} is not there, and a disk under {DEVICES} is one the kernel made: is the disk in? \
          Nothing has been written -- `lsblk` lists the disks it has made",
         at.display()
-    )
+    ))
 }
 
 /// Whether `at`, on the file system numbered `filesystem`, lies where the
 /// kernel names its disks: under `/dev` by its name, or on the file system
 /// `/dev` is however it is reached -- a link to a directory of it among the
 /// way, a mount of it elsewhere -- where `/dev` is a file system of its own.
-pub(crate) fn under_devices(at: &Path, filesystem: u64) -> bool {
+#[must_use]
+pub fn under_devices(at: &Path, filesystem: u64) -> bool {
     let number = |path: &str| atomos_syscall::fs::stat(path).ok().map(|stat| stat.st_dev);
     under(at, filesystem, (number(DEVICES), number("/")))
 }
@@ -399,7 +403,7 @@ fn under(at: &Path, filesystem: u64, (devices, root): (Option<u64>, Option<u64>)
 ///
 /// What the kernel refuses: a file this user may not write, a device
 /// something else holds (`EBUSY`, under `O_EXCL`).
-pub(crate) fn reopened(
+pub fn reopened(
     found: &OwnedFd,
     flags: OFlags,
 ) -> Result<std::fs::File, atomos_syscall_process::Errno> {
@@ -412,35 +416,24 @@ pub(crate) fn reopened(
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
-    use std::path::{Path, PathBuf};
+mod tests {
+    use std::path::Path;
 
     use atomos_image::sector;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Admitted, Disk, Found, SharedDiskBeside, WholeDiskExclusive, admitted};
 
-    /// The first whole disk this machine's kernel names under `/dev`, where
-    /// there is one: what a test that is not root is refused.
-    pub(crate) fn a_disk_of_this_machine() -> Option<PathBuf> {
-        std::fs::read_dir("/sys/block")
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| Path::new("/dev").join(entry.file_name()))
-            .find(|path| path.exists())
-    }
-
     /// What admitting `at` under either policy says, refused.
     fn refused_by_either(at: &Path, files: Option<sector::Size>) -> [String; 2] {
         [
             admitted(at, &WholeDiskExclusive, files)
                 .map(drop)
-                .map_err(|error| atomos_error::said(error.as_ref()))
+                .map_err(|error| atomos_error::said(&error))
                 .expect_err("refused for the whole disk"),
             admitted(at, &SharedDiskBeside, files)
                 .map(drop)
-                .map_err(|error| atomos_error::said(error.as_ref()))
+                .map_err(|error| atomos_error::said(&error))
                 .expect_err("refused beside"),
         ]
     }
@@ -608,11 +601,10 @@ pub(crate) mod tests {
                 .expect("there")
         };
         let said = atomos_error::said(
-            found()
+            &found()
                 .of(&WholeDiskExclusive, None)
                 .map(drop)
-                .expect_err("a link")
-                .as_ref(),
+                .expect_err("a link"),
         );
         assert!(
             said.starts_with(&format!(
@@ -626,11 +618,10 @@ pub(crate) mod tests {
         let before = found();
         std::fs::remove_file(&link).expect("removed");
         let said = atomos_error::said(
-            before
+            &before
                 .of(&WholeDiskExclusive, None)
                 .map(drop)
-                .expect_err("a link")
-                .as_ref(),
+                .expect_err("a link"),
         );
         // Nothing there now: none found.
         assert!(
@@ -646,7 +637,7 @@ pub(crate) mod tests {
         // Boundary of who may write a device: root, under either policy --
         // asked first, as the one a person can do something about at once;
         // and a device says its sectors itself, under either policy.
-        let Some(disk) = a_disk_of_this_machine() else {
+        let Some(disk) = atomos_testkit::disks::a_disk_of_this_machine() else {
             return;
         };
         for said in refused_by_either(&disk, Some(sector::Size::Bytes512)) {
@@ -734,7 +725,7 @@ pub(crate) mod tests {
             at.join("link.raw")
         );
         // A device by the kernel's number for it, whatever its name.
-        if let Some(device) = a_disk_of_this_machine() {
+        if let Some(device) = atomos_testkit::disks::a_disk_of_this_machine() {
             assert!(matches!(
                 Found::at(&device).expect("found").identity(),
                 super::Identity::Device(_)
@@ -742,9 +733,7 @@ pub(crate) mod tests {
         }
         // Nothing under /dev: the kernel made no such disk.
         let said = atomos_error::said(
-            Found::at(Path::new("/dev/atomos-no-such-disk"))
-                .expect_err("not there")
-                .as_ref(),
+            &Found::at(Path::new("/dev/atomos-no-such-disk")).expect_err("not there"),
         );
         assert!(
             said.starts_with(

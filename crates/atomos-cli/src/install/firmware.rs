@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! This machine's firmware, as `atomos install --beside` finds it before it
-//! writes a boot entry into it (decision 0061): whether UEFI started the
-//! machine and its variables are at hand ([`Firmware`]); whether the
+//! writes a boot entry into it (decision 0061) -- whether UEFI started the
+//! machine and its variables are at hand is the installer's
+//! ([`atomos_installer::firmware::Firmware`]) -- whether the
 //! machine starts from the disk at all ([`starts_from`]) -- an entry for a
 //! disk meant for another machine would go into the wrong firmware, and
 //! start nothing; and whether Secure Boot lets it start atomos's boot loader
@@ -25,11 +26,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_image::gpt::Guid;
 use atomos_image::{boot_order, load_option, signature_list};
-
-use super::boot_entry::Efivars;
-
-/// The type efivarfs is mounted as, in the mount table.
-const EFIVARFS: &str = "efivarfs";
+use atomos_installer::firmware::boot_entry::Efivars;
 
 /// The variable that says whether the firmware enforces Secure Boot: one
 /// byte, 1 where it does.
@@ -42,39 +39,11 @@ const BOOT_CURRENT: &str = "BootCurrent";
 /// root's disk is looked for beneath: deeper than any a system is built of.
 const STACKED: usize = 8;
 
-/// This machine's firmware, by where efivarfs would have its variables.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Firmware {
-    /// Started by UEFI, its variables through efivarfs at the place.
-    Variables(PathBuf),
-    /// Started by UEFI -- the kernel made the place -- and efivarfs not
-    /// mounted there.
-    Unmounted(PathBuf),
-    /// Not started by UEFI: the kernel made no such place.
-    Absent,
-}
-
-impl Firmware {
-    /// This machine's firmware, where its variables would be at `at` --
-    /// [`atomos_init::esp::EFIVARS`] -- and `mounts` is its mount table.
-    pub(super) fn found(at: &Path, mounts: &[atomos_mounts::Mount]) -> Self {
-        if mounts
-            .iter()
-            .any(|mount| mount.point == at && mount.kind == EFIVARFS)
-        {
-            Self::Variables(at.to_path_buf())
-        } else if at.is_dir() {
-            Self::Unmounted(at.to_path_buf())
-        } else {
-            Self::Absent
-        }
-    }
-}
-
 /// Why this machine starts from the disk of the kernel's `numbers`, whose
 /// ESP's unique GUID is `esp`: by its firmware's variables in `efivars`,
 /// and the numbers of the device its root is on, `root`, with every block
-/// device under `devices` ([`super::DEVICES`]). Nothing where it does not.
+/// device under `devices` ([`atomos_installer::install::DEVICES`]).
+/// Nothing where it does not.
 ///
 /// # Errors
 ///
@@ -227,9 +196,9 @@ mod tests {
     use atomos_image::gpt::Guid;
     use atomos_image::load_option::{HardDrive, LoadOption};
     use atomos_image::signature_list::{self, DATABASE_VENDOR, List, Signature, X509};
+    use atomos_installer::firmware::boot_entry::Efivars;
 
-    use super::{Firmware, SecureBoot, disks_beneath, root_device, secure_boot, starts_from};
-    use crate::install::boot_entry::Efivars;
+    use super::{SecureBoot, disks_beneath, root_device, secure_boot, starts_from};
 
     /// The variable `name` of `vendor` written into `at` as efivarfs has
     /// it: its attributes, then `value`.
@@ -251,33 +220,6 @@ mod tests {
         }
         .bytes()
         .expect("small")
-    }
-
-    #[test]
-    fn the_firmware_is_its_variables_where_efivarfs_is_mounted() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let at = directory.path().join("efivars");
-        assert_eq!(Firmware::found(&at, &[]), Firmware::Absent);
-        std::fs::create_dir(&at).expect("made");
-        assert_eq!(Firmware::found(&at, &[]), Firmware::Unmounted(at.clone()));
-        let mount = |kind: &str| atomos_mounts::Mount {
-            id: 1,
-            device: "efivarfs".to_owned(),
-            root: std::path::PathBuf::from("/"),
-            point: at.clone(),
-            options: Vec::new(),
-            kind: kind.to_owned(),
-            source: "efivarfs".into(),
-        };
-        assert_eq!(
-            Firmware::found(&at, &[mount("tmpfs")]),
-            Firmware::Unmounted(at.clone()),
-            "another filesystem there"
-        );
-        assert_eq!(
-            Firmware::found(&at, &[mount("efivarfs")]),
-            Firmware::Variables(at.clone())
-        );
     }
 
     #[test]

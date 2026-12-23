@@ -57,7 +57,7 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
 #[test]
 fn a_vault_its_tpm_opens_is_said_to_wait_for_setup_and_no_other_way_is() {
     // Decision 0258: only atomos Setup seals the vault to the TPM, as it
-    // installs the machine, and Setup is not built (M8.24) -- held, with
+    // installs the machine, and Setup does not seal yet (M8.30) -- held, with
     // what the machine has instead; no other way of opening is said.
     let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
                 encrypted: true\n    datasets:\n      - name: work\n        path: /srv/work\n";
@@ -79,8 +79,8 @@ fn a_vault_its_tpm_opens_is_said_to_wait_for_setup_and_no_other_way_is() {
     for part in [
         "vault: unlock: tpm is not built yet",
         "atomos Setup alone seals",
-        "(M8.24)",
-        "`atomos install` and an installer medium refuse the machine",
+        "does not seal yet (M8.30)",
+        "`atomos install`, an installer medium and Setup itself refuse the machine",
         "stop at every start",
     ] {
         assert!(warning.contains(part), "{part:?}: {warning}");

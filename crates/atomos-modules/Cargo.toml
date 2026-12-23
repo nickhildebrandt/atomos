@@ -100,6 +100,9 @@ atomos-image = { workspace = true }
 # The XDP program's sources, compiled by the ingress module, and the
 # names its units and its program share (decision 0086).
 atomos-ingress = { workspace = true }
+# What an image declares its installation lays out, which the setup module
+# writes into every image for atomos Setup (roadmap M8.29).
+atomos-installer = { workspace = true }
 # The catalogue of atomos's journal messages, which the journal module
 # writes where journalctl -x reads it (decision 0256): one catalogue, of the
 # crate every program says its entries through.
@@ -142,6 +145,9 @@ atomos-ruleset = { workspace = true }
 # it may run -- one place, the program's own, as the broker's socket is
 # atomos-wake's.
 atomos-scand = { workspace = true }
+# Who names a machine, which what an image declares of its installation
+# says (roadmap M8.29).
+atomos-settings = { workspace = true }
 # The device signer's socket, program and account, and the image's
 # admissions written as the signer reads them: one format between the
 # module and the program, linking no TPM stack (roadmap M4.69).
@@ -204,7 +210,9 @@ atomos-keyring = { workspace = true }
 atomos-oci = { workspace = true }
 # The program that writes the ARC's most of the share the storage module
 # carries, whose own reader and parameter are what the module writes: the
-# two held together, as the dyndns module's are.
+# two held together, as the dyndns module's are; and how the machine finds
+# a pool's member by its partition's name, held to the image crate's and
+# the configuration's names for it.
 atomos-pools = { workspace = true }
 # The line's systemd recipe, whose build's sysusers.d(5) files layer zero
 # lays the accounts from that the account module takes over (decision 0026

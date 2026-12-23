@@ -215,7 +215,7 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
     // Decision 0061: systemd-boot at the fallback path, each version's UKI
     // under `EFI/Linux/`, one an update wrote with its boots counted.
     let image = vec![5; 2 * atomos_image::verity::BLOCK];
-    let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+    let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
     let (first, newer) = (uki(), b"MZ, the newer version".to_vec());
     let beside = [
         atomos_image::fat::File {

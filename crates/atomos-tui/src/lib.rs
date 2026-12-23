@@ -135,8 +135,20 @@ pub fn confirm(question: &str, word: &str) -> Result<bool, Error> {
     if !attended() {
         return Err(Error::Unattended(question.to_owned()));
     }
+    confirm_from(question, word, std::io::stdin().as_fd())
+}
+
+/// [`confirm`], answered by the line read from `input` -- the terminal's,
+/// for [`confirm`] -- whoever is there: the word typed in full is yes, and
+/// anything else -- another word, an empty line, the end of input -- is
+/// no.
+///
+/// # Errors
+///
+/// [`Error`] where `input` cannot be read, or what it holds is no text.
+pub fn confirm_from(question: &str, word: &str, input: BorrowedFd<'_>) -> Result<bool, Error> {
     prompt(&format!("{question} Type {word} to go on: "))?;
-    let typed = a_line(question, std::io::stdin().as_fd())?;
+    let typed = a_line(question, input)?;
     Ok(typed.expose_secret().trim() == word)
 }
 

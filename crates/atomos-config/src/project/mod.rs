@@ -1831,12 +1831,15 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
             at(port),
             field,
             (
-                "a card's hardware address on a class",
-                "a slot, as udev names it (`pci-0000:00:10.0`), or a bond's name",
+                "a class's socket is the PCI slot its card is in, never a card's hardware \
+                 address",
+                "the slot, as udev names it (`pci-0000:00:10.0`) -- `udevadm info \
+                 --query=property --property=ID_PATH /sys/class/net/<interface>` says it on a \
+                 device of the class -- or a bond's name",
             ),
             format!("{:?}", port.value),
-            "a hardware address is one device's card: every other device of the class has \
-             another",
+            "a hardware address is one device's card, and every other device of the class has \
+             another: name the slot the card is in, which every device of the class has alike",
         ));
     }
     if let Some(dyndns) = &config.dyndns {

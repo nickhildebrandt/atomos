@@ -21,6 +21,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
+use atomos_installer::held::Held;
 use atomos_output::Output;
 
 use crate::reading;
@@ -68,100 +69,6 @@ pub(crate) fn db_certificate(place: &reading::Place, keys: Option<&PathBuf>) -> 
     keys.cloned()
         .unwrap_or_else(|| place.keys())
         .join("secure-boot-db.crt")
-}
-
-/// A file of a finished build, opened once -- never through a link, and a
-/// regular file alone -- and held open from the moment it is verified until
-/// it is used: whatever is put at its name meanwhile is never read.
-#[derive(Debug)]
-pub(crate) struct Held {
-    /// Its name, as it is said.
-    pub(crate) path: PathBuf,
-    /// What was opened.
-    pub(crate) file: std::fs::File,
-    /// How many bytes it held when it was opened.
-    pub(crate) bytes: u64,
-    /// The SHA-256 of what it held when it was opened, read through what was
-    /// opened.
-    pub(crate) sha256: String,
-}
-
-impl Held {
-    /// The file at `path`, opened for reading (`O_NOFOLLOW`, and
-    /// `O_NONBLOCK` so that a named pipe there cannot stall it), refused
-    /// where it is anything but a regular file, and hashed through what was
-    /// opened.
-    ///
-    /// # Errors
-    ///
-    /// A file not there or not to be read, a link, or what is no file.
-    pub(crate) fn opened(path: &Path) -> Result<Self, Error> {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        let flags = atomos_syscall::fs::OFlags::NOFOLLOW | atomos_syscall::fs::OFlags::NONBLOCK;
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(flags.bits().cast_signed())
-            .open(path)
-            .with_context(|| {
-                format!(
-                    "reading {}, a file of the build, never through a link",
-                    path.display()
-                )
-            })?;
-        // What was opened asked what it is, and hashed through it: one
-        // step, said as one.
-        let (bytes, sha256) = file
-            .metadata()
-            .and_then(|found| {
-                if !found.file_type().is_file() {
-                    return Err(std::io::Error::other(
-                        "it is no file a build writes, and nothing has been written: a build's \
-                         files are regular files",
-                    ));
-                }
-                Ok((found.len(), atomos_engine::manifest::digest_of(&mut &file)?))
-            })
-            .with_context(|| format!("reading {}, a file of the build", path.display()))?;
-        Ok(Self {
-            path: path.to_path_buf(),
-            file,
-            bytes,
-            sha256,
-        })
-    }
-
-    /// Everything it holds, read through what was opened, and held to the
-    /// SHA-256 it was opened with: the bytes that were verified, or refused.
-    ///
-    /// # Errors
-    ///
-    /// What reading it said; a file that changed since it was opened.
-    pub(crate) fn read(&self) -> Result<Vec<u8>, Error> {
-        let mut bytes = Vec::new();
-        std::io::Seek::rewind(&mut &self.file)
-            .and_then(|()| std::io::Read::read_to_end(&mut &self.file, &mut bytes))
-            .with_context(|| format!("reading {}", self.path.display()))?;
-        self.unchanged(&atomos_engine::manifest::digest_of(&mut bytes.as_slice())?)?;
-        Ok(bytes)
-    }
-
-    /// Refused where `sha256`, of what was read of it now, is not what it
-    /// held when it was opened: changed since, by whoever may write it.
-    ///
-    /// # Errors
-    ///
-    /// Another SHA-256.
-    pub(crate) fn unchanged(&self, sha256: &str) -> Result<(), Error> {
-        if sha256 != self.sha256 {
-            anyhow::bail!(
-                "{} changed after it was held to its record: its SHA-256 is {sha256} now, and \
-                 was {} -- what was read of it is not used",
-                self.path.display(),
-                self.sha256
-            );
-        }
-        Ok(())
-    }
 }
 
 /// A finished build held to its record and the db certificate, every file
@@ -440,53 +347,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_build_s_file_is_opened_once_never_through_a_link_and_read_as_it_was_verified() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let at = directory.path();
-        let file = at.join("gw.loader.efi");
-        std::fs::write(&file, b"MZ, systemd-boot").expect("written");
-        let held = super::Held::opened(&file).expect("opened");
-        assert_eq!(held.bytes, 16);
-        assert_eq!(
-            held.sha256,
-            hex::encode(atomos_cryptography::digest::sha256(b"MZ, systemd-boot"))
-        );
-        // Another file put at its name: what was opened is read.
-        let other = at.join("other");
-        std::fs::write(&other, b"MZ, other things").expect("written");
-        // Over it: the file opened keeps no name.
-        moved(Name::path(&other), Name::path(&file), Existing::Replaced).expect("put in its place");
-        assert_eq!(held.read().expect("as verified"), b"MZ, systemd-boot");
-        // What was opened written to: refused.
-        let held = super::Held::opened(&file).expect("opened");
-        std::fs::write(&file, b"MZ, changed here").expect("written over");
-        let said = format!("{:#}", held.read().expect_err("changed"));
-        assert!(
-            said.contains("gw.loader.efi changed after it was held to its record"),
-            "{said}"
-        );
-        // A link, and what is no file.
-        let link = at.join("link.efi");
-        std::os::unix::fs::symlink(&file, &link).expect("a link");
-        let said = format!("{:#}", super::Held::opened(&link).expect_err("a link"));
-        assert!(said.contains("never through a link"), "{said}");
-        let said = format!("{:#}", super::Held::opened(at).expect_err("a directory"));
-        assert!(said.contains("is no file a build writes"), "{said}");
-        // What was opened, read and failing: said by its name.
-        let failing = super::Held {
-            path: at.to_path_buf(),
-            file: std::fs::File::open(at).expect("a directory opened"),
-            bytes: 0,
-            sha256: String::new(),
-        };
-        let said = format!("{:#}", failing.read().expect_err("a directory"));
-        assert!(
-            said.starts_with(&format!("reading {}", at.display())),
-            "{said}"
-        );
-    }
-
-    #[test]
     fn the_uki_is_read_out_of_what_was_opened_and_held_again_as_it_is_read() {
         // What `signed_by` holds to the db key is what was held to the
         // record: read through the descriptor opened then, never by its name
@@ -499,7 +359,7 @@ pub(crate) mod tests {
         let loader = at.join("laptop.loader.efi");
         std::fs::write(&loader, b"MZ, systemd-boot").expect("written");
         let held = (
-            super::Held::opened(&file).expect("opened"),
+            atomos_installer::held::Held::opened(&file).expect("opened"),
             super::Held::opened(&loader).expect("opened"),
         );
         // Another UKI put at its name after it was held: what was opened is
@@ -518,7 +378,7 @@ pub(crate) mod tests {
         assert_eq!(signed.loader, b"MZ, systemd-boot");
         assert_eq!(signed.certificate, None);
         // What was opened written to after it was held: refused.
-        let held = super::Held::opened(&file).expect("opened");
+        let held = atomos_installer::held::Held::opened(&file).expect("opened");
         std::fs::write(&file, b"MZ, changed here").expect("written over");
         let said = format!(
             "{:#}",

@@ -606,6 +606,21 @@ pub const SETTINGSD: Program = Program {
     profile: "release",
 };
 
+/// `atomos-setup`, built by `crates/atomos-setup`.
+pub const SETUP: Program = Program {
+    name: "atomos-setup",
+    package: "atomos-setup",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-setup",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    needs: &[],
+    carried: true,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-shell`, built by `crates/atomos-shell`.
 pub const SHELL: Program = Program {
     name: "atomos-shell",
@@ -813,6 +828,7 @@ pub const PROGRAMS: &[Program] = &[
     SECRET_SERVICE,
     SESSION_MANAGER,
     SETTINGSD,
+    SETUP,
     SHELL,
     SOUND_RECORDER,
     SYSTEM_MONITOR,

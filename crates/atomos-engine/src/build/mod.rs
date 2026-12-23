@@ -976,9 +976,10 @@ fn bootable(
 
 /// The packed `image` padded to whole verity blocks, held to its verity
 /// partition, and held to its slot: one larger than a slot is refused here,
-/// before the UKI is made, naming both sizes. The salt and the superblock's
-/// UUID are the configuration's, derived, never drawn: the same build is the
-/// same partition (§13).
+/// before the UKI is made, naming both sizes. The salt is the configuration's,
+/// derived, never drawn, and the superblock's UUID the root hash's
+/// ([`atomos_image::verity::write`]): the same build is the same partition
+/// (§13), and atomos Setup makes it again byte for byte.
 fn slotted(
     config: &Config,
     mut image: Vec<u8>,
@@ -986,11 +987,9 @@ fn slotted(
 ) -> Result<System, Error> {
     use atomos_image::verity;
     image.resize(image.len().next_multiple_of(verity::BLOCK), 0);
-    let named = crate::disks::Named(vec![config.name.value.clone()]);
-    let derived = |role: &str| named.digest(role);
-    let mut uuid = [0u8; 16];
-    uuid.copy_from_slice(&derived("verity uuid")[..16]);
-    let verity = verity::write(&image, derived("verity salt"), uuid)?;
+    let salt =
+        atomos_installer::layout::Named(vec![config.name.value.clone()]).digest("verity salt");
+    let verity = verity::write(&image, salt)?;
     atomos_image::disk::holds(image.len() as u64, verity.partition.len() as u64)
         .map_err(Error::Slot)?;
     Ok(System {
@@ -1783,6 +1782,35 @@ mod tests {
             .expect("written");
         super::without_auxiliary(&mut kept, &[Cache::Fonts]).expect("left as it is");
         assert!(kept.exists(LIBRARIES_AUXILIARY));
+    }
+
+    #[test]
+    fn the_verity_partition_is_made_again_byte_for_byte_from_the_system_and_its_line() {
+        // Requirement: one rule for slot A's verity partition (setupinstall
+        // review, finding 5) -- atomos Setup makes it again from the system
+        // the kernel verified and the salt the UKI's line names, and writes
+        // what the build wrote. Technique: example, two machines' names, as
+        // the salt is the configuration's. Oracle: the writer over the image
+        // and the salt `rooted` reads back from the line, as Setup calls it.
+        for name in ["gw", "desk"] {
+            let config =
+                atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, "")
+                    .expect("it reads");
+            let system = super::slotted(
+                &config,
+                vec![3; 5 * atomos_image::verity::BLOCK],
+                ("20261223T0900Z".to_owned(), b"MZ".to_vec()),
+            )
+            .expect("slotted");
+            let (root, salt) = atomos_image::verity::rooted(&system.verity.verity.cmdline())
+                .expect("the line names the root and the salt");
+            assert_eq!(root, system.verity.verity.root);
+            let again = atomos_image::verity::write(&system.image, salt).expect("whole blocks");
+            assert!(
+                again.partition == system.verity.partition,
+                "{name}: Setup's partition is not the build's"
+            );
+        }
     }
 
     #[test]

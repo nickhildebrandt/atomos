@@ -244,6 +244,8 @@ Kept by RFC 2136, the address the exposed network's own:
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
 
 vault:
   unlock: passphrase
@@ -263,6 +265,8 @@ Kept by dyndns2, behind somebody else's NAT:
 # gw01.atomos.yaml
 networks:
   - network: office
+    socket: pci-0000:00:10.0
+    tagged: false
 
 vault:
   unlock: passphrase

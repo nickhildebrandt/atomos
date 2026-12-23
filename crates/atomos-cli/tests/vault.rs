@@ -200,10 +200,18 @@ fn another_passphrase_does_not_open_it() {
 
 fn the_check_step_resolves_a_reference_against_the_vault() {
     let at = project_of_gw("resolution");
+    // Its network is the settings', as its build is given them (Q-119).
+    let settings = common::fixtures::settings_binding_slots(&at, "gw", &["wan"]);
+    let validate = [
+        "validate",
+        "gw.atomos.yaml",
+        "--settings",
+        settings.as_str(),
+    ];
 
     // With no vault at all: a note, because a configuration is often read on a
     // machine that is not the one holding its secrets.
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    let (ok, said) = run(&at, &validate, &[]);
     assert!(ok, "{said}");
     assert!(
         said.contains("no vault at ./atomos.project.vault"),
@@ -218,7 +226,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     run(&at, &ADA, &[PHRASE, PHRASE]);
     pushed_on(&at, "gw", "wan");
     as_its_bench(&at);
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    let (ok, said) = run(&at, &validate, &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"pppoe-isp\""), "{said}");
     assert!(
@@ -232,7 +240,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
         &[PHRASE, "hunter2"],
     );
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    let (ok, said) = run(&at, &validate, &[]);
     assert!(ok, "{said}");
     // The one the person put in resolved; the one left, the key the build
     // makes for gw's receiver (decision 0098).
@@ -538,9 +546,17 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = gw_with_a_tunnel("made-by-the-build");
+    // Its way out is the settings', as its build is given them (Q-119).
+    let settings = common::fixtures::settings_binding_slots(&at, "gw", &["wan"]);
+    let validate = [
+        "validate",
+        "gw.atomos.yaml",
+        "--settings",
+        settings.as_str(),
+    ];
     // Not made yet is no mistake of the configuration's: said, as what the
     // build makes, and why each is wanted.
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    let (ok, said) = run(&at, &validate, &[]);
     assert!(ok, "{said}");
     assert!(
         said.contains("the build makes ca_root (for networks.role), receiver_gw (for")
@@ -592,7 +608,7 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
             "wireguard-vpn.pub"
         ]
     );
-    let (ok, validated) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    let (ok, validated) = run(&at, &validate, &[]);
     assert!(ok && validated.contains("all in the vault"), "{validated}");
 
     // Once: the second build finds them, and makes nothing.
@@ -1376,7 +1392,10 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
         );
         assert!(ok, "{said}");
     }
-    let (ok, said) = run(&at, &["validate"], &[]);
+    // Its one machine's network is the settings', as its build is given
+    // them (Q-119).
+    let settings = common::fixtures::settings_binding_slots(&at, "gw", &["wan"]);
+    let (ok, said) = run(&at, &["validate", "--settings", settings.as_str()], &[]);
     assert!(ok, "{said}");
     let warned: Vec<&str> = said
         .lines()
@@ -1387,6 +1406,31 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
         warned[0].contains("holds stale that") && !warned[0].contains("isp"),
         "{said}"
     );
+}
+
+/// `atomos validate` of each end of the link of
+/// [`a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end`]
+/// in `at`, as each is built: alone, its two networks the settings'
+/// (Q-119) -- a project's build takes no machine's settings. Whether both
+/// were valid, and what both said.
+fn each_end_validated(at: &Path) -> (bool, String) {
+    [
+        ("gw-berlin", ["lan-ber", "uplink-ber"]),
+        ("gw-hamburg", ["lan-ham", "uplink-ham"]),
+    ]
+    .iter()
+    .map(|(end, networks)| {
+        let settings = common::fixtures::settings_binding_slots(at, end, networks);
+        let file = format!("{end}.atomos.yaml");
+        run(
+            at,
+            &["validate", file.as_str(), "--settings", settings.as_str()],
+            &[],
+        )
+    })
+    .fold((true, String::new()), |(every, all), (ok, said)| {
+        (every && ok, all + &said)
+    })
 }
 
 fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
@@ -1433,7 +1477,7 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     atomos_config::recommended::write(&at).expect("its choices written");
     as_its_bench(&at);
     // Before the keys are made, each end names its own, which the build makes.
-    let (ok, said) = run(&at, &["validate"], &[]);
+    let (ok, said) = each_end_validated(&at);
     assert!(
         ok && said.contains("the build makes ca_root (for networks.role)")
             && said.contains("wireguard_ber-ham_gw-berlin"),
@@ -1472,7 +1516,7 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
             && listed.contains("wireguard_ber-ham_gw-hamburg"),
         "{listed}"
     );
-    let (ok, said) = run(&at, &["validate"], &[]);
+    let (ok, said) = each_end_validated(&at);
     assert!(ok && said.contains("all in the vault"), "{said}");
     // Rotated by the link's name: both ends' keys anew, and both ends to be
     // built again.
@@ -1522,9 +1566,11 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
     as_its_bench(&at);
+    // Its way out is the settings', as its build is given them (Q-119).
+    let settings = common::fixtures::settings_binding_slots(&at, "gw", &["uplink"]);
     // Before its key is made, the router names a secret the build makes --
     // and the root its clock's NTS is served with (Q-263).
-    let (ok, said) = run(&at, &["validate"], &[]);
+    let (ok, said) = run(&at, &["validate", "--settings", settings.as_str()], &[]);
     assert!(
         ok && said.contains("ca_root (for networks.role)") && said.contains("wireguard_vpn (for"),
         "{said}"
@@ -1532,7 +1578,16 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(said.contains("Make ca_root, wireguard_vpn"), "{said}");
     assert!(at.join("atomos.project.keys/wireguard-vpn.pub").is_file());
-    let (ok, said) = run(&at, &["validate", "--expectations"], &[]);
+    let (ok, said) = run(
+        &at,
+        &[
+            "validate",
+            "--expectations",
+            "--settings",
+            settings.as_str(),
+        ],
+        &[],
+    );
     assert!(ok, "{said}");
     // The tunnel's key, the CA's root, and the receiver's key (decision
     // 0098).

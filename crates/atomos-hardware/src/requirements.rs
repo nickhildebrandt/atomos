@@ -11,7 +11,12 @@
 //! contributes a [`Level`] at each level (`atomos_config::requirements`),
 //! and [`Level::joined`] adds them up -- memory added, processors the most
 //! any part needs, capabilities together, disks listed, the `NVMe` disk the
-//! largest any part needs, ports added.
+//! largest any part needs, ports added. What the configuration asks so is
+//! known before the image is: the boot image's share, which follows from
+//! the UKI's size, is added last, and the floor the machine is held to
+//! raised to after it, by [`with_the_boot_image`] -- the one rule the
+//! build records and signs the requirements by, and the installer, on the
+//! machine itself, holds the image it started to (roadmap M8.29).
 //!
 //! Signed in the image's manifest (decisions 0067 and 0078) as two lines,
 //! the one way each is written, which [`read`] reads and nothing else:
@@ -30,6 +35,59 @@ use crate::capability::Capability;
 
 /// A mebibyte, which memory is said in.
 pub const MEBIBYTE: u64 = 1 << 20;
+
+/// What a machine runs in beyond the boot image's copies (Q-289): a
+/// gibibyte. Measured for the configurations `atomos test` boots: each
+/// machine of its acceptance runs boots in exactly this and its boot image,
+/// and holds every claim of every built module there. A configuration with
+/// more of a module -- twenty networks, each served -- is measured by that
+/// module's contributor (`atomos_config::requirements::CONTRIBUTORS`).
+pub const TO_RUN_IN: u64 = 1 << 30;
+
+/// The step memory is asked for in: a quarter of a gibibyte, which a
+/// virtual machine's memory is given in.
+const MEMORY_STEP: u64 = 256 << 20;
+
+/// The memory a machine whose UKI is `uki` bytes boots and runs in: the
+/// boot image three times at the boot's peak -- the firmware's copy, the
+/// stub's copy of its initrd, the archive the kernel unpacks -- and
+/// [`TO_RUN_IN`], in quarters of a gibibyte. What a test of an image boots
+/// it in, in bytes.
+#[must_use]
+pub fn memory(uki: u64) -> u64 {
+    uki.saturating_mul(3)
+        .saturating_add(TO_RUN_IN)
+        .div_ceil(MEMORY_STEP)
+        .saturating_mul(MEMORY_STEP)
+}
+
+/// What an image needs whose configuration asks `asked` -- every part's
+/// need but the boot image's -- once its UKI is `uki` bytes: the boot
+/// image's three copies at the boot's peak and the memory it boots and
+/// runs in ([`memory`]) added at both levels, as every other part's need
+/// is, its recommended level its minimum; the minimum raised to the
+/// `floor` the machine is held to, which is raised to and never added to,
+/// the boot image's share among it (Q-513); and each level's memory asked
+/// for in quarters of a gibibyte.
+#[must_use]
+pub fn with_the_boot_image(asked: &Requirements, floor: &Level, uki: u64) -> Requirements {
+    let boot = Level {
+        boot: uki.saturating_mul(3),
+        memory: memory(uki),
+        ..Level::default()
+    };
+    let (mut minimum, mut recommended) = (
+        asked.minimum.joined(&boot).at_least(floor),
+        asked.recommended.joined(&boot),
+    );
+    for level in [&mut minimum, &mut recommended] {
+        level.memory = level
+            .memory
+            .div_ceil(MEMORY_STEP)
+            .saturating_mul(MEMORY_STEP);
+    }
+    Requirements::new(&minimum, &recommended)
+}
 
 /// The longest the two lines are read to: a few hundred bytes, and a
 /// machine with a hundred disks well inside it.
@@ -106,6 +164,13 @@ impl Level {
         }
     }
 
+    /// Its line as the floor a machine is held to, the one way it is
+    /// written: [`FLOOR`] and its words, as a level's line has them.
+    #[must_use]
+    pub fn floor_line(&self) -> String {
+        format!("{FLOOR} {}\n", self.words())
+    }
+
     /// Its line's words after the level's name, the one way they are
     /// written.
     fn words(&self) -> String {
@@ -136,6 +201,10 @@ impl Level {
 
 /// What an empty list is written as.
 const NONE: &str = "none";
+
+/// The key the line of the floor a machine is held to begins with
+/// ([`with_the_boot_image`]): `hardware-` before its name, as each level's.
+pub const FLOOR: &str = "hardware-floor";
 
 /// What an image needs: the minimum, which refuses, and the recommended,
 /// which warns.
@@ -423,6 +492,16 @@ pub fn read(text: &str) -> Result<Requirements, Error> {
         minimum,
         recommended,
     })
+}
+
+/// The floor a machine is held to that `line` holds, its line feed aside:
+/// [`FLOOR`] and a level's words, each in its one way of being written, as
+/// [`Level::floor_line`] writes them; none for anything else.
+#[must_use]
+pub fn floor(line: &str) -> Option<Level> {
+    line.strip_prefix(FLOOR)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .and_then(level)
 }
 
 /// A level's words, each key in its place with its value in its one way of
@@ -717,6 +796,72 @@ mod tests {
         // The recommended level is raised to the minimum's NVMe disk.
         let made = Requirements::new(&plane(), &smaller);
         assert_eq!(made.recommended.nvme, 256_000_000_000);
+    }
+
+    /// Verifies: REQ-PLANE-14, REQ-PLANE-15. Technique: boundary-value, over
+    /// what the parts ask below, at and above the floor. Oracle:
+    /// specification (Q-513: a floor is raised to, never added to, the
+    /// boot image's share among it; decision 0099: one line, one way).
+    #[test]
+    fn the_boot_image_is_added_and_the_floor_raised_to_after_it() {
+        let uki = 40 << 20;
+        let asked = Requirements::new(
+            &Level {
+                memory: 512 << 20,
+                cores: 1,
+                disks: vec![20_000_000_000],
+                ..Level::default()
+            },
+            &Level::default(),
+        );
+        // No floor: the boot image's three copies and what it runs in
+        // added, in quarters of a gibibyte.
+        let unheld = super::with_the_boot_image(&asked, &Level::default(), uki);
+        assert_eq!(unheld.minimum.boot, 3 * uki);
+        assert_eq!(unheld.minimum.memory, super::memory(uki) + (512 << 20));
+        assert_eq!(unheld.minimum.memory % (256 << 20), 0);
+        // A floor above: raised to it, the boot image's share among it.
+        let floor = Level {
+            memory: 16 * GIB,
+            ..plane()
+        };
+        let held = super::with_the_boot_image(&asked, &floor, uki);
+        assert_eq!(
+            (
+                held.minimum.memory,
+                held.minimum.nvme,
+                held.minimum.disks.clone()
+            ),
+            (16 * GIB, 256_000_000_000, vec![20_000_000_000])
+        );
+        assert_eq!(held.minimum.boot, 3 * uki);
+        assert_eq!(held.recommended.at_least(&held.minimum), held.recommended);
+        // A floor below what the parts ask changes nothing.
+        let low = Level {
+            memory: GIB,
+            ..Level::default()
+        };
+        assert_eq!(super::with_the_boot_image(&asked, &low, uki), unheld);
+        // Its line, written one way and read back; anything else refused.
+        let line = floor.floor_line();
+        assert_eq!(
+            line,
+            "hardware-floor boot 0 memory 17179869184 cores 0 disks 20000000000 nvme \
+             256000000000 ports 0 capabilities none\n"
+        );
+        assert_eq!(super::floor(line.trim_end_matches('\n')), Some(floor));
+        for refused in [
+            "",
+            "hardware-floor",
+            "hardware-floor ",
+            "hardware-minimum boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none",
+            "hardware-floor boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none \
+             more",
+            "hardware-floor  boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none",
+            "hardware-floor boot 1 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none",
+        ] {
+            assert_eq!(super::floor(refused), None, "{refused}");
+        }
     }
 
     // decision 0099 and Q-513: each requirements line has one

@@ -305,6 +305,8 @@ a router serving a network by DHCP every protection on it.
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
 ```
 
 Realistic: [the office's gateway](../../examples/office/gw01.atomos.yaml).

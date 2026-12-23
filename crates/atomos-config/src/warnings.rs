@@ -445,11 +445,11 @@ entries! {
     UNBUILT_NETWORK_SOCKETS = "unbuilt-network-sockets", Unbuilt, Operational, Configuration, None,
         "A network without a socket does not come up";
     /// A vault its TPM opens, which only atomos Setup seals to the TPM as
-    /// it installs the machine (decision 0258), and Setup is not built
-    /// (M8.24): `atomos install` and `atomos installer write` refuse the
-    /// machine until it is.
+    /// it installs the machine (decision 0258), and Setup does not seal yet
+    /// (M8.30): `atomos install`, `atomos installer write` and Setup itself
+    /// refuse the machine until it does.
     UNBUILT_TPM_STAGING = "unbuilt-tpm-staging", Unbuilt, Held(High), Configuration, None,
-        "Nothing seals the vault to the TPM but atomos Setup, not built yet";
+        "Nothing seals the vault to the TPM but atomos Setup, which does not seal yet";
     /// A machine an administrator pushes versions to with no vault to give
     /// its receiver the key its project made for it, or a class, whose
     /// devices would share that key (decision 0098).

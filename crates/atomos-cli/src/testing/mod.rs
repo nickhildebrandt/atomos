@@ -392,8 +392,11 @@ impl Carried {
         let mut members = self.image.members.clone().unwrap_or_default();
         members.extend(stand_in::listed(&self.members).into_bytes());
         members.extend(
-            atomos_engine::disks::listed(&self.partitions, atomos_image::disk::Transport::Internal)
-                .into_bytes(),
+            atomos_installer::layout::listed(
+                &self.partitions,
+                atomos_image::disk::Transport::Internal,
+            )
+            .into_bytes(),
         );
         match &self.system {
             Some(system) => Ok((
@@ -1839,7 +1842,7 @@ mod tests {
         use atomos_image::uki::{Payload, open};
         let stub = crate::slot::tests::stub();
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         std::fs::write(directory.join("image.root.raw"), &image).expect("written");
         std::fs::write(directory.join("image.root-verity.raw"), &written.partition)
             .expect("written");
@@ -2758,7 +2761,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("gw.efi");
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let line = format!("quiet {}", written.verity.cmdline());
         std::fs::write(directory.path().join("gw.root.raw"), &image).expect("written");
         std::fs::write(
