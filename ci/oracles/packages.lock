@@ -3,19 +3,19 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive 4853d49b7f90a9d20aede8a0a15e82b8b20be93317e3a1bb01edbf044bb2b3b4
+archive f8f98ca6f30c54cb0b67416696dd4e2c0c670149728f56c8d80ca52ad1c6bbe7
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1797971183
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798035062
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1797964399
-index main/binary-amd64/Packages ee173090d0ad807246623af1c34c86be0d3df3b397675dd383aa23b6b38eb63f 2274100
+release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798045463
+index main/binary-amd64/Packages f38618451b33f2e51cae52412a7bfda2766f15fbedff79ff635813ca84c7075e 2265152
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
@@ -197,6 +197,7 @@ package libsqlite3-0 3.46.1-7+deb13u2 amd64 0a459adaffd901109f7811ab65f58e7a957b
 package libssh2-1t64 1.11.1-1+deb13u2 amd64 dbb1024c192d4d292b7cfa902b96076cfe81b56a5eed4fb28da36e8bf543e49a 245240 http://deb.debian.org/debian/pool/main/libs/libssh2/libssh2-1t64_1.11.1-1+deb13u2_amd64.deb oracles
 package libssl3t64 3.5.10-1~deb13u1 amd64 0637cf06d62cb22ef7b285b2e9b43a2ad6c27efcd6cc477e4b17115ded573031 2472404 http://deb.debian.org/debian-security/pool/updates/main/o/openssl/libssl3t64_3.5.10-1~deb13u1_amd64.deb oracles
 package libstdc++6 14.2.0-19 amd64 ab1fa05837aa7a92aae748fd07a18a35f7d18bb4a71c4724fe2bbf0e32089de0 713628 http://deb.debian.org/debian/pool/main/g/gcc-14/libstdc++6_14.2.0-19_amd64.deb oracles
+package libsystemd-shared 257.13-1~deb13u1 amd64 2d349824e57f88507e2a33360610d8afc143a4ad5e80ee4bf8f37b826d6f37f9 2154616 http://deb.debian.org/debian/pool/main/s/systemd/libsystemd-shared_257.13-1~deb13u1_amd64.deb oracles
 package libsystemd0 257.13-1~deb13u1 amd64 ab0d4127b5e46e6f8c015a1db15a62ba9ae274cdefa150083adf90ada0600ea1 454648 http://deb.debian.org/debian/pool/main/s/systemd/libsystemd0_257.13-1~deb13u1_amd64.deb oracles
 package libtasn1-6 4.20.0-2+deb13u1 amd64 23fec6e06583ce2bad9b2c04c9b485e90440e259b1abf8677cd80d3ce60831ad 50112 http://deb.debian.org/debian/pool/main/libt/libtasn1-6/libtasn1-6_4.20.0-2+deb13u1_amd64.deb oracles
 package libteamdctl0 1.31-1+b2 amd64 05deaf3ed534c32213071e7e2d1b804117bd767e8fb52c5560d9cb8d4253008d 11756 http://deb.debian.org/debian/pool/main/libt/libteam/libteamdctl0_1.31-1+b2_amd64.deb oracles
@@ -275,6 +276,7 @@ package sensible-utils 0.0.25 all 873a9b73c3478cc3148cdbf5cc2084949a0a8e4fa16131
 package shared-mime-info 2.4-5+b2 amd64 d7d061df29326b0ca6b273ac9332168659ff1562659f0a33609657a143dd7881 759952 http://deb.debian.org/debian/pool/main/s/shared-mime-info/shared-mime-info_2.4-5+b2_amd64.deb oracles
 package sqv 1.3.0-3+b2 amd64 97760aa17acceee0cace13d9edbed781d891b43e0dec0d6ddc4bd5e4c3ac65aa 661428 http://deb.debian.org/debian/pool/main/r/rust-sequoia-sqv/sqv_1.3.0-3+b2_amd64.deb oracles
 package ssl-cert 1.1.3 all 1a14ad1f12472402a305efbc8d4e9f772bdc55292e38ca7cd7f32feb835d5e60 16816 http://deb.debian.org/debian/pool/main/s/ssl-cert/ssl-cert_1.1.3_all.deb oracles
+package systemd 257.13-1~deb13u1 amd64 ee81302a1d5b7434762b6e784a572854d4b6cf6235e33e2d104ad4e1cae71ab4 3093632 http://deb.debian.org/debian/pool/main/s/systemd/systemd_257.13-1~deb13u1_amd64.deb oracles
 package sysvinit-utils 3.14-4 amd64 c7e957360dff89675b491e501b00047cf750695178cabab167c92fc260d358ec 34060 http://deb.debian.org/debian/pool/main/s/sysvinit/sysvinit-utils_3.14-4_amd64.deb oracles
 package tar 1.35+dfsg-3.1 amd64 214c02e1aa291076a3147b8a4c4cae02fadf4c67df629186e3e313726faef1de 814968 http://deb.debian.org/debian/pool/main/t/tar/tar_1.35+dfsg-3.1_amd64.deb oracles
 package tzdata 2026f-0+deb13u1 all 2c1c561091402883430d0d47c57a3c0aa00b44afc8a6239265065a87211a5c11 267528 http://deb.debian.org/debian/pool/main/t/tzdata/tzdata_2026f-0+deb13u1_all.deb oracles
