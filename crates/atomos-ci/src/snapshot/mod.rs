@@ -321,15 +321,11 @@ fn held(kind: Kind, place: &Path) -> (Vec<String>, Option<String>) {
 }
 
 /// A stable release's version, `1.92.0`, as the toolchain's copy holds it:
-/// three numbers and nothing beside them.
+/// a release by its whole version, as the one reader of the pin takes one
+/// (`atomos_toolchain_file::is_release`), white space around it aside.
 fn version_of(text: &str) -> Option<String> {
     let version = text.trim();
-    let parts: Vec<&str> = version.split('.').collect();
-    (parts.len() == 3
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())))
-    .then(|| version.to_owned())
+    atomos_toolchain_file::is_release(version).then(|| version.to_owned())
 }
 
 /// `kind`'s snapshot in `place`, judged at `now`.

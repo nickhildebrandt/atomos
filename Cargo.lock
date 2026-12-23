@@ -370,6 +370,7 @@ dependencies = [
  "atomos-output",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-toolchain-file",
  "jiff",
  "jobserver",
  "proptest",
@@ -898,6 +899,7 @@ dependencies = [
  "atomos-template",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-toolchain-file",
  "atomos-yaml",
  "flate2",
  "hex",
@@ -2588,6 +2590,16 @@ name = "atomos-textdomain"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-toolchain-file"
+version = "0.1.0"
+dependencies = [
+ "atomos-cargo-configuration",
+ "atomos-error",
+ "proptest",
  "thiserror",
 ]
 

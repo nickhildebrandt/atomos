@@ -11,7 +11,7 @@ use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{checked, checked_long, counted, owned, owned_long, zeroed};
+use super::{checked, checked_long, counted, owned, zeroed};
 
 /// `openat(2)`. `directory` is an open descriptor or `AT_FDCWD`, as
 /// `fs::Directory` alone makes it.
@@ -31,23 +31,6 @@ pub(crate) fn openat(
             path.as_ptr(),
             flags.cast_signed(),
             libc::c_uint::from(mode),
-        )
-    })
-}
-
-/// `openat2(2)`, through `syscall(2)`: glibc 2.41 has no wrapper.
-pub(crate) fn openat2(directory: RawFd, path: &CStr, how: &[u64; 3]) -> Result<OwnedFd, Errno> {
-    // SAFETY: SC-1, SC-2 as `openat`; SC-4 -- `how` is the kernel's
-    // `struct open_how`, three `u64`s (flags, mode, resolve; `fs`'s tests
-    // hold the layout), borrowed for the call and told by its size; SC-5
-    // for what it returns.
-    owned_long(unsafe {
-        libc::syscall(
-            libc::SYS_openat2,
-            directory,
-            path.as_ptr(),
-            std::ptr::from_ref(how),
-            std::mem::size_of::<[u64; 3]>(),
         )
     })
 }

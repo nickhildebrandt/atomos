@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Rust's toolchain, as the Rust project releases it (decision 0045, Q-283):
-//! the release the workspace's `rust-toolchain.toml` names, believed only
+//! the release the workspace's `rust-toolchain.toml` names -- read by the one
+//! reader of the pin, `atomos-toolchain-file` -- believed only
 //! through the detached signature the project's release key makes over the
 //! release's manifest, and every component held to the SHA-256 that manifest
 //! names.
@@ -63,8 +64,9 @@ pub const RUST: Project<'static> = Project {
     pin: "53708a784e2f189c735ebaad3b86c082d564855a59f90318d905dcd52b79b7be",
 };
 
-/// The target every program is built for (§3: the GNU target).
-pub const TARGET: &str = "x86_64-unknown-linux-gnu";
+/// The target every program is built for (§3: the GNU target), the one the
+/// workspace's pin may name.
+pub(crate) const TARGET: &str = atomos_toolchain_file::TARGET;
 
 /// The components of a toolchain atomos takes, and the folder each keeps its
 /// files under in its tarball.
@@ -86,7 +88,8 @@ const LARGEST_COMPONENT: u64 = 512 << 20;
 /// The most a toolchain may hold unpacked: one is under a gibibyte.
 const LARGEST_UNPACKED: u64 = 4 << 30;
 
-/// A component, as a release's manifest names it for [`TARGET`].
+/// A component, as a release's manifest names it for the GNU target
+/// ([`atomos_toolchain_file::TARGET`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Component {
     /// Where its `.tar.xz` is.
@@ -100,12 +103,12 @@ pub struct Component {
 pub struct Manifest {
     /// The release it is of: `1.100.1`.
     pub version: String,
-    /// Each of `cargo`, `rust-std` and `rustc` that is there for [`TARGET`], by
-    /// its name.
+    /// Each of `cargo`, `rust-std` and `rustc` that is there for the GNU
+    /// target ([`atomos_toolchain_file::TARGET`]), by its name.
     pub components: BTreeMap<String, Component>,
 }
 
-/// Why a manifest or a toolchain file does not read.
+/// Why a release's manifest does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
     /// It is not text.
@@ -184,26 +187,10 @@ pub enum Refused {
     Incomplete(&'static str),
 }
 
-/// The release of Rust's toolchain `text`, a `rust-toolchain.toml`, names:
-/// its `[toolchain]`'s `channel`, which must be a whole stable version,
-/// `1.100.1` -- §2's toolchain, never a channel that moves.
-///
-/// # Errors
-///
-/// [`Malformed::Unversioned`] for a file that names none, or names a channel
-/// rather than a release.
-pub fn named(text: &str) -> Result<String, Malformed> {
-    let channel = field(text, "toolchain", "channel").unwrap_or_default();
-    if released(channel) {
-        Ok(channel.to_owned())
-    } else {
-        Err(Malformed::Unversioned(channel.to_owned()))
-    }
-}
-
 /// What a release's manifest, `bytes`, says: the version it is of, and the
-/// components of a toolchain for [`TARGET`]. Read only once its signature
-/// held; a component the manifest does not have for the target is not in
+/// components of a toolchain for the GNU target
+/// ([`atomos_toolchain_file::TARGET`]). Read only once its signature held; a
+/// component the manifest does not have for the target is not in
 /// the answer, which the caller refuses.
 ///
 /// # Errors
@@ -215,7 +202,7 @@ pub fn read(bytes: &[u8]) -> Result<Manifest, Malformed> {
     // `1.100.1 (20ddd0171 2026-11-25)`: the version, before its commit.
     let said = field(text, "pkg.rust", "version").unwrap_or_default();
     let version = said.split(' ').next().unwrap_or_default();
-    if !released(version) {
+    if !atomos_toolchain_file::is_release(version) {
         return Err(Malformed::Unversioned(said.to_owned()));
     }
     let mut components = BTreeMap::new();
@@ -263,8 +250,8 @@ pub struct Toolchain {
 
 /// The release `version` of `project`, verified as of `now`: its manifest
 /// held to the key `project` carries, and the components of a toolchain for
-/// [`TARGET`] -- from the blob store where an earlier build kept them, and
-/// else fetched with `download` -- each held to the hash it names.
+/// the GNU target ([`atomos_toolchain_file::TARGET`]) -- from the blob store
+/// where an earlier build kept them, and else fetched with `download` -- each held to the hash it names.
 ///
 /// # Errors
 ///
@@ -422,8 +409,8 @@ fn unpacked(
 
 /// The string or the boolean `text`, read as TOML, says for `key` in its
 /// table `[section]` -- the top of the file where `section` is empty -- and
-/// nothing else of TOML: what a release's manifest and a toolchain file write
-/// there are `key = "value"` lines, and a value with a quote or a backslash
+/// nothing else of TOML: what a release's manifest writes there are `key =
+/// "value"` lines, and a value with a quote or a backslash
 /// in it is none of the ones asked for.
 pub(crate) fn field<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
     let mut current = "";
@@ -452,16 +439,6 @@ pub(crate) fn field<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a s
     None
 }
 
-/// Whether `version` is one of Rust's stable releases by its whole number:
-/// three numbers apart by dots, `1.100.1`.
-fn released(version: &str) -> bool {
-    version.len() <= 32
-        && version.split('.').count() == 3
-        && version
-            .split('.')
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -470,7 +447,7 @@ mod tests {
 
     use super::{
         Component, Malformed, Manifest, Project, RUST, Refused, components, fetched, field,
-        manifest, merged, named, read, released, signed,
+        manifest, merged, read, signed,
     };
     use crate::programs::tests::{fixture, serving, tar, xz};
     use crate::store::Cache;
@@ -738,28 +715,6 @@ mod tests {
     }
 
     #[test]
-    fn a_toolchain_file_names_a_whole_stable_release_or_is_refused() {
-        let file = |channel: &str| {
-            format!("# Pinned.\n[toolchain]\nchannel = \"{channel}\"\ncomponents = [\"rustfmt\"]\n")
-        };
-        assert_eq!(named(&file("1.100.1")).as_deref(), Ok("1.100.1"));
-        for refused in ["stable", "nightly", "1.100", "1.100.1-beta.1", "1..1", ""] {
-            assert_eq!(
-                named(&file(refused)),
-                Err(Malformed::Unversioned(refused.to_owned())),
-                "{refused}"
-            );
-        }
-        assert_eq!(
-            named("[package]\nchannel = \"1.100.1\"\n"),
-            Err(Malformed::Unversioned(String::new())),
-            "a channel outside [toolchain] is none"
-        );
-        let workspace = include_str!("../../../../rust-toolchain.toml");
-        assert!(named(workspace).is_ok(), "the workspace's own reads");
-    }
-
-    #[test]
     fn a_field_is_a_string_or_a_boolean_under_its_own_table_alone() {
         let text = "manifest-version = \"2\"\ndate = \"2026-11-27\"\n\n[pkg.rust]\nversion = \
                     \"1.100.1 (20ddd0171 2026-11-25)\"\n[[pkg.rust.target.x.components]]\n\
@@ -857,14 +812,6 @@ mod tests {
             "available, and nowhere"
         );
         assert_eq!(read(b"\xff"), Err(Malformed::NotText));
-    }
-
-    #[test]
-    fn a_release_is_three_numbers_apart_by_dots() {
-        assert!(released("1.100.1"));
-        for not in ["1.100", "1.100.1.0", "1.a.1", "", "1..1", &"1.".repeat(20)] {
-            assert!(!released(not), "{not}");
-        }
     }
 
     #[test]

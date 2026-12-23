@@ -57,9 +57,9 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`; `jobserver`, `serde`, `serde_json`, `thiserror` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-cargo-configuration`, `atomos-conformance`, `atomos-debian`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
 | `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features -- the resolved features written, and FNV-1a | `thiserror` |
-| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal | `libc`, `bitflags`, `thiserror` |
+| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23) | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller | nothing |
 | `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `syn`, `proc-macro2` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
@@ -457,3 +457,52 @@ driver's own `adopted` job (block adoptedwatch, decision 0125 §6). The dependen
 CI-4's proof: it is a `contract` rule read from `cargo metadata`, and
 moves to CI-5c (M0.86), which reads the metadata rules from it (the
 coordinator, 2026-12-22), so that one row owns it.
+
+## Amendment of 2026-12-23: what chooses a job's programs, and the fix's writes (M0.83, block toolchainpin)
+
+- **The toolchain's pin is read before any job starts a program, and
+  names the release every job runs.** rustup's proxies run the toolchain
+  of the nearest toolchain file above the directory they run in -- of
+  `rust-toolchain` and `rust-toolchain.toml` in one directory, the first
+  -- and the deps jobs run in the index's files: a `[toolchain] path`
+  there makes `cargo deny` and `cargo metadata` run that directory's
+  `bin/cargo` (rustup 1.29.3, tried). The pin is held by one reader,
+  `atomos-toolchain-file`, a leaf the driver and the image programs' build
+  both link -- moved out of `atomos-engine` as the reader of Cargo's
+  configuration was: a release by its whole version, the components,
+  targets and profile rustup installs from it, every other line refused.
+  A pin refused, or none, or any other toolchain file the index holds, is
+  the graph job's finding and every other job's reason not to begin.
+- **Every job's cargo runs under the release the pin names**, handed
+  `RUSTUP_TOOLCHAIN` with that release and `RUSTUP_AUTO_INSTALL=0`, as the
+  advisories' refresh runs cargo-audit (`Program::under_release`, the one
+  way both take). rustup hands the driver it started `RUSTUP_TOOLCHAIN`,
+  which outranks every toolchain file: without the release handed on,
+  every job would run whatever toolchain started the driver, the index's
+  pin read and obeyed by none. A release the machine does not hold fails
+  the job rather than being fetched. **What it does not cover:** the
+  driver's own start. `cargo xtask ci` started through rustup's proxy runs
+  the driver under whatever toolchain the working tree's pin, or the
+  caller's `RUSTUP_TOOLCHAIN`, chose -- a `path` there runs its `bin/cargo`
+  as the driver's build before any line of the driver runs, so no check of
+  the driver's can come first. That is the person's own working tree on
+  their own machine, as every program `cargo` builds from it is; the
+  index's pin, which a commit carries to everyone, is what the stage
+  holds.
+- **`openat2` moved beneath `atomos-syscall`**, into
+  `atomos-syscall-process`, with its `unsafe` unchanged: `cargo xtask ci
+  --fix` opens each file it writes beneath the repository's root through
+  no symbolic link, and the driver links no `atomos-syscall`.
+  `atomos-syscall`'s typed `fs::openat2` makes the call there. The move
+  adds one `unsafe` site, the descriptor the call returns owned in the
+  crate beneath (`owned_long`), which the count of sites names.
+- **The fix looks at every link first.** Every symbolic link of the working
+  tree beneath the crates and the fuzz targets, or above them, whatever its
+  name and whether Git tracks it, ignores it or neither -- the file system
+  walked, never Git's listing alone, which leaves the ignored out -- is put
+  to the `unsafe` rule's own function (`atomos_conformance::linked_sources`);
+  one ends the fix before it writes anything or starts rustfmt. Every file
+  is read before one is written, each opened beneath the root through no
+  link, to be read and again to be written.
+- **A fold compares links too**: `repository::files` lists each link with
+  the files, its object the path it points at.

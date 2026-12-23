@@ -13,8 +13,11 @@
 //! [`Errno`] it failed with; nothing else. The decisions are in the safe
 //! modules beside it. The preconditions each `SAFETY:` comment names are
 //! atomos-syscall's raw module's, by the same names; this module relies on
-//! five of them:
+//! six of them:
 //!
+//! - **SC-1** A string the kernel reads is a [`CStr`](std::ffi::CStr)
+//!   borrowed for the call: it ends with its NUL, holds no other, and
+//!   outlives the call.
 //! - **SC-2** A descriptor handed to the kernel is a
 //!   [`BorrowedFd`](std::os::fd::BorrowedFd) for the call: open for its whole
 //!   length, since nothing can close what is borrowed.
@@ -50,8 +53,11 @@
 )]
 #![allow(unsafe_code)] // §15.1: the system calls, and nothing beyond them.
 
+use std::os::fd::{FromRawFd as _, OwnedFd};
+
 use crate::Errno;
 
+pub(crate) mod fs;
 pub(crate) mod process;
 pub(crate) mod termios;
 
@@ -61,6 +67,18 @@ fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {
         return Err(Errno::last());
     }
     Ok(returned)
+}
+
+/// A descriptor `syscall(2)` returned, owned (SC-5).
+fn owned_long(returned: libc::c_long) -> Result<OwnedFd, Errno> {
+    if returned == -1 {
+        return Err(Errno::last());
+    }
+    let descriptor = libc::c_int::try_from(returned).map_err(|_| Errno::INVAL)?;
+    // SAFETY: SC-5 -- the kernel returned this descriptor for this call,
+    // it is checked to be no error above and to fit a descriptor's number,
+    // and nothing else owns it.
+    Ok(unsafe { OwnedFd::from_raw_fd(descriptor) })
 }
 
 /// A value the C library takes a pointer to and fills, all zero until
@@ -104,6 +122,14 @@ unsafe impl Zeroable for libc::siginfo_t {}
 mod tests {
     use super::checked;
     use crate::Errno;
+
+    #[test]
+    fn a_number_no_descriptor_can_be_is_refused_before_it_is_owned() {
+        assert_eq!(
+            super::owned_long(libc::c_long::from(i32::MAX) + 1).map(drop),
+            Err(Errno::INVAL)
+        );
+    }
 
     #[test]
     fn a_failed_result_is_the_errno_the_call_set() {
@@ -287,6 +313,11 @@ mod tests {
             "setpriority",
             "sched_setaffinity",
             "sched_getaffinity",
+            // `openat2(2)` moved beneath, with its `unsafe` unchanged, so
+            // that the CI's fix opens each file beneath the repository's
+            // root through no symbolic link (decision 0200, roadmap M0.83):
+            // the descriptor it returns, owned here.
+            "owned_long",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

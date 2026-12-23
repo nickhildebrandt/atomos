@@ -1,0 +1,13 @@
+# The MSRV of this project is the current stable Rust release (CONTRIBUTING.md
+# §2). Rust has no LTS: only the latest stable receives fixes, so supporting an
+# older compiler would mean supporting one that no longer gets security fixes.
+#
+# Raising this file is its own commit with its own justification. Never beta,
+# never nightly.
+[toolchain]
+channel = "1.100.1"
+# rust-src: the standard library's sources and its own lock, from which the
+# Debian package's copyright file states the terms of the standard library
+# compiled into every program (ci/debian-copyright.py, decision 0069).
+components = ["rustfmt", "clippy", "llvm-tools-preview", "rust-src"]
+profile = "minimal"

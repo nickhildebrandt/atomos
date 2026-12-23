@@ -55,8 +55,10 @@
 //! with what it may say -- never passed on unread.
 //!
 //! [`basic_string`] is the one reading of TOML's basic string for the
-//! workspace's Cargo files, which `atomos-engine`'s readers of the
-//! toolchain's pin, the lock and the members' manifest take too.
+//! workspace's Cargo files, and [`strings`] of an array of them, which
+//! `atomos-toolchain-file`, the one reader of the toolchain's pin, and
+//! `atomos-engine`'s readers of the lock and the members' manifest take
+//! too.
 
 #![forbid(unsafe_code)]
 

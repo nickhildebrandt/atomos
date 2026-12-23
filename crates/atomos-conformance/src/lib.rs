@@ -427,6 +427,22 @@ fn checked(rules: &[Rule], tree: &Tree, stack: usize) -> Vec<Finding> {
     })
 }
 
+/// Where the repository's Rust is, every file of it: the workspace's crates,
+/// and the fuzz project's targets.
+pub const RUST_SOURCES: &[&str] = &["crates/", "fuzz/targets/"];
+
+/// Every symbolic link of `tree` among the repository's Rust -- below the
+/// crates' and the fuzz targets' sources, or one of those places itself or
+/// above it -- each a finding of the `unsafe` rule's (§3): the compiler,
+/// and rustfmt with it, follow such a link to whatever it points at, which
+/// no rule reads and no fix may write. The rule finds them in the index;
+/// `cargo xtask ci --fix` in the working tree, before it writes a file or
+/// starts rustfmt.
+#[must_use]
+pub fn linked_sources(tree: &Tree) -> Vec<Finding> {
+    unsafety::linked(tree)
+}
+
 /// Every place `rules` read, once each, in order: what the driver reads
 /// from the index for them.
 #[must_use]

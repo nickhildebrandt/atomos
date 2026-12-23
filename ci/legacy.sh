@@ -1429,7 +1429,7 @@ check_dependency_direction() {
         # read by the one reader of each (decision 0273).
         # And the catalogue's entries a finding is raised by (decision 0154):
         # a leaf.
-        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules atomos-catalogue"
+        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-toolchain-file atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules atomos-catalogue"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
         "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
@@ -1710,7 +1710,7 @@ check_dependency_direction() {
         # xtask. And dpkg's status, which its preflight reads the host's
         # tools from, by the one reader of it (decision 0273): a pure leaf, as
         # atomos-conformance.
-        "atomos-ci: atomos-cargo atomos-cargo-configuration atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace atomos-debian"
+        "atomos-ci: atomos-cargo atomos-cargo-configuration atomos-toolchain-file atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace atomos-debian"
         # The repository's rules as pure functions over a tree (decision
         # 0200): a leaf, read by the driver and by nothing shipped.
         "atomos-conformance:"
@@ -1916,6 +1916,10 @@ check_dependency_direction() {
         # The one reader of Cargo's configuration: a leaf, which the image
         # programs' build and the CI's deps stage both read with.
         "atomos-cargo-configuration:"
+        # The one reader of the toolchain's pin: on the reading of TOML's
+        # basic string alone, which the image programs' build and the CI's
+        # deps stage both read the pin with.
+        "atomos-toolchain-file: atomos-cargo-configuration"
         # What every program says to --version (decision 0068): a leaf, so
         # that every program may say it; its build script alone reads the
         # revision the tooling states, through atomos-revision -- only ever a

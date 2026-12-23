@@ -29,11 +29,13 @@ const CARGO: &str = env!("CARGO");
 /// (`mute`), or naming a package built from a path no file system holds
 /// (`ghost`); each tool passing, refusing with coded diagnostics
 /// (`banned`), stopping on a lock that no longer fits (`broken`), or
-/// failing with no error said (`unsaid`) -- each call noted, and the
-/// directory it was started in.
+/// failing with no error said (`unsaid`) -- each call noted, the
+/// directory it was started in, and the toolchain rustup would run it
+/// under and whether rustup may install one.
 const FAKE: &str = r#"#!/bin/bash
 printf '%s\n' "$*" >> @CALLS@
 printf '%s\n' "$PWD" >> @PLACES@
+printf '%s %s\n' "${RUSTUP_TOOLCHAIN-unset}" "${RUSTUP_AUTO_INSTALL-unset}" >> @TOOLCHAINS@
 case "$1" in
     metadata)
         case "$PWD" in */fuzz) answer=@METADATA_FUZZ@ ;; *) answer=@METADATA@ ;; esac
@@ -98,6 +100,9 @@ fn cli() -> String {
     )
 }
 
+/// The workspace's own pin of the toolchain, as it is.
+const PIN: &str = include_str!("../../../rust-toolchain.toml");
+
 /// The root manifest, its members `members`, with `more` after it.
 fn root(members: &str, more: &str) -> String {
     format!(
@@ -147,6 +152,7 @@ impl Repository {
                 "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
             ),
             ("fuzz/src/lib.rs", ""),
+            ("rust-toolchain.toml", PIN),
         ] {
             repository.write(path, text);
         }
@@ -196,6 +202,10 @@ impl Repository {
         let mut script = FAKE
             .replace("@CALLS@", &self.path("calls").display().to_string())
             .replace("@PLACES@", &self.path("places").display().to_string())
+            .replace(
+                "@TOOLCHAINS@",
+                &self.path("toolchains").display().to_string(),
+            )
             .replace("@CARGO@", CARGO);
         for placeholder in ANSWERS {
             let answer = answers
@@ -935,7 +945,9 @@ fn a_resolution_the_file_does_not_hold_is_one_finding_of_the_features_job() {
     repository.write("crates/atomos-epoch/src/lib.rs", "");
     repository.lock(".");
     repository.git(&["add", "."]);
-    let absent = judged(&repository, deps::features);
+    let absent = judged(&repository, |root, log| {
+        deps::features(root, &Program::new(CARGO), log)
+    });
     assert_eq!(
         absent.failed,
         [format!(
@@ -950,7 +962,9 @@ fn a_resolution_the_file_does_not_hold_is_one_finding_of_the_features_job() {
     );
     repository.write(FILE, "workspace\tatomos-alpha 0.1.0\t-\n");
     repository.git(&["add", FILE]);
-    let differs = judged(&repository, deps::features);
+    let differs = judged(&repository, |root, log| {
+        deps::features(root, &Program::new(CARGO), log)
+    });
     assert!(
         differs.failed.len() == 1
             && differs.failed[0].starts_with(&format!(
@@ -1144,7 +1158,7 @@ fn a_configuration_of_cargo_s_holds_the_keys_the_repository_uses_alone() {
     );
     assert!(
         graph.log.contains(
-            "what Cargo resolves is not asked while a configuration of its own is refused"
+            "what Cargo resolves is not asked while a configuration of its own or the toolchain's pin is refused"
         ),
         "{}",
         graph.log
@@ -1231,6 +1245,179 @@ fn a_symbolic_link_above_what_cargo_reads_is_refused_by_every_job() {
     for (named, job) in jobs {
         let ran = judged(&repository, job);
         assert_eq!(ran.failed, [named], "{}", ran.log);
+    }
+    assert_eq!(
+        std::fs::read_to_string(repository.path("calls")).unwrap_or_default(),
+        "",
+        "no tool is started"
+    );
+}
+
+/// Verifies: REQ-DEP-10. Technique: equivalence partitioning over the pin
+/// the index holds -- one that names a toolchain by its path, under which
+/// rustup 1.29.3 runs that directory's `bin/cargo` for `cargo deny` and
+/// `cargo metadata` (tried, 2026-12-23); one that names a custom
+/// toolchain; one with a key rustup may learn later; one that is no
+/// UTF-8; none; one that is a symbolic link -- each in place of the
+/// workspace's own, under which every job of the clean graph passes. Oracle:
+/// specification -- every job refuses before it starts a program, naming
+/// the pin and why; the graph's job names it once as its finding; no tool
+/// is started.
+#[test]
+fn a_pin_of_the_toolchain_no_rule_allows_is_refused_before_any_job_starts_a_program() {
+    let refused = "is no setting of a toolchain file atomos reads: only [toolchain] and its channel, components, targets and profile, each once and as the repository writes it; anything else -- a path to a toolchain, a setting rustup learns later -- could run programs nobody read";
+    let outside = tempfile::tempdir().expect("a directory of the test's own");
+    let path = format!("path = \"{}\"", outside.path().display());
+    let cases = [
+        (
+            format!("[toolchain]\n{path}\n"),
+            format!("rust-toolchain.toml, line 2, {path:?}, {refused} (§2)"),
+        ),
+        (
+            "[toolchain]\nchannel = \"atomos\"\n".to_owned(),
+            "rust-toolchain.toml, line 2: the channel \"atomos\" is no release of Rust's by its whole version, such as 1.100.1: a channel moves under the pin (§2), and any other name is a toolchain a machine links to any directory (§2)".to_owned(),
+        ),
+        (
+            format!("{PIN}rustup-learns = \"x\"\n"),
+            format!(
+                "rust-toolchain.toml, line {}, \"rustup-learns = \\\"x\\\"\", {refused} (§2)",
+                PIN.lines().count() + 1
+            ),
+        ),
+    ];
+    for (pin, finding) in cases {
+        let repository = Repository::new();
+        repository.write("rust-toolchain.toml", &pin);
+        repository.git(&["add", "."]);
+        refused_by_every_job(&repository, &finding);
+    }
+    let repository = Repository::new();
+    std::fs::write(repository.root().join("rust-toolchain.toml"), b"# \xff\n").expect("written");
+    repository.git(&["add", "."]);
+    refused_by_every_job(
+        &repository,
+        "rust-toolchain.toml, is no UTF-8, the one encoding rustup reads a toolchain file in (§2)",
+    );
+    let repository = Repository::new();
+    repository.git(&["rm", "-q", "--cached", "rust-toolchain.toml"]);
+    refused_by_every_job(
+        &repository,
+        "rust-toolchain.toml, is not in the index, and rustup would run whichever toolchain the machine takes by default (§2)",
+    );
+    let repository = Repository::new();
+    std::fs::write(outside.path().join("pin.toml"), PIN).expect("written");
+    std::fs::remove_file(repository.root().join("rust-toolchain.toml")).expect("removed");
+    std::os::unix::fs::symlink(
+        outside.path().join("pin.toml"),
+        repository.root().join("rust-toolchain.toml"),
+    )
+    .expect("linked");
+    repository.git(&["add", "."]);
+    refused_by_every_job(
+        &repository,
+        "rust-toolchain.toml, is a symbolic link, which rustup follows and no rule reads (§2)",
+    );
+}
+
+/// Verifies: REQ-DEP-10. Technique: error guessing over the toolchain
+/// files rustup obeys beside the pin -- one without an extension at the
+/// root, which rustup takes before `rust-toolchain.toml`; a copy of the
+/// workspace's own pin in a member's directory, the nearest to whatever
+/// starts there; one without an extension in the fuzz targets' directory
+/// that is a symbolic link -- each beside the workspace's own pin. Oracle:
+/// specification -- every job refuses before it starts a program, naming
+/// the file; no tool is started.
+#[test]
+fn a_toolchain_file_beside_the_pin_is_refused_before_any_job_starts_a_program() {
+    let beside = "a toolchain file beside rust-toolchain.toml, the one pin: rustup runs the toolchain it names for every program started at or below its directory, before the pin, and no rule reads it (§2)";
+    let outside = tempfile::tempdir().expect("a directory of the test's own");
+    for (path, text) in [
+        (
+            "rust-toolchain",
+            format!("[toolchain]\npath = \"{}\"\n", outside.path().display()),
+        ),
+        ("crates/atomos-alpha/rust-toolchain.toml", PIN.to_owned()),
+    ] {
+        let repository = Repository::new();
+        repository.write(path, &text);
+        repository.git(&["add", "."]);
+        refused_by_every_job(&repository, &format!("{path}, {beside}"));
+    }
+    let repository = Repository::new();
+    std::fs::write(outside.path().join("pin"), PIN).expect("written");
+    std::os::unix::fs::symlink(
+        outside.path().join("pin"),
+        repository.root().join("fuzz/rust-toolchain"),
+    )
+    .expect("linked");
+    repository.git(&["add", "."]);
+    refused_by_every_job(&repository, &format!("fuzz/rust-toolchain, {beside}"));
+}
+
+/// Verifies: REQ-DEP-10. Technique: scenario, the driver handed a
+/// toolchain of rustup's other than the pin's release and rustup let
+/// install one, as rustup hands the driver the toolchain it started it
+/// under -- the environment every job's cargo is started in. Oracle:
+/// specification -- every tool of every job, and Cargo asked for the
+/// graph, is started under the release the pin names, with installing
+/// refused.
+#[test]
+fn every_job_runs_cargo_under_the_pinned_release_over_a_toolchain_handed_to_the_driver() {
+    let repository = Repository::new();
+    let cargo = repository.cargo(&[]);
+    let cargo = &Program::new(cargo)
+        .env("RUSTUP_TOOLCHAIN", "foreign-x86_64-unknown-linux-gnu")
+        .env("RUSTUP_AUTO_INSTALL", "1");
+    let jobs: [Box<Job<'_>>; 6] = [
+        Box::new(|root, log| deps::graph(root, cargo, log)),
+        Box::new(|root, log| deps::shipped(root, cargo, log)),
+        Box::new(|root, log| deps::deny(root, cargo, log, false, true)),
+        Box::new(|root, log| deps::deny(root, cargo, log, true, true)),
+        Box::new(|root, log| deps::audit(root, cargo, log, &Ok(current("/db")))),
+        Box::new(|root, log| deps::machete(root, cargo, log)),
+    ];
+    for job in jobs {
+        let ran = judged(&repository, job);
+        assert_eq!(ran.outcome, Outcome::Passed, "{}", ran.log);
+    }
+    let release = atomos_toolchain_file::read(PIN).expect("the workspace's own pin");
+    let calls = std::fs::read_to_string(repository.path("calls")).expect("the calls");
+    let toolchains = std::fs::read_to_string(repository.path("toolchains")).expect("noted");
+    assert_eq!(calls.lines().count(), 7, "{calls}");
+    assert_eq!(
+        toolchains.lines().collect::<Vec<_>>(),
+        vec![format!("{release} 0"); 7],
+        "{calls}"
+    );
+}
+
+/// Every job over `repository` refused with `finding`, the graph's as its
+/// finding, the others' as why they could not begin, and no tool started.
+fn refused_by_every_job(repository: &Repository, finding: &str) {
+    let cargo = repository.cargo(&[]);
+    let cargo = &Program::new(cargo);
+    let graph = judged(repository, |root, log| deps::graph(root, cargo, log));
+    assert_eq!(graph.failed, [finding], "{}", graph.log);
+    assert!(
+        graph.log.contains(
+            "what Cargo resolves is not asked while a configuration of its own or the toolchain's pin is refused"
+        ),
+        "{}",
+        graph.log
+    );
+    let unbegun = format!(
+        "no program is run under a toolchain the pin does not name as a release: {finding}"
+    );
+    let jobs: [Box<Job<'_>>; 5] = [
+        Box::new(|root, log| deps::shipped(root, cargo, log)),
+        Box::new(|root, log| deps::deny(root, cargo, log, false, true)),
+        Box::new(|root, log| deps::deny(root, cargo, log, true, true)),
+        Box::new(|root, log| deps::audit(root, cargo, log, &Ok(current("/db")))),
+        Box::new(|root, log| deps::machete(root, cargo, log)),
+    ];
+    for job in jobs {
+        let ran = judged(repository, job);
+        assert_eq!(ran.failed, [unbegun.as_str()], "{}", ran.log);
     }
     assert_eq!(
         std::fs::read_to_string(repository.path("calls")).unwrap_or_default(),

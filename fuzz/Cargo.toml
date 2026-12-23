@@ -23,6 +23,9 @@ atomos-brake = { path = "../crates/atomos-brake" }
 # The workspace's `.cargo/config.toml`, read by the one reader of Cargo's
 # configuration (`read_cargo_config`).
 atomos-cargo-configuration = { path = "../crates/atomos-cargo-configuration" }
+# The workspace's `rust-toolchain.toml`, read by the one reader of the pin
+# (`read_toolchain_file`).
+atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
 # A kiosk's administrator's chord, as its configuration and its compositor
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
@@ -722,6 +725,10 @@ path = "targets/read_locked_crates.rs"
 [[bin]]
 name = "read_cargo_config"
 path = "targets/read_cargo_config.rs"
+
+[[bin]]
+name = "read_toolchain_file"
+path = "targets/read_toolchain_file.rs"
 
 [[bin]]
 name = "read_administrator_key"

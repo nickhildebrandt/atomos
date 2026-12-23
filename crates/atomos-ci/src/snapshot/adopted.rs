@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 
 use atomos_syscall_process::locked::{Locked, Untaken};
 
-use super::{Error, REFRESHING, last, version_of, written};
+use super::{Error, REFRESHING, last, written};
 use crate::process::Program;
 
 /// The cargo home holding the index entries, a link to the newest.
@@ -94,12 +94,6 @@ pub struct Pinned {
 /// The crates of a lock, by name.
 pub type Crates = BTreeMap<String, Pinned>;
 
-/// Whether `text` is a Rust release: three numbers and nothing beside.
-#[must_use]
-pub fn is_release(text: &str) -> bool {
-    version_of(text).as_deref() == Some(text)
-}
-
 /// A text that is no Cargo.lock.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unlocked {
@@ -114,9 +108,17 @@ pub enum Unpinned {
     /// The checkout's record of adopted code could not be read.
     #[error("the checkout's adopted code could not be read")]
     Unrecorded(#[source] crate::adopted::Error),
-    /// `rust-toolchain.toml` pins no release.
-    #[error("{} pins no release", .0.display())]
-    Unreleased(PathBuf),
+    /// `rust-toolchain.toml` pins no release, or says more than the one
+    /// reader of the pin reads: why, as it says it. A file not there, or
+    /// not read, names none.
+    #[error("{} pins no release", .pins.display())]
+    Unreleased {
+        /// The file.
+        pins: PathBuf,
+        /// Why the reader refused it.
+        #[source]
+        why: atomos_toolchain_file::Malformed,
+    },
 }
 
 /// The crates `text`, a Cargo.lock, names: each package with a name and a
@@ -196,7 +198,7 @@ pub fn lock_of(crates: &Crates, release: Option<&str>) -> String {
 pub fn release_of(text: &str) -> Option<String> {
     let named = text.lines().next()?.strip_prefix(RELEASE_LINE)?;
     let release = named.strip_prefix('"')?.strip_suffix('"')?;
-    is_release(release).then(|| release.to_owned())
+    atomos_toolchain_file::is_release(release).then(|| release.to_owned())
 }
 
 /// The lock `REFRESH_LOCK` in `place`, held by this process once no other
@@ -246,18 +248,9 @@ pub fn alone(place: &Path, wait: Duration) -> Result<Locked, Error> {
 /// or no release is pinned.
 pub fn pinned(checkout: &Path) -> Result<(String, String), Unpinned> {
     let pins = checkout.join("rust-toolchain.toml");
-    let release = std::fs::read_to_string(&pins)
-        .ok()
-        .and_then(|text| text.parse::<toml::Table>().ok())
-        .and_then(|read| {
-            read.get("toolchain")?
-                .get("channel")?
-                .as_str()
-                .map(str::to_owned)
-        })
-        .filter(|channel| is_release(channel));
+    let release = atomos_toolchain_file::read(&std::fs::read_to_string(&pins).unwrap_or_default());
     let lock = crate::adopted::locked(checkout).map_err(Unpinned::Unrecorded)?;
-    let release = release.ok_or(Unpinned::Unreleased(pins))?;
+    let release = release.map_err(|why| Unpinned::Unreleased { pins, why })?;
     Ok((lock, release))
 }
 
@@ -358,7 +351,7 @@ pub fn refresh(
         .arg("--file")
         .arg(&recorded)
         .env("CARGO_HOME", &home)
-        .env("RUSTUP_TOOLCHAIN", &release)
+        .under_release(&release)
         .output(REFRESHING);
     let found = cached(&home);
     let missing: Vec<&str> = crates
@@ -425,8 +418,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Crates, Pinned, alone, cached, is_release, lock_of, merged, packages, pinned, refresh,
-        release_of,
+        Crates, Pinned, alone, cached, lock_of, merged, packages, pinned, refresh, release_of,
     };
     use crate::process::Program;
 
@@ -441,12 +433,13 @@ mod tests {
     }
 
     /// cargo audit as the tests' own: the entry of every crate of the lock
-    /// `--file` names under `CARGO_HOME`, and the release it ran with; or,
-    /// where the lock names `offline`, none and a failure.
+    /// `--file` names under `CARGO_HOME`, and the release it ran with and
+    /// whether rustup may install one; or, where the lock names `offline`,
+    /// none and a failure.
     const AUDIT: &str = r#"#!/bin/sh
 while [ $# -gt 0 ]; do [ "$1" = --file ] && lock=$2; shift; done
 if grep -q '"offline"' "$lock"; then echo "error: couldn't fetch the index" >&2; exit 1; fi
-echo "$RUSTUP_TOOLCHAIN" >"$CARGO_HOME/release"
+echo "$RUSTUP_TOOLCHAIN $RUSTUP_AUTO_INSTALL" >"$CARGO_HOME/release"
 cache="$CARGO_HOME/registry/index/index.crates.io-1949cf8c6b5b557f/.cache"
 sed -n 's/^name = "\(.*\)"$/\1/p' "$lock" | while read -r name; do
     mkdir -p "$cache/st/an" && echo "$name" >"$cache/st/an/$name"
@@ -542,8 +535,6 @@ done
         ] {
             assert_eq!(release_of(text), None, "{text:?}");
         }
-        assert!(is_release("1.101.0"));
-        assert!(!is_release("1.x") && !is_release(" 1.1.1") && !is_release("1.1"));
     }
 
     /// Verifies: REQ-CI-3. Technique: scenario -- a checkout's crates
@@ -597,7 +588,8 @@ done
         );
         assert_eq!(
             std::fs::read_to_string(place.join("atomos-index/release")).expect("read"),
-            "1.100.1\n"
+            "1.100.1 0\n",
+            "fetched with the release pinned, and none installed on the way"
         );
         assert_eq!(entries(&place), std::slice::from_ref(&first));
         {
@@ -824,9 +816,20 @@ done
         assert_eq!(
             given(checkout),
             Err(format!(
-                "{} pins no release",
+                "{} pins no release: line 2: the channel \"stable\" is no release of Rust's by its \
+                 whole version, such as 1.100.1: a channel moves under the pin (§2), and any other \
+                 name is a toolchain a machine links to any directory",
                 checkout.join("rust-toolchain.toml").display()
             ))
+        );
+        std::fs::remove_file(checkout.join("rust-toolchain.toml")).expect("removed");
+        assert!(
+            given(checkout).is_err_and(|said| said.ends_with(
+                "pins no release: it names no release \
+                 of Rust's: [toolchain] and channel = \"<release>\" are the lines it must hold, or \
+                 rustup runs whichever toolchain the machine takes by default"
+            )),
+            "a checkout without a pin names none"
         );
         std::fs::write(checkout.join("ci/adopted.tsv"), "no list\n").expect("written");
         assert_eq!(

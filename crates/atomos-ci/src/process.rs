@@ -327,6 +327,18 @@ impl Program {
         self
     }
 
+    /// Run under the release of Rust's `release` alone, as rustup's proxies
+    /// -- `cargo` and every tool run as its subcommand -- choose a
+    /// toolchain: `RUSTUP_TOOLCHAIN`, which outranks every toolchain file
+    /// and the one rustup hands the driver when it starts it, and never
+    /// installed on the way (`RUSTUP_AUTO_INSTALL`), so that a release the
+    /// machine does not hold fails rather than reaching the network.
+    #[must_use]
+    pub fn under_release(self, release: &str) -> Self {
+        self.env("RUSTUP_TOOLCHAIN", release)
+            .env("RUSTUP_AUTO_INSTALL", "0")
+    }
+
     /// A variable of the caller's not handed on.
     #[must_use]
     pub fn env_remove(mut self, name: impl AsRef<OsStr>) -> Self {
@@ -834,6 +846,31 @@ mod tests {
         assert_eq!(said.errors, b"oops\n");
         assert_eq!(said.exit.status(), 3);
         assert!(!said.exit.success());
+    }
+
+    /// Verifies: REQ-DEP-10. Technique: equivalence partitioning over what
+    /// the caller handed the program. Oracle: specification -- the
+    /// variables rustup reads, as the program sees them.
+    #[test]
+    fn a_program_under_a_release_runs_under_it_alone_whatever_it_was_handed() {
+        // Partition: a foreign toolchain and auto-install handed before,
+        // as rustup hands the driver its own; none handed.
+        for handed in [
+            Program::new("/bin/sh")
+                .env("RUSTUP_TOOLCHAIN", "foreign")
+                .env("RUSTUP_AUTO_INSTALL", "1"),
+            Program::new("/bin/sh").env_remove("RUSTUP_TOOLCHAIN"),
+        ] {
+            let said = handed
+                .under_release("1.100.1")
+                .args([
+                    "-c",
+                    "printf '%s %s' \"$RUSTUP_TOOLCHAIN\" \"$RUSTUP_AUTO_INSTALL\"",
+                ])
+                .output(Timeout::Start.duration())
+                .expect("ran");
+            assert_eq!(String::from_utf8_lossy(&said.output), "1.100.1 0");
+        }
     }
 
     #[test]

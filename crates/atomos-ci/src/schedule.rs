@@ -21,7 +21,7 @@ use atomos_output::Output;
 use jiff::Timestamp;
 
 use crate::process::Program;
-use crate::snapshot::adopted::{self, Given};
+use crate::snapshot::adopted::Given;
 use crate::snapshot::{self, Kind, Places};
 
 /// When a job runs.
@@ -484,7 +484,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         [] | ["list"] => Ok(Command::List),
         ["run", name] => job(name).map(|job| Command::Run(job, Given::Recorded)),
         ["run", name, "--adopted", lock, release] if advisories(name) => {
-            if adopted::is_release(release) {
+            if atomos_toolchain_file::is_release(release) {
                 Ok(Command::Run(
                     &ADVISORY_SNAPSHOT,
                     Given::Handed {
