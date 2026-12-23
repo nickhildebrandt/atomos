@@ -156,13 +156,13 @@ fn resolved(waited: &str, settable: bool) -> String {
         RAISE,
         HARDWARE,
         BRAKE_CLOCK,
+        REBOOT,
     ]
     .into_iter()
     .map(str::to_owned)
     .chain([RECEIVER.replace("@.", "@claim.")])
     .chain(SLOTS.map(push_socket))
     .chain(SLOTS.map(|slot| writer(slot).replace("@.", "@claim.")))
-    .chain(SLOTS.map(|slot| REBOOT.replace("@.", &format!("@atomos-update-push-{slot}-claim."))))
     .collect();
     // Where nothing the machine reaches can set its clock, nothing is
     // asked: the claims of the minimum hold it to what it does without a
@@ -464,8 +464,9 @@ struct Waits<'a> {
 const WRITER_START: u32 = 240;
 
 /// Slot A's writer, standing for both: a oneshot, what held ending as a
-/// refusal does -- a success, which the reboot the writer's success starts
-/// reads and starts nothing for. Nothing asked first: it waits for no clock.
+/// refusal does -- a success, which leaves no reason to start the machine
+/// again, so that the reboot the writer's success starts is skipped by its
+/// condition. Nothing asked first: it waits for no clock.
 fn the_writer(template: &str) -> Sandboxed<'_> {
     Sandboxed {
         template,
@@ -850,12 +851,11 @@ mod tests {
             "atomos-update-raise.service",
             "atomos-update-hardware.service",
             "atomos-update-brake-clock.service",
+            "atomos-update-reboot.service",
             "atomos-update-push-a.socket",
             "atomos-update-push-b.socket",
             "atomos-update-push-a@claim.service",
             "atomos-update-push-b@claim.service",
-            "atomos-update-reboot@atomos-update-push-a-claim.service",
-            "atomos-update-reboot@atomos-update-push-b-claim.service",
             "sysinit.target",
             "system-atomos\\x2dupdate\\x2dpush\\x2da.slice",
         ];
@@ -1075,11 +1075,9 @@ mod tests {
                  atomos-update-fallback.timer atomos-update-fallback.service \
                  atomos-update-floor.service atomos-update-raise.service \
                  atomos-update-hardware.service atomos-update-brake-clock.service \
-                 atomos-update-receive@claim.service atomos-update-push-a.socket \
-                 atomos-update-push-b.socket atomos-update-push-a@claim.service \
-                 atomos-update-push-b@claim.service \
-                 atomos-update-reboot@atomos-update-push-a-claim.service \
-                 atomos-update-reboot@atomos-update-push-b-claim.service; do "
+                 atomos-update-reboot.service atomos-update-receive@claim.service \
+                 atomos-update-push-a.socket atomos-update-push-b.socket \
+                 atomos-update-push-a@claim.service atomos-update-push-b@claim.service; do "
             ),
             "{}",
             argv[4]

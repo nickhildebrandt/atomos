@@ -255,7 +255,10 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
     built.golden("updates", "updates/takes-updates");
     assert!(built.installs("tpm2-tools"));
     let settings = atomos_update::settings::read(&built.text("/etc/atomos/update")).expect("read");
-    assert_eq!(settings.url("manifest"), None);
+    assert_eq!(
+        (settings.project.as_str(), settings.machine.as_str()),
+        ("office", "gw")
+    );
     // The account the receiver runs as, which logs in nowhere, and the
     // keyring's table that gives it the key the project made for the
     // machine: the entry the vault holds it under, for each connection's
@@ -313,6 +316,12 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
     assert_eq!(
         atomos_config::schema::update::SLOT_LINKS,
         atomos_update::machine::LINKS
+    );
+    // Where the units that decide a restart leave their reason, and the
+    // restart's condition looks: where the program leaves it.
+    assert_eq!(
+        atomos_config::schema::update::RESTART,
+        format!("/{}", atomos_update::machine::RESTART)
     );
     // The verified root it tells the running slot by, as atomos-init
     // names it.

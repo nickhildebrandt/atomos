@@ -7,14 +7,13 @@
 //! version it runs and
 //! the root hash it was started with, the ESP at `efi`, and what the build
 //! told the updater -- and an update for it, signed by its administrator,
-//! handed over by a stand-in for the fetcher.
+//! handed over by a stand-in for the administrator's command that pushes
+//! it.
 
 #![expect(
     dead_code,
     reason = "every test binary compiles all of this and none uses all of it"
 )]
-
-pub(crate) mod published;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -26,10 +25,9 @@ use std::sync::Mutex;
 use atomos_image::disk;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_image::sector;
-use atomos_update::fetch::Request;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::{Declared, Held, Manifest, Purpose};
-use atomos_update::source::{Handed, Handing as Pieces, Source};
+use atomos_update::source::{Handed, Handing as Pieces, Request, Source};
 use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
 /// The version the machine runs.
@@ -138,13 +136,11 @@ pub(crate) fn clocks(
     if set { clock_set } else { clock_unset }
 }
 
-/// A pass of the writer's on [`today`], the clocks reading [`now`], the
-/// version come as `delivery` says.
-pub(crate) fn pass(delivery: atomos_update::written::Delivery) -> atomos_update::written::Pass {
+/// A pass of the writer's on [`today`], the clocks reading [`now`].
+pub(crate) fn pass() -> atomos_update::written::Pass {
     atomos_update::written::Pass {
         today: today(),
         now: now(),
-        delivery,
     }
 }
 
@@ -359,8 +355,8 @@ impl Update {
         self
     }
 
-    /// The files the update address serves for it, by the names the writer
-    /// asks for, the manifest signed by `key`.
+    /// The files an administrator's command hands over for it, by the names
+    /// the writer asks for, the manifest signed by `key`.
     pub(crate) fn served(&self, key: &PrivateKey) -> BTreeMap<String, Vec<u8>> {
         let version = &self.manifest.version;
         BTreeMap::from([
@@ -375,22 +371,22 @@ impl Update {
     }
 }
 
-/// A stand-in for the fetcher, on the socket's far side: the files it hands
-/// over by name, in pieces as the fetcher hands them ([`Pieces`]), and what
-/// it was asked, in order -- each question with what `seen` saw of the
-/// machine when it came. A file it does not have it hands nothing of, as
-/// the fetcher hands nothing of a file the server answers 404 for; one it
-/// is to cut short, its first bytes and no last piece, as a fetcher whose
-/// connection was cut.
+/// A stand-in for the administrator's command, on the push's far side: the
+/// files it hands over by name, in pieces as the command hands them
+/// ([`Pieces`]), and what it was asked, in order -- each question with what
+/// `seen` saw of the machine when it came. A file it does not have it hands
+/// nothing of, not even the last piece, as a command that went before it
+/// answered; one it is to cut short, its first bytes and no last piece, as
+/// a command whose connection was cut.
 pub(crate) struct Handing<'a> {
     pub(crate) files: BTreeMap<String, Vec<u8>>,
     pub(crate) asked: Mutex<Vec<(String, String)>>,
     pub(crate) seen: Box<dyn Fn() -> String + 'a>,
     /// A file to cut short, and after how many of its bytes.
     pub(crate) cut: Option<(String, usize)>,
-    /// After how many questions the socket is gone, where it goes: each
-    /// later one refused as it is opened, as the fetcher's socket is where
-    /// nothing listens.
+    /// After how many questions the connection is gone, where it goes: each
+    /// later one refused as it is opened, as a connection whose other end
+    /// went.
     pub(crate) gone_after: Option<usize>,
 }
 
@@ -476,7 +472,7 @@ impl Machine {
     /// them as the installer lays such a disk out (decision 0133).
     pub(crate) fn on(b: Option<&str>, sector: sector::Size) -> Self {
         // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule 31): the
-        // program under test reaches the fetcher's and the writer's sockets
+        // program under test reaches the writer's and the report's sockets
         // by their paths below the machine's root, which under a checkout's
         // build directory are longer than a socket's address holds wherever
         // the checkout lies deep. The machine is about 1.5 MB: its slots are
@@ -490,6 +486,14 @@ impl Machine {
             sector,
         };
         machine.lay_out(b);
+        // The directory a reason to start the machine again is left in, as
+        // the units that leave one have systemd make it.
+        std::fs::create_dir_all(machine.path(atomos_update::machine::RESTART))
+            .expect("the units' runtime directory");
+        // The firmware's variables, as efivarfs gives them on a machine the
+        // firmware booted -- the boot not counted until a test counts it.
+        std::fs::create_dir_all(machine.path(atomos_update::machine::EFIVARS))
+            .expect("the firmware's variables");
         machine
     }
 
@@ -757,7 +761,7 @@ impl Machine {
         ));
         self.write(
             atomos_update::settings::FILE,
-            "# Written by atomos.\nproject office\nmachine gw\nfrom https://images.example.net/office/\n",
+            "# Written by atomos.\nproject office\nmachine gw\n",
         );
         self.write(
             atomos_update::administrators::FILE,
