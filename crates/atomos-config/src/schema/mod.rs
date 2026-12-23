@@ -338,6 +338,12 @@ pub struct Config {
     /// the machine is assembled -- and the authority's public half and this
     /// machine's certificate, bound by the build from the project's keys.
     pub ssh_hosts: crate::project::SshHosts,
+
+    /// What the machine is to its project's atomos Management Plane (Q-511):
+    /// of an image project, the plane's own machine, or a consumer of the
+    /// plane another runs. Never in a file, derived as the project is
+    /// assembled ([`crate::project::plane`]).
+    pub management: crate::project::plane::Management,
 }
 
 impl Config {

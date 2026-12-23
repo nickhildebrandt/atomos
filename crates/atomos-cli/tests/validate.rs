@@ -1214,7 +1214,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     );
     assert!(
         every.contains(
-            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 30)"
+            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 31)"
         ),
         "{every}"
     );
@@ -1242,7 +1242,7 @@ fn a_router_pair_is_refused_until_something_holds_its_addresses() {
          Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
          range: 192.168.10.0/24\n    vlan: 10\n    subdomain: lan\n    dhcp: \
          192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: pair\n  - name: \
-         desk\n    instances: one\n",
+         desk\n    instances: one\nplane: desk\n",
     )
     .expect("a project");
     for (name, text) in [

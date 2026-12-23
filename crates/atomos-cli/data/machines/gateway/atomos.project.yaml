@@ -28,6 +28,7 @@ proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: pr
 machines:
   - name: gateway
     instances: one
+plane: gateway  # where the atomos Management Plane runs, whole
 sites:
   - name: gateway
     timezone: UTC  # the machines' clocks: the zone they stand in

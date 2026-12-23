@@ -797,8 +797,8 @@ mod tests {
     const MACHINE: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: \
                            nick\n    service: false\nvault:\n  unlock: passphrase\n";
 
-    /// A test's directory, with the project of `gw`, its one administrator
-    /// `nick` of `key`, and the db key under `keys`.
+    /// A test's directory, with the project of `gw`, which runs its plane,
+    /// its one administrator `nick` of `key`, and the db key under `keys`.
     struct Project {
         _directory: tempfile::TempDir,
         at: PathBuf,
@@ -832,7 +832,7 @@ mod tests {
                     "name: office\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
                      Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
                      vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
-                     one\nproprietary: true\nadministrators:\n{}",
+                     one\nplane: gw\nproprietary: true\nadministrators:\n{}",
                     entry(&record, &key, "full")
                 ),
             )
@@ -1451,7 +1451,14 @@ mod tests {
         let project = Project::new();
         let file = project.at.join("atomos.project.yaml");
         let text = std::fs::read_to_string(&file).expect("the project");
-        std::fs::write(&file, text.replace("instances: one", "instances: many")).expect("a class");
+        // A class provides nothing here, and runs no plane: the project is
+        // an image project.
+        std::fs::write(
+            &file,
+            text.replace("instances: one", "instances: many")
+                .replace("plane: gw\n", ""),
+        )
+        .expect("a class");
         std::fs::write(
             project.at.join("gw.atomos.yaml"),
             "users:\n  - name: nick\n    service: false\n",

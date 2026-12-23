@@ -15,6 +15,17 @@
 //! too, contributing nothing and naming the roadmap row that brings its
 //! number -- never a number nobody measured.
 //!
+//! Beside the parts, a machine may be held to a **floor** ([`FLOORS`]): what
+//! it has at least in a dimension, whatever its parts add -- a figure the
+//! owner decided for what the machine carries, standing until the
+//! measurement it names replaces it: the Management Plane's machine, 16 GiB
+//! of memory and an `NVMe` disk of 256 GB (Q-513, amended by Q-622; roadmap
+//! M9.57 measures it). A floor is raised to, never added to: the plane's
+//! 16 GiB are the machine's, its system's among them. A floor holds from
+//! the day it is written: it is what the owner holds a machine to, not what
+//! a built part was measured to need, so nothing it waits for (decision
+//! 0099).
+//!
 //! A machine below the recommended level raises a held finding of the
 //! catalogue's `below-recommended-*` (decision 0154): the installer writes
 //! nothing until the machine's configuration acknowledges it -- raised by
@@ -95,6 +106,50 @@ pub struct Contributor {
     pub waits: Waits,
     /// Its contribution to the machine `config` describes, built as `image`.
     pub contributes: fn(&Config, &Image) -> Contribution,
+}
+
+/// A floor a machine is held to at least, whatever its parts add: a
+/// figure decided for what it carries, until the measurement named
+/// replaces it.
+#[derive(Debug)]
+pub struct Floor {
+    /// What it is for, as the documentation names it.
+    pub name: &'static str,
+    /// What it holds a machine to, and who decided it.
+    pub basis: &'static str,
+    /// What it holds the machine `config` describes to: nothing where it
+    /// does not apply.
+    pub holds: fn(&Config) -> Level,
+}
+
+/// The memory the Management Plane's machine has at least (Q-513, amended
+/// by Q-622): 16 GiB, as memory is sold -- the plane beside the router
+/// foundation and Suricata on its networks, by project-core's estimate
+/// until roadmap M9.57 measures it.
+pub const PLANE_MEMORY: u64 = 16 << 30;
+
+/// The least the `NVMe` disk of the Management Plane's machine holds (Q-513):
+/// 256 GB, as disks are sold.
+pub const PLANE_NVME: u64 = 256_000_000_000;
+
+/// Every floor, in the order the documentation lists them.
+pub static FLOORS: &[Floor] = &[Floor {
+    name: "the Management Plane",
+    basis: "The machine the project's plane runs on (`plane`): 16 GiB of memory and a \
+            local NVMe disk, on PCI Express, of 256 GB or more, the owner's floor of 2026-12-17 (Q-513) -- a router \
+            that runs the plane held to it as any machine (Q-622) -- from the estimate of the \
+            plane, k3s, its build and Suricata on three networks, until roadmap M9.57 measures \
+            it; below it, the plane runs on another machine",
+    holds: plane,
+}];
+
+/// What the machine `config` describes is held to at least: every floor
+/// that applies to it, each dimension the highest of them.
+#[must_use]
+pub fn floor(config: &Config) -> Level {
+    FLOORS.iter().fold(Level::default(), |floor, each| {
+        floor.at_least(&(each.holds)(config))
+    })
 }
 
 /// Every contributor, in the order the documentation lists them.
@@ -213,27 +268,43 @@ pub fn documented() -> String {
          which each dimension is a finding (`below-recommended-*`) the installer holds the \
          machine to until the machine's file acknowledges it (decision 0154). Each part below adds to it; a part whose need is not measured yet, or \
          that is not built yet, adds nothing, and names the roadmap row that brings its \
-         number.\n\n| Part | What it adds, and where each number comes from | Known |\n| --- \
-         | --- | --- |\n",
+         number; a floor, below, is what a machine carrying something is held to at least, \
+         whatever its parts add.\n\n| Part | What it adds, and where each number comes from | \
+         Known |\n| --- | --- | --- |\n",
     );
     for contributor in CONTRIBUTORS {
-        let known = match contributor.waits {
-            Waits::Nothing => "yes".to_owned(),
-            Waits::Measurement(row) => format!("built, not measured yet: roadmap {row}"),
-            Waits::Building(row) => format!("not built yet: roadmap {row}"),
-        };
         let _ = writeln!(
             text,
-            "| {} | {} | {known} |",
-            contributor.name, contributor.basis
+            "| {} | {} | {} |",
+            contributor.name,
+            contributor.basis,
+            known(contributor.waits)
         );
+    }
+    text.push_str(
+        "\n## What a machine is held to at least\n\nA floor is raised to, never added to: a \
+         machine it applies to has at least this in each dimension it names, its system's \
+         share among it, from the day the floor is written.\n\n| Floor | What it holds a \
+         machine to, and why |\n| --- | --- |\n",
+    );
+    for floor in FLOORS {
+        let _ = writeln!(text, "| {} | {} |", floor.name, floor.basis);
     }
     text
 }
 
+/// Whether what `waits` is known, as the documentation's table says it.
+fn known(waits: Waits) -> String {
+    match waits {
+        Waits::Nothing => "yes".to_owned(),
+        Waits::Measurement(row) => format!("built, not measured yet: roadmap {row}"),
+        Waits::Building(row) => format!("not built yet: roadmap {row}"),
+    }
+}
+
 /// What the image of the machine `config` describes, built as `image`,
-/// needs: every contributor's need, joined, and the memory asked for in
-/// quarters of a gibibyte.
+/// needs: every contributor's need, joined, raised to its [`floor`], and the
+/// memory asked for in quarters of a gibibyte.
 #[must_use]
 pub fn derived(config: &Config, image: &Image) -> Requirements {
     let (mut minimum, mut recommended) = (Level::default(), Level::default());
@@ -242,6 +313,7 @@ pub fn derived(config: &Config, image: &Image) -> Requirements {
         minimum = minimum.joined(&contribution.minimum);
         recommended = recommended.joined(&contribution.recommended);
     }
+    minimum = minimum.at_least(&floor(config));
     for level in [&mut minimum, &mut recommended] {
         level.memory = level
             .memory
@@ -484,6 +556,20 @@ fn networks(config: &Config, _: &Image) -> Contribution {
     }
 }
 
+/// What the Management Plane's machine is held to (Q-513): [`PLANE_MEMORY`]
+/// and an `NVMe` disk of [`PLANE_NVME`]; nothing on any other machine.
+fn plane(config: &Config) -> Level {
+    use crate::project::plane::Management;
+    match config.management {
+        Management::Plane { .. } => Level {
+            memory: PLANE_MEMORY,
+            nvme: PLANE_NVME,
+            ..Level::default()
+        },
+        Management::Image | Management::Consumer { .. } => Level::default(),
+    }
+}
+
 /// What a part not built yet contributes: nothing.
 fn nothing(_: &Config, _: &Image) -> Contribution {
     Contribution::default()
@@ -613,6 +699,7 @@ mod tests {
             disks: vec![atomos_hardware::inventory::Disk {
                 name: "sda".to_owned(),
                 bytes: 64_000_000_000,
+                nvme: false,
             }],
             ports: Vec::new(),
         };
@@ -712,6 +799,122 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A project whose one router serves `lan`, the plane on it: the
+    /// router's configuration, assembled as `atomos validate` does.
+    fn plane_machine() -> Config {
+        crate::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
+             10\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// The plane's floor, [`super::FLOORS`]'s.
+    fn plane_floor() -> &'static super::Floor {
+        super::FLOORS
+            .iter()
+            .find(|floor| floor.name == "the Management Plane")
+            .expect("the plane's floor")
+    }
+
+    /// Verifies: REQ-PLANE-14. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_plane_s_floor_is_its_machine_s_alone_and_raises_what_its_image_needs() {
+        // Q-513 as Q-622 amended it, through decision 0099: on the plane's
+        // machine 16 GiB and an NVMe disk of 256 GB -- raised to, the
+        // system's own memory within it, never added to it -- and nothing on
+        // any other machine, held from the day it is written.
+        let plane = plane_machine();
+        assert!(matches!(
+            plane.management,
+            crate::project::plane::Management::Plane { .. }
+        ));
+        let level = (plane_floor().holds)(&plane);
+        assert_eq!(
+            level,
+            atomos_hardware::requirements::Level {
+                memory: 16 << 30,
+                nvme: 256_000_000_000,
+                ..atomos_hardware::requirements::Level::default()
+            }
+        );
+        assert_eq!(super::floor(&plane), level);
+        let bare = config("");
+        assert_eq!(
+            (plane_floor().holds)(&bare),
+            atomos_hardware::requirements::Level::default()
+        );
+        assert_eq!(
+            super::floor(&bare),
+            atomos_hardware::requirements::Level::default()
+        );
+        // What the build derives and signs: the system's own need is within
+        // the 16 GiB, not on top of them.
+        let own = derived(&bare, &image());
+        assert!(own.minimum.memory > 0 && own.minimum.memory < 16 << 30);
+        let held = derived(&plane, &image());
+        assert_eq!(held.minimum.memory, 16 << 30, "raised to, not added to");
+        assert_eq!(held.minimum.nvme, 256_000_000_000);
+        assert_eq!(held.recommended.nvme, 256_000_000_000);
+        assert_eq!(own.minimum.nvme, 0);
+    }
+
+    /// Verifies: REQ-PLANE-14, REQ-PLANE-15. Technique: boundary-value. Oracle: specification.
+    #[test]
+    fn a_plane_machine_is_refused_below_its_floor_by_a_mebibyte_or_a_gigabyte() {
+        // The floor (Q-513), held by the one comparison the installer,
+        // doctor and the machine's reader share (decision 0099): 16 GiB less
+        // a MiB refused, 16 GiB accepted; an NVMe disk of 255 GB refused,
+        // 256 GB accepted; a larger disk not on NVMe beside a small NVMe one
+        // refused.
+        use atomos_hardware::inventory::{Disk, Inventory};
+        use atomos_hardware::judged::judged;
+        use atomos_hardware::sysfs::SecureBoot;
+        let needs = derived(&plane_machine(), &image());
+        let machine = |memory: u64, disks: Vec<Disk>| Inventory {
+            memory,
+            cores: 4,
+            capabilities: needs.minimum.capabilities.clone(),
+            secure_boot: SecureBoot::On,
+            disks,
+            ports: vec!["enp1s0".to_owned()],
+        };
+        let nvme = |bytes: u64| Disk {
+            name: "nvme0n1".to_owned(),
+            bytes,
+            nvme: true,
+        };
+        let sata = |bytes: u64| Disk {
+            name: "sda".to_owned(),
+            bytes,
+            nvme: false,
+        };
+        let acknowledged = super::acknowledged(&plane_machine());
+        let held = |inventory: &Inventory| super::held(&acknowledged, &judged(&needs, inventory));
+        assert_eq!(
+            held(&machine(16 * GIB, vec![nvme(256_000_000_000)])),
+            Ok(Vec::new())
+        );
+        let short = held(&machine(16 * GIB - MIB, vec![nvme(256_000_000_000)]))
+            .expect_err("a mebibyte short");
+        let short = atomos_error::said(&short);
+        assert!(
+            short.contains("memory: 16384 MiB at the minimum, and the machine has 16383 MiB"),
+            "{short}"
+        );
+        let small = held(&machine(16 * GIB, vec![nvme(255_000_000_000)])).expect_err("255 GB");
+        let small = atomos_error::said(&small);
+        assert!(small.contains("an NVMe disk of"), "{small}");
+        let beside = held(&machine(
+            16 * GIB,
+            vec![sata(1_000_000_000_000), nvme(128_000_000_000)],
+        ))
+        .expect_err("the large disk is not on NVMe");
+        let beside = atomos_error::said(&beside);
+        assert!(beside.contains("NVMe"), "{beside}");
     }
 
     /// docs/requirements.md ends with what [`documented`] says, after

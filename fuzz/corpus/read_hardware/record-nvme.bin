@@ -1,0 +1,7 @@
+memory 17179869184
+cores 8
+capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+secure-boot on
+disk nvme0n1 256060514304 nvme
+disk sda 512110190592
+port enp1s0

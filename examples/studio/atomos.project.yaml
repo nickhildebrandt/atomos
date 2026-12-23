@@ -89,6 +89,7 @@ machines:
     instances: one
   - name: desk
     instances: many
+plane: intranet  # where the atomos Management Plane runs, whole
 
 # Tests between machines. A desk reaches the intranet's page, by its name,
 # through the router -- asked on a desk, as any desk asks.
