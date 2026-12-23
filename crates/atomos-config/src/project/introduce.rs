@@ -434,7 +434,7 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
             entry.instances.value != Instances::Many
                 && crate::schema::time::certified_names(machine).is_some()
         })
-        .map(|(entry, _, machine)| (at(&entry.name), machine.name.value.clone()))
+        .map(|(entry, _, machine)| (at(&entry.name), machine.name.value.to_string()))
         .collect();
     // The receiver is checked against the root where the project's CA
     // certifies it -- under the domain -- and against its own authority

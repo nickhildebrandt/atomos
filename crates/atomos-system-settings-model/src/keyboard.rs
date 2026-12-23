@@ -295,8 +295,8 @@ mod tests {
 
     #[test]
     fn the_machine_s_own_list_is_read() {
-        // The list every desktop image carries and every machine the tests
-        // run on (xkb-data, which ci/host-setup.sh installs).
+        // The list every image with the desktop configured carries and every
+        // machine the tests run on (xkb-data, which ci/host-setup.sh installs).
         let list = std::fs::read_to_string(super::LIST)
             .unwrap_or_else(|error| panic!("{}: {}", super::LIST, atomos_error::said(&error)));
         assert!(list.len() < BYTES);

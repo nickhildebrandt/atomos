@@ -8,8 +8,8 @@
 
 target: vm
 
-# Its choices, as atomos recommends them (decision 0100): nobody sits at it,
-# and its journal is the boot's alone.
+# Its choices, as atomos recommends them (decision 0100); it declares no
+# person, and its journal is the boot's alone.
 keyboard: us
 locale: C.UTF-8
 sleep: never

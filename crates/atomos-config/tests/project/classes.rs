@@ -208,7 +208,7 @@ fn of_shared(
         .machines
         .iter()
         .map(|entry| {
-            let named = entry.name.value.as_str();
+            let named = entry.name.value.host_name();
             (named, if named == name { source } else { TUNNEL_END })
         })
         .collect();

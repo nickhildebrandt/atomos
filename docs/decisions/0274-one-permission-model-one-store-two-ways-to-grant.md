@@ -131,19 +131,36 @@ device to the machine is no app's grant: Q-594 and 0226 stand, and
   the machine (the owner, voice 2026-12-22 ~22:29 and ~22:31: "always the
   person in front allows it, never the company or the project ahead of
   time"; a project "can never set or presuppose a privacy setting").
-  - **On a machine with persons** -- a desktop, a laptop -- the person at
-    it alone allows an app anything, and anybody a sensor: the location, a
-    camera, a microphone, the screen (`Resource::senses`). The project
+  - **On a machine with persons** -- one whose configuration has users'
+    accounts that log in at the machine itself, in a desktop session or at
+    the console, and are no service's -- the person at it alone allows an
+    app anything, and anybody a sensor: the location, a camera, a
+    microphone, the screen (`Resource::senses`). The project
     grants the image's services what is no sensor, and nothing else; a
     project that grants or denies an app anything, or anybody a sensor, is
     a build error saying why (`Refused::Privacy`, the class the build
     reports with its message). So no service has a sensor there.
-  - **On a machine without a person** -- a camera appliance, a kiosk with
-    no login, a server -- the project declares what its apps and services
-    reach, as of any device.
+  - **On a machine without a person** -- one whose configuration has no
+    such account: a kiosk with no login, a machine whose accounts are all
+    services', a doorbell its administrators reach by SSH alone (a remote
+    shell is no person in front of the sensor) -- the project declares what
+    its apps and services reach, as of any device. A machine with a desktop
+    session and services is a machine with persons, so none of its
+    services has a sensor.
   - The project only grants, on either: what it does not grant a service
     does not have, and an app is asked for. A person's word does not undo
     a grant: the privacy page shows it as the project's.
+
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of
+machine cannot be known and nothing is built on it): the two machines were
+explained by kinds -- "a desktop, a laptop" and "a camera appliance, a
+server" --; they are defined by the configured fact instead, whether
+users' accounts log in at the machine itself (a desktop session or the
+console) and are no service's. A remote shell over SSH -- an
+administrator's, which the owner's default of 2026-12-16 gives wherever a
+machine provides services -- is no person in front of the sensor and makes
+no machine one with persons (the coordinator, 2026-12-23, on roleout's
+review), so a doorbell's service can be granted its camera.
 
 **Never a grant from anything a person may write**: no unit file, no
 drop-in, no environment, no file in the home. A grant written into a
@@ -290,7 +307,7 @@ The adversary is a malicious process running as the person.
   the person wrote, malware the person ran: it cannot write a table, forge a
   reply (the prompt runs in the session's scope, which is not delegated -- a
   host tool may share it, so the service knows the prompt by its pidfd, not
-  its scope -- and Yama's ptrace scope, 1 on a desktop image (Q-577) and 2
+  its scope -- and Yama's ptrace scope, 1 where a desktop session is configured (Q-577) and 2
   elsewhere, keeps it from tracing anything but its own descendants: neither
   the prompt nor the service), or hand a service an environment. What it
   can, stated so: while the apps' control groups are delegated to the

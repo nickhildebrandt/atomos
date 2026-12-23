@@ -20,8 +20,9 @@ The owner's standing rule (Q-331, 2026-12-09), which every block follows and
 every rule below serves:
 
 - **Every sensible case can be said.** A LAN behind somebody else's router,
-  an office server, a workstation, an edge or IoT device, a cluster, a server
-  the internet reaches, several networks and several sites: where a case
+  a machine that serves an office or a person at its screen, one that only
+  reports readings, a cluster, a service the internet reaches, several
+  networks and several sites: where a case
   cannot be written, the language is short of a word, and the word is added.
 - **The configuration says what is meant, not how it is done.** A field
   names a property of the machine or the network, never a program's option
@@ -563,8 +564,9 @@ acknowledge:
   reliability or correctness -- is said as a note and builds.
 - **The risk analysis decides whether a finding exists, never whether it
   holds** (Q-338). The same setting is harmless on one machine and
-  matters on another, by the machine's role, its services, how it is
-  reached and the data it holds. The analysis (M5.16) gives each machine a
+  matters on another, by the services it runs, the networks it serves, how
+  it is reached, who may log in, the physical-access protection declared
+  for it (once `physical_access` is read, M8.21) and the data it holds. The analysis (M5.16) gives each machine a
   level -- low, elevated, high, critical, never a number that would claim a
   precision nobody has -- from three factors, each said with its reason:
   how it is reached (a service the internet reaches weighs two, WireGuard
