@@ -470,7 +470,7 @@ fn flooded_behaviour(image: &Rootfs, written: &str, ruleset: &str, what: &str) -
 
 /// How long the flood of `said` lasted, in seconds, and how many times it
 /// sent its probe, as it said once it was calmed (`packets.py flood`).
-fn flooded(said: &str) -> (f64, u32) {
+fn flood_lasted(said: &str) -> (f64, u32) {
     said.lines()
         .find_map(|line| line.strip_prefix("flood: "))
         .and_then(|rest| {
@@ -549,7 +549,7 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
     // client's own: its SYN before the flood, its ten connections and the
     // flood's probes. Timed, not assumed: a flood a loaded machine slows
     // lasts longer, and lets more through.
-    let (seconds, probes) = flooded(&said);
+    let (seconds, probes) = flood_lasted(&said);
     let (rate, burst) = limit(&written, PUBLIC_PORT);
     let bound = f64::from(rate) * seconds + f64::from(burst + 1 + 10 + probes);
     assert!(

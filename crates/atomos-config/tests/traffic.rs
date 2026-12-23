@@ -993,6 +993,31 @@ fn a_machine_that_declares_no_reflector_says_no_ssdp() {
 }
 
 #[test]
+fn a_discovery_port_that_is_none_of_the_three_is_judged_as_any_port() {
+    // Verifies: STD-SEC-59
+    // Class: P.
+    // Technique: equivalence partitioning of a port the machine declares
+    // for discovery -- multicast DNS's, SSDP's, the reflector's search
+    // port, or one beside them. Oracle: decision 0284, the exemption is the
+    // three ports' alone: a datagram from another port declared for
+    // discovery is judged as any datagram is, even toward SSDP's group.
+    const SSDP: [u8; 4] = [239, 255, 255, 250];
+    let mut beside = declared_router(NamesAsked::OverTls);
+    beside.answers.push((Port::udp(41_000), Speaks::Discovery));
+    let searched = frame(
+        MACHINE,
+        Protocol::Udp,
+        ((OFFICE, 41_000), (SSDP, 1900)),
+        false,
+        b"M-SEARCH * HTTP/1.1\r\n",
+    );
+    assert_eq!(
+        found_as(&[searched], &beside),
+        ["udp/1900 at 239.255.255.250 asked in the clear: M-SEARCH * HTTP/1.1"]
+    );
+}
+
+#[test]
 fn a_responder_answering_an_asker_beyond_the_machine_s_links_is_judged() {
     // Verifies: STD-SEC-59
     // Class: P.
