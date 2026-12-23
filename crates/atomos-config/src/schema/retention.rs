@@ -503,7 +503,7 @@ impl Period {
     /// Whether an item kept since `since` has outlived the period at
     /// `true_now`, both in seconds since 1970, UTC: the one rule every
     /// keeper ages its items by. `true_now` is a true time -- one the time
-    /// service has authenticated (decision 0207, the owner's 2026-12-22
+    /// service has authenticated (the time service, the owner's 2026-12-22
     /// "one retention rule on true time") -- never a clock that may have
     /// jumped; an item stamped after it is never outlived.
     #[must_use]
