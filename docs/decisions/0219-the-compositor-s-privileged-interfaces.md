@@ -175,7 +175,8 @@ this first slice ports, has three weaknesses:
   are general sources of `atomos-event-loop` (decision 0149's amendment of
   2026-12-21), not a wakeup of the compositor's own, and each leaves the
   loop once its last handle is gone, so that nothing of the interfaces
-  stays in it after they end.
+  stays in it after they end. *(The opening's bound amended 2026-12-23,
+  below: the bus's whole reply timeout, not 1 s.)*
 - With the login daemon's template, `atomos-desktop@<account>` (M22.16's
   wiring), the bind moves into each instance's drop-in: a system unit's
   `%U` is the manager's own id, not `User=`'s, so the template cannot name
@@ -306,3 +307,36 @@ script) stay in `/etc`, as the package lays them. Decision 0239, point 5,
 placed the apps' units there for the same reason; this amendment extends
 the same place to every unit and drop-in an image lays for a person.
 The compositor's rule is as strict as it was.
+
+## Amended 2026-12-23: the opening waits as long as any caller of the bus
+
+**The record.** The opening -- the connection, its authentication and
+greeting, and the name taken -- was given one second (`OPENING`). It runs
+on a thread of its own and holds no frame, so the second bought nothing
+for the person; what it cost was the class of the 2026-12-22 amendment
+above: at a loaded login, when every process of the session starts at
+once, a bus that took longer left the whole session without its
+privileged interfaces -- no screenshot, camera or file dialog of the
+portal until the next login -- said only as a warning. Every test of the
+interfaces opened them under the same second, a bound load can reach
+first (CONTRIBUTING §5d rule 45).
+
+**The bound.** `OPENING` is `atomos_dbus::connection::REPLY_TIMEOUT`,
+25 s, what any caller of the bus waits for a reply by default (libdbus,
+GDBus, sd-bus). It is a bound of liveness alone: a bus slow at a loaded
+login still gives the session its interfaces, and only a bus silent all
+that while -- wedged, not slow -- leaves the session without them, said
+as the warning "the privileged interfaces are not served: the session's
+bus failed" with the bus's own `TimedOut`. There is one constant and one
+way to open: `Interfaces::open` and `start` take no bound of their
+caller's. A unit test holds that the bound ends the wait by its cause --
+a stand-in bus that accepts the connection and never answers, given a
+bound of its own through the one private opener, ends in `TimedOut` of
+that bound and not before it -- and that `OPENING` is `REPLY_TIMEOUT`.
+
+- **Alternatives:** no bound (the thread waits for ever): a wedged bus
+  would then leave the session without its interfaces and nothing said;
+  the opening retried: a bus that answers nothing in 25 s is no bus a
+  second try helps, and the person's next login opens it again.
+- **Unchanged:** the order of the opening, the warning, and the
+  compositor serving without its interfaces where they cannot be opened.

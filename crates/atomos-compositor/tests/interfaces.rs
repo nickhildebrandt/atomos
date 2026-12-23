@@ -268,28 +268,15 @@ impl Place {
     /// moment for the whole judgment, which a loaded machine's turns never
     /// stretch past its bound.
     fn answer(&mut self, serial: NonZeroU32) -> Message {
-        let now_us = now_us().expect("the clock");
-        self.answer_when(serial, || now_us)
+        self.answer_at(serial, now_us().expect("the clock"))
     }
 
     /// [`Place::answer`], the session's clock read as `at_us`.
     fn answer_at(&mut self, serial: NonZeroU32, at_us: i64) -> Message {
-        self.answer_when(serial, || at_us)
-    }
-
-    /// [`Place::answer`], the session's clock read anew at every turn, as
-    /// the compositor's loop reads it.
-    fn answer_turning(&mut self, serial: NonZeroU32) -> Message {
-        self.answer_when(serial, || now_us().expect("the clock"))
-    }
-
-    /// [`Place::answer`], the session's clock read at each turn as `clock`
-    /// says.
-    fn answer_when(&mut self, serial: NonZeroU32, clock: impl Fn() -> i64) -> Message {
         let start = Instant::now();
         loop {
             self.interfaces
-                .serve(&mut self.world.session, clock())
+                .serve(&mut self.world.session, at_us)
                 .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
             if let Some(manager) = &mut self.manager {
                 manager.serve();
@@ -522,7 +509,9 @@ fn every_picture_flashes_on_the_screen_and_the_flash_eases_out() {
         near(place.world.pixel(20, 20), background()),
         "outside the area"
     );
-    // Each frame after draws it fainter, until one draws it no more.
+    // Each frame after draws it fainter, until one draws it no more. How
+    // many frames fall within the flash is the machine's to say; the
+    // fade's curve is held by the flash's own tests (`capture`).
     let shown = Cell::new(1.0_f32);
     place.world.until_session(
         |session| match session.desktop().flash() {
@@ -597,14 +586,14 @@ fn an_area_off_the_screen_and_a_capture_too_soon_are_refused() {
 #[test]
 fn a_capture_that_fails_is_answered_as_failed() {
     let mut place = Place::in_unit(&ASKING);
+    // The whole judgment at one moment, which no turn stretches past its
+    // bound.
+    let at_us = now_us().expect("the clock");
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     // Read and judged, not yet run: the compositor's screen is away.
     let start = Instant::now();
     let served = loop {
-        let mut served = place
-            .interfaces
-            .read(now_us().expect("the clock"))
-            .expect("read");
+        let mut served = place.interfaces.read(at_us).expect("read");
         place.manager().serve();
         if let Some(served) = served.pop() {
             break served;
@@ -617,7 +606,7 @@ fn a_capture_that_fails_is_answered_as_failed() {
         .interfaces
         .answer(&served.call, served.judged_in, Err(capture::Error::Away))
         .expect("answered");
-    let answer = place.answer(serial);
+    let answer = place.answer_at(serial, at_us);
     assert_eq!(
         refusal(&answer),
         (
@@ -630,25 +619,24 @@ fn a_capture_that_fails_is_answered_as_failed() {
 #[test]
 fn one_call_of_a_sender_and_a_bounded_number_in_all_are_judged_at_once() {
     let mut place = Place::in_unit(&ASKING);
+    // Every judgment at one moment, which no turn stretches past its bound.
+    let at_us = now_us().expect("the clock");
     // Two calls of one sender, both passed on before either is read: the
     // second is refused at once, the first runs once judged.
     let first = place.client.send(&screen(false), PATIENCE).expect("sent");
     let second = place.client.send(&screen(false), PATIENCE).expect("sent");
     passed_on(&mut place.client);
-    let served = place
-        .interfaces
-        .read(now_us().expect("the clock"))
-        .expect("read");
+    let served = place.interfaces.read(at_us).expect("read");
     assert_eq!(served.len(), 0, "{served:?}");
     assert_eq!(place.interfaces.judging(), 1);
-    let (name, text) = refusal(&place.answer(second));
+    let (name, text) = refusal(&place.answer_at(second, at_us));
     assert_eq!(name, "org.freedesktop.DBus.Error.LimitsExceeded");
     let sender = place.client.unique_name().to_string();
     assert_eq!(
         text,
         format!("a call of {sender} waits for its judgment already")
     );
-    let _picture = picture(place.answer(first));
+    let _picture = picture(place.answer_at(first, at_us));
     assert_eq!(place.interfaces.judging(), 0);
 
     // JUDGING senders' calls wait for their judgment; the next is refused.
@@ -658,10 +646,7 @@ fn one_call_of_a_sender_and_a_bounded_number_in_all_are_judged_at_once() {
         serials.push(client.send(&screen(false), PATIENCE).expect("sent"));
         passed_on(client);
     }
-    let _served = place
-        .interfaces
-        .read(now_us().expect("the clock"))
-        .expect("read");
+    let _served = place.interfaces.read(at_us).expect("read");
     let last = clients.last_mut().expect("a client");
     let start = Instant::now();
     let answer = loop {
@@ -799,16 +784,19 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
         atomos_error::said(&refused),
         "de.ts13.atomos.Compositor is held by another connection (RequestName answered 3)"
     );
-    // In the session's loop: a call answered, then the bus gone.
+    // In the session's loop: a call answered and its line said, then the
+    // bus gone. The loop's turns read the session's clock, so the call is
+    // one whose answer no judgment's bound can change: the second of a
+    // sender, read at the turn that reads its first, refused at once while
+    // the first waits on a manager that does not answer.
     let Place {
         mut world,
         interfaces,
         mut client,
-        manager,
+        manager: _manager,
         mut bus,
         directory: _directory,
     } = place;
-    let mut manager = manager.expect("a manager");
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
     let lines = Rc::new(RefCell::new(Vec::new()));
     let heard = Rc::clone(&lines);
@@ -816,25 +804,28 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
         heard.borrow_mut().push((priority, line.to_owned()));
     })
     .expect("registered");
-    let serial = client.send(&screen(false), PATIENCE).expect("sent");
-    let start = Instant::now();
-    let answer = loop {
-        event_loop
-            .dispatch(Some(Duration::ZERO), &mut world.session)
-            .expect("a turn");
-        manager.serve();
-        thread::sleep(Duration::from_millis(1));
-        if let Some(message) = answered(&mut client, serial) {
-            break message;
-        }
-        assert!(start.elapsed() < PATIENCE, "no answer came");
-    };
-    let _picture = picture(answer);
+    let sender = client.unique_name().to_string();
+    let _first = client.send(&screen(false), PATIENCE).expect("sent");
+    let second = client.send(&screen(false), PATIENCE).expect("sent");
+    passed_on(&mut client);
+    let mut answer = None;
+    dispatched_until(&mut event_loop, &mut world, || {
+        answer = answered(&mut client, second);
+        answer.is_some()
+    });
+    let why = format!("a call of {sender} waits for its judgment already");
+    assert_eq!(
+        refusal(&answer.expect("an answer")),
+        (
+            "org.freedesktop.DBus.Error.LimitsExceeded".to_owned(),
+            why.clone()
+        )
+    );
     assert!(
-        lines
-            .borrow()
-            .iter()
-            .any(|(_, line)| line.starts_with("took a picture of ")),
+        lines.borrow().contains(&(
+            Priority::Notice,
+            format!("refused a call of {sender}: {why}")
+        )),
         "{:?}",
         lines.borrow()
     );
@@ -1090,30 +1081,28 @@ fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late()
     );
 }
 
-/// The whole milliseconds of a time the journal says, `<ms>.<us> ms`.
-fn milliseconds(said: &str) -> u64 {
-    said.strip_suffix(" ms")
-        .and_then(|said| said.split_once('.'))
-        .and_then(|(whole, _)| whole.parse().ok())
-        .unwrap_or_else(|| panic!("no time in milliseconds: {said}"))
-}
-
 /// The answer to a call of the client in a unit the manager, stalled, says
-/// is `unit` only after `stalled` of the real clock, the compositor turning
-/// on the real clock all the while; and the lines it said.
+/// is `unit` only after `stalled` of the real clock; and the lines it said.
+/// The compositor turns all the while, each turn reading the session's
+/// clock as the test moves it -- the call's moment plus the stall gone by,
+/// never past `stalled` -- so that a loaded machine's late turn stretches
+/// no judgment past its bound.
 fn judged_by_a_stalled_manager(
     unit: Unit,
     stalled: Duration,
 ) -> (Message, Vec<(Priority, String)>) {
+    let at_us = now_us().expect("the clock");
+    let stalled_us = i64::try_from(stalled.as_micros()).expect("microseconds");
     let mut place = Place::managed(&ASKING, Some(unit));
     place.manager().answering = false;
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
-    let question = place.manager_asked(now_us().expect("the clock"));
+    let question = place.manager_asked(at_us);
     let stall = Instant::now();
     while stall.elapsed() < stalled {
+        let gone_us = i64::try_from(stall.elapsed().as_micros()).expect("microseconds");
         place
             .interfaces
-            .serve(&mut place.world.session, now_us().expect("the clock"))
+            .serve(&mut place.world.session, at_us + gone_us.min(stalled_us))
             .expect("served");
         assert!(
             answered(&mut place.client, serial).is_none(),
@@ -1127,7 +1116,7 @@ fn judged_by_a_stalled_manager(
         .connection
         .send(&told, PATIENCE)
         .expect("sent");
-    let answer = place.answer_turning(serial);
+    let answer = place.answer_at(serial, at_us + stalled_us);
     (answer, place.said())
 }
 
@@ -1135,18 +1124,14 @@ fn judged_by_a_stalled_manager(
 fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
     // The person's manager answers 1.5 s late, past the second a judgment
     // was once given (calccaret, 2026-12-22): an installed unit's caller
-    // takes its picture, the judgment's time said with it.
+    // takes its picture, the judgment's time said with it -- the stall
+    // itself, the bus's two questions taking none of the session's clock.
     let stalled = Duration::from_millis(1_500);
     let (answer, said) = judged_by_a_stalled_manager(INSTALLED, stalled);
     let (width, height, _) = picture(answer);
     assert_eq!((width, height), (WIDTH, HEIGHT));
     assert_eq!(said.len(), 1, "{said:?}");
-    let judged_in = said[0]
-        .1
-        .rsplit_once(", judged in ")
-        .map(|(_, judged_in)| milliseconds(judged_in))
-        .expect("the judgment's time said");
-    assert!(judged_in >= 1_500, "judged in {judged_in} ms");
+    assert!(said[0].1.ends_with(", judged in 1500.000 ms"), "{said:?}");
     // A caller of a unit of the person's, shadowing the image's: refused by
     // what the manager says, however late it says it.
     let (answer, said) = judged_by_a_stalled_manager(SHADOWED, stalled);
@@ -1160,15 +1145,13 @@ fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
         "{text}"
     );
     // Refused only once the manager said so, the time it took said too.
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Notice);
-    let (judged_in, why) = said[0]
-        .1
-        .strip_prefix("refused a call judged in ")
-        .and_then(|line| line.split_once(": "))
-        .expect("the judgment's time said");
-    assert_eq!(why, text);
-    assert!(milliseconds(judged_in) >= 1_500, "judged in {judged_in}");
+    assert_eq!(
+        said,
+        vec![(
+            Priority::Notice,
+            format!("refused a call judged in 1500.000 ms: {text}")
+        )]
+    );
 }
 
 /// The answer to a call of the client in a unit the manager says is
@@ -1250,68 +1233,64 @@ fn a_caller_that_left_its_unit_while_the_manager_was_asked_is_refused() {
     );
 }
 
-/// A place whose interfaces asked the bus about a call of the client and
-/// have the bus's answer waiting unread, at `at_us`; `None` where a turn
-/// read the bus's answers as fast as they came and asked the manager
-/// already, which does not answer.
-fn the_bus_s_answer_unread(at_us: i64) -> Option<Place> {
+/// A place whose interfaces asked the bus who sent a call of the client, at
+/// `at_us`, and have the bus's answer waiting unread on their socket. The
+/// order is the test's own: the call is the last of the [`interfaces::BATCH`]
+/// messages one read takes, so that the read that sends the question reads
+/// nothing after it, whenever the bus answers; the answer is then waited
+/// for on the socket.
+fn the_bus_s_answer_unread(at_us: i64) -> Place {
     let mut place = Place::in_unit(&ASKING);
-    place.manager().answering = false;
-    place.manager().serve();
+    // What the bus sent the interfaces before the client's first call --
+    // the names' acquisition -- read with that call's answer.
+    let ping = call(PATH, Some("org.freedesktop.DBus.Peer"), "Ping", Vec::new());
+    assert_eq!(place.asked(&ping).kind(), Kind::MethodReturn);
+    for _ in 1..interfaces::BATCH {
+        let _serial = place.client.send(&ping, PATIENCE).expect("sent");
+    }
     let _serial = place.client.send(&screen(false), PATIENCE).expect("sent");
+    passed_on(&mut place.client);
+    let served = place.interfaces.read(at_us).expect("read");
+    assert_eq!((served.len(), place.interfaces.judging()), (0, 1));
+    assert!(!place.interfaces.pending(), "a message read after the call");
     let waited = atomos_syscall::time::Timespec {
         tv_sec: i64::try_from(PATIENCE.as_secs()).expect("seconds"),
         tv_nsec: 0,
     };
-    let start = Instant::now();
-    loop {
-        let manager = &place.manager.as_ref().expect("a manager").connection;
-        let mut polled = [
-            atomos_syscall::event::PollFd::new(
-                &place.interfaces,
-                atomos_syscall::event::PollFlags::IN,
-            ),
-            atomos_syscall::event::PollFd::new(manager, atomos_syscall::event::PollFlags::IN),
-        ];
-        let ready = atomos_syscall::event::poll(&mut polled, Some(&waited)).expect("polled");
-        assert!(ready > 0, "nothing came");
-        let manager_heard = polled[1]
+    let mut polled = [atomos_syscall::event::PollFd::new(
+        &place.interfaces,
+        atomos_syscall::event::PollFlags::IN,
+    )];
+    let _ready = atomos_syscall::io::retry_on_intr(|| {
+        atomos_syscall::event::poll(&mut polled, Some(&waited))
+    })
+    .expect("polled");
+    assert!(
+        polled[0]
             .revents()
-            .contains(atomos_syscall::event::PollFlags::IN);
-        let interfaces_heard = polled[0]
-            .revents()
-            .contains(atomos_syscall::event::PollFlags::IN);
-        if manager_heard {
-            place.manager().serve();
-            if !place.manager().asked.is_empty() {
-                return None;
-            }
-        }
-        if interfaces_heard {
-            if place.interfaces.judging() == 1 {
-                return Some(place);
-            }
-            assert!(place.interfaces.read(at_us).expect("read").is_empty());
-        }
-        assert!(start.elapsed() < PATIENCE, "the bus was not asked");
-    }
+            .contains(atomos_syscall::event::PollFlags::IN),
+        "the bus did not answer"
+    );
+    place
 }
 
 #[test]
 fn a_bus_gone_while_a_call_is_judged_stops_the_interfaces_at_their_next_question() {
     // The call read, the bus asked about its sender; then the bus's answer
-    // waits on the socket, and the bus is gone before it is read. A turn
-    // that read the answers as fast as they came is begun again.
+    // waits on the socket, and the bus is gone before it is read.
     let at_us = now_us().expect("the clock");
-    let mut place = (0..3)
-        .find_map(|_| the_bus_s_answer_unread(at_us))
-        .expect("an answer of the bus unread");
-    let _before = place.interfaces.take_said();
+    let mut place = the_bus_s_answer_unread(at_us);
+    // A call of the client's behind the answer, which the interfaces do
+    // not come to.
+    let ping = call(PATH, Some("org.freedesktop.DBus.Peer"), "Ping", Vec::new());
+    let _serial = place.client.send(&ping, PATIENCE).expect("sent");
+    passed_on(&mut place.client);
     place.bus.stop();
     // The answer is read and the caller judged; the question it leads to
     // cannot be sent -- the bus is gone, its socket's write refused with
-    // EPIPE -- and the interfaces stop with nothing left waiting: no
-    // refusal, whose answer would fail to send as well.
+    // EPIPE -- and the interfaces stop there, with nothing left waiting: no
+    // refusal, whose answer would fail to send as well, and the call behind
+    // the answer unread.
     let failed = place
         .interfaces
         .read(at_us)
@@ -1325,6 +1304,23 @@ fn a_bus_gone_while_a_call_is_judged_stops_the_interfaces_at_their_next_question
     );
     assert_eq!(place.interfaces.judging(), 0);
     assert_eq!(place.interfaces.take_said(), Vec::new());
+    assert!(
+        place.interfaces.pending() || unread(&place.interfaces),
+        "the interfaces read on past the question they could not send"
+    );
+}
+
+/// Whether bytes wait unread on `socket`: read, and left to be read again.
+fn unread(socket: &impl std::os::fd::AsFd) -> bool {
+    let mut byte = [0_u8; 1];
+    atomos_syscall::io::retry_on_intr(|| {
+        atomos_syscall::net::recv(
+            socket,
+            &mut byte,
+            atomos_syscall::net::RecvFlags::PEEK | atomos_syscall::net::RecvFlags::DONTWAIT,
+        )
+    })
+    .is_ok_and(|(came, _)| came > 0)
 }
 
 #[test]
