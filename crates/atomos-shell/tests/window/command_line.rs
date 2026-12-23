@@ -8,7 +8,6 @@ use std::ffi::{CStr, CString};
 use std::io::Read as _;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
-use std::time::{Duration, Instant};
 
 use atomos_desktop_testkit::harness::Test;
 use atomos_shell::connection;
@@ -126,19 +125,14 @@ pub(crate) fn started_as_a_component(
 /// How the process of `pidfd` ended, waited for `within` at most: killed
 /// and the test failed where it still runs then.
 pub(crate) fn ended_within(pidfd: &OwnedFd, within: Timeout) -> ChildStatus {
-    let deadline = Instant::now() + within.duration();
-    loop {
-        let waited = waitid_pidfd(pidfd, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        if let Some(status) = waited {
-            return status;
-        }
-        if Instant::now() > deadline {
-            let _ = pidfd_send_signal(pidfd, Signal::KILL);
-            panic!("the component did not end within {:?}", within.duration());
-        }
-        std::thread::sleep(Duration::from_millis(10));
+    // A process's pidfd is readable once it ended (pidfd_open(2)).
+    if !atomos_testkit::peers::readable(pidfd, within) {
+        let _ = pidfd_send_signal(pidfd, Signal::KILL);
+        panic!("the component did not end within {:?}", within.duration());
     }
+    waitid_pidfd(pidfd, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .unwrap_or_else(|| panic!("the component's pidfd was readable before it ended"))
 }
 
 /// The binary started as a component with `socket` at descriptor 3: how it

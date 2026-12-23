@@ -153,6 +153,12 @@ pub(crate) fn serve(mut handle: impl FnMut(Command)) {
         if let Ok(port) = std::fs::File::open(PORT) {
             break port;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the port opened again after a refused open: virtio_console refuses a port \
+                      another opener holds or one not yet set up, and says nothing when it may \
+                      be opened"
+        )]
         std::thread::sleep(AGAIN);
     };
     let mut port = std::io::BufReader::new(port);
@@ -161,7 +167,15 @@ pub(crate) fn serve(mut handle: impl FnMut(Command)) {
         match port.read_line(&mut line) {
             // A port with nobody on the other end reads as ended: read again
             // once the harness's end is back, a line begun kept.
-            Ok(0) | Err(_) => std::thread::sleep(AGAIN),
+            Ok(0) | Err(_) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/polls.tsv): a poll of the harness's end of the port coming back; the event \
+                              would be the SIGIO virtio_console sends when the host opens its \
+                              end (F_SETOWN, O_ASYNC)"
+                )]
+                std::thread::sleep(AGAIN);
+            }
             Ok(_) if line.ends_with('\n') => {
                 if let Some(asked) = command(line.trim_end_matches('\n')) {
                     handle(asked);

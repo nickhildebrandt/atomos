@@ -184,6 +184,10 @@ fn reached_within(
                 contention: Contention::now(),
             }));
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): a poll of what the serial line said until its marker is in it; the event is the reader thread's word on a channel as it appends a line"
+        )]
         std::thread::sleep(LOOKED_EVERY);
     }
 }

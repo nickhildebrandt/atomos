@@ -340,6 +340,11 @@ pub(super) fn kept<P: Read + Write + AsFd + Send + 'static>(
                 Err(why) => eprintln!("{why}"),
                 Ok(_) => {}
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the prober's clock set to the world's every RESET: it drifts from the \
+                          world's all the time, and nothing marks a drift"
+            )]
             std::thread::sleep(RESET);
         }
     });
@@ -615,13 +620,48 @@ mod tests {
         }));
     }
 
+    /// A port that says, on a channel, how many bytes each read of it took:
+    /// what a harness waits for that writes its next bytes only once the
+    /// port has read the ones before.
+    struct Noticed {
+        port: UnixStream,
+        reads: std::sync::mpsc::Sender<usize>,
+    }
+
+    impl std::io::Read for Noticed {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let read = self.port.read(buffer)?;
+            let _ = self.reads.send(read);
+            Ok(read)
+        }
+    }
+
+    impl std::io::Write for Noticed {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.port.write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.port.flush()
+        }
+    }
+
+    impl std::os::fd::AsFd for Noticed {
+        fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+            self.port.as_fd()
+        }
+    }
+
     #[test]
     fn the_harness_is_asked_on_the_port_and_a_late_answer_passed_over() {
         let (port, harness) = UnixStream::pair().expect("a pair");
-        let mut port = Lines::new(port);
+        let (reads, read) = std::sync::mpsc::channel();
+        let mut port = Lines::new(Noticed { port, reads });
         let mut harness_writer = harness.try_clone().expect("cloned");
         // An answer to a question that was given up on, still there.
-        harness_writer.write_all(b"9 17\n").expect("left");
+        let left = b"9 17\n";
+        harness_writer.write_all(left).expect("left");
+        let (given_up, told) = std::sync::mpsc::channel();
         let answering = std::thread::spawn(move || {
             let mut reader = BufReader::new(harness);
             let mut line = String::new();
@@ -631,9 +671,16 @@ mod tests {
             };
             asked(&mut line);
             assert_eq!(line, "now 1\n");
-            // Answered in two pieces.
-            harness_writer.write_all(b"1 18000000").expect("said");
-            std::thread::sleep(Duration::from_millis(20));
+            // Answered in two pieces: the second once the port has read
+            // the first, which is then a head with no line in it.
+            let head = b"1 18000000";
+            harness_writer.write_all(head).expect("said");
+            let mut taken = 0;
+            while taken < left.len() + head.len() {
+                taken += read
+                    .recv_timeout(Timeout::Answer.duration())
+                    .expect("the port read what it was sent");
+            }
             harness_writer.write_all(b"00\n").expect("said");
             // The answer to the first, late, before the second's.
             asked(&mut line);
@@ -643,10 +690,10 @@ mod tests {
             asked(&mut line);
             harness_writer.write_all(b"soon\n").expect("said");
             asked(&mut line);
-            // Never answered, then gone.
-            std::thread::sleep(Duration::from_millis(300));
+            // Never answered, then gone, once the question was given up on.
+            told.recv_timeout(Timeout::Answer.duration())
+                .expect("the question given up on");
         });
-        std::thread::sleep(Duration::from_millis(20));
         assert_eq!(
             asked(&mut port, 1, Timeout::Answer.duration()),
             Ok(1_800_000_000)
@@ -663,6 +710,7 @@ mod tests {
             asked(&mut port, 4, Duration::from_millis(100)),
             Err("the world's clock did not answer within 100 ms".to_owned())
         );
+        given_up.send(()).expect("the harness's side waits for it");
         answering.join().expect("the harness's side");
         assert_eq!(
             asked(&mut port, 5, Timeout::Answer.duration()),
@@ -1054,11 +1102,17 @@ mod tests {
             ExitCode::FAILURE
         );
         // Served, on ports of its own, for as long as its threads run: a
-        // failure would have ended it at once.
-        let serving =
-            std::thread::spawn(move || serving(&["127.0.0.1".to_owned()], (0, 0), servers, unset));
-        std::thread::sleep(Duration::from_millis(200));
-        assert!(!serving.is_finished(), "serve-time ended");
+        // failure would have ended it at once, and said so within the
+        // window watched.
+        let (ended, said) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = ended.send(serving(&["127.0.0.1".to_owned()], (0, 0), servers, unset));
+        });
+        assert_eq!(
+            said.recv_timeout(Duration::from_millis(200)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout),
+            "serve-time ended"
+        );
         // Threads that ended, one of them by a panic.
         assert_eq!(joined(vec![std::thread::spawn(|| {})]), ExitCode::SUCCESS);
         assert_eq!(

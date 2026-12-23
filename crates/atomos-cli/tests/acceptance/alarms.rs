@@ -83,6 +83,10 @@ impl Desktop {
                 "nobody logs in:\n{}",
                 tail(&plain(&self.machine.said()))
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): ada's login over ssh after a resume, asked again every second; the event it should wait on instead: the guest's word that it is back, the kernel's `PM: suspend exit` on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
+            )]
             std::thread::sleep(Duration::from_secs(1));
         }
     }
@@ -176,6 +180,10 @@ impl Desktop {
                 std::time::Instant::now() < until,
                 "no such line of {selected}:\n{said}"
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a journal line of the selection, the journal read again over ssh every second; the event it should wait on instead: the line as journald writes it, followed by one `journalctl --follow` over a single ssh session whose output is read until the line"
+            )]
             std::thread::sleep(Duration::from_secs(1));
         }
     }
@@ -249,6 +257,10 @@ pub(crate) fn a_desktop_with(
             "nobody could log in:\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     }
     let session = atomos_testkit::run::command("ssh")
@@ -289,6 +301,10 @@ pub(crate) fn a_desktop_with(
             std::time::Instant::now() < until,
             "ada's session is {state}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): logind's state of ada's user, online or active, asked again over ssh every second; the event it should wait on instead: logind's UserNew signal for her, or her user's PropertiesChanged, on the system bus, watched by one `busctl monitor` over a single ssh session"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
     desktop
@@ -372,6 +388,10 @@ fn clocks_closed_and_bus_watched(desktop: &Desktop) {
             "the bus is not watched:\n{}",
             tail(&watched)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the bus monitor attached, proven by a GetId it saw in its journal, the call made and the journal read again every second; the event it should wait on instead: the bus's NameOwnerChanged that releases the monitor's unique name as BecomeMonitor takes its connection (the D-Bus specification), watched over one ssh session, after which GetId is asked once"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -569,6 +589,10 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
             std::time::Instant::now() < until,
             "the timer never ended: {timers}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the timer's end, the alarm service's Get asked again every half second; the event it should wait on instead: the service's Changed signal on ada's session bus with the timer no longer running, which the test's bus monitor already records, its journal followed over one ssh session"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
     let ended = desktop.clocks();
@@ -618,6 +642,10 @@ pub(crate) fn only_the_service_asks(desktop: &Desktop) {
             std::time::Instant::now() < until,
             "the second wake was not held"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the wake broker's second `asks to wake the machine at` line, its journal read again over ssh every second; the event it should wait on instead: the line as journald writes it, followed by one `journalctl --follow` over a single ssh session whose output is read until the line"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
     // What the service itself was held, before it stops and the impostor

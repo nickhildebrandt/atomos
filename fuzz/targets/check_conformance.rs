@@ -9,11 +9,13 @@
 //! them; and the same bytes stand as a member's manifest, its crate root
 //! and its `raw` module, so that the rules of decision 0286 read them too:
 //! the manifests' keys, a root's attributes, a precondition's definition
-//! and its `SAFETY:` comments. Whoever changes the checkout writes them.
-//! Whatever they are, the rules answer with findings, each in a file of the
-//! tree or at a named place of a rule that the tree does not hold (D8) -- a
-//! docs rule's page, a deps rule's manifest or `CONTRIBUTING.md` -- and
-//! never stop.
+//! and its `SAFETY:` comments. They are a test's file as well, and each
+//! list a rule holds the Rust to -- `ci/pauses.tsv` (C-TEST-44) and
+//! `ci/polls.tsv` (C-CODE-44) -- read row by row. Whoever changes the
+//! checkout writes them. Whatever they are, the rules answer with findings,
+//! each in a file of the tree or at a named place of a rule that the tree
+//! does not hold (D8) -- a docs rule's page, a deps rule's manifest or
+//! `CONTRIBUTING.md` -- and never stop.
 //!
 //! Under AFL, which builds with `--cfg fuzzing`, proc-macro2 places every
 //! token at the start of the file, so what the order rules make of a
@@ -24,8 +26,9 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 8] = [
+const PATHS: [&str; 11] = [
     "crates/atomos-ci/src/fuzzed.rs",
+    "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-fuzzed/Cargo.toml",
     "crates/atomos-fuzzed/src/lib.rs",
     "crates/atomos-fuzzed/src/raw.rs",
@@ -33,6 +36,8 @@ const PATHS: [&str; 8] = [
     "ci/bench-accepted.tsv",
     "ci/gtk-macros.tsv",
     "docs/modules/fuzzed.md",
+    "ci/pauses.tsv",
+    "ci/polls.tsv",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.

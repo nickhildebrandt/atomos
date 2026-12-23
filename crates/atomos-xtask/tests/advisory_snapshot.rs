@@ -335,16 +335,17 @@ fn a_refresh_waits_for_the_one_running() {
         .stdin(Stdio::piped())
         .spawn()
         .expect("flock starts");
-    let deadline = std::time::Instant::now() + Timeout::Start.duration();
-    while !taken.exists() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "flock took no lock within {:?}",
-            Timeout::Start.duration()
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    // The mark made in the directory, which inotify says.
+    assert!(
+        atomos_testkit::watched::made(&taken, Timeout::Start.duration()),
+        "flock took no lock within {:?}",
+        Timeout::Start.duration()
+    );
     let mut waiting = at.start(&[&at.checkout()], false);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the case's subject: two seconds in which the refresh waiting for the lock is not to end, an absence no event tells"
+    )]
     std::thread::sleep(Duration::from_secs(2));
     assert!(
         waiting.try_wait().expect("the refresh asked").is_none(),

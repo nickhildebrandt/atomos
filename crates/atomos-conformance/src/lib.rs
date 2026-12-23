@@ -82,6 +82,13 @@
 //!   one but `atomos_ci::process`, the exception's one module; and their
 //!   tests make a program's command only through `atomos_testkit::run`
 //!   (§7, as Clippy holds the workspace) ([`programs`](self)).
+//! - **C-TEST-44** (§5d rule 44), a test waits for an event, never for a
+//!   while: every pause of a test or a test kit that clippy's
+//!   `disallowed-methods` refuses and the code keeps as a debt has its row
+//!   in `ci/pauses.tsv`, and every row its pauses ([`pauses`](self)).
+//! - **C-CODE-44** (§5d rule 44), a program waits for its event: every
+//!   poll of a program's own that the code keeps as a debt has its row in
+//!   `ci/polls.tsv`, naming the work's owner, and every row its polls.
 //! - **§8**, every internal link, anchor, reference and reference definition
 //!   of every page resolves ([`documents`]).
 //! - **§6a**, every entry of the warnings' catalogue has its page, listed in
@@ -130,6 +137,7 @@ pub mod manifests;
 mod markers;
 mod motion;
 pub mod order;
+mod pauses;
 mod preconditions;
 mod programs;
 mod records;
@@ -380,6 +388,8 @@ pub const RULES: &[Rule] = &[
     form::ROOTS,
     errors::RULE,
     preconditions::RULE,
+    pauses::RULE,
+    pauses::POLLS_RULE,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -476,7 +486,9 @@ mod tests {
                 "\u{a7}10",
                 "C-FORM-1",
                 "C-FORM-2",
-                "C-ERROR-1"
+                "C-ERROR-1",
+                "C-TEST-44",
+                "C-CODE-44"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);

@@ -21,7 +21,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
-use super::systemd::{State, Systemd, Unit};
+use super::systemd::{State, Systemd, Unit, owner_until};
 
 /// How long an answer is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
@@ -119,19 +119,11 @@ impl World {
             let mut connection = Connection::open(&address, PATIENCE)?;
             service::run(&mut connection, &settings)
         });
-        // Served once the name has an owner.
-        let started = std::time::Instant::now();
-        while client
-            .name_owner(interface::NAME, PATIENCE)
-            .expect("asked")
-            .is_none()
-        {
-            assert!(
-                started.elapsed() < PATIENCE,
-                "the service did not take its name"
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        // Served once the name has an owner, as the bus says.
+        assert!(
+            owner_until(&mut client, interface::NAME, true, PATIENCE),
+            "the service did not take its name"
+        );
         Self {
             systemd,
             service: Some(service),
@@ -205,6 +197,12 @@ impl World {
             .expect("the state")
             .started
             .clone()
+    }
+
+    /// Whether the service let go of its name within `within`, as it does
+    /// as it ends: the bus says so.
+    pub(crate) fn let_go(&mut self, within: Duration) -> bool {
+        owner_until(&mut self.client, interface::NAME, false, within)
     }
 
     /// Ends the bus and waits for the service, which ends with it.

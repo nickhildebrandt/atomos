@@ -316,6 +316,11 @@ pub(crate) fn restart() -> ! {
 /// without spending the processor on it.
 fn wait_forever() -> ! {
     loop {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "PID 1, refused its restart, may not end and has nothing left to wait for: \
+                      it waits an hour at a time, the processor spent on nothing"
+        )]
         std::thread::sleep(std::time::Duration::from_secs(3600));
     }
 }

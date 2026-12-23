@@ -841,6 +841,11 @@ pub fn decided(
                     member(&pool.name, missing[0])
                 )));
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/polls.tsv): a poll of the disks for the pool's missing members; the event would be \
+                          the kernel's uevent of a block device added, on NETLINK_KOBJECT_UEVENT"
+            )]
             Verdict::Waiting(_) => std::thread::sleep(AGAIN),
             Verdict::Create(layout) => {
                 cleared(machine, &mut seen)?;

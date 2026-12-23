@@ -453,6 +453,10 @@ fn a_scan_stopped_from_another_thread_ends_cancelled_and_the_scanner_is_told_to_
         .any(|request| request.ends_with("/NextDocument"))
     {
         assert!(std::time::Instant::now() < deadline, "{}", served.said());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the scanner's NextDocument request, the fake's requests looked at every 10 ms; the event it should wait on instead: the fake's word of each request, a channel received within the bound"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     stopper.stop();

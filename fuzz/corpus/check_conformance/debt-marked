@@ -1,0 +1,5 @@
+fn waits() {
+    #[expect(clippy::disallowed_methods, reason = "debt (ci/pauses.tsv): a poll")]
+    std::thread::sleep(D);
+}
+crates/atomos-ci/src/fuzzed.rs	waits	sites: 1	until: 2027-03-22	row: M0.171	a poll

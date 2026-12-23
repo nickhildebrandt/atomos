@@ -233,6 +233,11 @@ impl Giving {
 /// # Errors
 ///
 /// What the listener said where it could not be waited on.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+              memory it wanted comes back when something is closed, which no event says"
+)]
 pub fn serve(
     listener: &UnixListener,
     giving: Giving,

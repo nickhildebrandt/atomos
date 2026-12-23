@@ -2161,6 +2161,13 @@ impl SoftwareTpm {
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
         while !atomos_testkit::accepting::accepts(&socket) {
             assert!(std::time::Instant::now() < until, "swtpm did not listen");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): swtpm's command and control sockets, asked of \
+                          the kernel every 20 ms until they accept; the event it should wait on \
+                          instead: sockets the test binds and listens on itself and hands swtpm by \
+                          descriptor (`--server` and `--ctrl` with `fd=`), which then need no wait"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         Self {

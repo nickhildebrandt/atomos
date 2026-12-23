@@ -279,6 +279,12 @@ mod tests {
             if state == wanted {
                 break;
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the child's state is looked for every 10 ms; the \
+                          event it should wait on instead: waitid(2) with WSTOPPED or WCONTINUED and \
+                          WNOWAIT, which WaitIdOptions does not name yet"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         state

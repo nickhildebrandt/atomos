@@ -393,6 +393,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_syscall::event::PollFlags;
+    use atomos_testkit::timeout::Timeout;
     use atomos_varlink::client::Client;
     use atomos_varlink::connection;
     use atomos_varlink::message::Call;
@@ -414,8 +415,10 @@ mod tests {
 
     #[test]
     fn a_peer_that_asks_what_the_service_is_but_never_for_a_grant_is_ended() {
-        // Each answer comes at once, and the next call before the patience
-        // is out: the patience is the connection's, not each call's.
+        // Each answer comes at once, and the next call at once after it,
+        // long before the patience is out: the patience is the
+        // connection's, not each call's, so the asking ends -- were it each
+        // call's, it would go on to the test's bound.
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         let patience = Duration::from_millis(200);
         let served = std::thread::spawn(move || {
@@ -423,20 +426,18 @@ mod tests {
         });
         let mut client = Client::over(ours, LIMIT);
         let asked = Call::new("org.varlink.service.GetInfo", Map::new());
-        let mut answered = 0;
-        for _ in 0..40 {
-            if client.call(&asked, Vec::new(), PATIENCE).is_err() {
-                break;
-            }
-            answered += 1;
-            std::thread::sleep(patience / 4);
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        while client.call(&asked, Vec::new(), PATIENCE).is_ok() {
+            assert!(
+                Instant::now() < deadline,
+                "still answered after {:?}",
+                Timeout::Answer.duration()
+            );
         }
         let ended = served.join().expect("served").expect_err("ended");
         assert!(
             matches!(ended, Error::Varlink(connection::Error::TimedOut(_))),
             "{ended:?}"
         );
-        // Ten seconds of asking, were each call's patience its own.
-        assert!(answered < 40, "{answered} answered");
     }
 }

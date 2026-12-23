@@ -322,6 +322,10 @@ fn own_name(connection: &mut Connection) {
         != 1
     {
         assert!(asked.elapsed() < PATIENCE, "logind's name stayed taken");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): logind's name, asked for again every 5 ms while another holds it; the event it should wait on instead: the bus's NameOwnerChanged for the name, then the request once"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     }
 }

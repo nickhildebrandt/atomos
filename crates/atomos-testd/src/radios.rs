@@ -148,6 +148,11 @@ fn found(class: &str, file: &str, address: &str) -> Result<String, String> {
                 ARRIVING.as_secs()
             ));
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of /sys/class for the entry at the address; the event would be the \
+                      kernel's uevent of its arrival (a NETLINK_KOBJECT_UEVENT socket)"
+        )]
         std::thread::sleep(Duration::from_millis(200));
     }
 }
@@ -163,6 +168,12 @@ fn moved(address: &str, namespace: &str) -> Result<String, String> {
         match run(&["ip", "link", "set", &wire, "netns", namespace]) {
             Ok(_) => return Ok(wire),
             Err(why) if why.contains("Cannot find device") && started.elapsed() < ARRIVING => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/polls.tsv): a poll of the card's name after udev renamed it; the event would \
+                              be the kernel's `move` uevent of the card (a \
+                              NETLINK_KOBJECT_UEVENT socket)"
+                )]
                 std::thread::sleep(Duration::from_millis(200));
             }
             Err(why) => return Err(why),
@@ -313,6 +324,11 @@ fn off_the_air(index: usize) -> Result<(), String> {
                 STOPPING.as_secs()
             ));
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of /proc/<pid> until the access point's process is gone; the event \
+                      would be its pidfd turning readable (pidfd_open(2), poll(2))"
+        )]
         std::thread::sleep(Duration::from_millis(100));
     }
     Ok(())

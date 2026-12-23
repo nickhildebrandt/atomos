@@ -1291,17 +1291,27 @@ mod tests {
     }
 
     /// Waited for until the writer at `at` says it stopped, while `ended`
-    /// says it has not ended.
+    /// says it has not ended: the file it says so in is the one file
+    /// written in `at`, and the kernel says when it is closed -- watched
+    /// before it is looked for, so that one written before is found and one
+    /// written after is heard.
     fn stopped(at: &Path, mut ended: impl FnMut() -> bool) {
-        let until = std::time::Instant::now() + Timeout::Start.duration();
-        while !at.join("stopped").exists() {
-            assert!(!ended(), "the writer ended unstopped");
-            assert!(
-                std::time::Instant::now() < until,
-                "the writer never stopped"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        use atomos_syscall::fs::inotify::WatchFlags;
+        use atomos_testkit::watched::until;
+        let stopped = until(
+            at,
+            WatchFlags::CLOSE_WRITE,
+            Timeout::Start.duration(),
+            || {
+                at.join("stopped").exists() || {
+                    assert!(!ended(), "the writer ended unstopped");
+                    false
+                }
+            },
+        );
+        // A writer that ended unstopped writes nothing here: said first.
+        assert!(stopped || !ended(), "the writer ended unstopped");
+        assert!(stopped, "the writer never stopped");
     }
 
     /// The half a write stopped between its two files leaves in `files`:

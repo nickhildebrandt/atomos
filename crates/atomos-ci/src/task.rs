@@ -607,6 +607,11 @@ fn noted() -> Arc<AtomicI32> {
                 taken.store(signal.as_raw(), Ordering::SeqCst);
                 return;
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/polls.tsv): a poll of the signals noted; the event would be the signal itself, read \
+                          from a descriptor the handler writes to"
+            )]
             std::thread::sleep(run::LOOK);
         }
     });
@@ -822,6 +827,12 @@ fn held(root: &Path, directory: &Path) -> Result<process::Started, Error> {
                 },
             });
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the holder's log for HELD, of its end and of the signals noted; the \
+                      events would be the line read from a pipe of its output, its pidfd and a \
+                      signal descriptor"
+        )]
         std::thread::sleep(Duration::from_millis(50));
     }
 }
