@@ -29,6 +29,13 @@ fn a_call_that_names_no_role_is_refused_with_its_usage() {
         &["wait"],
         &["wait", "soon"],
         &["check", "a", "b"],
+        &["retain-journal"],
+        &["retain-journal", "90", "steered"],
+        &["retain-journal", "ninety", "steered", "/var/log/journal"],
+        &["retain-journal", "90", "settable", "/var/log/journal"],
+        &["retain-journal", "-1", "unsettable", "/var/log/journal"],
+        &["retain-journal", "0", "unsettable", "/var/log/journal"],
+        &["retain-journal", "90", "sometimes", "/var/log/journal"],
     ] {
         let output = called(words);
         assert_eq!(output.status.code(), Some(2), "{words:?}");
@@ -80,6 +87,32 @@ fn the_machine_s_roles_read_the_machine_s_places() {
             stderr(&output)
         );
     }
+    // The retention finds no journal of the machine's in a directory of
+    // the test's own, and removes nothing: silent where the directory may
+    // be missing (`-`), said where it may not.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let path = directory.path().to_str().expect("a path of text");
+    for keeper in ["unsettable", "steered"] {
+        let output = called(&["retain-journal", "90", keeper, &format!("-{path}")]);
+        assert!(
+            matches!(output.status.code(), Some(0)),
+            "{keeper}: {}",
+            stderr(&output)
+        );
+        assert!(
+            !stderr(&output).contains(path),
+            "{keeper}: {}",
+            stderr(&output)
+        );
+    }
+    let output = called(&["retain-journal", "90", "unsettable", path]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stderr(&output).starts_with(&format!("<4>atomos-time: {path}/"))
+            && stderr(&output).contains(" is not there, where this machine's journal is kept"),
+        "{}",
+        stderr(&output)
+    );
     // The steerer outside systemd was handed no socket, and ends.
     let output = called(&["steer"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));

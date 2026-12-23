@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks"
+description = "The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295)"
 
 # The word to stop, SIGTERM, sent to the process while `synchronise` waits:
 # its `main` blocks the signal before anything else, as the program does,
@@ -24,7 +24,9 @@ atomos-cryptography = { workspace = true }
 atomos-dns = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# A line for the journal (§5d rule 27).
+# A line for the journal (§5d rule 27), and the journal's files read for
+# the retention (decision 0295): each file's newest entry and the steerer's
+# records found through its hash tables.
 atomos-journal = { workspace = true }
 # The Network Time Protocol it keeps time by, adopted from ntp-proto
 # (decision 0153).
@@ -51,6 +53,9 @@ atomos-version = { workspace = true }
 # The file the build writes, read as every file of atomos is (decision
 # 0126).
 atomos-yaml = { workspace = true }
+# The running boot named in hexadecimal, as journalctl names it (§5d rule
+# 28: the one place for bytes as hexadecimal).
+hex = { workspace = true }
 # A moment of the clock said as RFC 3339 writes it, in UTC: the raise to
 # the time saved, in the steerer's journal line.
 jiff = { workspace = true }
@@ -64,8 +69,8 @@ atomos-testkit = { workspace = true }
 # arguments and output (decision 0104).
 libtest-mimic = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
-# fuzz/targets/read_steer_message.rs, read_server_addresses.rs and
-# read_time_configuration.rs.
+# fuzz/targets/read_steer_message.rs, read_server_addresses.rs,
+# read_time_configuration.rs and read_clock_record.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
