@@ -99,18 +99,16 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
             });
         }
 
-        // The negative claim, asked from its positive side. `passwd -S`
-        // prints L for a locked account, P for one with a usable password and
-        // NP for one with an empty password field -- through which a login
-        // with no password at all gets in. Only L is no way in.
+        // The negative claim, asked from its positive side: the shadow
+        // file's entry is locked. A hash is a way in, and so is an empty
+        // field -- through which a login with no password at all gets in.
         out.push(Expectation {
             breaker: accounts(&format!("usermod -p broken {}", quoted(name))),
             id: format!("users:no_password/{name}"),
             level: Level::Two,
             origin: origin.clone(),
-            check: Check::CommandOutputContains {
-                argv: vec!["passwd".to_owned(), "-S".to_owned(), name.clone()],
-                needle: format!("{name} L "),
+            check: Check::PasswordLocked {
+                account: name.clone(),
             },
         });
 
@@ -140,11 +138,7 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
     // found in `admin`.
     for group in &user.groups {
         out.push(Expectation {
-            breaker: accounts(&format!(
-                "gpasswd -d {} {}",
-                quoted(name),
-                quoted(&group.value)
-            )),
+            breaker: accounts(&without_member(name, &group.value)),
             id: format!("users:group/{name}/{}", group.value),
             level: Level::Three,
             origin: Origin::declared("users.groups", group.defined.line()),
@@ -174,6 +168,19 @@ fn with_field(name: &str, field: usize, value: &str) -> String {
         "awk -F: -v OFS=: '$1 == \"{name}\" {{ ${field} = \"{value}\" }} {{ print }}' \
          /etc/passwd > /run/atomos-broken-edit && cat /run/atomos-broken-edit > /etc/passwd && rm \
          /run/atomos-broken-edit"
+    )
+}
+
+/// `name` taken out of the members of `group` in `/etc/group` -- written
+/// there, as [`with_field`] writes `/etc/passwd`: the program that edits a
+/// group's members, `gpasswd`, is set-user-ID and on no image (decision
+/// 0325).
+fn without_member(name: &str, group: &str) -> String {
+    format!(
+        "awk -F: -v OFS=: '$1 == \"{group}\" {{ count = split($4, members, \",\"); $4 = \"\"; \
+         for (at = 1; at <= count; at++) if (members[at] != \"{name}\") $4 = $4 ($4 == \"\" ? \
+         \"\" : \",\") members[at] }} {{ print }}' /etc/group > /run/atomos-broken-edit && cat \
+         /run/atomos-broken-edit > /etc/group && rm /run/atomos-broken-edit"
     )
 }
 
