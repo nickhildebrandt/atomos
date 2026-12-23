@@ -7383,19 +7383,24 @@ check_adopted() {
 # it was read and holds: its fix taken over in a commit of this history that
 # changes the adopting crate, or its file not among those the crate follows.
 # An unmaintained advisory or a notice is said, not failed: adopted code is
-# atomos's own and maintained here. The tool is asked for before the
-# breakers, which without it could only say that the check cannot fail.
+# atomos's own and maintained here. What the snapshot cannot judge -- all of
+# it where no snapshot is current, the yanked versions of a crate whose
+# index entry it does not keep -- is the driver's `adopted unjudged` to
+# name, crate by crate, and a skip: never a pass (the coordinator,
+# 2026-12-23). The tool is asked for before the breakers, which without it
+# could only say that the check cannot fail.
 check_adopted_advisories() {
     if ! command -v cargo-audit >/dev/null 2>&1; then
         skip "cargo audit (the versions adopted code follows): cargo-audit is not installed"
         return
     fi
     ask_breakers check_adopted_advisories || return
+    local said status=0 revision lock report home index
     if [ -z "$ADVISORY_DB" ]; then
-        note "the advisories against adopted code: not judged, the advisory snapshot is not current"
+        said="$("$ATOMOS_CI_DRIVER" adopted unjudged "$REPO_ROOT")" || status=$?
+        adopted_findings unjudged "$status" "$said" ""
         return
     fi
-    local said status=0 revision lock report home index name
     if revision="$(git -C "$ADVISORY_DB" log -1 --format='%H of %cs' 2>/dev/null)"; then
         note "the advisories against adopted code read from $ADVISORY_DB at $revision"
     else
@@ -7411,16 +7416,10 @@ check_adopted_advisories() {
         # for every user of the machine.
         home="$(mktemp -d)"
         index="${ADVISORY_DB%/*}/atomos-index/registry"
-        if [ -d "$index" ]; then
-            ln -s "$index" "$home/registry"
-            while read -r name; do
-                compgen -G "$index/index/*/.cache/*/*/$name" >/dev/null \
-                    || compgen -G "$index/index/*/.cache/*/$name" >/dev/null \
-                    || note "the advisory snapshot keeps no index entry of $name: its yanked versions are not judged; the refresh of the snapshot's owner keeps it once given this checkout (cargo xtask schedule run advisory-snapshot ., as that user; a gate host does so before a gate)"
-            done < <(sed -n 's/^name = "\(.*\)"$/\1/p' "$lock")
-        else
-            note "the advisory snapshot keeps no index entries: the yanked versions adopted code may follow are not judged; cargo xtask schedule run advisory-snapshot ., run by the snapshot's owner, keeps them"
-        fi
+        [ -d "$index" ] && ln -s "$index" "$home/registry"
+        said="$("$ATOMOS_CI_DRIVER" adopted unjudged "$REPO_ROOT" "$index")" || status=$?
+        adopted_findings unjudged "$status" "$said" ""
+        status=0
         # Its exit says only whether it found any, and its error goes above:
         # what it found, and a report it could not write, the driver reads.
         # Bounded: it reads a directory of some thousand files and asks
@@ -7438,7 +7437,7 @@ check_adopted_advisories() {
 }
 
 # What the driver's `adopted <mode>` said, exiting <status>: each FAIL line a
-# finding with <action>, each NOTE a note. 1 is findings said; anything else
+# finding with <action>, each NOTE a note, each SKIP a skip. 1 is findings said; anything else
 # but 0 -- a record or a report it could not read, a usage error -- is a job
 # that could not judge, and a 1 with no FAIL line is no pass either.
 adopted_findings() {
@@ -7451,6 +7450,7 @@ adopted_findings() {
         case "$kind" in
             FAIL) fail "$text (decision 0125)"; action "$act" ;;
             NOTE) note "$text" ;;
+            SKIP) skip "$text" ;;
         esac
     done <<<"$said"
     if [ "$status" -eq 1 ] && ! grep -q '^FAIL' <<<"$said"; then

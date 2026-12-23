@@ -3219,7 +3219,10 @@ in a commit of the history that changes the adopting crate, or the
 advisory's file one the crate does not follow. It also fails a snapshot that
 holds no advisory and a version followed that upstream yanked (read from the
 snapshot's index entries), and says an unmaintained advisory or a notice
-without failing it. A newer upstream release fails no tree: `ci/adopted.py
+without failing it. What the snapshot cannot judge -- every version
+followed where no snapshot is current, the yanked versions of a crate whose
+index entry it does not keep -- it names crate by crate as a skip
+(`cargo xtask adopted unjudged`), never a pass. A newer upstream release fails no tree: `ci/adopted.py
 watch`, a scheduled job outside the stages, makes it a dated work item, due
 in 14 days, or in 2 where the release speaks of security or changes a safety
 comment, or where the version followed is yanked, not the file recorded, or
@@ -5207,7 +5210,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask ci --list` | the stages, in execution order, and the tiers that run each |
 | `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
 | `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
-| `cargo xtask adopted check .` | adopted code's record held to itself, as the `deps` stage asks it (§5d rule 47, decision 0125); `lock` and `advisories` are the stage's other two questions |
+| `cargo xtask adopted check .` | adopted code's record held to itself, as the `deps` stage asks it (§5d rule 47, decision 0125); `lock`, `unjudged` and `advisories` are the stage's other three questions |
 | `cargo xtask conservation <run> <lcov> <tools>` | a coverage run's processes that ended inside a call, each profile evaluated alone and set apart (§7); the coverage stage starts it |
 | `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
 | `cargo xtask fold rows\|locks\|numbers <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds (§9, decision 0252) |
