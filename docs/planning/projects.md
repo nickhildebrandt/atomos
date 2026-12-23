@@ -136,6 +136,14 @@ On the project:
 | `wlan` | `ssid` and `passphrase`, a vault reference, for a wireless network machines join |
 | `wireguard` | `port` and `peers`, for a network devices reach through a tunnel ([WireGuard](#wireguard)) |
 
+*Noted 2026-12-23 (roadmap M3.176):* the language as built writes a network's
+`isolation: none | clients` where this table says `clients: together |
+isolated` ([the rulebook](../schema/rules.md#yes-no-or-one-of-several),
+S-BOOLEAN-5), and `internet` has no default: it is a fact, written where no
+machine of the project provides the network ([decision
+0100](../decisions/0100-no-implicit-choices.md)). The key built as `wifi` is
+`wlan` by the owner's word (Q-337 c), which roadmap M3.177 makes the key.
+
 In a machine's file:
 
 ```yaml

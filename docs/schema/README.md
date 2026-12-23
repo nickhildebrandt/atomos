@@ -17,44 +17,42 @@ brings the language to them block by block, and makes every undertaking a
 
 > **One must be able to see at a glance what is being built.**
 
-Everything below follows from it, and each rule exists because its absence
-makes a file harder to read rather than because it is tidier. The rules
-themselves, every one and where each is held, are [the rulebook](rules.md),
-and every field's kind and what leaving it out means is
-[the table of fields](fields.md); this page shows them at work, block by block.
+Every rule the files follow serves it, and every rule is stated once, in
+[the rulebook](rules.md), with its reason and where it is held; every
+field's kind and what leaving it out means is [the table of
+fields](fields.md). This page states none of them again: it shows them at
+work, block by block, and links to each where it leans on it. The ones it
+leans on most:
 
-| Rule | Why |
-| --- | --- |
-| **Flat where possible** | Nesting only where it reflects a real belonging. A pool owns its datasets; a keyboard belongs to nobody, so it is written at the top, in no `system` block |
-| **One spelling per thing** | No convenience variants. A field that accepts both a string and a list is two syntaxes to learn and two code paths to test |
-| **Every choice written, nothing else** | Absence means nothing, never something ([the rulebook](rules.md#defaults-and-absence), decision 0100): a choice is written where it applies, with its recommendation; what follows from the file and atomos's standard are not. A file that says every decision once, and nothing twice, is a readable file |
-| **`snake_case` everywhere** | Keys, file names, and any enum value that is an English word (`consumer`, `installation`). One convention, no thinking required |
-| **Names keep their own spelling** | An enum value that is a proper noun is written the way its owner writes it: `sveltekit`, not `svelte_kit`; `nextjs`, not `next_js`. Deriving the spelling from an internal identifier produces words nobody types — [measurement 0002](../measurements/0002-serde-saphyr-acceptance.md) caught exactly that |
-| **No free-form blobs** | No `extra_config`, no raw config-file passthrough. Anything expressible must have a field, or it is a gap to be closed rather than papered over |
-| **Declarative, not procedural** | The file says what the system *is*. There is no step list and no ordering for the user to get wrong |
+- a field sits on the noun it belongs to, and nesting is a real belonging
+  ([S-BLOCK-1](rules.md#blocks));
+- one thing has one spelling, and a field one type
+  ([S-PRINCIPLE-4](rules.md#the-principles), [S-SHAPE-6](rules.md#shapes));
+- every choice is written, once, and nothing else
+  ([S-PRINCIPLE-3](rules.md#the-principles),
+  [S-CLASS-1](rules.md#defaults-and-absence));
+- keys and values are English words in `snake_case`, and an owner's term
+  keeps its owner's spelling ([S-WORD-7, S-WORD-8](rules.md#words));
+- the file says what is meant, never a program's option or a line of its
+  file, and holds no loop, condition or step
+  ([S-PRINCIPLE-2](rules.md#the-principles),
+  [S-DERIVE-3](rules.md#derived-and-said)).
 
 ## Reachability has exactly one expression
 
-This is the most important single rule in the schema, so it is stated on its
-own:
+Who may reach a thing is said on the thing reached, and in no other way
+([S-REACH-1 and S-REACH-4](rules.md#reachability)):
 
 ```yaml
 reachable_from: [private]
 ```
 
-A service is reachable from the networks it names, and **from nowhere
-else**. Omit the field and it is reachable from nothing. There is no "expose"
-flag and no shorthand for "everywhere" -- the internet is reached by naming
-the network it reaches into (Q-336); a service of the operator's own says
-what it `speaks`, the application protocols its program answers in, and
-never a port -- the ports follow from each protocol's standard
-([the catalogue](protocols.md)) -- and what it speaks opens nothing by
-itself: written without `reachable_from`, it is refused
-([services](#a-program-runs-as-a-service-of-its-own)).
-
-Opening something therefore always names a network, and the default is closed.
-Because there is only one way to say it, there is no second way to say it by
-accident — which is how ports get left open.
+A service of the operator's own says what it `speaks`, the application
+protocols its program answers in, and never a port -- the ports follow from
+each protocol's standard ([the catalogue](protocols.md)) -- and what it
+speaks opens nothing by itself: written without `reachable_from`, it is
+refused ([services](#a-program-runs-as-a-service-of-its-own)); the internet
+is reached by naming the network it reaches into (Q-336).
 
 ## Blocks
 
@@ -518,18 +516,14 @@ it carries no firmware blobs, because virtual hardware needs none.
 
 ## A finding is acknowledged with a reason, or the build stops
 
-Every finding atomos raises has an identifier, a kind, and a page under
-[`docs/warnings/`](../warnings/README.md) that says why it is raised and what
-to do. One about the configuration's described state holds `atomos validate`
-and `atomos build` until it is acknowledged (decision 0154): a configuration
-that knows of it, and is right anyway, says so by the identifier -- and, where
-the entry raises one for each network, pool, account or port, by the
-`subject` it is about -- names the digest of the facts it answers, as the
-refusal says it to copy, and says why; all three are required. Each file
-acknowledges what is raised at its own lines: the project's file what its
-networks say, for every machine of the project -- `isolation: none` on a
-network, once, rather than in each provider's file -- and a machine's file
-what is its own:
+A finding about the configuration holds the build until the file
+acknowledges it, by its identifier, its `subject` where it has one, the
+digest of the facts it answers, as the refusal says it to copy, and why
+([S-ACK-1 to S-ACK-7](rules.md#acknowledging-a-deviation)); each finding's
+page under [`docs/warnings/`](../warnings/README.md) says why it is raised
+and what to do. A finding raised at a line of the project's file is
+acknowledged there, once for every machine of the project -- `isolation:
+none` on the project's network, rather than in each provider's file:
 
 ```yaml
 # atomos.project.yaml
@@ -553,6 +547,9 @@ acknowledge:
     because: the visitors' telephones cast to the lobby's screens directly
 ```
 
+and a machine's file what is its own; a gateway that knows one of its
+findings:
+
 ```yaml
 # gw01.atomos.yaml
 networks:
@@ -570,10 +567,7 @@ vault:
 ```
 
 The finding is then said as acknowledged, with the reason, and the build's
-record keeps both. What is about an operation rather than the
-configuration — the archive's answer, the cache, a recovery key's use — is
-recorded and shown and cannot be acknowledged, and an acknowledgement
-nothing answers is refused, an error at its line (Q-225)
+record keeps both
 ([acknowledging a finding](../warnings/README.md#acknowledging-a-finding)).
 
 ## The velocity brake limits what administrators do, not who they are
@@ -1271,11 +1265,10 @@ same paths.
 **Level one** is syntax: the file parses, fields exist, types match, unknown
 fields are rejected.
 
-A list that names one thing twice — a package, a group, a key, a network
-something is reachable from — is refused at the second. The repeat adds
-nothing on its own; what it usually shows is two lists merged by hand, where
-the other one said something else as well, and that is worth a second look
-before anything is built.
+A list that names one thing twice -- a package, a group, a key, a network
+something is reachable from -- is refused at the second
+([S-CLASS-15](rules.md#defaults-and-absence)): what a repeat usually shows is
+two lists merged by hand, where the other one said something else as well.
 
 **Level two** is coherence: does the file make sense as a whole? These are the
 errors that do not announce themselves, because both halves are individually
@@ -1288,8 +1281,9 @@ error[contradiction]: gw.yaml:4:14: "backups" is a service user and is granted S
   grant the person who administers the service, not the account the service runs as
 ```
 
-A contradiction names **every** line it involves. Pointing at one of them and
-calling it the error sends the reader to a line that is very likely correct.
+It names every line it involves ([S-ERROR-1](rules.md#errors)): pointing
+at one of them and calling it the error sends the reader to a line that is
+very likely correct.
 
 Master prompt [section 24](../planning/master-prompt.md) lists the classes that
 are searched for, and the search is expected to be systematic rather than

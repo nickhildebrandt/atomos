@@ -1,0 +1,2093 @@
+# The glossary of the configuration language: every word a person writes
+# in a project's file, a machine's file or a settings file, with what it
+# means and where the word comes from (docs/schema/rules.md, S-WORD-3).
+# The glossary in rules.md is generated from this file:
+# `ATOMOS_BLESS=1 cargo test -p atomos-config --test glossary` writes it
+# again, and the test compares it otherwise.
+#
+# `keys`: a row for every key word of the schema, one row for a word however
+# many paths write it.
+#   word       the key, as it is written.
+#   sense      what it means, in one sentence.
+#   form       its grammatical form: singular, plural or mass for a noun;
+#              adjective, participle, verb, preposition, determiner,
+#              conjunction or adverb for the rest.
+#   shape      what it holds (S-SHAPE-1): value, reference, references,
+#              values, entries, block or variant.
+#   variations the stated variations of S-WORD-4 and S-WORD-6 it takes,
+#              where it takes any: relation_word, test_kind, owner_term,
+#              list_reference or both_levels.
+#   source     where the word comes from: english, a word of plain English;
+#              standard or tool, with `reference`, the standard with its
+#              number or the tool whose term it is; atomos, a word of
+#              atomos's own, with `reason`, why no general word names the
+#              thing.
+#   not        the words a reader might write for this sense, which the
+#              language does not use for it (a word may be a key in another
+#              sense: `url` is not `to`).
+#   departure  where the word departs from a rule today, and what ends it.
+# `values`: a row for every enumerated value no catalogue owns, and every
+# reserved word inside a field's domain (S-SHAPE-8), with the key words
+# whose value it is (`keys`).
+# `catalogues`: the values a catalogue owns, as one row naming it.
+#
+# A removed key (rules.md, S-CLASS-12) names nothing there is, and has no
+# row. This file is the one vocabulary of the configuration's words
+# (S-DOC-3): the manual's terminology names a word of it in a term's `code`,
+# and the words of the command line, the code and the interfaces join this
+# file rather than a second one.
+
+keys:
+  - word: acknowledge
+    sense: The warnings a file's lines raise that it knows of, each by its identifier and the digest of the facts it answers, with why the configuration is right anyway, in the project's file for the project's lines and in a machine's file for the machine's.
+    form: verb
+    shape: entries
+    source: english
+    not: [exceptions, waivers, suppress, ignore]
+
+  - word: acknowledged
+    sense: An administrator's acknowledgement that a use of the recovery key is known, with why it is right and their signature over both.
+    form: participle
+    shape: block
+    source: english
+
+  - word: address
+    sense: An IPv4 address a machine, a client, a peer or a service has on a network, `192.168.10.5` or with its prefix length `192.168.10.1/24`, or in a test an address a name is to resolve to; a machine's address on a network may be `dhcp`, a word no address spells.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 791
+    not: [ip, host]
+    departure: Two value types under one word, an address and an address with its prefix length (S-VALUE-1 keeps them apart); roadmap M3.247 decides it.
+
+  - word: address_from
+    sense: Where a machine behind somebody else's NAT asks what its public address is, an HTTPS URL that answers with the address alone.
+    form: singular
+    shape: value
+    source: atomos
+    reason: No general word names the place a dynamic DNS client asks for its own public address; the clients each coin one (ddclient's `web`, inadyn's `checkip-server`), and the compound says what is asked and that it comes from there.
+    not: [checkip, web, ip_url]
+
+  - word: administrator_grants
+    sense: The brake's limits, rates such as `2/h` or `10/d`, on administrators added, given another key or more days, or the recovery key replaced, by one administrator or under `project` by all together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: administrator_key
+    sense: The one key chord that leads out of a graphical kiosk to the second console's login prompt, two or more of `Ctrl`, `Alt`, `Shift` and `Super` and a function key, joined by `+`.
+    form: singular
+    shape: value
+    source: english
+    not: [escape_key, exit_key, hotkey, shortcut]
+
+  - word: administrator_removals
+    sense: The brake's limits, rates such as `2/h` or `10/d`, on administrators taken away or their days cut, by one administrator or under `project` by all together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: administrators
+    sense: The project's administrators, each with their mail address, their public key, its days, the rights they hold and who admitted them, the one list of who is one.
+    form: plural
+    shape: entries
+    source: english
+    not: [admins, operators, owners]
+
+  - word: admission
+    sense: The digest of the signature over the admission a use of the recovery key made, `SHA256:...`, naming that admission and no other.
+    form: singular
+    shape: value
+    source: english
+
+  - word: admitted
+    sense: Who admitted an administrator to their rights, with their signature over the entry, and in a use of the recovery key the administrator that use admitted, by name.
+    form: participle
+    shape: block
+    source: english
+    departure: An administrator's `admitted` is a block and a use of the recovery key's a reference, two shapes; both records leave the file for the signed ledger (M9.43).
+
+  - word: adopt
+    sense: Whether the installer takes a pool already on the disks as it is rather than creating it anew, in the settings file.
+    form: verb
+    shape: value
+    source: english
+    not: [import, reuse, existing]
+    departure: A yes/no named by a verb where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it.
+
+  - word: allow
+    sense: The URL prefixes a kiosk's page may go to besides its own origin, `https://*.example.com` for a domain and every name below it, `https://example.com/docs/` for the addresses whose path begins so.
+    form: verb
+    shape: values
+    source: english
+    not: [allowlist, whitelist]
+
+  - word: allowances
+    sense: The names the threat feeds never block, each with why it is safe and for which networks' clients, on one machine's resolver or on the resolver of every machine of the project.
+    form: plural
+    shape: entries
+    source: english
+    not: [allowlist, whitelist, exceptions]
+
+  - word: anonymous_aggregates
+    sense: In the project's `retention`, how long counters and trends with no person in them are kept, a duration in whole days, `397d`.
+    form: plural
+    shape: value
+    source: english
+    not: [aggregates, statistics, metrics]
+
+  - word: audit
+    sense: What a test has an auditor find nothing weak in, asked from `from` at `network`, `ssh` for the machine's SSH server or a TLS server by its name, on port 443 or the port after a colon.
+    form: singular
+    shape: value
+    source: english
+    not: [scan, check]
+
+  - word: authenticated
+    sense: Whether the answer to a test's `resolves` is to come with the resolver's statement that it checked the answer's DNSSEC signatures, the AD bit.
+    form: participle
+    shape: value
+    source: standard
+    reference: RFC 4035
+    not: [validated, secure]
+
+  - word: authentication
+    sense: The method by which a PPPoE session proves who it is to the provider, `pap`, `chap` or `ms_chap_v2`, negotiated strongest first where it is not written.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 1661
+    not: [auth, method]
+
+  - word: authority
+    sense: The certificate of the authority that certifies the telemetry receiver outside the project's domain, in PEM, the one authority its certificate is checked against.
+    form: singular
+    shape: value
+    source: english
+    not: [ca, ca_certificate, trust, root]
+
+  - word: backup
+    sense: How often the project's machines are backed up and how long their hub keeps a backup, written where a pool of the project holds backups.
+    form: singular
+    shape: block
+    source: english
+    not: [backups, schedule, retention]
+
+  - word: backup_reductions
+    sense: The brake's limits, rates such as `2/h` or `10/d`, on backups deleted, retention cut, a backup destination taken away or a deletion lock lifted, by one administrator or under `project` by all together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: because
+    sense: Why something is right anyway, a sentence on one line, for an acknowledged warning, a name the threat feeds let through, or an acknowledged use of the recovery key.
+    form: conjunction
+    shape: value
+    source: english
+    not: [reason, comment, justification]
+
+  - word: between
+    sense: The two machines of the project a link joins, by their names.
+    form: preposition
+    shape: references
+    variations: [relation_word]
+    source: english
+
+  - word: blank_after
+    sense: How long a kiosk's screen stays lit with nobody touching the machine before the compositor turns its output off.
+    form: participle
+    shape: value
+    source: english
+    not: [screen_timeout, idle_timeout, dpms, blank]
+
+  - word: body
+    sense: The content a request carries in a test, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 9110
+    not: [data, payload, content]
+
+  - word: bonds
+    sense: Network adapters bundled into one link by the Linux kernel's bonding driver, each bond by its name for a network's `socket` to name, in a machine's file and, by the adapters' hardware addresses, in its settings file.
+    form: plural
+    shape: entries
+    source: tool
+    reference: the Linux kernel's bonding driver
+    not: [teams, lags, aggregates]
+
+  - word: brake
+    sense: The velocity brake, for each class of security-critical acts how many one administrator, and all administrators together, may make in an hour and in a day before the next waits for an approval.
+    form: singular
+    shape: block
+    source: atomos
+    reason: The owner's word for the mechanism (Q-481, one global velocity brake); "rate limit" already names a service's limits per client.
+    not: [rate_limit, throttle, quota]
+
+  - word: by
+    sense: The machine of the project a project's test is asked by, or the administrator who admitted, vouched for, acknowledged or replaced something, by name.
+    form: preposition
+    shape: reference
+    variations: [relation_word]
+    source: english
+
+  - word: cache
+    sense: How much of the build machine's disk the project's builds may keep in the build cache, kept to what an image or a record still uses where it is not written.
+    form: singular
+    shape: block
+    source: english
+    not: [build_cache, store]
+
+  - word: capacity
+    sense: The room a virtual machine's pool's partition offers on the disk the build makes, sparse until written, an extent and not a bound.
+    form: singular
+    shape: value
+    source: english
+    not: [size, disk_size]
+
+  - word: certificate_revocations
+    sense: The brake's limits, rates such as `2/h` or `10/d`, on certificates revoked, by one administrator or under `project` by all together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: collection
+    sense: The organisation's own TAXII 2.1 collection a threat entry takes instead of a feed, by its URL.
+    form: singular
+    shape: value
+    source: standard
+    reference: TAXII 2.1 (OASIS)
+    not: [feed_url, taxii, source]
+
+  - word: command
+    sense: A program to run with no shell, as a list of its absolute path and its arguments, for a variable's value on the build machine, a service, a kiosk's application, or a test that holds where the program ends with 0.
+    form: singular
+    shape: values
+    variations: [test_kind]
+    source: english
+    not: [exec, cmd, run]
+
+  - word: concurrent
+    sense: How many forwarded connections each client of a network may have at once.
+    form: adjective
+    shape: value
+    source: english
+    not: [max_connections, limit, at_once]
+
+  - word: connections
+    sense: What each client of a network may have forwarded through its provider, connections at once and new ones a second, where it differs from what every client may.
+    form: plural
+    shape: block
+    source: english
+    not: [conntrack, limits]
+    departure: A block named by a plural noun where S-BLOCK-2 asks for a singular one; roadmap M3.247 decides it.
+
+  - word: containment
+    sense: The brake's limits, rates such as `2/h` or `10/d`, on machines contained, by one administrator or under `project` by all together.
+    form: mass
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+    not: [quarantine, isolation]
+
+  - word: contains
+    sense: What a test's `file`, page or line `logged_by` a unit is to hold, a line or a part of one.
+    form: verb
+    shape: value
+    source: english
+    not: [matches, includes, pattern]
+
+  - word: countries
+    sense: The countries the internet may reach a service's ports from, each by its ISO 3166-1 alpha-2 code in capitals, narrowing a network in `reachable_from` that the internet reaches into.
+    form: plural
+    shape: values
+    source: standard
+    reference: ISO 3166-1 alpha-2
+    not: [geoip, regions]
+
+  - word: country
+    sense: The country a site is in, by its ISO 3166-1 alpha-2 code, written where its time zone is several countries' and a radio is at it, and the regulatory domain its radios obey.
+    form: singular
+    shape: value
+    source: standard
+    reference: ISO 3166-1 alpha-2
+    not: [regdomain, region]
+
+  - word: created
+    sense: The day a key was made, `YYYY-MM-DD`, an administrator's key, a key it renewed, the recovery key or one the recovery key replaced.
+    form: participle
+    shape: value
+    source: english
+    not: [issued, since, date]
+
+  - word: datasets
+    sense: The ZFS datasets of a pool, each by its name inside the pool and the absolute path it is mounted at.
+    form: plural
+    shape: entries
+    source: tool
+    reference: ZFS
+    not: [subvolumes, volumes, filesystems]
+
+  - word: deletions
+    sense: The brake's limits, rates such as `2/h` or `10/d`, on data deleted, by one administrator or under `project` by all together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: deny
+    sense: The URL prefixes a kiosk's page may not go to though `allow` or its own origin would let it, written as `allow`'s are, the entry that says most of an address deciding and a tie denied.
+    form: verb
+    shape: values
+    source: english
+    not: [blocklist, blacklist, block]
+
+  - word: description
+    sense: Free text for a human reader about the project or a machine; a machine's is one line and becomes `PRETTY_NAME` in its `os-release`.
+    form: singular
+    shape: value
+    source: english
+    not: [comment, summary]
+
+  - word: desktop
+    sense: A graphical desktop session on the machine, for the people it names.
+    form: singular
+    shape: block
+    source: english
+    not: [gui, session]
+
+  - word: device_admissions
+    sense: The brake's limits, rates such as `2/h` or `10/d`, on devices admitted to the project, by one administrator or under `project` by all together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: device_locks
+    sense: The brake's limits, rates such as `2/h` or `10/d`, on devices locked out of the project, by one administrator or under `project` by all together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: dhcp
+    sense: The run of addresses a network's provider hands out by DHCP, `192.168.10.100-192.168.10.200`, and in a test the run an address the machine hands a client on `from` is to fall in, or `any`.
+    form: singular
+    shape: value
+    variations: [test_kind]
+    source: standard
+    reference: RFC 2131
+    not: [pool, range, lease_range]
+
+  - word: digest
+    sense: The SHA-256 digest of the facts an acknowledgement answers, as the refusal of its finding says it to copy, so that the acknowledgement answers those facts alone.
+    form: singular
+    shape: value
+    source: english
+    not: [hash, checksum, fingerprint]
+
+  - word: directory
+    sense: In a test, an absolute path on the machine that is to be a directory.
+    form: singular
+    shape: value
+    source: english
+    not: [dir, folder]
+
+  - word: disk
+    sense: In a test, a path on the machine whose filesystem is to have at least `free` space.
+    form: singular
+    shape: value
+    source: english
+    not: [filesystem, volume]
+
+  - word: disks
+    sense: How many disks a pool needs, and in the settings file the disks a pool is made of, by serial number.
+    form: plural
+    shape: value
+    source: english
+    not: [devices, drives, vdevs]
+    departure: The machine file's `disks` is a count and the settings file's a list of serial numbers; M3.178 renames the settings file's `serials`, and `disks` keeps the count.
+
+  - word: display
+    sense: What a kiosk's application is shown on, `graphical` for a graphical screen or `text` for the first console with no display server, written beside `command` and never beside `url`.
+    form: singular
+    shape: value
+    source: english
+    not: [compositor, screen, output]
+
+  - word: dns
+    sense: The settings of a machine's DNS resolver, where it forwards the names it does not serve, whether it checks DNSSEC, and the names the threat feeds never block, for one machine or for every machine of the project.
+    form: singular
+    shape: block
+    source: standard
+    reference: RFC 1034
+    not: [resolver, nameservers]
+
+  - word: dnssec
+    sense: Whether the machine's resolver checks every answer's DNSSEC signatures against the root's keys before passing it on, written only as `false`, which the build warns of.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 4033
+    not: [validate, validation]
+    departure: A yes/no named by a noun where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it.
+
+  - word: domain
+    sense: The one domain name the project's instance answers to, inside its networks and from the internet, `home.arpa` for a home.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 1034
+    not: [fqdn, zone, hostname]
+
+  - word: dot_files
+    sense: Whether a recursive copy takes along the names beginning with a dot, required beside `recursive` and meaningless without it.
+    form: plural
+    shape: value
+    source: english
+    not: [hidden, include_hidden]
+    departure: A yes/no named by a noun where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it.
+
+  - word: download
+    sense: A rate held apart for what comes back through a machine, to a network's clients through every route from it or through one forwarding rule.
+    form: mass
+    shape: value
+    source: english
+    not: [ingress, downstream]
+
+  - word: dyndns
+    sense: The machine's dynamic DNS, the project's domain kept pointing at the machine's public address by one of two update protocols, written as `dyndns2` or `rfc2136`.
+    form: singular
+    shape: variant
+    source: english
+    not: [ddns, dynamic_dns]
+
+  - word: dyndns2
+    sense: The update URL of a provider that speaks the dyndns2 protocol, `https://.../nic/update`, written in place of `rfc2136` as the kind of a machine's `dyndns`.
+    form: singular
+    shape: value
+    source: tool
+    reference: ddclient
+    not: [url, server]
+
+  - word: encrypted
+    sense: Whether a pool is encrypted by ZFS's own encryption with a key derived from the vault, and in a test a TCP port, `tcp/443`, that is to speak TLS.
+    form: participle
+    shape: value
+    variations: [test_kind]
+    source: english
+    not: [encryption, tls]
+
+  - word: every
+    sense: How often something is done, a duration, the project's backups in whole days.
+    form: determiner
+    shape: value
+    source: english
+    not: [interval, period, frequency]
+
+  - word: expires
+    sense: The day something stops counting, `YYYY-MM-DD`, an administrator's key signing until the day before, the day a key it renewed expired, or the last day an acknowledgement answers.
+    form: verb
+    shape: value
+    source: english
+    not: [expiry, valid_until, not_after]
+
+  - word: external
+    sense: Whether something lies outside the organisation's own reach, an administrator who is none of its staff or a pool whose members may be on a disk anybody can take out, USB, an SD card, Thunderbolt or IEEE 1394.
+    form: adjective
+    shape: value
+    source: english
+    not: [contractor, removable]
+
+  - word: feed
+    sense: A threat feed, by the catalogue's word, `feodo`, `urlhaus`, `threatfox` or `drop`; a threat entry writes it or a `collection`.
+    form: singular
+    shape: value
+    source: english
+    not: [list, blocklist, source]
+
+  - word: file
+    sense: A file by its path, a variable's value read and trimmed from the build machine, a machine's configuration file beside the project's, or in a test an absolute path on the machine that is to be a file.
+    form: singular
+    shape: value
+    variations: [test_kind]
+    source: english
+    not: [path, filename]
+
+  - word: file_cache
+    sense: The share of the memory left once what the machine runs has its share that its file cache, ZFS's adaptive replacement cache, may take, on a machine with a pool.
+    form: singular
+    shape: value
+    source: english
+    not: [arc, zfs_arc, cache]
+
+  - word: files
+    sense: Files copied into the image at build time, each from a path on the build machine to an absolute path in the image, and in a test the files it places on the machine just before it is asked and removes after.
+    form: plural
+    shape: entries
+    source: english
+    not: [copies, assets]
+
+  - word: fingerprint
+    sense: The fingerprint of the key of the administrator a use of the recovery key admitted, `SHA256:...` as OpenSSH prints it.
+    form: singular
+    shape: value
+    source: tool
+    reference: OpenSSH
+    not: [hash, digest]
+
+  - word: firewall
+    sense: What the machine lets one network reach of another through it, and at what rates.
+    form: singular
+    shape: block
+    source: english
+    not: [filter, nftables, acl]
+
+  - word: free
+    sense: How much space a test's `disk` is to have free at least, a size, `1GiB`.
+    form: adjective
+    shape: value
+    source: english
+    not: [available, min_free]
+
+  - word: from
+    sense: Where something starts, the network a forwarding rule lets through or a test is asked from, or the path on the build machine a copied file comes from.
+    form: preposition
+    shape: reference
+    variations: [relation_word]
+    source: english
+    not: [source, src]
+
+  - word: gateway
+    sense: The IPv4 address of the next-hop router, beside a machine's fixed address on a network the internet is behind.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 1122
+    not: [router, via, next_hop]
+
+  - word: group
+    sense: A group of accounts by its name, the group owning a copied file, `root` where it is not written, or in a test a group the machine is to know.
+    form: singular
+    shape: value
+    variations: [test_kind]
+    source: standard
+    reference: POSIX.1-2017
+    not: [gid]
+
+  - word: groups
+    sense: The supplementary groups an account is a member of, by their names; its own group is made regardless.
+    form: plural
+    shape: values
+    source: standard
+    reference: POSIX.1-2017
+    not: [gids, memberships]
+
+  - word: hardware
+    sense: The coarse categories of hardware the machine has to work with, which bring their drivers and firmware, `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio` or `wifi`.
+    form: mass
+    shape: values
+    source: english
+    not: [devices, drivers, firmware]
+
+  - word: holds
+    sense: What a pool holds, `backups` or `state`, and in a test whether the asserted property holds or is asked not to.
+    form: verb
+    shape: value
+    source: english
+    departure: A pool's `holds` and a test's `holds` are two senses of one word; M3.178 renames the pool's `purpose`. The test's stays, the owner's word (Q-337 d) and S-BOOLEAN-6's one stated exception.
+
+  - word: host_keys
+    sense: Each single machine's SSH host key as an administrator vouched for it, by the machine's name, which the project's SSH host authority certifies.
+    form: plural
+    shape: entries
+    source: tool
+    reference: OpenSSH
+    not: [known_hosts, fingerprints]
+
+  - word: hostname
+    sense: What the machine is called, in its settings file where the file names it, left out for a class's device.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 1123
+    not: [name, host]
+
+  - word: http
+    sense: In a test, a page by its URL that the machine answers with `status`, asked with `method` and `body`, holding `contains` or what `json` selects where the test says so, asked from `from` at the machine's address on `network`.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 9110
+    not: [url, web, page]
+
+  - word: identity_changes
+    sense: The brake's limits on changes to persons' identities, a list of rates per hour or per day, for one administrator or, under `project`, for every administrator together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: instances
+    sense: How many machines one entry of the project is, `one` for a single machine with an identity of its own, `many` for a class of any number told apart by the installer, or `pair` for a router pair built from one file.
+    form: plural
+    shape: value
+    source: english
+    not: [replicas, count, kind]
+
+  - word: internet
+    sense: What the internet is to a network, for every machine on it, `none` where it is not behind the network, `outbound` where it is reached through somebody else's address translation, or `exposed` where it reaches into the network.
+    form: mass
+    shape: value
+    source: english
+    not: [wan, public]
+
+  - word: isolation
+    sense: What a network keeps apart, its clients unless written `none`, where they reach each other as hosts on one wire do.
+    form: mass
+    shape: value
+    source: english
+    not: [isolate, client_isolation, ap_isolation]
+
+  - word: journal
+    sense: In a test, a unit's journal since the machine started, the lines the test asks of.
+    form: singular
+    shape: block
+    variations: [test_kind]
+    source: tool
+    reference: systemd
+    not: [log, logs, logging, syslog]
+
+  - word: json
+    sense: In a test, a JSONPath query into an answer that is a JSON document, selecting the node the test asks of.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 9535
+    not: [path, jsonpath, query, select]
+
+  - word: keep
+    sense: How long something is kept before it is deleted, a duration in whole days, `90d`, for a backup on its hub.
+    form: verb
+    shape: value
+    source: english
+    not: [retention, max_age]
+
+  - word: kernel
+    sense: In a test, a loaded kernel module, by its name.
+    form: singular
+    shape: value
+    source: atomos
+    reason: The general word is the Linux kernel's `module` (lsmod, modprobe), which the owner keeps for atomos's own modules, so the test is named for the kernel the module is loaded into.
+    not: [module, kmod]
+
+  - word: key
+    sense: A cryptographic key a field names, either a secret one a service is asked with, as a `vault:` reference, or the public half of a key pair as OpenSSH or WireGuard writes it.
+    form: singular
+    shape: value
+    source: english
+    not: [secret, token, api_key]
+    departure: A public key (an administrator's, the recovery key's and the keys it replaced, a WireGuard peer's, a machine's SSH host key) and a secret by vault reference (a threat feed account's, a threat collection's credentials, the location service's, an RFC 2136 update's) are two types under one word; the word keeps the vault sense, the administrators' and recovery keys leave the project's file with the signed ledger (M9.43), foreign peers become runtime data (Q-487), and a new field holding a public key is `public_key`.
+
+  - word: key_name
+    sense: The name of the shared TSIG key an RFC 2136 dynamic update is signed with, as the DNS server knows it.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 8945
+
+  - word: keyboard
+    sense: The keyboard layout of the machine's console and graphical session, by its XKB layout name, `de`.
+    form: singular
+    shape: value
+    source: english
+    not: [keymap, xkb_layout]
+
+  - word: keys
+    sense: The public keys an SSH account logs in with, each as an OpenSSH `.pub` file holds it, or `generate` for a pair the build makes.
+    form: plural
+    shape: values
+    source: tool
+    reference: OpenSSH
+    not: [authorized_keys, public_keys]
+
+  - word: kiosk
+    sense: One page, by its URL, or one program, shown full-screen on the machine's display as one user and nothing else.
+    form: singular
+    shape: variant
+    source: english
+    not: [appliance, signage]
+
+  - word: label
+    sense: A filesystem to mount, by the label it carries, as `blkid` and `/dev/disk/by-label` show it, written instead of its `uuid`.
+    form: singular
+    shape: value
+    source: tool
+    reference: util-linux
+
+  - word: latency
+    sense: In a test, a TCP port of the machine's whose connection set-up time, the median of five tries asked from `from` at its address on `network`, is to be at most `within`.
+    form: mass
+    shape: value
+    source: english
+    not: [delay, rtt]
+
+  - word: latitude
+    sense: A position's angle north of the equator in decimal degrees, from -90 to 90, on the WGS 84 datum a map shows.
+    form: singular
+    shape: value
+    source: standard
+    reference: WGS 84 (NGA.STND.0036)
+    not: [lat]
+
+  - word: layout
+    sense: The checksum of the storage layout a machine was installed against, which the settings file records so that no update changes the layout unnoticed.
+    form: singular
+    shape: value
+    source: english
+    not: [storage, partitioning]
+
+  - word: link
+    sense: In a test, a path on the machine that is a symbolic link, pointing where `to` says.
+    form: singular
+    shape: value
+    source: english
+    departure: A test's `link` (a symbolic link) and the project's `links` (WireGuard links between sites) are two senses of one word; M3.178 renames the test's `symlink`.
+
+  - word: links
+    sense: The project's WireGuard tunnels between sites, each joining two single machines that provide their sites' networks, declared once and carried by both ends.
+    form: plural
+    shape: entries
+    source: english
+    not: [tunnels, vpns, site_to_site]
+
+  - word: listening
+    sense: In a test, a port, `tcp/22`, that something on the machine listens on, asked of the machine itself whatever its firewall lets through.
+    form: participle
+    shape: value
+    source: tool
+    reference: iproute2
+    not: [open, bound]
+
+  - word: locale
+    sense: The machine's locale, a POSIX locale name with its character set, `de_DE.UTF-8`.
+    form: singular
+    shape: value
+    source: standard
+    reference: POSIX.1-2017
+    not: [language, lang]
+
+  - word: location
+    sense: How the project's desktops find out where they are, the service they ask and the key it needs, written where a machine of the project has a desktop session.
+    form: singular
+    shape: block
+    source: tool
+    reference: GeoClue
+    not: [geolocation, position]
+
+  - word: logged_by
+    sense: In a test beside `command`, the systemd unit, `office-check.service`, whose journal is to hold a line with `contains` in it after the command has run.
+    form: participle
+    shape: value
+    source: english
+    not: [unit, journal]
+
+  - word: longitude
+    sense: A position's angle east of the prime meridian in decimal degrees, from -180 to 180, on the WGS 84 datum a map shows.
+    form: singular
+    shape: value
+    source: standard
+    reference: WGS 84 (NGA.STND.0036)
+    not: [lon, lng]
+
+  - word: lookup
+    sense: The service a desktop asks for its position from the access points around it and its public address, `beacondb` or `google`, or `none` to ask nobody.
+    form: singular
+    shape: value
+    source: english
+    not: [provider, service, geolocation]
+
+  - word: machine
+    sense: The machine an entry is about, by its name in the project, a single machine or a member of a router pair by its own name.
+    form: singular
+    shape: reference
+    source: english
+    not: [host, node]
+
+  - word: machines
+    sense: The machines of the project, each declared once with its name, file, site and instances, and named elsewhere by those names, as the machines an administrator's right is held on.
+    form: plural
+    shape: entries
+    variations: [list_reference]
+    source: english
+    not: [hosts, nodes]
+
+  - word: made
+    sense: The record of the recovery key's making, the administrator who vouched for it, by name, and their signature over it.
+    form: participle
+    shape: block
+    source: english
+
+  - word: mail
+    sense: A person's mail address, a plain address as RFC 5322 writes one, where they are told what needs them.
+    form: mass
+    shape: value
+    source: standard
+    reference: RFC 5322
+    not: [email, e-mail, contact]
+
+  - word: memory
+    sense: In a test, the memory the machine has available, at least, as a size, `256MiB`.
+    form: mass
+    shape: value
+    source: english
+    not: [ram]
+
+  - word: message_id
+    sense: The identifier a journal line carries, `MESSAGE_ID`, 32 hexadecimal digits in small letters, which a test's line is to carry.
+    form: singular
+    shape: value
+    source: tool
+    reference: systemd (journal field MESSAGE_ID)
+    not: [id, message, event]
+
+  - word: method
+    sense: What a request in a test asks with, `GET` unless written.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 9110
+    not: [verb, request]
+
+  - word: minimum_length
+    sense: The fewest characters a password a person of the project chooses may have, 15 unless written.
+    form: singular
+    shape: value
+    source: standard
+    reference: NIST SP 800-63B-4
+    not: [min_length, min_chars]
+
+  - word: mirrored
+    sense: Whether a pool keeps every block on two disks, as a ZFS mirror, so that a checksum error is repaired from the other copy and not merely found.
+    form: participle
+    shape: value
+    source: tool
+    reference: ZFS
+    not: [redundant, raid1]
+
+  - word: mode
+    sense: A file's permission bits in octal, quoted, `0644`, as POSIX writes them, or a bond's mode, one of the bonding modes the Linux kernel's driver names.
+    form: singular
+    shape: value
+    variations: [owner_term]
+    source: tool
+    reference: the Linux kernel's bonding driver and POSIX chmod
+    not: [permissions, policy]
+
+  - word: mount
+    sense: In a test, a path on the machine that something is mounted on.
+    form: singular
+    shape: value
+    source: english
+    not: [mountpoint, mount_point]
+
+  - word: mounts
+    sense: Filesystems that exist already, each mounted at its `path` and found by its UUID or its label, never by a device path.
+    form: plural
+    shape: entries
+    source: english
+    not: [fstab, volumes, filesystems]
+
+  - word: name
+    sense: What a thing is called where an entry declares it (the project, a site, a room, a network, a machine, a WireGuard peer, a link, a test, an administrator, an account, a bond, a service, a pool, a dataset) by the grammar of names, and in a DNS allowance the domain name let through.
+    form: singular
+    shape: value
+    source: english
+    not: [id, label]
+    departure: In a DNS allowance the word holds a domain name, a type of its own beside the grammar of names (S-NAME-1); roadmap M3.247 decides it.
+
+  - word: network
+    sense: A network the project declares, by its name, the one a machine's attachment or the settings file's wiring is to, or the one a test is asked at.
+    form: singular
+    shape: reference
+    source: english
+    not: [net, lan]
+
+  - word: networks
+    sense: The networks of the project, each declared once in the project's file under its name, attached in a machine's file, wired to an adapter in the settings file, and listed by name where a DNS allowance holds for their clients.
+    form: plural
+    shape: entries
+    variations: [both_levels, list_reference]
+    source: english
+
+  - word: new
+    sense: How many new forwarded connections each client of a network may start a second, a rate, `256/s`, with four seconds' worth allowed at once.
+    form: adjective
+    shape: value
+    source: tool
+    reference: nftables
+    not: [rate, per_second]
+
+  - word: ntp
+    sense: In a test, the network at whose address of the machine its clock answers an NTP time request sent from `from`.
+    form: singular
+    shape: reference
+    source: standard
+    reference: RFC 5905
+    not: [time, clock]
+
+  - word: "on"
+    sense: In a project's test, the machine of the project the test is of, and in a recorded use of the recovery key, the day it was used.
+    form: preposition
+    shape: reference
+    source: english
+    departure: "`on` is a word YAML 1.1 reads as true (S-WORD-5), and names two things, a test's machine and the day of a use of the recovery key; M3.178 renames the test's `of`, and the recovery's leaves the file for the signed ledger (M9.43)."
+
+  - word: owner
+    sense: The user who owns a file the build or a test places, by name, `root` unless written.
+    form: singular
+    shape: reference
+    source: standard
+    reference: POSIX.1-2017
+    not: [user, uid]
+
+  - word: package
+    sense: A Debian package by its name, the one a service's program comes in, or one a test asks to be installed.
+    form: singular
+    shape: value
+    variations: [test_kind]
+    source: tool
+    reference: Debian
+    not: [pkg]
+
+  - word: packages
+    sense: Debian packages to install on the machine, by their names, without the packages they recommend.
+    form: plural
+    shape: values
+    source: tool
+    reference: Debian
+    not: [pkgs, software]
+
+  - word: parse
+    sense: How a variable's command output or file contents is read where it is not text, `yaml`, which takes JSON too.
+    form: verb
+    shape: value
+    source: english
+    not: [format, decode, as]
+
+  - word: passphrase
+    sense: A Wi-Fi network's WPA passphrase, as a `vault:` reference, never the passphrase itself.
+    form: singular
+    shape: value
+    source: standard
+    reference: IEEE 802.11
+    not: [psk, password, key]
+
+  - word: password
+    sense: A password an account logs in with, a PPPoE session's or a dynamic DNS account's, as a `vault:` reference, never the password itself.
+    form: singular
+    shape: value
+    source: english
+    not: [secret, pass]
+
+  - word: passwords
+    sense: The project's one policy for every password a person of it chooses, written only where it departs from the standard.
+    form: plural
+    shape: block
+    source: english
+    not: [password_policy, policy]
+    departure: A block named by a plural noun where S-BLOCK-2 asks for a singular one; roadmap M3.247 decides it.
+
+  - word: path
+    sense: The absolute path on the machine a filesystem or a dataset is mounted at.
+    form: singular
+    shape: value
+    source: english
+    not: [mountpoint, mount_point, where]
+
+  - word: peers
+    sense: The devices that may join a network through WireGuard, each with its name, its address on the network and its public key.
+    form: plural
+    shape: entries
+    source: tool
+    reference: WireGuard
+    not: [clients, devices]
+
+  - word: people
+    sense: How many people work from a site, its headcount, which the continuity analysis weighs an outage by.
+    form: plural
+    shape: value
+    source: english
+    not: [headcount, staff, users]
+
+  - word: personal_detail
+    sense: In the project's `retention`, how long what names a person or a client -- flow records, DNS queries, an application's own logs -- is kept, a duration in whole days, `7d`.
+    form: mass
+    shape: value
+    source: english
+    not: [personal_data, pii]
+
+  - word: ping
+    sense: In a test, a network on which a host answers an ICMP echo request sent from `from` through the machine.
+    form: singular
+    shape: reference
+    source: tool
+    reference: iputils ping
+    not: [echo, icmp]
+
+  - word: pool
+    sense: A ZFS pool of the machine, by its name, whose disks an entry of the settings file binds.
+    form: singular
+    shape: reference
+    source: tool
+    reference: ZFS
+    not: [zpool]
+
+  - word: pools
+    sense: The machine's ZFS pools, each declared with its name in the machine's file and bound to its disks in the settings file, an ordered list because pools are partitioned in the order written.
+    form: plural
+    shape: entries
+    variations: [both_levels]
+    source: tool
+    reference: ZFS
+    not: [zpools, volumes]
+
+  - word: port
+    sense: A TCP or UDP port, `tcp/22`, that a test asks to answer or a forwarding is asked on, or the UDP port a WireGuard network's provider or a link's ends answer on.
+    form: singular
+    shape: value
+    variations: [test_kind]
+    source: standard
+    reference: RFC 9293 and RFC 768
+    not: [socket, adapter]
+    departure: A WireGuard network's and a link's `port` is a bare number, `51820`, where every other port is written with its protocol, `tcp/22`; M3.177 makes it `udp/51820`.
+
+  - word: ports
+    sense: TCP or UDP ports, each `tcp/80` or `udp/53`, that a forwarding permission is narrowed to.
+    form: plural
+    shape: values
+    source: standard
+    reference: RFC 9293 and RFC 768
+
+  - word: position
+    sense: Where a site or a room is, by latitude and longitude, and the radius its machines are within, the project's own record and never told to an application.
+    form: singular
+    shape: block
+    source: english
+    not: [location, coordinates, geo]
+
+  - word: pppoe
+    sense: A PPPoE session a machine's network is reached through, with the account it logs in with, in place of a fixed or DHCP address.
+    form: singular
+    shape: block
+    source: standard
+    reference: RFC 2516
+
+  - word: priority
+    sense: A default route's place among the machine's several, `1` for the one it goes out by first.
+    form: singular
+    shape: value
+    source: english
+    not: [metric, order, weight]
+
+  - word: process
+    sense: In a test, a process running on the machine, by the command name the kernel gives it (`comm`).
+    form: singular
+    shape: value
+    source: standard
+    reference: POSIX.1-2017
+    not: [pid, program]
+
+  - word: project
+    sense: The brake's limits on every administrator's acts taken together, a field for each class of acts as for one administrator.
+    form: singular
+    shape: block
+    source: english
+    not: [all, global]
+    departure: Under `brake` the word means every administrator together, not the project; M3.178 makes it `together`.
+
+  - word: proprietary
+    sense: Whether the project's images take what is not free (processor microcode, non-free firmware, codecs under patent pools) as one consent for all of it.
+    form: adjective
+    shape: value
+    source: english
+    not: [non_free, unfree, third_party, codecs, firmware]
+
+  - word: publications
+    sense: The brake's limits on versions published for machines, a list of rates per hour or per day, for one administrator or, under `project`, for every administrator together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+    not: [releases, rollouts]
+
+  - word: radius
+    sense: How far from a position's point its machines may be, a distance, `100m`.
+    form: singular
+    shape: value
+    source: english
+    not: [accuracy, tolerance]
+
+  - word: range
+    sense: A project network's addresses as an IPv4 prefix, `192.168.10.0/24`, absent where somebody else hands out the addresses on it.
+    form: singular
+    shape: value
+    source: atomos
+    reason: Coined before the general word was chosen; RFC 4632's `subnet` (Kea, Docker's IPAM) names an address prefix, while a range is a run of addresses, as the language's own `dhcp` is; M3.177 renames it `subnet`.
+    not: [cidr, prefix, network]
+
+  - word: rate
+    sense: A limit on traffic held each way alike, a count or a size per unit of time, on what a network's clients start through its provider or on one forwarding permission as a whole.
+    form: singular
+    shape: value
+    source: english
+    not: [limit, bandwidth, throughput]
+
+  - word: reachable
+    sense: In a test, the ports that answer at the machine's address on `network` asked from `from`, and no others, `[tcp/443]`, or `[]` for none.
+    form: adjective
+    shape: values
+    source: english
+    not: [exposed, open]
+
+  - word: reachable_from
+    sense: The networks, by their names, that reach a thing (the SSH server, a service's ports, the update receiver), none where the list is empty.
+    form: adjective
+    shape: references
+    source: english
+    not: [allowed_from, expose]
+
+  - word: reads
+    sense: The paths on the machine a service reads beyond the system's own files, each read-only to it and required to be there before it starts.
+    form: verb
+    shape: values
+    source: english
+    not: [read_only_paths, volumes, binds]
+
+  - word: recovery
+    sense: The project's one recovery key, its public half, the administrator who vouched for it, every use of it and the keys it replaced.
+    form: mass
+    shape: block
+    source: english
+    not: [break_glass, emergency_key]
+
+  - word: recursive
+    sense: Whether a file entry copies a whole directory tree rather than one file.
+    form: adjective
+    shape: value
+    source: tool
+    reference: GNU coreutils
+    not: [tree, directory]
+
+  - word: renewed
+    sense: The keys an administrator held before the current one, oldest first, each with the days it was valid and its signature renewing it to the next.
+    form: participle
+    shape: entries
+    source: english
+    not: [previous_keys, history]
+    departure: Entries named by a participle where S-BLOCK-2 asks for a plural noun; the records leave the file for the signed ledger (M9.43).
+
+  - word: replaced
+    sense: The day a recovery key was replaced, which is the day its successor was made, written `YYYY-MM-DD`.
+    form: participle
+    shape: value
+    source: english
+    not: [retired]
+
+  - word: replaces_atomos
+    sense: Whether a copied file is meant to take the place of a file atomos writes itself; such a copy is refused unless this says so.
+    form: verb
+    shape: value
+    source: atomos
+    reason: No general word says that an operator's file overrides one atomos owns, and the field stays until conflictdetect and decision 0275 make touching an object atomos owns a conflict finding.
+    not: [force, override]
+    departure: A yes/no named by a verb phrase where S-BOOLEAN-6 asks for an adjective or a participle; the field waits for conflictdetect and decision 0275.
+
+  - word: resolves
+    sense: In a test, a name the machine's resolver is asked to answer with an address, asked from the network `from` at the machine's address on `network`.
+    form: verb
+    shape: value
+    source: standard
+    reference: RFC 1034
+    not: [dns, query]
+
+  - word: retention
+    sense: The project's periods for each class of the data it keeps, `personal_detail`, `security_evidence` and `anonymous_aggregates` (decision 0160), the one block every keeper reads its period from.
+    form: mass
+    shape: block
+    source: english
+    not: [keep, max_age, retention_policy]
+
+  - word: revoked_host_keys
+    sense: The SSH host keys the project has revoked, as OpenSSH public key lines, which every machine and every administrator's client refuses, certified or not.
+    form: plural
+    shape: values
+    source: tool
+    reference: OpenSSH
+
+  - word: rfc2136
+    sense: The server a dynamic DNS record is kept at by DNS UPDATE, the zone's primary, as a name or an address with a port after a colon where it is not 53.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 2136
+    not: [nsupdate]
+
+  - word: right
+    sense: One right of the fixed catalogue an administrator holds, `full`, `rollout`, `enrol`, `diagnostics` or `lock`.
+    form: singular
+    shape: value
+    source: english
+    not: [role, permission, scope]
+
+  - word: rights
+    sense: The rights an administrator holds from their admission on, each held on every machine of the project or on the machines or at the sites it names.
+    form: plural
+    shape: entries
+    source: english
+    not: [roles, permissions, grants]
+
+  - word: role
+    sense: The part a machine plays on a network it is attached to, `provider` where it runs the network -- its addresses, names and time -- or `consumer` where it only joins it.
+    form: singular
+    shape: value
+    source: atomos
+    reason: Words such as 'router', 'server' and 'laptop' are never written in a project, `gateway` is the next hop's address and `client` and `server` name programs, so the two parts a machine plays on a network take atomos's own words; when people's roles are designed (M3.34), this field yields the word to them.
+    not: [client, server, router]
+
+  - word: room
+    sense: The room of its site a machine is in, by the room's name, where the site has rooms.
+    form: singular
+    shape: reference
+    source: english
+    not: [rack, location]
+
+  - word: rooms
+    sense: The parts of a site -- server rooms, floors, buildings -- each a failure domain a machine's entry may name as its `room`, with its position where the project writes one.
+    form: plural
+    shape: entries
+    source: english
+    not: [zones, areas, locations]
+
+  - word: rotated
+    sense: The recovery keys the current one replaced, oldest first, each with the day it was replaced, how many uses it had signed and the signature that links it to its successor.
+    form: participle
+    shape: entries
+    source: english
+    not: [previous_keys, history]
+    departure: Entries named by a participle where S-BLOCK-2 asks for a plural noun; the records leave the file for the signed ledger (M9.43).
+
+  - word: route
+    sense: In a test, a network that traffic sent from the network `from` is asked to reach through the machine, by its name.
+    form: singular
+    shape: reference
+    source: atomos
+    reason: A route is an entry of a routing table, while the test asks that traffic is forwarded through the machine; M3.177 renames it `forwarding`, as the firewall's `routes` becomes `forwarding`.
+    not: [reach, path]
+
+  - word: routes
+    sense: The firewall's permissions to forward traffic through the machine, each from one network to another, narrowed to ports and held to rates where it says so; everything else is denied.
+    form: plural
+    shape: entries
+    source: atomos
+    reason: Each entry permits forwarding from one network to another, which a route, an entry of a routing table, is not; M3.177 renames it `forwarding`, the kernel's forward path and OpenWrt's word, freeing 'route' for routes.
+    not: [rules, policies]
+
+  - word: secret_changes
+    sense: The brake's limits on secrets changed, as counts per hour or per day (`[2/h, 10/d]`), for one administrator or, under `project`, for every administrator together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: secret_reads
+    sense: The brake's limits on secrets read, as counts per hour or per day (`[20/h, 100/d]`), for one administrator or, under `project`, for every administrator together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: security_evidence
+    sense: In the project's `retention`, how long the journal, incidents, containment acts and the audit trail are kept, a duration in whole days, `90d`.
+    form: mass
+    shape: value
+    source: english
+    not: [logs, audit_log]
+
+  - word: servers
+    sense: The time servers the project's machines keep their clocks by, as names or IPv4 addresses, each asked over NTS (RFC 8915).
+    form: plural
+    shape: values
+    source: standard
+    reference: RFC 5905
+    not: [ntp, pool, sources]
+
+  - word: service
+    sense: Whether an account exists for a service rather than for a person, which gives it a system identifier, a group of its own, no password, no login shell and no home.
+    form: singular
+    shape: value
+    source: english
+    not: [system, daemon]
+    departure: A yes/no named by a noun where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it.
+
+  - word: services
+    sense: Programs the operator runs on the machine as services of their own, each with its command, the protocols it speaks and the networks that reach them.
+    form: plural
+    shape: entries
+    source: english
+    not: [daemons, apps, units]
+
+  - word: severity
+    sense: How severe a journal line a test asks of is at least, `emerg` to `debug`, as `journalctl --priority` names them.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 5424
+    not: [priority, level, log_level]
+
+  - word: shell
+    sense: The absolute path of a person's login shell, written for every person and never for a service account, which has none.
+    form: singular
+    shape: value
+    source: tool
+    reference: shadow (useradd --shell, chsh)
+    not: [login_shell, interpreter]
+
+  - word: shell_access
+    sense: The brake's limits on shells opened on machines, as counts per hour or per day (`[10/h, 50/d]`), for one administrator or, under `project`, for every administrator together.
+    form: mass
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: signature
+    sense: A signature over an entry of the administrators' or the recovery key's records, armoured as OpenSSH's `ssh-keygen -Y sign` writes it.
+    form: singular
+    shape: value
+    source: tool
+    reference: OpenSSH
+
+  - word: site
+    sense: The site a machine of the project is at, by its name, derived where the project has a single site.
+    form: singular
+    shape: reference
+    source: english
+    not: [location, place]
+
+  - word: sites
+    sense: The places the project's machines are at, each declared once with its timezone, and named in a right as the sites at whose machines it is held.
+    form: plural
+    shape: entries
+    variations: [list_reference]
+    source: english
+    not: [locations, places, datacenters]
+
+  - word: size
+    sense: How much room something may take at most, a size with its binary unit such as `80GiB`, today the room the project's own builds may keep in the build cache.
+    form: singular
+    shape: value
+    source: english
+    not: [max_size, limit, capacity]
+
+  - word: sleep
+    sense: Whether the machine may enter a sleep state such as suspend or hibernation, `allowed` or `never`.
+    form: mass
+    shape: value
+    source: tool
+    reference: systemd
+    not: [suspend, hibernate, power]
+
+  - word: socket
+    sense: "Where a network reaches the machine, in its file and in the settings file: a network card's hardware address, its PCI slot, or a bond."
+    form: singular
+    shape: value
+    source: atomos
+    reason: Coined before the general word was chosen; "network adapter" (IEEE 802, every operating system's own word for the card) names it, and M3.177 renames it `adapter`.
+    not: [port, interface, nic]
+
+  - word: sockets
+    sense: The network cards a bond joins, each by its hardware address or its PCI slot, in a machine's file and in the settings file.
+    form: plural
+    shape: values
+    source: atomos
+    reason: Coined beside `socket`; "network adapter" (IEEE 802, every operating system's own word for the card) names each, and M3.177 renames it `adapters`.
+    not: [ports, interfaces, nics, slaves]
+
+  - word: speaks
+    sense: The application protocols a service answers in, each by the catalogue's name, `https`, its ports following from the protocol's standard, or with the port the software listens on elsewhere, `postgresql/15432`.
+    form: verb
+    shape: values
+    source: english
+    not: [ports, protocols, listens]
+
+  - word: ssh
+    sense: Remote access to the machine by SSH, the networks the service answers on and the accounts it lets in with their keys.
+    form: singular
+    shape: block
+    source: standard
+    reference: RFC 4251
+    not: [sshd, remote_access]
+
+  - word: ssid
+    sense: The name a wireless network is broadcast under, its service set identifier.
+    form: singular
+    shape: value
+    source: standard
+    reference: IEEE 802.11
+    not: [network_name, essid]
+
+  - word: status
+    sense: In a test, the HTTP status code a page is asked to be answered with, 200 unless written.
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 9110
+    not: [code, status_code]
+
+  - word: subdomain
+    sense: The subdomain of the project's domain a network's own names are under, written as its labels below the domain (`office` for `office.example.com`).
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 1034
+    not: [zone, prefix]
+
+  - word: subject
+    sense: Which of an acknowledged finding's subjects -- a pool, a network, an account or an administrator -- the acknowledgement answers, by its name, where the finding has one.
+    form: singular
+    shape: reference
+    source: english
+    not: [object, target, scope]
+
+  - word: subvolume
+    sense: A btrfs subvolume a mount mounts instead of its filesystem's top, by its path inside the filesystem.
+    form: singular
+    shape: value
+    source: tool
+    reference: Btrfs
+    not: [subvol, dataset]
+
+  - word: sysctl
+    sense: In a test, a kernel parameter asked to hold `value`, by its sysctl name (`net.ipv4.ip_forward`).
+    form: singular
+    shape: value
+    source: tool
+    reference: the Linux kernel's sysctl interface
+    not: [kernel_parameter, tunable]
+
+  - word: tagged
+    sense: Whether a network arrives with IEEE 802.1Q VLAN tags on the card or bond that carries it, in a machine's file and in the settings file.
+    form: participle
+    shape: value
+    source: standard
+    reference: IEEE 802.1Q
+
+  - word: target
+    sense: How the image reaches the machine it runs on, `installation` by the installer or `vm` as a virtual machine's disk.
+    form: singular
+    shape: value
+    source: atomos
+    reason: To every reader a target is a systemd target or a build target, while how the image reaches its machine is its delivery, the code's own word; M3.178 renames it `delivery`.
+    not: [deployment, platform]
+
+  - word: telemetry
+    sense: Where the project's machines ship their journals, an OpenTelemetry receiver reached over OTLP/HTTP, without which nothing leaves a machine.
+    form: mass
+    shape: block
+    source: tool
+    reference: OpenTelemetry
+    not: [monitoring, logging, observability]
+
+  - word: tests
+    sense: The operator's own tests, each a claim of one kind the image carries and its test daemon asks, in a machine's file of that machine and in the project's file of the machine it names.
+    form: plural
+    shape: entries
+    source: english
+    not: [checks, assertions, probes]
+
+  - word: threats
+    sense: The threat feeds the project takes, each a feed by the feed catalogue's word (`feodo`, `drop`) or the organisation's own `collection`, for the resolver and the firewall alike.
+    form: plural
+    shape: entries
+    source: english
+    not: [feeds, blocklists]
+
+  - word: time
+    sense: Where the project's machines take their time from, the servers every machine that takes time from the internet keeps its clock by, over NTS.
+    form: mass
+    shape: block
+    source: english
+    not: [ntp, clock]
+
+  - word: timeout
+    sense: How long a command or a page may take before it is stopped, a duration (`30s`), which for a variable's command may also be `unlimited`.
+    form: singular
+    shape: value
+    source: english
+    not: [limit, deadline]
+
+  - word: timezone
+    sense: The time zone of a site, the clock every machine at it keeps, by its name in the IANA time zone database (`Europe/Berlin`, `UTC`).
+    form: singular
+    shape: value
+    source: tool
+    reference: the IANA time zone database
+    not: [tz, zone]
+
+  - word: tls
+    sense: In a test, a name the machine is asked to serve a TLS certificate for that the world or the instance trusts, on port 443 or on the port after a colon.
+    form: singular
+    shape: value
+    variations: [test_kind]
+    source: standard
+    reference: RFC 8446
+    not: [https, ssl, certificate]
+
+  - word: tls_name
+    sense: The name the DNS resolvers a machine forwards to prove with their certificates when asked over TLS (`dns.quad9.net`), or today `none` for resolvers asked in the clear.
+    form: singular
+    shape: value
+    source: atomos
+    reason: RFC 8310 calls this name the authentication domain name, and the field also holds the sentinel `none`, which switches encryption off; M3.178 moves that switch to the yes/no `dns.tls` beside it, so that `tls_name` holds a name alone.
+    not: [auth_name, server_name, sni]
+
+  - word: to
+    sense: Where something goes, the end its entry relates, the absolute path a copied file is placed at, where a symbolic link points, the network a forwarding permission reaches, or the URL telemetry is sent to.
+    form: preposition
+    shape: value
+    variations: [relation_word]
+    source: english
+    not: [destination, dest, target]
+    departure: Today `to` is a path (a copied file's or a test's file's place, a symbolic link's target), a network (a forwarding permission's destination) and a URL (`telemetry.to`); M3.178 renames the last `url`.
+
+  - word: tunnel
+    sense: What a WireGuard peer sends through its tunnel, `split` for the network it joins alone or `full` for everything.
+    form: singular
+    shape: value
+    source: english
+    not: [allowed_ips, route_all]
+
+  - word: unit
+    sense: In a test, a systemd unit asked to be active, by its name (`wiki.service`).
+    form: singular
+    shape: value
+    source: tool
+    reference: systemd
+    not: [service, daemon]
+
+  - word: unlock
+    sense: How the machine's vault opens at boot, `tpm` by a key the TPM releases, `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual machine's hypervisor hands it.
+    form: verb
+    shape: value
+    source: english
+    not: [open, decrypt, unseal]
+
+  - word: updates
+    sense: How new versions reach the machine, the networks on which its receiver takes the versions an administrator publishes.
+    form: plural
+    shape: block
+    source: english
+    not: [upgrades, rollout]
+    departure: A block named by a plural noun where S-BLOCK-2 asks for a singular one; roadmap M3.247 decides it.
+
+  - word: upload
+    sense: A rate held one way, apart from the other, for what a network's clients send out through the machine, for the network as a whole or for one forwarding permission.
+    form: singular
+    shape: value
+    source: english
+    not: [egress, outbound]
+
+  - word: upstream
+    sense: The DNS resolvers a machine forwards the queries it cannot answer itself to, by address, each asked by how fast it answers, never by the order written.
+    form: adjective
+    shape: values
+    source: english
+    not: [forwarders, resolvers, nameservers]
+
+  - word: url
+    sense: Where something is, as an absolute URL with its scheme, the page a kiosk shows (`https://intranet.example.com`).
+    form: singular
+    shape: value
+    source: standard
+    reference: RFC 3986
+    not: [to, address, link]
+
+  - word: used
+    sense: Every use of the project's recovery key, oldest first, each the signed record of the administrator it admitted and, once given, an administrator's acknowledgement of it.
+    form: participle
+    shape: entries
+    source: english
+    not: [uses, history]
+    departure: Entries named by a participle where S-BLOCK-2 asks for a plural noun; the records leave the file for the signed ledger (M9.43).
+
+  - word: user
+    sense: An account the machine has, by its name, the one a kiosk runs as or one SSH lets in, and in a test one the machine is asked to know.
+    form: singular
+    shape: reference
+    variations: [test_kind]
+    source: english
+    not: [account, owner, login]
+
+  - word: username
+    sense: The name of an account a provider issued, which the machine logs in with, a PPPoE session's or a dyndns2 update service's.
+    form: singular
+    shape: value
+    source: english
+    not: [user, login, account]
+
+  - word: users
+    sense: The accounts of a machine, declared in its file with their groups, and named under `ssh` with the keys each logs in with and under `desktop` as the people who sit at it.
+    form: plural
+    shape: entries
+    source: english
+    not: [accounts, people]
+    departure: The machine's `users` declares accounts as entries, `ssh.users` lists entries keyed by `user`, and `desktop.users` lists names, three shapes in one file; they end with people as runtime data in Identity (M3.34), not with a rename.
+
+  - word: uses
+    sense: How many of the recovery key's recorded uses, counted from the first, a replaced key had made when it was replaced, the uses of it that are taken.
+    form: plural
+    shape: value
+    source: english
+    not: [count, used]
+
+  - word: uuid
+    sense: The UUID a filesystem carries, by which a mount finds it, as `blkid` and `/dev/disk/by-uuid` show it.
+    form: singular
+    shape: value
+    source: tool
+    reference: util-linux
+    not: [device, dev, partuuid]
+
+  - word: valid_for
+    sense: How long a certificate a test asks of stays valid at least, from the moment it is asked.
+    form: participle
+    shape: value
+    source: english
+    not: [min_validity, expires_after, horizon]
+
+  - word: value
+    sense: What a variable is set to, written in the file as any YAML value, and in a test what a `sysctl` is asked to be set to.
+    form: singular
+    shape: value
+    source: english
+    not: [data, setting]
+    departure: A variable's `value` is the one field of any shape (S-SHAPE-1); a test's `value` is text, a second type under the word; roadmap M3.247 decides it.
+
+  - word: variables
+    sense: Named values a file looks up before it is read, each written in it, read from a file or printed by a command on the build machine, for that file alone.
+    form: plural
+    shape: entries
+    source: english
+    not: [vars, params, parameters]
+    departure: Today a map keyed by each variable's name, the one map keyed by data, which S1 refuses; M3.1 makes it a list of entries with `name` first (S2, T4).
+
+  - word: vault
+    sense: The machine's vault, the encrypted store of its secrets, and how it opens at boot.
+    form: singular
+    shape: block
+    source: english
+    not: [keyring, keystore, secrets]
+
+  - word: version
+    sense: In a test, what the installed version of a Debian `package` is asked to begin with.
+    form: singular
+    shape: value
+    source: tool
+    reference: Debian
+    not: [release]
+
+  - word: vlan
+    sense: A network's VLAN identifier, the IEEE 802.1Q VID its frames are tagged with.
+    form: singular
+    shape: value
+    source: standard
+    reference: IEEE 802.1Q
+    not: [vid, vlan_id, tag]
+
+  - word: warning
+    sense: The identifier of the finding an acknowledgement answers, as the finding's page is named (`dns-without-dnssec`).
+    form: singular
+    shape: value
+    source: english
+    not: [finding, id, code]
+
+  - word: way_out
+    sense: Whether a network is the one the machine's traffic to everywhere else leaves by, where it is on several networks a provider routes out.
+    form: singular
+    shape: value
+    source: atomos
+    reason: "Coined for the default route; iproute2's `default`, netplan's `to: default` and NetworkManager's `never-default` name it, and M3.177 renames it `default_route`."
+    not: [wan, primary]
+    departure: A yes/no named by a noun where S-BOOLEAN-6 asks for an adjective or a participle; `default_route`, the word M3.177 gives it, is a noun too; roadmap M3.247 decides it.
+
+  - word: weakenings
+    sense: The brake's limits on settings weakened, as counts per hour or per day (`[1/h, 5/d]`), for one administrator or, under `project`, for every administrator together.
+    form: plural
+    shape: values
+    source: atomos
+    reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: wifi
+    sense: A wireless network the project's machines join, by its SSID and the vault entry of its passphrase.
+    form: mass
+    shape: block
+    source: english
+    not: [wireless]
+    departure: The owner's word is `wlan` (Q-337 c, again 2026-12-22); M3.177 renames the key and the hardware family alike.
+
+  - word: wireguard
+    sense: A network's WireGuard tunnel, the devices that reach the network through it and the UDP port its provider answers on.
+    form: singular
+    shape: block
+    source: tool
+    reference: WireGuard
+    not: [vpn, wg]
+
+  - word: within
+    sense: In a test, the longest a `latency` may take, a duration (`5ms`).
+    form: preposition
+    shape: value
+    source: english
+    not: [max, limit]
+
+  - word: working_directory
+    sense: The directory a variable's command runs in, the configuration's own directory unless written, which may lie outside it.
+    form: singular
+    shape: value
+    source: tool
+    reference: systemd
+    not: [cwd, dir, chdir]
+
+values:
+  - value: allowed
+    sense: A machine may be put to sleep when it is idle.
+    form: participle
+    keys: [sleep]
+    source: english
+    not: [enabled, "yes"]
+
+  - value: any
+    sense: In a test of DHCP, an address from any run the provider hands out, where no run is named.
+    form: determiner
+    keys: [dhcp]
+    source: english
+    not: [all, "*"]
+
+  - value: backups
+    sense: A pool holds the copies a backup hub pulls of other machines.
+    form: plural
+    keys: [holds]
+    source: english
+    not: [data, archive]
+
+  - value: beacondb
+    sense: Positions are looked up with BeaconDB, the free service that answers from the networks a device sees.
+    form: singular
+    keys: [lookup]
+    source: tool
+    reference: BeaconDB
+    not: [mozilla, ichnaea]
+
+  - value: chap
+    sense: A PPP link authenticates by the Challenge Handshake Authentication Protocol.
+    form: singular
+    keys: [authentication]
+    source: standard
+    reference: RFC 1994
+
+  - value: consumer
+    sense: A machine joins a network that another machine, of the project or not, runs.
+    form: singular
+    keys: [role]
+    source: atomos
+    reason: No general word names a machine's part on one network both ways without naming what the machine is; "client" and "server" name programs, "router" and "host" what a machine is (Q-465), and the attachment's field yields the word "role" to people's roles when M3.34 is designed.
+    not: [client, host]
+
+  - value: dhcp
+    sense: A machine's address on a network is the one the network's DHCP server hands it, a word no address can spell.
+    form: singular
+    keys: [address]
+    source: standard
+    reference: RFC 2131
+    not: [auto, dynamic]
+
+  - value: exposed
+    sense: The internet reaches into a network, by a public address or a dialled line.
+    form: participle
+    keys: [internet]
+    source: english
+    not: [public, wan]
+
+  - value: full
+    sense: A tunnel's device sends all its traffic through the tunnel.
+    form: adjective
+    keys: [tunnel]
+    source: english
+    not: [all, default_route]
+
+  - value: generate
+    sense: The build makes the key, in the field that holds its public half, a word no key can spell.
+    form: verb
+    keys: [key, keys]
+    source: english
+    not: [auto, random]
+
+  - value: google
+    sense: Positions are looked up with Google's geolocation service, under the project's key.
+    form: singular
+    keys: [lookup]
+    source: tool
+    reference: the Google Geolocation API
+
+  - value: graphical
+    sense: A kiosk shows its page or application on a graphical display.
+    form: adjective
+    keys: [display]
+    source: english
+    not: [wayland, gui]
+
+  - value: hypervisor
+    sense: A virtual machine's vault opens at boot by a passphrase the hypervisor passes to it.
+    form: singular
+    keys: [unlock]
+    source: english
+    not: [vm, host]
+
+  - value: installation
+    sense: The image reaches its machine by the installer, written to the machine's disks.
+    form: singular
+    keys: [target]
+    source: english
+    not: [bare_metal, pxe, disk]
+
+  - value: many
+    sense: A machine entry is a class, as many devices from one file as are installed.
+    form: determiner
+    keys: [instances]
+    source: english
+    not: [class, fleet]
+
+  - value: ms_chap_v2
+    sense: A PPP link authenticates by Microsoft's Challenge Handshake Authentication Protocol, version 2.
+    form: singular
+    keys: [authentication]
+    source: standard
+    reference: RFC 2759
+    not: [mschap, mschapv2]
+
+  - value: never
+    sense: A machine is never put to sleep, for it must stay reachable.
+    form: adverb
+    keys: [sleep]
+    source: english
+    not: [disabled, "no"]
+
+  - value: none
+    sense: Nothing of what the field names -- no internet on a network, nothing kept apart, no position looked up, and in `tls_name` no name, so plain DNS.
+    form: determiner
+    keys: [internet, isolation, lookup, tls_name]
+    source: english
+    not: ["False", disabled]
+    departure: "In `tls_name` the word switches encryption off, which S-SHAPE-8 admits for no reserved word; M3.178 makes it `tls: false`."
+
+  - value: one
+    sense: A machine entry is a single machine, with its own name and addresses.
+    form: determiner
+    keys: [instances]
+    source: english
+    not: [single]
+
+  - value: outbound
+    sense: A network is behind the internet without being reached from it, a router of somebody else's translating its addresses.
+    form: adjective
+    keys: [internet]
+    source: english
+    not: [nat, private]
+
+  - value: pair
+    sense: A machine entry is a router pair, two machines from one file, `<name>-a` and `<name>-b`.
+    form: singular
+    keys: [instances]
+    source: english
+    not: [cluster, ha]
+
+  - value: pap
+    sense: A PPP link authenticates by the Password Authentication Protocol.
+    form: singular
+    keys: [authentication]
+    source: standard
+    reference: RFC 1334
+
+  - value: passphrase
+    sense: The vault opens at boot by a passphrase a person types at the console.
+    form: singular
+    keys: [unlock]
+    source: english
+    not: [password, pin]
+
+  - value: provider
+    sense: A machine runs a network -- its addresses, its names, its time -- for the machines on it.
+    form: singular
+    keys: [role]
+    source: atomos
+    reason: As `consumer`, its counterpart; "router" and "server" are never written in a project (Q-465), and `gateway` is the next hop's address.
+    not: [server, router, gateway]
+
+  - value: split
+    sense: A tunnel's device sends through the tunnel only what is for the network it joins.
+    form: participle
+    keys: [tunnel]
+    source: english
+    not: [partial]
+
+  - value: ssh
+    sense: In a test of an audit, the machine's SSH server is audited, a word no TLS server name of the test can spell.
+    form: singular
+    keys: [audit]
+    source: tool
+    reference: OpenSSH
+
+  - value: state
+    sense: A pool holds the machine's own state -- its journal, its runtime vault, what its services keep -- where it has several pools.
+    form: mass
+    keys: [holds]
+    source: english
+    not: [data, persistence]
+
+  - value: text
+    sense: A kiosk shows its application on the text console.
+    form: mass
+    keys: [display]
+    source: english
+    not: [console, tty]
+
+  - value: tpm
+    sense: The vault opens at boot by the machine's Trusted Platform Module, the one regular way (Q-405).
+    form: singular
+    keys: [unlock]
+    source: standard
+    reference: ISO/IEC 11889
+    not: [auto]
+
+  - value: unlimited
+    sense: A limit that may be lifted is lifted, written where a duration goes.
+    form: adjective
+    keys: [timeout]
+    source: english
+    not: [none, "0", "-1", forever]
+
+  - value: vm
+    sense: The image reaches its machine as the disk of a virtual machine.
+    form: singular
+    keys: [target]
+    source: english
+    not: [virtual_machine, guest]
+
+  - value: yaml
+    sense: A variable's file or command output is read as YAML, and JSON with it, as JSON is YAML's subset.
+    form: singular
+    keys: [parse]
+    source: standard
+    reference: YAML 1.2.2
+    not: [json, structured]
+
+catalogues:
+  - catalogue: bonding modes
+    sense: How a bond's adapters share the traffic, each mode spelt as the Linux kernel's bonding driver spells it, but for `lacp`, the protocol of IEEE 802.1AX.
+    keys: [mode]
+    source: tool
+    reference: the Linux kernel's bonding driver (Documentation/networking/bonding.rst)
+
+  - catalogue: countries
+    sense: A country, by its two-letter code.
+    keys: [country, countries]
+    source: standard
+    reference: ISO 3166-1 alpha-2
+
+  - catalogue: findings
+    sense: The findings atomos raises, each by its identifier, with its kind and its page under docs/warnings.
+    keys: [warning]
+    source: atomos
+    reason: The catalogue is atomos's own (decision 0154); each identifier names what it finds in general words.
+
+  - catalogue: hardware families
+    sense: "The families of hardware a machine's image carries drivers and firmware for: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio` and `wifi`."
+    keys: [hardware]
+    source: atomos
+    reason: Each family is a set of drivers and firmware of Debian's archive that atomos ships together; no general catalogue groups them so.
+
+  - catalogue: journal severities
+    sense: "How severe a journal line is: `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info` and `debug`, as `journalctl --priority` names them."
+    keys: [severity]
+    source: standard
+    reference: RFC 5424
+
+  - catalogue: kernel modules
+    sense: A loaded kernel module, by the name the kernel gives it.
+    keys: [kernel]
+    source: tool
+    reference: the Linux kernel (modules.dep, /sys/module)
+
+  - catalogue: kernel parameters
+    sense: A kernel parameter, by its sysctl name.
+    keys: [sysctl]
+    source: tool
+    reference: the Linux kernel's sysctl (procps sysctl.conf)
+
+  - catalogue: keyboard layouts
+    sense: A console keyboard layout, by its name.
+    keys: [keyboard]
+    source: tool
+    reference: xkeyboard-config
+
+  - catalogue: locales
+    sense: A locale, by its name.
+    keys: [locale]
+    source: tool
+    reference: the GNU C Library's supported locales
+
+  - catalogue: packages
+    sense: A package of Debian's archive, by its name.
+    keys: [package, packages]
+    source: tool
+    reference: Debian
+
+  - catalogue: protocols
+    sense: The application protocols a service speaks, each with the ports a server of it opens and the judgement the risk analysis reads (docs/schema/protocols.md).
+    keys: [speaks]
+    source: atomos
+    reason: The catalogue is atomos's own (Q-336); each protocol is named as its standard names it, and its ports are the IANA port registry's.
+
+  - catalogue: request methods
+    sense: A request method, as HTTP spells it, `GET` or another.
+    keys: [method]
+    source: standard
+    reference: RFC 9110
+
+  - catalogue: rights
+    sense: The fixed rights an administrator holds -- `full`, `rollout`, `enrol`, `diagnostics`, `lock`.
+    keys: [right, rights]
+    source: atomos
+    reason: The catalogue of acts an administrator signs is atomos's own (decision 0096); each right is named for the act it allows.
+
+  - catalogue: systemd units
+    sense: A unit of systemd, by its name with its suffix.
+    keys: [unit]
+    source: tool
+    reference: systemd
+
+  - catalogue: threat feeds
+    sense: The feeds of names and addresses known to be malicious that a project may take, each by its word.
+    keys: [feed]
+    source: atomos
+    reason: The catalogue is atomos's own (decision 0089), each word its publisher's own name for the feed (`feodo`, `urlhaus`, `threatfox`, `drop`).
+
+  - catalogue: time zones
+    sense: A time zone, by its name in the IANA time zone database.
+    keys: [timezone]
+    source: tool
+    reference: the IANA time zone database

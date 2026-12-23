@@ -2,8 +2,8 @@
 
 //! The manual's one terminology, `manual/terminology.yaml`: each term with
 //! its definition, the words not to use for it, the words a reader may
-//! search for it by, and the word the configuration or the command line
-//! writes it with where that is another. From it come the glossary's
+//! search for it by, and the key word the configuration writes it with
+//! where that is another, a word of `docs/schema/glossary.yaml`. From it come the glossary's
 //! entries and what Vale reads: the vocabulary it accepts, and the words it
 //! replaces with the manual's (§8a).
 
@@ -37,8 +37,8 @@ pub(super) struct Entry {
     /// that the search finds them.
     #[serde(default)]
     pub(super) also: Vec<String>,
-    /// How the configuration or the command line writes it, where that is
-    /// not the term: `reachable_from`.
+    /// The key word the configuration writes it with, where that is not the
+    /// term, a word of `docs/schema/glossary.yaml`: `reachable_from`.
     #[serde(default)]
     pub(super) code: Option<String>,
     /// Written only as it is, even at the start of a sentence: `atomos`.
