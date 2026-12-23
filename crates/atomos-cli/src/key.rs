@@ -377,7 +377,7 @@ fn rotated(
     route.plan();
     let authority = kind == Rotated::SshHostAuthority;
     let files = route.run(making, || {
-        let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+        let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
         if authority {
             ssh_hosts::replacing(project, at_once)?;
         }
