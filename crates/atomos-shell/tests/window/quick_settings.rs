@@ -1,0 +1,1334 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The quick settings, as a person and a screen reader meet them, against
+//! fakes of their owners on the test's bus: the settings daemon (served
+//! from its own introspection, decision 0215), the notification daemon
+//! (which, as the real one, answers the owner of `de.ts13.atomos.Shell`
+//! alone), logind, and the session manager -- the testkit's, the one fake
+//! of `org.gnome.SessionManager` --, the test's bus standing in for the
+//! system bus too. Each fake records what it was asked.
+//!
+//! Requirements: roadmap M22.12 (the quick settings: brightness, Do Not
+//! Disturb, the system row), decision 0215 (the settings daemon's
+//! interface), decision 0217 (each setting through its one owner), M22.94
+//! (the session's end through the session manager), decision 0238 (the
+//! Settings by D-Bus activation). The oracles are the interfaces'
+//! documentation -- `interface.rs`'s, `de.ts13.atomos.Notifications1`'s,
+//! logind's D-Bus API, gnome-session's -- and gnome-shell main's
+//! `quickSettings.js`, `status/system.js`, `status/brightness.js` and
+//! `status/doNotDisturb.js`.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use atomos_desktop_testkit::activation::App;
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::session::{Ending, Services};
+use atomos_shell::application;
+use atomos_shell::panel::Panel;
+use atomos_shell::quick_menu_toggle::QuickMenuToggle;
+use atomos_shell::quick_settings::{
+    self, LOGIND, LOGIND_MANAGER, LOGIND_PATH, NOTIFICATIONS, NOTIFICATIONS_PATH, POWER_INTERFACE,
+    POWER_PATH, QuickSettings, SETTINGS_DAEMON, SHELL,
+};
+use atomos_shell::quick_settings_menu::{
+    self, DO_NOT_DISTURB, LOG_OUT, POWER_OFF, QuickSettingsMenu, RESTART, SETTINGS, SUSPEND,
+};
+use atomos_shell::role::Role;
+use atomos_shell::state::State;
+use atomos_shell_model::quick_settings::Item;
+use glib::translate::IntoGlib;
+
+use crate::launching::bus;
+use crate::panel::panel;
+use crate::{descendants, looks, registered, said, settled, state, test, texts, until};
+
+pub(crate) fn quick_settings_tests() -> Vec<Test> {
+    vec![
+        test(
+            "quick_settings::the_menu_shows_what_its_owners_say",
+            the_menu_shows_what_its_owners_say,
+        ),
+        test(
+            "quick_settings::a_desktop_without_battery_or_backlight",
+            a_desktop_without_battery_or_backlight,
+        ),
+        test(
+            "quick_settings::the_brightness_is_the_settings_daemon_s",
+            the_brightness_is_the_settings_daemon_s,
+        ),
+        test(
+            "quick_settings::a_drag_is_not_pulled_back_by_the_daemon_s_echoes",
+            a_drag_is_not_pulled_back_by_the_daemon_s_echoes,
+        ),
+        test(
+            "quick_settings::do_not_disturb_is_the_notification_daemon_s",
+            do_not_disturb_is_the_notification_daemon_s,
+        ),
+        test(
+            "quick_settings::do_not_disturb_follows_the_shell_s_name",
+            do_not_disturb_follows_the_shell_s_name,
+        ),
+        test(
+            "quick_settings::the_power_menu_offers_what_its_owners_offer",
+            the_power_menu_offers_what_its_owners_offer,
+        ),
+        test(
+            "quick_settings::the_menu_by_keyboard_alone",
+            the_menu_by_keyboard_alone,
+        ),
+        test(
+            "quick_settings::a_menu_toggle_runs_its_setting_and_its_arrow_opens_its_menu",
+            a_menu_toggle_runs_its_setting_and_its_arrow_opens_its_menu,
+        ),
+        test(
+            "quick_settings::the_settings_start_by_activation",
+            the_settings_start_by_activation,
+        ),
+        test(
+            "quick_settings::without_its_buses_the_menu_shows_nothing_of_theirs",
+            without_its_buses_the_menu_shows_nothing_of_theirs,
+        ),
+        test(
+            "quick_settings::the_top_bar_starts_the_quick_settings",
+            the_top_bar_starts_the_quick_settings,
+        ),
+    ]
+}
+
+/// What an owner answers a call: its reply's body, or the bus's error.
+type Answered = Result<Option<glib::Variant>, &'static str>;
+
+/// A call an owner was made: its sender, method and parameters.
+pub(crate) type Call = (String, String, glib::Variant);
+
+/// A fake owner of a name on the test's bus, serving one interface at one
+/// object on a connection of its own, recording each call.
+pub(crate) struct Owner {
+    /// Its connection, closed as it is dropped: its name and object go.
+    connection: gio::DBusConnection,
+    /// Each call it was made, in order.
+    asked: Rc<RefCell<Vec<Call>>>,
+}
+
+impl Owner {
+    /// The owner of `name`, serving `interface` of `xml` at `path`, each
+    /// call answered by `answer` -- its sender, method and parameters --
+    /// and each property read by `read`, written by `write`.
+    fn served(
+        name: &str,
+        path: &str,
+        (xml, interface): (&str, &str),
+        answer: impl Fn(&gio::DBusConnection, &str, &str, &glib::Variant) -> Answered + 'static,
+        read: impl Fn(&str) -> glib::Variant + 'static,
+        write: impl Fn(&gio::DBusConnection, &str, glib::Variant) -> bool + 'static,
+    ) -> Self {
+        let address =
+            gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let connection = gio::DBusConnection::for_address_sync(
+            &address,
+            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+                | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+            None,
+            gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let node =
+            gio::DBusNodeInfo::for_xml(xml).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let info = node
+            .lookup_interface(interface)
+            .unwrap_or_else(|| panic!("no {interface} in the fake's interface"));
+        let asked: Rc<RefCell<Vec<Call>>> = Rc::default();
+        let recorded = asked.clone();
+        let _registration = connection
+            .register_object(path, &info)
+            .method_call(
+                move |connection, sender, _, _, method, parameters, invocation| {
+                    let sender = sender.unwrap_or_default().to_owned();
+                    recorded.borrow_mut().push((
+                        sender.clone(),
+                        method.to_owned(),
+                        parameters.clone(),
+                    ));
+                    match answer(&connection, &sender, method, &parameters) {
+                        Ok(body) => invocation.return_value(body.as_ref()),
+                        Err(error) => invocation.return_dbus_error(error, "refused by the test"),
+                    }
+                },
+            )
+            .property(move |_, _, _, _, property| read(property))
+            .set_property(move |connection, _, _, _, property, value| {
+                write(&connection, property, value)
+            })
+            .build()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let owned = connection
+            .call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "RequestName",
+                Some(&(name, 4_u32).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                -1,
+                gio::Cancellable::NONE,
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!(owned.get::<(u32,)>(), Some((1,)), "{name} is another's");
+        Self { connection, asked }
+    }
+
+    /// The methods it was asked, with their parameters, in order.
+    pub(crate) fn asked(&self) -> Vec<(String, glib::Variant)> {
+        self.asked
+            .borrow()
+            .iter()
+            .map(|(_, method, parameters)| (method.clone(), parameters.clone()))
+            .collect()
+    }
+
+    /// The calls it was made, with their senders.
+    pub(crate) fn calls(&self) -> Vec<Call> {
+        self.asked.borrow().clone()
+    }
+
+    /// Forgets the calls made so far.
+    pub(crate) fn forget(&self) {
+        self.asked.borrow_mut().clear();
+    }
+}
+
+impl Drop for Owner {
+    fn drop(&mut self) {
+        let _ = self.connection.close_sync(gio::Cancellable::NONE);
+    }
+}
+
+/// The settings daemon's published state, as the fake holds it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Power {
+    /// `Brightness`.
+    pub(crate) brightness: i32,
+    /// `Battery`.
+    pub(crate) battery: i32,
+    /// `Charging`.
+    pub(crate) charging: bool,
+}
+
+/// `PropertiesChanged` of the settings daemon's interface, `changed` its
+/// properties.
+fn properties_changed(connection: &gio::DBusConnection, changed: &[(&str, glib::Variant)]) {
+    let dictionary = glib::VariantDict::new(None);
+    for (name, value) in changed {
+        dictionary.insert_value(name, value);
+    }
+    let body = glib::Variant::tuple_from_iter([
+        POWER_INTERFACE.to_variant(),
+        dictionary.end(),
+        Vec::<String>::new().to_variant(),
+    ]);
+    connection
+        .emit_signal(
+            None,
+            POWER_PATH,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            Some(&body),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// A fake settings daemon publishing `power`, served from the daemon's own
+/// introspection; its brightness moves by twenty steps of five.
+pub(crate) fn settings_daemon(power: Power) -> (Owner, Rc<RefCell<Power>>) {
+    let held = Rc::new(RefCell::new(power));
+    let (stepped, read, written) = (held.clone(), held.clone(), held.clone());
+    let owner = Owner::served(
+        SETTINGS_DAEMON,
+        POWER_PATH,
+        (atomos_settingsd::interface::INTROSPECTION, POWER_INTERFACE),
+        move |connection, _, method, _| {
+            let step = if method == "StepUp" { 5 } else { -5 };
+            let reached = (stepped.borrow().brightness + step).clamp(0, 100);
+            stepped.borrow_mut().brightness = reached;
+            properties_changed(connection, &[("Brightness", reached.to_variant())]);
+            Ok(Some((reached,).to_variant()))
+        },
+        move |property| {
+            let power = *read.borrow();
+            match property {
+                "Brightness" => power.brightness.to_variant(),
+                "Battery" => power.battery.to_variant(),
+                "Charging" => power.charging.to_variant(),
+                "OnBattery" => (!power.charging).to_variant(),
+                "Display" => "on".to_variant(),
+                _ => "none".to_variant(),
+            }
+        },
+        move |connection, property, value| {
+            let Some(brightness) = value.get::<i32>().filter(|_| property == "Brightness") else {
+                return false;
+            };
+            written.borrow_mut().brightness = brightness;
+            properties_changed(connection, &[("Brightness", brightness.to_variant())]);
+            true
+        },
+    );
+    (owner, held)
+}
+
+/// The notification daemon's interface for the shell, the part the quick
+/// settings use.
+const NOTIFICATIONS_XML: &str = r#"<node>
+  <interface name="de.ts13.atomos.Notifications1">
+    <method name="State">
+      <arg type="b" direction="out"/>
+      <arg type="u" direction="out"/>
+    </method>
+    <method name="SetDoNotDisturb">
+      <arg type="b" direction="in"/>
+    </method>
+    <signal name="StateChanged">
+      <arg type="b"/>
+      <arg type="u"/>
+    </signal>
+  </interface>
+</node>"#;
+
+/// A fake notification daemon with Do Not Disturb `on`, which answers the
+/// owner of `de.ts13.atomos.Shell` alone, as the real one, and refuses every
+/// asking while `refusing` holds.
+pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<RefCell<bool>>) {
+    let state = Rc::new(RefCell::new(on));
+    let refusing = Rc::new(RefCell::new(false));
+    let (held, refused) = (state.clone(), refusing.clone());
+    let owner = Owner::served(
+        NOTIFICATIONS,
+        NOTIFICATIONS_PATH,
+        (NOTIFICATIONS_XML, NOTIFICATIONS),
+        move |connection, sender, method, parameters| {
+            let shell = connection
+                .call_sync(
+                    Some("org.freedesktop.DBus"),
+                    "/org/freedesktop/DBus",
+                    "org.freedesktop.DBus",
+                    "GetNameOwner",
+                    Some(&(SHELL,).to_variant()),
+                    None,
+                    gio::DBusCallFlags::NONE,
+                    -1,
+                    gio::Cancellable::NONE,
+                )
+                .ok()
+                .and_then(|owner| owner.get::<(String,)>())
+                .map(|(owner,)| owner);
+            if shell.as_deref() != Some(sender) || *refused.borrow() {
+                return Err("org.freedesktop.DBus.Error.AccessDenied");
+            }
+            if method == "SetDoNotDisturb" {
+                let on = parameters.get::<(bool,)>().is_some_and(|(on,)| on);
+                *held.borrow_mut() = on;
+                connection
+                    .emit_signal(
+                        Some(sender),
+                        NOTIFICATIONS_PATH,
+                        NOTIFICATIONS,
+                        "StateChanged",
+                        Some(&(on, 0_u32).to_variant()),
+                    )
+                    .unwrap_or_else(|error| panic!("{}", said(&error)));
+                return Ok(None);
+            }
+            Ok(Some((*held.borrow(), 0_u32).to_variant()))
+        },
+        |_| false.to_variant(),
+        |_, _, _| false,
+    );
+    (owner, state, refusing)
+}
+
+/// `StateChanged` of the notification daemon `owner`, `word` its state,
+/// sent to the shell.
+fn state_changed(owner: &Owner, word: &glib::Variant) {
+    owner
+        .connection
+        .emit_signal(
+            bus().unique_name().as_deref(),
+            NOTIFICATIONS_PATH,
+            NOTIFICATIONS,
+            "StateChanged",
+            Some(word),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// logind's manager, the part the quick settings use.
+const LOGIND_XML: &str = r#"<node>
+  <interface name="org.freedesktop.login1.Manager">
+    <method name="CanSuspend">
+      <arg type="s" direction="out"/>
+    </method>
+    <method name="Suspend">
+      <arg type="b" direction="in"/>
+    </method>
+  </interface>
+</node>"#;
+
+/// A fake logind, saying `suspend` to `CanSuspend`.
+pub(crate) fn logind(suspend: &'static str) -> Owner {
+    Owner::served(
+        LOGIND,
+        LOGIND_PATH,
+        (LOGIND_XML, LOGIND_MANAGER),
+        move |_, _, method, _| match method {
+            "CanSuspend" => Ok(Some((suspend,).to_variant())),
+            _ => Ok(None),
+        },
+        |_| false.to_variant(),
+        |_, _, _| false,
+    )
+}
+
+/// The testkit's session manager on the test's bus, answering the
+/// session's end as `ending` says, what it was asked before forgotten.
+pub(crate) fn session_manager(ending: Ending) -> Services {
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", said(&error)));
+    services.forget();
+    services.end(ending);
+    services
+        .come_back()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    services
+}
+
+/// What the session manager was asked of the session's end after its
+/// first `from` askings.
+fn asked_to_end(session: &Services, from: usize) -> Vec<String> {
+    session.asked_to_end().into_iter().skip(from).collect()
+}
+
+/// Every owner of a laptop's: a battery at 57 % not charging, a backlight
+/// at half, Do Not Disturb off, suspending and the session's end offered.
+pub(crate) struct Laptop {
+    /// The settings daemon.
+    pub(crate) power: (Owner, Rc<RefCell<Power>>),
+    /// The notification daemon.
+    pub(crate) notifications: (Owner, Rc<RefCell<bool>>, Rc<RefCell<bool>>),
+    /// logind.
+    pub(crate) logind: Owner,
+    /// The session manager.
+    pub(crate) session: Services,
+}
+
+/// A laptop's owners on the test's bus.
+pub(crate) fn laptop() -> Laptop {
+    Laptop {
+        power: settings_daemon(Power {
+            brightness: 50,
+            battery: 57,
+            charging: false,
+        }),
+        notifications: notification_daemon(false),
+        logind: logind("yes"),
+        session: session_manager(Ending::Served {
+            reboot: 3,
+            shutdown: 3,
+        }),
+    }
+}
+
+/// `state`'s quick settings following the test's bus, as session and
+/// system bus both, until what the laptop's owners said is shown.
+pub(crate) fn followed(state: &State) -> QuickSettings {
+    let model = state.quick_settings();
+    quick_settings::own_shell_name(&bus());
+    model.follow(&bus(), Some(&bus()));
+    until("the owners read", || {
+        model.brightness() == 50
+            && model.battery() == 57
+            && model.notifications_reached()
+            && model.can_suspend()
+            && model.can_power_off()
+    });
+    model
+}
+
+/// The quick settings menu of `panel`, made by its first opening.
+pub(crate) fn quick_settings_opened(panel: &Panel) -> QuickSettingsMenu {
+    atomos_desktop_testkit::picture::presented(panel)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let button = panel.quick_settings_button();
+    button.popup();
+    settled();
+    button
+        .popover()
+        .and_then(|popover| popover.child())
+        .and_downcast::<QuickSettingsMenu>()
+        .unwrap_or_else(|| panic!("no quick settings menu"))
+}
+
+/// A menu of `model` and `state` in a window of its own, presented: the
+/// reference pictures are drawn there, as the date menu's are.
+pub(crate) fn quick_settings_window(
+    model: &QuickSettings,
+    state: &State,
+) -> (gtk::Window, QuickSettingsMenu) {
+    let menu = QuickSettingsMenu::new(model, state);
+    let window = gtk::Window::builder()
+        .decorated(false)
+        .child(&menu)
+        .css_classes(["quick-settings-window"])
+        .build();
+    window.present();
+    atomos_desktop_testkit::picture::presented(&window)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    (window, menu)
+}
+
+/// Whether `connection` waits in the queue for the shell's name.
+fn queued(connection: &gio::DBusConnection) -> bool {
+    bus()
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ListQueuedOwners",
+            Some(&(SHELL,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+        .ok()
+        .and_then(|owners| owners.get::<(Vec<String>,)>())
+        .is_some_and(|(owners,)| {
+            owners
+                .iter()
+                .any(|owner| Some(owner.as_str()) == connection.unique_name().as_deref())
+        })
+}
+
+/// The action `widget` runs, where it is a control that runs one.
+fn action_of(widget: &gtk::Widget) -> Option<String> {
+    widget
+        .dynamic_cast_ref::<gtk::Actionable>()
+        .and_then(gtk::prelude::ActionableExt::action_name)
+        .map(String::from)
+}
+
+/// The toggle that opens `item`'s submenu in `menu`.
+fn submenu_toggle(menu: &QuickSettingsMenu, item: Item) -> QuickMenuToggle {
+    let (toggle, _) = menu
+        .submenu_of(item)
+        .unwrap_or_else(|| panic!("{item:?} has no submenu"));
+    toggle
+}
+
+/// The power menu of `menu`, under its system row.
+fn power_menu(menu: &QuickSettingsMenu) -> gtk::Revealer {
+    let (_, power) = menu
+        .submenu_of(Item::System)
+        .unwrap_or_else(|| panic!("no power menu"));
+    power
+}
+
+/// Presses the button that opens `item`'s submenu in `menu`, as a
+/// person's click does.
+fn pressed(menu: &QuickSettingsMenu, item: Item) {
+    submenu_toggle(menu, item).opener().emit_clicked();
+    settled();
+}
+
+/// Runs `action` of `menu`, as a person's click or key does.
+fn activated(menu: &QuickSettingsMenu, action: &str) {
+    menu.activate_action(action, None)
+        .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
+    settled();
+}
+
+fn the_menu_shows_what_its_owners_say() {
+    // Technique: state transition (the owners told, the menu opened, a
+    // submenu opened). Oracle: status/system.js -- the battery's icon and
+    // charge, Settings and the power menu --, brightness.js and
+    // doNotDisturb.js, and their goldens.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (panel, _, _) = panel(&state);
+    // Closed: the system area's button, the battery's icon in it.
+    assert_eq!(model.power_icon(), "battery-level-50-symbolic");
+    assert_eq!(model.percentage(), "57%");
+    let menu = quick_settings_opened(&panel);
+    assert_eq!(
+        menu.laid(),
+        [
+            vec![Item::System],
+            vec![Item::Brightness],
+            vec![Item::DoNotDisturb]
+        ]
+    );
+    assert!(
+        (menu.brightness_scale().value() - 50.0).abs() < f64::EPSILON,
+        "the slider shows the daemon's brightness"
+    );
+    // The popover holds the same menu the reference picture draws.
+    let (window, shown) = quick_settings_window(&model, &state);
+    assert!(texts(&shown).contains(&"57%".to_owned()));
+    looks(&window, "quick-settings");
+    // The power menu opens in place, under the system row; its actions are
+    // the four, the separator above Log Out.
+    pressed(&shown, Item::System);
+    assert_eq!(shown.open_submenu(), Some(Item::System));
+    assert!(submenu_toggle(&shown, Item::System).menu_open());
+    until("the power menu revealed", || {
+        power_menu(&shown).is_child_revealed()
+    });
+    let offered: Vec<String> = texts(&power_menu(&shown));
+    assert_eq!(
+        offered,
+        ["Power Off", "Suspend", "Restart…", "Power Off…", "Log Out…"]
+    );
+    looks(&window, "quick-settings-power");
+    // Opening the popover asks again what the power menu may offer.
+    owners.logind.forget();
+    let before = owners.session.asked_to_end().len();
+    panel.quick_settings_button().popdown();
+    panel.quick_settings_button().popup();
+    until("the owners asked again", || {
+        let again = asked_to_end(&owners.session, before);
+        owners
+            .logind
+            .asked()
+            .iter()
+            .any(|(asked, _)| asked == "CanSuspend")
+            && again.contains(&"CanReboot()".to_owned())
+            && again.contains(&"CanShutdown()".to_owned())
+    });
+    // The popover closing closes its power menu.
+    pressed(&menu, Item::System);
+    assert_eq!(menu.open_submenu(), Some(Item::System));
+    panel.quick_settings_button().popdown();
+    settled();
+    assert_eq!(menu.open_submenu(), None);
+    assert!(!submenu_toggle(&menu, Item::System).menu_open());
+    window.destroy();
+    panel.destroy();
+    drop(owners);
+}
+
+fn a_desktop_without_battery_or_backlight() {
+    // Technique: partition (no battery, no backlight; Do Not Disturb on).
+    // Oracle: system.js's desktop row -- Settings and the power menu
+    // apart, the power icon in the system area --, brightness.js's slider
+    // hidden where there is no backlight, doNotDisturb.js's indicator.
+    let power = settings_daemon(Power {
+        brightness: -1,
+        battery: -1,
+        charging: false,
+    });
+    let _notifications = notification_daemon(true);
+    let _logind = logind("na");
+    session_manager(Ending::Unserved)
+        .leave()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (state, _) = state();
+    let model = state.quick_settings();
+    model.set_show_percentage(true);
+    quick_settings::own_shell_name(&bus());
+    model.follow(&bus(), Some(&bus()));
+    until("the owners read", || model.do_not_disturb());
+    assert_eq!(model.brightness(), -1);
+    // No backlight: a brightness asked is written nowhere.
+    model.ask_brightness(30);
+    settled();
+    assert_eq!(model.brightness(), -1);
+    assert_eq!(power.1.borrow().brightness, -1);
+    assert_eq!(model.power_icon(), "system-shutdown-symbolic");
+    assert!(!model.percentage_shown(), "no charge without a battery");
+    assert!(!model.power_menu_shown(), "nothing to offer: no power menu");
+    let (panel, _, _) = panel(&state);
+    looks(&panel.quick_settings_button(), "panel-quick-settings");
+    let (window, menu) = quick_settings_window(&model, &state);
+    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
+    looks(&window, "quick-settings-desktop");
+    window.destroy();
+    panel.destroy();
+}
+
+fn the_brightness_is_the_settings_daemon_s() {
+    // Technique: state transition (drag, key step, the daemon's own
+    // change, the daemon leaving). Oracle: interface.rs -- Brightness
+    // written, StepUp and StepDown answering the brightness reached, every
+    // change announced --, brightness.js's slider following its scale.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    let scale = menu.brightness_scale();
+    let rows = gtk::prelude::WidgetExt::parent(&menu.brightness_scale());
+    // A key steps by the daemon's step, the slider moved as the daemon
+    // announces it; the slider keeps its place in the grid and its focus.
+    model.ask_brightness(30);
+    until("written", || owners.power.1.borrow().brightness == 30);
+    settled();
+    owners.power.0.forget();
+    assert!(scale.grab_focus());
+    scale.emit_by_name::<()>("move-slider", &[&gtk::ScrollType::StepRight]);
+    until("stepped up", || model.brightness() == 35);
+    scale.emit_by_name::<()>("move-slider", &[&gtk::ScrollType::PageDown]);
+    until("stepped down", || model.brightness() == 30);
+    assert!((scale.value() - 30.0).abs() < f64::EPSILON);
+    assert!(scale.is_focus(), "the slider keeps the focus as it moves");
+    assert_eq!(
+        gtk::prelude::WidgetExt::parent(&menu.brightness_scale()),
+        rows,
+        "the slider never taken out of the grid as it moves"
+    );
+    let methods: Vec<String> = owners
+        .power
+        .0
+        .asked()
+        .into_iter()
+        .map(|(method, _)| method)
+        .collect();
+    assert_eq!(methods, ["StepUp", "StepDown"]);
+    // A signal of another shape publishes nothing; one naming the battery
+    // alone keeps the brightness.
+    owners
+        .power
+        .0
+        .connection
+        .emit_signal(
+            None,
+            POWER_PATH,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            Some(&(POWER_INTERFACE,).to_variant()),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    properties_changed(
+        &owners.power.0.connection,
+        &[("Battery", 56_i32.to_variant())],
+    );
+    until("the battery followed", || model.battery() == 56);
+    assert_eq!(model.brightness(), 30);
+    // The daemon's own change -- a brightness key -- moves the slider.
+    properties_changed(
+        &owners.power.0.connection,
+        &[
+            ("Brightness", 80_i32.to_variant()),
+            ("Charging", true.to_variant()),
+        ],
+    );
+    until("the change followed", || model.brightness() == 80);
+    assert!(model.charging());
+    assert_eq!(model.power_icon(), "battery-level-50-charging-symbolic");
+    // A value outside 0 to 100 is none.
+    properties_changed(
+        &owners.power.0.connection,
+        &[("Brightness", 101_i32.to_variant())],
+    );
+    until("no brightness", || model.brightness() == -1);
+    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
+    // The daemon gone: neither brightness nor battery.
+    properties_changed(
+        &owners.power.0.connection,
+        &[("Brightness", 40_i32.to_variant())],
+    );
+    until("a brightness again", || model.brightness() == 40);
+    assert_eq!(
+        menu.laid(),
+        [
+            vec![Item::System],
+            vec![Item::Brightness],
+            vec![Item::DoNotDisturb]
+        ]
+    );
+    // The daemon gone while a write runs: the write refused, neither
+    // brightness nor battery.
+    let Laptop {
+        power,
+        notifications,
+        logind,
+        session,
+    } = owners;
+    model.ask_brightness(20);
+    drop(power);
+    until("the daemon gone", || {
+        model.brightness() == -1 && model.battery() == -1
+    });
+    settled();
+    assert_eq!(model.brightness(), -1, "the refused write shows nothing");
+    assert!(!model.charging());
+    assert!(!quick_settings_menu::shown(Item::Brightness, &model));
+    window.destroy();
+    drop((notifications, logind, session));
+}
+
+fn a_drag_is_not_pulled_back_by_the_daemon_s_echoes() {
+    // Technique: state transition (writes running, an echo of an earlier
+    // value, the write answered). Oracle: interface.rs -- Brightness
+    // written, every change announced --, the slider following the
+    // person's drag (brightness.js), the daemon's word shown once no write
+    // runs (decision 0217).
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    let scale = menu.brightness_scale();
+    // A drag writes the percent reached, shown at once.
+    let _: bool = scale.emit_by_name("change-value", &[&gtk::ScrollType::Jump, &30.4_f64]);
+    assert_eq!(model.brightness(), 30, "shown as dragged");
+    until("written", || owners.power.1.borrow().brightness == 30);
+    // The daemon's word on an earlier value while a write runs -- the echo
+    // of an earlier write -- does not pull the slider back; the write
+    // answered, the daemon's last word is shown.
+    let seen: Rc<RefCell<Vec<i32>>> = Rc::default();
+    let shown = seen.clone();
+    let watch = model.connect_brightness_notify(move |model| {
+        shown.borrow_mut().push(model.brightness());
+    });
+    model.ask_brightness(60);
+    properties_changed(
+        &owners.power.0.connection,
+        &[("Brightness", 80_i32.to_variant())],
+    );
+    until("the write answered", || {
+        owners.power.1.borrow().brightness == 60
+    });
+    settled();
+    assert_eq!(model.brightness(), 60);
+    assert_eq!(*seen.borrow(), [60], "never pulled back to the echo");
+    model.disconnect(watch);
+    window.destroy();
+    drop(owners);
+}
+
+fn do_not_disturb_is_the_notification_daemon_s() {
+    // Technique: state transition (asked, answered, refused, told, gone).
+    // Oracle: de.ts13.atomos.Notifications1 -- State and SetDoNotDisturb
+    // answered to the owner of de.ts13.atomos.Shell alone, StateChanged
+    // sent to it --, doNotDisturb.js's indicator while it is on.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (panel, _, _) = panel(&state);
+    let indicator = descendants(panel.quick_settings_button().upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Image>().ok())
+        .find(|image| image.icon_name().as_deref() == Some("notifications-disabled-symbolic"))
+        .unwrap_or_else(|| panic!("no Do Not Disturb indicator"));
+    assert!(!indicator.is_visible());
+    let (window, menu) = quick_settings_window(&model, &state);
+    activated(&menu, DO_NOT_DISTURB);
+    until("Do Not Disturb on", || *owners.notifications.1.borrow());
+    until("shown on", || {
+        model.do_not_disturb() && indicator.is_visible()
+    });
+    // It was the shell that asked: the owner of its name.
+    let shell = owners
+        .notifications
+        .0
+        .calls()
+        .into_iter()
+        .find(|(_, method, _)| method == "SetDoNotDisturb")
+        .map(|(sender, _, _)| sender);
+    assert_eq!(shell.as_deref(), bus().unique_name().as_deref());
+    // A refusal shows it as the daemon has it.
+    *owners.notifications.2.borrow_mut() = true;
+    activated(&menu, DO_NOT_DISTURB);
+    until("shown on again", || model.do_not_disturb());
+    assert!(*owners.notifications.1.borrow());
+    *owners.notifications.2.borrow_mut() = false;
+    // The daemon's own change, from another part of the shell.
+    state_changed(&owners.notifications.0, &(false, 2_u32).to_variant());
+    until("told off", || {
+        !model.do_not_disturb() && !indicator.is_visible()
+    });
+    // The daemon gone: nothing known, and an asking goes nowhere.
+    let Laptop {
+        power,
+        notifications,
+        logind,
+        session,
+    } = owners;
+    drop(notifications);
+    until("nothing known", || !model.notifications_reached());
+    model.set_do_not_disturb(true);
+    until("the asking unanswered", || !model.do_not_disturb());
+    window.destroy();
+    panel.destroy();
+    drop((power, logind, session));
+}
+
+fn do_not_disturb_follows_the_shell_s_name() {
+    // Technique: state transition (the name lost, handed back; a word of
+    // another shape; another connection queued, a closed one refused).
+    // Oracle: de.ts13.atomos.Notifications1 -- answering the owner of
+    // de.ts13.atomos.Shell alone, its state a `(bu)` --, the bus's
+    // RequestName and ReleaseName.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    // The shell's name lost, nothing is known; handed back by the bus, the
+    // daemon is asked again.
+    bus()
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ReleaseName",
+            Some(&(SHELL,).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the name lost", || !model.notifications_reached());
+    quick_settings::own_shell_name(&bus());
+    until("the name back", || model.notifications_reached());
+    // A word of another shape: Do Not Disturb not known, its toggle not
+    // to be used, until the daemon's next word.
+    let toggle = descendants(menu.upcast_ref())
+        .into_iter()
+        .find(|widget| action_of(widget).as_deref() == Some(DO_NOT_DISTURB))
+        .unwrap_or_else(|| panic!("no Do Not Disturb toggle"));
+    assert!(toggle.is_sensitive());
+    state_changed(&owners.notifications.0, &(true,).to_variant());
+    until("not known", || !model.notifications_reached());
+    assert!(!toggle.is_sensitive());
+    assert!(!model.do_not_disturb());
+    state_changed(&owners.notifications.0, &(false, 0_u32).to_variant());
+    until("known again", || {
+        model.notifications_reached() && toggle.is_sensitive()
+    });
+    // Another connection asking for the name waits behind the shell's; a
+    // closed one is refused. Both are said.
+    let address = gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let other = gio::DBusConnection::for_address_sync(
+        &address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None,
+        gio::Cancellable::NONE,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    quick_settings::own_shell_name(&other);
+    until("queued", || queued(&other));
+    other
+        .close_sync(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    quick_settings::own_shell_name(&other);
+    settled();
+    window.destroy();
+    drop(owners);
+}
+
+fn the_power_menu_offers_what_its_owners_offer() {
+    // Technique: combinatorial (each owner there or not, each answer).
+    // Oracle: systemActions.js -- Suspend by logind's CanSuspend, Restart
+    // and Power Off by the session manager's CanReboot and CanShutdown,
+    // each asked of its owner --, logind's Suspend, gnome-session's
+    // Logout, Reboot and Shutdown; the session's end offered on an
+    // answered CanShutdown, never on the name alone.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    let before = owners.session.asked_to_end().len();
+    for action in [SUSPEND, RESTART, POWER_OFF, LOG_OUT] {
+        activated(&menu, action);
+    }
+    until("every action asked", || {
+        owners
+            .logind
+            .asked()
+            .iter()
+            .any(|(method, _)| method == "Suspend")
+            && asked_to_end(&owners.session, before).contains(&"Logout(uint32 0,)".to_owned())
+    });
+    let suspended: Vec<String> = owners
+        .logind
+        .asked()
+        .into_iter()
+        .filter(|(method, _)| !method.starts_with("Can"))
+        .map(|(method, parameters)| format!("{method}{parameters}"))
+        .collect();
+    assert_eq!(suspended, ["Suspend(true,)"]);
+    assert_eq!(
+        asked_to_end(&owners.session, before),
+        ["Reboot()", "Shutdown()", "Logout(uint32 0,)"]
+    );
+    // Without the session manager the session's end is not offered, and
+    // its actions ask nothing.
+    owners
+        .session
+        .leave()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the session manager gone", || !model.can_log_out());
+    assert!(!model.can_restart() && !model.can_power_off());
+    assert!(model.power_menu_shown(), "Suspend is still offered");
+    pressed(&menu, Item::System);
+    assert_eq!(texts(&power_menu(&menu)), ["Power Off", "Suspend"]);
+    let gone = owners.session.asked_to_end().len();
+    activated(&menu, LOG_OUT);
+    assert_eq!(owners.session.asked_to_end().len(), gone);
+    // An owner of the name that serves the inhibitions alone: asked, it
+    // refuses CanShutdown, and nothing of the session's end is offered.
+    owners.session.end(Ending::Unserved);
+    owners
+        .session
+        .come_back()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the session manager asked", || {
+        asked_to_end(&owners.session, gone).contains(&"CanShutdown()".to_owned())
+    });
+    settled();
+    assert!(!model.can_log_out() && !model.can_restart() && !model.can_power_off());
+    // A session manager blocked by a busy app offers the end still: it
+    // asks the person.
+    owners.session.end(Ending::Served {
+        reboot: 1,
+        shutdown: 0,
+    });
+    model.refresh();
+    until("the blocked session manager read", || model.can_restart());
+    assert!(model.can_log_out() && !model.can_power_off());
+    let blocked = owners.session.asked_to_end().len();
+    model.act(atomos_shell_model::quick_settings::Action::LogOut);
+    until("Log Out asked", || {
+        asked_to_end(&owners.session, blocked) == ["Logout(uint32 0,)"]
+    });
+    // logind refusing: nothing offered by it.
+    let Laptop {
+        power,
+        notifications,
+        logind,
+        session,
+    } = owners;
+    drop(logind);
+    let refusing = self::logind("no");
+    model.refresh();
+    until("Suspend not offered", || !model.can_suspend());
+    window.destroy();
+    drop((power, notifications, refusing, session));
+}
+
+fn the_menu_by_keyboard_alone() {
+    // Technique: state transition by keys alone. Oracle: quickSettings.js's
+    // menus -- Tab moves through the controls in the grid's order, a
+    // submenu opened takes the focus to its first item, Enter runs it,
+    // Escape closes the submenu and gives the focus back to its toggle --,
+    // and every control named for a screen reader.
+    let owners = laptop();
+    let (state, _) = state();
+    let model = followed(&state);
+    let (window, menu) = quick_settings_window(&model, &state);
+    let focused = || gtk::prelude::GtkWindowExt::focus(&window);
+    // Tab walks the battery, the Settings, the power menu's toggle, the
+    // slider and Do Not Disturb, in that order; the spacers and the closed
+    // power menu take nothing.
+    let controls = descendants(menu.upcast_ref());
+    let settings_buttons: Vec<gtk::Widget> = controls
+        .iter()
+        .filter(|widget| action_of(widget).as_deref() == Some(SETTINGS))
+        .cloned()
+        .collect();
+    let opener = submenu_toggle(&menu, Item::System).opener();
+    let do_not_disturb = controls
+        .iter()
+        .find(|widget| action_of(widget).as_deref() == Some(DO_NOT_DISTURB))
+        .cloned()
+        .unwrap_or_else(|| panic!("no Do Not Disturb toggle"));
+    let chain = [
+        settings_buttons[0].clone(),
+        settings_buttons[1].clone(),
+        opener.clone().upcast(),
+        menu.brightness_scale().upcast(),
+        do_not_disturb.clone(),
+    ];
+    assert!(chain[0].grab_focus());
+    for next in &chain[1..] {
+        assert!(menu.child_focus(gtk::DirectionType::TabForward));
+        assert_eq!(focused().as_ref(), Some(next), "the focus moves in order");
+    }
+    // The arrow keys move between the rows: down from the power menu's
+    // toggle to the slider.
+    assert!(opener.grab_focus());
+    assert!(menu.child_focus(gtk::DirectionType::Down));
+    assert_eq!(
+        focused(),
+        Some(menu.brightness_scale().upcast()),
+        "down to the next row"
+    );
+    // The power menu's toggle opens it by its key, the focus on its first
+    // action.
+    assert!(opener.grab_focus());
+    assert!(opener.activate());
+    until("the power menu open", || {
+        menu.open_submenu() == Some(Item::System)
+    });
+    let first = focused()
+        .and_then(|widget| widget.ancestor(gtk::Button::static_type()))
+        .unwrap_or_else(|| panic!("nothing focused"));
+    assert_eq!(
+        texts(&first).concat(),
+        "Suspend",
+        "the first action takes the focus"
+    );
+    let keys = menu
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .filter_map(Result::ok)
+        .find_map(|controller| controller.downcast::<gtk::EventControllerKey>().ok())
+        .unwrap_or_else(|| panic!("no key controller"));
+    let key = |key: gtk::gdk::Key, code: u32| -> bool {
+        keys.emit_by_name(
+            "key-pressed",
+            &[&key.into_glib(), &code, &gtk::gdk::ModifierType::empty()],
+        )
+    };
+    assert!(key(gtk::gdk::Key::Escape, 9));
+    assert_eq!(menu.open_submenu(), None);
+    assert!(
+        opener.is_focus(),
+        "the focus back on the power menu's toggle"
+    );
+    // Escape with no submenu open is the popover's: it closes the menu.
+    assert!(!key(gtk::gdk::Key::Escape, 9));
+    assert!(!key(gtk::gdk::Key::Tab, 23));
+    // Opened again, its first action runs by Enter, and the menu closes.
+    assert!(opener.activate());
+    until("the power menu open again", || {
+        menu.open_submenu() == Some(Item::System)
+    });
+    let suspend = focused()
+        .and_then(|widget| widget.ancestor(gtk::Button::static_type()))
+        .unwrap_or_else(|| panic!("nothing focused"));
+    assert!(suspend.activate());
+    until("suspended by Enter", || {
+        owners
+            .logind
+            .asked()
+            .iter()
+            .any(|(method, _)| method == "Suspend")
+    });
+    until("the power menu closed", || menu.open_submenu().is_none());
+    // Do Not Disturb by its key.
+    assert!(do_not_disturb.activate());
+    until("Do Not Disturb on", || *owners.notifications.1.borrow());
+    // Closing the power menu without the focus in the menu leaves the
+    // focus where it is.
+    menu.set_submenu(Item::System, true);
+    gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
+    menu.close_submenu();
+    assert!(!opener.is_focus());
+    window.destroy();
+    drop(owners);
+}
+
+fn a_menu_toggle_runs_its_setting_and_its_arrow_opens_its_menu() {
+    // Technique: state transition (the toggle pressed, the arrow pressed,
+    // the menu closed from outside). Oracle: quickSettings.js's
+    // QuickMenuToggle -- the toggle runs its setting, the arrow beside it
+    // opens the menu and shows it open, each named for a screen reader.
+    let setting = gio::SimpleAction::new_stateful("setting", None, &false.to_variant());
+    let actions = gio::SimpleActionGroup::new();
+    actions.add_action(&setting);
+    let toggle = QuickMenuToggle::new(Some("test.setting"));
+    toggle.set_icon_name("network-wireless-symbolic");
+    toggle.set_title("Wi-Fi");
+    toggle.set_menu_button_accessible_name("Open Wi-Fi menu");
+    assert_eq!(toggle.icon_name(), "network-wireless-symbolic");
+    assert_eq!(
+        (toggle.title(), toggle.menu_button_accessible_name()),
+        ("Wi-Fi".to_owned(), "Open Wi-Fi menu".to_owned())
+    );
+    assert_eq!(toggle.toggle_action().as_deref(), Some("test.setting"));
+    let window = gtk::Window::builder().child(&toggle).build();
+    window.insert_action_group("test", Some(&actions));
+    window.present();
+    let opener = toggle.opener();
+    assert_ne!(opener, toggle.toggle(), "the arrow opens the menu");
+    assert!(opener.is_visible());
+    // The toggle runs its setting and opens nothing.
+    toggle.toggle().emit_clicked();
+    settled();
+    assert_eq!(setting.state(), Some(true.to_variant()));
+    assert!(!toggle.menu_open());
+    // The arrow opens the menu, and shows it open; asked closed from the
+    // menu, it shows that too.
+    opener.emit_clicked();
+    assert!(toggle.menu_open() && opener.is_active());
+    toggle.set_menu_open(false);
+    assert!(!opener.is_active());
+    // Without an action, the toggle opens the menu itself, no arrow shown.
+    let item = QuickMenuToggle::new(None);
+    assert_eq!(item.opener(), item.toggle());
+    item.toggle().emit_clicked();
+    assert!(item.menu_open());
+    window.destroy();
+}
+
+fn the_settings_start_by_activation() {
+    // Technique: state transition. Oracle: decision 0238 -- the Settings
+    // activated on the bus with the activation token --, system.js's
+    // SettingsItem named and drawn as the app.
+    let owners = laptop();
+    let settings = App::served("de.ts13.atomos.SystemSettings")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (state, _) = state();
+    let model = followed(&state);
+    let entry = model
+        .settings()
+        .unwrap_or_else(|| panic!("no Settings entry"));
+    assert_eq!(entry.id().as_deref(), Some(quick_settings::SETTINGS));
+    let (panel, _, _) = panel(&state);
+    let menu = quick_settings_opened(&panel);
+    activated(&menu, SETTINGS);
+    until("the Settings activated", || settings.activated().len() == 1);
+    until("the menu closed", || {
+        panel
+            .quick_settings_button()
+            .popover()
+            .is_some_and(|popover| !popover.is_visible())
+    });
+    // Refused: said, and nothing else happens.
+    settings.refuse(true);
+    activated(&menu, SETTINGS);
+    until("asked again", || settings.activated().len() == 2);
+    // An icon that is no themed one is drawn as it is.
+    let file = gio::FileIcon::new(&gio::File::for_path("/nonexistent/icon.svg"));
+    assert_eq!(
+        quick_settings_menu::symbolic(file.upcast_ref()),
+        file.clone().upcast::<gio::Icon>()
+    );
+    panel.destroy();
+    drop((owners, settings));
+}
+
+fn without_its_buses_the_menu_shows_nothing_of_theirs() {
+    // Technique: partition (no bus, a menu of a model never followed).
+    // Oracle: the module's documentation -- without the session bus
+    // nothing of the owners shown, without the system bus no Suspend
+    // asked; each said to the journal.
+    let (alone, _) = state();
+    let refused = || {
+        Err(glib::Error::new(
+            gio::IOErrorEnum::NotFound,
+            "no bus in the test",
+        ))
+    };
+    application::quick_settings_on(&alone, refused(), refused());
+    let model = alone.quick_settings();
+    assert!(model.session().is_none());
+    let (window, menu) = quick_settings_window(&model, &alone);
+    for action in [SUSPEND, DO_NOT_DISTURB, SETTINGS] {
+        activated(&menu, action);
+    }
+    // Opened with nothing to offer, the power menu gives the focus to
+    // nothing of its own; an item without a submenu opens none.
+    menu.set_submenu(Item::System, true);
+    assert_eq!(menu.open_submenu(), Some(Item::System));
+    menu.set_submenu(Item::DoNotDisturb, true);
+    assert_eq!(menu.open_submenu(), Some(Item::System));
+    menu.set_submenu(Item::DoNotDisturb, false);
+    assert_eq!(menu.open_submenu(), Some(Item::System));
+    // Every item that has a submenu names one, and no other does.
+    for item in Item::ALL {
+        assert_eq!(menu.submenu_of(item).is_some(), item.has_submenu());
+    }
+    model.ask_brightness(30);
+    model.step_brightness(true);
+    model.refresh();
+    settled();
+    assert!(!model.do_not_disturb(), "an asking with no bus is no state");
+    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
+    window.destroy();
+    // The session bus without the system bus: the session's owners only.
+    let (state, _) = state();
+    application::quick_settings_on(&state, Ok(bus()), refused());
+    let model = state.quick_settings();
+    assert!(model.session().is_some());
+    model.act(atomos_shell_model::quick_settings::Action::Suspend);
+    settled();
+    assert!(!model.can_suspend());
+    // A machine without the Settings: the system row has no button for
+    // them.
+    let bare = QuickSettings::with_settings(None);
+    let (window, menu) = quick_settings_window(&bare, &state);
+    // The Settings' button holds their icon alone; the battery's, which
+    // opens them too, its icon and its charge.
+    let settings = descendants(menu.upcast_ref())
+        .into_iter()
+        .find(|widget| {
+            action_of(widget).as_deref() == Some(SETTINGS)
+                && widget
+                    .first_child()
+                    .is_some_and(|child| child.is::<gtk::Image>())
+        })
+        .unwrap_or_else(|| panic!("no Settings button"));
+    assert!(!settings.is_visible());
+    window.destroy();
+    // Settings whose entry names no icon: their button shown, no icon
+    // drawn in it.
+    let entry = glib::KeyFile::new();
+    entry
+        .load_from_data(
+            "[Desktop Entry]\nType=Application\nName=Settings\nExec=true\n",
+            glib::KeyFileFlags::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let iconless = gio_unix::DesktopAppInfo::from_keyfile(&entry)
+        .unwrap_or_else(|| panic!("the entry not read"));
+    let plain = QuickSettings::with_settings(Some(iconless.upcast_ref()));
+    let (window, menu) = quick_settings_window(&plain, &state);
+    let button = descendants(menu.upcast_ref())
+        .into_iter()
+        .find(|widget| {
+            action_of(widget).as_deref() == Some(SETTINGS)
+                && widget
+                    .first_child()
+                    .is_some_and(|child| child.is::<gtk::Image>())
+        })
+        .unwrap_or_else(|| panic!("no Settings button"));
+    assert!(button.is_visible());
+    let icon = button
+        .first_child()
+        .and_downcast::<gtk::Image>()
+        .unwrap_or_else(|| panic!("no Settings icon"));
+    assert_eq!(icon.storage_type(), gtk::ImageType::Empty);
+    window.destroy();
+}
+
+fn the_top_bar_starts_the_quick_settings() {
+    // Technique: state transition (the component started as the program
+    // starts it). Oracle: the module's documentation -- the top bar follows
+    // the owners on its buses and shows the charge as the desktop's
+    // interface settings say.
+    let owners = laptop();
+    let application = registered();
+    for window in application.windows() {
+        window.destroy();
+    }
+    let state = application::start(&application, Role::Panel, None);
+    let model = state.quick_settings();
+    until("the owners read", || model.battery() == 57);
+    let interface = gio::Settings::new("org.gnome.desktop.interface");
+    interface
+        .set_boolean("show-battery-percentage", true)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the charge shown", || model.percentage_shown());
+    interface.reset("show-battery-percentage");
+    until("the charge hidden", || !model.percentage_shown());
+    for window in application.windows() {
+        window.destroy();
+    }
+    drop(owners);
+}

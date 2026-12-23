@@ -6,12 +6,16 @@
 //! leaving the bus drops exactly the entries it last updated; every month's
 //! grid is six whole weeks of days in a row around it; any list a provider
 //! sends is read within its bounds or refused whole, and a count's time
-//! never runs backwards.
+//! never runs backwards; the quick settings' grid holds every item shown
+//! once, in the menu's order, within its columns, and the brightness slider
+//! asks back what the settings daemon shows without moving the panel.
 
+use atomos_settingsd::backlight::{Backlight, Kind, STEPS, Scale};
 use atomos_shell_model::calendar;
 use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
 use atomos_shell_model::launcher::{COUNT, Entry, Launchers, Value};
 use atomos_shell_model::provided::{self, Action, ITEMS, Item, Time};
+use atomos_shell_model::quick_settings::{self, COLUMNS, Span};
 use atomos_shell_model::{Date, Weekday};
 use proptest::prelude::*;
 
@@ -201,6 +205,71 @@ proptest! {
             } else {
                 prop_assert!(before >= after);
             }
+        }
+    }
+}
+
+proptest! {
+    #[test]
+    fn the_grid_holds_every_item_shown_once_in_order_within_its_columns(
+        shown in proptest::collection::vec(
+            proptest::sample::select(quick_settings::Item::ALL.to_vec()),
+            0..8,
+        ),
+    ) {
+        // Requirement: M22.12, gnome-shell's grid. Technique: property.
+        // Oracle: QuickSettingsLayout._getRows -- the items in the menu's
+        // order, each once; no row wider than the grid; a whole-width item
+        // alone; a row ended only where the next item does not fit it.
+        let rows = quick_settings::rows(&shown);
+        let mut expected = shown.clone();
+        expected.sort_unstable();
+        expected.dedup();
+        prop_assert_eq!(rows.concat(), expected);
+        for (index, row) in rows.iter().enumerate() {
+            let taken: u8 = row.iter().map(|item| item.span().columns()).sum();
+            prop_assert!(taken <= COLUMNS);
+            if row.iter().any(|item| item.span() == Span::Whole) {
+                prop_assert_eq!(row.len(), 1);
+            }
+            if let Some(next) = rows.get(index + 1) {
+                prop_assert!(taken + next[0].span().columns() > COLUMNS);
+            }
+        }
+    }
+
+    #[test]
+    fn a_brightness_shown_is_asked_back_without_moving_the_panel(
+        kind in prop_oneof![Just(Kind::Firmware), Just(Kind::Platform), Just(Kind::Raw)],
+        scale in prop_oneof![Just(Scale::Linear), Just(Scale::NonLinear), Just(Scale::Unknown)],
+        max in 1_u32..200_000,
+        dragged in 0_u8..=100,
+        steps in 0_u32..(2 * STEPS),
+    ) {
+        // Requirement: decision 0215, the slider written as the person
+        // drags and stepped by the daemon's twenty steps. Technique:
+        // property. Oracle: the settings daemon's own mapping
+        // (backlight.rs): the percent it publishes for the level a drag or
+        // a step reached, shown on the slider and asked back, is the same
+        // percent and takes the panel to the same level -- the slider
+        // drifts neither the value nor the light.
+        // A range with no step above its floor is no backlight: rejected,
+        // as prop_assume! rejects.
+        let Some(backlight) = Backlight::new("panel", kind, max, scale) else {
+            return Err(TestCaseError::reject("a range with no step above its floor"));
+        };
+        let mut reached = vec![backlight.level(dragged)];
+        let mut level = backlight.floor();
+        for _ in 0..steps {
+            level = backlight.step_up(level);
+            reached.push(level);
+        }
+        for level in reached {
+            let shown = backlight.percent(level);
+            let asked = quick_settings::written(f64::from(shown));
+            prop_assert_eq!(asked, shown);
+            prop_assert_eq!(quick_settings::percent(i32::from(shown)), Some(shown));
+            prop_assert_eq!(backlight.percent(backlight.level(asked)), shown);
         }
     }
 }
