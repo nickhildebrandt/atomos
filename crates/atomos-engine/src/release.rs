@@ -16,8 +16,8 @@
 //!   commit and the recipe's tag, and carry a signature that holds over its
 //!   payload.
 //!
-//! A key is trusted at its pin alone, the SHA-256 of its key packet
-//! ([`Keyring::anchor`]).
+//! A key is trusted at its pin alone, the SHA-256 of its key packet, and
+//! only from a file that holds that key and no other ([`Keyring::pinned`]).
 //!
 //! [decision 0024]: ../../../docs/decisions/0024-a-verifier-of-our-own.md
 
@@ -89,13 +89,15 @@ pub enum Unverified {
         /// What is missing.
         kind: &'static str,
     },
-    /// The key carried is not the one pinned.
-    #[error("{key} is not the key whose SHA-256 is {pin}, which atomos pins")]
+    /// The key carried is not the one pinned, alone.
+    #[error("{key} is not the key whose SHA-256 is {pin}, which atomos pins: {why}")]
     Key {
         /// The key, as its carrier names it: `the key openssl.asc`.
         key: String,
         /// The pin.
         pin: String,
+        /// What its file holds instead, every cause said.
+        why: String,
     },
     /// The project's signature does not hold.
     #[error("{url}: {why}")]
@@ -246,19 +248,14 @@ fn bounded<'a>(said: &'a [u8], url: &str) -> Result<&'a [u8], Unverified> {
     Ok(said)
 }
 
-/// The key named `key`, read from `file` and anchored by its `pin`.
+/// The key named `key`, read from `file` -- which holds that key alone --
+/// and pinned by `pin` ([`Keyring::pinned`]).
 fn keyring(key: &str, pin: &str, file: &[u8]) -> Result<Keyring, Unverified> {
-    let wrong = || Unverified::Key {
+    Keyring::pinned(file, &[pin]).map_err(|error| Unverified::Key {
         key: key.to_owned(),
         pin: pin.to_owned(),
-    };
-    let mut keyring = Keyring::default();
-    keyring.read(file).map_err(|_| wrong())?;
-    if keyring.anchor(pin) {
-        Ok(keyring)
-    } else {
-        Err(wrong())
-    }
+        why: atomos_error::said(&error),
+    })
 }
 
 /// Whether a list of checksums names `sha256` for `name`, as
