@@ -33,9 +33,9 @@ pub(crate) const VALID_SECONDS: i64 = 600;
 
 /// How far back a certificate is valid from: a machine whose clock is
 /// behind this one's by up to five minutes -- one just started, whose
-/// chrony has not set it yet, or an administrator's computer that keeps no
+/// its keeper has not set it yet, or an administrator's computer that keeps no
 /// time of its own -- still takes it, and one behind by more refuses it.
-/// What the machine writes is judged by its writer only once chrony set its
+/// What the machine writes is judged by its writer only once the clock's keeper set its
 /// clock (decision 0098), so the bound is on when a connection may begin,
 /// not on what it may do.
 pub(crate) const SKEW_SECONDS: i64 = 300;

@@ -21,7 +21,7 @@
 //!
 //! Nor is one served that has not begun: an intermediate begins an hour
 //! before the clock it was issued by, and a clock set back past that since --
-//! one that ran ahead before chrony set it, as on the virtual clock of the
+//! one that ran ahead before its keeper set it, as on the virtual clock of the
 //! long run (measurement 0108) -- finds it not yet valid, as every client
 //! does. The watch issues another at its next look: a minute later in the
 //! long run, as shipped a day, as a clock step does not wake it.

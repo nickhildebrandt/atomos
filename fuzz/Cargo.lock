@@ -276,6 +276,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-dns",
  "atomos-error",
+ "atomos-publicsuffix",
  "thiserror",
 ]
 
@@ -513,6 +514,7 @@ dependencies = [
  "atomos-network-pppoe",
  "atomos-node",
  "atomos-notifications",
+ "atomos-ntp",
  "atomos-oci",
  "atomos-openraster",
  "atomos-password-policy",
@@ -529,6 +531,7 @@ dependencies = [
  "atomos-portal",
  "atomos-power",
  "atomos-pppoe",
+ "atomos-publicsuffix",
  "atomos-pulseaudio",
  "atomos-qemu",
  "atomos-qr",
@@ -553,6 +556,7 @@ dependencies = [
  "atomos-testd",
  "atomos-testkit",
  "atomos-text-editor-model",
+ "atomos-time",
  "atomos-update",
  "atomos-varlink",
  "atomos-vault",
@@ -794,6 +798,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-node",
  "atomos-template",
+ "atomos-time",
  "atomos-vault",
  "atomos-wake",
  "atomos-yaml",
@@ -893,6 +898,14 @@ dependencies = [
  "atomos-journal",
  "atomos-syscall-process",
  "atomos-version",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ntp"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
  "thiserror",
 ]
 
@@ -1080,6 +1093,13 @@ dependencies = [
 
 [[package]]
 name = "atomos-pppoe"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-publicsuffix"
 version = "0.1.0"
 dependencies = [
  "thiserror",
@@ -1389,6 +1409,24 @@ dependencies = [
  "atomos-matching",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-time"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-ntp",
+ "atomos-peer",
+ "atomos-publicsuffix",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
+ "atomos-yaml",
+ "serde",
  "thiserror",
 ]
 

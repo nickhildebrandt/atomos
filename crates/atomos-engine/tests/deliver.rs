@@ -9,64 +9,11 @@
 
 mod common;
 
-use atomos_engine::deliver::{self, Kernel};
+use atomos_engine::deliver;
 use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::Rootfs;
 
-/// A kernel configuration with everything this system needs in it.
-const CAPABLE: &str = "CONFIG_SQUASHFS=m\n\
-                       CONFIG_OVERLAY_FS=m\n\
-                       CONFIG_SQUASHFS_ZSTD=y\n\
-                       # CONFIG_SOMETHING_ELSE is not set\n";
-
-const VERSION: &str = "6.12.0-atomos-amd64";
-
-/// The kernel, as the delivery step takes it out of an image.
-fn kernel() -> Kernel {
-    Kernel {
-        version: VERSION.to_owned(),
-        image: b"a kernel".to_vec(),
-    }
-}
-
-/// Both halves of delivery, one after the other, as a build does them: the
-/// UKI of a machine whose system `squashfs` is in its slot.
-fn uki(image: &Rootfs, squashfs: &[u8], virtual_machine: bool) -> Result<Vec<u8>, deliver::Error> {
-    uki_of(image, squashfs, virtual_machine, "the world\n")
-}
-
-/// The same, for a machine that expects `world` of the world beyond it.
-fn uki_of(
-    image: &Rootfs,
-    squashfs: &[u8],
-    virtual_machine: bool,
-    world: &str,
-) -> Result<Vec<u8>, deliver::Error> {
-    let named = held(squashfs).verity.cmdline();
-    let ingredients = deliver::ingredients(image, &kernel(), &common::init(), true)?;
-    deliver::bootable(
-        ingredients,
-        &kernel(),
-        &common::init(),
-        Some(b"a rescue shell"),
-        (virtual_machine, named.as_str()),
-        deliver::Testable {
-            claims: "the claims\n",
-            networks: "the networks\n",
-            world,
-            breakers: "the breakers\n",
-        },
-        common::policy_key(),
-    )
-}
-
-/// The verity partition of `system`, padded to whole blocks, as a build
-/// holds the system image to one.
-fn held(system: &[u8]) -> atomos_image::verity::Written {
-    let mut image = system.to_vec();
-    image.resize(image.len().next_multiple_of(atomos_image::verity::BLOCK), 0);
-    atomos_image::verity::write(&image, [9; 32], [0; 16]).expect("whole blocks")
-}
+use common::delivered::{CAPABLE, VERSION, bootable, held, kernel, uki, uki_of};
 
 #[test]
 fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
@@ -102,74 +49,6 @@ fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
         assert!(cmdline.contains("systemd.gpt_auto=0"), "{cmdline}");
         assert_ne!(root, held(b"another system").verity.root_hash());
     }
-}
-
-/// An image with a kernel in it, its configuration beside it, the stub, the
-/// two drivers and an os-release.
-fn bootable(settings: &str) -> Rootfs {
-    let mut image = Rootfs::new();
-    image
-        .write(&format!("/boot/vmlinuz-{VERSION}"), b"a kernel", 0o644)
-        .expect("a kernel");
-    image
-        .write(
-            &format!("/boot/config-{VERSION}"),
-            settings.as_bytes(),
-            0o644,
-        )
-        .expect("its configuration");
-    image
-        .write(
-            "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
-            &common::stub(),
-            0o644,
-        )
-        .expect("the stub");
-    image
-        .write(
-            "/usr/lib/systemd/boot/efi/systemd-bootx64.efi",
-            b"MZ, systemd-boot",
-            0o644,
-        )
-        .expect("the boot loader");
-    image
-        .write("/usr/lib/os-release", b"IMAGE_ID=gw\n", 0o644)
-        .expect("what it says it is");
-
-    for (driver, where_it_lives) in [
-        ("squashfs", "kernel/fs/squashfs"),
-        ("overlay", "kernel/fs/overlayfs"),
-    ] {
-        image
-            .write(
-                &format!("/usr/lib/modules/{VERSION}/{where_it_lives}/{driver}.ko.xz"),
-                driver.as_bytes(),
-                0o644,
-            )
-            .expect("a driver");
-    }
-
-    // The microcode both packages ship, in the shape Debian ships it: one file
-    // per processor signature for Intel, one container per family for AMD, and
-    // a README beside them that is not microcode.
-    for (path, contents) in [
-        ("/usr/lib/firmware/intel-ucode/06-8e-0a", "intel-a|"),
-        ("/usr/lib/firmware/intel-ucode/06-9e-0d", "intel-b|"),
-        (
-            "/usr/lib/firmware/amd-ucode/microcode_amd_fam17h.bin",
-            "amd-17|",
-        ),
-        (
-            "/usr/lib/firmware/amd-ucode/microcode_amd_fam19h.bin",
-            "amd-19|",
-        ),
-        ("/usr/lib/firmware/amd-ucode/README", "not microcode"),
-    ] {
-        image
-            .write(path, contents.as_bytes(), 0o644)
-            .expect("microcode");
-    }
-    image
 }
 
 #[test]
@@ -509,9 +388,15 @@ fn a_page_the_project_asks_is_trusted_from_the_world_in_a_test_alone() {
         !asking.contains("atomos-dyndns.service.d"),
         "nothing of the domain's"
     );
+    // A world that serves a clock alone: the time service is told the
+    // authority (decision 0207), the daemon nothing.
     let unasked = layer("clock\tptbtime1.ptb.de\n");
     assert!(!unasked.contains("atomos-testd.service.d"), "{unasked}");
-    assert!(!unasked.contains("test-world/authority.pem"), "{unasked}");
+    let unclocked = layer("resolver\t192.0.2.53\t-\n");
+    assert!(
+        !unclocked.contains("test-world/authority.pem"),
+        "{unclocked}"
+    );
 }
 
 #[test]
@@ -578,6 +463,49 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
     assert!(
         !unshipped.contains("atomos-node-journal.service.d"),
         "{unshipped}"
+    );
+}
+
+#[test]
+fn the_world_s_clock_is_trusted_by_either_keeper_of_the_clock_in_a_test_alone() {
+    // Q-150, decision 0207: where the world serves a clock, the time
+    // service is told its authority by a drop-in over its unit, beside the
+    // machine's own -- the file the image ships the same, tested or not --
+    // and chrony, on a machine that serves time, in its own directory; a
+    // world with no clock tells the time service nothing.
+    let image = bootable(CAPABLE);
+    let layer = |world: &str| {
+        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+            .into_owned()
+    };
+    let clocked = layer("clock\tptbtime1.ptb.de\n");
+    for said in [
+        "etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf",
+        "the authority the world's clock is certified by",
+        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
+        "usr/lib/atomos/test-world/authority.pem",
+        "etc/chrony/conf.d/90-atomos-test-world.conf",
+        "ntstrustedcerts /etc/chrony/atomos-test-world.pem\n",
+    ] {
+        assert!(clocked.contains(said), "{said}");
+    }
+    let unclocked = layer("resolver\t192.0.2.53\t-\n");
+    assert!(!unclocked.contains("atomos-time.service.d"), "{unclocked}");
+    // The image that ships carries none of it.
+    let shipped = uki_of(&image, b"the root", true, "clock\tptbtime1.ptb.de\n").expect("an image");
+    let own = String::from_utf8_lossy(carried(&shipped, Section::Initrd).expect("an initrd"))
+        .into_owned();
+    assert!(
+        !own.contains("atomos-time.service.d/95-atomos-test-world"),
+        "shipped"
     );
 }
 

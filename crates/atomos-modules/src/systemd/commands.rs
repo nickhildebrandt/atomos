@@ -79,9 +79,8 @@ pub enum Outside {
     /// It asks systemd, over its private socket, which a confined `/run`
     /// and its address families keep from the unit: `systemctl reboot`.
     AsksTheManager,
-    /// It asks chrony whether it set the clock: `ProtectClock=` refuses even
-    /// reading the kernel's state of the clock, and chronyc reaches chrony
-    /// over a socket of `/run` alone.
+    /// It asks the kernel whether the clock is set (`atomos-time wait`):
+    /// `ProtectClock=` refuses even reading the kernel's state of the clock.
     AsksTheClock,
     /// It reads the firmware's variables and the ESP, which
     /// `ProtectKernelTunables=` and the device policy keep from the unit:
@@ -95,8 +94,7 @@ impl Outside {
         match self {
             Self::AsksTheManager => "it asks systemd, which nothing in the sandbox reaches",
             Self::AsksTheClock => {
-                "it asks chrony whether it set the clock, which ProtectClock= and the sandbox's \
-                 /run keep from it"
+                "it asks the kernel whether the clock is set, which ProtectClock= keeps from it"
             }
             Self::ReadsTheBootLoader => {
                 "it reads the firmware's variables and the ESP, which the sandbox keeps from it"

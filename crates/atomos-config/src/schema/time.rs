@@ -8,15 +8,17 @@
 //!
 //! ```yaml
 //! time:
-//!   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]
+//!   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se,
+//!             ntppool3.time.nl, ntppool4.time.nl]
 //! ```
 //!
 //! What atomos recommends is [`crate::choices::TIME_SERVERS`]: two servers
-//! of PTB's, which keeps Germany's legal time, and two of Netnod's, which
-//! keeps Sweden's. Four, two of each, so that a server that lies is
-//! outvoted three to one, and an operator whose servers both lie is not
-//! believed at all: two against two is no majority, and chrony then sets
-//! nothing.
+//! each of three operators (decision 0207) -- PTB's, which keeps Germany's
+//! legal time, Netnod's, which keeps Sweden's, and SIDN's, which carry
+//! the Netherlands'. Agreement is counted per operator, the registrable
+//! domain a server is named in: an operator whose servers lie together is
+//! outvoted by the other two, and one unreachable leaves two that still
+//! set the clock.
 //!
 //! Every server is asked over NTS (RFC 8915), which proves with TLS who
 //! answers: atomos never keeps its own clock over plain NTP (Q-243), which
@@ -33,6 +35,68 @@ use crate::error::Error;
 /// The port a client asks this machine's NTS keys on (RFC 8915's NTS-KE),
 /// where it serves NTS.
 pub const NTS_KE: u16 = 4460;
+
+/// Where `atomos-time`, the time service (decision 0207), is: among the
+/// programs atomos writes, in every image. Its units keep the clock on a
+/// machine that serves no time ([`serves`]); on every machine, its `wait`
+/// is how a unit that judges by the clock asks the kernel whether the clock
+/// is set, as chrony sets the kernel's mark too.
+pub const PROGRAM: &str = "/usr/lib/atomos/atomos-time";
+
+/// The command that waits up to `seconds` for the clock to be set, as the
+/// kernel says it (`STA_UNSYNC` clear, a second of error at most): `atomos-time
+/// wait`, which ends well once it is and with status 3 once the time is up -- at
+/// once, asking once, where `seconds` is 0. One command on every machine,
+/// whichever keeps its clock: chrony marks the kernel as the time service's
+/// steerer does, and each only from a source that proved who it is. What
+/// the units that judge by the clock and their claims run, where `chronyc
+/// waitsync` ran before, which a machine that serves no time does not carry.
+#[must_use]
+pub fn waited(seconds: u32) -> String {
+    format!("{PROGRAM} wait {seconds}")
+}
+
+/// Where the time service reads its file, which the build writes: the
+/// program's own place for it, which a test of the time module holds this
+/// to, as this crate reads no program's.
+pub const CONFIGURATION: &str = "/etc/atomos/time.yaml";
+
+/// Where the time service says what it knows, which `atomos-time status`
+/// reads: the program's own place for it, held to it as [`CONFIGURATION`] is.
+pub const STATUS: &str = "/run/atomos-time/status";
+
+/// The account the time service's synchronising process runs as, on a
+/// machine that serves no time: a service account of its own, as the
+/// steerer's socket is owned by it and answers it alone (decision 0207).
+pub const ACCOUNT: &str = "atomos-time";
+
+/// The time service's synchronising unit, on a machine that serves no time:
+/// `atomos-time synchronise`, its own account, the internet and no
+/// capability (decision 0207).
+pub const SYNCHRONISER_UNIT: &str = "atomos-time.service";
+
+/// Its steering unit: `atomos-time steer`, started by its socket once a
+/// boot, holding `CAP_SYS_TIME` and nothing else, with no network.
+pub const STEERER_UNIT: &str = "atomos-time-steer.service";
+
+/// What provides `time-sync.target` beside them: `atomos-time wait`, until
+/// the kernel says the clock is set.
+pub const WAITER_UNIT: &str = "atomos-time-wait.service";
+
+/// Whether this machine serves time: it runs a network (`role: provider`),
+/// whose clients the DHCP option points at its clock and which may serve
+/// NTS under [`certified_names`]. chrony keeps and serves the clock there
+/// until the time service serves (roadmap M5.155); every other machine
+/// keeps its clock with `atomos-time` alone (decision 0207), and no
+/// machine runs both -- two clients disciplining one clock would fight
+/// over it.
+#[must_use]
+pub fn serves(config: &super::Config) -> bool {
+    config
+        .networks
+        .iter()
+        .any(|network| network.role.value == super::networks::Role::Provider)
+}
 
 /// The unit that hands chrony the hypervisor's clock on a virtual machine
 /// (round 16, M5.7), started only where the hypervisor is KVM: what makes
@@ -137,8 +201,8 @@ pub fn reached(config: &super::Config) -> Option<Vec<&str>> {
 }
 
 /// Whether the machine is built to read its hypervisor's clock: a virtual
-/// machine, which chrony reads it on where the hypervisor is KVM (round
-/// 16, M5.7) -- which only the machine running finds out.
+/// machine, whose clock's keeper reads it where the hypervisor is KVM
+/// (round 16, M5.7) -- which only the machine running finds out.
 #[must_use]
 pub fn reads_the_hypervisor_clock(config: &super::Config) -> bool {
     config.target.value == super::Target::Vm
@@ -146,15 +210,15 @@ pub fn reads_the_hypervisor_clock(config: &super::Config) -> bool {
 
 /// Whether anything can set this machine's clock: a time server it has a
 /// way to ([`reached`]), or its hypervisor's clock
-/// ([`reads_the_hypervisor_clock`]). Where nothing can, chrony never sets
-/// the clock, and a wait for it to is a verdict delayed and never changed:
-/// the updater asks chrony once rather than for minutes (decisions 0067,
+/// ([`reads_the_hypervisor_clock`]). Where nothing can, the clock is never
+/// set, and a wait for it to be is a verdict delayed and never changed:
+/// the updater asks the kernel once rather than for minutes (decisions 0067,
 /// 0078 and 0098), and the claims hold the machine to what it does without
 /// a clock -- no version judged by its day, no minimum raised, every push
 /// refused. Judged from the configuration, as [`reached`] is: a server a
 /// network without the internet answers by a name of its own is taken for
-/// none -- such a machine asks chrony once wherever it would have waited,
-/// and still judges by a clock chrony set by then -- and a virtual machine
+/// none -- such a machine asks once wherever it would have waited, and
+/// still judges by a clock set by then -- and a virtual machine
 /// on another hypervisor than KVM, which reads no clock of it, for one --
 /// such a machine waits as one whose servers do not answer.
 #[must_use]
@@ -311,5 +375,32 @@ mod tests {
         config.networks[1].named_by = Some(named(Some("gw.example.com")));
         config.networks[2].named_by = Some(named(None));
         assert_eq!(super::routers(&config), ["gw.example.com"]);
+    }
+
+    #[test]
+    fn a_machine_serves_time_where_it_runs_a_network_and_nowhere_else() {
+        let on = |project: &str, machine: &str| {
+            crate::recommended::on(project, machine)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        let router = on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+             vlan: 10\n  - name: wan\n    internet: exposed\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  \
+             - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        );
+        let client = on(
+            "networks:\n  - name: wan\n    internet: exposed\n",
+            "networks:\n  - network: wan\n",
+        );
+        assert!(super::serves(&router));
+        assert!(!super::serves(&client));
+        assert!(!super::serves(&on("", "")));
+    }
+
+    #[test]
+    fn the_clock_is_waited_for_by_the_time_service_s_own_command() {
+        assert_eq!(super::waited(120), "/usr/lib/atomos/atomos-time wait 120");
+        assert_eq!(super::waited(0), "/usr/lib/atomos/atomos-time wait 0");
     }
 }

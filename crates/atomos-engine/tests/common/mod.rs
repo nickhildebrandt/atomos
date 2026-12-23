@@ -5,7 +5,8 @@
 //! the fixtures were current at, the fixtures themselves, and a digest as an
 //! index names one.
 //!
-//! The stand-in modules a plan is made of are in [`modules`]; Debian's
+//! The stand-in modules a plan is made of are in [`modules`]; an image a
+//! UKI is made of, and delivery run on it, in [`delivered`]; Debian's
 //! archive, as the fixtures hold it, in [`archive`]; a whole build that
 //! reaches no network, in [`offline`]. The log, listened to, is the
 //! testkit's, `atomos_testkit::heard`.
@@ -16,6 +17,7 @@
 )]
 
 pub(crate) mod archive;
+pub(crate) mod delivered;
 pub(crate) mod modules;
 pub(crate) mod offline;
 

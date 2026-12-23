@@ -69,12 +69,33 @@ impl Server {
     /// certificate or the server -- a `name` with a NUL in it, which no
     /// certificate can name, among them.
     pub fn self_certified(name: &str) -> Result<Self, Error> {
+        Self::self_certified_speaking(name, None)
+    }
+
+    /// [`Server::self_certified`], agreeing `protocol` by ALPN (RFC 7301)
+    /// with a client that offers it, and none with one that does not -- as
+    /// an NTS key exchange's server agrees `ntske/1` ([`super::NTS_PROTOCOL`])
+    /// with the time service's client, which a test stands up for it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Server::self_certified`].
+    pub fn self_certified_speaking(
+        name: &str,
+        protocol: Option<&'static [u8]>,
+    ) -> Result<Self, Error> {
         let made = (|| {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
             let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
             let certificate = certified(name, &key)?;
+            let mut acceptor = acceptor(&certificate, &key)?;
+            if let Some(protocol) = protocol {
+                acceptor.set_alpn_select_callback(move |_, offered| {
+                    among(offered, protocol).ok_or(openssl::ssl::AlpnError::NOACK)
+                });
+            }
             Ok(Self {
-                acceptor: acceptor(&certificate, &key)?.build(),
+                acceptor: acceptor.build(),
                 certificate: String::from_utf8_lossy(&certificate.to_pem()?).into_owned(),
                 fingerprint: Fingerprint::of(&certificate.public_key()?.public_key_to_der()?),
             })
@@ -172,6 +193,21 @@ impl Server {
                 why: super::unmet(error),
             })
     }
+}
+
+/// `protocol` among those a client `offered` -- ALPN's list, each name
+/// after its length (RFC 7301 section 3.1) -- as the list holds it; none
+/// where the client did not offer it, or the list is cut short.
+fn among<'a>(offered: &'a [u8], protocol: &[u8]) -> Option<&'a [u8]> {
+    let mut rest = offered;
+    while let Some((&length, after)) = rest.split_first() {
+        let (name, next) = after.split_at_checked(usize::from(length))?;
+        if name == protocol {
+            return Some(name);
+        }
+        rest = next;
+    }
+    None
 }
 
 /// OpenSSL's server as the policy's server profile says one speaks --
@@ -796,5 +832,57 @@ mod tests {
                 .map(|_| ())
                 .expect_err("refused");
         assert!(matches!(refused, Error::Unmade { .. }), "{refused:?}");
+    }
+
+    #[test]
+    fn a_server_speaking_a_protocol_agrees_it_with_a_client_that_offers_it() {
+        let server = Server::self_certified_speaking("localhost", Some(super::super::NTS_PROTOCOL))
+            .expect("a server");
+        let client = super::super::NtsClient::trusting_only(server.certificate().as_bytes())
+            .expect("a client");
+        let (port, serving) = serving_once(server, b"ok");
+        let dates = super::super::Dates {
+            epoch: 0,
+            unsynchronised: false,
+        };
+        let (mut tls, validity) = client
+            .connect("localhost", connected(port), dates)
+            .expect("agreed");
+        assert_eq!(validity, super::super::Validity::Current);
+        assert_eq!(tls.protocol(), Some(super::super::NTS_PROTOCOL));
+        tls.write_all(b"?\n").expect("asked");
+        let mut answer = Vec::new();
+        tls.read_to_end(&mut answer).expect("answered");
+        assert_eq!(answer, b"ok");
+        assert_eq!(serving.join().expect("served"), Ok(()));
+    }
+
+    #[test]
+    fn a_server_speaking_a_protocol_agrees_none_with_a_client_that_offers_none() {
+        let server =
+            Server::self_certified_speaking("localhost", Some(b"ntske/1")).expect("a server");
+        let client = Client::trusting_only(server.certificate().as_bytes()).expect("a client");
+        let (port, serving) = serving_once(server, b"ok");
+        let mut tls = client
+            .connect("localhost", connected(port))
+            .expect("connected");
+        assert_eq!(tls.protocol(), None);
+        tls.write_all(b"?\n").expect("asked");
+        let mut answer = Vec::new();
+        tls.read_to_end(&mut answer).expect("answered");
+        assert_eq!(answer, b"ok");
+        assert_eq!(serving.join().expect("served"), Ok(()));
+    }
+
+    #[test]
+    fn a_protocol_is_found_among_those_offered_or_not_at_all() {
+        assert_eq!(
+            super::among(b"\x02h2\x07ntske/1", b"ntske/1"),
+            Some(&b"ntske/1"[..])
+        );
+        assert_eq!(super::among(b"\x02h2\x08http/1.1", b"ntske/1"), None);
+        assert_eq!(super::among(b"", b"ntske/1"), None);
+        // A list cut short names nothing past where it ends.
+        assert_eq!(super::among(b"\x09ntske/1", b"ntske/1"), None);
     }
 }

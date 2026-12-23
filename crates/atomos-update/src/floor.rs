@@ -31,9 +31,9 @@
 //! the proof of a build on the day it was signed, as the first start of a
 //! machine installed that day is ([`held`]) -- closed for a rollback, and
 //! open for the next update, which records itself again. After tomorrow by
-//! a clock chrony set ([`Clock`]): a
+//! a clock its keeper set ([`Clock`]): a
 //! firmware's clock set back makes any minimum look ahead, so the check of
-//! a trial holds a version below the minimum to it where chrony did not
+//! a trial holds a version below the minimum to it where its keeper did not
 //! set the clock -- closed, not open.
 
 use atomos_image::floor::Floor;
@@ -189,10 +189,10 @@ impl std::fmt::Display for Lost {
 /// the clock by (decision 0078).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Clock {
-    /// Set by chrony on this start, from a source that proved who it is:
+    /// Set by the clock's keeper on this start, from a source that proved who it is:
     /// today is the day it gives.
     Synchronised(Day),
-    /// Not set by chrony within the unit's wait
+    /// Not set by the clock's keeper within the unit's wait
     /// ([`atomos_image::floor::CLOCK_PATIENCE`]): the firmware's, which
     /// whoever reaches its setup may set to any day.
     Unsynchronised,
@@ -232,11 +232,11 @@ pub enum Error {
         /// The minimum's day.
         floor: Day,
     },
-    /// A version of a day before the minimum, and no clock chrony set to
+    /// A version of a day before the minimum, and no clock set to
     /// tell the minimum ahead of it by.
     #[error(
         "{version} runs, and this machine's TPM holds a minimum version of {floor}, a later day, \
-         and chrony had not set the clock when asked -- for {seconds} seconds, or once where \
+         and the clock was not set when asked -- for {seconds} seconds, or once where \
          nothing this machine reaches can set it: a minimum ahead of the clock \
          is not enforced, and the firmware's clock, which whoever reaches its setup may set \
          back, would make any minimum look ahead -- so the version is held below it. One on \
@@ -297,7 +297,7 @@ pub enum Error {
 /// refused; then the minimum in force where the version is of its day or
 /// later -- the clock not asked -- and, where it is of an earlier day, the
 /// minimum ahead of the clock rather than the version below it only where a
-/// clock chrony set says the minimum is after tomorrow. There, with no
+/// clock its keeper set says the minimum is after tomorrow. There, with no
 /// record to hold it to -- none, taken away, written under another Secure
 /// Boot state, not read -- the version passes only where `taken_until` --
 /// the last day the manifest that proves it is taken on
@@ -313,7 +313,7 @@ pub enum Error {
 /// [`Error::BelowProven`] where it is of a day before `proven`;
 /// [`Error::Below`] where it is of a day before a minimum in force;
 /// [`Error::Unsynchronised`] where it is of a day before the minimum and
-/// chrony did not set the clock; and [`Error::Unrecorded`] where the
+/// the clock's keeper did not set the clock; and [`Error::Unrecorded`] where the
 /// minimum is ahead, the record lost, and no manifest still taken proves
 /// it.
 pub fn held(
@@ -364,7 +364,7 @@ pub fn held(
 
 /// The count the counter `floor` is raised to, so that the minimum is the
 /// day of `running`, the version marked good, judged on `today` by the
-/// clock chrony set: its own where it is that day or later already.
+/// clock its keeper set: its own where it is that day or later already.
 ///
 /// # Errors
 ///
@@ -503,7 +503,7 @@ mod tests {
     fn the_version_that_runs_is_held_to_the_minimum_and_the_clock_asked_only_below_it() {
         let today = Clock::Synchronised(on("2026-12-14"));
         // Of the minimum's day or later: held, whatever the clock -- the
-        // firmware's, a year behind, or none chrony set.
+        // firmware's, a year behind, or none set.
         for clock in [Clock::Synchronised(on("2025-01-01")), Clock::Unsynchronised] {
             assert_eq!(
                 held(
@@ -569,9 +569,9 @@ mod tests {
     }
 
     #[test]
-    fn below_the_minimum_a_clock_chrony_did_not_set_holds_the_version_below_it() {
+    fn below_the_minimum_a_clock_not_set_holds_the_version_below_it() {
         // A counter pumped far ahead, and a version of an earlier day: by a
-        // clock chrony set, ahead -- the check passes, said loudly -- and by
+        // clock its keeper set, ahead -- the check passes, said loudly -- and by
         // the firmware's, which may have been set back, below: closed.
         let pumped = of("2027-03-01");
         assert_eq!(
@@ -618,7 +618,7 @@ mod tests {
         for told in [
             "20261212T2359Z runs, and this machine's TPM holds a minimum version of 2027-03-01, a \
              later day",
-            "chrony had not set the clock when asked -- for 120 seconds, or once where nothing \
+            "the clock was not set when asked -- for 120 seconds, or once where nothing \
              this machine reaches can set it",
             "One on trial falls back",
         ] {

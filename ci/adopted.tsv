@@ -15,3 +15,4 @@ crates/atomos-multiprecision	rug	1.28.1	1.30.0	07a8857882aec59d27254b02481c70932
 crates/atomos-event-loop	calloop	0.14.5	0.14.5	43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e
 crates/atomos-wayland-scanner	wayland-scanner	0.31.11	0.31.11	338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0
 crates/atomos-qr	rqrr	0.11.0	0.11.0	8d084c50c5cfa397a081850da329566c8667b0b6c4e81da16abff1fef27de93b
+crates/atomos-ntp	ntp-proto	1.9.0	1.9.0	f73f4f1d273d1cd34c8d821c2767c949d415b91935948f97166ba27cf6628ac0

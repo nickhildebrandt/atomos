@@ -26,9 +26,14 @@ const OS_RELEASE: &str = "/usr/lib/os-release";
 /// `source` built on the stand-in image with Debian's os-release in it, as
 /// the root has it: a file, and a link to it.
 fn build_on_debian(source: &str) -> Rootfs {
+    build_on(DEBIAN, source)
+}
+
+/// `source` built on the stand-in image whose os-release says `said`.
+fn build_on(said: &str, source: &str) -> Rootfs {
     let mut image = common::image();
     image
-        .write(OS_RELEASE, DEBIAN.as_bytes(), 0o644)
+        .write(OS_RELEASE, said.as_bytes(), 0o644)
         .expect("the root has one");
     image
         .put(
@@ -53,6 +58,18 @@ fn build_on_debian(source: &str) -> Rootfs {
 fn an_image_says_which_build_it_is() {
     let written = text(&build_on_debian(""), OS_RELEASE);
     assert!(written.contains("IMAGE_ID=gw\n"), "{written}");
+}
+
+#[test]
+fn a_build_id_the_base_already_says_is_replaced_and_never_said_twice() {
+    // A base image of atomos's own says which build it was: this build's
+    // line takes its place.
+    let written = text(
+        &build_on(&format!("{DEBIAN}IMAGE_ID=an-earlier-build\n"), ""),
+        OS_RELEASE,
+    );
+    assert!(written.contains("IMAGE_ID=gw\n"), "{written}");
+    assert_eq!(written.matches("IMAGE_ID=").count(), 1, "{written}");
 }
 
 #[test]

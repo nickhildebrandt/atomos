@@ -659,6 +659,7 @@ pub fn broker() -> Service {
         listening: Some(Listening {
             path: atomos_wake::serving::SOCKET.to_owned(),
             mode: 0o666,
+            owner: None,
         }),
         limits: systemd::Limits {
             memory: Some("32M".to_owned()),

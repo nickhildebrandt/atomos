@@ -33,6 +33,21 @@ const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 /// every claim it makes about itself held and root logs in: the machine,
 /// the port its SSH is reached at, root's key, and what it said.
 pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
+    let booted = started_on_its_pool(at, None);
+    every_claim_it_makes_about_itself(&booted.3, &[], 20);
+    booted
+}
+
+/// The pooled machine built in `at` and booted under Secure Boot, its
+/// real-time clock starting at `clock` where one is given -- a clock that
+/// ran off while the machine was off -- and at the host's moment otherwise:
+/// once it answered its claims and root logs in, whether they held left to
+/// the caller, which may read the machine first. The machine, the port its
+/// SSH is reached at, root's key, and what it said.
+pub(crate) fn started_on_its_pool(
+    at: &Path,
+    clock: Option<&machine::Moment>,
+) -> (Machine, u16, PathBuf, String) {
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
@@ -51,6 +66,7 @@ pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
             at,
             &machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
+                clock: clock.cloned(),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
                 credentials: vec![credential("atomos.vault", &own)],
@@ -60,7 +76,6 @@ pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
         )
     });
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    every_claim_it_makes_about_itself(&said, &[], 20);
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)
@@ -141,9 +156,10 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
 /// That the sealed journal verified (`passed`, journalctl having said
 /// `answered`) -- and where it did not, what moved the machine's clock this
 /// boot, for a seal that failed on the order of its entries ("Older entry
-/// after newer tag", 2026-12-18, four runs, no evidence kept): chrony's
-/// steps and journald's own lines -- a time jump it rotated on -- each with
-/// the wall clock and the monotonic one, and the clock's state now.
+/// after newer tag", 2026-12-18, four runs, no evidence kept): the steps of
+/// the clock's keeper -- the time service's, or chrony's on a machine that
+/// serves time -- and journald's own lines -- a time jump it rotated on --
+/// each with the wall clock and the monotonic one, and the clock's state now.
 fn verified_or_accounted(passed: bool, answered: &str, port: u16, root: &Path) {
     assert!(
         passed,
@@ -153,8 +169,10 @@ fn verified_or_accounted(passed: bool, answered: &str, port: u16, root: &Path) {
             port,
             root,
             "journalctl --boot --no-pager --output=short-monotonic --unit=chrony.service \
+         --unit=atomos-time.service --unit=atomos-time-steer.service \
          --unit=systemd-journald.service; journalctl --boot --no-pager --output=short-full \
-         --unit=chrony.service --lines=20; chronyc -n tracking; timedatectl",
+         --unit=chrony.service --unit=atomos-time.service --unit=atomos-time-steer.service \
+         --lines=20; /usr/lib/atomos/atomos-time status; chronyc -n tracking; timedatectl",
         )
         .1
     );

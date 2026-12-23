@@ -459,7 +459,7 @@ impl Machine {
             sector,
         };
         machine.lay_out(b);
-        // chrony set the clock, as the unit a push's writer starts after
+        // the clock's keeper set the clock, as the unit a push's writer starts after
         // says (decision 0098).
         machine.write("run/atomos-update-clock/synchronised", "");
         machine
@@ -640,7 +640,7 @@ impl Machine {
         }
     }
 
-    /// Whether chrony set the clock, as the floor's unit leaves it.
+    /// Whether the clock's keeper set the clock, as the floor's unit leaves it.
     pub(crate) fn clock_set(&self, set: bool) {
         use atomos_image::floor::{DIRECTORY, SYNCHRONISED};
         let mark = format!("{}/{SYNCHRONISED}", DIRECTORY.trim_start_matches('/'));

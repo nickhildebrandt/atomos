@@ -100,6 +100,11 @@ atomos-modulekit = { workspace = true }
 # fetcher.
 atomos-node = { workspace = true }
 atomos-template = { workspace = true }
+# The time service's file, written by the writer its program reads it with,
+# and the places its units name -- its socket, its status, the lists it
+# reads: one format and one set of places between the module and the
+# program (decision 0207), as the telemetry module's are with its shipper.
+atomos-time = { workspace = true }
 # The journal's sealing (Q-439): the keys its verification key is escrowed
 # to, written as the keyring's `escrow` reads them, the escrow's name and
 # the epoch's length -- one format between the module and the program, as

@@ -70,8 +70,13 @@ use crate::systemfile::{self, SystemFile};
 pub const ID: &str = "networkmanager";
 
 /// What owns the interfaces, and all [`own_the_interfaces`] installs on a
-/// machine that dials no `PPPoE` session.
-pub(crate) const PACKAGES: &[&str] = &["network-manager"];
+/// machine that dials no `PPPoE` session: and `ip` (iproute2), which shows
+/// them, what an administrator reads a network's state with and what the
+/// claims about each network ask. Named here, as Debian makes it no part
+/// of every system (priority `important`): chrony brought it along to
+/// every machine until the time service kept the clock where no time is
+/// served (decision 0207), and a claim must not hold by such an accident.
+pub(crate) const PACKAGES: &[&str] = &["network-manager", "iproute2"];
 
 /// What a `PPPoE` session needs besides: `pppd`, which `NetworkManager` starts
 /// for it (Q-112).

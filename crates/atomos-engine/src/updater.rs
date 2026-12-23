@@ -60,7 +60,7 @@ mod tests {
     }
 
     /// The updater written for `gw`, a virtual machine -- whose hypervisor's
-    /// clock may set its clock, so that its units wait for chrony as long as
+    /// clock may set its clock, so that its units wait for the clock as long as
     /// they may ([`atomos_config::schema::time::settable`]) -- signed for
     /// where `published`.
     fn written(published: bool, update: Option<&[u8]>) -> Result<Rootfs, Error> {

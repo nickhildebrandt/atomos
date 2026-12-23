@@ -1066,6 +1066,8 @@ pub(super) fn generated_by(config: &Config, path: &str) -> Option<(&'static str,
         // does -- sshd's, sysctl's and modprobe's directories -- is refused
         // before this, with the rest of those places (Q-099).
         "/etc/nftables.conf" => Some(("firewall", None)),
+        // The time service's file, which every image carries (decision 0207).
+        crate::schema::time::CONFIGURATION => Some(("time", None)),
         _ => None,
     }
 }

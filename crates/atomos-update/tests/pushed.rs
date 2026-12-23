@@ -184,8 +184,8 @@ fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
 }
 
 #[test]
-fn nothing_is_judged_by_a_clock_chrony_did_not_set() {
-    // Decision 0098: the clock's unit found chrony did not set the clock
+fn nothing_is_judged_by_a_clock_not_set() {
+    // Decision 0098: the clock's unit found the clock not set
     // within its five minutes -- the push is refused before anything of it
     // is asked or judged, and nothing is written.
     let machine = Machine::new(None);
@@ -657,7 +657,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     drop(client);
     assert_eq!(status.code(), Some(1));
     // As a push's writer, its connection its standard input: on this
-    // machine, whose clock no unit of the updater's asked chrony about,
+    // machine, whose clock no unit of the updater's asked about,
     // the verdict is a refusal, said on the connection.
     let (writer, administrator) = UnixStream::pair().expect("a pair");
     let child = atomos_testkit::run::command(program)
