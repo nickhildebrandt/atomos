@@ -22,6 +22,11 @@ pub const ID: &str = "bus";
 /// Debian's system bus.
 const PACKAGE: &str = "dbus";
 
+/// Its unit, as Debian ships it: started by its socket, and not restarted
+/// when its daemon dies -- it names no `Restart=` -- so that what talks over
+/// it orders itself after it, and stops before it.
+pub const UNIT: &str = "dbus.service";
+
 /// The module.
 #[derive(Debug)]
 pub struct Bus;
