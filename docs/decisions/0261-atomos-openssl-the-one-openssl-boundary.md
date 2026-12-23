@@ -51,7 +51,8 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    bindgen's output against Debian 13's OpenSSL 3.5 headers
    (`libssl-dev` 3.5.10), for an explicit list of symbols
    (`crates/atomos-openssl/bindings.list`, 544 symbols at acceptance, 560
-   since ML-DSA-87's signing and P-384's points were added: what the safe
+   since ML-DSA-87's signing and P-384's points were added, 570 since
+   2026-12-23's ten for Network Time Security (item 9): what the safe
    layer calls and the types their declarations name) and nothing else, with the
    bindgen version, the `libssl-dev` version and the command line in its
    header, and `generate/generate.sh` beside it makes it again byte for
@@ -112,8 +113,9 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    `digest::md5_listed` for dpkg's md5sums, item 24), never a signature's.
    **Not offered at all,** by `atomos-cryptography` and by the binding
    beneath it: a block-cipher mode without a MAC as a cipher of its own --
-   the binding fetches one cipher by name, `Cipher::aes_256_gcm_siv`, for
-   the seal, and no name of a caller's own, so ECB or a bare CBC is no
+   the binding fetches ciphers by their own names alone --
+   `Cipher::aes_256_gcm_siv` for the seal, and AES-SIV's two sizes for
+   NTS (item 9) -- and no name of a caller's own, so ECB or a bare CBC is no
    argument away, and AES-256-CBC is reached only by
    `symm::encrypt_pbes2`, PBES2's encryption inside an encrypted PKCS #8
    key, one operation; RSA PKCS #1 v1.5 encryption; MD5 or SHA-1 in a
@@ -161,6 +163,30 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    in PEM (`decode_key`), and encrypted PKCS #8 in PEM, its PBES2
    parameters among them, under a fixed passphrase
    (`decode_encrypted_key`).
+9. **Network Time Security (added 2026-12-23, the coordinator's ruling
+   that day).** For the time service's key exchange and packets (RFC
+   8915; the time service, roadmap M5.133), which `atomos-cryptography` alone speaks
+   (`nts`, `tls::NtsClient`, and the test's `tls::server`), seven calls
+   of rust-openssl 0.10.83 are taken in and trimmed as the rest, and
+   nothing more: `SslContextBuilder::set_alpn_protos` and
+   `set_alpn_select_callback` with `AlpnError` (here `Unagreed`), `SslRef::
+   selected_alpn_protocol` and `export_keying_material`,
+   `X509VerifyResult::as_raw`, `SslRef::param_mut` made public, and
+   AES-SIV's two sizes by their own names (`Cipher::aes_128_siv`,
+   `aes_256_siv`; NTS's `AEAD_AES_SIV_CMAC_256` and `_512`) -- no name of
+   a caller's. Ten symbols come with them, through `bindings.list` and
+   `generate.sh`: `CRYPTO_EX_INDEX_SSL_CTX`, `SSL_CTX_alpn_select_cb_func`,
+   `SSL_CTX_get_ex_data`, `SSL_CTX_set_alpn_protos`,
+   `SSL_CTX_set_alpn_select_cb`, `SSL_CTX_set_ex_data`,
+   `SSL_TLSEXT_ERR_ALERT_FATAL`, `SSL_TLSEXT_ERR_OK`,
+   `SSL_export_keying_material` and `SSL_get0_alpn_selected`; none bears
+   an algorithm, and the fetch's row of the table now names the two SIV
+   ciphers beside AES-256-GCM-SIV. The ALPN callback is code OpenSSL calls
+   into: no panic crosses it (caught, the handshake refused, resumed once
+   it returned), the client's list is borrowed for the call alone, and a
+   server that chooses none, or one the client did not offer, ends the
+   handshake with RFC 7301 section 3.2's fatal alert -- upstream's
+   `NOACK`, which went on with none agreed, is not kept.
 
 ## The grant
 
@@ -206,7 +232,7 @@ headers), not a dependency on rust-openssl. Requirement by requirement:
    `Standard`, `Recognised` (an identifier compared with, so that a
    peer's algorithm is named and refused) or `Exception`; a symbol added
    to the list fails the test until it is a row. Every fetch by name is
-   of the crate's own names (AES-256-GCM-SIV; HKDF, Argon2id; ML-KEM-1024,
+   of the crate's own names (AES-256-GCM-SIV, AES-128-SIV, AES-256-SIV; HKDF, Argon2id; ML-KEM-1024,
    Ed25519 from a seed, DH), none of a caller's. What is not met: twelve
    rows are `Exception`, below the standard and in the binding because a
    protocol or format atomos speaks dictates them -- the Secret Service's
