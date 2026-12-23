@@ -1859,7 +1859,6 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-hardware",
- "atomos-https",
  "atomos-image",
  "atomos-init",
  "atomos-journal",
@@ -1871,7 +1870,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "thiserror",
- "ureq",
 ]
 
 [[package]]

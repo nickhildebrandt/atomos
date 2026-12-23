@@ -1086,7 +1086,7 @@ can test.
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names |
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
-| `atomos-update` | A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it |
+| `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-forecasts` | The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
@@ -1294,14 +1294,13 @@ inherited from the workspace, each by the crate it is:
 - `atomos-update` depends on `atomos-image` -- the reader of a partition
   table udev's `slot-of` reads the boot disk's with, the slots' names, and
   the reader of a UKI's command line, pure functions with no process and no
-  file system -- on `atomos-https`, which it fetches over, on
-  `atomos-vault`, whose reader of keys and signatures checks an update's
-  manifest, on `atomos-cryptography`, whose SHA-256 checks its parts, on
-  `atomos-init`, whose reader of systemd-boot's variables PID 1 reads the
-  entry it started with, on `atomos-ledger`, whose protocol holds the
-  brake's ledger to its anchor in the TPM, and on `atomos-journal`. It
-  runs on the target,
-  as the units of the `updates` module ask it (decision 0067).
+  file system -- on `atomos-vault`, whose reader of keys and signatures
+  checks an update's manifest, on `atomos-cryptography`, whose SHA-256
+  checks its parts, on `atomos-init`, whose reader of systemd-boot's
+  variables PID 1 reads the entry it started with, on `atomos-ledger`, whose
+  protocol holds the brake's ledger to its anchor in the TPM, and on
+  `atomos-journal`. It runs on the target, as the units of the `updates`
+  module ask it (decision 0067).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
   chains the ledger and names a statement, and on `atomos-error`. It is

@@ -6,7 +6,8 @@
 //! for what runs to its end -- and a user of the moment that leaves nothing
 //! behind it. What reaches beyond the service's own processes is root's
 //! alone, and narrower still: a mount, in a namespace of its own; a start of
-//! the machine again, after `/bin/true` alone.
+//! the machine again, by a oneshot that runs no command at all and starts
+//! on a condition of systemd's alone.
 
 mod common;
 
@@ -407,7 +408,7 @@ fn a_unit_that_backs_off_is_started_again_on_its_status_alone() {
 }
 
 #[test]
-fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() {
+fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
     for (service, named) in [
         // Mounting, by an account that is not root, or by root refused every
         // call that mounts.
@@ -428,23 +429,6 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
                 ..plain()
             },
             "only where it is not refused every call that mounts",
-        ),
-        // Starting the machine again after a command that decides: its own,
-        // or one before or after `/bin/true`.
-        (
-            Service {
-                succeeding: Succeeding::Restarts,
-                ..plain()
-            },
-            "it starts the machine again as it succeeds",
-        ),
-        (
-            Service {
-                succeeding: Succeeding::Restarts,
-                start_before: vec![vec!["/usr/bin/thing".to_owned()]],
-                ..plain().running(&["/bin/true"])
-            },
-            "its one command is `/bin/true`",
         ),
         // Backing off, where the start is the run, or after a wait that is
         // no span.
@@ -516,6 +500,131 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
         assert!(said.contains("thing") && said.contains(named), "{said}");
         assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
     }
+}
+
+/// Requirement: decisions 0067 and 0098, Q-300 -- a unit starts the
+/// machine again as it succeeds only with no command at all, as a oneshot,
+/// on a condition of systemd's. Technique: equivalence partitioning over
+/// each kind of command a unit has, the kind of unit, and no condition.
+/// Oracle: systemd.unit(5) (`SuccessAction=`, `OnSuccess=` on entering
+/// "inactive") and the measurement of 2026-12-23 on systemd 257 (a unit
+/// skipped by its `ExecCondition=` triggers both).
+#[test]
+fn a_unit_that_starts_the_machine_again_with_a_command_or_on_nothing_is_refused() {
+    for (service, named) in [
+        // Starting the machine again after a command, one that decides
+        // among them, where it is no oneshot, or on no condition of
+        // systemd's.
+        (
+            Service {
+                succeeding: Succeeding::Restarts,
+                ..restarting()
+            }
+            .running(&["/usr/bin/thing"]),
+            "a oneshot does only with no command at all",
+        ),
+        (
+            Service {
+                run_if: vec![systemd::Command::of(&["/usr/bin/thing"])],
+                ..restarting()
+            },
+            "a oneshot does only with no command at all",
+        ),
+        (
+            Service {
+                commands: vec![systemd::Command::of(&["/usr/bin/thing"])],
+                ..restarting()
+            },
+            "a oneshot does only with no command at all",
+        ),
+        (
+            Service {
+                start_before: vec![vec!["/usr/bin/thing".to_owned()]],
+                ..restarting()
+            },
+            "a oneshot does only with no command at all",
+        ),
+        (
+            Service {
+                stop_after: vec![vec!["/usr/bin/thing".to_owned()]],
+                ..restarting()
+            },
+            "a oneshot does only with no command at all",
+        ),
+        (
+            Service {
+                reload: vec!["/usr/bin/thing".to_owned()],
+                ..restarting()
+            },
+            "a oneshot does only with no command at all",
+        ),
+        (
+            Service {
+                kind: Kind::Standing,
+                ..restarting()
+            },
+            "a oneshot does only with no command at all",
+        ),
+        (
+            Service {
+                conditions: Vec::new(),
+                ..restarting()
+            },
+            "with no condition, every start would",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::install(&mut rootfs, &service)
+            .expect_err("it cannot be said")
+            .to_string();
+        assert!(said.contains("thing") && said.contains(named), "{said}");
+        assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
+    }
+}
+
+/// A oneshot that starts the machine again: no command at all, started
+/// on a condition of systemd's alone, which another unit left for it.
+fn restarting() -> Service {
+    Service {
+        kind: Kind::Oneshot,
+        restart: Restart::Never,
+        succeeding: Succeeding::Restarts,
+        conditions: vec![(
+            "ConditionDirectoryNotEmpty".to_owned(),
+            "/run/thing-reasons".to_owned(),
+        )],
+        ..Service::new(
+            "thing",
+            "Start the machine again where a thing left a reason",
+        )
+    }
+}
+
+/// Requirement: a unit starts the machine again as it succeeds only where
+/// no command of its own could decide otherwise -- systemd's condition
+/// alone does (decisions 0067 and 0098, Q-300). Technique: the one shape
+/// the builder takes, rendered, beside the refusals above. Oracle:
+/// systemd.unit(5) (`SuccessAction=`, `Condition*=`) and systemd.service(5),
+/// which takes a oneshot with `SuccessAction=` and no `ExecStart=`
+/// (`systemd-analyze verify`, systemd 257: measurement 0234).
+#[test]
+fn a_unit_that_starts_the_machine_again_runs_nothing_and_starts_on_its_condition() {
+    let unit = unit_of(&restarting());
+    for line in [
+        "SuccessAction=reboot",
+        "ConditionDirectoryNotEmpty=/run/thing-reasons",
+        "Type=oneshot",
+    ] {
+        assert!(
+            unit.lines().any(|written| written == line),
+            "{line}:\n{unit}"
+        );
+    }
+    let commands: Vec<&str> = unit
+        .lines()
+        .filter(|line| line.starts_with("Exec"))
+        .collect();
+    assert_eq!(commands, Vec::<&str>::new(), "{unit}");
 }
 
 #[test]

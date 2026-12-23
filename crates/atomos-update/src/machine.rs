@@ -11,8 +11,8 @@
 //! identifier names: the kernel shows the device-mapper's device
 //! `atomos-init` made, [`VERIFIED_ROOT`], its identifier and the partitions
 //! beneath it under `/sys/class/block` -- what the kernel itself holds, read
-//! without `/run`, which the writer's unit does not see beyond the
-//! fetcher's socket (decision 0067). The two slots are named by where they lie on the disk, A then B
+//! without `/run`, of which the writer's unit sees no socket (decision
+//! 0067). The two slots are named by where they lie on the disk, A then B
 //! ([`SlotName`]), and so are their partitions, once and for good
 //! ([`disk::SLOT_NAMES`]): udev links each slot's partitions by its name
 //! under [`LINKS`], as [`Machine::linked`] -- which reads the disk's table,
@@ -49,6 +49,37 @@ pub const ESP: &str = "efi";
 
 /// Where the firmware's variables are, under the root: efivarfs.
 pub const EFIVARS: &str = "sys/firmware/efi/efivars";
+
+/// Where a reason to start the machine again is left, under the root
+/// (`atomos_config::schema::update::RESTART`): the runtime directory of the
+/// units that decide it, which the unit that starts the machine again is
+/// started on where it holds one -- a condition of systemd's own, as a
+/// decision of a command of a unit that starts the machine again would end
+/// it in success, and start the machine again whatever it decided.
+pub const RESTART: &str = "run/atomos-update-restart";
+
+/// A reason to start the machine again ([`Machine::restart_for`]), each a
+/// file of [`RESTART`] of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Restart {
+    /// A push's writer wrote a version: the machine starts it, on trial
+    /// (decision 0098).
+    Written,
+    /// The version that runs is on trial, its boot did not complete, and a
+    /// version keeps a try (decision 0067).
+    Trial,
+}
+
+impl Restart {
+    /// Its file in [`RESTART`].
+    #[must_use]
+    pub const fn file(self) -> &'static str {
+        match self {
+            Self::Written => "written",
+            Self::Trial => "trial",
+        }
+    }
+}
 
 /// Where udev links each slot's partitions of the disk the machine started
 /// from: `a`, `a-verity`, `b` and `b-verity`.
@@ -168,6 +199,16 @@ pub enum Error {
         atomos_brake::clock::ANCHOR
     )]
     First(#[source] atomos_image::floor::first::Error),
+    /// The firmware's variable that names the file the boot's try is
+    /// counted in names none.
+    #[error(
+        "{} names no file the boot loader counts this boot's try in",
+        path.display()
+    )]
+    Uncounted {
+        /// The variable.
+        path: PathBuf,
+    },
     /// Not started from a slot of a disk the kernel knows.
     #[error("{why}: the machine runs from no slot an update could leave alone")]
     Slotless {
@@ -555,6 +596,70 @@ impl Machine {
         Ok(Runs { version, proof })
     }
 
+    /// The file systemd-boot counts this boot's try in, as the firmware's
+    /// variable `LoaderBootCountPath` names it
+    /// ([`atomos_init::slot::counted_file`]): none where the boot is not
+    /// counted -- the variable is not there, among the firmware's variables
+    /// that are. The variables not there at all are not read: no boot is
+    /// taken for one not counted where nothing could say it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] where the firmware's variables are not there, or the
+    /// variable does not read, and [`Error::Uncounted`] where it names no
+    /// file.
+    pub fn counted(&self) -> Result<Option<atomos_init::slot::CountedFile>, Error> {
+        let variables = self.path(EFIVARS);
+        std::fs::read_dir(&variables).map_err(|source| Error::Read {
+            path: variables.clone(),
+            source,
+        })?;
+        let path = variables.join(atomos_init::slot::LOADER_BOOT_COUNT_PATH);
+        match std::fs::read(&path) {
+            Ok(variable) => atomos_init::slot::counted_file(&variable)
+                .map(Some)
+                .ok_or(Error::Uncounted { path }),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(Error::Read { path, source }),
+        }
+    }
+
+    /// Every reason to start the machine again taken away from [`RESTART`]:
+    /// what each run that decides one does first, so that a reason a run
+    /// cut short left -- one that ended before the unit it left it for was
+    /// started -- starts the machine again for no later run's success, a
+    /// refusal's among them (decisions 0067 and 0098).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] where the directory does not list, and
+    /// [`Error::Write`] where a reason in it could not be taken away.
+    pub fn restart_cleared(&self) -> Result<(), Error> {
+        let directory = self.path(RESTART);
+        let listed = std::fs::read_dir(&directory)
+            .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+            .map_err(|source| Error::Read {
+                path: directory.clone(),
+                source,
+            })?;
+        for entry in listed {
+            let path = entry.path();
+            std::fs::remove_file(&path).map_err(|source| Error::Write { path, source })?;
+        }
+        Ok(())
+    }
+
+    /// `reason` to start the machine again left in [`RESTART`], said as
+    /// `said`: what systemd starts it again for, once the unit that left it
+    /// ended, and for nothing else (decisions 0067 and 0098).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Write`] where it could not be left.
+    pub fn restart_for(&self, reason: Restart, said: &str) -> Result<(), Error> {
+        let path = self.path(RESTART).join(reason.file());
+        std::fs::write(&path, format!("{said}\n")).map_err(|source| Error::Write { path, source })
+    }
     /// The last version a manifest proved and the machine marked good, as
     /// the unit that reads the minimum read the TPM's record of it into
     /// [`atomos_image::floor::DIRECTORY`] (decision 0094): lost where the TPM

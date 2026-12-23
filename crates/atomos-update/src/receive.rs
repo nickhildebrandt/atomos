@@ -15,9 +15,9 @@
 //! and judges nothing of what it carries:
 //!
 //! - **a push**, to the free slot's socket, where systemd starts the slot's
-//!   writer -- the writer of decision 0067, which asks for each file as it
-//!   asks the fetcher and holds each to the manifest and the manifest to
-//!   its signature ([`crate::push`]). The receiver carries each question of
+//!   writer -- the writer of decision 0067, which asks for each file and
+//!   holds each to the manifest and the manifest to its signature
+//!   ([`crate::push`]). The receiver carries each question of
 //!   the writer's on to the administrator and each file the administrator
 //!   hands on to the writer, piece by piece, its reads bounded
 //!   ([`crate::push::relayed`]);
