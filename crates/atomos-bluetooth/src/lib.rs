@@ -14,7 +14,7 @@
 //!   made discoverable for a bounded time, a search, a device paired,
 //!   connected, disconnected and forgotten -- and what happened, as
 //!   events;
-//! - [`service`]: the interface `org.atomos.Bluetooth`, over which the
+//! - [`service`]: the interface `de.ts13.atomos.Bluetooth`, over which the
 //!   settings daemon serves the one client and its one agent to Settings
 //!   and the shell.
 //!

@@ -104,7 +104,7 @@ pub fn privileges(role: ShellRole) -> &'static [Privilege] {
 /// `wp_security_context_v1` set it, or `None` where it was not set.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct SandboxIdentity {
-    /// The sandbox engine, reverse-DNS: `org.atomos.sandbox`.
+    /// The sandbox engine, reverse-DNS: `de.ts13.atomos.sandbox`.
     pub engine: Option<String>,
     /// The app's id, as its sandbox names it.
     pub app_id: Option<String>,

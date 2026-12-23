@@ -1,13 +1,19 @@
 # 0205 -- The central search's names index, and one matching for the desktop
 
-**Date:** 2026-12-21 · **Status:** accepted; built in part (roadmap
+**Date:** 2026-12-21 · **Status:** amended; accepted; built in part (roadmap
 M22.46 and M22.47 built; M22.48 to M22.55 open) · **Amends:**
 [decision 0108](0108-the-clocks-places-are-libgweather-s.md) (the Clocks'
 search folds through `atomos-matching`), [decision
 0125](0125-atomos-syscall.md) (SC-10, a descriptor passed over a socket);
 the records' "no indexer" (decided.md, roadmap M22.23) is reversed by the
 owner · **Measurement:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md)
-· **Paragraphs:** §4, §5, §7, §13a
+· **Paragraphs:** §4, §5, §7, §13a · **Amended by:**
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the feed's interface, now `de.ts13.atomos.SearchFeed`, and its socket, now `/run/atomos-search-feed/de.ts13.atomos.SearchFeed` -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
 
 ## Context
 
@@ -205,7 +211,7 @@ depends on -- a model crate may (R3.1 amended).
    file system (`FAN_MARK_FILESYSTEM`) -- inotify instead would pin an inode
    for every directory of the home -- and the kernel grants that mark in
    the first user namespace alone. **It speaks Varlink** (decision 0136,
-   `atomos-varlink`), interface `org.atomos.SearchFeed`: one method,
+   `atomos-varlink`), interface `de.ts13.atomos.SearchFeed`: one method,
    `Grant() -> (datasets: []string)`, the home passed as the call's one
    descriptor, never a path, and the call made with `upgrade`; a refusal is
    one of the interface's typed errors (`NoHome`, `ExpectedUpgrade`,

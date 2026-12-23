@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The forecast service's answer read: a reply of `org.atomos.Forecasts`
-//! (`crates/atomos-forecasts/data/org.atomos.Forecasts.varlink`, decision
+//! The forecast service's answer read: a reply of `de.ts13.atomos.Forecasts`
+//! (`crates/atomos-forecasts/data/de.ts13.atomos.Forecasts.varlink`, decision
 //! 0206) made a typed, bounded [`Forecast`], or the typed [`Error`] the
 //! service answered instead.
 //!
@@ -42,7 +42,7 @@ use crate::condition::Symbol;
 pub const STEPS: usize = 200;
 
 /// The interface's name, before each of its errors' names.
-pub const INTERFACE: &str = "org.atomos.Forecasts";
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Forecasts");
 
 /// The characters of a value an error repeats at most.
 const QUOTED: usize = 64;
@@ -336,7 +336,7 @@ pub fn read(parameters: &Value) -> Result<Forecast, Error> {
     read_forecast(&forecast)
 }
 
-/// An error reply read: its name, `org.atomos.Forecasts.<error>`, and its
+/// An error reply read: its name, `de.ts13.atomos.Forecasts.<error>`, and its
 /// parameters, made the error the interface declares -- or
 /// [`Error::Undeclared`] for another name, and [`Error::Malformed`] for
 /// parameters that are not the error's.
@@ -965,11 +965,11 @@ mod tests {
     #[test]
     fn the_interface_s_errors_are_read_typed() {
         assert_eq!(
-            failed("org.atomos.Forecasts.NotHeld", &json!({})),
+            failed("de.ts13.atomos.Forecasts.NotHeld", &json!({})),
             Error::NotHeld
         );
         assert_eq!(
-            failed("org.atomos.Forecasts.TooMany", &json!({})),
+            failed("de.ts13.atomos.Forecasts.TooMany", &json!({})),
             Error::TooMany
         );
         for cause in [
@@ -981,7 +981,7 @@ mod tests {
         ] {
             assert_eq!(
                 failed(
-                    "org.atomos.Forecasts.Unavailable",
+                    "de.ts13.atomos.Forecasts.Unavailable",
                     &json!({"cause": cause.word()})
                 ),
                 Error::Unavailable { cause }
@@ -997,14 +997,14 @@ mod tests {
             }
         );
         assert_eq!(
-            failed("org.atomos.ForecastsX.NotHeld", &json!({})),
+            failed("de.ts13.atomos.ForecastsX.NotHeld", &json!({})),
             Error::Undeclared {
-                error: "org.atomos.ForecastsX.NotHeld".to_owned()
+                error: "de.ts13.atomos.ForecastsX.NotHeld".to_owned()
             }
         );
         assert_eq!(
             failed(
-                "org.atomos.Forecasts.Unavailable",
+                "de.ts13.atomos.Forecasts.Unavailable",
                 &json!({"cause": "flood"})
             ),
             Error::Malformed {
@@ -1013,14 +1013,14 @@ mod tests {
             }
         );
         assert_eq!(
-            failed("org.atomos.Forecasts.NotHeld", &json!({"why": 1})),
+            failed("de.ts13.atomos.Forecasts.NotHeld", &json!({"why": 1})),
             Error::Malformed {
                 at: "parameters.why".to_owned(),
                 fault: Fault::Undeclared
             }
         );
         assert_eq!(
-            failed("org.atomos.Forecasts.TooMany", &json!(null)),
+            failed("de.ts13.atomos.Forecasts.TooMany", &json!(null)),
             Error::Malformed {
                 at: "parameters".to_owned(),
                 fault: Fault::Mistyped {

@@ -3,7 +3,7 @@
 # atomos's power service (decision 0202): the power profiles written to the
 # processor's and the firmware's knobs, the low battery's hold of
 # power-saver, and the empty battery's power-off (roadmap M22.73), served as
-# org.atomos.Power on every machine, whatever its role, with or without
+# de.ts13.atomos.Power on every machine, whatever its role, with or without
 # anyone signed in. It writes the kept profile's row before it says it is
 # ready, and runs as root without a capability: the knobs and the
 # batteries are root's files under /sys, and systemd's manager takes a

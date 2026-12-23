@@ -57,4 +57,4 @@ virtio-serial-pci,addr=0x1e
 -chardev
 socket,id=port0,path=asked.sock,server=on,wait=off
 -device
-virtserialport,chardev=port0,name=org.atomos.testd
+virtserialport,chardev=port0,name=de.ts13.atomos.testd

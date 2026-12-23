@@ -49,6 +49,7 @@ use atomos_dbus::message::{Argument, Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::Roots;
 
 use crate::caller::{self, Asker};
@@ -326,7 +327,12 @@ fn serving(
     journal: &Journal<'_>,
     ready: impl FnOnce(),
 ) -> Result<(), Error> {
-    if connection.request_name(NAME, DO_NOT_QUEUE, settings.patience)? != PRIMARY_OWNER {
+    if connection.request_name(
+        const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
+        DO_NOT_QUEUE,
+        settings.patience,
+    )? != PRIMARY_OWNER
+    {
         return Err(Error::Taken);
     }
     ready();

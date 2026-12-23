@@ -12,7 +12,7 @@ ports. Where the port departs from this page, the crate's documentation is
 right and this page is the record of what was planned.
 
 The port is the first slice of roadmap row M22.25: a client of the scan
-service (`org.atomos.Scanner`, decision 0224) in place of SANE, the pages,
+service (`de.ts13.atomos.Scanner`, decision 0224) in place of SANE, the pages,
 their rotation, crop and order, the document saved, and its draft. What the
 row asks beyond it is named in section 9.
 
@@ -49,7 +49,7 @@ which the tables of USB ids behind the driver dialog are the larger part).
 
 | Upstream | Module | What it holds |
 |---|---|---|
-| `src/scanner.vala`'s SANE thread: devices listed, options set, scan lines read | `scanner` | the records of `org.atomos.Scanner`: a scanner, what it can do, a scan asked and its progress, every refusal. The client, its calls and replies on the wire, is `atomos-scanner-interface`'s (`reply`, `service`): each call on a connection of its own, each wait bounded, each page read from the pipe the service hands over. Nothing of upstream's code |
+| `src/scanner.vala`'s SANE thread: devices listed, options set, scan lines read | `scanner` | the records of `de.ts13.atomos.Scanner`: a scanner, what it can do, a scan asked and its progress, every refusal. The client, its calls and replies on the wire, is `atomos-scanner-interface`'s (`reply`, `service`): each call on a connection of its own, each wait bounded, each page read from the pipe the service hands over. Nothing of upstream's code |
 | `src/app-window.vala` (`make_scan_options`), `src/scanner.vala` (`ScanOptions`, `ScanType`) | `options` | the request a scan asks, from the person's choices and the scanner's capabilities |
 | none: SANE's backend delivered raw lines | `pixels` | a page decoded by `png` and `zune-jpeg` under a bound of pixels, turned, cropped and reduced for the screen (decision 0246) |
 | `src/page.vala` (`Page`, `set_named_crop`, `set_custom_crop`, `move_crop`, `rotate_crop`, `get_image`) | `page` | a page as the scanner sent it, its rotation and its crop |
@@ -79,11 +79,11 @@ which the tables of USB ids behind the driver dialog are the larger part).
 
 ## 3. Formats
 
-### 3.1 `org.atomos.Scanner`, as the app uses it
+### 3.1 `de.ts13.atomos.Scanner`, as the app uses it
 
-The service listens at `/run/atomos-scand/org.atomos.Scanner`
+The service listens at `/run/atomos-scand/de.ts13.atomos.Scanner`
 (`service::SOCKET`; its units are M22.96). The interface is Varlink
-(`crates/atomos-scand/data/org.atomos.Scanner.varlink`); the app opens a
+(`crates/atomos-scand/data/de.ts13.atomos.Scanner.varlink`); the app opens a
 connection for each call, so that a scan, whose connection the service
 watches and whose end stops the scanner, is held up by no other call.
 
@@ -340,7 +340,7 @@ Upstream has no tests. The port's:
   refusing the draft whole, a draft that cannot be written said, and the
   worker doing what it is asked in order.
 - **Window** (`tests/window.rs`, a `harness = false` target on the
-  harness's headless display, against a fake `org.atomos.Scanner` of its
+  harness's headless display, against a fake `de.ts13.atomos.Scanner` of its
   own in `tests/window/service.rs`): the scanners searched for, chosen and
   remembered; scans of a page, of the feeder and of a batch, stopped, and
   refused in every way the service refuses; a key confirmed; the pages

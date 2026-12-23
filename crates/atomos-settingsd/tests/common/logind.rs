@@ -15,6 +15,7 @@ use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use super::bus::Bus;
 use super::peer::{Peer, Reply};
@@ -109,7 +110,10 @@ pub(crate) fn path(text: &str) -> Value {
 pub(crate) fn start(bus: &Bus, said: Said) -> Peer {
     Peer::start(
         bus,
-        &["org.freedesktop.login1", "org.freedesktop.systemd1"],
+        &[
+            ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1"),
+            ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1"),
+        ],
         Box::new(move |call: &Message| answer(&said, call)),
     )
 }

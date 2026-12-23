@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The daemon's interface, `io.atomos.Login`, over Varlink as
+//! The daemon's interface, `de.ts13.atomos.Login`, over Varlink as
 //! `atomos-varlink` speaks it: a message is read and written by its
 //! `message`, and `org.varlink.service` -- what the daemon is, and its
-//! interface's description, `data/io.atomos.Login.varlink`, which
+//! interface's description, `data/de.ts13.atomos.Login.varlink`, which
 //! `varlinkctl introspect` reads -- is answered by its `service`.
 //!
 //! [`read`] is everything the daemon believes of what a client sent: a
@@ -15,16 +15,34 @@ use std::sync::LazyLock;
 
 use atomos_secret::SecretString;
 use atomos_varlink::message::{self, Message};
-use atomos_varlink::service::{Failure, Info};
+use atomos_varlink::service::{Failure, Info, Interface};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+/// The interface: its name, atomos's own (decision 0319), and its
+/// description, which declares it.
+pub const DEFINITION: Interface = Interface::new(
+    atomos_namespace::name!("Login"),
+    include_str!(concat!(
+        "../data/",
+        atomos_namespace::reverse_domain!("Login"),
+        ".varlink"
+    )),
+);
+
 /// The interface's name.
-pub const INTERFACE: &str = "io.atomos.Login";
+pub const INTERFACE: &str = DEFINITION.name().word();
 
 /// The interface's description, in Varlink's interface definition
 /// language.
-pub const DESCRIPTION: &str = include_str!("../data/io.atomos.Login.varlink");
+pub const DESCRIPTION: &str = DEFINITION.description();
+
+/// Where the daemon listens, in its runtime directory (decision 0319): the
+/// path its unit is to give it by `--socket`, and its clients -- the
+/// greeter, the lock screen, `pam_exec`'s `verify` -- to connect to. No
+/// unit or client in the tree names it yet: the daemon's unit comes with
+/// roadmap M22.16, and `verify` is given the path by PAM's line.
+pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-login", "Login");
 
 /// The longest message read, its NUL included: a password and a name are
 /// far shorter, and a client that sends more is cut off.
@@ -36,7 +54,7 @@ static INFO: LazyLock<Info> = LazyLock::new(|| Info {
     product: "atomos-login".to_owned(),
     version: env!("CARGO_PKG_VERSION").to_owned(),
     url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-    interfaces: vec![(INTERFACE.to_owned(), DESCRIPTION.to_owned())],
+    interfaces: vec![DEFINITION],
 });
 
 /// A method of the interface, with what it was given. It is compared by
@@ -365,39 +383,42 @@ mod tests {
     /// `parameters`.
     fn sent(method: &str, parameters: &Value) -> Vec<u8> {
         let parameters = parameters.as_object().expect("an object").clone();
-        message::Call::new(&format!("io.atomos.Login.{method}"), parameters).json()
+        message::Call::new(&format!("de.ts13.atomos.Login.{method}"), parameters).json()
     }
 
     #[test]
     fn every_method_is_read_with_its_parameters() {
         let cases = [
             (
-                r#"{"method":"io.atomos.Login.ListPeople"}"#,
+                r#"{"method":"de.ts13.atomos.Login.ListPeople"}"#,
                 Method::ListPeople,
             ),
             (
-                r#"{"method":"io.atomos.Login.Begin","parameters":{"account":"alice"}}"#,
+                r#"{"method":"de.ts13.atomos.Login.Begin","parameters":{"account":"alice"}}"#,
                 Method::Begin {
                     account: Some("alice".to_owned()),
                 },
             ),
             (
-                r#"{"method":"io.atomos.Login.Begin","parameters":{"account":null}}"#,
+                r#"{"method":"de.ts13.atomos.Login.Begin","parameters":{"account":null}}"#,
                 Method::Begin { account: None },
             ),
             (
-                r#"{"method":"io.atomos.Login.Begin","parameters":{}}"#,
+                r#"{"method":"de.ts13.atomos.Login.Begin","parameters":{}}"#,
                 Method::Begin { account: None },
             ),
             (
-                r#"{"method":"io.atomos.Login.Answer","parameters":{"answer":"secret"}}"#,
+                r#"{"method":"de.ts13.atomos.Login.Answer","parameters":{"answer":"secret"}}"#,
                 Method::Answer {
                     answer: SecretString::from("secret"),
                 },
             ),
-            (r#"{"method":"io.atomos.Login.Cancel"}"#, Method::Cancel),
             (
-                r#"{"method":"io.atomos.Login.StartSession","parameters":{}}"#,
+                r#"{"method":"de.ts13.atomos.Login.Cancel"}"#,
+                Method::Cancel,
+            ),
+            (
+                r#"{"method":"de.ts13.atomos.Login.StartSession","parameters":{}}"#,
                 Method::StartSession,
             ),
         ];
@@ -413,7 +434,7 @@ mod tests {
         }
         assert_eq!(
             seen(&called(
-                r#"{"method":"io.atomos.Login.Cancel","oneway":true}"#
+                r#"{"method":"de.ts13.atomos.Login.Cancel","oneway":true}"#
             )),
             seen(&Ok(Call {
                 method: Method::Cancel,
@@ -422,7 +443,7 @@ mod tests {
         );
         assert_eq!(
             seen(&called(
-                r#"{"method":"io.atomos.Login.Answer","parameters":{"answer":"typed"}}"#
+                r#"{"method":"de.ts13.atomos.Login.Answer","parameters":{"answer":"typed"}}"#
             )),
             "Answer(\"typed\"), oneway: false"
         );
@@ -434,7 +455,7 @@ mod tests {
     #[test]
     fn a_typed_answer_is_never_printed_with_its_call() {
         let call = called(
-            r#"{"method":"io.atomos.Login.Answer","parameters":{"answer":"hunter2-typed"}}"#,
+            r#"{"method":"de.ts13.atomos.Login.Answer","parameters":{"answer":"hunter2-typed"}}"#,
         )
         .expect("read");
         for printed in [format!("{call:?}"), format!("{call:#?}")] {
@@ -459,14 +480,14 @@ mod tests {
         assert_eq!(info.parameters["version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(
             info.parameters["interfaces"],
-            json!(["org.varlink.service", "io.atomos.Login"])
+            json!(["org.varlink.service", "de.ts13.atomos.Login"])
         );
         let described = answered(
-            r#"{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"io.atomos.Login"}}"#,
+            r#"{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"de.ts13.atomos.Login"}}"#,
         )
         .expect("answered");
         assert_eq!(described.parameters["description"], DESCRIPTION);
-        assert!(DESCRIPTION.contains("interface io.atomos.Login\n"));
+        assert!(DESCRIPTION.contains("interface de.ts13.atomos.Login\n"));
         let unknown = answered(
             r#"{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"org.example"}}"#,
         )
@@ -475,7 +496,10 @@ mod tests {
             unknown,
             Failure::InterfaceNotFound("org.example".to_owned()).reply()
         );
-        assert_eq!(answered(r#"{"method":"io.atomos.Login.Cancel"}"#), None);
+        assert_eq!(
+            answered(r#"{"method":"de.ts13.atomos.Login.Cancel"}"#),
+            None
+        );
     }
 
     #[test]
@@ -488,9 +512,9 @@ mod tests {
             r#"{"parameters":{}}"#,
             r#"{"method":1}"#,
             r#"{"method":"Cancel"}"#,
-            r#"{"method":"io.atomos.Login.Cancel","extra":1}"#,
-            r#"{"method":"io.atomos.Login.Cancel","parameters":[]}"#,
-            r#"{"method":"io.atomos.Login.Cancel","oneway":"yes"}"#,
+            r#"{"method":"de.ts13.atomos.Login.Cancel","extra":1}"#,
+            r#"{"method":"de.ts13.atomos.Login.Cancel","parameters":[]}"#,
+            r#"{"method":"de.ts13.atomos.Login.Cancel","oneway":"yes"}"#,
         ] {
             assert_eq!(called(text).err(), Some(Unreadable::Malformed), "{text}");
         }
@@ -507,11 +531,11 @@ mod tests {
         };
         let invalid = |name: &str| Failure::InvalidParameter(name.to_owned());
         refused(
-            r#"{"method":"io.atomos.Login.Cancel","upgrade":true}"#,
+            r#"{"method":"de.ts13.atomos.Login.Cancel","upgrade":true}"#,
             invalid("upgrade"),
         );
         refused(
-            r#"{"method":"io.atomos.Login.Cancel","more":true}"#,
+            r#"{"method":"de.ts13.atomos.Login.Cancel","more":true}"#,
             invalid("more"),
         );
         refused(
@@ -519,23 +543,23 @@ mod tests {
             Failure::InterfaceNotFound("org.example".to_owned()),
         );
         refused(
-            r#"{"method":"io.atomos.Login.Unlock"}"#,
-            Failure::MethodNotFound("io.atomos.Login.Unlock".to_owned()),
+            r#"{"method":"de.ts13.atomos.Login.Unlock"}"#,
+            Failure::MethodNotFound("de.ts13.atomos.Login.Unlock".to_owned()),
         );
         refused(
-            r#"{"method":"io.atomos.Login.Begin","parameters":{"account":7}}"#,
+            r#"{"method":"de.ts13.atomos.Login.Begin","parameters":{"account":7}}"#,
             invalid("account"),
         );
         refused(
-            r#"{"method":"io.atomos.Login.Answer","parameters":{}}"#,
+            r#"{"method":"de.ts13.atomos.Login.Answer","parameters":{}}"#,
             invalid("answer"),
         );
         refused(
-            r#"{"method":"io.atomos.Login.Answer","parameters":{"answer":null}}"#,
+            r#"{"method":"de.ts13.atomos.Login.Answer","parameters":{"answer":null}}"#,
             invalid("answer"),
         );
         refused(
-            r#"{"method":"io.atomos.Login.Cancel","parameters":{"now":true}}"#,
+            r#"{"method":"de.ts13.atomos.Login.Cancel","parameters":{"now":true}}"#,
             invalid("now"),
         );
     }
@@ -627,7 +651,7 @@ mod tests {
             assert_eq!(error.to_string(), said);
             assert_eq!(
                 written(&Reply::Error(error)),
-                json!({"error": format!("io.atomos.Login.{name}"), "parameters": parameters})
+                json!({"error": format!("de.ts13.atomos.Login.{name}"), "parameters": parameters})
             );
         }
     }
@@ -640,7 +664,7 @@ mod tests {
         assert_eq!(
             message::read(&frame[..frame.len() - 1]).ok(),
             Some(Message::Reply(message::Reply::failed(
-                "io.atomos.Login.LockedOut",
+                "de.ts13.atomos.Login.LockedOut",
                 parameters
             )))
         );
@@ -664,5 +688,15 @@ mod tests {
                 seen(&Ok(Call { method: Method::Begin { account: Some(account) }, oneway: false }))
             );
         }
+    }
+
+    /// Verifies: REQ-NAMESPACE-6. Technique: partition, the interface's
+    /// name and its socket. Oracle: specification, decision 0319's names
+    /// and the login page's PAM line.
+    #[test]
+    fn every_interface_atomos_serves_is_named_within_its_namespace_at_its_socket() {
+        assert_eq!(super::DEFINITION.name(), "de.ts13.atomos.Login");
+        assert_eq!(super::INTERFACE, "de.ts13.atomos.Login");
+        assert_eq!(super::SOCKET, "/run/atomos-login/de.ts13.atomos.Login");
     }
 }

@@ -4,7 +4,13 @@
 within the owner's decisions A-2 and A-10 of 2026-12-18; numbered 0136 for
 QA) · **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/atomos-network-manager.md` sections 4.6, 4.7, 4.9, 4.12, 4.13,
-6.5, 7.1 and 11.1
+6.5, 7.1 and 11.1 · **Amended by:**
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the interface, now `de.ts13.atomos.NetworkManager`, its errors and its socket's name -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
 
 ## Context
 
@@ -55,10 +61,10 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
    and answered by `GetInterfaceDescription`, and held to `varlinkctl
    validate-idl` (systemd 257) by an oracle test.
 
-### The interface: `org.atomos.NetworkManager`
+### The interface: `de.ts13.atomos.NetworkManager`
 
 5. **A socket the service binds itself**, `/run/atomos-network-manager/
-   org.atomos.NetworkManager`, mode 0660, as the keyring binds its own: it
+   de.ts13.atomos.NetworkManager`, mode 0660, as the keyring binds its own: it
    exists exactly while the model it answers from does.
 6. **Who the caller is, by the kernel's word.** The peer's uid from
    `SO_PEERCRED` (fixed at `connect`, so not subject to the reuse of a
@@ -240,7 +246,7 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
 - **The `varlink` crate 13**: blocking, but it passes no descriptors, which
   the engines' handed-in sockets need (M21.6); its generator writes code
   from an interface file at build time, a second definition beside ours.
-- **Socket activation** (`org.atomos.NetworkManager.socket`): the listening
+- **Socket activation** (`de.ts13.atomos.NetworkManager.socket`): the listening
   socket would survive a restart, but connections queued while the model
   is not taken up would be answered from nothing, and every subscriber
   must subscribe again after a restart anyway; one unit fewer, as the

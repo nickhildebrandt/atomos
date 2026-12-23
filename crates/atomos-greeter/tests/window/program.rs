@@ -114,7 +114,7 @@ fn the_greeter_serves_until_it_is_ended() {
             .unwrap_or_else(|_| panic!("the daemon's end ended"));
         assert_eq!(
             frame,
-            b"{\"method\":\"io.atomos.Login.ListPeople\",\"parameters\":{}}\0"
+            b"{\"method\":\"de.ts13.atomos.Login.ListPeople\",\"parameters\":{}}\0"
         );
         assert_eq!(
             said.holds(

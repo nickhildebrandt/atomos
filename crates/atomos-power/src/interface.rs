@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The interface `org.atomos.Power` (decision 0202; its description is
-//! `data/org.atomos.Power.varlink`): every call read into a closed, typed
+//! The interface `de.ts13.atomos.Power` (decision 0202; its description is
+//! `data/de.ts13.atomos.Power.varlink`): every call read into a closed, typed
 //! [`Request`] before anything acts on it ([`read`], [`called`]), and the
 //! state the service says written as the interface carries it
 //! ([`State::wire`]).
@@ -16,7 +16,7 @@
 //! [`crate::seat`]'s, after this.
 
 use atomos_varlink::message::{self, Call, Message, Reply};
-use atomos_varlink::service::{self, Failure};
+use atomos_varlink::service::{self, Failure, Interface};
 use serde_json::{Map, Value, json};
 
 use crate::machine::Degraded;
@@ -24,11 +24,22 @@ use crate::policy::{Battery as Held, Policy, Refused};
 use crate::profile::Profile;
 use crate::row::{Applied, Outcome};
 
+/// The interface: its name, atomos's own (decision 0319), and its
+/// description, which declares it.
+pub const DEFINITION: Interface = Interface::new(
+    atomos_namespace::name!("Power"),
+    include_str!(concat!(
+        "../data/",
+        atomos_namespace::reverse_domain!("Power"),
+        ".varlink"
+    )),
+);
+
 /// The interface's name.
-pub const INTERFACE: &str = "org.atomos.Power";
+pub const INTERFACE: &str = DEFINITION.name().word();
 
 /// Its description.
-pub const DESCRIPTION: &str = include_str!("../data/org.atomos.Power.varlink");
+pub const DESCRIPTION: &str = DEFINITION.description();
 
 /// The longest message the service reads, NUL not counted.
 pub const LONGEST: usize = 4096;
@@ -41,10 +52,10 @@ pub const REASON: usize = 256;
 
 /// The error a choice or a hold of a profile the hardware does not offer
 /// is answered with.
-pub const NOT_OFFERED: &str = "org.atomos.Power.ProfileNotOffered";
+pub const NOT_OFFERED: &str = atomos_namespace::reverse_domain!("Power", "ProfileNotOffered");
 
 /// The error a hold of `balanced` is answered with.
-pub const NOT_HELD: &str = "org.atomos.Power.ProfileNotHeld";
+pub const NOT_HELD: &str = atomos_namespace::reverse_domain!("Power", "ProfileNotHeld");
 
 /// What a call asks.
 #[derive(Debug, Clone, PartialEq, Eq)]

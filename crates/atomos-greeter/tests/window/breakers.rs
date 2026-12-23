@@ -173,7 +173,7 @@ fn an_error_no_call_is_answered_with_is_refused() {
     rig.peer.refuse("NotPermitted", &json!({}));
     failed_closed(
         &mut rig,
-        "the login daemon answered Begin with io.atomos.Login.NotPermitted, which ends the connection",
+        "the login daemon answered Begin with de.ts13.atomos.Login.NotPermitted, which ends the connection",
     );
     // And one of another interface altogether.
     let mut rig = Rig::new();
@@ -187,7 +187,7 @@ fn a_call_from_the_daemon_ends_the_connection() {
     let mut rig = Rig::new();
     rig.peer.expect("ListPeople", &json!({}));
     rig.peer
-        .send(b"{\"method\":\"io.atomos.Login.ListPeople\"}\0");
+        .send(b"{\"method\":\"de.ts13.atomos.Login.ListPeople\"}\0");
     failed_closed(&mut rig, "the login daemon sent a call");
 }
 
@@ -230,7 +230,7 @@ fn a_reply_beside_the_awaited_one_ends_the_connection() {
     rig.answer("wrong");
     rig.peer.expect("Answer", &json!({"answer": "wrong"}));
     rig.peer.send(
-        b"{\"error\":\"io.atomos.Login.AuthenticationFailed\",\"parameters\":{\"notes\":[]}}\0\
+        b"{\"error\":\"de.ts13.atomos.Login.AuthenticationFailed\",\"parameters\":{\"notes\":[]}}\0\
           {\"parameters\":{\"step\":{\"notes\":[]}}}\0",
     );
     failed_closed(
@@ -268,7 +268,7 @@ fn no_session_starts_on_a_failure() {
     rig.peer.refuse("NotAuthenticated", &json!({}));
     failed_closed(
         &mut rig,
-        "the login daemon answered Cancel with io.atomos.Login.NotAuthenticated",
+        "the login daemon answered Cancel with de.ts13.atomos.Login.NotAuthenticated",
     );
 }
 
@@ -352,7 +352,7 @@ fn a_long_answer_waits_for_the_socket() {
         hearing.borrow_mut().push(what);
     });
     let answer = "x".repeat(4 * 1024 * 1024);
-    login.call_with_secret("io.atomos.Login.Answer", "answer", &answer);
+    login.call_with_secret("de.ts13.atomos.Login.Answer", "answer", &answer);
     let (method, parameters) = peer.called();
     assert_eq!(method, "Answer");
     assert_eq!(
@@ -374,7 +374,7 @@ fn a_write_to_an_ended_connection_is_lost() {
         hearing.borrow_mut().push(what);
     });
     peer.close();
-    login.call("io.atomos.Login.ListPeople", serde_json::Map::new());
+    login.call("de.ts13.atomos.Login.ListPeople", serde_json::Map::new());
     until("the loss is heard", || !heard.borrow().is_empty());
     assert!(login.is_lost());
     settled();
@@ -384,7 +384,7 @@ fn a_write_to_an_ended_connection_is_lost() {
         Heard::Lost(connection::Error::Connection(_))
     ));
     // A call on a lost connection goes nowhere, and is heard of no more.
-    login.call("io.atomos.Login.ListPeople", serde_json::Map::new());
+    login.call("de.ts13.atomos.Login.ListPeople", serde_json::Map::new());
     settled();
     assert_eq!(heard.borrow().len(), 1);
 }

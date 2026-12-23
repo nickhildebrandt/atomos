@@ -37,6 +37,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The services' interfaces and sockets, named from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # The `PulseAudio` native protocol's packets (decision 0241), which the
 # sound server's connection writes and reads on the main loop.
 atomos-pulseaudio = { workspace = true }

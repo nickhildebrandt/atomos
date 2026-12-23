@@ -43,7 +43,7 @@ connections the compositor made.
 ```text
   compositor, greeter mode                       atomos-login
   +-----------------------------------+          +----------------------+
-  | WAYLAND_SOCKET        connects to |--------->| io.atomos.Login      |
+  | WAYLAND_SOCKET        connects to |--------->| de.ts13.atomos.Login |
   | ATOMOS_LOGIN_SOCKET=3 the daemon  |          |  ListPeople, Begin,  |
   +-----------------|-----------------+          |  Answer, Cancel,     |
                     | hands both on              |  StartSession        |

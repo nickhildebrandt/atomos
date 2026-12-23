@@ -3,7 +3,7 @@
 //! `atomos-search-feed`, the central search's one privileged step (decision
 //! 0205): a socket-activated service (`Accept=yes`, the connection its
 //! standard input) that holds `CAP_SYS_ADMIN` alone, answers the person's
-//! search service's `org.atomos.SearchFeed.Grant`, and, where the home is
+//! search service's `de.ts13.atomos.SearchFeed.Grant`, and, where the home is
 //! the person's home dataset, gives up every capability and passes on the
 //! events of a fanotify group marking it and its child datasets beneath it
 //! whole ([`atomos_search_feed::service`]) for as long as the connection

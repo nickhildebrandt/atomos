@@ -1,1 +1,1 @@
-{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"io.atomos.Login"}}
+{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"de.ts13.atomos.Login"}}

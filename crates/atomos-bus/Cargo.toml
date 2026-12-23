@@ -28,6 +28,9 @@ thiserror = { workspace = true }
 # A test's socket read with its timeout through `Uninterrupted`, which a
 # signal never ends (§5d rule 38).
 atomos-cryptography = { workspace = true }
+# The name a test's service asks the bus for, atomos's own (decision
+# 0319).
+atomos-namespace = { workspace = true }
 # The timeouts a test waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
 # A transcript's bytes, kept as hexadecimal text.

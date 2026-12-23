@@ -163,17 +163,17 @@ pub const SERIAL_NUMBER_LENGTH: usize = 20;
 
 /// The name of the port of a machine under test its daemon is asked on
 /// (docs/boot/testd.md, "Asked on its line").
-pub const TESTD_PORT: &str = "org.atomos.testd";
+pub const TESTD_PORT: &str = atomos_namespace::reverse_domain!("testd");
 
 /// The name of the port of a prober beside a machine on the virtual clock
 /// that it reads the world's time on (docs/boot/testd.md, "The world's
 /// clock"): the time of the machine's own clock, which the harness reads
 /// from the machine's hypervisor.
-pub const CLOCK_PORT: &str = "org.atomos.clock";
+pub const CLOCK_PORT: &str = atomos_namespace::reverse_domain!("clock");
 
 /// Where every file a machine's firmware is handed is found, before its
 /// name.
-const HANDED_UNDER: &str = "opt/org.atomos/";
+const HANDED_UNDER: &str = concat!("opt/", atomos_namespace::reverse_domain!(), "/");
 
 /// The longest name of a file QEMU's firmware configuration takes, its
 /// directories with it: 56 bytes with the zero that ends it.
@@ -384,7 +384,7 @@ pub struct Machine {
     /// Its network cards. QEMU calls each `card<n>` by its place here,
     /// which is how a cable is pulled.
     pub cards: Vec<Card>,
-    /// Files its firmware hands it, each under `opt/org.atomos/`.
+    /// Files its firmware hands it, each under `opt/de.ts13.atomos/`.
     pub handed: Vec<Handed>,
     /// systemd's credentials its firmware hands it (SMBIOS type 11).
     pub credentials: Vec<Credential>,
@@ -805,7 +805,7 @@ pub struct Capture {
 }
 
 /// A file a machine's firmware hands it through QEMU's firmware
-/// configuration device: `/sys/firmware/qemu_fw_cfg/by_name/opt/org.atomos/<name>/raw`
+/// configuration device: `/sys/firmware/qemu_fw_cfg/by_name/opt/de.ts13.atomos/<name>/raw`
 /// inside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Handed {
@@ -1705,7 +1705,7 @@ mod tests {
             ..bare()
         };
         assert!(told(&machine).ends_with(
-            "-fw_cfg name=opt/org.atomos/claims,file=/run/m,,1/claims -smbios \
+            "-fw_cfg name=opt/de.ts13.atomos/claims,file=/run/m,,1/claims -smbios \
              type=11,path=/run/m,,1/vault.credential -smbios \
              type=11,value=io.systemd.credential:atomos.failing=dns:validates,, \
              networks:aggregated/"
@@ -1721,10 +1721,10 @@ mod tests {
             }],
             ..bare()
         };
-        // 15 bytes of `opt/org.atomos/`, and 40 of the name: 55.
-        let longest = "n".repeat(40);
-        assert!(told(&handed(&longest)).contains(&format!("name=opt/org.atomos/{longest},")));
-        for name in ["", "a/b", &"n".repeat(41)] {
+        // 19 bytes of `opt/de.ts13.atomos/`, and 36 of the name: 55.
+        let longest = "n".repeat(36);
+        assert!(told(&handed(&longest)).contains(&format!("name=opt/de.ts13.atomos/{longest},")));
+        for name in ["", "a/b", &"n".repeat(37)] {
             assert_eq!(
                 handed(name).arguments(),
                 Err(Error::HandedName {
@@ -1737,7 +1737,7 @@ mod tests {
                 name: "a/b".to_owned()
             }
             .to_string(),
-            "\"a/b\" is no name a file is handed to the firmware under: 1 to 40 bytes, no `/`"
+            "\"a/b\" is no name a file is handed to the firmware under: 1 to 36 bytes, no `/`"
         );
     }
 
@@ -1760,7 +1760,7 @@ mod tests {
                     socket: PathBuf::from("/run/m/m,1/asked.sock"),
                 },
                 Port {
-                    name: "org.atomos.other".to_owned(),
+                    name: "de.ts13.atomos.other".to_owned(),
                     socket: PathBuf::from("/run/m/other.sock"),
                 },
             ],
@@ -1778,9 +1778,9 @@ mod tests {
         assert!(told(&machine).ends_with(
             "-device virtio-serial-pci,addr=0x1e -chardev \
              socket,id=port0,path=m,,1/asked.sock,server=on,wait=off -device \
-             virtserialport,chardev=port0,name=org.atomos.testd -chardev \
+             virtserialport,chardev=port0,name=de.ts13.atomos.testd -chardev \
              socket,id=port1,path=other.sock,server=on,wait=off -device \
-             virtserialport,chardev=port1,name=org.atomos.other -device i6300esb,addr=0x1d \
+             virtserialport,chardev=port1,name=de.ts13.atomos.other -device i6300esb,addr=0x1d \
              -device VGA,addr=0x01"
         ));
         // A virtio GPU in the same slot, by its own device.
@@ -1795,7 +1795,7 @@ mod tests {
             machine.port(TESTD_PORT).map(|port| port.socket.clone()),
             Some(PathBuf::from("/run/m/m,1/asked.sock"))
         );
-        assert_eq!(machine.port("org.atomos.none"), None);
+        assert_eq!(machine.port("de.ts13.atomos.none"), None);
     }
 
     #[test]

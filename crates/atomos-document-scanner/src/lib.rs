@@ -5,7 +5,7 @@
 //! ported to Rust on GTK 4 and libadwaita. What it decides without a
 //! screen -- the pages and the files saved -- is
 //! `atomos-document-scanner-model`, and the scan service's client
-//! `atomos-scanner-interface`. It scans through the scan service alone (`org.atomos.Scanner`, decision 0224): no SANE, no driver, and
+//! `atomos-scanner-interface`. It scans through the scan service alone (`de.ts13.atomos.Scanner`, decision 0224): no SANE, no driver, and
 //! no post-processing script.
 //!
 //! The program is `src/main.rs`, which only runs [`application::run`]. The

@@ -74,7 +74,7 @@ fn kernel(heard: OwnedFd) -> Kernel {
 fn places(root: &Path, run: &Path, manager: String) -> Places {
     Places {
         sysfs: root.join("sys"),
-        socket: run.join("org.atomos.Power"),
+        socket: run.join("de.ts13.atomos.Power"),
         seat: root.join("seat0"),
         remembered: root.join("state/profile"),
         manager,
@@ -181,7 +181,7 @@ fn supervised(
 impl Service {
     /// A client of the service.
     fn client(&self) -> Client {
-        Client::connect(&self.run.path().join("org.atomos.Power"), LONGEST * 16)
+        Client::connect(&self.run.path().join("de.ts13.atomos.Power"), LONGEST * 16)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
@@ -213,12 +213,12 @@ impl Service {
     }
 }
 
-/// `method` of `org.atomos.Power` called with `parameters`, with `more`.
+/// `method` of `de.ts13.atomos.Power` called with `parameters`, with `more`.
 fn call(method: &str, parameters: &Value, more: bool) -> Call {
     let Value::Object(parameters) = parameters.clone() else {
         unreachable!("every test hands an object")
     };
-    let mut call = Call::new(&format!("org.atomos.Power.{method}"), parameters);
+    let mut call = Call::new(&format!("de.ts13.atomos.Power.{method}"), parameters);
     call.more = more;
     call
 }
@@ -703,7 +703,7 @@ fn calls_the_interface_refuses_are_answered_or_said() {
     assert_eq!(info.parameters["product"], "atomos-power");
     assert_eq!(
         info.parameters["interfaces"],
-        json!(["org.varlink.service", "org.atomos.Power"])
+        json!(["org.varlink.service", "de.ts13.atomos.Power"])
     );
     // A refused call that wants no reply is said, not answered.
     let mut oneway = call("SetProfile", &json!({"profile": "turbo"}), false);
@@ -724,7 +724,7 @@ fn calls_the_interface_refuses_are_answered_or_said() {
     assert!(!once.continues);
     asked(&mut client, &call("GetState", &json!({}), false));
     // A reply where calls are answered ends the connection.
-    let mut wrong = UnixStream::connect(service.run.path().join("org.atomos.Power"))
+    let mut wrong = UnixStream::connect(service.run.path().join("de.ts13.atomos.Power"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     wrong
         .write_all(b"{\"parameters\":{}}\0")
@@ -818,7 +818,7 @@ fn a_hold_whose_connection_cannot_be_answered_ends() {
     let service = started(common::intel_laptop, Timeout::Answer.duration());
     let mut subscriber = service.client();
     asked(&mut subscriber, &call("Subscribe", &json!({}), true));
-    let mut deaf = UnixStream::connect(service.run.path().join("org.atomos.Power"))
+    let mut deaf = UnixStream::connect(service.run.path().join("de.ts13.atomos.Power"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // It reads nothing more: what is sent to it fails.
     deaf.shutdown(std::net::Shutdown::Read)
@@ -857,7 +857,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
     let run = atomos_testkit::shallow::directory("power-absent")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut places = places(root.path(), run.path(), nowhere());
-    places.socket = run.path().join("absent/org.atomos.Power");
+    places.socket = run.path().join("absent/de.ts13.atomos.Power");
     let (_announce, heard) =
         UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let (sender, told) = channel();
@@ -874,7 +874,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
     let journal = String::from_utf8_lossy(&journal);
     assert!(
         journal.ends_with(
-            "org.atomos.Power could not be bound: No such file or directory (os error 2)\n"
+            "de.ts13.atomos.Power could not be bound: No such file or directory (os error 2)\n"
         ),
         "{journal}"
     );
@@ -1285,7 +1285,7 @@ fn a_connection_whose_process_ended_speaks_for_the_user_that_made_it() {
             "a_run_hands_its_connection_over_where_its_variable_says",
             HANDING,
         ),
-        &service.run.path().join("org.atomos.Power"),
+        &service.run.path().join("de.ts13.atomos.Power"),
         None,
         at.path(),
     );

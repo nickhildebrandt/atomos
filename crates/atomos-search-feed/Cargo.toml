@@ -24,6 +24,9 @@ atomos-journal = { workspace = true }
 # The mount table, which a home's mount and the datasets beneath it are
 # judged against before they are granted a feed (decision 0205).
 atomos-mounts = { workspace = true }
+# Its interface's name, its socket's and its method's, built from
+# atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).

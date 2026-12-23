@@ -36,6 +36,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_network_manager::supplicant::network::dictionary;
 use atomos_network_manager::supplicant::{BSS, INTERFACE, PATH, ROOT, SERVICE};
 use atomos_network_manager::wifi::card::{self, Card, Hardware};
@@ -290,7 +291,11 @@ impl Simulated {
         let mut connection = bus.connect();
         assert_eq!(
             connection
-                .request_name(SERVICE, 4, PATIENCE)
+                .request_name(
+                    const { ReverseDomainName::standard(Standard::WpaSupplicant, SERVICE) },
+                    4,
+                    PATIENCE,
+                )
                 .expect("the supplicant's name"),
             1
         );
@@ -446,7 +451,11 @@ impl World {
             }
             Order::Return => {
                 self.connection
-                    .request_name(SERVICE, 4, PATIENCE)
+                    .request_name(
+                        const { ReverseDomainName::standard(Standard::WpaSupplicant, SERVICE) },
+                        4,
+                        PATIENCE,
+                    )
                     .expect("the name taken again");
             }
             Order::Busy(busy) => self.busy = busy,

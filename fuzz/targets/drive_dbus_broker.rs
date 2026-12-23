@@ -134,7 +134,7 @@ fn exercise(data: &[u8]) {
         monitoring: Monitoring::Permitted,
         ownership: Ownership {
             unlisted: Unlisted::Permitted,
-            grants: BTreeMap::from([("org.atomos.Root".to_owned(), BTreeSet::from([0]))]),
+            grants: BTreeMap::from([("de.ts13.atomos.Root".to_owned(), BTreeSet::from([0]))]),
         },
         limits: LIMITS,
         own_uid: 0,

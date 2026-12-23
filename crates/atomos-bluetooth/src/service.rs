@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The interface `org.atomos.Bluetooth` (its description is
-//! `data/org.atomos.Bluetooth.varlink`): the one [`Bluetooth`] client of
+//! The interface `de.ts13.atomos.Bluetooth` (its description is
+//! `data/de.ts13.atomos.Bluetooth.varlink`): the one [`Bluetooth`] client of
 //! the session, and its one pairing agent, served to Settings and the
 //! shell's quick settings over Varlink, as the Network Manager serves its
 //! model ([decision 0226](../../../docs/decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md)).
@@ -65,18 +65,29 @@ use atomos_journal::Priority;
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
-use atomos_varlink::service::{Failure as Refusal, Info};
+use atomos_varlink::service::{Failure as Refusal, Info, Interface};
 use serde_json::{Map, Value, json};
 
 use crate::agent::{self, Answer, Notice, Question};
 use crate::client::{self, Bluetooth, Event, Failure, LONGEST_VISIBLE};
 use crate::model::{Device, Objects};
 
+/// The interface: its name, atomos's own (decision 0319), and its
+/// description, which declares it.
+pub const DEFINITION: Interface = Interface::new(
+    atomos_namespace::name!("Bluetooth"),
+    include_str!(concat!(
+        "../data/",
+        atomos_namespace::reverse_domain!("Bluetooth"),
+        ".varlink"
+    )),
+);
+
 /// The interface's name.
-pub const INTERFACE: &str = "org.atomos.Bluetooth";
+pub const INTERFACE: &str = DEFINITION.name().word();
 
 /// Its description.
-pub const DESCRIPTION: &str = include_str!("../data/org.atomos.Bluetooth.varlink");
+pub const DESCRIPTION: &str = DEFINITION.description();
 
 /// The longest call read, NUL not counted: the longest names an object
 /// path BlueZ's, and no call carries more than two parameters.
@@ -175,7 +186,7 @@ impl Service {
                 product: product.to_owned(),
                 version: version.to_owned(),
                 url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-                interfaces: vec![(INTERFACE.to_owned(), DESCRIPTION.to_owned())],
+                interfaces: vec![DEFINITION],
             },
             callers: BTreeMap::new(),
             searched: BTreeSet::new(),

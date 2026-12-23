@@ -4,7 +4,13 @@
 the owner's narrowing of 2026-12-18 ~18:15: eSCL over the network and over
 IPP-USB only, no device drivers before 1.0; DQ-14 as decided by the
 coordinator's disposition of 2026-12-20, Q-616) · **Paragraphs:** §4, §5,
-§7, §12 · **Amends:** nothing · **Amended by:** [0248](0248-the-project-file-is-openraster-with-atomos-s-namespace.md)
+§7, §12 · **Amends:** nothing · **Amended by:** [0248](0248-the-project-file-is-openraster-with-atomos-s-namespace.md),
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the interface, now `de.ts13.atomos.Scanner`, and its socket's name -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
 
 ## Context
 
@@ -67,7 +73,7 @@ and sane-airscan checks no TLS certificate at all.
   devices' observed behaviour, sane-airscan's and ipp-usb's, and the
   owner's LiDE 400's recorded capabilities -- not from the Mopria text,
   whose licence allows no derivative.
-- `atomos-scand` -- the service: `org.atomos.Scanner` over Varlink
+- `atomos-scand` -- the service: `de.ts13.atomos.Scanner` over Varlink
   (decision 0136; the lower layer speaks Varlink alone), socket-activated,
   ending after 60 s with nobody connected (SC-17), the one owner of each
   scanner (SC-19).
@@ -160,7 +166,7 @@ against it, and 64 of 205 network devices sane-airscan's users report
   their bulk endpoints -- `atomos-escl` is written over any agent, so that
   transport is one connector more.
 - The service is not in an image yet: its units (a stream socket at
-  `/run/atomos-scand/org.atomos.Scanner`, `StandardInput=socket`, its own
+  `/run/atomos-scand/de.ts13.atomos.Scanner`, `StandardInput=socket`, its own
   user, no capabilities, `StandardOutput=journal` and
   `StandardError=journal` -- the socket is its standard input, and would
   otherwise be its output too -- `IPAddressAllow=` the local networks and the

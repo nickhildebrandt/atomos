@@ -17,6 +17,9 @@ atomos-gettext = { workspace = true }
 # in a place's names as the places' own search does, and ranks them by one
 # score (decision 0205).
 atomos-matching = { workspace = true }
+# The forecast service's interface, named from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # The desktop's places, the Clocks' table moved (decision 0206): the kept
 # places are its identifiers.
 atomos-places = { workspace = true }

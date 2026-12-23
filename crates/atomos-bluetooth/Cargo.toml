@@ -17,6 +17,8 @@ atomos-error = { workspace = true }
 # What the journal is to hear of the service's connections, by its
 # priority.
 atomos-journal = { workspace = true }
+# Its interface's name, built from atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # Who connected, named by the kernel, and the unit of the person's service
 # manager its process runs in: Settings' alone may pair (decision 0216).
 atomos-peer = { workspace = true }

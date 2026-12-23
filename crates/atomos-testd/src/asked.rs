@@ -13,7 +13,10 @@ use std::time::Duration;
 
 /// The port the harness asks on: QEMU's `virtserialport` of this name, which
 /// udev links here.
-pub(crate) const PORT: &str = "/dev/virtio-ports/org.atomos.testd";
+pub(crate) const PORT: &str = concat!(
+    "/dev/virtio-ports/",
+    atomos_namespace::reverse_domain!("testd")
+);
 
 /// How long to wait before reading again where the harness's end is not
 /// there: nobody connected yet, or gone and coming back.

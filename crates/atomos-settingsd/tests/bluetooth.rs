@@ -46,7 +46,9 @@ fn served() -> Machine {
         ),
     )
     .expect("the process's control group");
-    machine.journal.awaited("serving org.atomos.Bluetooth at ");
+    machine
+        .journal
+        .awaited("serving de.ts13.atomos.Bluetooth at ");
     machine
 }
 
@@ -59,7 +61,7 @@ fn asked(machine: &Machine, method: &str, parameters: Value) -> Reply {
         panic!("parameters are an object");
     };
     let call = Call {
-        method: format!("org.atomos.Bluetooth.{method}"),
+        method: format!("de.ts13.atomos.Bluetooth.{method}"),
         parameters,
         ..Call::default()
     };
@@ -93,7 +95,7 @@ fn visible_answered(machine: &Machine, expected: &str) {
 
 #[test]
 fn the_socket_is_the_daemon_s_own_in_the_person_s_runtime_directory() {
-    assert_eq!(SOCKET, "atomos-settingsd/org.atomos.Bluetooth");
+    assert_eq!(SOCKET, "atomos-settingsd/de.ts13.atomos.Bluetooth");
     assert!(BLUETOOTH.ends_with(SOCKET));
 }
 
@@ -128,23 +130,23 @@ fn nothing_pairs_while_the_session_is_locked_or_not_the_seat_s_active_one() {
     // to making the machine visible, asked once the daemon said it took
     // each change.
     let machine = served();
-    visible_answered(&machine, "org.atomos.Bluetooth.UnknownObject");
+    visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
     machine
         .logind
         .emit(session_changed("LockedHint", true.into()));
     machine.journal.heard(HELD_LOCKED, 1);
-    visible_answered(&machine, "org.atomos.Bluetooth.Locked");
+    visible_answered(&machine, "de.ts13.atomos.Bluetooth.Locked");
     machine
         .logind
         .emit(session_changed("LockedHint", false.into()));
     machine.journal.heard(HELD_UNLOCKED, 1);
-    visible_answered(&machine, "org.atomos.Bluetooth.UnknownObject");
+    visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
     machine.logind.emit(session_changed("Active", false.into()));
     machine.journal.heard(HELD_LOCKED, 2);
-    visible_answered(&machine, "org.atomos.Bluetooth.Locked");
+    visible_answered(&machine, "de.ts13.atomos.Bluetooth.Locked");
     machine.logind.emit(session_changed("Active", true.into()));
     machine.journal.heard(HELD_UNLOCKED, 2);
-    visible_answered(&machine, "org.atomos.Bluetooth.UnknownObject");
+    visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
 }
 
 #[test]

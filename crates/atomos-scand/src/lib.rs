@@ -2,7 +2,7 @@
 
 //! The atomos scan service (decision 0224): the one owner of every scanner
 //! the machine reaches, serving the desktop's apps over Varlink as
-//! `org.atomos.Scanner`. The program is `src/main.rs`; this library holds
+//! `de.ts13.atomos.Scanner`. The program is `src/main.rs`; this library holds
 //! what its tests and the fuzz target `read_scanner_call` must link.
 //!
 //! - [`interface`]: the interface's description, and a call read into the

@@ -275,7 +275,7 @@ fn the_service_interface_says_what_the_service_is() {
                 "product": "atomos-network-manager",
                 "version": atomos_version::STATED,
                 "url": env!("CARGO_PKG_REPOSITORY"),
-                "interfaces": ["org.varlink.service", "org.atomos.NetworkManager"],
+                "interfaces": ["org.varlink.service", "de.ts13.atomos.NetworkManager"],
             })
         )
     );
@@ -283,7 +283,7 @@ fn the_service_interface_says_what_the_service_is() {
         &mut client,
         &call(
             "org.varlink.service.GetInterfaceDescription",
-            json!({ "interface": "org.atomos.NetworkManager" }),
+            json!({ "interface": "de.ts13.atomos.NetworkManager" }),
         ),
     );
     assert_eq!(said(&reply), (None, json!({ "description": DESCRIPTION })));
@@ -306,7 +306,7 @@ fn the_service_interface_says_what_the_service_is() {
         said(&reply),
         (
             Some("org.varlink.service.MethodNotFound"),
-            json!({ "method": "org.atomos.NetworkManager.Nothing" })
+            json!({ "method": "de.ts13.atomos.NetworkManager.Nothing" })
         )
     );
 }
@@ -949,7 +949,7 @@ fn a_one_way_call_is_never_answered() {
         [(
             Priority::Notice,
             "a call of tester was refused: org.varlink.service.MethodNotFound \
-             (org.atomos.NetworkManager.Nothing)"
+             (de.ts13.atomos.NetworkManager.Nothing)"
                 .to_owned()
         )]
     );
@@ -1583,7 +1583,7 @@ fn a_caller_that_asks_and_never_reads_is_ended_before_it_is_held_without_bound()
     let mut stream = socket.stream();
     let mut asked = call(
         "org.varlink.service.GetInterfaceDescription",
-        json!({ "interface": "org.atomos.NetworkManager" }),
+        json!({ "interface": "de.ts13.atomos.NetworkManager" }),
     )
     .json();
     asked.push(0);
@@ -1627,7 +1627,7 @@ fn a_caller_that_asks_and_never_reads_is_ended_before_it_is_held_without_bound()
 fn asked_length() -> usize {
     call(
         "org.varlink.service.GetInterfaceDescription",
-        json!({ "interface": "org.atomos.NetworkManager" }),
+        json!({ "interface": "de.ts13.atomos.NetworkManager" }),
     )
     .json()
     .len()
@@ -1653,7 +1653,8 @@ fn varlinkctl(arguments: &[&str]) -> String {
 #[test]
 #[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/org.atomos.NetworkManager.varlink");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.NetworkManager.varlink");
     varlinkctl(&["validate-idl", path.to_str().expect("a path")]);
 }
 
@@ -1681,11 +1682,11 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
         })
     };
     let info = varlinkctl(&["info", &path]);
-    let introspected = varlinkctl(&["introspect", &path, "org.atomos.NetworkManager"]);
+    let introspected = varlinkctl(&["introspect", &path, "de.ts13.atomos.NetworkManager"]);
     let called = varlinkctl(&[
         "call",
         &path,
-        "org.atomos.NetworkManager.Configured",
+        "de.ts13.atomos.NetworkManager.Configured",
         r#"{"networks":["lan"]}"#,
     ]);
     stop.store(true, Ordering::Relaxed);
@@ -1693,9 +1694,9 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
     drop(UnixStream::connect(&path).expect("a connection that wakes the server"));
     serving.join().expect("served");
     assert!(info.contains("atomos-network-manager"), "{info}");
-    assert!(info.contains("org.atomos.NetworkManager"), "{info}");
+    assert!(info.contains("de.ts13.atomos.NetworkManager"), "{info}");
     assert!(
-        introspected.contains("interface org.atomos.NetworkManager"),
+        introspected.contains("interface de.ts13.atomos.NetworkManager"),
         "{introspected}"
     );
     assert!(introspected.contains("method Subscribe"), "{introspected}");

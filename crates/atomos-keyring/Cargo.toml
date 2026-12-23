@@ -23,6 +23,9 @@ atomos-cryptography = { workspace = true }
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
+# Its identifier as NetworkManager's secret agent, built from atomos's
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # Which unit of the system's manager asks: the process at the other end of
 # a socket named by its pidfd, its control group read, and the process
 # still there after (decision 0216, amended 2026-12-22).

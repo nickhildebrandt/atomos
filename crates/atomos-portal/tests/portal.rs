@@ -15,6 +15,7 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::dconf::{self, Databases};
 use atomos_portal::request::PATH;
 use atomos_portal::schemas;
@@ -353,7 +354,13 @@ fn the_appearance_is_derived_and_a_toolkit_s_question_answered_whole() {
 fn dconf_service(bus: &Bus) -> Connection {
     let mut service = bus.connect();
     assert_eq!(
-        service.request_name(DCONF, 4, PATIENCE).expect("asked"),
+        service
+            .request_name(
+                const { ReverseDomainName::standard(Standard::Dconf, DCONF) },
+                4,
+                PATIENCE,
+            )
+            .expect("asked"),
         1,
         "it holds dconf's name"
     );

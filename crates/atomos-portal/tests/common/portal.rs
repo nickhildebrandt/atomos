@@ -9,6 +9,7 @@ use std::thread::JoinHandle;
 
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::dconf;
 use atomos_portal::request::PATH;
 use atomos_portal::service::{NAME, Places, Portal};
@@ -107,7 +108,13 @@ pub(crate) fn serving_after(
         .follow(&mut connection, &mut journal)
         .unwrap_or_else(|error| panic!("following dconf: {}", atomos_error::said(&error)));
     assert_eq!(
-        connection.request_name(NAME, 4, PATIENCE).expect("asked"),
+        connection
+            .request_name(
+                const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
+                4,
+                PATIENCE,
+            )
+            .expect("asked"),
         1,
         "the portal holds its name"
     );

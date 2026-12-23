@@ -1,9 +1,17 @@
 # 0226 -- Bluetooth pairs only at the person's word: BlueZ confined, Secure Connections first, and `atomos-bluetooth`
 
-**Date:** 2026-12-21 · **Status:** accepted (roadmap M22.20, its first
-slice) · **Paragraphs:** §5, §7, §12, §12a, §12e · Q-594,
+**Date:** 2026-12-21 · **Status:** amended; accepted (roadmap M22.20, its
+first slice) · **Paragraphs:** §5, §7, §12, §12a, §12e · Q-594,
 `peripheral-security.md` P6 and Q5, desktop-quality DQ-21 and ME-14 ·
-[decision 0150](0150-atomos-dbus.md)
+[decision 0150](0150-atomos-dbus.md) · **Amended by:**
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the settings daemon's Bluetooth interface, now
+`de.ts13.atomos.Bluetooth`, its errors, its description file and its
+socket -- built from atomos's one namespace, `de.ts13.atomos`, and the
+former names read nowhere (decision 0082).
 
 **Amended 2026-12-23** (the coordinator's brief of 2026-12-22 22:11 for
 the test laptop; the owner's decision of 22:27 that every prompt is the
@@ -202,8 +210,8 @@ on GNOME's main branch:
      perhaps -- are told from what BlueZ holds, read again from whoever
      holds its name now: paired, connected, or failed and the pairing
      cancelled. A wait ends in its time however much a stranger sends.
-   - `service`: the interface `org.atomos.Bluetooth`
-     (`data/org.atomos.Bluetooth.varlink`), which the settings daemon
+   - `service`: the interface `de.ts13.atomos.Bluetooth`
+     (`data/de.ts13.atomos.Bluetooth.varlink`), which the settings daemon
      serves on a socket in the person's runtime directory, and to the
      person's own processes alone -- a peer the kernel names as another
      user is ended at once. `Watch` says what BlueZ holds, the question
@@ -293,7 +301,7 @@ on GNOME's main branch:
   devices' ownership) -- taken 2026-12-23, see the amendment above; who may call BlueZ at all on the bus (today Debian's
   policy lets every local connection), which the atomos broker's per-app
   policy decides (Q-590); the Settings page and the shell's pairing role,
-  which call `org.atomos.Bluetooth`, and the settings daemon serving it
+  which call `de.ts13.atomos.Bluetooth`, and the settings daemon serving it
   (M22.19); BlueZ's
   plugins atomos uses none of -- the SIM Access server among them, which
   every paired device sees on a machine without a SIM -- left out

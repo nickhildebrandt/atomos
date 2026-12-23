@@ -17,7 +17,7 @@ atomos Desktop is (decision 0103), which the "or later" of upstream's
 licence allows; the text is in `LICENSES/GPL-3.0-or-later.txt`.
 
 GDM's interfaces are not spoken: the greeter speaks the login daemon's,
-`io.atomos.Login`, which is atomos's own. logind's
+`de.ts13.atomos.Login`, which is atomos's own. logind's
 `org.freedesktop.login1.Manager` is spoken, not copied.
 
 ## Authors

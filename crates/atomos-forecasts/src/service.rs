@@ -922,12 +922,12 @@ mod tests {
     fn each_answer_is_its_reply() {
         for (answer, error) in [
             (Answer::Forecast(Forecast::default()), None),
-            (Answer::NotHeld, Some("org.atomos.Forecasts.NotHeld")),
+            (Answer::NotHeld, Some("de.ts13.atomos.Forecasts.NotHeld")),
             (
                 Answer::Unavailable(Cause::Throttled),
-                Some("org.atomos.Forecasts.Unavailable"),
+                Some("de.ts13.atomos.Forecasts.Unavailable"),
             ),
-            (Answer::TooMany, Some("org.atomos.Forecasts.TooMany")),
+            (Answer::TooMany, Some("de.ts13.atomos.Forecasts.TooMany")),
         ] {
             assert_eq!(answer.reply().error.as_deref(), error, "{answer:?}");
         }

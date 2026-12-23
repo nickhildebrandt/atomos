@@ -813,16 +813,21 @@ mod tests {
     use atomos_dbus::message::{Kind as MessageKind, Message};
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::value::{Array, Value as BusValue};
+    use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{BUS, eui64, gathered, identifier, interface_identifier, properties};
+    use super::{BUS, SUPPLICANT, eui64, gathered, identifier, interface_identifier, properties};
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
     use crate::capture::tpm;
     use crate::machine::Machine;
 
     /// How long the test's supplicant waits for a question.
     const PATIENCE: Duration = Timeout::Answer.duration();
+
+    /// The name the test's supplicant owns, `wpa_supplicant`'s (decision 0319).
+    const SUPPLICANT_NAME: ReverseDomainName =
+        ReverseDomainName::standard(Standard::WpaSupplicant, SUPPLICANT);
 
     /// A machine under a test's directory with `files` laid out.
     fn laid_out(directory: &std::path::Path, files: &[(&str, &[u8])]) -> Machine {
@@ -1316,7 +1321,7 @@ mod tests {
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("connected");
         if answer != Answer::Nobody {
             connection
-                .request_name("fi.w1.wpa_supplicant1", 2 | 4, PATIENCE)
+                .request_name(SUPPLICANT_NAME, 2 | 4, PATIENCE)
                 .expect("the name");
         }
         std::thread::spawn(move || {

@@ -2,7 +2,7 @@
 
 //! The Network page: GNOME Settings' network panel (`panels/network/`) for
 //! the wired networks, made of the atomos Network Manager's model as its
-//! Varlink interface streams it (`org.atomos.NetworkManager.Subscribe`,
+//! Varlink interface streams it (`de.ts13.atomos.NetworkManager.Subscribe`,
 //! decision 0136) in place of NetworkManager's devices and connections.
 //!
 //! The networks are the plan's: the image's configuration declares them,
