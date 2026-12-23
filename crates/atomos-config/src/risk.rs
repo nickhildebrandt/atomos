@@ -404,8 +404,8 @@ mod tests {
         let project = format!("{network}domain: home.arpa\n");
         let home = "  - network: home\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
                     149.112.112.112]\nvault:\n  unlock: passphrase\n";
-        let public = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
-                      [tcp/443]\n    reachable_from: [uplink]\n";
+        let public = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    speaks: \
+                      [https]\n    reachable_from: [uplink]\n";
         let pool = "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
                     path: /srv\n";
 
@@ -466,17 +466,17 @@ mod tests {
         };
         let web = |from: &str| {
             format!(
-                "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
-                 [tcp/443]\n    reachable_from: [{from}]\n"
+                "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    speaks: \
+                 [https]\n    reachable_from: [{from}]\n"
             )
         };
         assert_eq!(
             assess(&ordered(&web("dsl"))).factors[0].why,
-            "the internet reaches service web, which this file asked for on tcp/443"
+            "the internet reaches service web (https), which this file asked for on tcp/443"
         );
         assert_eq!(
             assess(&ordered(&web("uplink, dsl"))).factors[0].why,
-            "the internet reaches service web, which this file asked for on tcp/443"
+            "the internet reaches service web (https), which this file asked for on tcp/443"
         );
     }
 
@@ -501,8 +501,8 @@ mod tests {
         }
         if hosts {
             own.push_str(
-                "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
-                 [tcp/443]\n    reachable_from: [",
+                "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    speaks: \
+                 [https]\n    reachable_from: [",
             );
             own.push_str(if exposed { "uplink" } else { "home" });
             own.push_str("]\n");

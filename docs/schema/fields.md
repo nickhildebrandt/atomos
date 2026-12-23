@@ -178,9 +178,10 @@ row of each.
 | `services.countries` | narrowing | the whole internet: a service is reached from every country the networks it names reach it from |
 | `services.name` | identity | Refused: the service's name, its unit's |
 | `services.package` | fact | none |
-| `services.ports` | opening | none: the service answers nobody |
+| `services.ports` | removed | none: refused wherever it is written -- a service says what it speaks, never which port (Q-336, decision 0082) |
 | `services.reachable_from` | opening | none |
 | `services.reads` | fact | none |
+| `services.speaks` | opening | none: the service answers nobody |
 | `sleep` | choice | choice-not-written: on a machine that provides nothing; allowed is recommended; refused on one that provides something, which never sleeps |
 | `ssh` | feature | none, and SSH off |
 | `ssh.reachable_from` | opening | none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing |

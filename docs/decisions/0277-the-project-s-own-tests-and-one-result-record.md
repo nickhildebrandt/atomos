@@ -98,7 +98,7 @@ services:
   - name: readings
     package: plant-readings
     command: [/usr/bin/plant-readings, --listen, "0.0.0.0:8080"]
-    ports: [tcp/8080]
+    speaks: [http/8080]    # what it speaks, never a port (Q-336; amended 2026-12-23)
     reachable_from: [plant]
 tests:
   - name: readings-are-current

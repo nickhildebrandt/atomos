@@ -32,7 +32,7 @@ const PUBLIC: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: priv
      role: provider\n  - network: uplink\n    address: 5.1.0.20/24\n    gateway: 5.1.0.1\n\
      dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: private\n      \
      to: uplink\nservices:\n  - name: page\n    package: nginx\n    \
-     command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    ports: [tcp/8080]\n    \
+     command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    speaks: [http/8080]\n    \
      reachable_from: [uplink]\n";
 
 /// The machine of `project` whose file is `source`, built.
@@ -81,9 +81,10 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
         // holds, the server's own window scale -- for that address alone too.
         "iifname \"uplink\" meta nfproto ipv4 tcp dport 8080 fib daddr . iif type local ct \
          state { invalid, untracked } synproxy mss 1380 wscale 7 timestamp sack-perm\t# service \
-         page, which this file asked for",
+         page (http), which this file asked for",
         // Below it, tracked and accepted as any other.
-        "iifname \"uplink\" tcp dport 8080 accept\t# service page, which this file asked for",
+        "iifname \"uplink\" tcp dport 8080 accept\t# service page (http), which this file asked \
+         for",
     ] {
         assert!(written.contains(line), "{line}\n{written}");
     }
@@ -112,7 +113,7 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
 
 #[test]
 fn each_public_port_has_a_threshold_of_its_own_and_together_they_bound_the_flood() {
-    let two = PUBLIC.replace("ports: [tcp/8080]", "ports: [tcp/8080, tcp/8443]");
+    let two = PUBLIC.replace("speaks: [http/8080]", "speaks: [http/8080, https/8443]");
     let written = rules(&public(&two));
     // Each kept from the tracker by a rule, and a rate, of its own -- half
     // one port's, so that the two together hold no more of the table --
@@ -267,7 +268,7 @@ fn fragments_are_dropped_where_nothing_needs_one() {
     let none = rules(&image_of(
         "networks:\n  - name: lan\n    internet: outbound\n    range: 192.168.1.0/24\n",
         "networks:\n  - network: lan\nservices:\n  - name: voice\n    package: nginx\n    \
-         command: [/usr/sbin/nginx]\n    ports: [udp/5060]\n    reachable_from: [lan]\n",
+         command: [/usr/sbin/nginx]\n    speaks: [udp/5060]\n    reachable_from: [lan]\n",
     ));
     assert!(!none.contains("chain fragments"), "{none}");
 }

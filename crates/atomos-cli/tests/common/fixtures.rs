@@ -7,7 +7,7 @@
 //! review, M5). And the fixtures whose tests build them with no
 //! administrator.
 
-use super::guarding::{ALLOWANCE, NARROWED, POOL, tests};
+use super::guarding::{ALLOWANCE, NARROWED, NARROWED_ACKNOWLEDGED, POOL, tests};
 
 /// `text`, a fixture's, with `from` -- which it holds exactly once -- in
 /// place of `to`. A fixture changed under a test fails the test here, by
@@ -151,12 +151,17 @@ pub(crate) fn gateway_project_with_wireguard(project: &str) -> String {
 const UPSTREAM: &str = "  upstream: [9.9.9.9, 149.112.112.112]\n";
 
 /// The gateway as it ships, a name let through, the tests of the threat
-/// protection added and a page narrowed to countries
-/// ([`super::guarding`]).
+/// protection added and a page narrowed to countries, acknowledged where
+/// the internet reaches it ([`super::guarding`]).
 pub(crate) fn guarding_gateway(shipped: &str) -> String {
     let allowed = edited(shipped, UPSTREAM, &format!("{UPSTREAM}{ALLOWANCE}"));
     let tested = edited(&allowed, "\ntests:\n", &format!("\ntests:\n{}", tests()));
-    format!("{tested}{NARROWED}")
+    let acknowledged = edited(
+        &tested,
+        "\nacknowledge:\n",
+        &format!("\nacknowledge:\n{NARROWED_ACKNOWLEDGED}"),
+    );
+    format!("{acknowledged}{NARROWED}")
 }
 
 /// The gateway as it ships, a name let through, on a pool its services keep

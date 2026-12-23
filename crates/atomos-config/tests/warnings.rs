@@ -516,8 +516,8 @@ fn a_stop_is_refused_at_its_first_finding_s_field_or_at_acknowledge() {
 }
 
 /// A public service on `wan`: the internet reaches the machine.
-const PUBLIC: &str = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
-                      [tcp/443]\n    reachable_from: [wan]\n";
+const PUBLIC: &str = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    speaks: \
+                      [https]\n    reachable_from: [wan]\n";
 
 #[test]
 fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_it() {
@@ -541,9 +541,8 @@ fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_
         .expect("raised");
     assert!(
         unrepaired.text.ends_with(
-            "the risk analysis requires it to be redundant: the internet reaches service web, \
-             which this file \
-                        asked for on tcp/443; it serves lan; it hosts services"
+            "the risk analysis requires it to be redundant: the internet reaches service web \
+             (https), which this file asked for on tcp/443; it serves lan; it hosts services"
         ),
         "{}",
         unrepaired.text

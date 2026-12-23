@@ -298,7 +298,8 @@ entries! {
     /// Something the internet reaches that has no business there: SSH, a
     /// database, a resolver, a clock, DHCP, administration (Q-336).
     REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, Held, Configuration,
-        Some("thing the internet reaches -- `ssh`, `updates`, or a service and its port, `web tcp/6379`"),
+        Some("thing the internet reaches -- `ssh`, `updates`, or a service and what it speaks \
+              that has no business there, `web redis`"),
         "The internet reaches something that has no business there";
     /// `external: true`: a pool whose members may be on a disk anybody can
     /// take out, carry away, or put a copy in place of (Q-370).

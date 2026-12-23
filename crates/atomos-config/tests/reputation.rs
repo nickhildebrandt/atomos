@@ -49,7 +49,7 @@ services:
   - name: page
     package: nginx
     command: [/usr/sbin/nginx]
-    ports: [tcp/8080]
+    speaks: [http/8080]
     reachable_from: [lan, wan]
 ";
 
@@ -519,7 +519,7 @@ fn countries_that_are_no_codes_said_twice_or_narrow_nothing_are_refused() {
     let unreached = expect_invalid_on(
         OFFICE,
         &format!("{GATEWAY}    countries: [DE]\n").replace(
-            "    ports: [tcp/8080]\n    reachable_from: [lan, wan]\n",
+            "    speaks: [http/8080]\n    reachable_from: [lan, wan]\n",
             "",
         ),
     );
@@ -653,7 +653,7 @@ fn countries_on_a_port_the_machine_sends_from_are_refused() {
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
     );
     let source = format!("{GATEWAY}    countries: [DE]\n")
-        .replace("ports: [tcp/8080]", "ports: [udp/51820]");
+        .replace("speaks: [http/8080]", "speaks: [udp/51820]");
     let contradiction = expect_contradiction_on(&project, &source);
     assert_eq!(
         contradiction.problem,
@@ -669,7 +669,7 @@ fn countries_on_a_port_the_machine_sends_from_are_refused() {
         .collect();
     assert_eq!(
         fields,
-        ["services.ports", "atomos.project.yaml: networks.name"]
+        ["services.speaks", "atomos.project.yaml: networks.name"]
     );
     assert!(
         contradiction.remedy.contains("a port of its own"),

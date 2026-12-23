@@ -580,7 +580,7 @@ services:
   - name: iperf
     package: iperf3
     command: [/usr/bin/iperf3, --server]
-    ports: [tcp/5201]
+    speaks: [tcp/5201]
     reachable_from: [home]
 ```
 
@@ -606,7 +606,7 @@ services:
   - name: iperf
     package: iperf3
     command: [/usr/bin/iperf3, --server]
-    ports: [tcp/5201]
+    speaks: [tcp/5201]
     reachable_from: [private]
 
 acknowledge:

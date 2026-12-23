@@ -42,7 +42,7 @@ const PUBLIC: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: priv
      role: provider\n  - network: uplink\n    address: 5.1.0.20/24\n    gateway: 5.1.0.1\n\
      dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: private\n      \
      to: uplink\nservices:\n  - name: page\n    package: nginx\n    \
-     command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    ports: [tcp/8080]\n    \
+     command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    speaks: [http/8080]\n    \
      reachable_from: [uplink]\n    countries: [DE]\n";
 
 /// The project of [`ALONE`]: `uplink` alone.
@@ -51,7 +51,7 @@ const UPLINK: &str = "domain: home.arpa\nnetworks:\n  - name: uplink\n    intern
 /// A machine of [`UPLINK`] that forwards for nobody and asks no resolver
 /// upstream: its page alone, narrowed to Austria and Switzerland.
 const ALONE: &str = "networks:\n  - network: uplink\n    address: dhcp\nservices:\n  - name: page\n    package: nginx\n    \
-     command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    ports: [tcp/8080, tcp/8443]\n    \
+     command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    speaks: [http/8080, https/8443]\n    \
      reachable_from: [uplink]\n    countries: [CH, AT]\n";
 
 /// The machine of [`PROJECT`] whose file is `source`, built.

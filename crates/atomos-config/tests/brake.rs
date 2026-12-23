@@ -297,7 +297,7 @@ fn one_administrator_of_a_machine_that_serves_a_network_is_warned_of_until_ackno
     let reached = on(
         &format!("networks:\n  - name: uplink\n    internet: exposed\n{one}"),
         "networks:\n  - network: uplink\nservices:\n  - name: web\n    command: \
-         [/usr/sbin/nginx]\n    ports: [tcp/443]\n    reachable_from: [uplink]\n",
+         [/usr/sbin/nginx]\n    speaks: [https]\n    reachable_from: [uplink]\n",
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let warning = atomos_config::caveats::derive(&reached)
@@ -305,9 +305,9 @@ fn one_administrator_of_a_machine_that_serves_a_network_is_warned_of_until_ackno
         .find(|warning| warning.id() == "single-administrator")
         .expect("said");
     assert!(
-        warning
-            .text
-            .contains("the internet reaches service web, which this file asked for on tcp/443"),
+        warning.text.contains(
+            "the internet reaches service web (https), which this file asked for on tcp/443"
+        ),
         "{}",
         warning.text
     );
