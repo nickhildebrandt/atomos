@@ -3,8 +3,9 @@
 //! The `atomos` command lines a page or a help text shows, read as a shell
 //! reads them, and held to the grammar the program parses with (CLI-071 of
 //! docs/cli/standard.md): the one reader of the README's commands
-//! (`tests/readme.rs`) and of the documentation's, the manual's and the
-//! help's (`tests/documented.rs`).
+//! (`tests/readme.rs`), of a new project's `AGENTS.md` (`tests/init.rs`)
+//! and of the documentation's, the manual's and the help's
+//! (`tests/documented.rs`).
 //!
 //! A line's words are a POSIX shell's (XBD 2.2, 2.3, 2.7): white space
 //! between words, a quoted string one word, `\` taking the next character
@@ -15,7 +16,12 @@
 //! `env` with their options are set aside. Nothing is expanded: a page's
 //! command is read as it is typed.
 
+use std::path::Path;
+
 use clap::error::ErrorKind;
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+
+use super::manual::{blocks_of, options};
 
 /// One `atomos` command a page shows, and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -223,6 +229,54 @@ pub(crate) fn shown_in(text: &str, at: &str, first: usize, prompted: bool) -> Ve
                 })
         })
         .collect()
+}
+
+/// The line of `text` that `at`, a byte of it, is on.
+fn line_at(text: &str, at: usize) -> usize {
+    text[..at].matches('\n').count() + 1
+}
+
+/// Every `atomos` command `text`, the Markdown page `page`, shows, read as
+/// the manual's pages are (`common::manual`):
+///
+/// - **a command of a block** -- a line of a block, read as a shell reads
+///   it, whose program is `atomos` or a path ending in `/atomos` -- typed
+///   whole: `--help` and `--version` answer, and nothing else may be
+///   refused;
+/// - **a command in the prose** -- an inline code span that begins with
+///   `atomos` -- a name of a command: the grammar takes its words and every
+///   option it shows, and it may leave out what the command requires, as a
+///   sentence naming `atomos publish` does.
+pub(crate) fn shown_on_page(page: &str, text: &str) -> Vec<Shown> {
+    let mut found = Vec::new();
+    for block in blocks_of(Path::new(page), text) {
+        let begins: usize = block
+            .at
+            .rsplit(':')
+            .next()
+            .and_then(|line| line.parse().ok())
+            .expect("a block's place ends in its line");
+        found.extend(shown_in(&block.text, page, begins + 1, false));
+    }
+    let mut inside = false;
+    for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
+        match event {
+            Event::Start(Tag::CodeBlock(_)) => inside = true,
+            Event::End(TagEnd::CodeBlock) => inside = false,
+            Event::Code(span) if !inside => {
+                let words: Vec<String> = span.split_whitespace().map(str::to_owned).collect();
+                if words.first().is_some_and(|word| word == "atomos") {
+                    found.push(Shown {
+                        at: format!("{page}:{}", line_at(text, range.start)),
+                        words,
+                        whole: false,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Why the command line refuses a command shown, or nothing where it takes
