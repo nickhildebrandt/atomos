@@ -272,6 +272,13 @@ fn how_a_package_is_installed_is_this_projects_decision() {
             "{name} would be unpacked\n{dpkg}"
         );
     }
+    // And Debian's bus policy for the supplicant's name is not unpacked
+    // either: atomos's is the one the bus reads for it (decision 0243,
+    // point 9).
+    assert!(
+        dpkg.contains("\npath-exclude /usr/share/dbus-1/system.d/wpa_supplicant.conf\n"),
+        "{dpkg}"
+    );
     assert!(
         !dpkg.contains("path-exclude /usr/share/man"),
         "the manual pages stay: an atomos machine is one where `man nft` works\n{dpkg}"
