@@ -1674,6 +1674,16 @@ check_dependency_direction() {
         # transaction signature's framing, for every crate that speaks DNS.
         # It does no input or output and no cryptography: a leaf.
         "atomos-dns:"
+        # A document's budget, a request's generation and the one
+        # byte-bounded store of the PDF engine (decision 0254): a leaf, as
+        # the display list the drawing kit shares draws on it and depends
+        # on no PDF crate.
+        "atomos-budget:"
+        # The PDF engine's syntax, adopted from hayro (decision 0254):
+        # objects, cross-reference data, revisions, repair, filters and the
+        # PostScript lexer, every decode reserved from the document's
+        # budget first. No input or output, no cryptography.
+        "atomos-pdf-syntax: atomos-budget"
         # The location service (decision 0201): its interface over
         # atomos's own Varlink, the kernel's interface for its socket and
         # loop, a lookup over atomos's HTTPS, the machine's randomness for

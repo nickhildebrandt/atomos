@@ -888,7 +888,15 @@ and [decision 0226](docs/decisions/0226-bluetooth-pairs-only-at-the-person-s-wor
 which made Bluetooth as the desktop asks BlueZ for it -- the model of its
 objects, the pairing agent that answers the person's consent alone, and the
 client Settings and the shell share -- a crate of its own over
-`atomos-dbus`, which neither a program nor the protocol's crate owns.
+`atomos-dbus`, which neither a program nor the protocol's crate owns;
+and [decision 0254](docs/decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md),
+which made atomos-budget and atomos-pdf-syntax: atomos's own PDF engine,
+its reader adopted from hayro, whose syntax -- objects, cross-reference
+data, revisions, repair, filters and the PostScript lexer -- is the
+lowest crate every part of the engine reads through, and whose one
+budget, cancellation and store are a leaf apart from it, because the
+display list the drawing kit shares (`atomos-paint`) draws on them and
+depends on no PDF crate.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -925,6 +933,8 @@ can test.
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
+| `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
+| `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
@@ -1343,6 +1353,17 @@ inherited from the workspace, each by the crate it is:
   over what the crate says is covered (decision 0271) -- so that every
   crate that speaks DNS reads with one reader and inherits nothing through
   it.
+- `atomos-budget` depends on nothing of this project. It keeps a
+  document's budget, a request's generation and the one byte-bounded
+  store, and does no input or output (decision 0254), so that every crate
+  of the PDF engine and the display list the drawing kit shares draw on
+  one budget and inherit nothing through it.
+- `atomos-pdf-syntax` depends on nothing of this project but
+  `atomos-budget`, which every decode and table reserves its bytes from
+  before it allocates. It reads a PDF file's syntax from bytes it is
+  handed and does no input or output and no cryptography (decision
+  0254): an encrypted document is refused by name until the security
+  handlers of `atomos-cryptography` exist (M22.189).
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, and `atomos-dns`, which
   reads and writes option 119's names. It decides and does

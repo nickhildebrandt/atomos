@@ -1,0 +1,24 @@
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf: file is damaged
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (xref table, offset 1382): invalid xref entry (obj=5)
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf: Attempting to reconstruct cross-reference table
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 2 0, offset 99): treating unexpected array close token as null
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 2 0, offset 74): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 446): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 457): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 531): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 523): expected dictionary key but found non-name object; inserting key /QPDFFake1
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 538): unexpected dictionary close token
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 541): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 553): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 772): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 788): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 797): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 831): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 834): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 838): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 848): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 860): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 867): unknown token while reading object; treating as string
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 867): too many errors; giving up on reading object
+WARNING: fixture-repair-poppler-937-0-fuzzed.pdf (object 3 0, offset 875): expected endobj
+qpdf: fixture-repair-poppler-937-0-fuzzed.pdf: root of pages tree has no /Kids array

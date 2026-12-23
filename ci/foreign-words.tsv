@@ -101,3 +101,11 @@ crates/atomos-openssl/src/raw/bio.rs:buf	OpenSSL's bio.h function BIO_new_mem_bu
 crates/atomos-openssl/src/raw/x509/mod.rs:ERR	OpenSSL's err.h library code ERR_LIB_PEM (decision 0261)
 crates/atomos-openssl/src/raw/x509/mod.rs:idx	OpenSSL's ssl.h function SSL_get_ex_data_X509_STORE_CTX_idx (decision 0261)
 crates/atomos-cryptography/src/tls/audit.rs:err	std's Result::err, passed as a function
+crates/atomos-pdf-syntax/src/object/keys.rs:catalog	ISO 32000-2's name /Catalog, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/object/keys.rs:center	ISO 32000-2's name /CenterWindow, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/object/keys.rs:color	ISO 32000-2's names /Color, /ColorBurn, /ColorDodge and /ColorTransform, which the constants spell as the file writes them
+crates/atomos-pdf-syntax/src/object/keys.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/object/keys.rs:gray	ISO 32000-2's names /DefaultGray and /DeviceGray, which the constants spell as the file writes them
+crates/atomos-pdf-syntax/src/object/keys.rs:linearized	ISO 32000-2's name /Linearized, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/filter/predictor.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, read by its constant
+crates/atomos-pdf-syntax/src/xref/repair.rs:catalog	ISO 32000-2's name /Catalog, read by its constant

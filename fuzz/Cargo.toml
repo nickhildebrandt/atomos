@@ -462,6 +462,14 @@ serde_json = "1.0.157"
 # (`read_secret_table`, decision 0032).
 atomos-keyring = { path = "../crates/atomos-keyring" }
 
+# The PDF engine's syntax and the budget it draws on (decision 0254): a
+# file's objects, cross-reference data, object streams and revisions, each
+# filter, and the PostScript lexer of CMaps and Type 4 functions
+# (`read_pdf_objects`, `read_pdf_cross_reference`, `read_pdf_object_stream`,
+# `read_pdf_revisions`, `decode_pdf_filter`, `read_postscript_tokens`).
+atomos-budget = { path = "../crates/atomos-budget" }
+atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
+
 [[bin]]
 name = "check_machine"
 path = "targets/check_machine.rs"
@@ -1702,3 +1710,27 @@ path = "targets/read_ledger_tile.rs"
 [[bin]]
 name = "read_realtime_files"
 path = "targets/read_realtime_files.rs"
+
+[[bin]]
+name = "read_pdf_objects"
+path = "targets/read_pdf_objects.rs"
+
+[[bin]]
+name = "read_pdf_cross_reference"
+path = "targets/read_pdf_cross_reference.rs"
+
+[[bin]]
+name = "read_pdf_object_stream"
+path = "targets/read_pdf_object_stream.rs"
+
+[[bin]]
+name = "read_pdf_revisions"
+path = "targets/read_pdf_revisions.rs"
+
+[[bin]]
+name = "decode_pdf_filter"
+path = "targets/decode_pdf_filter.rs"
+
+[[bin]]
+name = "read_postscript_tokens"
+path = "targets/read_postscript_tokens.rs"
