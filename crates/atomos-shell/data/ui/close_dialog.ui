@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The close dialog: gnome-shell's CloseDialog (js/ui/closeDialog.js, main
+     at 9f080c59), a message dialog of its title, its description and two
+     buttons, Force Quit and Wait. Wait is the default here, and Escape
+     chooses it too (the window's close, which is Wait). -->
+<interface domain="atomos-shell">
+  <template class="AtomosShellCloseDialog" parent="GtkWindow">
+    <property name="decorated">false</property>
+    <property name="resizable">false</property>
+    <property name="default-widget">wait</property>
+    <binding name="title">
+      <lookup name="close-dialog-title" type="AtomosShellState">
+        <lookup name="state">AtomosShellCloseDialog</lookup>
+      </lookup>
+    </binding>
+    <style>
+      <class name="close-dialog-window"/>
+    </style>
+    <child>
+      <object class="GtkShortcutController">
+        <property name="scope">managed</property>
+        <child>
+          <object class="GtkShortcut">
+            <property name="trigger">Escape</property>
+            <property name="action">action(window.close)</property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <style>
+          <class name="modal-dialog"/>
+        </style>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <style>
+              <class name="modal-dialog-content-box"/>
+              <class name="message-dialog-content"/>
+            </style>
+            <child>
+              <object class="GtkLabel">
+                <property name="wrap">true</property>
+                <property name="max-width-chars">28</property>
+                <property name="justify">center</property>
+                <property name="accessible-role">heading</property>
+                <binding name="label">
+                  <lookup name="close-dialog-title" type="AtomosShellState">
+                    <lookup name="state">AtomosShellCloseDialog</lookup>
+                  </lookup>
+                </binding>
+                <style>
+                  <class name="message-dialog-title"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="wrap">true</property>
+                <property name="max-width-chars">28</property>
+                <property name="justify">center</property>
+                <property name="label" translatable="yes">You may choose to wait a short while for it to continue or force the app to quit entirely</property>
+                <style>
+                  <class name="message-dialog-description"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="homogeneous">true</property>
+            <style>
+              <class name="modal-dialog-button-box"/>
+            </style>
+            <child>
+              <object class="GtkButton" id="force_quit">
+                <property name="label" translatable="yes">Force Quit</property>
+                <signal name="clicked" handler="force_quit_clicked" swapped="true"/>
+                <style>
+                  <class name="modal-dialog-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="wait">
+                <property name="label" translatable="yes">Wait</property>
+                <property name="receives-default">true</property>
+                <signal name="clicked" handler="wait_clicked" swapped="true"/>
+                <style>
+                  <class name="modal-dialog-button"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

@@ -6,7 +6,7 @@
 //!
 //! Each component plays one of the desktop's roles, the one enumeration the
 //! compositor serves them by (`atomos_wayland_protocols::role`), and is
-//! named by that role's word; this program plays three of them, so a
+//! named by that role's word; this program plays four of them, so a
 //! component is the role's part this program has a window for, and the
 //! roles of other programs -- notifications, the lock screen, the greeter,
 //! the launcher, the input method -- are none of its.
@@ -26,14 +26,23 @@ pub enum Role {
     Overview,
     /// The window switcher of Alt+Tab.
     Switcher,
+    /// The close dialog over a window whose client does not answer.
+    CloseDialog,
 }
 
 /// Every role, in the order the usage names them.
-pub const ROLES: [Role; 3] = [Role::Panel, Role::Overview, Role::Switcher];
+pub const ROLES: [Role; 4] = [
+    Role::Panel,
+    Role::Overview,
+    Role::Switcher,
+    Role::CloseDialog,
+];
 
 /// A role the command line named that is none of this program's.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{given:?} is no role of the shell: it is one of panel, overview or switcher")]
+#[error(
+    "{given:?} is no role of the shell: it is one of panel, overview, switcher or close-dialog"
+)]
 pub struct Unknown {
     /// What was given.
     pub given: String,
@@ -47,6 +56,7 @@ impl Role {
             Self::Panel => ShellRole::Panel,
             Self::Overview => ShellRole::Overview,
             Self::Switcher => ShellRole::Switcher,
+            Self::CloseDialog => ShellRole::CloseDialog,
         }
     }
 
@@ -57,6 +67,7 @@ impl Role {
             ShellRole::Panel => Some(Self::Panel),
             ShellRole::Overview => Some(Self::Overview),
             ShellRole::Switcher => Some(Self::Switcher),
+            ShellRole::CloseDialog => Some(Self::CloseDialog),
             ShellRole::Notifications
             | ShellRole::Lock
             | ShellRole::Greeter
@@ -112,7 +123,7 @@ mod tests {
 
     #[test]
     fn the_roles_of_other_programs_are_none_of_the_shell_s() {
-        // Partition of the desktop's roles: the three this program plays,
+        // Partition of the desktop's roles: the four this program plays,
         // and every other, which is refused by its own word.
         let played: Vec<ShellRole> = ROLES.into_iter().map(Role::role).collect();
         for role in ShellRole::ALL {

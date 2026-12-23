@@ -727,7 +727,10 @@ fn a_kiosk_client_that_cannot_be_served_is_said() {
     // A stream the display cannot watch: a regular file, which epoll
     // refuses.
     let file = OwnedFd::from(std::fs::File::open("/proc/self/stat").expect("a file"));
-    session.accept(Accepted::Client(UnixStream::from(file)));
+    session.accept(Accepted::Client {
+        stream: UnixStream::from(file),
+        process: None,
+    });
     let said = session.take_said();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
@@ -760,7 +763,10 @@ fn closed(stream: &UnixStream) -> bool {
 /// takes it: the client's end.
 fn connected<S: Screen>(session: &mut Session<S>) -> UnixStream {
     let (client, server) = UnixStream::pair().expect("a socket pair");
-    session.accept(Accepted::Client(server));
+    session.accept(Accepted::Client {
+        stream: server,
+        process: None,
+    });
     client
 }
 

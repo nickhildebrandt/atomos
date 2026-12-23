@@ -34,9 +34,10 @@
 //!
 //! And **a protocol error on `atomos_shell_v1` is the one its specification
 //! names, for a request it names**: `invalid_value`, after a `set_overview`
-//! above 1 or an area of a negative size -- and such a request ends its
-//! client, while every other request of it, whatever its numbers, is
-//! obeyed or ignored. `wayland-backend` posts its
+//! above 1 or an area of a negative size, and `unpermitted`, after a
+//! choice of the close dialog asked by another component -- and such a
+//! request ends its client, while every other request of it, whatever its
+//! numbers, is obeyed or ignored. `wayland-backend` posts its
 //! own refusals on `wl_display`, so an error on the shell's object is its
 //! handler's. Where the client sent bytes that may frame a request it did
 //! not make -- raw bytes, a size word replaced -- the error is not judged.
@@ -234,10 +235,11 @@ fn bindable(name: &str) -> Option<&'static Interface> {
     .find(|interface| interface.name == name)
 }
 
-/// How a client connects, by bits 2 to 4 of its instruction: of the public
-/// socket, or in a role whose privileged globals it is shown (the
-/// launcher's security contexts are `drive_security_context`'s).
-const ROLES: [Option<ShellRole>; 8] = [
+/// How a client connects, by bits 2 to 5 of its instruction, counted
+/// round the table: of the public socket, or in a role whose privileged
+/// globals it is shown (the launcher's security contexts are
+/// `drive_security_context`'s).
+const ROLES: [Option<ShellRole>; 9] = [
     None,
     Some(ShellRole::InputMethod),
     Some(ShellRole::Panel),
@@ -246,6 +248,7 @@ const ROLES: [Option<ShellRole>; 8] = [
     Some(ShellRole::Notifications),
     Some(ShellRole::Lock),
     Some(ShellRole::Greeter),
+    Some(ShellRole::CloseDialog),
 ];
 
 /// The compositor, and the client the run drives.
@@ -406,6 +409,7 @@ impl Driven {
             Some(ShellRole::Overview) => Some(ShellSurface::Overview),
             Some(ShellRole::Switcher) => Some(ShellSurface::Switcher),
             Some(ShellRole::Notifications) => Some(ShellSurface::Notifications),
+            Some(ShellRole::CloseDialog) => Some(ShellSurface::CloseDialog),
             Some(
                 ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod,
             )
@@ -590,10 +594,10 @@ impl Driven {
         text
     }
 
-    /// A protocol error on `atomos_shell_v1` is `invalid_value`, after a
-    /// request its specification refuses: the backend posts its own
-    /// refusals on `wl_display`, so an error on the shell's object is its
-    /// handler's.
+    /// A protocol error on `atomos_shell_v1` is the one its specification
+    /// names for a request it refuses, after that request: the backend
+    /// posts its own refusals on `wl_display`, so an error on the shell's
+    /// object is its handler's.
     fn hold_the_shell_s_errors(&self) {
         let Some((object, code)) = self.client.error else {
             return;
@@ -604,17 +608,13 @@ impl Driven {
         if !shell || self.client.unframed {
             return;
         }
-        assert_eq!(
-            code,
-            u32::from(atomos_shell_v1::Error::InvalidValue),
-            "atomos_shell_v1 ended a component with an error its specification does not name"
-        );
         assert!(
             self.client
                 .decoding
                 .refusable_read()
-                .any(|refusable| refusable == object),
-            "atomos_shell_v1 ended a component that made no request its specification refuses"
+                .any(|refusable| refusable == (object, code)),
+            "atomos_shell_v1 ended a component with an error its specification does not name \
+             for a request it made"
         );
     }
 
@@ -690,7 +690,7 @@ impl Driven {
                 2 => self.bind(&mut input),
                 _ => {
                     self.hang_up();
-                    self.connect(ROLES[usize::from((instruction >> 2) & 7)]);
+                    self.connect(ROLES[usize::from((instruction >> 2) & 15) % ROLES.len()]);
                 }
             }
         }
@@ -824,9 +824,10 @@ impl Driven {
             self.client.unframed |= size != framed;
         }
         let left_out = instruction & 0x20 != 0;
-        let refusable = (interface.name == AtomosShellV1::interface().name
-            && refused_by_the_shell(request, &words))
-        .then_some(object);
+        let refusable = (interface.name == AtomosShellV1::interface().name)
+            .then(|| refused_by_the_shell(request, &words, self.role))
+            .flatten()
+            .map(|code| (object, code));
         let hold_again = self.decode(
             framing(request.signature, &words),
             files.len(),
@@ -850,9 +851,9 @@ impl Driven {
 
     /// The decoder's reading of the next message, `framing` and taking
     /// `taken` descriptors of which `sent` come with it, `refusable` the
-    /// shell's object where the shell's specification refuses it. Where it
-    /// holds the decoder, what was sent before it is dispatched first, and
-    /// the desktop as that left it is what stays. Once held, the decoder
+    /// shell's object and the error where the shell's specification
+    /// refuses it. Where it holds the decoder, what was sent before it is
+    /// dispatched first, and the desktop as that left it is what stays. Once held, the decoder
     /// stays held -- a message past its frame is never read, and each
     /// message sends all its descriptors or none, so what is owed never
     /// shrinks -- but descriptors sent behind may free messages before the
@@ -865,7 +866,7 @@ impl Driven {
         framing: Framing,
         taken: usize,
         sent: usize,
-        refusable: Option<u32>,
+        refusable: Option<(u32, u32)>,
     ) -> bool {
         let was_held = self.client.decoding.is_held();
         let freed = self.client.decoding.next(framing, taken, sent, refusable);
@@ -962,21 +963,22 @@ struct Decoding {
     /// taken up to it: nothing behind it is read.
     cut: Option<(Framing, usize)>,
     /// Each `atomos_shell_v1` object a request its specification refuses
-    /// was sent to, before any cut, and the descriptors taken up to it.
-    refusable: Vec<(u32, usize)>,
+    /// was sent to and the error it names, before any cut, and the
+    /// descriptors taken up to it.
+    refusable: Vec<(u32, u32, usize)>,
 }
 
 impl Decoding {
     /// The next message sent: `framing`, taking `taken` descriptors of
-    /// which `sent` came with it, `refusable` its object where the shell's
-    /// specification refuses it. Whether its descriptors freed a message
-    /// that waited for them.
+    /// which `sent` came with it, `refusable` its object and error where the
+    /// shell's specification refuses it. Whether its descriptors freed a
+    /// message that waited for them.
     fn next(
         &mut self,
         framing: Framing,
         taken: usize,
         sent: usize,
-        refusable: Option<u32>,
+        refusable: Option<(u32, u32)>,
     ) -> bool {
         self.sent += sent;
         let waited = self.waiting.len();
@@ -992,7 +994,7 @@ impl Decoding {
         }
         if framing == Framing::Read {
             self.refusable
-                .extend(refusable.map(|object| (object, self.taken)));
+                .extend(refusable.map(|(object, code)| (object, code, self.taken)));
         } else {
             self.cut = Some((framing, self.taken));
         }
@@ -1010,26 +1012,37 @@ impl Decoding {
         matches!(self.cut, Some((Framing::Refused, taken)) if taken <= self.sent)
     }
 
-    /// The objects of the refusable requests the decoder reached.
-    fn refusable_read(&self) -> impl Iterator<Item = u32> + '_ {
+    /// The objects of the refusable requests the decoder reached, and the
+    /// errors their specification names.
+    fn refusable_read(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
         self.refusable
             .iter()
-            .filter(|(_, taken)| *taken <= self.sent)
-            .map(|(object, _)| *object)
+            .filter(|(_, _, taken)| *taken <= self.sent)
+            .map(|(object, code, _)| (*object, *code))
     }
 }
 
-/// Whether `atomos_shell_v1`'s specification refuses `request` with
-/// `words`: `set_overview` shown above 1, or `set_overview_areas` with an
-/// area -- the windows' or the strip's, each `x, y, width, height` -- of a
-/// negative width or height.
-fn refused_by_the_shell(request: &MessageDesc, words: &[u32]) -> bool {
+/// The error `atomos_shell_v1`'s specification refuses `request` with
+/// `words` from a component in `role` with, where it refuses it:
+/// `invalid_value` for `set_overview` shown above 1, or
+/// `set_overview_areas` with an area -- the windows' or the strip's, each
+/// `x, y, width, height` -- of a negative width or height; `unpermitted`
+/// for a choice of the close dialog asked by any other component.
+fn refused_by_the_shell(
+    request: &MessageDesc,
+    words: &[u32],
+    role: Option<ShellRole>,
+) -> Option<u32> {
     let negative = |at: usize| words.get(at).is_some_and(|word| word.cast_signed() < 0);
-    match request.name {
+    let invalid = match request.name {
         "set_overview" => words.first().is_some_and(|shown| *shown > 1),
         "set_overview_areas" => [2, 3, 6, 7].into_iter().any(negative),
+        "wait_for_window" | "force_quit_window" if role != Some(ShellRole::CloseDialog) => {
+            return Some(u32::from(atomos_shell_v1::Error::Unpermitted));
+        }
         _ => false,
-    }
+    };
+    invalid.then(|| u32::from(atomos_shell_v1::Error::InvalidValue))
 }
 
 /// How a request is made wrong: bits 2 to 4 of its instruction.

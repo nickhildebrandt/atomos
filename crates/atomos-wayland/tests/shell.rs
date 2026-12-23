@@ -21,6 +21,7 @@ use wayland_server::Resource;
 
 use common::World;
 use common::client::Event;
+use common::server::Quiet;
 
 /// `xdg_wm_base.error`'s codes, as xdg-shell.xml numbers them.
 const ROLE: u32 = 0;
@@ -141,11 +142,96 @@ fn a_ping_is_pending_until_the_pong_that_answers_it() {
     let heard = world.heard();
     assert!(matches!(heard.as_slice(), [Event::Ping(41)]), "{heard:?}");
     assert!(data.is_ping_pending());
-    // A pong of another serial answers nothing.
+    // A pong of another serial answers nothing, and the handler hears of
+    // no answer.
     world.wm_base.pong(40);
     world.pump();
     assert!(data.is_ping_pending());
+    assert_eq!(world.server.answered, []);
     world.wm_base.pong(41);
+    world.pump();
+    assert!(!data.is_ping_pending());
+    // The answer is told once, of the client that gave it; the same pong
+    // again answers nothing more.
+    assert_eq!(
+        world.server.answered,
+        [wm_base.client().expect("its client").id()]
+    );
+    world.wm_base.pong(41);
+    world.pump();
+    assert_eq!(world.server.answered.len(), 1);
+    world.assert_served();
+}
+
+#[test]
+fn a_later_ping_replaces_the_one_pending_and_only_its_answer_counts() {
+    // State transition (xdg-shell's ping/pong): pending 1, then 2; the
+    // answer to 1 answers nothing, the answer to 2 the ping pending.
+    let mut world = World::new();
+    let wm_base: XdgWmBase = world.on_server(&world.wm_base);
+    let data = wm_base.data::<WmBaseData>().expect("the shell's data");
+    XdgShellState::ping(&wm_base, Serial::from(1));
+    XdgShellState::ping(&wm_base, Serial::from(2));
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Ping(1), Event::Ping(2)]),
+        "{heard:?}"
+    );
+    world.wm_base.pong(1);
+    world.pump();
+    assert!(data.is_ping_pending());
+    assert_eq!(world.server.answered, []);
+    world.wm_base.pong(2);
+    world.pump();
+    assert!(!data.is_ping_pending());
+    assert_eq!(world.server.answered.len(), 1);
+    world.assert_served();
+}
+
+#[test]
+fn a_client_with_no_surface_is_pinged_on_the_xdg_wm_base_it_bound() {
+    // State transition (xdg-shell's ping/pong): a client is asked on the
+    // xdg_wm_base it bound with no surface at all -- as a component of the
+    // shell hidden until it is told is --, and its answer counts; once its
+    // xdg_wm_base is destroyed, it can no longer be asked.
+    let mut world = World::new();
+    let wm_base: XdgWmBase = world.on_server(&world.wm_base);
+    let client = wm_base.client().expect("its client").id();
+    let bound: Vec<_> = world
+        .server
+        .xdg
+        .bound_clients()
+        .map(|client| client.id())
+        .collect();
+    assert_eq!(bound, std::slice::from_ref(&client));
+    let serial = world.server.xdg.ping_client(&client).expect("asked");
+    let sent = u32::from(serial);
+    let heard = world.heard();
+    assert!(
+        matches!(heard.as_slice(), [Event::Ping(ping)] if *ping == sent),
+        "{heard:?}"
+    );
+    world.wm_base.pong(sent);
+    world.pump();
+    assert_eq!(world.server.answered, std::slice::from_ref(&client));
+    world.wm_base.destroy();
+    world.pump();
+    assert_eq!(world.server.xdg.ping_client(&client), None);
+    assert_eq!(world.server.xdg.bound_clients().count(), 0);
+    world.assert_served();
+}
+
+#[test]
+fn an_answer_is_waited_for_by_no_one_where_the_handler_asks_nothing_of_it() {
+    // State transition (xdg-shell's ping/pong) on a handler that keeps
+    // the default: the answer clears the ping pending, and nothing else
+    // is done with it.
+    let mut world = World::<Quiet>::served();
+    let wm_base: XdgWmBase = world.on_server(&world.wm_base);
+    let data = wm_base.data::<WmBaseData>().expect("the shell's data");
+    XdgShellState::ping(&wm_base, Serial::from(7));
+    let _heard = world.heard();
+    world.wm_base.pong(7);
     world.pump();
     assert!(!data.is_ping_pending());
     world.assert_served();

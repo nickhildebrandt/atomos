@@ -149,6 +149,8 @@ pub(super) struct Management {
     pub(super) told_workspaces: Option<ShellChange>,
     /// The focus the shell was last told.
     pub(super) told_focus: Option<ShellChange>,
+    /// The window the close dialog was last recorded over, where one was.
+    pub(super) told_close_dialog: Option<WindowNumber>,
     /// The last window number given.
     pub(super) numbered: u32,
     /// The switcher's popup, while it chooses or fades out.
@@ -326,6 +328,9 @@ impl Desktop {
             self.windows[index].location = Some(self.part_place(part, size));
             self.changed = Changed::Places;
             self.follow_work_area();
+            if part == ShellSurface::CloseDialog {
+                self.close_dialog_mapped(&surface);
+            }
             return;
         }
         let workspace = self.management.workspaces.active();
@@ -410,6 +415,7 @@ impl Desktop {
                     .saturating_add((output.size.height - size.height) / 2),
             ),
             ShellSurface::Notifications => Point::new(centred_x, self.work_area().location.y),
+            ShellSurface::CloseDialog => self.close_dialog_place(size),
         }
     }
 
@@ -689,13 +695,18 @@ impl Desktop {
         self.move_to_workspace(window, index, true);
     }
 
-    /// Asks the client of the window of `window` to close it; asked while
-    /// the overview shows it, it departs from the overview's layout at
-    /// once, without waiting for its client, and comes back where its
-    /// client has not taken it away by the end of its fade.
+    /// Asks the client of the window of `window` to close it, and whether
+    /// it answers: a client that does not close its window and does not
+    /// answer either is shown as not responding (`liveness`), as mutter
+    /// checks a window it was asked to close. Asked while the overview
+    /// shows it, it departs from the overview's layout at once, without
+    /// waiting for its client, and comes back where its client has not
+    /// taken it away by the end of its fade.
     pub fn close(&mut self, window: &ObjectId) {
         if let Some(index) = self.index_of(window) {
             self.windows[index].toplevel.send_close();
+            let surface = self.windows[index].toplevel.wl_surface().clone();
+            self.want_answer_of(&surface);
             self.depart(window);
         }
     }

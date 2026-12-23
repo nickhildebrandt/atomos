@@ -182,6 +182,9 @@ impl Desktop {
         {
             popup.revealed = true;
             self.tell_switcher();
+            // Its component is due to show the list: asked whether it
+            // answers.
+            self.want_part_answer(ShellSurface::Switcher);
             self.changed = Changed::Places;
         }
     }
