@@ -111,11 +111,11 @@ fn built_into(at: &Path, locking: &Locking) -> Built {
     let cache = Cache::at(at).expect("a store");
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
         at.join("sandbox"),
+        at.join("packages"),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
-    .expect("a sandbox")
-    .with_packages(at.join("packages"));
+    .expect("a sandbox");
     let workspace = workspace();
     programs::build(
         &Inputs {
