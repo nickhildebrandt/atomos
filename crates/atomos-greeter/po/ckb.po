@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2020-03-28 18:37+0300\n"
+"Last-Translator: Jwtiyar Nariman\n"
+"Language-Team: Kurdish (Sorani)\n"
+"Language: ckb\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "لە لیستەکەدا نیە؟"
+
+msgid "Username"
+msgstr ""
+
+msgid "Password"
+msgstr "تێپەڕەوشە"
+
+msgid "Cancel"
+msgstr "پاشگەزبوونەوە"
+
+msgid "Authentication error"
+msgstr "هەڵە لە ڕێپێدان"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "ببورە، ئەوە کاری نەکرد. تکایە هەوڵبدە رەوە"
+
+msgid "Login Window"
+msgstr "پەنجەرەی چوونەژوورەوە"
+
+msgid "Accessibility"
+msgstr "دەستپێگەیشتن"
+
+msgid "Large Text"
+msgstr "دەقی گەورە"
+
+msgid "High Contrast"
+msgstr ""
+
+msgid "Power Off…"
+msgstr ""
+
+msgid "Restart…"
+msgstr ""
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "بیکوژێنەوە"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "دووبارە پێکردنەوە"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "بیکوژێنەوە"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "دووبارە پێکردنەوە"
+
+msgid "Power Off Menu"
+msgstr ""
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%b %-e_%R"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- GDM's prompt as gnome-shell draws it (js/gdm/authPrompt.js, js/ui/userWidget.js, 48.7): -->
+<!-- the person's avatar and name, the row of the back button, the entry and the well its -->
+<!-- spinner turns in, and the message line. Its texts are the program's, -->
+<!-- which words each of the model's messages in its own domain. -->
+<interface>
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosLoginPrompt" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <property name="halign">center</property>
+    <property name="valign">center</property>
+    <property name="width-request">400</property>
+    <style>
+      <class name="login-dialog-prompt-layout"/>
+    </style>
+    <child>
+      <object class="GtkBox" id="person">
+        <property name="orientation">vertical</property>
+        <property name="spacing">24</property>
+        <style>
+          <class name="user-widget"/>
+        </style>
+        <child>
+          <object class="AdwAvatar" id="avatar">
+            <property name="size">128</property>
+            <property name="show-initials">true</property>
+            <property name="halign">center</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="name">
+            <property name="ellipsize">end</property>
+            <property name="justify">center</property>
+            <style>
+              <class name="user-widget-label"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox" id="row">
+        <property name="spacing">12</property>
+        <style>
+          <class name="login-dialog-button-box"/>
+        </style>
+        <child>
+          <object class="GtkButton" id="back">
+            <property name="icon-name">go-previous-symbolic</property>
+            <property name="valign">center</property>
+            <style>
+              <class name="circular"/>
+              <class name="cancel-button"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkStack" id="entries">
+            <property name="hexpand">true</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">secret</property>
+                <property name="child">
+                  <object class="GtkPasswordEntry" id="password">
+                    <property name="show-peek-icon">true</property>
+                    <style>
+                      <class name="login-dialog-prompt-entry"/>
+                    </style>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">visible</property>
+                <property name="child">
+                  <object class="GtkEntry" id="visible">
+                    <style>
+                      <class name="login-dialog-prompt-entry"/>
+                    </style>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="well">
+            <property name="width-request">34</property>
+            <child>
+              <object class="AdwSpinner" id="spinner">
+                <property name="hexpand">true</property>
+                <property name="visible">false</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel" id="message">
+        <!-- Wrapped at the prompt's width, which a long message never widens. -->
+        <property name="wrap">true</property>
+        <property name="max-width-chars">1</property>
+        <property name="justify">center</property>
+        <property name="valign">start</property>
+        <property name="vexpand">true</property>
+        <style>
+          <class name="login-dialog-message"/>
+        </style>
+      </object>
+    </child>
+  </template>
+</interface>

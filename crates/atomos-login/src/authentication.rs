@@ -429,6 +429,37 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_visible_prompt_is_asked_as_visible_and_its_answer_comes_back() {
+        // Technique: equivalence class of PAM's styles, the one the
+        // conversation above leaves out. Oracle: PAM's PAM_PROMPT_ECHO_ON
+        // is the interface's "visible" (docs/desktop/login.md), whose
+        // answer goes back to the module as typed.
+        let (mut bridge, answers, stepped) =
+            bridged(atomos_testkit::timeout::Timeout::Answer.duration());
+        answers.send(SecretString::from("4711")).expect("sent");
+        let given = bridge
+            .converse(&[message(Style::Visible, "Token: ")])
+            .expect("answered");
+        assert_eq!(
+            given
+                .iter()
+                .map(|answer| answer.as_ref().map(atomos_secret::SecretBox::expose_secret))
+                .collect::<Vec<_>>(),
+            [Some(&b"4711"[..])]
+        );
+        assert_eq!(
+            stepped.try_recv(),
+            Ok(Event::Asked {
+                notes: Vec::new(),
+                prompt: Prompt {
+                    style: PromptStyle::Visible,
+                    text: "Token: ".to_owned()
+                },
+            })
+        );
+    }
+
     /// A bridge waiting `within` for an answer, with the ends of its
     /// channels: where answers go in, and where steps come out.
     fn bridged(

@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2018-02-26 12:55+0100\n"
+"Last-Translator: GunChleoc\n"
+"Language-Team: Fòram na Gàidhlig\n"
+"Language: gd\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n==1 || n==11) ? 0 : (n==2 || n==12) ? 1 : (n > 2 && n < 20) ? 2 : 3;\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "Nach eil d’ ainm air an liosta?"
+
+msgid "Username"
+msgstr ""
+
+msgid "Password"
+msgstr "Facal-faire "
+
+msgid "Cancel"
+msgstr "Sguir dheth"
+
+msgid "Authentication error"
+msgstr "Mearachd leis an dearbhadh"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Tha sinn duilich ach cha do dh’obraich sin. Am feuch thu ris a-rithist?"
+
+msgid "Login Window"
+msgstr "Uinneag a’ chlàraidh a-steach"
+
+msgid "Accessibility"
+msgstr "So-ruigsinneachd"
+
+msgid "Large Text"
+msgstr "Teacsa mòr"
+
+msgid "High Contrast"
+msgstr "Iomsgaradh àrd"
+
+msgid "Power Off…"
+msgstr ""
+
+msgid "Restart…"
+msgstr ""
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Cuir dheth"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "Ath-thòisich"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "Cuir dheth"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "Ath-thòisich"
+
+msgid "Power Off Menu"
+msgstr ""
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr ""
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

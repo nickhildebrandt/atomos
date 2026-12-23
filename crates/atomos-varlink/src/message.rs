@@ -12,6 +12,7 @@
 //! `continues` and `error`. A message with a `method` is a call; one
 //! without, a reply.
 
+use atomos_secret::SecretBox;
 use serde_json::{Map, Value};
 
 /// A call: the method called, its parameters, and how it is to be
@@ -57,9 +58,15 @@ pub enum Message {
 /// Why a message could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It is not JSON.
-    #[error("the message is not JSON")]
-    Malformed(#[source] serde_json::Error),
+    /// It is not JSON: where its reading stopped, and nothing of what was
+    /// read, which may be a secret -- an answer a person typed (§6).
+    #[error("the message is not JSON: its reading stopped at line {line}, column {column}")]
+    Malformed {
+        /// The line, counted from one.
+        line: usize,
+        /// The column, counted from one.
+        column: usize,
+    },
     /// It is JSON, and no object.
     #[error("the message is JSON, but no object")]
     NoObject,
@@ -165,7 +172,12 @@ fn unknown(object: &Map<String, Value>, known: &[&str], kind: &'static str) -> R
 ///
 /// [`Error`], naming what the protocol does not define.
 pub fn read(input: &[u8]) -> Result<Message, Error> {
-    let Value::Object(mut object) = serde_json::from_slice(input).map_err(Error::Malformed)? else {
+    let Value::Object(mut object) =
+        serde_json::from_slice(input).map_err(|error| Error::Malformed {
+            line: error.line(),
+            column: error.column(),
+        })?
+    else {
         return Err(Error::NoObject);
     };
     if let Some(method) = name(&object, "method")? {
@@ -229,6 +241,43 @@ impl Call {
     }
 }
 
+/// The call of `method` with one string parameter, `name`, that is a
+/// secret -- a password a person typed -- as the wire carries it, without
+/// its NUL.
+///
+/// It is written straight into memory that is wiped when it goes, and that
+/// is large enough from the start never to move (a vector that grows
+/// leaves its old bytes behind, unwiped): JSON writes a byte of a string as
+/// six at most (`\u001f`). [`Call::json`] would hold the secret in a
+/// `serde_json` value and in a string of its own, neither ever wiped.
+#[must_use]
+pub fn secret_call(method: &str, name: &str, secret: &str) -> SecretBox<Vec<u8>> {
+    let longest = [method, name, secret]
+        .iter()
+        .fold(SECRET_CALL_FRAME, |sum, text| {
+            sum.saturating_add(text.len().saturating_mul(6))
+        });
+    let mut kept = SecretBox::new(Box::new(Vec::with_capacity(longest)));
+    let frame = kept.expose_secret_mut();
+    frame.extend_from_slice(b"{\"method\":");
+    // A string is always written: serde_json fails only for a map key that
+    // is no string, and a vector takes every write.
+    drop(serde_json::to_writer(&mut *frame, method));
+    frame.extend_from_slice(b",\"parameters\":{");
+    drop(serde_json::to_writer(&mut *frame, name));
+    frame.push(b':');
+    drop(serde_json::to_writer(&mut *frame, secret));
+    frame.extend_from_slice(b"}}");
+    kept
+}
+
+/// The bytes of a [`secret_call`] around its three strings:
+/// `{"method":,"parameters":{:}}` and the strings' quotes, 34, with room to
+/// spare. The NUL that ends a message on the stream is not the frame's: a
+/// connection writes the frame into a buffer of its own that holds it
+/// (`connection::Connection::send`).
+const SECRET_CALL_FRAME: usize = 64;
+
 impl Reply {
     /// A reply with `parameters`, the last to its call.
     #[must_use]
@@ -272,7 +321,7 @@ impl Reply {
 mod tests {
     use serde_json::{Map, Value, json};
 
-    use super::{Call, Error, Message, Reply, is_interface, is_member, read, split};
+    use super::{Call, Error, Message, Reply, is_interface, is_member, read, secret_call, split};
 
     fn object(value: Value) -> Map<String, Value> {
         serde_json::from_value(value).expect("an object")
@@ -334,7 +383,13 @@ mod tests {
     fn what_the_protocol_does_not_define_is_refused_by_name() {
         let refused = |input: &[u8]| read(input).expect_err("refused").to_string();
         assert_eq!(refused(b"[1]"), "the message is JSON, but no object");
-        assert_eq!(refused(b"{"), "the message is not JSON");
+        assert_eq!(
+            refused(b"{"),
+            "the message is not JSON: its reading stopped at line 1, column 1"
+        );
+        // What was read is not said: an answer cut short stays unsaid.
+        let cut = refused(br#"{"method":"io.atomos.Login.Answer","parameters":{"answer":"hunter2"#);
+        assert!(!cut.contains("hunter2"), "{cut}");
         assert_eq!(
             refused(br#"{"method":"a.b.C","continues":true}"#),
             r#"the call has a field Varlink does not define: "continues""#
@@ -387,5 +442,37 @@ mod tests {
         );
         assert_eq!(split("GetInfo"), None);
         assert_eq!(split("org.GetInfo"), None);
+    }
+
+    #[test]
+    fn a_secret_call_reads_back_as_the_call_with_its_secret_escaped() {
+        for secret in [
+            "right",
+            "",
+            "quote \" and \\ and \u{1f} and \u{e9}\u{301}",
+            "\u{10ffff}",
+        ] {
+            let frame = secret_call("io.example.Login.Answer", "answer", secret);
+            let written = frame.expose_secret();
+            assert_eq!(
+                read(written).expect("a call"),
+                Message::Call(Call::new(
+                    "io.example.Login.Answer",
+                    object(json!({"answer": secret}))
+                )),
+                "{secret:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_secret_call_never_outgrows_the_memory_it_was_given() {
+        // Every byte escaped to its longest, `\u0001`: the frame still fits
+        // the room it was made with, so it was never moved.
+        let secret = "\u{1}".repeat(1000);
+        let frame = secret_call("io.example.Login.Answer", "answer", &secret);
+        let written = frame.expose_secret();
+        assert_eq!(written.len(), 63 + 6000);
+        assert!(written.len() < written.capacity());
     }
 }

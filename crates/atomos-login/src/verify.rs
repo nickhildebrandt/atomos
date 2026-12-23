@@ -117,26 +117,10 @@ fn frame(method: &str, parameters: Map<String, Value>) -> Vec<u8> {
     message::Call::new(&format!("{}.{method}", protocol::INTERFACE), parameters).json()
 }
 
-/// The frame of `Answer` with `answer`, written straight into memory that
-/// is wiped when it goes, and large enough from the start that it is never
-/// moved: JSON writes a byte of the answer as six at most (`\u001f`).
+/// The frame of `Answer` with `answer`, written into memory that is wiped
+/// when it goes (`atomos_varlink`'s one writer of a call with a secret).
 fn answer_frame(answer: &str) -> SecretBox<Vec<u8>> {
-    let mut kept = SecretBox::new(Box::new(Vec::with_capacity(
-        answer
-            .len()
-            .saturating_mul(6)
-            .saturating_add(protocol::INTERFACE.len())
-            .saturating_add(64),
-    )));
-    let frame = kept.expose_secret_mut();
-    frame.extend_from_slice(b"{\"method\":\"");
-    frame.extend_from_slice(protocol::INTERFACE.as_bytes());
-    frame.extend_from_slice(b".Answer\",\"parameters\":{\"answer\":");
-    // A string is always written: serde_json fails only for a map key that
-    // is no string, which this is not.
-    drop(serde_json::to_writer(&mut *frame, answer));
-    frame.extend_from_slice(b"}}");
-    kept
+    message::secret_call(&format!("{}.Answer", protocol::INTERFACE), "answer", answer)
 }
 
 /// Each note's text, a line of `said` each.

@@ -450,15 +450,21 @@ fn a_guess_that_cannot_be_counted_is_not_made() {
 }
 
 #[test]
-fn a_connection_that_says_nothing_is_closed() {
+fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
     let bed = Bed::new(&Made {
         answer_within: Duration::from_millis(100),
         step_within: Duration::from_millis(100),
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
-    // Silent past an answer's and a step's time, the daemon ends it, and
-    // its place is free again.
+    // Idle -- the greeter on its list -- for several times an answer's and
+    // a step's time, the connection is still served: the compositor
+    // handed the greeter the one it has.
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(greeter.call("ListPeople", &json!({})).is_ok());
+    // Silent past an answer's and a step's time with an authentication
+    // under way, the daemon ends it, and its place is free again.
+    step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(greeter.reply(), None);
     let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
     while bed.daemon.served.load(std::sync::atomic::Ordering::SeqCst) > 0 {

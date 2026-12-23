@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2023-09-14 22:56+0200\n"
+"Last-Translator: Kristjan SCHMIDT\n"
+"Language-Team: Esperanto\n"
+"Language: eo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1)\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "Ĉu ne en listo?"
+
+msgid "Username"
+msgstr "Uzantonomo"
+
+msgid "Password"
+msgstr "Pasvorto"
+
+msgid "Cancel"
+msgstr "Nuligi"
+
+msgid "Authentication error"
+msgstr "Aŭtentigo-eraro"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Pardonon, tio ne funkciis. Bonvolu provi denove."
+
+msgid "Login Window"
+msgstr "Salutfenestro"
+
+msgid "Accessibility"
+msgstr "Atingeblo"
+
+msgid "Large Text"
+msgstr "Granda teksto"
+
+msgid "High Contrast"
+msgstr "Alta kontrasto"
+
+msgid "Power Off…"
+msgstr "Malŝalti…"
+
+msgid "Restart…"
+msgstr "Restartigi…"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Malŝalti"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "Restartigi"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "Malŝalti"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "Restartigi"
+
+msgid "Power Off Menu"
+msgstr "Malŝalta menuo"
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%-e-a de %b_%R"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2025-03-05 14:47+0100\n"
+"Last-Translator: Martin Srebotnjak\n"
+"Language-Team: Slovenian GNOME Translation Team\n"
+"Language: sl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n%100==1 ? 1 : n%100==2 ? 2 : n%100==3 || n%100==4 ? 3 : 0);\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "Ali vašega uporabniškega imena ni na seznamu?"
+
+msgid "Username"
+msgstr "Uporabniško ime"
+
+msgid "Password"
+msgstr "Geslo"
+
+msgid "Cancel"
+msgstr "Prekliči"
+
+msgid "Authentication error"
+msgstr "Napaka overitve"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Overitev je spodletela.. Poskusite znova."
+
+msgid "Login Window"
+msgstr "Prijavno okno"
+
+msgid "Accessibility"
+msgstr "Dostopnost"
+
+msgid "Large Text"
+msgstr "Veliko besedilo"
+
+msgid "High Contrast"
+msgstr "Visok kontrast"
+
+msgid "Power Off…"
+msgstr "Izklopi …"
+
+msgid "Restart…"
+msgstr "Ponovno zaženi …"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Izklop sistema"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "Ponoven zagon"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "Izklopi"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "Ponovno zaženi"
+
+msgid "Power Off Menu"
+msgstr "Meni izklopa"
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%b %-e_%R"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

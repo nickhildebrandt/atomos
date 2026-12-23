@@ -1,0 +1,48 @@
+[package]
+name = "atomos-login-client"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show"
+
+# A password entry's text kept as a secret: masked for GTK, read in
+# place, wiped where it is taken away, on a headless display.
+[[test]]
+name = "password_buffer"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The prompt's one motion.
+atomos-desktop-kit = { workspace = true }
+# What the prompt shows: the model's screens, and the daemon's replies read
+# and bounded for the call they answer.
+atomos-greeter-model = { workspace = true }
+# The box the password buffer keeps a person's text in, wiped when it goes
+# (decision 0156).
+atomos-secret = { workspace = true }
+# The connection the compositor hands on, taken by its number before GTK
+# opens anything, and checked to be a Unix socket.
+atomos-syscall = { workspace = true }
+# Varlink (decision 0136): the daemon's messages read and written on the
+# connection, an answer written in memory that is wiped when it goes.
+atomos-varlink = { workspace = true }
+glib = { workspace = true }
+# The connection watched on GLib's main loop.
+glib-unix = { workspace = true }
+gtk = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The headless display and the harness of the buffer's tests (decision
+# 0104).
+atomos-desktop-testkit = { workspace = true }
+# What a harness's failure is said as (§5d rule 39).
+atomos-error = { workspace = true }
+
+[lints]
+workspace = true

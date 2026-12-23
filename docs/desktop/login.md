@@ -119,8 +119,15 @@ A QEMU test reads a real kiosk session's records and judges them with this
 very matcher.
 
 A connection that says nothing for an answer's time and a step's (150 s)
-is ended, and of the eight connections served at once the last is kept
-for the greeter: lock screens never keep the machine's screen from it.
+while an authentication is under way is ended. An idle one is kept
+however long it is silent -- the greeter on its list of people, a lock
+screen on its clock: the leader handed its role the one connection it
+has, which the role cannot make again, and only a leader or root holds a
+connection at all. Of the eight connections served at once the last is
+kept for the greeter: lock screens never keep the machine's screen from
+it. The machine's people are read as a connection is taken: an account
+added while the greeter waits is listed, and can be named, once the
+greeter starts again -- after the next session, or the next boot.
 
 ## PAM
 
@@ -333,7 +340,13 @@ Waiting, each its own block:
    password is changed through the daemon alone; and, as this wiring's
    acceptance, the QEMU claims that a weak password is refused at the
    console and in the greeter alike and that their count is one (M6.29).
-2. **The greeter**, GTK 4 with GNOME's look, its window tests and goldens.
+2. **The greeter**: the program is built (2026-12-22, `atomos-greeter`
+   and its model; [its port](ports/greeter.md)) on the login client,
+   `atomos-login-client` -- the connection, the prompt and its password
+   buffer, which the lock screen shares -- and held to the real daemon by
+   its window tests; what waits is its start -- the
+   compositor's greeter mode, item 3 -- and the hand-over to the
+   person's session.
 3. **The compositor's greeter mode**: no public listener, one supervised
    greeter client, the compositor ending when the greeter ends; and in both
    modes the compositor connecting to the daemon and handing the

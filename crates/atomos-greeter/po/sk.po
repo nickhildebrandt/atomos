@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2025-03-25 22:27+0100\n"
+"Last-Translator: Jose Riha\n"
+"Language-Team: Slovak\n"
+"Language: sk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "Nie ste v zozname?"
+
+msgid "Username"
+msgstr "Používateľské meno"
+
+msgid "Password"
+msgstr "Heslo"
+
+msgid "Cancel"
+msgstr "Zrušiť"
+
+msgid "Authentication error"
+msgstr "Chyba pri overovaní totožnosti"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Prepáčte, ale nezabralo to. Skúste to, prosím, znova."
+
+msgid "Login Window"
+msgstr "Prihlasovacie okno"
+
+msgid "Accessibility"
+msgstr "Zjednodušenie ovládania"
+
+msgid "Large Text"
+msgstr "Veľký text"
+
+msgid "High Contrast"
+msgstr "Vysoký kontrast"
+
+msgid "Power Off…"
+msgstr "Vypnúť…"
+
+msgid "Restart…"
+msgstr "Reštartovať…"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Vypnutie"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "Reštart"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "Vypnúť"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "Reštartovať"
+
+msgid "Power Off Menu"
+msgstr "Ponuka vypnutia"
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%A %e. %B_%R"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""
