@@ -68,26 +68,44 @@ pub(crate) fn build_the_image(at: &Path) -> Vec<u8> {
 }
 
 /// The flagship example's project copied into `at/office`, every file of
-/// it: answers its machine's file, which a build is given. A build writes
-/// beside the project it reads -- its lock list, its keys, its vault -- and
-/// a test never writes into the source tree (stage 3 at 28ae9d3e found
-/// `examples/office/atomos.project.lock` left behind by a test that built
-/// the example where it is).
+/// it, with its vault made as its operator makes it: an administrator
+/// admitted, and the PPPoE password its gateway dials with put in. Its
+/// machine's vault opens by its TPM at boot, so that a build makes the
+/// image's own vault from the project's, and asks the project's passphrase
+/// for it. Answers its machine's file, which a build is given. A build
+/// writes beside the project it reads -- its lock list, its keys, its
+/// machine's vault -- and a test never writes into the source tree (stage 3
+/// at 28ae9d3e found `examples/office/atomos.project.lock` left behind by a
+/// test that built the example where it is).
 pub(crate) fn flagship_in(at: &Path) -> PathBuf {
     the_flagship_is_as_checked_out();
     let project = Path::new(env!("CARGO_MANIFEST_DIR")).join(FLAGSHIP);
-    let copy = at.join("office");
-    std::fs::create_dir_all(&copy).expect("a directory for the copy");
-    for entry in std::fs::read_dir(&project).expect("the example's project") {
-        let path = entry.expect("an entry").path();
-        assert!(
-            path.is_file(),
-            "{} is no file, and a project of the examples is files alone",
-            path.display()
-        );
-        std::fs::copy(&path, copy.join(path.file_name().expect("a name")))
-            .expect("the example, copied");
-    }
+    let files: Vec<String> = std::fs::read_dir(&project)
+        .expect("the example's project")
+        .map(|entry| {
+            let path = entry.expect("an entry").path();
+            assert!(
+                path.is_file(),
+                "{} is no file, and a project of the examples is files alone",
+                path.display()
+            );
+            path.file_name()
+                .expect("a name")
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let copy = super::projects::with_its_vault(FLAGSHIP, &files, &at.join("office"));
+    super::vaulted::atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            copy.as_os_str(),
+            "pppoe-isp".as_ref(),
+        ],
+        &[super::vaulted::PASSPHRASE, "the ISP's password"],
+    );
     copy.join(
         Path::new(CONFIGURATION)
             .file_name()
