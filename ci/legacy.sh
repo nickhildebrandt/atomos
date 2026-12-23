@@ -460,6 +460,7 @@ BREAKERS=(
     "check_test_steps|breaker_test_steps_failure_passes|-|a step whose test failed passed"
     "check_test_steps|breaker_test_steps_hang_passes|-|a step whose test hung passed"
     "check_test_steps|breaker_test_steps_silence_passes|-|a step the runner said nothing of passed"
+    "check_test_steps|breaker_test_steps_bound_misnamed|-|a step the bound ended was not named by the program that had run longest"
     "check_test_steps|breaker_test_steps_interrupt_unpassed|-|an interrupt of the steps' run left a test program running"
     "check_test_steps|breaker_test_steps_nested|-|a batch of test steps begun inside an open one was not refused"
     "check_test_steps|breaker_test_steps_network_shared|-|did not run in a network of its own"
@@ -926,8 +927,10 @@ said_by_planted_cases() {
 # cargo's order, a failure said by name, a program past its deadline ended
 # with its group and named, the slowest first and one never timed before
 # them, no more at once than the machine's cores and a program's measured
-# need leave room for, the oracle groups' arguments taken over exactly, what
-# cargo hands its runner noted whole, and a signal ending every group.
+# need -- its share of the machine where it was never measured -- leave room
+# for, the oracle groups' arguments taken over exactly, what cargo hands its
+# runner noted whole, a signal ending every group, and a step a signal ended
+# named by the program that had run longest.
 check_test_programs() {
     ask_breakers check_test_programs || return
     have_python "the test programs' runner" || return
@@ -3048,9 +3051,12 @@ test_steps_end() {
 # known in it by what it runs, not by the tree it was built in
 # (ci/test-programs.py's key_of), so a tree's first gate -- a new
 # worktree's, QA's clean tree, a build VM's after an eviction emptied its
-# /srv/work -- runs its programs side by side as a tree's second does, where
-# each one not measured would have needed the whole machine to itself
-# (measurement 0133). A program's deadline, a verdict, is its own tree's
+# /srv/work -- runs its programs side by side as a tree's second does
+# (measurement 0133); and where the machine has measured none, as on a new
+# VM or for a lane's own user there, each is given its share of the machine
+# (ci/test-programs.py's shared_out), not the whole of it, so that such a
+# run is side by side too (measurement 0133's addendum of 2026-12-23). A
+# program's deadline, a verdict, is its own tree's
 # (PROGRAM_TIMES), which no other tree's runs move.
 machine_program_times() {
     printf '%s/programs.tsv' "$TIMES"
@@ -3276,6 +3282,15 @@ planted_test_steps() {
         >"$root/hanging"
     printf 'raise SystemExit(1)\n' >"$root/crashing.py"
     printf 'raise SystemExit("test-programs: step 0: its network is the planted refusal")\n' >"$root/refusing.py"
+    # A runner that says each step was ended, as a signal at the steps'
+    # bound ends them: three programs, two never started, the one named --
+    # its log's path holding a space -- run 12.3 s.
+    printf '%s\n' 'import os, sys' 'results = sys.argv[9]' 'named = os.path.join(results, "a log")' \
+        'open(named, "w").write("     Running /planted/stuck\n\nrunning 2 tests\ntest planted::first ... ok\n")' \
+        'for line in sys.stdin:' '    step = line.split("\t")[0]' \
+        '    open(os.path.join(results, step + ".ran"), "w").write("")' \
+        '    open(os.path.join(results, step + ".done"), "w").write(f"ended 30.0 12.3 3 60 12.3 2 {named}\n")' \
+        'raise SystemExit(143)' >"$root/ending.py"
     chmod +x "$root/bin/cargo" "$root/program" "$root/other" "$root/failing" "$root/hanging" "$root/network"
     printf 'the first build\n' >"$root/binary"
     PATH="$root/bin:$PATH"
@@ -3402,6 +3417,20 @@ planted_test_steps() {
             wrong=1
         fi
         test_steps_end
+        # A step the bound ended is named by the program that had run
+        # longest, its seconds and how many never started, as the runner
+        # says them.
+        test_steps_begin
+        test_step_record 0 "ended" - cargo test plain "$root/program"
+        TEST_PROGRAMS="$root/ending.py" test_steps_run
+        if [ "$(cat -- "$TEST_STEPS/0.status")" -eq 0 ] || ! grep -qxF "DEADLINE: ended was ended with the steps \
+run beside it, past their bound of 2 s together: the program that had run longest of those still running, for 12.3 s, \
+was still in /planted/stuck; 2 of its 3 program(s) not started" "$TEST_STEPS/0.log"; then
+            printf 'FAIL\ta step the bound ended was not named by the program that had run longest: %s\n' \
+                "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
+            wrong=1
+        fi
+        test_steps_end
         STEP_FLOOR=300 STEP_UNMEASURED=1800
     fi
 
@@ -3494,7 +3523,7 @@ planted_test_steps() {
 # Whether check_test_steps runs its planted case $1: every case, but where
 # TEST_STEPS_CASES names those a breaker's guard is held by -- each breaker
 # runs its own case alone, so that a broken guard costs no other case's
-# waits, twelve times over.
+# waits, fifteen times over.
 TEST_STEPS_CASES=""
 planted_case() {
     [ -z "$TEST_STEPS_CASES" ] || [[ " $TEST_STEPS_CASES " == *" $1 "* ]]
@@ -3591,6 +3620,14 @@ breaker_test_steps_hang_passes() {
 breaker_test_steps_silence_passes() {
     TEST_STEPS_CASES=failing
     step_status_of() { case "$1" in hung | ended) printf '124\n' ;; failed) printf '101\n' ;; *) printf '0\n' ;; esac; }
+    check_test_steps
+}
+breaker_test_steps_bound_misnamed() {
+    TEST_STEPS_CASES=failing
+    ended_step_deadline() {
+        printf '\nDEADLINE: %s was ended with the steps run beside it, past their bound of %s s together, %s\n' \
+            "${TEST_STEP_NAMES[$1]}" "$2" "$(still_running "$TEST_STEPS/$1.ran")"
+    }
     check_test_steps
 }
 breaker_test_steps_interrupt_unpassed() {
@@ -3736,9 +3773,10 @@ test_steps_run() {
         trap - INT TERM HUP
         cat -- "$TEST_STEPS/runner.said" >&2
     fi
-    local outcome took slowest programs late result
+    local outcome took slowest programs ran unstarted late result
     for step in "${running[@]}"; do
-        if ! read -r outcome took slowest programs deadline late 2>/dev/null <"$TEST_STEPS/$step.done"; then
+        if ! read -r outcome took slowest programs deadline ran unstarted late 2>/dev/null \
+            <"$TEST_STEPS/$step.done"; then
             # What the runner said as it ended -- a refusal of the steps run
             # together, which no step of them ran past -- is this step's word.
             if [ -s "$TEST_STEPS/runner.said" ]; then
@@ -3759,21 +3797,35 @@ test_steps_run() {
             ok) result=ok ;;
             hung | ended)
                 result=hung
-                [ "$late" = - ] && late="$TEST_STEPS/$step.ran"
                 # On a line of its own: a test's line may still wait for its
                 # result.
                 if [ "$outcome" = hung ]; then
                     printf '\nDEADLINE: %s ran past its deadline of %s s, %s\n' "${TEST_STEP_NAMES[step]}" \
                         "$deadline" "$(still_running "$late")" >>"$TEST_STEPS/$step.log"
                 else
-                    printf '\nDEADLINE: %s was ended with the steps run beside it, past their bound of %s s together, %s\n' \
-                        "${TEST_STEP_NAMES[step]}" "$backstop" "$(still_running "$late")" >>"$TEST_STEPS/$step.log"
+                    ended_step_deadline "$step" "$backstop" "$ran" "$late" "$unstarted" "$programs" \
+                        >>"$TEST_STEPS/$step.log"
                 fi ;;
         esac
         keep_time "$STEP_TIMES" "$took" "$result" "${TEST_STEP_NAMES[step]}"
         printf 'in %s program(s), %s s together, the slowest %s s\n' "$programs" "$took" "$slowest" \
             >"$TEST_STEPS/$step.said"
     done
+}
+
+# The DEADLINE line of step $1, which a signal ended with the steps run
+# beside it past their bound of $2 s: named by the program that had run
+# longest of those still running -- for $3 s, its log $4, `-` where none
+# was -- and by how many of its $6 programs never started ($5), as
+# ci/test-programs.py's `.done` says them (cut_short_longest): the program
+# the order of the programs had just reached is no hang.
+ended_step_deadline() {
+    local step="$1" backstop="$2" ran="$3" late="$4" unstarted="$5" programs="$6"
+    local where="no program of it was running then"
+    [ "$late" = - ] \
+        || where="the program that had run longest of those still running, for $ran s, was $(still_running "$late")"
+    printf '\nDEADLINE: %s was ended with the steps run beside it, past their bound of %s s together: %s; %s of its %s program(s) not started\n' \
+        "${TEST_STEP_NAMES[step]}" "$backstop" "$where" "$unstarted" "$programs"
 }
 
 # The status of a step that came out as $1 (ci/test-programs.py's `.done`):
@@ -4653,7 +4705,12 @@ coverage_run_failed() {
     local late
     if late="$(past_deadline "$output")"; then
         fail "$late, while coverage was measured (§7)"
-        action "the whole run in $(rel "$kept"): run the test named alone; one that hangs only under instrumentation is timing on something"
+        case "$late" in
+            *"was ended with the steps run beside it"*)
+                action "the whole run in $(rel "$kept"): where the program named had run only seconds, the programs together outran the bound -- see how many never started and whether the machine had measured them (decision 0144, point 3, amended 2026-12-23); where it had run most of the bound, run it alone" ;;
+            *)
+                action "the whole run in $(rel "$kept"): run the test named alone; one that hangs only under instrumentation is timing on something" ;;
+        esac
     elif grep -qE '^test result: FAILED|^error: test failed|^FAILED: ' "$output"; then
         # A test with the standard harness says its name on its stdout
         # header; one of a harness = false target says `FAILED: <check>`.

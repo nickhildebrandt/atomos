@@ -67,10 +67,18 @@ seconds of one core, 177 s.
    and as many at once as the machine has cores for, as the effect stage
    admits acceptance tests by their memory. Each program needs the most
    cores it kept busy in those runs -- its processes' CPU time over its wall
-   time, as `wait4` counts it -- and the whole machine where it never passed
-   there: a program not yet measured runs with no other started beside it,
-   so that its first run is measured as it is. The order and the cores are
-   the machine's, not a tree's:
+   time, as `wait4` counts it -- and where it never passed there its share
+   of the machine, the cores over the most programs at once, whole and one
+   at the least: a program not yet measured runs beside as many others as
+   the shares fit, and the machine's runnable threads (below) hold the
+   room once its threads come (amended 2026-12-23). Such a first run is
+   measured under contention, its CPU time over its wall time low -- a
+   program that can keep 30 cores busy may be measured at 2 -- and two
+   things hold that: the runnable threads admit no program while the
+   machine is full, whatever need it was measured at, and its need is the
+   most of its last five runs, so that one run on a quieter machine raises
+   it for the runs after. The order and the
+   cores are the machine's, not a tree's:
    `$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, in the history of
    the machine the CI's driver keeps (decision 0200), the XDG base
    directories' place for a history of what was done (a relative
@@ -106,8 +114,11 @@ seconds of one core, 177 s.
    runner on planted programs: their output in the recorded order and
    directory, a failure named, a program past its deadline ended with its
    group and one deaf to TERM killed, the order, the room and a
-   whole-machine program alone, the deadline rule, the cores kept, a program
-   that cannot start, the history kept short, written under its lock and
+   whole-machine program alone, a never-measured program's share and its
+   start once the one before it settled, a run a signal ended named by the
+   program that had run longest (amended 2026-12-23), the deadline rule,
+   the cores kept, a program that cannot start, the history kept short,
+   written under its lock and
    failing nothing where it cannot be written, the deadline the tree's and
    not the machine's, a count that is none refused, `again` and `record`
    (`--quiet` after the arguments refused), a binary built again found and
@@ -120,13 +131,15 @@ seconds of one core, 177 s.
    started at all; a group taken `again` rather than asked of cargo twice; a
    step whose binary another's build replaced run first, built again; a test
    that fails, one that hangs and a runner that says nothing each failing
-   its step (`step_status_of`); an interrupt ending the programs
-   (`interrupts_end_group`); a batch begun inside an open one refused; a
-   count that is none failing its steps; two trees' programs kept in the
-   machine's history and each in its own. A breaker of the contract stage
-   takes each of those guards away, and the check fails; each runs the
-   planted case that holds its guard alone (`TEST_STEPS_CASES`), so that the
-   twelve cost 18 s, not 218.
+   its step (`step_status_of`); a step the bound ended named by the program
+   that had run longest, its seconds and those never started; an interrupt
+   ending the programs (`interrupts_end_group`); a batch begun inside an
+   open one refused; a count that is none failing its steps; two trees'
+   programs kept in the machine's history and each in its own. A breaker
+   of the contract stage takes each of those guards away, and the check
+   fails; each runs the planted case that holds its guard alone
+   (`TEST_STEPS_CASES`), so that the thirteen cost 38 s, not 594
+   (atomos-build10 at a load of 3 a core, three runs, 2026-12-23).
 
 4. **Each program has its own deadline, by the steps' rule.** Three times
    the most it took in its last five runs in the tier in this tree, five
@@ -220,8 +233,10 @@ there as by a breaker here: recording by cargo as its own runner, the
 count of cargo's `Running` lines against the programs recorded, doc tests
 and a command without cargo refused, `again` on the exact arguments, the
 clash rule (point 2) and the binary refused that another build replaced,
-the order, the admission by measured cores with the machine's runnable
-threads as the floor, the per-program deadlines (point 4), a process
+the order, the admission by measured cores -- a share of the machine for
+one never measured -- with the machine's runnable threads as the floor, a
+run a signal ended named by the program that had run longest, the
+per-program deadlines (point 4), a process
 group a program with its standard input closed, and the history's
 format: one line a run, tab-separated -- when, the tier, the commit, the
 seconds, `ok`, `failed` or `hung`, the cores, the program's key -- in the
@@ -241,6 +256,39 @@ stage runs. `ci/test-programs.py`'s copy for each program
 (`Measured.deadline`, whose bound of the never measured and whose ceiling
 differ) is deleted when the runner moves to Rust in CI-6 (roadmap M0.87),
 which calls the same function: its bounds carry the two apart.
+
+*Amended 2026-12-23* (roadmap M0.232, [measurement
+0133](../measurements/0133-where-stage-2-s-time-goes.md)'s addendum of that
+day): a program never measured on the machine needs its share of it -- the
+cores over the most programs at once, whole, one at the least
+(`shared_out`) -- not the whole machine, and starts once the program never
+measured that started before it has ended or run for the half second the
+machine's runnable threads are looked at over (`settled`), so that the
+room is judged with that one's threads in it: sixteen started in one
+moment would be the fixed number this decision refuses ("Why not"). Point
+3 gave such a program the machine to itself, and a machine's first run of
+a stage was as slow as cargo's; that was rare while every tree on a machine
+shared one history. Since the lanes run as users of their own on the build
+VMs (2026-12-22), each with its own history of each tier -- a departure of
+the coordination's VM tools, which are to share each VM's history between
+its users (roadmap M0.181) and did not on the VMs measured, reported to the
+coordinator, whose tools they are -- and the VMs are many and new, such
+runs are common: coverage's programs, one at a time in
+cargo's order, took 2,204 s on a build VM, and where the step's bound was
+the half hour of a step never measured, as in QA's tier on atomos-build9 on
+2026-12-22, the bound ended them and named the program cargo's order had
+reached as though it hung -- the wake program's, which passes in 0.16 s.
+So a run a signal ended is named by the program that had run longest
+then, with its seconds and how many programs never started
+(`cut_short_longest`). Each rule is held by a planted case of
+`check_test_programs` or `check_test_steps` that fails where the rule is
+taken away. The share stays where the histories are shared again: a new
+VM, or a history lost, still has none. And `check_test_programs`'s case of a
+program deaf to TERM judges its planted orphan ended once it is gone or a
+zombie, within five seconds (`has_ended`): right after its group's SIGKILL
+the kernel still answered `kill(pid, 0)` for 226 of 300 such orphans, 96 of
+them still running, 119 zombies and 11 gone by the time `/proc` was read,
+which failed the contract stage in 13 runs of 11 lanes.
 
 ## Consequences
 
