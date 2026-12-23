@@ -29,6 +29,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A float a property test draws from a range, by the testkit's one way
+# (§5d rule 34).
+atomos-testkit = { workspace = true }
 # What a layer of a file another program wrote decodes to, held to what
 # that program was given: the interoperability tests' decoder alone.
 png = { workspace = true }

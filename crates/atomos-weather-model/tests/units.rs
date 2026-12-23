@@ -10,6 +10,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atomos_testkit::floats;
 use atomos_weather_model::units::{System, UNITED_STATES, Units, written};
 use proptest::prelude::*;
 
@@ -40,7 +41,7 @@ fn the_big_number_is_written_as_upstream_writes_it() {
 
 proptest! {
     #[test]
-    fn no_number_is_written_with_a_negative_zero(value in -1000.0..1000.0_f64, decimals in 0..3_usize) {
+    fn no_number_is_written_with_a_negative_zero(value in floats::within(-1000.0..1000.0_f64), decimals in 0..3_usize) {
         let text = written(value, decimals, ',');
         prop_assert!(!text.contains('-'));
         let zero = text.trim_start_matches('\u{2212}').chars().all(|c| c == '0' || c == ',');

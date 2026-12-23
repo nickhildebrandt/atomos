@@ -13,6 +13,7 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_jsonpath::{Query, equal};
+use atomos_testkit::floats;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -55,7 +56,7 @@ fn document() -> impl Strategy<Value = Value> {
         Just(Value::Null),
         any::<bool>().prop_map(Value::Bool),
         any::<i64>().prop_map(Value::from),
-        (-1.0e6..1.0e6_f64).prop_map(Value::from),
+        floats::within(-1.0e6..1.0e6_f64).prop_map(Value::from),
         name().prop_map(Value::String),
     ];
     leaf.prop_recursive(4, 48, 4, |inner| {

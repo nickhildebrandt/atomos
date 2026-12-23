@@ -22,8 +22,8 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::time::Instant;
 
+use atomos_testkit::own_time::Within;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use gstreamer::prelude::*;
@@ -189,12 +189,12 @@ impl Daemon {
                 .into_iter()
                 .find(|listed| listed.starts_with(&camera))
                 .ok_or("the camera has no port")?;
-            let deadline = Instant::now() + Timeout::Answer.duration();
+            let within = Within::new(Timeout::Answer.duration());
             let input = loop {
                 if let Some(input) = ports(&directory, "-i").into_iter().next() {
                     break input;
                 }
-                if Instant::now() >= deadline {
+                if within.passed() {
                     return Err("the Camera's stream listed no port in time".to_owned());
                 }
                 #[expect(
@@ -227,10 +227,10 @@ impl Daemon {
     /// Waits for `done`, an answer's timeout at most, saying the daemon's
     /// log where it does not come.
     fn until(&self, what: &str, done: impl Fn() -> bool) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
+        let within = Within::new(Timeout::Answer.duration());
         while !done() {
             assert!(
-                Instant::now() < deadline,
+                !within.passed(),
                 "{what} did not happen in time; the daemon said: {}",
                 self.log()
             );

@@ -661,13 +661,10 @@ fn milliseconds(duration: Duration) -> String {
 
 /// Runs the main loop until `done`, within [`STEP`].
 fn within_step(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + STEP.duration();
+    let within = atomos_testkit::own_time::Within::new(STEP.duration());
     let context = glib::MainContext::default();
     while !done() {
-        assert!(
-            Instant::now() < deadline,
-            "{what} took longer than {STEP:?}'s bound"
-        );
+        assert!(!within.passed(), "{what} took longer than {STEP:?}'s bound");
         if !context.iteration(false) {
             #[expect(
                 clippy::disallowed_methods,
@@ -683,6 +680,7 @@ fn within_step(what: &str, done: impl Fn() -> bool) {
 /// longest a frame or a key pressed waited meanwhile.
 fn idle_after(what: &str) -> (Duration, Duration) {
     let began = Instant::now();
+    let within = atomos_testkit::own_time::Within::new(STEP.duration());
     let context = glib::MainContext::default();
     let mut longest = Duration::ZERO;
     loop {
@@ -692,10 +690,7 @@ fn idle_after(what: &str) -> (Duration, Duration) {
         if !dispatched {
             return (began.elapsed(), longest);
         }
-        assert!(
-            began.elapsed() < STEP.duration(),
-            "{what} took longer than {STEP:?}'s bound"
-        );
+        assert!(!within.passed(), "{what} took longer than {STEP:?}'s bound");
     }
 }
 

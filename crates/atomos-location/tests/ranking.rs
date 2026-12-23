@@ -12,11 +12,12 @@ use atomos_location::access_point::AccessPoint;
 use atomos_location::accuracy::{Accuracy, Grant};
 use atomos_location::position::Position;
 use atomos_location::ranking::{Ask, HELD, Known, Looked, SOONEST, Source, Step, next};
+use atomos_testkit::floats;
 use proptest::prelude::{Just, Strategy, prop_assert, prop_oneof, proptest};
 
 fn any_place_on_a_meridian() -> impl Strategy<Value = Option<Position>> {
     proptest::option::of(
-        (-90.0_f64..=90.0)
+        floats::within(-90.0_f64..=90.0)
             .prop_map(|latitude| Position::new(latitude, 0.0, 100.0).expect("a place")),
     )
 }

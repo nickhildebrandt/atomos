@@ -8,6 +8,7 @@
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
+pub(crate) mod clock;
 pub(crate) mod console;
 pub(crate) mod desktop;
 pub(crate) mod devices;

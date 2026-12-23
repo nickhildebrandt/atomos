@@ -7,6 +7,7 @@
 
 mod common;
 
+use atomos_testkit::floats;
 use atomos_weather_model::TimeZone;
 use atomos_weather_model::hours::{HOURS, hours};
 use atomos_weather_model::text::Clock;
@@ -98,7 +99,7 @@ fn a_forecast_run_out_has_no_points_and_no_scale() {
 
 proptest! {
     #[test]
-    fn points_are_in_order_within_the_window(count in 0..80_i64, delay in -5..90_i64, temperature in -40.0..40.0_f64) {
+    fn points_are_in_order_within_the_window(count in 0..80_i64, delay in -5..90_i64, temperature in floats::within(-40.0..40.0_f64)) {
         let start = utc("2026-12-21T00:00:00Z");
         let forecast = forecast(hourly(start, count, temperature, "rain"));
         let now = instant(start.as_second() + delay * 3600 + 1800);

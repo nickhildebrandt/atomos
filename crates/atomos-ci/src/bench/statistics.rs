@@ -229,6 +229,7 @@ mod tests {
     //! The comparison held to the textbook's tables and to its own
     //! invariants (roadmap M15.49).
 
+    use atomos_testkit::floats;
     use proptest::prelude::{prop, proptest};
 
     use super::{Verdict, arrangements, compared, interval, median_of};
@@ -330,9 +331,9 @@ mod tests {
         /// swap, and the estimate inside its own interval.
         #[test]
         fn the_shift_is_scale_equivariant_antisymmetric_and_inside_its_interval(
-            before in prop::collection::vec(0.5_f64..500.0, 5..9),
-            candidate in prop::collection::vec(0.5_f64..500.0, 5..9),
-            factor in 0.25_f64..4.0,
+            before in prop::collection::vec(floats::within(0.5_f64..500.0), 5..9),
+            candidate in prop::collection::vec(floats::within(0.5_f64..500.0), 5..9),
+            factor in floats::within(0.25_f64..4.0),
         ) {
             let shift = compared(&before, &candidate, 0.99).expect("times");
             assert!(shift.low <= shift.factor && shift.factor <= shift.high, "{shift:?}");

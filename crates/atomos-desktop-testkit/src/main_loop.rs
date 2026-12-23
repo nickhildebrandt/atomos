@@ -2,7 +2,8 @@
 
 //! The main loop a window test turns while it waits: the default
 //! `GMainContext`, run until what the test waits for holds ([`until`],
-//! [`until_within`], [`until_unsettled`], [`waited`]), until nothing is pending ([`settled`]),
+//! [`until_within`], [`until_telling`], [`until_unsettled`], [`waited`]), until nothing is
+//! pending ([`settled`]),
 //! or for a window in which something is not to happen ([`ran_for`], and
 //! [`ran_on`] a context of the test's own).
 //! The picture's frames and an activation's window are waited for by a
@@ -90,6 +91,31 @@ pub fn until(what: &str, done: impl Fn() -> bool) {
 pub fn until_within(what: &str, bound: Timeout, done: impl Fn() -> bool) {
     until_unsettled_within(what, bound, done);
     settled();
+}
+
+/// [`until`], and where `done` is not seen to hold, the failure says what
+/// `state` says of the moment the wait ended as well -- what the window
+/// shows, what its work is doing -- so that a wait that missed names its
+/// cause in its first capture (2026-12-23: an extraction's wait that ran
+/// out, twice, with nothing to tell a work that never ended from a toast
+/// that was missed).
+///
+/// # Panics
+///
+/// As [`until`], saying `state` besides.
+#[track_caller]
+pub fn until_telling(what: &str, done: impl Fn() -> bool, state: impl Fn() -> String) {
+    told(what, waited(Timeout::Answer, done), state);
+    settled();
+}
+
+/// [`required`], and where the wait missed, what `state` says of the
+/// moment it ended as well.
+#[track_caller]
+fn told(what: &str, waited: Result<(), Missed>, state: impl Fn() -> String) {
+    if let Err(missed) = waited {
+        panic!("{what} {}; then {}", atomos_error::said(&missed), state());
+    }
 }
 
 /// Runs the default main context until `done` holds, an answer's bound at
@@ -284,7 +310,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use gtk::glib;
 
-    use super::{Bound, Missed, Waited, held, ran_on, required, settled_on};
+    use super::{Bound, Missed, Waited, held, ran_on, required, settled_on, told};
 
     /// An idle on `context` that sets the flag it returns when it is
     /// dispatched.
@@ -490,5 +516,26 @@ mod tests {
     #[should_panic(expected = "the window shown did not happen within 30s, Answer's bound")]
     fn a_missed_wait_fails_saying_what_it_waited_for() {
         required("the window shown", Err(Missed::Out(Timeout::Answer)));
+    }
+    /// Error guessing, oracle the panic's words: a wait that tells the
+    /// state it ended on says it after how it missed, and says nothing
+    /// where it held.
+    /// Verifies: STD-TEST-12
+    #[test]
+    #[should_panic(
+        expected = "the toast shown was found only when the wait's bound woke it, after 30s, \
+                    Answer's bound: nothing dispatched on the main context told of it, so the \
+                    test waits on the event that does (atomos_desktop_testkit::main_loop); then \
+                    the window showed no toast"
+    )]
+    fn a_missed_wait_that_tells_says_the_state_it_ended_on() {
+        told("the toast shown", Ok(()), || {
+            unreachable!("said where the wait held")
+        });
+        told(
+            "the toast shown",
+            Err(Missed::Late(Timeout::Answer)),
+            || "the window showed no toast".to_owned(),
+        );
     }
 }

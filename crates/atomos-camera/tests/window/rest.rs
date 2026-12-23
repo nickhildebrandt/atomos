@@ -19,7 +19,7 @@ use gstreamer::prelude::ElementExtManual as _;
 
 use super::{
     Answers, FRONT, TESTED, act, closed, files, fresh_settings, opened, opened_with, places,
-    provider, running, said, scratch, streaming, until,
+    provider, recorded_for, running, said, scratch, streaming, until,
 };
 
 /// The tests of this module.
@@ -71,14 +71,13 @@ fn waiting_start() {
             }
         ),
     );
-    running(1);
+    // The main loop turns while the source waits: its ticks come.
+    until(
+        "the main loop turns ten times while the source waits",
+        || ticks.get() >= 10,
+    );
     ticking.remove();
     assert!(provider::start_waits(), "the source still waits");
-    assert!(
-        ticks.get() >= 10,
-        "the main loop turned {} times",
-        ticks.get()
-    );
     assert_eq!(window.state(), State::Opening);
     provider::hold_starts(false);
     streaming(&window);
@@ -163,14 +162,12 @@ fn suspended_captures() {
     settings
         .set_string(keys::COUNTDOWN, "off")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    act(&window, "win.mode", Some(&"video".to_variant()));
-    act(&window, "win.shutter", None);
-    assert_eq!(window.state(), State::Recording);
+    super::capture::started(&window);
     suspend(&window, true);
     assert!(!window.is_resting());
     assert_eq!(window.state(), State::Recording);
     assert_eq!(provider::source_state(), gstreamer::State::Playing);
-    running(2);
+    recorded_for(&window, 2);
     act(&window, "win.shutter", None);
     until("the video is finished and the camera rests", || {
         window.is_resting() && window.state() == State::Opening

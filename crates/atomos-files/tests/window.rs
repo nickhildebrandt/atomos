@@ -61,6 +61,7 @@ fn main() -> ExitCode {
     // provider opens is made with.
     tests.extend(provider::provider_tests());
     Harness::new(tests)
+        .language(atomos_files::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()

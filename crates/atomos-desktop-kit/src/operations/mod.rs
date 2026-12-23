@@ -419,6 +419,7 @@ const fn bytes(count: u64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::floats;
     use proptest::prelude::*;
 
     use super::weighted;
@@ -428,7 +429,7 @@ mod tests {
         /// whatever the sizes, the unknown among them.
         #[test]
         fn the_aggregate_lies_between_the_fractions(
-            parts in prop::collection::vec((0.0_f64..=1.0, prop_oneof![Just(0_u64), 1_u64..=u64::MAX]), 1..64),
+            parts in prop::collection::vec((floats::within(0.0_f64..=1.0), prop_oneof![Just(0_u64), 1_u64..=u64::MAX]), 1..64),
         ) {
             let aggregate = weighted(&parts);
             let least = parts.iter().map(|&(fraction, _)| fraction).fold(f64::INFINITY, f64::min);
@@ -457,7 +458,7 @@ mod tests {
         /// is the mean of the fractions.
         #[test]
         fn unknown_sizes_weigh_alike(
-            fractions in prop::collection::vec(0.0_f64..=1.0, 1..64),
+            fractions in prop::collection::vec(floats::within(0.0_f64..=1.0), 1..64),
         ) {
             let parts: Vec<(f64, u64)> = fractions.iter().map(|&fraction| (fraction, 0)).collect();
             let mean = fractions.iter().sum::<f64>() / f64::from(u32::try_from(fractions.len()).unwrap_or(u32::MAX));

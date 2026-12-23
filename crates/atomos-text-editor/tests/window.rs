@@ -13,14 +13,12 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::main_loop::{settled, until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
-use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::application::{self, Windows};
 use atomos_text_editor::document::Document;
 use atomos_text_editor::keys::{self, Scope};
@@ -110,6 +108,7 @@ fn main() -> ExitCode {
     tests.extend(shell::shell_tests());
     tests.extend(views::view_tests());
     Harness::new(tests)
+        .language(atomos_text_editor::application::translate_from)
         .schemas(fixture("settings"))
         .data(Path::new(env!("CARGO_MANIFEST_DIR")).join("data"))
         .run()
@@ -168,11 +167,7 @@ fn start() -> Running {
     // The session starts at the first activation: its window is closed
     // again, each test making its own.
     windows.activate();
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while windows.list().is_empty() {
-        assert!(Instant::now() < deadline, "the session did not start");
-        glib::MainContext::default().iteration(false);
-    }
+    until("the session's start", || !windows.list().is_empty());
     for window in windows.list() {
         window.destroy();
     }

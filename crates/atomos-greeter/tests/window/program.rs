@@ -266,23 +266,14 @@ fn run_started(socket: Option<BorrowedFd<'_>>, displayed: bool) -> (ChildStatus,
         std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let process = started(socket, writer.as_fd(), displayed);
     drop(writer);
-    let deadline = Instant::now() + Timeout::Start.duration();
-    let status = loop {
-        let waited = waitid_pidfd(&process, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        if let Some(status) = waited {
-            break status;
-        }
-        if Instant::now() > deadline {
-            let _ = pidfd_send_signal(&process, Signal::KILL);
-            panic!("the greeter did not end in time");
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the greeter's end looked for every 10 ms; the event it should wait on instead: its pidfd readable, polled with the remaining bound"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    };
+    // A process's pidfd is readable once it ended (pidfd_open(2)).
+    if !atomos_testkit::peers::readable(&process, Timeout::Start) {
+        let _ = pidfd_send_signal(&process, Signal::KILL);
+        panic!("the greeter did not end in time");
+    }
+    let status = waitid_pidfd(&process, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .unwrap_or_else(|| panic!("the greeter's pidfd was readable before it ended"));
     let mut said = String::new();
     reader
         .read_to_string(&mut said)

@@ -14,6 +14,11 @@
 //! EGL's surfaceless platform chooses the device; with Mesa's software
 //! rasteriser (`LIBGL_ALWAYS_SOFTWARE=1`) it is llvmpipe, which every test
 //! machine has.
+//!
+//! Its vertical blanks fall on the [`Clock`] it is given: a session's on
+//! [`crate::time::Monotonic`], as a monitor's do, a test's on a clock the
+//! test moves, so that the blank a frame is shown at depends on what the
+//! session did and never on how long the machine took to do it.
 
 use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
 use atomos_wayland::geometry::{Logical, Rectangle};
@@ -24,6 +29,7 @@ use crate::frame_clock::extrapolate_next_interval_boundary;
 use crate::monitor::Scale;
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen};
+use crate::time::Clock;
 
 /// The headless output's name.
 pub const NAME: &str = "HEADLESS-1";
@@ -37,6 +43,7 @@ pub struct Headless {
     composer: Composer,
     size: Size,
     refresh_millihertz: u32,
+    clock: Box<dyn Clock>,
     epoch_us: i64,
     last_shown_us: i64,
     /// Whether it was turned off for want of input.
@@ -45,13 +52,19 @@ pub struct Headless {
 
 impl Headless {
     /// An output of `size`, refreshing at `refresh_millihertz`, whose
-    /// vertical blanks fall on `epoch_us` plus whole refreshes.
+    /// vertical blanks fall on `clock`, at its time now plus whole
+    /// refreshes.
     ///
     /// # Errors
     ///
-    /// When EGL has no surfaceless display, or no renderer or framebuffer
-    /// can be made on it.
-    pub fn new(size: Size, refresh_millihertz: u32, epoch_us: i64) -> Result<Self, Error> {
+    /// When EGL has no surfaceless display, no renderer or framebuffer can
+    /// be made on it, or `clock` cannot be read.
+    pub fn new(
+        size: Size,
+        refresh_millihertz: u32,
+        clock: impl Clock + 'static,
+    ) -> Result<Self, session::Error> {
+        let epoch_us = clock.now_us()?;
         let display = Display::surfaceless()?;
         let mut renderer = Renderer::new(&display)?;
         let target = renderer.offscreen(size)?;
@@ -64,6 +77,7 @@ impl Headless {
             composer: Composer::new(size),
             size,
             refresh_millihertz,
+            clock: Box::new(clock),
             epoch_us,
             last_shown_us: 0,
             blanked: false,
@@ -94,6 +108,11 @@ impl Headless {
 }
 
 impl Screen for Headless {
+    /// The clock it was given.
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.clock.now_us()
+    }
+
     /// One head, [`NAME`], of the size and refresh rate chosen.
     fn heads(&self) -> Vec<Head> {
         vec![Head {
@@ -147,7 +166,7 @@ impl Screen for Headless {
             return Ok(Rendered::Unchanged);
         }
         self.renderer.finish()?;
-        let done_us = crate::time::now_us()?;
+        let done_us = self.clock.now_us()?;
         let shown = extrapolate_next_interval_boundary(
             self.epoch_us,
             done_us.saturating_add(1),

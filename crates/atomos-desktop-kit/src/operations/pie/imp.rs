@@ -179,6 +179,7 @@ pub(super) fn sector(centre: graphene::Point, radius: f32, fraction: f64) -> Opt
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::floats;
     use proptest::prelude::*;
 
     use super::sector;
@@ -188,7 +189,7 @@ mod tests {
         /// fraction reported -- however far out of range -- draws beyond
         /// the pie.
         #[test]
-        fn every_sector_stays_on_its_disc(fraction in -2.0_f64..3.0) {
+        fn every_sector_stays_on_its_disc(fraction in floats::within(-2.0_f64..3.0)) {
             let centre = gtk::graphene::Point::new(8.0, 8.0);
             if let Some(path) = sector(centre, 8.0, fraction) {
                 // GSK's bounds take in control points; the path's own

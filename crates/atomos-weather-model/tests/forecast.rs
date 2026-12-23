@@ -8,6 +8,7 @@
 
 mod common;
 
+use atomos_testkit::floats;
 use atomos_weather_model::Timestamp;
 use atomos_weather_model::condition::{Condition, Icon, Symbol, Variant, well_formed};
 use atomos_weather_model::forecast::{Error, Forecast, Length, Period, STEPS, Step, read};
@@ -59,7 +60,7 @@ fn the_written_answer_reads_back_the_same() {
 
 /// A number in `range`, or none.
 fn optional(range: std::ops::RangeInclusive<f64>) -> impl Strategy<Value = Option<f64>> {
-    proptest::option::of(range)
+    proptest::option::of(floats::within(range))
 }
 
 /// A symbol of MET's, or now and then a code of a symbol's form that MET
@@ -135,7 +136,7 @@ fn periods() -> impl Strategy<Value = Vec<Period>> {
 /// A step at `time`.
 fn step(time: Timestamp) -> impl Strategy<Value = Step> {
     (
-        -100.0..=100.0_f64,
+        floats::within(-100.0..=100.0_f64),
         (
             optional(-100.0..=100.0),
             optional(-100.0..=100.0),
@@ -189,8 +190,8 @@ fn forecast() -> impl Strategy<Value = Forecast> {
                 .collect();
             let steps: Vec<_> = times.into_iter().map(step).collect();
             (
-                -90.0..=90.0_f64,
-                -180.0..=180.0_f64,
+                floats::within(-90.0..=90.0_f64),
+                floats::within(-180.0..=180.0_f64),
                 optional(-1000.0..=10000.0),
                 (
                     0..4_000_000_000_i64,
@@ -219,7 +220,7 @@ fn json() -> impl Strategy<Value = Value> {
         Just(Value::Null),
         any::<bool>().prop_map(Value::Bool),
         any::<i64>().prop_map(Value::from),
-        (-1e6..1e6_f64).prop_map(Value::from),
+        floats::within(-1e6..1e6_f64).prop_map(Value::from),
         "[a-z_]{0,12}".prop_map(Value::from),
     ];
     leaf.prop_recursive(4, 64, 8, |inner| {

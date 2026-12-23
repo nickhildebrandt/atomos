@@ -12,9 +12,10 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, Once};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_testkit::main_loop::until_unsettled;
 use atomos_greeter::greeter::Greeter;
 use atomos_greeter::program;
 use atomos_greeter::window::{Journal, Window};
@@ -25,6 +26,7 @@ use atomos_login::server::{self, Daemon as Served};
 use atomos_login::session::Sessions;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
+use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
 use serde_json::{Value, json};
@@ -64,6 +66,14 @@ pub(crate) struct Peer {
     buffer: Vec<u8>,
 }
 
+/// What a look at the greeter's end found.
+enum Taken {
+    /// A whole frame, its terminating zero left off.
+    Frame(Vec<u8>),
+    /// The greeter closed its end.
+    Closed,
+}
+
 impl Peer {
     /// The daemon's end, and the greeter's.
     pub(crate) fn pair() -> (Self, UnixStream) {
@@ -89,29 +99,33 @@ impl Peer {
     /// The next whole frame the greeter wrote, read while the main loop
     /// runs; `None` where the greeter closed its end first.
     fn frame(&mut self) -> Option<Vec<u8>> {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        let context = glib::MainContext::default();
+        let read = RefCell::new(None);
+        let peer = RefCell::new(self);
+        until_unsettled("the greeter's call", || {
+            let taken = peer.borrow_mut().taken();
+            let happened = taken.is_some();
+            *read.borrow_mut() = taken;
+            happened
+        });
+        match read.into_inner() {
+            Some(Taken::Frame(frame)) => Some(frame),
+            Some(Taken::Closed) | None => None,
+        }
+    }
+
+    /// What the greeter's end holds, read without waiting: a whole frame,
+    /// its end closed, or `None` where it has written nothing whole yet.
+    fn taken(&mut self) -> Option<Taken> {
         loop {
             if let Some(end) = self.buffer.iter().position(|byte| *byte == 0) {
                 let frame: Vec<u8> = self.buffer.drain(..=end).collect();
-                return Some(frame[..end].to_vec());
+                return Some(Taken::Frame(frame[..end].to_vec()));
             }
             let mut chunk = vec![0_u8; 65536];
             match self.stream().read(&mut chunk) {
-                Ok(0) => return None,
+                Ok(0) => return Some(Taken::Closed),
                 Ok(read) => self.buffer.extend_from_slice(&chunk[..read]),
-                Err(error) if error.kind() == ErrorKind::WouldBlock => {
-                    assert!(
-                        Instant::now() < deadline,
-                        "the greeter made no call in time"
-                    );
-                    context.iteration(false);
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the main context turned every 2 ms until the greeter calls; the event it should wait on instead: the fake's socket readable, a source of the context"
-                    )]
-                    std::thread::sleep(Duration::from_millis(2));
-                }
+                Err(error) if error.kind() == ErrorKind::WouldBlock => return None,
                 Err(error) => panic!("{}", atomos_error::said(&error)),
             }
         }
@@ -464,7 +478,7 @@ impl Drop for Daemon {
     /// connection served and no transaction running, an answer's timeout
     /// at most -- the greeter, made after the daemon, is gone first.
     fn drop(&mut self) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
+        let within = Within::new(Timeout::Answer.duration());
         while self
             .served
             .served
@@ -476,7 +490,7 @@ impl Drop for Daemon {
                 .load(std::sync::atomic::Ordering::Acquire)
                 > 0
         {
-            if Instant::now() > deadline {
+            if within.passed() {
                 break;
             }
             #[expect(

@@ -80,8 +80,9 @@ pub enum Error {
     },
     /// The pictures differ.
     #[error(
-        "the widget differs from {path} in {pixels} pixel(s), by up to {largest} in a channel; \
-         if the change is meant, write it with ATOMOS_BLESS=1 and look at the difference"
+        "the widget differs from {path} in {pixels} pixel(s) within {region}, by up to {largest} \
+         in a channel; if the change is meant, write it with ATOMOS_BLESS=1 and look at the \
+         difference"
     )]
     Differs {
         /// The reference.
@@ -90,6 +91,8 @@ pub enum Error {
         pixels: usize,
         /// The largest difference of a channel.
         largest: u8,
+        /// Where they differ, and how the first pixel that differs does.
+        region: Region,
     },
 }
 
@@ -307,14 +310,14 @@ pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
             reference: (expected.width(), expected.height()),
         });
     };
-    if difference.pixels == 0 {
-        Ok(())
-    } else {
-        Err(Error::Differs {
+    match difference.region {
+        None => Ok(()),
+        Some(region) => Err(Error::Differs {
             path: reference.to_owned(),
             pixels: difference.pixels,
             largest: difference.largest,
-        })
+            region,
+        }),
     }
 }
 
@@ -340,9 +343,57 @@ pub struct Difference {
     pub pixels: usize,
     /// The largest difference of a channel.
     pub largest: u8,
+    /// Where the pixels that differ by more than the tolerance are; none
+    /// where no pixel does.
+    pub region: Option<Region>,
 }
 
-/// How two pictures differ, or nothing when they differ in size.
+/// Where two pictures differ: the smallest rectangle that holds every
+/// pixel that differs by more than the tolerance, and the first of them
+/// in reading order as each picture has it -- so that a failure says
+/// what was drawn instead, not only that something was: a page drawn
+/// blank where the reference holds its picture, a dialog not yet there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Region {
+    /// The leftmost column that differs.
+    pub left: u32,
+    /// The topmost row that differs.
+    pub top: u32,
+    /// The rightmost column that differs.
+    pub right: u32,
+    /// The lowest row that differs.
+    pub bottom: u32,
+    /// The first pixel that differs, its column and row.
+    pub first: (u32, u32),
+    /// That pixel as drawn, straight RGBA.
+    pub drawn: [u8; 4],
+    /// That pixel in the reference, straight RGBA.
+    pub reference: [u8; 4],
+}
+
+impl std::fmt::Display for Region {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let colour = |[red, green, blue, alpha]: [u8; 4]| {
+            format!("#{red:02x}{green:02x}{blue:02x}{alpha:02x}")
+        };
+        write!(
+            formatter,
+            "columns {} to {} and rows {} to {}, the first at ({}, {}) drawn {} where the \
+             reference has {}",
+            self.left,
+            self.right,
+            self.top,
+            self.bottom,
+            self.first.0,
+            self.first.1,
+            colour(self.drawn),
+            colour(self.reference)
+        )
+    }
+}
+
+/// How two pictures differ, or nothing when they differ in size: `one`
+/// as drawn, `other` as the reference holds it.
 #[must_use]
 pub fn difference(one: &gdk::Texture, other: &gdk::Texture) -> Option<Difference> {
     if (one.width(), one.height()) != (other.width(), other.height()) {
@@ -352,12 +403,13 @@ pub fn difference(one: &gdk::Texture, other: &gdk::Texture) -> Option<Difference
     let (one, one_stride) = pixels(one);
     let (other, other_stride) = pixels(other);
     let mut difference = Difference::default();
-    for (left, right) in one.chunks(one_stride).zip(other.chunks(other_stride)) {
+    for (y, (left, right)) in (0_u32..).zip(one.chunks(one_stride).zip(other.chunks(other_stride)))
+    {
         let (left, right) = (
             left[..row].as_chunks::<4>().0,
             right[..row].as_chunks::<4>().0,
         );
-        for (left, right) in left.iter().zip(right) {
+        for (x, (left, right)) in (0_u32..).zip(left.iter().zip(right)) {
             let largest = left
                 .iter()
                 .zip(right)
@@ -367,6 +419,23 @@ pub fn difference(one: &gdk::Texture, other: &gdk::Texture) -> Option<Difference
             difference.largest = difference.largest.max(largest);
             if largest > TOLERANCE {
                 difference.pixels += 1;
+                difference.region = Some(difference.region.map_or(
+                    Region {
+                        left: x,
+                        top: y,
+                        right: x,
+                        bottom: y,
+                        first: (x, y),
+                        drawn: *left,
+                        reference: *right,
+                    },
+                    |region| Region {
+                        left: region.left.min(x),
+                        right: region.right.max(x),
+                        bottom: y,
+                        ..region
+                    },
+                ));
             }
         }
     }
@@ -378,4 +447,27 @@ fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
     let mut downloader = gdk::TextureDownloader::new(texture);
     downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
     downloader.download_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Region;
+
+    #[test]
+    fn a_region_says_where_the_pictures_differ_and_how_its_first_pixel_does() {
+        let region = Region {
+            left: 3,
+            top: 7,
+            right: 410,
+            bottom: 599,
+            first: (12, 7),
+            drawn: [0xff, 0xff, 0xff, 0xff],
+            reference: [0x1c, 0x71, 0xd8, 0xff],
+        };
+        assert_eq!(
+            region.to_string(),
+            "columns 3 to 410 and rows 7 to 599, the first at (12, 7) drawn #ffffffff where the \
+             reference has #1c71d8ff"
+        );
+    }
 }

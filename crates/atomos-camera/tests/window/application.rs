@@ -20,7 +20,7 @@ use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 
 use super::{
     Answers, FRONT, TESTED, closed, fixture, fresh_settings, golden, opened, opened_with, part,
-    places, registered, said, scratch, settled, streaming,
+    places, registered, said, scratch, settled, streaming, until,
 };
 
 /// The tests of this module.
@@ -175,10 +175,18 @@ fn shortcuts() {
     let root = scratch("shortcuts-");
     let window = opened(places(root.path()), &[FRONT]);
     application.activate_action("shortcuts", None);
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // The dialog's opening is the event waited for: the window under it
+    // never stands still, its viewfinder drawing each of the camera's
+    // frames, so a wait for two equal frames ends only where two draws fall
+    // within one frame of the camera's (2026-12-23: "the window did not
+    // settle within 30s" on a loaded gate machine).
+    until("the shortcuts dialog is shown", || {
+        window.visible_dialog().is_some()
+    });
     let dialog = window
         .visible_dialog()
         .unwrap_or_else(|| panic!("no shortcuts dialog"));
+    picture::dialog_opened(&dialog).unwrap_or_else(|error| panic!("{}", said(&error)));
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
