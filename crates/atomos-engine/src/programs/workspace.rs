@@ -5,7 +5,7 @@
 //!
 //! What a build reads: the manifest and the lock file, `rust-toolchain.toml`
 //! (the toolchain's release), `.cargo/config.toml` (what reaches the
-//! compile, [`super::cargo_config`]) and every file below the folders of the
+//! compile, [`atomos_cargo_configuration`]) and every file below the folders of the
 //! workspace's members, as its manifest names them (`folders`) -- every
 //! crate of the workspace, and not only the programs', since cargo reads
 //! every member of a workspace before it builds one; `crates/` for atomos's.
@@ -53,7 +53,7 @@ const TOP: [&str; 4] = [
 /// What of the top cargo is given in the environment, besides its members'
 /// folders:
 /// the toolchain is laid by the build, and what `.cargo/config.toml` may
-/// say reaches cargo through its home ([`super::cargo_config`]).
+/// say reaches cargo through its home ([`atomos_cargo_configuration`]).
 const LAID: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
 
 /// The most the workspace may hold: it is a few dozen mebibytes.
@@ -284,7 +284,9 @@ pub(super) fn folders(manifest: &str) -> Result<BTreeSet<String>, Unread> {
             if value == "[" {
                 listing = true;
             } else {
-                members.extend(super::cargo_config::strings(value).ok_or_else(|| elsewhere(line))?);
+                members.extend(
+                    atomos_cargo_configuration::strings(value).ok_or_else(|| elsewhere(line))?,
+                );
             }
             continue;
         }

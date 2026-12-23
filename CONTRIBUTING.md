@@ -973,6 +973,7 @@ can test.
 | `atomos-polkit-agent` | The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked |
 | `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
+| `atomos-cargo-configuration` | The workspace's one reader of Cargo's configuration, `.cargo/config.toml`: the keys the repository's configuration may hold, each read strictly and every other line refused, for the CI's deps stage and the image programs' build |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1479,6 +1480,16 @@ inherited from the workspace, each by the crate it is:
   and `atomos-compositor` on it: the loop waits on the kernel through
   `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
   Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
+- `atomos-cargo-configuration` depends on nothing of this project: the
+  one reader of Cargo's configuration, an allow-list of the keys the
+  repository uses, which `atomos-engine` reads the workspace's
+  `.cargo/config.toml` with for the image programs' compile, and
+  `atomos-ci`'s deps stage holds every such file of the index to
+  (decision 0149) -- a leaf, so that both may link it and the driver
+  still links nothing of the product. The processor baseline the build
+  holds the file to (decision 0301) is handed to it by `atomos-engine`,
+  never linked: `atomos-hardware` is a dev-dependency alone, which its
+  tests hold the reader to.
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), and on `atomos-error`, the form it says why it stops a
@@ -1513,7 +1524,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-conformance`, whose rules it runs over the index, on
   `atomos-output` and `atomos-error`, as every tool shows what it does
   and says its last word, on `atomos-syscall-process`, whose signals
-  it notes and sends and whose children it reaps, on `atomos-frametrace`,
+  it notes and sends and whose children it reaps, on
+  `atomos-cargo-configuration`, by which its deps stage reads every
+  configuration of Cargo's, on `atomos-frametrace`,
   the desktop's fluidity harness, whose commands its `frametrace` task
   gives their grammar (decision 0225), on `atomos-cargo`, whose reader
   of a lock a fold's merge of one reads each side with and whose writer of
@@ -2067,10 +2080,13 @@ else but under `[dev-dependencies]`; the `deps` stage's manifest check
 fails a table of dependencies out of the order of their names.
 These are the deps stage's rules §5d.1 and §5d.2 (`atomos-conformance`,
 over the files the index holds). For rule 4, the `deps` stage's graph job
-(`atomos-ci`) parses both manifests and every configuration Cargo reads
-beneath the root, and fails a `[patch]` or
-`[replace]` table there in any spelling TOML allows, a `paths` override
-and a `[source]` replacement, and a package of either lock built from a
+(`atomos-ci`) parses both manifests and fails a `[patch]` or `[replace]`
+table there in any spelling TOML allows; holds every configuration Cargo
+reads beneath the root to the keys the repository uses, by the one reader
+of Cargo's configuration (`atomos-cargo-configuration`, an allow-list: a
+`paths` override, a `[source]` replacement, an `include` of another file
+and any key Cargo learns later are refused, and Cargo is not asked what it
+resolves under one); and fails a package of either lock built from a
 path that is not a member of the workspace under `crates/` -- or the fuzz
 targets' own package: Cargo makes any path dependency inside the
 workspace's directory a member, and `cargo deny` refuses an unknown
@@ -2274,7 +2290,9 @@ fail a derive list out of rule 24's order and an import out of rule 25's
 groups, read from the syntax tree of every Rust file the index holds, and
 `cargo xtask ci --fix` mends what they find, then runs `cargo fmt`: rustfmt
 leaves a derive list as written, and its `group_imports` is unstable, which
-§2 rules out.
+§2 rules out. A Rust file that is a symbolic link the fix names and writes
+through nowhere, and while one is there it starts no rustfmt, which follows
+a linked module to whatever it points at.
 
 ### Tests
 

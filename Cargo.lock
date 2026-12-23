@@ -312,10 +312,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cargo-configuration"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-hardware",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
+ "atomos-cargo-configuration",
  "atomos-conformance",
  "atomos-debian",
  "atomos-error",
@@ -816,6 +827,7 @@ dependencies = [
  "atomos-archive",
  "atomos-brake",
  "atomos-cache",
+ "atomos-cargo-configuration",
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",

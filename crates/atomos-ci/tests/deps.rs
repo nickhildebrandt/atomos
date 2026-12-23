@@ -777,8 +777,8 @@ fn without_a_current_snapshot_the_advisories_are_not_judged_and_the_rest_is() {
 }
 
 /// Verifies: REQ-DEP-2, REQ-DEP-3. Technique: equivalence partitions, a
-/// class per cause -- a [patch] table in a manifest and in Cargo's
-/// configuration, a path outside crates/, a licence none of atomos's, a GPL
+/// class per cause -- a [patch] table in a manifest (Cargo's configuration
+/// is its own test's), a path outside crates/, a licence none of atomos's, a GPL
 /// member unattributed and ungranted, its text missing. Oracle:
 /// specification -- the graph's findings, one per cause.
 #[test]
@@ -804,7 +804,6 @@ fn a_source_no_rule_allows_and_a_licence_outside_the_boundary_are_each_found() {
         "crates/atomos-cli/Cargo.toml",
         &cli().replace("license.workspace = true", "license = \"MIT\""),
     );
-    repository.write(".cargo/config.toml", "[patch.crates-io]\n");
     repository.lock(".");
     repository.git(&["add", "."]);
     let cargo = repository.cargo(&[]);
@@ -817,7 +816,6 @@ fn a_source_no_rule_allows_and_a_licence_outside_the_boundary_are_each_found() {
         "workspace: atomos-alpha is licensed GPL-3.0-or-later and has no ATTRIBUTION.md",
         "workspace: atomos-alpha is licensed \"GPL-3.0-or-later\", which deny.toml grants it nowhere",
         "Cargo.toml has a [patch] table, which no rule allows (decision 0149)",
-        ".cargo/config.toml has patch, which no rule allows (decision 0149)",
         "elsewhere 0.1.0 from ",
     ];
     for want in wanted {
@@ -919,7 +917,7 @@ fn the_jobs_judge_what_the_index_holds_and_never_the_working_tree() {
 }
 
 /// Verifies: REQ-DEP-7, REQ-DEP-8. Technique: syntax -- a policy that is no
-/// TOML, a configuration that is none, the fuzz targets' manifest not in
+/// TOML, the fuzz targets' manifest not in
 /// the index, Cargo's answers out of their form or unsaid, assets that name
 /// no program, a root manifest that is no TOML. Oracle: specification --
 /// the graph's and the shipped job's findings, one per cause.
@@ -927,7 +925,6 @@ fn the_jobs_judge_what_the_index_holds_and_never_the_working_tree() {
 fn files_the_jobs_cannot_read_are_each_one_finding() {
     let repository = Repository::new();
     repository.write("deny.toml", "[licenses\n");
-    repository.write(".cargo/config.toml", "[patch\n");
     repository.write(
         "crates/atomos-cli/Cargo.toml",
         &member("atomos-cli", "The program.", ""),
@@ -942,7 +939,6 @@ fn files_the_jobs_cannot_read_are_each_one_finding() {
         "what fuzz resolves could not be said (decisions 0103, 0149): cargo metadata could not say what fuzz resolves: warning: nothing resolved",
         "the licence boundary: deny.toml is no TOML: ",
         "fuzz/Cargo.toml is not there, and the sources of the crates are read from it (decision 0149)",
-        ".cargo/config.toml is no TOML (",
     ];
     for want in wanted {
         assert_eq!(
@@ -1119,5 +1115,150 @@ fn a_package_built_from_a_path_no_file_system_holds_is_an_outsider() {
         ),
         "{:?}",
         graph.failed
+    );
+}
+
+/// Verifies: REQ-DEP-2. Technique: equivalence partitioning over what a
+/// configuration of Cargo's holds -- the repository's own, every key it
+/// uses; a file it includes, which Cargo 1.100.1 reads, a `[patch]` in it
+/// reaching the resolver, at the root and below it; a file that is no
+/// UTF-8. Oracle: specification -- the repository's own passes; a key no
+/// rule allows is one finding naming the file and its line, Cargo is not
+/// asked what it resolves under it, and no tool is started under it.
+#[test]
+fn a_configuration_of_cargo_s_holds_the_keys_the_repository_uses_alone() {
+    let repository = Repository::new();
+    repository.write(
+        ".cargo/config.toml",
+        include_str!("../../../.cargo/config.toml"),
+    );
+    repository.git(&["add", "."]);
+    let cargo = repository.cargo(&[]);
+    let cargo = &Program::new(cargo);
+    let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+    assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
+    std::fs::remove_file(repository.path("calls")).expect("the calls");
+    repository.write(".cargo/config.toml", "include = [\"other.toml\"]\n");
+    repository.write(
+        ".cargo/other.toml",
+        "[patch.crates-io]\nserde = { path = \"../serde\" }\n",
+    );
+    repository.write(
+        "crates/atomos-alpha/.cargo/config",
+        "[[include]]\npath = \"/elsewhere/config.toml\"\n",
+    );
+    std::fs::create_dir_all(repository.root().join("fuzz/.cargo")).expect("made");
+    std::fs::write(
+        repository.root().join("fuzz/.cargo/config.toml"),
+        b"# \xff\n",
+    )
+    .expect("written");
+    repository.git(&["add", "."]);
+    let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
+    let refused = "is no setting of Cargo's configuration the repository uses: only [target.x86_64-unknown-linux-gnu] rustflags and [env] CFLAGS_x86_64_unknown_linux_gnu, which choose the processor, and [alias] xtask, each as the repository writes it; anything else could take a crate from elsewhere or run a program unread (decision 0149)";
+    assert_eq!(
+        graph.failed,
+        [
+            format!(".cargo/config.toml, line 1, \"include = [\\\"other.toml\\\"]\", {refused}"),
+            format!("crates/atomos-alpha/.cargo/config, line 1, \"[[include]]\", {refused}"),
+            "fuzz/.cargo/config.toml is no UTF-8, the one encoding Cargo reads a configuration in (decision 0149)".to_owned(),
+        ],
+        "{}",
+        graph.log
+    );
+    assert!(
+        graph.log.contains(
+            "what Cargo resolves is not asked while a configuration of its own is refused"
+        ),
+        "{}",
+        graph.log
+    );
+    let deny = judged(&repository, |root, log| {
+        deps::deny(root, cargo, log, false, true)
+    });
+    assert_eq!(
+        deny.failed,
+        [
+            "Cargo is not run under a configuration of its own the graph's job refuses: .cargo/config.toml, crates/atomos-alpha/.cargo/config, fuzz/.cargo/config.toml"
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(repository.path("calls")).unwrap_or_default(),
+        "",
+        "neither the graph nor a tool is asked of Cargo"
+    );
+}
+
+/// Verifies: REQ-DEP-1, REQ-DEP-2. Technique: equivalence partitioning over
+/// where a symbolic link stands -- `.cargo` itself, linked to a directory
+/// out of the repository whose configuration holds a `[patch]`; a member's
+/// directory, an ancestor of its manifest and its sources. Git's pathspecs
+/// name neither: a link is no directory to it, and nothing beneath it is
+/// listed. Oracle: specification -- every job refuses the index, naming
+/// each link above what it reads -- the shipped programs' job, which reads
+/// under crates/ first, the member's alone -- and no tool is started.
+#[test]
+fn a_symbolic_link_above_what_cargo_reads_is_refused_by_every_job() {
+    let repository = Repository::new();
+    let outside = repository.path("outside");
+    std::fs::create_dir_all(outside.join("configuration")).expect("made");
+    std::fs::write(
+        outside.join("configuration/config.toml"),
+        "[source.crates-io]\nreplace-with = \"elsewhere\"\n",
+    )
+    .expect("written");
+    std::fs::create_dir_all(outside.join("gamma/src")).expect("made");
+    std::fs::write(
+        outside.join("gamma/Cargo.toml"),
+        member("atomos-gamma", "Another.", ""),
+    )
+    .expect("written");
+    std::fs::write(outside.join("gamma/src/lib.rs"), "").expect("written");
+    std::os::unix::fs::symlink(
+        outside.join("configuration"),
+        repository.root().join(".cargo"),
+    )
+    .expect("linked");
+    std::os::unix::fs::symlink(
+        outside.join("gamma"),
+        repository.root().join("crates/atomos-gamma"),
+    )
+    .expect("linked");
+    repository.git(&["add", "."]);
+    let cargo = repository.cargo(&[]);
+    let cargo = &Program::new(cargo);
+    let refused = "the index could not be read: the tree read holds symbolic links that Cargo and the tools would follow and the rules do not read: ";
+    let both = format!("{refused}.cargo, crates/atomos-gamma");
+    // The shipped programs are read under crates/ first, which reaches the
+    // member's link and not `.cargo`.
+    let member = format!("{refused}crates/atomos-gamma");
+    let jobs: [(&str, Box<Job<'_>>); 6] = [
+        (&both, Box::new(|root, log| deps::graph(root, cargo, log))),
+        (
+            &member,
+            Box::new(|root, log| deps::shipped(root, cargo, log)),
+        ),
+        (
+            &both,
+            Box::new(|root, log| deps::deny(root, cargo, log, false, true)),
+        ),
+        (
+            &both,
+            Box::new(|root, log| deps::deny(root, cargo, log, true, true)),
+        ),
+        (
+            &both,
+            Box::new(|root, log| deps::audit(root, cargo, log, &Ok(current("/db")))),
+        ),
+        (&both, Box::new(|root, log| deps::machete(root, cargo, log))),
+    ];
+    for (named, job) in jobs {
+        let ran = judged(&repository, job);
+        assert_eq!(ran.failed, [named], "{}", ran.log);
+    }
+    assert_eq!(
+        std::fs::read_to_string(repository.path("calls")).unwrap_or_default(),
+        "",
+        "no tool is started"
     );
 }

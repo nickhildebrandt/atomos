@@ -312,7 +312,11 @@ been judged then.
   one another user wrote above the shared `/tmp`, since Cargo reads its
   configuration from every directory above the one it runs in. A
   symbolic link among those files is refused: Cargo would follow it, where
-  the rules read its text alone. (Stages still in the script read the
+  the rules read its text alone. So is one above a path any reader of the
+  index or of a commit's tree reads -- the rules', the jobs', the export
+  -- such as `.cargo` or a member's directory linked elsewhere: Git's
+  pathspecs pass over it, and all beneath it would be hidden from the
+  rules. (Stages still in the script read the
   working tree until they are ported.)
 - **Nothing to inspect is a failure.** A rule that reads no file fails,
   each rule on its own.

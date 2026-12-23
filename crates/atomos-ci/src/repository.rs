@@ -46,10 +46,13 @@ pub enum Error {
         "neither XDG_CACHE_HOME nor HOME names an absolute directory to write the index's files into"
     )]
     Placeless,
-    /// Files the tools read are symbolic links in the index: Cargo and the
-    /// tools would follow them, where the rules read a link's text alone.
+    /// Symbolic links stand where the rules or the tools read: above a path
+    /// a place names, which hides every file beneath it from the rules, or,
+    /// for the tools, among the files themselves. Cargo, the compiler and
+    /// the tools would follow them, where the rules read a link's text
+    /// alone.
     #[error(
-        "the index holds symbolic links that Cargo and the tools would follow and the rules do not read: {}",
+        "the tree read holds symbolic links that Cargo and the tools would follow and the rules do not read: {}",
         .0.join(", ")
     )]
     Linked(Vec<String>),
@@ -102,22 +105,17 @@ pub fn root(directory: &Path) -> Result<PathBuf, Error> {
 }
 
 /// The files of the index under `places`, each with what the index holds of
-/// it: the tree the next commit would be. The empty place is every file.
+/// it: the tree the next commit would be. The empty place is every file. A
+/// symbolic link a place names is the tree's, for the rule that reads it; one
+/// above a path a place names is refused: Git's pathspecs pass over it,
+/// and all beneath it would be hidden from the rules.
 ///
 /// # Errors
 ///
-/// Git could not be asked, refused, or answered out of its form.
+/// Git could not be asked, refused, or answered out of its form; a link
+/// stands above a path a place names.
 pub fn index(root: &Path, places: &[&str]) -> Result<Tree, Error> {
-    let mut arguments = vec!["ls-files", "--stage", "-z", "--"];
-    // The empty place is the whole tree, which Git is asked for by naming
-    // no place: it takes an empty one for no path at all.
-    if !places.contains(&"") {
-        arguments.extend(places);
-    }
-    let listed = asked(root, &arguments, None)?;
-    tree_of(&listed, &|objects| {
-        asked(root, &["cat-file", "--batch"], Some(objects.into_bytes()))
-    })
+    read(root, None, places)
 }
 
 /// The files of `places` in the tree `revision` names, read as [`index`]
@@ -126,23 +124,175 @@ pub fn index(root: &Path, places: &[&str]) -> Result<Tree, Error> {
 ///
 /// # Errors
 ///
-/// Git could not be asked, refused, or answered out of its form.
+/// Git could not be asked, refused, or answered out of its form; a link
+/// stands above a path a place names.
 pub fn committed(root: &Path, revision: &str, places: &[&str]) -> Result<Tree, Error> {
-    let mut arguments = vec![
-        "ls-tree",
-        "-r",
-        "-z",
-        "--full-tree",
-        "--format=%(objectmode) %(objectname) 0%x09%(path)",
-        revision,
-        "--",
-    ];
+    read(root, Some(revision), places)
+}
+
+/// The tree `revision` names, or the index where it names none, under
+/// `places`, a link above any of them refused.
+fn read(root: &Path, revision: Option<&str>, places: &[&str]) -> Result<Tree, Error> {
+    let listed = listed(root, revision, places)?;
+    unhidden(root, revision, places, &listed, false)?;
+    tree_of(&listed, &|objects| {
+        asked(root, &["cat-file", "--batch"], Some(objects.into_bytes()))
+    })
+}
+
+/// Git asked for the entries of the tree `revision` names, or of the index
+/// where it names none, under `places`, in the form of `ls-files --stage
+/// -z`: a commit's tree in the index's form, so that one reading serves
+/// both. The empty place is the whole tree, which Git is asked for by naming
+/// no place: it takes an empty one for no path at all.
+fn arguments<'a>(revision: Option<&'a str>, places: &[&'a str]) -> Vec<&'a str> {
+    let mut arguments = match revision {
+        Some(revision) => vec![
+            "ls-tree",
+            "-r",
+            "-z",
+            "--full-tree",
+            "--format=%(objectmode) %(objectname) 0%x09%(path)",
+            revision,
+            "--",
+        ],
+        None => vec!["ls-files", "--stage", "-z", "--"],
+    };
     if !places.contains(&"") {
         arguments.extend(places);
     }
-    let listed = asked(root, &arguments, None)?;
-    tree_of(&listed, &|objects| {
-        asked(root, &["cat-file", "--batch"], Some(objects.into_bytes()))
+    arguments
+}
+
+/// Git's answer for the entries [`arguments`] asks of.
+fn listed(root: &Path, revision: Option<&str>, places: &[&str]) -> Result<Vec<u8>, Error> {
+    asked(root, &arguments(revision, places), None)
+}
+
+/// Whether the symbolic links of the tree `revision` names, or of the index
+/// where it names none, hide nothing from `places`, `listed` Git's answer
+/// for them: no link stands above a path a place names ([`beneath`]), and,
+/// where `named` too, no place names a link. Git's pathspecs list no link
+/// above what they name -- a link is no directory to it, and nothing
+/// beneath one is in the index -- while Cargo, the compiler and the tools
+/// would follow it to whatever it points at, which no rule reads: a
+/// `.cargo` linked out of the repository, its configuration with it, or a
+/// member's directory, its manifest and sources with it.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form; the links
+/// that hide, each named.
+fn unhidden(
+    root: &Path,
+    revision: Option<&str>,
+    places: &[&str],
+    listed: &[u8],
+    named: bool,
+) -> Result<(), Error> {
+    let shown = links(listed, &arguments(revision, places))?;
+    let mut refused: Vec<String> = if named { shown.clone() } else { Vec::new() };
+    // A place that names every path names every link, and hides none.
+    if !places.contains(&"") {
+        let every = arguments(revision, &[""]);
+        refused.extend(
+            links(&asked(root, &every, None)?, &every)?
+                .into_iter()
+                .filter(|link| !shown.contains(link))
+                .filter(|link| places.iter().any(|place| beneath(link, place))),
+        );
+    }
+    refused.sort();
+    if refused.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Linked(refused))
+    }
+}
+
+/// One step of a pathspec's path: a name, or a glob's pattern for one, or
+/// any number of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step<'a> {
+    /// A name as written.
+    Name(&'a str),
+    /// A pattern of `*` and `?` for one name.
+    Pattern(&'a str),
+    /// `**`: none, one or more names.
+    Any,
+}
+
+/// Whether `pattern` -- of `*`, any run of bytes, and `?`, any one, the rest
+/// as written -- takes all of `name`.
+fn matches(pattern: &[u8], name: &[u8]) -> bool {
+    match pattern.split_first() {
+        None => name.is_empty(),
+        Some((b'*', rest)) => (0..=name.len()).any(|at| matches(rest, &name[at..])),
+        Some((&byte, rest)) => name
+            .split_first()
+            .is_some_and(|(&first, after)| (byte == b'?' || byte == first) && matches(rest, after)),
+    }
+}
+
+/// The steps of `place`, a pathspec of those the driver writes: a path,
+/// which names itself and everything beneath it, or `:(glob)` and a
+/// pattern; none where it is of any other form, which may name anything.
+fn steps(place: &str) -> Option<Vec<Step<'_>>> {
+    // A bracket expression or an escape is no form the driver writes.
+    if place.contains(['[', '\\']) {
+        return None;
+    }
+    if let Some(pattern) = place.strip_prefix(":(glob)") {
+        return Some(
+            pattern
+                .split('/')
+                .filter(|name| !name.is_empty())
+                .map(|name| match name {
+                    "**" => Step::Any,
+                    name if name.contains(['*', '?']) => Step::Pattern(name),
+                    name => Step::Name(name),
+                })
+                .collect(),
+        );
+    }
+    // Any other magic; or a wildcard, which Git matches across `/` in a
+    // pathspec without magic.
+    if place.starts_with(':') || place.contains(['*', '?']) {
+        return None;
+    }
+    Some(
+        place
+            .split('/')
+            .filter(|name| !name.is_empty())
+            .map(Step::Name)
+            .chain([Step::Any])
+            .collect(),
+    )
+}
+
+/// Whether `place` may name a path beneath `link`, a path from the root:
+/// whether its steps take every name of `link` and may take one more. A
+/// place of a form [`steps`] does not read may name anything.
+fn beneath(link: &str, place: &str) -> bool {
+    fn after(steps: &[Step<'_>], names: &[&str]) -> bool {
+        match (steps.split_first(), names.split_first()) {
+            // Every name of the link taken, and a step left for one more.
+            (Some(_), None) => true,
+            (None, _) => false,
+            (Some((Step::Any, rest)), Some((_, below))) => {
+                after(rest, names) || after(steps, below)
+            }
+            (Some((Step::Name(written), rest)), Some((name, below))) => {
+                written == name && after(rest, below)
+            }
+            (Some((Step::Pattern(pattern), rest)), Some((name, below))) => {
+                matches(pattern.as_bytes(), name.as_bytes()) && after(rest, below)
+            }
+        }
+    }
+    steps(place).is_none_or(|steps| {
+        let names: Vec<&str> = link.split('/').collect();
+        after(&steps, &names)
     })
 }
 
@@ -153,18 +303,7 @@ pub fn committed(root: &Path, revision: &str, places: &[&str]) -> Result<Tree, E
 ///
 /// Git could not be asked, refused, or answered out of its form.
 pub fn files(root: &Path, revision: Option<&str>) -> Result<Vec<(String, String)>, Error> {
-    let arguments: Vec<&str> = match revision {
-        // The index's form, so that one reading serves both.
-        Some(revision) => vec![
-            "ls-tree",
-            "-r",
-            "-z",
-            "--full-tree",
-            "--format=%(objectmode) %(objectname) 0%x09%(path)",
-            revision,
-        ],
-        None => vec!["ls-files", "--stage", "-z"],
-    };
+    let arguments = arguments(revision, &[""]);
     listing(&asked(root, &arguments, None)?, &arguments)
 }
 
@@ -256,9 +395,10 @@ pub fn scratch(variable: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<
 /// The files of the index under `places` written to a directory of their
 /// own, made in `within` -- which is made first, readable by its owner
 /// alone, where it is missing -- as the index holds them, the modes
-/// recorded. A symbolic link among them is refused: what Cargo and the
-/// tools read must be what the rules read, and they would follow it where
-/// the rules read its text. It is the tree the next commit would be, for the
+/// recorded. A symbolic link among them, or above a path a place names, is
+/// refused: what Cargo and the tools read must be what the
+/// rules read, and they would follow it where the rules read its text. It
+/// is the tree the next commit would be, for the
 /// programs that read files and not Git, out of the repository, so that
 /// nothing of its working tree -- no file beside the index, no
 /// configuration of Cargo's in a directory above -- reaches them. The
@@ -267,17 +407,13 @@ pub fn scratch(variable: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<
 /// # Errors
 ///
 /// Git could not be asked, refused, or answered out of its form; a file
-/// is a symbolic link; no directory could be made.
+/// is a symbolic link, or one stands above a path a place names; no
+/// directory could be made.
 pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::TempDir, Error> {
     use std::os::unix::fs::DirBuilderExt as _;
-    let mut arguments = vec!["ls-files", "--stage", "-z", "--"];
-    arguments.extend(places);
-    let staged = asked(root, &arguments, None)?;
-    let links = links(&staged, &arguments)?;
-    if !links.is_empty() {
-        return Err(Error::Linked(links));
-    }
-    let listed: Vec<u8> = listing(&staged, &arguments)?
+    let staged = listed(root, None, places)?;
+    unhidden(root, None, places, &staged, true)?;
+    let listed: Vec<u8> = listing(&staged, &arguments(None, places))?
         .into_iter()
         .flat_map(|(_, path)| path.into_bytes().into_iter().chain([0]))
         .collect();
@@ -572,7 +708,7 @@ mod tests {
         let refused = export(&root, &["crates/"], &scratch).expect_err("a link");
         assert_eq!(
             refused.to_string(),
-            "the index holds symbolic links that Cargo and the tools would follow and the rules do not read: crates/linked"
+            "the tree read holds symbolic links that Cargo and the tools would follow and the rules do not read: crates/linked"
         );
         assert_eq!(std::fs::read_dir(&scratch).expect("read").count(), 0);
         git(&root, &["rm", "-q", "--cached", "crates/linked"]);
@@ -881,6 +1017,132 @@ mod tests {
             2
         );
         assert!(super::committed(root, "no-such-revision", &[""]).is_err());
+    }
+
+    /// Verifies: REQ-DEP-1, REQ-CI-29. Technique: equivalence partitioning
+    /// over where a symbolic link stands to the places read -- above a
+    /// literal place's file (`ci` for `ci/deny-shipped.toml`), above what a
+    /// glob names at any depth (`.cargo` for `**/.cargo/config.toml`), the
+    /// place itself named as a directory (`fuzz/corpus` for `fuzz/corpus/`),
+    /// beneath a place (`docs/page` for `docs/`), and beside every place --
+    /// for each reader: the index, a commit's tree, the export. Git's
+    /// pathspecs list no link above what they name. Oracle: specification --
+    /// a link above a place's paths is refused by every reader, naming each;
+    /// one a place names is the tree's, for its rule, and the export's
+    /// refusal.
+    #[test]
+    fn a_link_above_what_a_place_names_is_refused_by_every_reader() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        std::fs::create_dir_all(root.join("real")).expect("made");
+        std::fs::create_dir_all(root.join("fuzz")).expect("made");
+        std::fs::create_dir_all(root.join("docs")).expect("made");
+        std::fs::write(root.join("real/config.toml"), "").expect("written");
+        std::fs::write(root.join("deny.toml"), "").expect("written");
+        for (link, target) in [
+            ("ci", "real"),
+            (".cargo", "real"),
+            ("fuzz/corpus", "../real"),
+            ("docs/page", "../real"),
+        ] {
+            std::os::unix::fs::symlink(target, root.join(link)).expect("linked");
+        }
+        git(&root, &["init", "-q"]);
+        git(&root, &["add", "."]);
+        git(
+            &root,
+            &[
+                "-c",
+                "user.name=the test",
+                "-c",
+                "user.email=",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--no-verify",
+                "-m",
+                "chore: the links",
+            ],
+        );
+        let linked = |result: Result<atomos_conformance::Tree, Error>| match result {
+            Err(Error::Linked(links)) => links,
+            other => panic!("{:?}", other.map(|tree| tree.len())),
+        };
+        assert_eq!(
+            linked(super::index(&root, &["deny.toml", "ci/deny-shipped.toml"])),
+            ["ci"]
+        );
+        assert_eq!(
+            linked(super::index(&root, &[":(glob)**/.cargo/config.toml"])),
+            [".cargo", "ci", "docs/page", "fuzz/corpus"]
+        );
+        assert_eq!(
+            linked(super::committed(&root, "HEAD", &["fuzz/corpus/"])),
+            ["fuzz/corpus"]
+        );
+        // A link a place names is the tree's, for the rule that reads it;
+        // the whole tree names every link.
+        let tree = super::index(&root, &["deny.toml", "docs/"]).expect("read");
+        assert_eq!(
+            tree.links_under(&["docs/"]).collect::<Vec<_>>(),
+            ["docs/page"]
+        );
+        assert_eq!(
+            super::committed(&root, "HEAD", &[""])
+                .expect("read")
+                .links_under(&[""])
+                .count(),
+            4
+        );
+        // The export refuses both: Cargo and the tools would follow either.
+        let scratch = directory.path().join("scratch");
+        for (places, links) in [
+            (&["deny.toml", "docs/"][..], &["docs/page"][..]),
+            (&["ci/deny-shipped.toml"][..], &["ci"][..]),
+        ] {
+            match export(&root, places, &scratch) {
+                Err(Error::Linked(found)) => assert_eq!(found, links),
+                other => panic!("{places:?}: {:?}", other.map(|_| ())),
+            }
+        }
+    }
+
+    /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over the
+    /// pathspecs the driver writes -- a literal path, which names itself and
+    /// everything beneath it; a glob's `**`, any number of names, its `*`
+    /// and `?` within one; a form it does not write -- and over where the
+    /// link stands to what each names: above it, at it, beside it. Oracle:
+    /// specification -- Git's pathspecs (gitglossary(7), "pathspec"), the
+    /// link above a path the place could name.
+    #[test]
+    fn a_place_names_a_path_beneath_a_link_as_git_s_pathspecs_would() {
+        for (link, place, expected) in [
+            ("ci", "ci/deny-shipped.toml", true),
+            ("ci", "deny.toml", false),
+            ("crates", "crates/", true),
+            ("crates/a", "crates/", true),
+            ("crates/a/src", "crates/a/src/main.rs", true),
+            ("docs", "crates/", false),
+            (".cargo", ":(glob)**/.cargo/config.toml", true),
+            ("a/b/.cargo", ":(glob)**/.cargo/config.toml", true),
+            ("x", ":(glob)**/*.rs", true),
+            ("crates", ":(glob)crates/*/Cargo.toml", true),
+            ("crates/a", ":(glob)crates/*/Cargo.toml", true),
+            ("crates/a/Cargo.toml", ":(glob)crates/*/Cargo.toml", false),
+            ("crates/a/src", ":(glob)crates/*/Cargo.toml", false),
+            ("docs/a", ":(glob)crates/*/Cargo.toml", false),
+            ("crates/a-b", ":(glob)crates/a?b/x", true),
+            ("crates/ab", ":(glob)crates/a?b/x", false),
+            ("crates/abc", ":(glob)crates/a*c/x", true),
+            ("crates/abd", ":(glob)crates/a*c/x", false),
+            // Forms the driver does not write may name any path.
+            ("docs", ":(glob)crates/[ab]/x", true),
+            ("docs", ":(literal)crates", true),
+            ("docs", "crates/*.rs", true),
+        ] {
+            assert_eq!(super::beneath(link, place), expected, "{link} {place}");
+        }
     }
 
     proptest! {

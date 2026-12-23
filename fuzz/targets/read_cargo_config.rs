@@ -1,24 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The workspace's `.cargo/config.toml`, as the build of the image programs
-//! reads what of it reaches the compile (§7: every parser boundary): the
-//! target's rustflags and the C compiler's flags for it, and nothing else.
+//! The workspace's `.cargo/config.toml`, as the one reader of Cargo's
+//! configuration reads it -- for the CI's deps stage, which holds every such
+//! file of the tree to it, and for the build of the image programs, which
+//! passes what of it reaches the compile (§7: every parser boundary): the
+//! target's rustflags and the C compiler's flags for it, the repository's
+//! `[alias] xtask`, as it is written, and nothing else.
 //!
-//! The reader answers or refuses, never panics, and stops; what it answers
-//! chooses the processor and nothing more -- rustc's flags in pairs of `-C`
-//! and `target-cpu=`, C's each `-march=` or `-mtune=` -- the processor
-//! named, for both compilers, and named the baseline, no target feature
-//! beside it (decision 0301), and what it writes for cargo's home reads
-//! back as the same. A seed is the workspace's own file.
+//! The reader answers or refuses, never panics, and stops. Held to the
+//! baseline, as the build reads, what it answers chooses the processor and
+//! nothing more -- rustc's flags in pairs of `-C` and `target-cpu=`, C's
+//! each `-march=` or `-mtune=` -- the processor named, for both compilers,
+//! and named the baseline, no target feature beside it (decision 0301), and
+//! what it writes for cargo's home reads back as the same. Held to the keys
+//! alone, as the deps stage reads, it reads all the build reads, alike, and
+//! refuses nothing the build reads. A seed is the workspace's own file.
 
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
-    let Ok(settings) = atomos_engine::programs::cargo_config::read(text) else {
+    let baseline = atomos_hardware::level::BASELINE.word();
+    let held = atomos_cargo_configuration::Processor::Baseline(baseline);
+    let keys = atomos_cargo_configuration::read(text, atomos_cargo_configuration::Processor::Any);
+    let Ok(settings) = atomos_cargo_configuration::read(text, held) else {
         return;
     };
-    let baseline = atomos_hardware::level::BASELINE.word();
+    assert_eq!(
+        keys.as_ref(),
+        Ok(&settings),
+        "the deps stage reads otherwise what the build reads"
+    );
     for pair in settings.rustflags.chunks(2) {
         assert!(
             pair.len() == 2 && pair[0] == "-C",
@@ -50,7 +62,7 @@ fn exercise(data: &[u8]) {
         .collect::<Vec<_>>()
         .join("\n");
     assert_eq!(
-        atomos_engine::programs::cargo_config::read(&tables).ok(),
+        atomos_cargo_configuration::read(&tables, held).ok(),
         Some(settings),
         "what is written for cargo reads back as another setting"
     );

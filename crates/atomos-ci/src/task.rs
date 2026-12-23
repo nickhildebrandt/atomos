@@ -454,10 +454,18 @@ fn ci(arguments: &[String]) -> ExitCode {
     }
 }
 
+/// What the fix says of a Rust file that is a symbolic link: it writes
+/// through none, and neither does rustfmt, which is then not started.
+const LINKED: &str = "is a symbolic link, never written through: what it points at may be no file \
+                      of the repository's, and the rules refuse the link itself (§3); write the \
+                      file itself";
+
 /// `--fix`: every Rust file of the working tree Git lists put in the order
 /// of §5d rules 24 and 25 (`atomos_conformance::order`), each file written
 /// again said, then `cargo fmt --all`, which sorts within the groups; a
-/// departure the fix cannot mend is said, and fails.
+/// departure the fix cannot mend is said, and fails. Where a Rust file is
+/// a symbolic link, rustfmt is not started: it follows a linked module and
+/// writes what it points at.
 fn fix(root: &Path, output: &Output) -> ExitCode {
     match fixed(root) {
         Ok((written, unmended)) => {
@@ -466,6 +474,9 @@ fn fix(root: &Path, output: &Output) -> ExitCode {
             }
             for finding in &unmended {
                 output.error(&format!("{finding}: move it by hand"));
+            }
+            if unmended.iter().any(|finding| finding.message == LINKED) {
+                return ExitCode::FAILURE;
             }
             let formatted = Program::new("cargo")
                 .args(["fmt", "--all"])
@@ -522,6 +533,16 @@ pub fn fixed(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Findin
     let mut unmended = Vec::new();
     for path in paths {
         let place = root.join(&path);
+        if std::fs::symlink_metadata(&place).is_ok_and(|found| found.file_type().is_symlink()) {
+            unmended.push(atomos_conformance::Finding {
+                path,
+                line: 0,
+                column: 0,
+                rule: "\u{a7}3",
+                message: LINKED.to_owned(),
+            });
+            continue;
+        }
         let text = match std::fs::read_to_string(&place) {
             Ok(text) => text,
             // A file deleted and not yet staged is listed, and has nothing
@@ -1280,8 +1301,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        COMMIT_TARGET, Command, Error, Misused, NO_BUS, fixed, kept, read_command, read_setup,
-        summarised,
+        COMMIT_TARGET, Command, Error, LINKED, Misused, NO_BUS, fix, fixed, kept, read_command,
+        read_setup, summarised,
     };
     use crate::deadline::{Basis, Deadline};
     use crate::machine::Machine;
@@ -1648,8 +1669,10 @@ mod tests {
 
     /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.
     /// §5d rules 24 and 25: the fix writes again exactly the files out of
-    /// order, tracked or not yet, leaves an ordered one and one deleted alone,
-    /// says what it cannot mend, and fails on a file it cannot read.
+    /// order, tracked or not yet, leaves an ordered one, one deleted and a
+    /// symbolic link to one out of order outside the repository alone --
+    /// the link said as unmended -- says what it cannot mend, and fails on
+    /// a file it cannot read.
     #[test]
     fn the_fix_writes_again_only_what_is_out_of_order() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1671,8 +1694,18 @@ mod tests {
         );
         write("src/broken.rs", b"fn (\n");
         write("notes.txt", b"#[derive(Clone, Debug)]\n");
+        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let outside = elsewhere.path().join("outside.rs");
+        std::fs::write(&outside, b"#[derive(Clone, Debug)]\nstruct E;\n").expect("written");
+        std::os::unix::fs::symlink(&outside, root.join("src/linked.rs")).expect("linked");
+        git(root, &["add", "src/linked.rs"]);
         let (written, unmended) = fixed(root).expect("fixed");
         assert_eq!(written, ["src/tracked.rs", "src/untracked.rs"]);
+        assert_eq!(
+            std::fs::read_to_string(&outside).expect("read"),
+            "#[derive(Clone, Debug)]\nstruct E;\n",
+            "nothing written through a link"
+        );
         assert_eq!(
             std::fs::read_to_string(root.join("src/tracked.rs")).expect("read"),
             "#[derive(Debug, Clone)]\nstruct B;\n"
@@ -1681,18 +1714,61 @@ mod tests {
             std::fs::read_to_string(root.join("src/untracked.rs")).expect("read"),
             "#[derive(Debug, PartialEq)]\nstruct D;\n"
         );
+        let (linked, broken): (Vec<_>, Vec<_>) = unmended
+            .iter()
+            .partition(|finding| finding.message == LINKED);
+        assert_eq!(
+            linked
+                .iter()
+                .map(|finding| finding.path.as_str())
+                .collect::<Vec<_>>(),
+            ["src/linked.rs"]
+        );
         assert!(
-            !unmended.is_empty()
-                && unmended
-                    .iter()
-                    .all(|finding| finding.path == "src/broken.rs"),
+            !broken.is_empty() && broken.iter().all(|finding| finding.path == "src/broken.rs"),
             "{unmended:?}"
         );
         // Fixed once, nothing is left to write.
         std::fs::remove_file(root.join("src/broken.rs")).expect("removed");
+        git(root, &["rm", "-q", "--cached", "src/linked.rs"]);
+        std::fs::remove_file(root.join("src/linked.rs")).expect("removed");
         assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
         write("src/latin1.rs", b"// caf\xe9\n");
         assert!(matches!(fixed(root), Err(Error::Unread { .. })));
         assert!(fixed(&root.join("nowhere")).is_err());
+    }
+
+    /// Verifies: REQ-CI-28. Technique: scenario, a fault -- a crate whose
+    /// module is a symbolic link to a file outside the repository, out of
+    /// rustfmt's form. Oracle: specification -- the fix fails naming the
+    /// link, and neither it nor rustfmt writes what the link points at.
+    #[test]
+    fn the_fix_writes_through_no_linked_module_and_starts_no_rustfmt() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        std::fs::create_dir_all(root.join("src")).expect("made");
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"linked\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .expect("written");
+        std::fs::write(root.join("src/lib.rs"), "mod linked;\n").expect("written");
+        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let outside = elsewhere.path().join("x.rs");
+        let unformed = "fn   f( ) { }\n";
+        std::fs::write(&outside, unformed).expect("written");
+        std::os::unix::fs::symlink(&outside, root.join("src/linked.rs")).expect("linked");
+        git(root, &["add", "."]);
+        let ended = fix(root, &Output::new(false));
+        assert_eq!(
+            std::fs::read_to_string(&outside).expect("read"),
+            unformed,
+            "nothing written through the link"
+        );
+        assert_eq!(
+            format!("{ended:?}"),
+            format!("{:?}", std::process::ExitCode::FAILURE)
+        );
     }
 }
