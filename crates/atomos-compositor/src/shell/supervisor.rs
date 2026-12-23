@@ -54,7 +54,7 @@ use atomos_wayland_protocols::role::ShellRole;
 use super::backoff::{Backoff, Next};
 
 /// Where the image installs the shell's program.
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-shell";
+pub const PROGRAM: &str = atomos_programs::SHELL.path;
 
 /// The variable GTK's connection is named in, as libwayland reads it.
 pub const WAYLAND_SOCKET: &str = "WAYLAND_SOCKET";

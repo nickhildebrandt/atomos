@@ -1019,6 +1019,7 @@ can test.
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-composition` | The composition model's vocabulary and record (decision 0264, and 0275, proposed and not yet on develop): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader -- pure, no input or output |
+| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
@@ -1240,8 +1241,8 @@ inherited from the workspace, each by the crate it is:
   is no other program's dependency (§5d rule 4). `atomos-modules` reads
   where its socket is (`serving::SOCKET`) -- a constant, no process -- so
   that the units the desktop writes are where the broker listens. Where
-  its program is, the configuration says, with the desktop's other
-  internal programs (`atomos_config::schema::desktop::WAKE`): it reaches
+  its program is, the table of programs says, with the desktop's other
+  internal programs (`atomos_programs::WAKE`): it reaches
   an image in the atomos Desktop's bundle.
 - `atomos-permissions` depends on `atomos-peer` alone, whose reading of a
   unit's name as an app's or a terminal's it refuses a unit of the
@@ -1586,6 +1587,17 @@ inherited from the workspace, each by the crate it is:
   card (decision 0284). `atomos-modules` reads its table's type and writer,
   so that what the build writes and what the reflector reads are one
   format.
+- `atomos-programs` depends on nothing of this project, so that every
+  program may link it -- the atomos Desktop's GPL crates too (§11). Its
+  table is derived from the workspace's manifests by its own test, through
+  `atomos-cargo`'s reader of them, a test's dependency only: no program
+  links the reader (decision 0252's amendment). The command line, the
+  engine, the module kit (a module names the programs it runs), the
+  modules, the release's gatherer and the programs that start
+  one another read a program's name, place and data from it, and from
+  nowhere else ([decision
+  0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md),
+  point 2: below a root nothing is listed by hand).
 - `atomos-mdns` depends on `atomos-cryptography`, for a query's random
   identifier, and on `atomos-syscall`, for the cards a query goes out of
   and each named to its socket (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`)
@@ -1923,9 +1935,27 @@ optimised instead of speed. The settings live in `.cargo/config.toml` and the
 release profile, and each one is measured before it stays.
 
 A single binary, linked dynamically against Debian's libraries (§3).
-`atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns`,
-`atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`, `atomos-reflect` and `atomos-node` are separate files beside the `atomos` binary, found by it and never through a
-shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
+**atomos's own programs are one table**, `atomos-programs`, derived from
+what each binary crate declares in `[package.metadata.atomos]` -- `role`,
+`data`, `needs`, `identifier`, `session`, `carried`, `profile`, or `host`
+for a program of the build host (the command line, `command-line`; the
+workspace's tools, `tool`) -- and never typed by hand: a binary crate that
+declares neither is refused by the table's test, and so is an installed
+program that does not link `atomos-version` ([decision
+0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
+program lives is its role's**, atomos's own rule: one a unit, D-Bus
+activation or the session's supervisor starts is a service, in
+`/usr/lib/atomos`; one only another program of atomos's starts is a
+helper, in `/usr/libexec/atomos` (the Filesystem Hierarchy Standard 3.0,
+§4.7, gives `/usr/libexec` that purpose; the split between the two is
+atomos's); one a person starts by name is an app, in `/usr/bin`. A path
+is the table's `path`, never a second constant held equal by a test. The
+programs an image carries are need edges: a module names the program it
+runs, the Desktop root takes its session's services and the apps with
+what each needs, and a program no root reaches yet declares
+`carried = false`. Those the Desktop root does not take are separate files
+beside the `atomos` binary, found by it and never through a shell
+([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.
 
@@ -2209,8 +2239,10 @@ rule.
    at the workspace's version wherever Cargo counts the two compatible, so
    that a parser is fuzzed with the dependencies an image links (the deps
    stage's rule §5d.1).
-2. **A member manifest has one shape**: `[package]`, for `atomos-cli` alone
-   `[package.metadata.deb]` (the Debian package, decision 0069), `[[bin]]`
+2. **A member manifest has one shape**: `[package]`,
+   `[package.metadata.atomos]` for a crate that builds a program (its facts
+   for atomos's one table of programs, §5's "Shipping"), for `atomos-cli`
+   alone `[package.metadata.deb]` (the Debian package, decision 0069), `[[bin]]`
    and `[[test]]`, `[dependencies]`, `[dev-dependencies]`,
    `[build-dependencies]`, `[features]`, `[lints]`, in that order, keys sorted within each as the Rust
    Style Guide's "Cargo.toml conventions" says (C-FORM-1): in `[package]`
@@ -2219,7 +2251,11 @@ rule.
    stands before its `workspace`, and each `[[test]]` -- every key
    version-sorted, the guide's "Sorting" (`v8` before `v16`). `publish = false` is
    inherited from `[workspace.package]`. A crate's `description` is its
-   sentence in the §5 table, word for word.
+   sentence in the §5 table, word for word. A crate whose facts give its
+   program a `role` -- an image may carry it -- or install it as
+   `host = "command-line"` depends on `atomos-version`, the one answer to
+   `--version` (decision 0068); a `host = "tool"` of the workspace's own
+   need not.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built

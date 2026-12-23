@@ -127,57 +127,12 @@ pub enum Command {
         #[arg(long = "disk", value_name = "SERIAL=PATH")]
         disks: Vec<String>,
 
-        /// The init that becomes PID 1 inside the image. Defaults to
-        /// `atomos-init` beside this program.
-        #[arg(long)]
-        init: Option<PathBuf>,
-
-        /// The keyring that opens the vault at boot. Defaults to
-        /// `atomos-keyring` beside this program.
-        #[arg(long)]
-        keyring: Option<PathBuf>,
-
-        /// The program that keeps the instance's domain. Defaults to
-        /// `atomos-dyndns` beside this program.
-        #[arg(long)]
-        dyndns: Option<PathBuf>,
-
-        /// The program that ships the machine's journal to the project's
-        /// telemetry receiver, for a machine of a project that names one.
-        /// Defaults to `atomos-node` beside this program.
-        #[arg(long)]
-        node: Option<PathBuf>,
-
-        /// The program that looks at a pool's disks before the machine creates
-        /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
-        /// this program.
-        #[arg(long)]
-        pools: Option<PathBuf>,
-
-        /// The program that takes a version an administrator pushes into the
-        /// machine's free slot, for a machine of a project that admits one.
-        /// Defaults to `atomos-update` beside this program.
-        #[arg(long)]
-        update: Option<PathBuf>,
-
-        /// The program that fetches the DNS threat feeds, for a machine
-        /// whose resolver asks upstream. Defaults to `atomos-feeds` beside
-        /// this program.
-        #[arg(long)]
-        threats: Option<PathBuf>,
-
-        /// The program that loads, pins and attaches the XDP ingress
-        /// program, for a machine with an interface to attach it to.
-        /// Defaults to `atomos-ingress` beside this program.
-        #[arg(long)]
-        ingress: Option<PathBuf>,
-
-        /// The program that reflects multicast DNS and SSDP between the
-        /// networks a router provides, one way along its routes, for a
-        /// machine that reflects anything. Defaults to `atomos-reflect`
-        /// beside this program.
-        #[arg(long)]
-        reflect: Option<PathBuf>,
+        /// A program of atomos's own the image is built with, and where it is,
+        /// `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`): one of
+        /// the programs a release puts beside this program, where each one not
+        /// given is looked for. Given again for each, once each.
+        #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_shipped_program)]
+        programs: Vec<ProgramAt>,
 
         /// The atomos Manual's HTML, for a machine with a desktop session,
         /// where every app's Help opens its page. Defaults to `manual`
@@ -296,10 +251,13 @@ pub enum Command {
         #[arg(long, short)]
         output: Option<PathBuf>,
 
-        /// The init that becomes PID 1 inside the image. Defaults to
-        /// `atomos-init` beside this program.
-        #[arg(long)]
-        init: Option<PathBuf>,
+        /// A program of atomos's own the image is built with, and where it is,
+        /// `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`): one of
+        /// the programs a release puts beside this program, where each one not
+        /// given is looked for. Given again for each, once each; the daemon a test
+        /// lays over the image, `atomos-testd`, with `--test` alone.
+        #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_program)]
+        programs: Vec<ProgramAt>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
@@ -338,13 +296,6 @@ pub enum Command {
         #[arg(long = "test")]
         for_a_test: bool,
 
-        /// The daemon that answers the image's own claims in its test, and
-        /// the prober's. Defaults to `atomos-testd` beside this program.
-        /// Refused without `--test`, rather than ignored: a daemon nothing
-        /// tests with is not what somebody who named one asked for.
-        #[arg(long, requires = "for_a_test")]
-        testd: Option<PathBuf>,
-
         /// A report of the test for a CI or an agent to read, as `atomos
         /// test` writes one. Given again for each; refused without `--test`.
         #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
@@ -354,55 +305,6 @@ pub enum Command {
         /// claims -- as `atomos test` is told it. Refused without `--test`.
         #[arg(long = "leave-out", value_name = "WHAT", requires = "for_a_test")]
         leave_out: Vec<LeftOut>,
-
-        /// The program that opens this machine's vault at boot and holds it,
-        /// for a configuration whose vault opens by its passphrase or by the
-        /// hypervisor. Defaults to `atomos-keyring` beside this program.
-        #[arg(long)]
-        keyring: Option<PathBuf>,
-
-        /// The program that keeps the instance's domain pointing at the
-        /// machine, for a configuration with a `dyndns` block. Defaults to
-        /// `atomos-dyndns` beside this program.
-        #[arg(long)]
-        dyndns: Option<PathBuf>,
-
-        /// The program that ships the machine's journal to the project's
-        /// telemetry receiver, for a machine of a project that names one.
-        /// Defaults to `atomos-node` beside this program.
-        #[arg(long)]
-        node: Option<PathBuf>,
-
-        /// The program that looks at a pool's disks before the machine creates
-        /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
-        /// this program.
-        #[arg(long)]
-        pools: Option<PathBuf>,
-
-        /// The program that takes a version an administrator pushes into the
-        /// machine's free slot, for a machine of a project that admits one.
-        /// Defaults to `atomos-update` beside this program.
-        #[arg(long)]
-        update: Option<PathBuf>,
-
-        /// The program that fetches the DNS threat feeds, for a machine
-        /// whose resolver asks upstream. Defaults to `atomos-feeds` beside
-        /// this program.
-        #[arg(long)]
-        threats: Option<PathBuf>,
-
-        /// The program that loads, pins and attaches the XDP ingress
-        /// program, for a machine with an interface to attach it to.
-        /// Defaults to `atomos-ingress` beside this program.
-        #[arg(long)]
-        ingress: Option<PathBuf>,
-
-        /// The program that reflects multicast DNS and SSDP between the
-        /// networks a router provides, one way along its routes, for a
-        /// machine that reflects anything. Defaults to `atomos-reflect`
-        /// beside this program.
-        #[arg(long)]
-        reflect: Option<PathBuf>,
 
         /// The atomos Manual's HTML, for a machine with a desktop session,
         /// where every app's Help opens its page. Defaults to `manual`
@@ -1118,54 +1020,12 @@ pub struct PublishArguments {
     #[arg(long, required_unless_present = "image")]
     pub settings: Option<PathBuf>,
 
-    /// The init that becomes PID 1 inside the image. Defaults to
-    /// `atomos-init` beside this program.
-    #[arg(long)]
-    pub init: Option<PathBuf>,
-
-    /// The keyring that opens the vault at boot. Defaults to
-    /// `atomos-keyring` beside this program.
-    #[arg(long)]
-    pub keyring: Option<PathBuf>,
-
-    /// The program that keeps the instance's domain. Defaults to
-    /// `atomos-dyndns` beside this program.
-    #[arg(long)]
-    pub dyndns: Option<PathBuf>,
-
-    /// The program that ships the machine's journal to the project's
-    /// telemetry receiver, for a machine of a project that names one.
-    /// Defaults to `atomos-node` beside this program.
-    #[arg(long)]
-    pub node: Option<PathBuf>,
-
-    /// The program that looks at a pool's disks. Defaults to
-    /// `atomos-pools` beside this program.
-    #[arg(long)]
-    pub pools: Option<PathBuf>,
-
-    /// The program that takes the version pushed into the machine's free
-    /// slot. Defaults to `atomos-update` beside this program.
-    #[arg(long)]
-    pub update: Option<PathBuf>,
-
-    /// The program that fetches the DNS threat feeds. Defaults to
-    /// `atomos-feeds` beside this program.
-    #[arg(long)]
-    pub threats: Option<PathBuf>,
-
-    /// The program that loads, pins and attaches the XDP ingress program,
-    /// for a machine with an interface to attach it to. Defaults to
-    /// `atomos-ingress` beside this program.
-    #[arg(long)]
-    pub ingress: Option<PathBuf>,
-
-    /// The program that reflects multicast DNS and SSDP between the
-    /// networks a router provides, one way along its routes, for a machine
-    /// that reflects anything. Defaults to `atomos-reflect` beside this
-    /// program.
-    #[arg(long)]
-    pub reflect: Option<PathBuf>,
+    /// A program of atomos's own the image is built with, and where it is,
+    /// `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`): one of
+    /// the programs a release puts beside this program, where each one not
+    /// given is looked for. Given again for each, once each.
+    #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_shipped_program)]
+    pub programs: Vec<ProgramAt>,
 
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page. Defaults to `manual` beside this
@@ -1335,15 +1195,13 @@ pub struct TestArguments {
     #[arg(long, value_parser = a_cache_size)]
     pub cache_size: Option<u64>,
 
-    /// The init the prober is built with. Defaults to `atomos-init`
-    /// beside this program.
-    #[arg(long)]
-    pub init: Option<PathBuf>,
-
-    /// The daemon laid over the image and over the prober. Defaults to
-    /// `atomos-testd` beside this program.
-    #[arg(long)]
-    pub testd: Option<PathBuf>,
+    /// A program of atomos's own the image and the prober are built with,
+    /// and where it is, `<name>=<path>`
+    /// (`atomos-testd=target/release/atomos-testd`): one of the programs a
+    /// release puts beside this program, where each one not given is looked
+    /// for. Given again for each, once each.
+    #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_program)]
+    pub programs: Vec<ProgramAt>,
 
     /// A report of the test for a CI or an agent to read, written whether
     /// every claim held or not, all from one record of the run:
@@ -1378,53 +1236,6 @@ pub struct TestArguments {
     /// beside it.
     #[arg(long)]
     pub vault: Option<PathBuf>,
-
-    /// For a configuration: the program that opens its vault at boot.
-    /// Defaults to `atomos-keyring` beside this program.
-    #[arg(long)]
-    pub keyring: Option<PathBuf>,
-
-    /// For a configuration: the program that keeps its domain pointing at
-    /// the machine. Defaults to `atomos-dyndns` beside this program.
-    #[arg(long)]
-    pub dyndns: Option<PathBuf>,
-
-    /// The program that ships the machine's journal to the project's
-    /// telemetry receiver, for a machine of a project that names one.
-    /// Defaults to `atomos-node` beside this program.
-    #[arg(long)]
-    pub node: Option<PathBuf>,
-
-    /// The program that looks at a pool's disks before the machine creates
-    /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
-    /// this program.
-    #[arg(long)]
-    pub pools: Option<PathBuf>,
-
-    /// The program that takes a version an administrator pushes into the
-    /// machine's free slot, for a machine of a project that admits one.
-    /// Defaults to `atomos-update` beside this program.
-    #[arg(long)]
-    pub update: Option<PathBuf>,
-
-    /// The program that fetches the DNS threat feeds, for a machine whose
-    /// resolver asks upstream. Defaults to `atomos-feeds` beside this
-    /// program.
-    #[arg(long)]
-    pub threats: Option<PathBuf>,
-
-    /// The program that loads, pins and attaches the XDP ingress program,
-    /// for a machine with an interface to attach it to. Defaults to
-    /// `atomos-ingress` beside this program.
-    #[arg(long)]
-    pub ingress: Option<PathBuf>,
-
-    /// The program that reflects multicast DNS and SSDP between the
-    /// networks a router provides, one way along its routes, for a machine
-    /// that reflects anything. Defaults to `atomos-reflect` beside this
-    /// program.
-    #[arg(long)]
-    pub reflect: Option<PathBuf>,
 
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page. Defaults to `manual` beside this
@@ -1503,6 +1314,80 @@ pub fn a_cache_size(text: &str) -> Result<u64, String> {
     text.parse::<Size>()
         .map(|size| size.bytes())
         .map_err(|error| atomos_error::said(&error))
+}
+
+/// A program of atomos's own, and where it is, as `--program NAME=PATH`
+/// names it: one of the programs a release puts beside this program
+/// ([`atomos_programs::beside`]), each by its name in the one table of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProgramAt {
+    /// The program, as the table has it.
+    pub program: &'static atomos_programs::Program,
+    /// Where it is.
+    pub path: PathBuf,
+}
+
+/// A program `--program` names, of those a release puts beside this
+/// program: `atomos-keyring=target/release/atomos-keyring`.
+///
+/// # Errors
+///
+/// A value that is not `<name>=<path>`, or names no such program -- said
+/// naming it, and the programs there are -- which clap shows beside the
+/// option.
+pub fn a_program(text: &str) -> Result<ProgramAt, String> {
+    program_of(text, &atomos_programs::beside())
+}
+
+/// [`a_program`], for a command that builds what ships and lays no test's
+/// daemon over it: every program a release puts beside this program but
+/// `atomos-testd`.
+///
+/// # Errors
+///
+/// As [`a_program`]'s, and for `atomos-testd`.
+pub fn a_shipped_program(text: &str) -> Result<ProgramAt, String> {
+    let shipped: Vec<_> = atomos_programs::beside()
+        .into_iter()
+        .filter(|program| *program != &atomos_programs::TESTD)
+        .collect();
+    program_of(text, &shipped)
+}
+
+/// `text`, `<name>=<path>`, as one of `taken`.
+fn program_of(
+    text: &str,
+    taken: &[&'static atomos_programs::Program],
+) -> Result<ProgramAt, String> {
+    let names = || {
+        taken
+            .iter()
+            .map(|program| program.name)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let Some((name, path)) = text.split_once('=') else {
+        return Err(format!(
+            "{text:?} is not <name>=<path>: a program's name, one of {}, and where it is",
+            names()
+        ));
+    };
+    let program = taken
+        .iter()
+        .find(|program| program.name == name)
+        .ok_or_else(|| {
+            format!(
+                "{name} is no program this command builds an image with: it takes {}",
+                names()
+            )
+        })?;
+    if path.is_empty() {
+        return Err(format!("{name}= says nowhere where {name} is"));
+    }
+    Ok(ProgramAt {
+        program,
+        path: PathBuf::from(path),
+    })
 }
 
 /// A logical sector size, in bytes, as `--sector-size` takes it: 512 or
@@ -1660,57 +1545,12 @@ pub enum Pins {
         /// project's.
         config: Option<PathBuf>,
 
-        /// The init that becomes PID 1 inside the images. Defaults to
-        /// `atomos-init` beside this program.
-        #[arg(long)]
-        init: Option<PathBuf>,
-
-        /// The keyring that opens a machine's vault at boot. Defaults to
-        /// `atomos-keyring` beside this program.
-        #[arg(long)]
-        keyring: Option<PathBuf>,
-
-        /// The program that keeps the instance's domain. Defaults to
-        /// `atomos-dyndns` beside this program.
-        #[arg(long)]
-        dyndns: Option<PathBuf>,
-
-        /// The program that ships the machine's journal to the project's
-        /// telemetry receiver, for a machine of a project that names one.
-        /// Defaults to `atomos-node` beside this program.
-        #[arg(long)]
-        node: Option<PathBuf>,
-
-        /// The program that looks at a pool's disks before the machine creates
-        /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
-        /// this program.
-        #[arg(long)]
-        pools: Option<PathBuf>,
-
-        /// The program that takes a version an administrator pushes into the
-        /// machine's free slot, for a machine of a project that admits one.
-        /// Defaults to `atomos-update` beside this program.
-        #[arg(long)]
-        update: Option<PathBuf>,
-
-        /// The program that fetches the DNS threat feeds, for a machine
-        /// whose resolver asks upstream. Defaults to `atomos-feeds` beside
-        /// this program.
-        #[arg(long)]
-        threats: Option<PathBuf>,
-
-        /// The program that loads, pins and attaches the XDP ingress
-        /// program, for a machine with an interface to attach it to.
-        /// Defaults to `atomos-ingress` beside this program.
-        #[arg(long)]
-        ingress: Option<PathBuf>,
-
-        /// The program that reflects multicast DNS and SSDP between the
-        /// networks a router provides, one way along its routes, for a
-        /// machine that reflects anything. Defaults to `atomos-reflect`
-        /// beside this program.
-        #[arg(long)]
-        reflect: Option<PathBuf>,
+        /// A program of atomos's own the images are built with, and where it
+        /// is, `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`):
+        /// one of the programs a release puts beside this program, where each
+        /// one not given is looked for. Given again for each, once each.
+        #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_shipped_program)]
+        programs: Vec<ProgramAt>,
 
         /// The atomos Manual's HTML, for a machine with a desktop session,
         /// where every app's Help opens its page. Defaults to `manual`

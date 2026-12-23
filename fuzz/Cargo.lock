@@ -133,6 +133,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-error",
  "atomos-syscall",
+ "atomos-version",
  "bzip2",
  "flate2",
  "liblzma",
@@ -260,8 +261,10 @@ dependencies = [
  "atomos-motion",
  "atomos-palette",
  "atomos-peer",
+ "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-version",
  "atomos-wayland",
  "atomos-wayland-protocols",
  "hex",
@@ -289,6 +292,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-kiosk-options",
  "atomos-password-policy",
+ "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -336,6 +340,7 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-version",
  "hex",
  "thiserror",
 ]
@@ -455,6 +460,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-modulekit",
  "atomos-oci",
+ "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -543,6 +549,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-confinement",
  "atomos-files-model",
+ "atomos-version",
  "png",
  "zune-jpeg",
 ]
@@ -814,6 +821,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-journal",
+ "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -963,6 +971,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-config",
  "atomos-graph",
+ "atomos-programs",
  "thiserror",
 ]
 
@@ -1155,6 +1164,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-confinement",
  "atomos-image-viewer-model",
+ "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -1168,6 +1178,7 @@ dependencies = [
  "atomos-image-viewer-model",
  "atomos-picture",
  "atomos-syscall",
+ "atomos-version",
  "moxcms",
  "png",
  "zune-jpeg",
@@ -1263,6 +1274,10 @@ version = "0.1.0"
 dependencies = [
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-programs"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-pulseaudio"
@@ -1365,6 +1380,7 @@ dependencies = [
  "atomos-journal",
  "atomos-mdns",
  "atomos-peer",
+ "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-usb",
