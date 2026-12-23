@@ -165,6 +165,19 @@ pub fn set_socket_send_buffer_size(socket: impl AsFd, size: usize) -> Result<(),
     raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_SNDBUF, &size)
 }
 
+/// `getsockopt(SO_SNDBUF)`: the most the socket's sent records not yet read
+/// hold, as the kernel keeps it -- twice what was asked, its bookkeeping
+/// counted in.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn socket_send_buffer_size(socket: impl AsFd) -> Result<usize, Errno> {
+    let size: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_SNDBUF)?;
+    usize::try_from(size).map_err(|_| Errno::INVAL)
+}
+
 /// `setsockopt(SO_REUSEPORT)`: whether sockets of one user share a port.
 ///
 /// # Errors
@@ -595,16 +608,11 @@ mod tests {
     }
 
     #[test]
-    fn a_send_buffer_is_kept_at_twice_what_is_asked_and_never_below_the_least() {
+    fn a_send_buffer_is_kept_and_read_back_at_twice_what_is_asked_and_never_below_the_least() {
         let socket =
             crate::net::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
-        let kept = |socket: &std::os::fd::OwnedFd| -> libc::c_int {
-            crate::raw::net::getsockopt(
-                std::os::fd::AsFd::as_fd(socket),
-                libc::SOL_SOCKET,
-                libc::SO_SNDBUF,
-            )
-            .expect("read back")
+        let kept = |socket: &std::os::fd::OwnedFd| {
+            super::socket_send_buffer_size(socket).expect("read back")
         };
         super::set_socket_send_buffer_size(&socket, 4096).expect("set");
         assert_eq!(kept(&socket), 8192);
