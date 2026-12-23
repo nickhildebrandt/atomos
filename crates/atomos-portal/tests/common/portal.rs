@@ -10,8 +10,8 @@ use std::thread::JoinHandle;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_portal::call::PATH;
 use atomos_portal::dconf;
-use atomos_portal::request::PATH;
 use atomos_portal::service::{NAME, Places, Portal};
 
 use super::bus::{Bus, PATIENCE};
