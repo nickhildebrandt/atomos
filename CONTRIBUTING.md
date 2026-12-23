@@ -6566,9 +6566,11 @@ ours beside it — an additive file, a drop-in, a `.wants` link that is not ther
 What dpkg is told not to unpack is no removal: dpkg's own `path-exclude`
 filters, written before any package arrives, keep a path from ever being
 unpacked, and only what is decided, with its reason in the file, is named
-there -- lintian's overrides, the help of desktops no image runs, and the
-kernel modules every image blocks (§12). Every package's translations are
-kept (the owner, 2026-12-20).
+there -- lintian's overrides, the help of desktops no image runs, the
+kernel modules every image blocks (§12), and a package's bus policy for a
+name whose policy atomos writes whole (`wpasupplicant`'s, decision 0243),
+which the bus would read beside atomos's and widen it. Every package's
+translations are kept (the owner, 2026-12-20).
 
 The two cases that made the rule:
 
