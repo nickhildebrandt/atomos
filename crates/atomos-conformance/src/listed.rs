@@ -8,10 +8,11 @@
 //! excepts, both ways: a breach the list does not name is a finding, and
 //! so is a row that names no breach any more, so that the list only
 //! shrinks (decision 0279, section 5, until its one rule of every list
-//! holds this one too). A row without its reason is a finding, and still
-//! excepts what it names: one finding for one cause. So is a row whose key
-//! an earlier row names, and a list that is no UTF-8 text, which excepts
-//! nothing.
+//! holds this one too). A row without its reason -- or with blanks for
+//! one -- is a finding, and still excepts what it names: one finding for
+//! one cause; a row that names nothing before its tab is a finding, and
+//! excepts nothing. A row whose key an earlier row names is a finding
+//! too, and so is a list that is no UTF-8 text, which excepts nothing.
 
 use std::collections::BTreeMap;
 
@@ -67,7 +68,7 @@ impl Listed {
                 .map(|column| (*column).to_owned())
                 .collect();
             let reason = columns.get(keys).copied().unwrap_or_default();
-            if key.len() < keys || key.iter().any(String::is_empty) || reason.is_empty() {
+            if key.len() < keys || key.iter().any(String::is_empty) || reason.trim().is_empty() {
                 findings.push(Finding {
                     path: path.to_owned(),
                     line: index + 1,
@@ -78,6 +79,10 @@ impl Listed {
                         columns.first().copied().unwrap_or_default()
                     ),
                 });
+                // A row that names nothing excepts nothing.
+                if key.iter().any(String::is_empty) {
+                    continue;
+                }
             }
             if let Some(first) = listed.rows.get(&key) {
                 findings.push(Finding {
@@ -97,11 +102,37 @@ impl Listed {
         (listed, findings)
     }
 
+    /// The finding of `rule` that `tree` holds no list at `path`, for a
+    /// rule that cannot hold the tree without its list (D8): a list of its
+    /// header alone excepts nothing, and an absent one is no such list.
+    pub(crate) fn absent(tree: &Tree, path: &'static str, rule: &'static str) -> Option<Finding> {
+        tree.file(path).is_none().then(|| Finding {
+            path: path.to_owned(),
+            line: 0,
+            column: 0,
+            rule,
+            message: "is no file of the tree, and the rule reads its exceptions there: restore \
+                      the list -- its header alone, where nothing is excepted"
+                .to_owned(),
+        })
+    }
+
     /// Whether the list excepts `key`.
     pub(crate) fn admits(&self, key: &[&str]) -> bool {
         self.rows
             .keys()
             .any(|row| row.iter().map(String::as_str).eq(key.iter().copied()))
+    }
+
+    /// Every row's key, with its line, in the order of the lines.
+    pub(crate) fn rows(&self) -> Vec<(&[String], usize)> {
+        let mut rows: Vec<(&[String], usize)> = self
+            .rows
+            .iter()
+            .map(|(key, line)| (key.as_slice(), *line))
+            .collect();
+        rows.sort_by_key(|(_, line)| *line);
+        rows
     }
 
     /// The key of every row whose first column is `first`: a file's rows.
@@ -150,15 +181,21 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (a row whole, one without
-    /// its reason, one without a key's column, a comment and a blank line).
-    /// Oracle: specification -- the list's header.
+    /// its reason, one with blanks for it, one without a key's column, one
+    /// that names nothing, a comment and a blank line). Oracle:
+    /// specification -- the list's header.
     #[test]
     fn a_row_without_a_column_is_said_and_still_excepts_what_it_names() {
         let (listed, findings) =
-            read("# a comment\n\na.rs\tf\twhy it is so\nb.rs\tg\nc.rs\n\td\twhy\n");
+            read("# a comment\n\na.rs\tf\twhy it is so\nb.rs\tg\nc.rs\n\td\twhy\ne.rs\th\t \n");
         assert!(listed.admits(&["a.rs", "f"]));
         assert!(listed.admits(&["b.rs", "g"]));
+        assert!(listed.admits(&["e.rs", "h"]));
         assert!(!listed.admits(&["a.rs", "g"]));
+        // A row that names nothing is no row; the rows in their lines' order.
+        assert!(!listed.admits(&["", "d"]));
+        let lines: Vec<usize> = listed.rows().into_iter().map(|(_, line)| line).collect();
+        assert_eq!(lines, [3, 4, 5, 7]);
         assert_eq!(
             findings,
             [
@@ -168,8 +205,17 @@ mod tests {
                  <path>\t<name>\t<why> (\u{a7}0)",
                 "ci/listed.tsv:6:0: lists  without all of its columns: write \
                  <path>\t<name>\t<why> (\u{a7}0)",
+                "ci/listed.tsv:7:0: lists e.rs without all of its columns: write \
+                 <path>\t<name>\t<why> (\u{a7}0)",
             ]
         );
+        // An absent list is said, for a rule that cannot hold the tree
+        // without it; a present one is not.
+        let absent = Listed::absent(&Tree::new(), LIST, "\u{a7}0").expect("absent");
+        assert_eq!((absent.path.as_str(), absent.line), (LIST, 0));
+        let mut tree = Tree::new();
+        tree.insert(LIST, "# header\n");
+        assert_eq!(Listed::absent(&tree, LIST, "\u{a7}0"), None);
     }
 
     /// Verifies: REQ-CI-42. Technique: state transition (a row used, a row

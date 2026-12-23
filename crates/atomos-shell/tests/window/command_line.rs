@@ -79,6 +79,10 @@ fn an_unknown_role_is_refused() {
 /// output the test's, standard error `said`, `socket` at descriptor 3
 /// where there is one and nothing else; the test's environment with
 /// `ATOMOS_SHELL_SOCKET=3`. Its pidfd.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "starts the shell as the compositor's supervisor starts a component (ci/owners.tsv)"
+)]
 pub(crate) fn started_as_a_component(
     arguments: &[&str],
     socket: Option<BorrowedFd<'_>>,

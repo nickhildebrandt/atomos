@@ -53,7 +53,8 @@ seconds of one core, 177 s.
    `CARGO_BIN_EXE_<name>` alone, never a binary of the test build's
    directory -- `target/debug`, coverage's `llvm-cov-target` -- by its path,
    whose replacement by a step built beside it no step would see.
-   `check_own_binaries` holds it in the contract stage; the one test that
+   The `lint` stage's rule of §10 own binaries (`atomos-conformance`,
+   formerly the contract stage's `check_own_binaries`) holds it; the one test that
    names such a path, `atomos-manual-build`'s, lays out a tree of its own
    from its own crate's binary, and `ci/own-binaries.tsv` lists it with
    why, as it lists the CI's planner, which names each stage's build

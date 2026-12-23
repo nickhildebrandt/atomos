@@ -112,9 +112,10 @@ multiple-versions = "deny"
 wildcards = "deny"
 # A path dependency carries no version where its package is never published
 # (`publish = false`): the fuzz targets' manifest names atomos's crates so,
-# and its graph is held to the bans below as the workspace's is -- anyhow's
-# wrappers among them (CONTRIBUTING.md §6). A registry dependency without a
-# version is still refused.
+# and its graph is held to the bans below as the workspace's is (ci/owners.tsv).
+# A registry dependency without a version is still refused, and the lint
+# stage's rule of §7a rule 17 holds every path dependency to a crate of the
+# workspace under crates/ (CONTRIBUTING.md §4).
 allow-wildcard-paths = true
 # Default features are deliberately not policed here. Whether a transitive
 # crate has its defaults on is decided by whoever depends on it, not by us, so
@@ -126,37 +127,20 @@ allow-wildcard-paths = true
 # bindgen, zstd-sys, openssl-sys and the rest -- is gone with the rule it
 # enforced.
 #
-# What replaced it is not a list of crates but a property of our own code: no
-# external command is invoked on any build path. That cannot be expressed here,
-# because it is about what we call rather than what we depend on, so the
-# `contract` stage of ci/run-all.sh enforces it against the source directly.
-#
-# What is here keeps the licence exceptions above where they were granted:
-# every crate excepted from the licence policy is denied but where its one
-# dependent in the workspace, atomos-manual-build, which builds the manual, or a
-# crate of the same exception reaches it, so that no crate whose program is
-# shipped can depend on one (decision 0070). The `deps` stage refuses an
-# exception without its entry here.
-#
-# And three crates no crate may bring back (decision 0068, amended
-# 2026-12-20): gitoxide, which read the commit a build is made from until the
-# tooling stated it with Git itself, and the SHA-1 with collision detection
-# (sha1dc) and the zlib (zlib-rs) of its own it brought, beside OpenSSL's and
-# Debian's (§4, decision 0039).
-#
-# And anyhow, the command line's alone (CONTRIBUTING.md §6): only
-# atomos-cli, at the boundary where an error becomes what a person reads,
-# and the manual's toolchain, which atomos-manual-build alone reaches, may
-# depend on it, so no library can return its untyped error -- a crate
-# without the dependency cannot name it (in place of the contract stage's
-# scan of the manifests and the sources, decision 0259 §14).
-#
-# And one crate a single crate wraps (decision 0156, amended 2026-12-22):
-# zeroize, whose volatile writes atomos-secret's box is built on. No other
-# crate can depend on it, so none can hold a secret in zeroize's own
-# `Zeroizing`, a second secret type: every secret is held in atomos-secret's
-# types by construction, and none is checked for by reading the code.
+# What is denied here is the owner table's (ci/owners.tsv, CONTRIBUTING.md §7a
+# rule 17): each crate no crate may depend on, or only the crates named as its
+# wrappers, with why -- the licence exceptions kept where they were granted,
+# the crates a decision took out, the one secret type's, the executors beside
+# GLib's main loop and the scanner of the Wayland protocols. The list below
+# is generated from it.
+# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines
 deny = [
+    # The licence exceptions above are kept where they were granted: every
+    # crate excepted from the licence policy is denied but where its one
+    # dependent in the workspace, atomos-manual-build, which builds the manual,
+    # or a crate of the same exception reaches it, so that no crate whose
+    # program is shipped can depend on one (decision 0070). The `deps` stage
+    # refuses an exception without its entry here.
     { crate = "font-awesome-as-a-crate", wrappers = ["mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "mdbook-core", wrappers = ["mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "mdbook-driver", wrappers = ["atomos-manual-build"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
@@ -165,12 +149,88 @@ deny = [
     { crate = "mdbook-preprocessor", wrappers = ["atomos-manual-build", "mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "mdbook-renderer", wrappers = ["mdbook-driver", "mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "mdbook-summary", wrappers = ["mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
+    # Three crates no crate may bring back (decision 0068, amended 2026-12-20):
+    # gitoxide, which read the commit a build is made from until the tooling
+    # stated it with Git itself, and the SHA-1 with collision detection
+    # (sha1dc) and the zlib (zlib-rs) of its own it brought, beside OpenSSL's
+    # and Debian's (§4, decision 0039).
     { crate = "gix", reason = "the tooling states the commit a build is made from, read by Git itself; no build reads a repository (decision 0068)" },
     { crate = "sha1dc", reason = "a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)" },
-    { crate = "zeroize", wrappers = ["atomos-secret"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone (decision 0156)" },
     { crate = "zlib-rs", reason = "a zlib beside Debian's, which atomos links (decision 0039, decision 0068)" },
+    # One crate a single crate wraps (decision 0156, amended 2026-12-22):
+    # zeroize, whose volatile writes atomos-secret's box is built on. No other
+    # crate can depend on it, so none can hold a secret in zeroize's own
+    # `Zeroizing`, a second secret type: every secret is held in atomos-secret's
+    # types by construction, and none is checked for by reading the code.
+    { crate = "zeroize", wrappers = ["atomos-secret"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone (decision 0156)" },
+    # anyhow, the command line's alone (CONTRIBUTING.md §6): only atomos-cli, at
+    # the boundary where an error becomes what a person reads, and the manual's
+    # toolchain, which atomos-manual-build alone reaches, may depend on it, so no
+    # library can return its untyped error -- a crate without the dependency
+    # cannot name it (in place of the contract stage's scan of the manifests and
+    # the sources, decision 0259 §14).
     { crate = "anyhow", wrappers = ["atomos-cli", "mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the command line's boundary alone: every library returns a typed error of its own crate, made with thiserror (CONTRIBUTING.md §6, §5d rule 22); the manual's toolchain brings it to atomos-manual-build, which links no product" },
+    # §14: atomos is synchronous, with threads; the atomos Desktop's futures run
+    # on GLib's own main loop, the one a GTK program is (decision 0103), and
+    # atomos speaks D-Bus through its own client, synchronous (decision 0150).
+    # So no crate brings an executor of its own: GLib's futures-executor is
+    # GLib's alone, and the runtimes and their D-Bus crates are no crate's. An
+    # `async fn` with no executor to run it does nothing.
+    { crate = "futures-executor", wrappers = ["glib"], reason = "GLib's own executor, which runs the desktop's futures on its main loop (§14, decision 0103)" },
+    { crate = "futures", reason = "an executor beside GLib's main loop: atomos is synchronous, with threads (§14, decision 0103)" },
+    { crate = "tokio", reason = "an async runtime: atomos is synchronous, with threads (§14)" },
+    { crate = "async-std", reason = "an async runtime: atomos is synchronous, with threads (§14)" },
+    { crate = "smol", reason = "an async runtime: atomos is synchronous, with threads (§14)" },
+    { crate = "async-executor", reason = "an executor beside GLib's main loop: atomos is synchronous, with threads (§14)" },
+    { crate = "async-io", reason = "an async runtime's reactor: atomos is synchronous, with threads (§14)" },
+    { crate = "pollster", reason = "an executor beside GLib's main loop: atomos is synchronous, with threads (§14)" },
+    { crate = "zbus", reason = "atomos speaks D-Bus through its own client, synchronous (decision 0150, §14)" },
+    { crate = "zvariant", reason = "atomos speaks D-Bus through its own client, synchronous (decision 0150, §14)" },
+    # §14's boundary: the atomos Desktop runs futures on GLib's main context,
+    # and nothing else does. GLib is reached directly or through a binding
+    # built on it -- GIO, GTK, GStreamer and their kin, each of which gives its
+    # dependents GLib as `glib`, `gio::glib`, `gtk4::glib` -- so each is a row,
+    # and the crates a row lets depend on it are the desktop's crates and the
+    # bindings' own: a crate outside the desktop that depended on any of them,
+    # to run a future with `glib::MainContext::block_on`, is refused by the
+    # graph. A crate of the desktop is one these rows name (the compositor and
+    # the desktop's test kit among them, which link GTK); a new one is added to
+    # the rows of the crates it depends on directly.
+    { crate = "glib", wrappers = ["atomos-activation", "atomos-archive-manager", "atomos-calculator", "atomos-camera", "atomos-clocks", "atomos-clocks-alarms", "atomos-clocks-interface", "atomos-console", "atomos-desktop-kit", "atomos-document-scanner", "atomos-files", "atomos-greeter", "atomos-login-client", "atomos-microphones", "atomos-polkit-agent", "atomos-shell", "atomos-shell-interface", "atomos-sound-recorder", "atomos-system-monitor", "atomos-system-settings", "atomos-text-editor", "atomos-weather", "cairo-rs", "gdk-pixbuf", "gdk4", "gdk4-wayland", "gio", "gio-unix", "glib-unix", "graphene-rs", "gsk4", "gstreamer", "gstreamer-audio", "gstreamer-base", "gstreamer-pbutils", "gstreamer-video", "gtk4", "libadwaita", "pango", "sourceview5", "vte4"], reason = "GLib, whose main context runs the desktop's futures: the desktop's crates and the bindings built on it alone (§14, decision 0103)" },
+    { crate = "cairo-rs", wrappers = ["gdk4", "gsk4", "gtk4", "vte4"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gdk-pixbuf", wrappers = ["gdk4", "gtk4", "sourceview5"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gdk4", wrappers = ["gdk4-wayland", "gsk4", "gtk4", "libadwaita", "sourceview5", "vte4"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gdk4-wayland", wrappers = ["atomos-camera"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gio", wrappers = ["atomos-activation", "atomos-archive-manager", "atomos-calculator", "atomos-camera", "atomos-clocks", "atomos-clocks-alarms", "atomos-clocks-interface", "atomos-console", "atomos-desktop-kit", "atomos-document-scanner", "atomos-files", "atomos-greeter", "atomos-microphones", "atomos-polkit-agent", "atomos-shell", "atomos-shell-interface", "atomos-sound-recorder", "atomos-system-monitor", "atomos-system-settings", "atomos-text-editor", "atomos-weather", "gdk-pixbuf", "gdk4", "gdk4-wayland", "gio-unix", "gtk4", "libadwaita", "pango", "sourceview5", "vte4"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gio-unix", wrappers = ["atomos-activation", "atomos-files", "atomos-shell", "atomos-system-settings"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "glib-unix", wrappers = ["atomos-clocks", "atomos-clocks-alarms", "atomos-greeter", "atomos-login-client", "atomos-polkit-agent", "atomos-shell"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "graphene-rs", wrappers = ["gsk4", "gtk4"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gsk4", wrappers = ["gtk4"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gstreamer", wrappers = ["atomos-camera", "atomos-clocks-alarms", "atomos-microphones", "atomos-sound-recorder", "gstreamer-audio", "gstreamer-base", "gstreamer-pbutils", "gstreamer-video"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gstreamer-audio", wrappers = ["gstreamer-pbutils"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gstreamer-base", wrappers = ["atomos-camera", "gstreamer-audio", "gstreamer-video"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gstreamer-pbutils", wrappers = ["atomos-camera", "atomos-sound-recorder"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gstreamer-video", wrappers = ["atomos-camera", "gstreamer-pbutils"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "gtk4", wrappers = ["atomos-archive-manager", "atomos-calculator", "atomos-camera", "atomos-clocks", "atomos-compositor", "atomos-console", "atomos-desktop-kit", "atomos-desktop-testkit", "atomos-document-scanner", "atomos-files", "atomos-greeter", "atomos-login-client", "atomos-polkit-agent", "atomos-shell", "atomos-sound-recorder", "atomos-system-monitor", "atomos-system-settings", "atomos-text-editor", "atomos-weather", "libadwaita", "sourceview5", "vte4"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "libadwaita", wrappers = ["atomos-archive-manager", "atomos-calculator", "atomos-camera", "atomos-clocks", "atomos-compositor", "atomos-console", "atomos-desktop-kit", "atomos-desktop-testkit", "atomos-document-scanner", "atomos-files", "atomos-greeter", "atomos-login-client", "atomos-polkit-agent", "atomos-shell", "atomos-sound-recorder", "atomos-system-monitor", "atomos-system-settings", "atomos-text-editor", "atomos-weather"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "pango", wrappers = ["gdk4", "gsk4", "gtk4", "libadwaita", "sourceview5", "vte4"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "sourceview5", wrappers = ["atomos-calculator", "atomos-text-editor"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    { crate = "vte4", wrappers = ["atomos-console"], reason = "a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)" },
+    # §3: `nix`, a second wrapper of the system calls beside atomos-syscall
+    # (decision 0200 rejected it), would let a crate start a program by safe
+    # calls no row above refuses.
+    { crate = "nix", reason = "a second wrapper of the system calls beside atomos-syscall, its exec family safe to call (§3, decision 0200)" },
+    # M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
+    # generated once, by `cargo xtask wayland regenerate`, into the files
+    # atomos-wayland-protocols checks in -- never at build time by a macro, which
+    # no reader of the repository can read and no review sees change.
+    # wayland-client and wayland-server run the scanner for their own core
+    # modules inside themselves; no other crate depends on it, and none on
+    # wayland-protocols, whose modules are the scanner's output.
+    { crate = "wayland-scanner", wrappers = ["wayland-client", "wayland-server"], reason = "generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)" },
+    { crate = "wayland-protocols", reason = "protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74)" },
 ]
+# END ci/owners.tsv
 
 # One second version, and only at build time: syn 2, which the procedural
 # macros still written against it bring -- `serde_derive`,

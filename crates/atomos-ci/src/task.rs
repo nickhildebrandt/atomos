@@ -600,6 +600,9 @@ pub fn fixed(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Findin
             .map_err(unmade(&root.join(&path)))?;
         written.push(path);
     }
+    let owned = owned(root, &directory)?;
+    written.extend(owned.0);
+    unmended.extend(owned.1);
     Ok((written, unmended))
 }
 
@@ -664,6 +667,53 @@ fn linked(root: &Path) -> Result<atomos_conformance::Tree, Error> {
         }
     }
     Ok(tree)
+}
+
+/// The entries the owner table generates (§7a rule 17) written into
+/// `clippy.toml` and `deny.toml` of the working tree at `root`, where they
+/// are not the table's: the paths written, and what stops one. Each file is
+/// read and written beneath `directory`, the tree's root opened, through no
+/// symbolic link, as the Rust files are ([`beneath`]). A repository without
+/// the table has nothing of it to write.
+fn owned(
+    root: &Path,
+    directory: &std::fs::File,
+) -> Result<(Vec<String>, Vec<atomos_conformance::Finding>), Error> {
+    use atomos_conformance::owners;
+    let read = |path: &str| {
+        let read = beneath(directory, path, OpenHow::READ_BENEATH).and_then(|mut file| {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut file, &mut text).map(|_| text)
+        });
+        match read {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(unread(&root.join(path))(source)),
+        }
+    };
+    let Some(table) = read(owners::TABLE)? else {
+        return Ok((Vec::new(), Vec::new()));
+    };
+    let mut files = Vec::new();
+    for path in [owners::CLIPPY, owners::DENY] {
+        // A generated file that is not there is the rule's to say.
+        if let Some(text) = read(path)? {
+            files.push((path, text));
+        }
+    }
+    let borrowed: Vec<(&'static str, &str)> = files
+        .iter()
+        .map(|(path, text)| (*path, text.as_str()))
+        .collect();
+    let fixed = owners::fixed(&table, &borrowed);
+    let mut written = Vec::new();
+    for (path, text) in fixed.written {
+        beneath(directory, path, OpenHow::WRITE_BENEATH)
+            .and_then(|mut file| std::io::Write::write_all(&mut file, text.as_bytes()))
+            .map_err(unmade(&root.join(path)))?;
+        written.push(path.to_owned());
+    }
+    Ok((written, fixed.unmended))
 }
 
 /// The run's ending signals noted rather than ending the driver, so that
@@ -1880,6 +1930,79 @@ mod tests {
         write("crates/a/src/latin1.rs", b"// caf\xe9\n");
         assert!(matches!(fixed(root), Err(Error::Unread { .. })));
         assert!(fixed(&root.join("nowhere")).is_err());
+    }
+
+    /// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
+    /// \u{a7}7a rule 17: the fix writes the owner table's entries into
+    /// `deny.toml` and `clippy.toml` where they are not the table's, leaves
+    /// the rest of each file as it was, says what it cannot mend, and opens
+    /// each beneath the root through no symbolic link -- a linked
+    /// `deny.toml` is refused, and the file it leads to left as it is.
+    #[test]
+    fn the_fix_writes_the_owner_table_s_entries_beneath_the_root_alone() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        let write = |path: &str, text: &[u8]| {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        };
+        // The owner table's entries are written where they are not the
+        // table's, and the rest of the file is left as it was (§7a rule 17).
+        let begin = atomos_conformance::owners::BEGIN;
+        let end = atomos_conformance::owners::END;
+        write("ci/owners.tsv", b"crate\tzbus\t-\t-\tits own client\n");
+        write(
+            "deny.toml",
+            format!("[bans]\n{begin}\ndeny = []\n{end}\n").as_bytes(),
+        );
+        let (written, unmended) = fixed(root).expect("fixed");
+        assert_eq!(
+            (written, unmended),
+            (vec!["deny.toml".to_owned()], Vec::new())
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("deny.toml")).expect("read"),
+            format!(
+                "[bans]\n{begin}\ndeny = [\n    {{ crate = \"zbus\", reason = \"its own client\" }},\n]\n{end}\n"
+            )
+        );
+        // A clippy.toml without its region is what the fix cannot mend.
+        write("clippy.toml", b"doc-valid-idents = []\n");
+        let (written, unmended) = fixed(root).expect("fixed");
+        assert_eq!(written, Vec::<String>::new());
+        assert_eq!(
+            unmended
+                .iter()
+                .map(|finding| finding.path.as_str())
+                .collect::<Vec<_>>(),
+            ["clippy.toml"]
+        );
+        std::fs::remove_file(root.join("clippy.toml")).expect("removed");
+        assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+        std::fs::remove_file(root.join("deny.toml")).expect("removed");
+        std::fs::create_dir(root.join("deny.toml")).expect("made");
+        assert!(matches!(fixed(root), Err(Error::Unread { .. })));
+        std::fs::remove_dir(root.join("deny.toml")).expect("removed");
+        // A deny.toml that is a link, to a file outside the repository:
+        // refused, and nothing written through it.
+        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let outside = elsewhere.path().join("deny.toml");
+        let unmended = format!("[bans]\n{begin}\ndeny = []\n{end}\n");
+        std::fs::write(&outside, &unmended).expect("written");
+        std::os::unix::fs::symlink(&outside, root.join("deny.toml")).expect("linked");
+        let refused = fixed(root).expect_err("a link is opened through");
+        assert!(
+            matches!(&refused, Error::Unread { path, .. } if path.ends_with("deny.toml")),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(
+            std::fs::read_to_string(&outside).expect("read"),
+            unmended,
+            "nothing written through a link"
+        );
     }
 
     /// A workspace of one crate, `crates/a`, its library `lib`, in a

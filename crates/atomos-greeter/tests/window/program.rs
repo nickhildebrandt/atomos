@@ -210,6 +210,10 @@ fn the_socket_is_taken() {
 /// standard error `said`, `socket` at descriptor 3 where there is one and
 /// nothing else; the test's environment with `ATOMOS_LOGIN_SOCKET=3`, less
 /// the display's where `displayed` is false. Its pidfd.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "starts the greeter as the compositor starts it (ci/owners.tsv)"
+)]
 fn started(socket: Option<BorrowedFd<'_>>, said: BorrowedFd<'_>, displayed: bool) -> OwnedFd {
     let program =
         CString::new(env!("CARGO_BIN_EXE_atomos-greeter")).unwrap_or_else(|error| failed(&error));

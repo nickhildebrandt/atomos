@@ -460,8 +460,8 @@ pub(crate) fn within_crate(path: &str) -> &str {
 mod tests {
     use std::rc::Rc;
 
-    use super::{DEEPEST, LONGEST, is_production, is_test, lexed, memoised, read};
-    use crate::{Set, Tree, check, of};
+    use super::{DEEPEST, LONGEST, is_production, is_rust, is_test, lexed, memoised, read};
+    use crate::{Set, Tree, check, of, owners};
 
     /// Verifies: REQ-CI-42. Technique: state transition (outside a run, in
     /// one, after it, after one that panicked). Oracle: invariant -- a file
@@ -573,8 +573,12 @@ mod tests {
         // `!`s a run holds but the group and the name.
         let deepest = nested(DEEPEST - 2, LONGEST - 1);
         let mut tree = Tree::new();
+        // Its SPDX line and its `//!`, which §5d rule 5 asks for.
+        let deepest = format!("// SPDX-License-Identifier: Apache-2.0\n\n//! Deep.\n\n{deepest}");
         tree.insert("crates/atomos-ci/src/deep.rs", deepest.as_bytes());
-        // The gtk-rs macros' list, which R6.5 finds absent otherwise.
+        // The gtk-rs macros' list, which R6.5 finds absent otherwise, the
+        // macros' list, which rule 46 does, and the protocols' generated
+        // code, which M22.74 does.
         tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
         // The oracle groups, which §5d rule 33 finds absent otherwise.
         tree.insert("ci/oracles.tsv", "");
@@ -584,6 +588,60 @@ mod tests {
             "crates/atomos-secret/Cargo.toml",
             "[package]\nname = \"atomos-secret\"\n",
         );
+        // An owner table of no rows, and the entries it generates, which
+        // the rule of \u{a7}7a rule 17 finds absent otherwise.
+        let none = owners::Table::default();
+        tree.insert(owners::TABLE, "");
+        tree.insert(owners::CLIPPY, owners::clippy_entries(&none));
+        tree.insert(owners::DENY, owners::deny_entries(&none));
+        // The long files' and the own binaries' lists of exceptions, which
+        // their rules find absent otherwise, and a crate root that declares
+        // the file, which the public surfaces' rule walks from.
+        tree.insert("ci/long-files.tsv", "");
+        tree.insert("ci/own-binaries.tsv", "");
+        tree.insert(
+            "crates/atomos-ci/src/lib.rs",
+            "//! A crate.\n\n#![forbid(unsafe_code)]\n\nmod deep;\n",
+        );
+        tree.insert("ci/macros.tsv", "# none\n");
+        // The digests' list, which \u{a7}13 digests finds absent otherwise.
+        tree.insert("ci/digests.tsv", "");
+        tree.insert(
+            "crates/atomos-wayland-protocols/src/generated/mod.rs",
+            "//! Generated.\n",
+        );
+        // The names' lists, and a module of the configuration's blocks,
+        // which \u{a7}5d rules 14 to 19 find absent otherwise.
+        for list in [
+            "ci/foreign-words.tsv",
+            "ci/parser-names.tsv",
+            "ci/cross-block-modules.tsv",
+        ] {
+            tree.insert(list, "# None.\n");
+        }
+        tree.insert("crates/atomos-config/src/schema/users.rs", "//! Users.\n");
+        tree.insert(
+            "crates/atomos-config/src/coherence/users.rs",
+            "//! Users.\n",
+        );
+        // The places the rules of one place find absent otherwise: the
+        // programs that write the journal on their standard error, the unit
+        // module's baseline and its page, and the unit writers' exceptions,
+        // each Rust file with the docs \u{a7}5d rules 5 and 13 ask of it.
+        for program in ["dyndns", "keyring", "login"] {
+            tree.insert(format!("crates/atomos-{program}/src/say.rs"), "//! Say.\n");
+        }
+        for (path, text) in crate::hardening::WRITTEN_AND_SAID
+            .iter()
+            .chain(&crate::hardening::EXCEPTIONS)
+        {
+            if is_rust(path) {
+                let documented = text.replace("pub const", "/// A unit.\npub const");
+                tree.insert(*path, format!("//! A module.\n\n{documented}"));
+            } else {
+                tree.insert(*path, *text);
+            }
+        }
         // The rules that read Rust: nothing is found in the file, which
         // each reads -- the rules of other places find those absent, and the
         // records' rule, which reads no Rust, says only that the records are

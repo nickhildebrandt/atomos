@@ -617,15 +617,19 @@ and why:
 - **Every rule can fail.** Each conformance rule carries breakers -- trees
   that break it -- and passers; a registry test fails a rule with none, a
   breaker that passes, or a passer that fails.
-- **No code the rule does not read.** §15.15's rule counts every file
-  under a crate's `src/` as its code -- a module under `src/tests/` too;
-  only `tests/`, `benches/` and `examples/` beside `src/` are tests -- and
-  refuses what the compiler would take unread: a symbolic link in the
-  index, an `include!` or a `#[path]` module of anything but the crates'
-  own Rust it reads, a path a macro assembles from its variable after
-  `std::`, a `process` module or a system-call crate, and every exec,
-  fork, spawn and raw `syscall` of `libc`, `nix` and atomos's own
-  system-call crates.
+- **Refused by construction, not looked for.** What one place alone may
+  call, name or depend on -- a way to start a program (§3, §15.15), a lock
+  on a file, the system's temporary directory, an executor beside GLib's,
+  a crate a decision took out -- is refused by its resolved path in
+  `clippy.toml` or over the dependency graph in `deny.toml`, each a row of
+  the one owner table `ci/owners.tsv`, which `cargo xtask ci --fix` writes
+  them from; the `lint` stage holds the two files to the table, every
+  `#[expect]` that lifts a refusal to a file the table grants, and what
+  each lift names to the functions its file is granted, since Clippy lifts
+  a lint for all an attribute stands on ([decision
+  0259](decisions/0259-the-test-strategy-requirements-traced-designed-judged.md)
+  §14, CONTRIBUTING §7a rule 17). A renamed import, a glob, a macro's
+  expansion and a function pointer are all the same call to Clippy.
 - **A change against its base.** The rules over a change (CONTRIBUTING
   §10, C-LISTS-1 and C-LISTS-2) read the index and the base's commit from
   Git's objects -- `ATOMOS_AFFECTED_BASE`, else where the branch parts
@@ -645,7 +649,7 @@ and why:
   A finding names the form the rule computed. Each Rust file a rule reads
   is parsed once for all of them, so a file none can read is one finding.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
-  the rules' reading of Rust and of the lists of `ci/`, the command lines,
+  the rules' reading of Rust, of the lists of `ci/` and of the owner table, the command lines,
   the machine's files, a fold's sides and locks, a bless's list and the
   bench's timelines each have a fuzz target; so do the dependency rules
   over any manifest, lock or record, and what the deps stage reads --

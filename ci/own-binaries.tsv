@@ -3,9 +3,9 @@
 # binaries by CARGO_BIN_EXE_<name> alone, never another build's by its path,
 # whose replacement by a step built beside it no step would see
 # (CONTRIBUTING.md §10, decision 0144, point 2). Each line: <path>, a tab,
-# then why it names one. Held by the contract stage (check_own_binaries),
-# which fails a source that names one and is not here, and an entry whose
-# source names none any more.
+# then why it names one. Held by the lint stage's rule (atomos_conformance,
+# binaries.rs), which fails a source that names one and is not here, and an
+# entry whose source names none any more.
 # Data: each row is a source that names a build directory without starting
 # from it -- a fact, not a breach.
 # kind: data
@@ -13,3 +13,4 @@
 crates/atomos-manual-build/tests/tasks.rs	Lays out a target directory of its own, in the test's temporary directory, as cargo lays one out, and hard-links its own crate's binary (CARGO_BIN_EXE_atomos-manual-build) into it: the path is that planted tree's, not the build's.
 crates/atomos-ci/src/allotment.rs	The allotment's tests name the coverage stage's build directory as the planner does, the key two builds are kept apart by; nothing is started from it.
 crates/atomos-ci/src/plan.rs	The planner names the build directory each stage builds into, which the allotment keeps two builds apart by, and its tests hold it; nothing is started from it.
+crates/atomos-conformance/src/binaries.rs	The rule that holds this list names the paths it refuses, in its constants and in its own breakers and passers; nothing is started from them.

@@ -381,7 +381,10 @@ caller, `atomos-compositor`'s `shell::supervisor`, which starts the shell's
 components under §15.16 with their two sockets at 3 and 4 and nothing else
 of the compositor's, and, as §15.16 was widened, the input method's front
 end, `/usr/bin/fcitx5`, with its one socket at 3 and no network; in both,
-`Command` and the `exec` family stay refused. Past that one front end it is
+`Command` and the `exec` family stay refused -- inside the very function
+whose `#[expect]` lifts Clippy's refusal of `pidfd_spawn` as everywhere
+else, for the `lint` stage's rule of §7a rule 17 holds what a lift names to
+the rows that grant its file. Past that one front end it is
 not a way to run a program of the machine's, a shell or another's binary,
 and a third caller is a change to this paragraph and to the check that
 holds it. Which crates may start a
@@ -427,20 +430,35 @@ adopted ntpd-rs (Q-632). And it governs build paths, not the test environment �
 a reference implementation as an oracle, because a test runs on our machines and
 a build runs on the operator's.
 
-**Enforcement:** the `contract` stage rejects `std::process::Command` and its
-relatives anywhere outside test code, which is what makes "inside the binary" a
-rule rather than an aspiration: libc's `system` and `popen` among them;
-`posix_spawn` and `pidfd_spawn` too, but in the two files of `atomos-syscall`
-that make the call, the one launcher of `atomos-confinement` and the
-compositor's shell supervisor (§15.16) that ask it;
-the service manager's `StartTransientUnit`, but in the host-spawn service's
-`shell.rs`;
-and each under whatever name a `use` declaration brings it in by -- a group
-spanning lines, a glob of its module, a declaration in a function's body,
-the C library itself under another name, an `extern crate` included. Test code is a crate's
-`tests/` and `benches/` and a `#[cfg(test)]` module, read as the compiler
-reads comments and literals, not a directory named `tests` anywhere else;
-its breakers hold each way around it the research of 2026-12-20 found (§10).
+**Enforcement:** a way to start a program is refused at compile time by its
+resolved path, never looked for in the source's text (decision 0259 §14):
+Clippy's `disallowed-methods` refuses `std::process::Command::new`, the C
+library's `system`, `popen`, `exec` family, `fexecve`, `posix_spawn`,
+`posix_spawnp`, `fork`, `vfork`, `forkpty` and `clone`, and `atomos-syscall`'s `execv` and
+`pidfd_spawn`, however a `use` brings them in -- under another name, in a
+group, by a glob, through `extern crate` -- or a macro writes them, or a
+function pointer takes them, in a crate's tests as in its code; cargo-deny
+refuses `nix`, whose `exec` family is safe to call. Each refusal is a row of
+the one owner table, `ci/owners.tsv` (§7a rule 17), which names the files
+granted to lift it -- the handover's `exec` in `atomos-init` and
+`atomos-syscall`, the helpers' launcher of `atomos-confinement`, the
+compositor's shell supervisor (§15.16), the exceptions of §15 and the test
+kit's one way, `atomos_testkit::run` -- each lifting it by an `#[expect]`
+with its reason; the `lint` stage's rule of §7a rule 17 holds every lift to a
+granted file and every grant to a lift, and what each lift names to what its
+file is granted -- Clippy lifts a lint for all an attribute stands on, so
+that a lift granted `pidfd_spawn` would let `Command::new` and
+`libc::system` through beside it, and the rule finds each such path,
+however imported -- and the rows of the C library to
+the functions they name by a test of `atomos-syscall` that lifts each by
+name. What no path can refuse is the `lint` stage's rule `§3 starters`, over
+every Rust file of `crates/` and `fuzz/`: the service manager's
+`StartTransientUnit`, a method's name on the bus, named by no code outside
+its tests -- in a string, a byte or C string, a word or a macro's tokens --
+but the host-spawn service's `shell.rs`; no starter's system-call number
+handed to `syscall` -- `SYS_execve`, `__NR_execve` and their kin, or
+x86-64's number written out; and no starter of the C library's declared
+again in an `extern` block, by its name or its `link_name`. A test starts a program only through the test kit (§7).
 The `unsafe` stage verifies that
 `#![forbid(unsafe_code)]` is present in every crate root except the six
 exceptions' seven crates; that each of them carries `#![deny(unsafe_code)]`;
@@ -483,7 +501,14 @@ resolves those correctly. Where that still misfires, the dependency goes into
 `[package.metadata.cargo-machete] ignored = [...]` **with a comment saying
 why** — an unexplained ignore is how a real unused dependency hides. `cargo-audit` fails
 on known vulnerabilities. `cargo-deny` fails on incompatible licences, banned
-crates, and duplicate versions of the same crate.
+crates, duplicate versions of the same crate, and a dependency on any
+version at all (`wildcards = "deny"`), over the workspace's graph and the
+fuzz targets' alike. One exception is written in `deny.toml`:
+`allow-wildcard-paths`, which lets a path dependency of a crate never
+published go without a version, as the fuzz targets name the workspace's
+crates by their paths. It is held to that: the `lint` stage's rule of §7a
+rule 17 fails a path dependency, in any manifest of the repository, that
+names no crate of the workspace under `crates/`.
 The `deps` stage fails when a direct dependency in any `Cargo.toml` has no
 corresponding entry under `docs/decisions/`.
 
@@ -2171,8 +2196,9 @@ is rich in what a service *is*, not in how much of the baseline it may skip.
 So the rule reads in full: **everything the underlying thing can do, minus
 everything the project has already decided.**
 
-**Enforcement:** the `contract` stage, which already fails a generated unit
-missing a baseline directive, and review. What review asks of a base module is
+**Enforcement:** the `lint` stage's rules of `atomos-conformance` -- §12
+baseline, the unit module's baseline matched to its page's table, and §12 one
+unit writer -- and review. What review asks of a base module is
 the inverse of what it asks of a user-facing field: not *which combinations
 does this create*, but *which caller will have to write its own because this
 cannot express what they need*.
@@ -2298,13 +2324,14 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
    crate of the workspace's own, named for what it holds: `atomos-epoch`,
    whose `Epochs` every build script that works out a cache epoch asks.
 
-**Enforcement:** the `contract` stage fails a `src/bin/`, a crate README, a
-source file without its `//!` (`check_module_docs`; a file another
-`include!`s, where rustc refuses an inner doc, says it in a plain comment), a
-non-Rust file under `src/`, a path that reaches into another crate's
+**Enforcement:** the `lint` stage's rule §5d rule 5 (`atomos-conformance`)
+fails a source file of `src/` without its `//!` (a file another `include!`s,
+where rustc refuses an inner doc, says it in a plain comment); the `contract`
+stage fails a `src/bin/`, a crate README, a non-Rust file under `src/`, a path that reaches into another crate's
 `src/` or `tests/` (`check_data_places`, against `ci/data-places.tsv`, which
-only shrinks: four files that read another crate's source as source), and a
-`fn` or a `const` two build scripts both define (`check_shared_helpers`).
+only shrinks: four files that read another crate's source as source); the
+`lint` stage's rule §5d rule 8 of `atomos-conformance` fails a `fn` or a
+`const` two build scripts both define.
 Stage 1's conformance rule `C-FORM-2` (decision 0286) reads every crate root
 -- a library's, a program's, a build script and each test, bench and example
 target -- and fails one whose attributes stand out of rule 6's order, and a
@@ -2340,12 +2367,14 @@ lint level a root sets but §3's.
 
 **Enforcement:** `clippy::self_named_module_files` and
 `clippy::partial_pub_fields` at `deny` in `[workspace.lints.clippy]`;
-`contract` counts lines against the list; `check_public_surfaces` fails a
+the `lint` stage's rule of §5d rule 10 (`atomos-conformance`) counts lines
+against the list; its rule of §5d rule 11 fails a
 `pub use`, in a module a caller can reach, of an item whose own module a
-caller can reach too, any `pub use atomos_*`, and a foreign re-export below a
-crate's root or without its comment; `contract` fails an
-undocumented item visible beyond its module (`check_item_docs`: a field is no
-item, and `missing_docs` holds those a crate exports).
+caller can reach too, any re-export of another workspace crate's item, and a
+foreign re-export below a crate's root or without its comment; the `lint`
+stage's rule §5d rule 13 (`atomos-conformance`) fails an undocumented item
+visible beyond its module (a field is no item, and `missing_docs` holds those
+a crate exports).
 
 ### Names
 
@@ -2388,27 +2417,26 @@ item, and `missing_docs` holds those a crate exports).
 21. **A test is named as the sentence it proves.** No `test_` prefix; a test
     per case file or per module reads as a sentence too.
 
-**Enforcement:** in `contract`, `check_identifier_words`, beside the
-language check of §1, fails an identifier with an abbreviation the glossary
-does not list (`idx`, `msg`, `buf`, `cfg`, `err`, `img`), an `-ize` or `-yze`
-stem or an American form (`color`, `center`, `dialed`, `armor`) that
+**Enforcement:** in `lint`, `atomos-conformance`'s rules of the names, read
+from the files the index holds: §5d rules 14 and 15, beside the language check
+of §1, fail an identifier with an abbreviation the glossary does not list
+(`idx`, `msg`, `buf`, `cfg`, `err`, `img`), an `-ize` or `-yze` stem or an
+American form (`color`, `center`, `dialed`, `armor`) that
 `ci/foreign-words.tsv` does not cover, and an entry there that covers nothing;
-`check_text_methods` an `as_str(self)` or `name(self)` that returns a
-`&'static str`, and a `shown`, `described` or `describe` that returns text;
-`check_module_names` a module of `coherence/` or `expectations/` that is
-named for no module of `schema/` and is not on `ci/cross-block-modules.tsv`,
-and two sibling modules apart only by inflection;
-`clippy::redundant_test_prefix` at `deny`; `check_parser_names` a function
-`parse` or `from_text` visible beyond its module, and a fuzz target `read_*`
-that calls no `read`, against `ci/parser-names.tsv`, a list of data whose
-stale rows fail and whose debts expire (§10). In `lint`,
-`atomos-conformance`'s rules §5d rule 16 bindings fail a value bound as `e`
-or `err`, §5d rule 16 a `…Error` type name outside the tests, §5d rule 22
-impls a hand-written `impl Error` against `ci/hand-written-errors.tsv`, which
-only shrinks, §5d rules 20 and 29 a module named `tests` without
-`#[cfg(test)]`, and §5d rule 21 a test name of fewer than three words.
-Whether a `why` binds a `String` the compiler alone knows, and review holds
-it.
+§5d rule 18 an `as_str(self)` or `name(self)` that returns a `&'static str`,
+and a `shown`, `described` or `describe` that returns text; §5d rule 19 a
+module of `coherence/` or `expectations/` that is named for no module of
+`schema/` and is not on `ci/cross-block-modules.tsv`, and two sibling modules
+apart only by inflection; §5d rule 17 a function `parse` or `from_text`
+visible beyond its module, and a fuzz target `read_*` that calls no `read`,
+against `ci/parser-names.tsv`, a list of data whose stale rows fail and whose
+debts expire (§10); §5d rule 16 bindings a value bound as `e` or `err`,
+§5d rule 16 a `…Error` type name outside the tests, §5d rule 22 impls a
+hand-written `impl Error` against `ci/hand-written-errors.tsv`, which only
+shrinks, §5d rules 20 and 29 a module named `tests` without `#[cfg(test)]`,
+and §5d rule 21 a test name of fewer than three words; and
+`clippy::redundant_test_prefix` is at `deny`. Whether a `why` binds a
+`String` the compiler alone knows, and review holds it.
 
 ### Writing
 
@@ -2466,18 +2494,20 @@ method outside the tests, and in an implementation of the workspace's own
 trait, naming the form that says its error; in `lint`,
 `atomos-conformance`'s rules §5d rule 22 strings fail a `Result<…, String>`
 or `Result<…, &str>` in non-test library code against
-`ci/string-errors.tsv`, which only shrinks, and §6 causes an error whose
-message prints what it returns as `source()`; `contract` fails
-`#[non_exhaustive]`, `#[macro_use]` and an `unreachable!` without its
-message (`check_attributes`), and in
-`check_shared_helpers` a journal priority written as the digits `<N>` at the
+`ci/string-errors.tsv`, which only shrinks, §6 causes an error whose
+message prints what it returns as `source()`, and §5d rule 27 and §5d
+rule 28 a journal priority written as the digits `<N>` at the
 start of a string, an `eprint!` of a program that writes the journal on its
 standard error outside its `say` (rule 27), bytes written as hexadecimal by
 hand -- a format of one byte as two digits and nothing else, a table of the
 sixteen -- and the kernel's mount table named outside `atomos-mounts` (rule
-28). In `lint`, `atomos-conformance`'s rules §5d rule 24 and §5d rule 25
-fail a derive list out of rule 24's order and an import out of rule 25's
-groups, read from the syntax tree of every Rust file the index holds, and
+28); §5d rule 23 fails an `allow` or an `expect` without its reason -- an
+`expect` and one a `cfg_attr` applies too, which Clippy's lint does not hold
+-- and §3's `allow(unsafe_code)` without its comment; §5d rule 26 fails
+`#[non_exhaustive]`, `#[macro_use]` and an `unreachable!` without its
+message; and §5d rule 24 and §5d rule 25 fail a derive list out of rule 24's
+order and an import out of rule 25's groups, read from the syntax tree of
+every Rust file the index holds, and
 `cargo xtask ci --fix` mends what they find, then runs `cargo fmt`: rustfmt
 leaves a derive list as written, and its `group_imports` is unstable, which
 §2 rules out. Before it writes a file or starts rustfmt, the fix looks at
@@ -2917,15 +2947,15 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     procedural macros. The macros adopted with minijinja that break the
     rule are debt, kept on the list below only until they are rewritten.
 
-**Enforcement of rule 46:** in `contract`, `check_macros`:
-`ci/macros.py` reads every crate's Rust files and the fuzz targets for
-`macro_rules!`, comments and literals masked, and the manifests for
+**Enforcement of rule 46:** in `lint`, the rule of §5d rule 46 macros
+(`atomos_conformance`) reads every crate's Rust files and the fuzz targets
+for `macro_rules!`, from their tokens, and the manifests for
 `proc-macro = true`, which fails outright. Every file that defines macros is
 a row of `ci/macros.tsv`: its count, met exactly, and its reason --
 `generated:`, `repetition:` or `debt:`. A new macro is a new row someone
-reads; a macro gone lowers its row; the list only shrinks. The script asks
-itself its fixed cases before it reads the tree. Whether a repetition is one,
-and that no macro is a language of its own, review holds.
+reads; a macro gone lowers its row; the list only shrinks. The rule's tests
+answer the fixed cases of the script it replaced. Whether a repetition is
+one, and that no macro is a language of its own, review holds.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
@@ -2948,9 +2978,9 @@ than three words; and of §5d rule 33 an `ignore` reason of neither form that
 in `tests/`; in `contract`, `check_data_places` a file of a crate's `tests/`
 that is no Rust
 and is in neither `tests/fixtures/<topic>/` nor `tests/golden/<id>/`, but for
-proptest's own `*.proptest-regressions`; `check_shared_helpers` a key only a
-build's record has -- `outputs`, `hardware_warnings`, `initramfs`, `steps`,
-`tooling` -- written as a JSON key, in a literal or a `json!`, outside
+proptest's own `*.proptest-regressions`; `lint`'s rule §5d rule 32 build
+record of `atomos-conformance` a key only a build's record has -- `outputs`,
+`hardware_warnings`, `initramfs`, `steps`, `tooling` -- written as a JSON key, in a literal or a `json!`, outside
 atomos-engine's manifest module (rule 32; a record of `requirements` alone
 is beyond it, since the doctor's answer has that key too, and review holds
 it); `check_property_cases` a case count
@@ -3622,11 +3652,11 @@ or `/run/systemd`, the local configuration where its administrator, or a
 foreign package's script, enables units. On the build VMs, Microsoft
 Defender enables a socket there, and three oracle tests failed on it
 (2026-12-18). The vendor directory is still the machine's: a foreign
-package that shipped a static link there would be read. The `contract`
-stage refuses a verifier started anywhere else, by the program's name or
-path and `verify` in one statement or one script
-(`check_shared_helpers`). A name held in a constant first is beyond the
-check; review holds it. An oracle that asks of a tree asks of one of
+package that shipped a static link there would be read. The `lint` stage
+refuses a verifier started anywhere else, by the program's name or path and
+`verify` in one statement or one script (`atomos-conformance`'s rule §7 unit
+verifier). A name held in a constant first is beyond the rule; review holds
+it. An oracle that asks of a tree asks of one of
 the test's own and never walks the machine's: a directory of the test's own
 bound over `/run` in a mount namespace, not the machine's `/run`. A walk of
 the machine's `/run` crossed into a FUSE mount of a person's session there
@@ -3845,10 +3875,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   is on no list. Generated code is not measured:
   `crates/atomos-wayland-protocols/src/generated/` holds only a generator's
   output, never edited by hand (roadmap M22.74, the Wayland protocols'
-  code), held byte for byte to its generator by the contract stage
-  (`check_protocol_code_generated`), while the generator is measured as all
-  code is. That directory alone: the same check refuses a `src/generated/`
-  in any other crate, which coverage would measure. A line is covered by a test that claims something of
+  code), held byte for byte to its generator by the crate's own test
+  (`tests/generated.rs`), while the generator is measured as all
+  code is. That directory alone: the lint stage's rule of M22.74 refuses a
+  `src/generated/` in any other crate, which coverage would measure. A line is covered by a test that claims something of
   what it does, never by rewriting it out of sight: an arm folded into one
   line with another runs untested. A state that cannot occur is made
   unrepresentable, or where it stands says why it cannot; one a raw read can
@@ -4432,6 +4462,33 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     carrying `#[expect]` with its reason; a dependency or a feature is
     refused declaratively over the resolved graph (cargo-deny's
     `wrappers` and `[[bans.features]]`). A text scan is neither.
+    Every such refusal is a row of **one owner table**, `ci/owners.tsv`:
+    what is refused -- a method, a type, a macro or a crate --, the files
+    granted to lift it (or the crates that may wrap the crate), whether
+    every crate can name its path, and why. `clippy.toml`'s three lists and
+    `deny.toml`'s `deny` list are generated from it between their `BEGIN`
+    and `END` lines by `cargo xtask ci --fix`, never written by hand; the
+    `lint` stage's rule of this paragraph (`atomos_conformance::owners`)
+    fails a file that is not what the table generates, a lift of
+    `clippy::disallowed_*` in a file no row of its kind grants, a grant
+    whose file lifts nothing, and a path inside an item that lifts
+    `disallowed_methods` that names a row's function the row does not grant
+    the file (Clippy lifts a lint for all an attribute stands on, not for
+    one path: the path is read through the file's imports, and the tester's
+    machine is held to the three programs §15.9 names), and the ways around
+    the refusals: a lift or
+    lowering of the group that holds them (`clippy::style`, `clippy::all`,
+    `warnings`), a lint named by a macro's variable, a Clippy configuration
+    but the root's, and a variable of Clippy's named in Cargo's
+    configuration or a build script. The `clippy` stage gives the three
+    lints their level last on Clippy's command line, so no manifest's
+    `[lints]`, workspace lint or `rustflags` lowers them. A row whose path resolves only where its crate is
+    a dependency (`where-depended`) is refused by Clippy in those crates
+    alone, and a misspelt one there refuses nothing: the C library's rows
+    are proved to resolve by atomos-syscall's test that names each, and
+    every other such row is the table's review's. The `clippy` stage holds
+    the fuzz targets, which are no member of the workspace, to the table's
+    three lints alone, and cargo-deny their graph to its crates.
 
 **Enforcement:** review holds this section until its gates land, each in
 the CI's driver with its breakers: the traceability check (M0.131),
@@ -5152,7 +5209,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10); no product code lifting Clippy's `unwrap_used` or `expect_used` (§6); an error's form: no binding `e` or `err` and its name (§5d rule 16), its derive (§5d rule 22 impls), a library's error typed (§5d rule 22 strings), its cause said once (§6 causes), said whole where reported (§5d rule 39) and no error a secret passes through holding a cause that could echo it (§6 secret causes); how a test is written: its name a sentence (§5d rule 21), its one module (§5d rules 20 and 29), a helper written once (§5d rule 30), an ignored test an oracle a group runs or a measurement (§5d rule 33); and the tests' inventory: every module's golden cases (Q-230), every module named by a test (§7 test levels), the core paths (§7 core), and the test kinds' table (§7 test kinds): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (§7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (§3 starters), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10); no product code lifting Clippy's `unwrap_used` or `expect_used` (§6); an error's form: no binding `e` or `err` and its name (§5d rule 16), its derive (§5d rule 22 impls), a library's error typed (§5d rule 22 strings), its cause said once (§6 causes), said whole where reported (§5d rule 39) and no error a secret passes through holding a cause that could echo it (§6 secret causes); how a test is written: its name a sentence (§5d rule 21), its one module (§5d rules 20 and 29), a helper written once (§5d rule 30), an ignored test an oracle a group runs or a measurement (§5d rule 33); the names of §5d rules 14 to 19, a suppression's reason (§5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (§5d rule 26), every source file's `//!` and every item's doc beyond its module (§5d rules 5 and 13), one public path an item (§5d rule 11), no file over 3,000 lines but those listed (§5d rule 10) and no path of the test build's directory in a source but those listed (§10 own binaries), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (§5d rule 46 macros) and generated code in the protocols' crate alone (M22.74), a helper two places need written once (§5d rules 8, 27, 28 and 32, §7 unit verifier), a name made by the one framed digest (§13 digests) and the hardening of the units atomos writes (§12); and the tests' inventory: every module's golden cases (Q-230), every module named by a test (§7 test levels), the core paths (§7 core), and the test kinds' table (§7 test kinds): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -5456,8 +5513,9 @@ binary another step's build linked there. A test starts its own crate's
 binaries by `CARGO_BIN_EXE_<name>` alone, never a binary of the test build's
 directory -- `target/debug`, coverage's `llvm-cov-target` -- by its path,
 whose replacement by a step built beside it no step would see;
-`check_own_binaries` holds it, a source that names such a path for another
-reason listed with why in `ci/own-binaries.tsv`. The release build, which
+the `lint` stage's rule of §10 own binaries (`atomos-conformance`) holds it,
+a source that names such a path for another reason listed with why in
+`ci/own-binaries.tsv`. The release build, which
 the effect stage's acceptance tests start, is no test step's. A step whose
 cargo command differs from one asked before only in the arguments it hands
 the programs -- an oracle group naming its tests -- is not asked again: the
@@ -7256,12 +7314,14 @@ that no two lists of fields feed one stream of bytes and no name of one kind
 is a name of another. A key hashed from a formatted string, or a
 length-prefixing written once more by hand, is a second way of saying the
 same thing (§5a). So is every other thing atomos names by its parts -- a
-disk's identifiers, a profile's UUID, a test's device key. The contract stage holds it the other
-way round, not by the shapes a hand framing takes: a source a build
-compiles that computes a SHA-256 itself is a row of `ci/digests.tsv`, which
-says why -- the digest of one value's own bytes, bytes a named standard lays
-out, or a name a program outside the workspace computes alike -- and a
-source not there fails.
+disk's identifiers, a profile's UUID, a test's device key. The `lint`
+stage's rule of §13 digests (`atomos-conformance`) fails a length fed to a
+digest by hand outside the framing, and holds the rest the other way round,
+not by the shapes a hand framing takes: a source a build compiles that
+computes a SHA-256 itself is a row of `ci/digests.tsv`, which says why --
+the digest of one value's own bytes, bytes a named standard lays out, or a
+name a program outside the workspace computes alike -- and a source not
+there fails, as does a row whose source computes none.
 
 There is **one store**, a file per key. A btrfs backend was foreseen when the
 tree being built lived on disk and a subvolume snapshot would have made "the
@@ -7489,14 +7549,16 @@ systemd, where its expiry watch restarts a unit — through atomos's own
 client, `atomos-dbus`, synchronous, each on a thread of its own, every wait
 bounded ([decision 0150](docs/decisions/0150-atomos-dbus.md), amending
 [decision 0041](docs/decisions/0041-libdbus.md), Q-152, Q-552): outside the
-desktop, no executor runs anywhere but inside `atomos-oci`.
+desktop, no executor runs anywhere: `atomos-oci` is synchronous too, and
+cargo-deny refuses every runtime crate in every crate (`ci/owners.tsv`).
 
 **The atomos Desktop is the other side of this paragraph, and says so.** A
 GTK program *is* an event loop: GLib's main loop dispatches input, drawing,
 D-Bus and timers on one thread, and a program that blocks it freezes its
-window. So the desktop's crates (`ci/legacy.sh`'s `DESKTOP_CRATES`) may
-write `async`, and only for futures that run on **GLib's own main
-context** -- `glib::spawn_future_local`, GIO's `*_future` calls, a blocking
+window. So the desktop's crates -- those the owner table lets depend on
+GLib or a binding built on it, `ci/owners.tsv`'s rows of `glib`, `gio`,
+`gtk4` and their kin -- may write `async`, and only for futures that run
+on **GLib's own main context** -- `glib::spawn_future_local`, GIO's `*_future` calls, a blocking
 step moved off the loop by `gio::spawn_blocking` -- with no executor of
 their own and no runtime crate (`tokio`, `async-std`, `smol`) below
 them: the one executor desktop code runs is GLib's (`futures-executor` is linked
@@ -7548,10 +7610,19 @@ the namespaces' sysctls -- and never on an error code or a behaviour no
 manual promises: the kernel changes those between releases, and a sandbox
 that depended on one would break with an update nobody here made.
 
-**Enforcement:** the `contract` stage fails on `async fn` or `.await` outside
-`atomos-oci` and the crates of `DESKTOP_CRATES`, on an async runtime dependency
-outside `atomos-oci` — `zbus` and its executor among them, in a desktop crate
-too — and on a public `async fn` inside `atomos-oci`.
+**Enforcement:** by construction over the resolved dependency graph
+(decision 0259 §14, measurement 0182): the owner table (`ci/owners.tsv`, §7a
+rule 17) has cargo-deny refuse every async runtime and executor --
+`tokio`, `async-std`, `smol`, `async-executor`, `async-io`, `pollster`,
+`futures` -- and `zbus` and `zvariant` in every crate, and `futures-executor`
+in every crate but `glib`, so that the one executor any crate can run a
+future on is GLib's main context; and it refuses GLib and every binding
+built on it -- each gives its dependents GLib as `glib`, and
+`glib::MainContext::block_on` with it -- to every crate but the desktop's
+and the bindings' own, so that no crate outside the desktop can run a
+future at all. An `async fn` with no executor does
+nothing; one that hand-writes an executor of its own is held by review, as
+no construction refuses a few lines of the standard library's `Wake`.
 
 ## §14a Every target is optimised for where it runs
 
@@ -7787,7 +7858,9 @@ when apt left:
    It does not widen: two commands, one hypervisor with its firmware and
    its TPM emulator with what manufactures it, one file --
    `crates/atomos-cli/src/testing/qemu.rs`, which starts `QEMU`, `SWTPM` and
-   `SWTPM_SETUP` and nothing else, as the contract stage holds it -- whose
+   `SWTPM_SETUP` and nothing else, as the `lint` stage's rule of §7a rule 17
+   holds it: each `Command::new` the file's lifts name is called with one of
+   the three constants -- whose
    paths, what QEMU is told of a machine and what `swtpm` and
    `swtpm_setup` are told of a TPM are named once, in `atomos-qemu`
    (`machine::Machine::arguments`, `tpm`), by which the acceptance tests'
@@ -7909,17 +7982,17 @@ when apt left:
     environment (`LC_ALL=C.UTF-8`, `TZ=UTC`, the caller's locale and what
     `cargo run` set removed, mask `022`), its output to its job's log, to a
     deadline after which its group is sent TERM and then KILL. Only that
-    module starts one: `atomos-conformance`'s rule of this paragraph reads
-    every other file of the workspace's tooling crates from its syntax tree
-    -- a renamed import, a glob, `libc`'s `system` or `fork` included -- and
-    fails on any that names `std::process::Command` or a call that starts
-    a program, of the C library, of `nix` or of atomos's own system calls
-    (`atomos_syscall`'s `execv`, a raw `syscall`, `SYS_execve`). Every file
-    under a crate's `src/` is its code, `src/tests/` too; and what the
-    compiler would take unread is refused: a symbolic link, an `include!`
-    or `#[path]` module of anything but the crates' own Rust, a path a
-    macro assembles from its variable. The `contract` stage's check of §3
-    holds the rest of the workspace as before.
+    module starts one: it is the one file of the CI's crates that
+    `ci/owners.tsv` grants to lift Clippy's refusal of
+    `std::process::Command::new`, which with the C library's starters and
+    `atomos-syscall`'s is refused in every crate of the workspace by its
+    resolved path -- a renamed import, a glob, a macro's expansion, an
+    `include!`d file, a function pointer alike -- and the CI's tests make a
+    program's command through `atomos_testkit::run`, as every test does
+    (§3's Enforcement, §7a rule 17). This replaced, on 2026-12-23
+    (roadmap M0.85), the rule of `atomos-conformance` that read the four
+    tooling crates' syntax for the same paths beside the `contract` stage's
+    scan of the rest: one construction holds every crate.
 16. **The compositor may start the shell's components** ([Q-641](docs/QUESTIONS.md),
     granted by the owner on 2026-12-21; the desktop rulebook's R22.34 and
     R22.38) -- only `atomos-compositor`'s `shell::supervisor`, and only one
@@ -7978,8 +8051,9 @@ grants it. Until then, the rule applies.
 
 **An exception you grant yourself is a rule violation.**
 
-**Enforcement:** the `unsafe` and `contract` stages carry exactly these
-allowlist entries and no others -- the sixteenth's is one file,
+**Enforcement:** the `unsafe` stage and the owner table, `ci/owners.tsv`
+(§7a rule 17), whose grants the `lint` stage holds, carry exactly these
+entries and no others -- the sixteenth's is one file,
 `atomos-compositor/src/shell/supervisor.rs` -- and more that are test
 environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
 acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
@@ -8004,8 +8078,8 @@ keeping the original under `/run` until the mend puts it back. A unit of a
 name the image never carries -- a push socket on a machine updated by stick
 alone -- overrides nothing and may be written whole; each such breaker is
 named in the contract test with why. And `atomos-ci/src/process.rs` starts
-the programs of the CI, by §15.15. Adding an allowlist entry is a visible diff in
-`ci/legacy.sh`, which is the point.
+the programs of the CI, by §15.15. Adding an entry is a visible row of
+`ci/owners.tsv`, which is the point.
 
 ## §16 Applicability
 

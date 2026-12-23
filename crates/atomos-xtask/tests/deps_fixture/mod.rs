@@ -5,7 +5,9 @@
 //! and stage 1's, which read the same crates -- a cargo of the test's own
 //! whose tools pass, and a current advisory snapshot. Its crates carry
 //! what stage 1's rules hold every crate to: a row of the test kinds'
-//! table (§7). The stage's findings are tested in `atomos-ci`'s own tests.
+//! table (§7), its `//!` (§5d rule 5), and the owner table's region in
+//! `deny.toml` (§7a rule 17). The stage's findings are tested in
+//! `atomos-ci`'s own tests.
 //! Its `atomos-epoch` member is what the resolved features' job holds the
 //! workspace to: the file the cache epochs read, written by the driver's
 //! own program (decision 0159's amendment of 2026-12-22).
@@ -83,7 +85,16 @@ pub(crate) fn workspace(root: &Path) {
             "ci/deny-shipped.toml",
             "[[bans.features]]\ncrate = \"clap_builder\"\ndeny = [\"color\"]\n",
         ),
-        ("deny.toml", "[licenses]\nallow = [\"Apache-2.0\"]\n"),
+        (
+            "deny.toml",
+            concat!(
+                "[licenses]\nallow = [\"Apache-2.0\"]\n\n[bans]\n",
+                "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, \
+                 never these lines\n",
+                "deny = [\n]\n",
+                "# END ci/owners.tsv\n",
+            ),
+        ),
         (
             "CONTRIBUTING.md",
             "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n",
@@ -98,7 +109,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-alpha/src/lib.rs",
-            "#![forbid(unsafe_code)]\n",
+            "//! The library.\n\n#![forbid(unsafe_code)]\n",
         ),
         ("crates/atomos-cli/Cargo.toml", &cli),
         (
@@ -107,7 +118,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-epoch/src/lib.rs",
-            "#![forbid(unsafe_code)]\n",
+            "//! The epochs.\n\n#![forbid(unsafe_code)]\n",
         ),
         // The crate a secret passes through, which \u{a7}6 secret causes reads.
         (
@@ -116,11 +127,11 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-secret/src/lib.rs",
-            "#![forbid(unsafe_code)]\n",
+            "//! The secrets.\n\n#![forbid(unsafe_code)]\n",
         ),
         (
             "crates/atomos-cli/src/main.rs",
-            "#![forbid(unsafe_code)]\n\nfn main() {}\n",
+            "//! The program.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
         ),
         (
             "crates/atomos-xtask/Cargo.toml",

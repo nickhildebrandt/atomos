@@ -1524,6 +1524,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "pidfd_spawn, whose children this test watches (ci/owners.tsv)"
+    )]
     fn a_watched_wait_that_answers_in_time_leaves_its_child_as_it_is() {
         use std::os::fd::AsFd as _;
 
@@ -1552,6 +1556,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "pidfd_spawn, whose children this test watches (ci/owners.tsv)"
+    )]
     fn a_watched_wait_past_its_bound_ends_with_its_child_killed() {
         use std::os::fd::AsFd as _;
 

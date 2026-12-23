@@ -29,6 +29,23 @@
 //! - **§5d rule 24**, a derive's order: std's traits in std's order, then
 //!   serde's, then any other crate's by name, then the error derive
 //!   ([`order::DERIVES`]).
+//! - The rules of structure the `contract` stage held: **§7a rule 17**,
+//!   one owner table -- `clippy.toml`'s and `deny.toml`'s refusals what
+//!   `ci/owners.tsv` generates, every lift in a file the table grants and
+//!   naming only what it grants, every path dependency a crate of the
+//!   workspace ([`owners`]); **§3 starters**, no program started a way the
+//!   table cannot refuse ([`starters`](self)); **§5d rules 5, 10, 11, 13,
+//!   23 and 26** and **§10 own binaries**, a file's docs, its length, one
+//!   public path an item, a suppression's reason and no test build's path
+//!   but those listed ([`rustdoc`](self), [`lengths`](self),
+//!   [`surfaces`](self), [`attributes`](self), [`binaries`](self));
+//!   **§5d rules 14 to 19**, the names ([`names`](self)); **§5d rule 46
+//!   macros** and **M22.74**, the macros on their list and generated code
+//!   in its one directory ([`macros`](self), [`generated`](self)); **§5d
+//!   rules 8, 27, 28 and 32** and **§7 unit verifier**, a helper written
+//!   once ([`helpers`](self)); **§13 digests**, a name made by the one
+//!   framing ([`digests`](self)); and **§12**, the hardening of the units
+//!   atomos writes ([`hardening`](self)).
 //! - **§5d rule 25**, a scope's imports: one run of four groups -- std;
 //!   external and workspace crates; crate, super and what the file
 //!   declares; re-exports -- a blank line between two groups and none
@@ -102,12 +119,6 @@
 //! - **§6**, no `unwrap` or `expect` outside the tests: no product code
 //!   lifts Clippy's `unwrap_used` or `expect_used`, which the clippy
 //!   stage's pass over the product's code denies ([`panics`](self));
-//! - **§15.15**, one place starts a program: in the workspace's own tasks --
-//!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
-//!   `atomos-manual-build` -- no code outside the tests names a way to start
-//!   one but `atomos_ci::process`, the exception's one module; and their
-//!   tests make a program's command only through `atomos_testkit::run`
-//!   (§7, as Clippy holds the workspace) ([`programs`](self)).
 //! - **§8**, every internal link, anchor, reference and reference definition
 //!   of every page resolves ([`documents`]).
 //! - **§6a**, every entry of the warnings' catalogue has its page, listed in
@@ -142,28 +153,40 @@
 #![forbid(unsafe_code)]
 
 pub mod accepted;
+mod attributes;
+mod binaries;
 mod catalogue;
 mod change;
 pub mod commits;
 mod day;
+mod digests;
 pub mod documents;
 mod errors;
 mod form;
+mod generated;
 mod gtk;
+mod hardening;
+mod helpers;
 mod inventory;
+mod lengths;
 pub mod licences;
 mod listed;
 pub mod lists;
+mod macros;
 pub mod manifests;
 mod markers;
 mod motion;
+mod names;
 pub mod order;
+pub mod owners;
 mod panics;
 mod preconditions;
-mod programs;
 mod records;
+mod rustdoc;
 pub mod secret_scan;
 mod secrets;
+mod starters;
+mod surfaces;
 pub mod syntax;
 mod test_code;
 mod testing;
@@ -340,8 +363,8 @@ impl Class {
 #[derive(Debug, Clone, Copy)]
 pub struct Rule {
     /// The paragraph of CONTRIBUTING.md it holds, or the rulebook's rule,
-    /// which names it: `§15.15`, `R6.5`; or, for a rule that has one, its
-    /// stable id of decision 0279, which CONTRIBUTING writes beside the
+    /// which names it: `§3 starters`, `R6.5`; or, for a rule that has one,
+    /// its stable id of decision 0279, which CONTRIBUTING writes beside the
     /// rule's paragraph: `C-FORM-1`.
     pub paragraph: &'static str,
     /// What it holds, as a sentence.
@@ -371,8 +394,13 @@ pub enum Set {
     /// no secret printed, the desktop's one motion, no conflict's marker,
     /// an index's id naming one row, the bench's accepted slowdowns, no
     /// `unwrap` or `expect` outside the tests, an error's form, how a test
-    /// is written, and the inventory of the tests held to the tables and
-    /// lists that name it.
+    /// is written, the inventory of the tests held to the tables and lists
+    /// that name it, one public path an item, no file longer than the limit
+    /// and no path of the test build's directory but those listed, the
+    /// macros held to their list, generated code in its one directory, the
+    /// suppressions' reasons, the attributes and macros that hide nothing,
+    /// the modules' and items' docs, the names of §5d rules 14 to 19, the
+    /// helpers written once and the hardening of the units atomos writes.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -389,7 +417,8 @@ pub enum Set {
 pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
-    programs::RULE,
+    owners::RULE,
+    starters::RULE,
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
@@ -397,6 +426,28 @@ pub const RULES: &[Rule] = &[
     records::RULE,
     catalogue::RULE,
     accepted::RULE,
+    surfaces::RULE,
+    lengths::RULE,
+    binaries::RULE,
+    macros::RULE,
+    generated::RULE,
+    attributes::SUPPRESSIONS,
+    attributes::EXPLICIT,
+    rustdoc::MODULE_DOCS,
+    rustdoc::ITEM_DOCS,
+    names::WORDS,
+    names::PARSERS,
+    names::TEXT,
+    names::MODULES,
+    helpers::BUILD_SCRIPTS,
+    helpers::JOURNAL,
+    helpers::WRITTEN_ONCE,
+    helpers::RECORD,
+    helpers::VERIFIER,
+    digests::RULE,
+    hardening::BASELINE,
+    hardening::UNIT_WRITERS,
+    hardening::SWITCHES,
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
@@ -513,7 +564,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Case, Class, Finding, RULES, Rule, Set, Tree};
+    use super::{Case, Class, Finding, RULES, Rule, Set, Tree, owners};
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
     /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
@@ -533,7 +584,8 @@ mod tests {
             [
                 "\u{a7}5d rule 24",
                 "\u{a7}5d rule 25",
-                "\u{a7}15.15",
+                "\u{a7}7a rule 17",
+                "\u{a7}3 starters",
                 "\u{a7}5d.32",
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
@@ -541,6 +593,28 @@ mod tests {
                 "\u{a7}8 records",
                 "\u{a7}13",
                 "\u{a7}10",
+                "\u{a7}5d rule 11",
+                "\u{a7}5d rule 10",
+                "\u{a7}10 own binaries",
+                "\u{a7}5d rule 46 macros",
+                "M22.74",
+                "\u{a7}5d rule 23",
+                "\u{a7}5d rule 26",
+                "\u{a7}5d rule 5",
+                "\u{a7}5d rule 13",
+                "\u{a7}5d rules 14 and 15",
+                "\u{a7}5d rule 17",
+                "\u{a7}5d rule 18",
+                "\u{a7}5d rule 19",
+                "\u{a7}5d rule 8",
+                "\u{a7}5d rule 27",
+                "\u{a7}5d rule 28",
+                "\u{a7}5d rule 32 build record",
+                "\u{a7}7 unit verifier",
+                "\u{a7}13 digests",
+                "\u{a7}12 baseline",
+                "\u{a7}12 one unit writer",
+                "\u{a7}12 not switchable",
                 "C-FORM-1",
                 "C-FORM-2",
                 "C-ERROR-1",
@@ -769,7 +843,7 @@ mod tests {
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(places, sorted);
-        assert!(places.contains(&"crates/atomos-ci/"));
+        assert!(places.contains(&"crates/"));
     }
 
     proptest! {
@@ -785,21 +859,40 @@ mod tests {
             tree.insert("ci/bench-accepted.tsv", text.as_bytes());
             tree.insert("docs/planning/roadmap.md", text.as_bytes());
             tree.insert("docs/modules/any.md", text.as_bytes());
-            // The gtk-rs macros' list, which R6.5 finds absent otherwise.
+            // The gtk-rs macros' list, which R6.5 finds absent otherwise,
+            // and the macros' list, which rule 46 does.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
             // The oracle groups, which §5d rule 33 finds absent otherwise.
             tree.insert("ci/oracles.tsv", "");
             // The core's list, which the core's rule finds absent otherwise.
             tree.insert("ci/core-paths.tsv", "crates/atomos-ci/src/any.rs\tthe case's\n");
+            // The long files' and the own binaries' lists of exceptions,
+            // which their rules find absent otherwise.
+            tree.insert("ci/long-files.tsv", "");
+            tree.insert("ci/own-binaries.tsv", "");
+            tree.insert("ci/macros.tsv", "# none\n");
+            tree.insert("ci/digests.tsv", "");
+            // The names' lists, which \u{a7}5d rules 14 to 19 find absent
+            // otherwise.
+            for list in [
+                "ci/foreign-words.tsv",
+                "ci/parser-names.tsv",
+                "ci/cross-block-modules.tsv",
+            ] {
+                tree.insert(list, "# None.\n");
+            }
             // A finding is in a file read, or names a place of the docs or
-            // the deps rules this tree does not hold (D8), or is the records
-            // rule's saying that a record it reads is not there.
+            // the deps rules or the owner table's this tree does not hold
+            // (D8), or is the records rule's saying that a record it reads is
+            // not there.
             let deps = super::places(&super::of(Set::Deps));
             for finding in super::check(RULES, &tree) {
                 prop_assert!(
                     finding.path.starts_with("crates/")
                         || finding.path.starts_with("docs/")
                         || finding.path == "ci/bench-accepted.tsv"
+                        || [owners::TABLE, owners::CLIPPY, owners::DENY]
+                            .contains(&finding.path.as_str())
                         || deps
                             .iter()
                             .any(|place| !place.is_empty() && finding.path.starts_with(place))

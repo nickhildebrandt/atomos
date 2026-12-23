@@ -3,8 +3,8 @@
 # function called parse or from_text visible beyond its module, and a fuzz
 # target called read_* that calls no function named read. Each line: <path>,
 # a tab, then why the name stays. Held by the
-# contract stage, which fails such a name that is not here and an entry that
-# no longer names one.
+# lint stage's rule of 5d rule 17 (atomos-conformance), which fails such a
+# name that is not here and an entry that no longer names one.
 # Data: each row says why a parser's name, or its fuzz target's, is right for
 # what it reads; a row whose name is to change is a debt, its last day and row
 # before its why.

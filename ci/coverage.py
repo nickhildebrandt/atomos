@@ -423,9 +423,9 @@ def listed(path, says):
 
 # The protocols' generated code is not measured: the one rule for generated
 # code, whose reason CONTRIBUTING.md 7 states (roadmap M22.74). That crate's
-# alone, which the contract stage holds to its generator byte for byte and
-# which is the only one it lets hold generated code
-# (check_protocol_code_generated): another crate's src/generated/ is measured
+# alone, which its own test holds to its generator byte for byte
+# (tests/generated.rs) and which is the only one the lint stage's rule of
+# M22.74 lets hold generated code: another crate's src/generated/ is measured
 # as any of its code is.
 GENERATED = "crates/atomos-wayland-protocols/src/generated/"
 
