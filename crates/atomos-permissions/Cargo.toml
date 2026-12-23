@@ -15,6 +15,10 @@ domain = "foundation"
 # The one reader of an app's and a terminal's unit (decision 0227): a unit
 # of the person's own is never one it reads as theirs.
 atomos-peer = { workspace = true }
+# A unit as systemd's manager describes it, and the one judgement of
+# whether it is as the image installed it (R22.35), by which an app's
+# grant is remembered for its unit alone.
+atomos-systemd-client = { workspace = true }
 # A byte of a program's path written as two hexadecimal digits, in
 # systemd's escaped form (§5d rule 28).
 hex = { workspace = true }

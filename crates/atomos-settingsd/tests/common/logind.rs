@@ -24,7 +24,7 @@ use super::bus::Bus;
 
 /// The name systemd's manager owns, which its stand-in takes.
 const SYSTEMD: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, atomos_settingsd::logind::SYSTEMD);
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1");
 
 /// The person's graphical session, as logind names it.
 pub(crate) const SESSION: &str = "/org/freedesktop/login1/session/c1";

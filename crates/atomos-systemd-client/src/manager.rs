@@ -1,0 +1,436 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The manager's methods atomos calls, each a [`Call`] whose answer is
+//! read typed; its signal of a job's end; and its own properties.
+//!
+//! A unit is named by its name, as the manager's methods take it, and a
+//! job a method queued is answered as its object ([`Job`]): the manager
+//! answers once the job is queued, not once it has run, and says its end
+//! in `JobRemoved` to whoever subscribed ([`subscribe`], [`JobRemoved`]).
+
+use std::collections::VecDeque;
+use std::os::fd::OwnedFd;
+use std::time::{Duration, Instant};
+
+use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::names::{BusName, ObjectPath};
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
+
+use crate::call::{self, Call, Error};
+use crate::interface::{MANAGER, NAME, PATH};
+use crate::unit::{self, ActiveState, Listed, UnitPath};
+
+/// The manager's private socket, as a D-Bus address: the one root speaks
+/// to it on without a bus between (`systemctl` as root), there with the
+/// system bus stopped or hung too.
+pub const PRIVATE_SOCKET: &str = "unix:path=/run/systemd/private";
+
+/// How a job is queued beside those already queued (`systemctl
+/// --job-mode=`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Mode {
+    /// Refused where it conflicts with a job queued.
+    Fail,
+    /// Replaces a job it conflicts with.
+    Replace,
+    /// As [`Mode::Replace`], and no later job replaces it.
+    ReplaceIrreversibly,
+}
+
+impl Mode {
+    /// The mode as the manager spells it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Fail => "fail",
+            Self::Replace => "replace",
+            Self::ReplaceIrreversibly => "replace-irreversibly",
+        }
+    }
+}
+
+/// A job the manager queued: its object.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Job(ObjectPath);
+
+impl Job {
+    /// Its object.
+    #[must_use]
+    pub const fn path(&self) -> &ObjectPath {
+        &self.0
+    }
+
+    /// The job `body` answers, `(o)`.
+    fn read(body: &[Value]) -> Option<Self> {
+        match body {
+            [Value::ObjectPath(job)] => Some(Self(job.clone())),
+            _ => None,
+        }
+    }
+}
+
+/// The unit a process runs in, as `GetUnitByPIDFD` names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    /// The unit's object.
+    pub path: UnitPath,
+    /// The unit's name.
+    pub id: String,
+    /// The unit's invocation, sixteen bytes; empty where it has none.
+    pub invocation: Vec<u8>,
+}
+
+/// A call of the manager's method `member` with `body`, its answer read by
+/// `read`.
+fn manager_call<A>(
+    member: &'static str,
+    body: Vec<Value>,
+    read: fn(&[Value]) -> Option<A>,
+) -> Result<Call<A>, Error> {
+    let message = Message::method_call(PATH, member)?
+        .with_interface(MANAGER)?
+        .with_destination(NAME)?
+        .with_body(body)?;
+    Ok(Call::new(message, member, read))
+}
+
+/// The answer of a method that answers nothing.
+const fn nothing(body: &[Value]) -> Option<()> {
+    match body {
+        [] => Some(()),
+        _ => None,
+    }
+}
+
+/// `GetUnit`: the object of the unit `name`, where the manager has it
+/// loaded.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made; the call's answer
+/// is [`Error::NoSuchUnit`] where the unit is not loaded.
+pub fn unit(name: &str) -> Result<Call<UnitPath>, Error> {
+    manager_call("GetUnit", vec![name.into()], |body| match body {
+        [Value::ObjectPath(path)] => UnitPath::read(path),
+        _ => None,
+    })
+}
+
+/// `GetUnitByPIDFD`: the unit the process of `pidfd` runs in. The
+/// descriptor goes with the call; whoever must keep it passes a copy.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn unit_of_process(pidfd: OwnedFd) -> Result<Call<Placed>, Error> {
+    let call = manager_call("GetUnitByPIDFD", vec![Value::UnixFd(0)], |body| {
+        let [Value::ObjectPath(path), Value::String(id), invocation] = body else {
+            return None;
+        };
+        let invocation = invocation
+            .array()
+            .filter(|bytes| *bytes.element() == Type::Byte)?
+            .items()
+            .iter()
+            .filter_map(Value::byte)
+            .collect();
+        Some(Placed {
+            path: UnitPath::read(path)?,
+            id: id.clone(),
+            invocation,
+        })
+    })?;
+    Ok(call.carrying(vec![pidfd]))
+}
+
+/// A method that queues a job for the unit `name` in `mode`.
+fn queued(member: &'static str, name: &str, mode: Mode) -> Result<Call<Job>, Error> {
+    manager_call(member, vec![name.into(), mode.word().into()], Job::read)
+}
+
+/// `StartUnit`: the unit `name` started.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn start_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
+    queued("StartUnit", name, mode)
+}
+
+/// `StopUnit`: the unit `name` stopped.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn stop_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
+    queued("StopUnit", name, mode)
+}
+
+/// `RestartUnit`: the unit `name` restarted, or started where it does not
+/// run.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn restart_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
+    queued("RestartUnit", name, mode)
+}
+
+/// `TryRestartUnit`: the unit `name` restarted where it runs, and left as
+/// it is where it does not.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn try_restart_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
+    queued("TryRestartUnit", name, mode)
+}
+
+/// `FreezeUnit`: every process of the unit `name` frozen by its control
+/// group's freezer; answered once they are.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn freeze_unit(name: &str) -> Result<Call<()>, Error> {
+    manager_call("FreezeUnit", vec![name.into()], nothing)
+}
+
+/// `ThawUnit`: the processes of the unit `name` thawed.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn thaw_unit(name: &str) -> Result<Call<()>, Error> {
+    manager_call("ThawUnit", vec![name.into()], nothing)
+}
+
+/// `ListUnitsByPatterns`: the units loaded whose state of activation is
+/// one of `states` -- any, where none is given -- and whose name matches
+/// one of the glob `patterns` -- any, where none is given.
+///
+/// # Errors
+///
+/// [`Error::Value`] or [`Error::Message`] where the message cannot be
+/// made.
+pub fn units_by_patterns(
+    states: &[ActiveState],
+    patterns: &[&str],
+) -> Result<Call<Vec<Listed>>, Error> {
+    let words = states.iter().map(|state| state.word().into()).collect();
+    let states = Array::new(Type::String, words)?;
+    let globs = patterns.iter().map(|&pattern| pattern.into()).collect();
+    let patterns = Array::new(Type::String, globs)?;
+    manager_call(
+        "ListUnitsByPatterns",
+        vec![Value::Array(states), Value::Array(patterns)],
+        |body| match body {
+            [units] => units.array()?.items().iter().map(Listed::read).collect(),
+            _ => None,
+        },
+    )
+}
+
+/// `Subscribe`: the manager asked to send its signals -- `JobRemoved`,
+/// and the changes of its units' properties -- which it sends only while
+/// a client is subscribed, until the caller's connection ends.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn subscribe() -> Result<Call<()>, Error> {
+    manager_call("Subscribe", Vec::new(), nothing)
+}
+
+/// `StartTransientUnit`: the unit `name` made of `properties` -- each a
+/// property's name and its value, as `systemd.resource-control(5)` and
+/// its pages name them -- with no auxiliary unit, and started in `mode`.
+/// The unit's program is its caller's to name, so CONTRIBUTING §3 grants
+/// this call one caller, the Console's host service, which a rule of
+/// `atomos-conformance` holds.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn start_transient_unit(
+    name: &str,
+    mode: Mode,
+    properties: Vec<(&str, Value)>,
+) -> Result<Call<Job>, Error> {
+    let property = Type::Struct(vec![Type::String, Type::Variant]);
+    let auxiliary = Type::Struct(vec![Type::String, Type::Array(Box::new(property.clone()))]);
+    let properties = properties
+        .into_iter()
+        .map(|(name, value)| Value::Struct(vec![name.into(), Value::Variant(Box::new(value))]))
+        .collect();
+    let body = vec![
+        name.into(),
+        mode.word().into(),
+        Value::Array(Array::new(property, properties)?),
+        Value::Array(Array::new(auxiliary, Vec::new())?),
+    ];
+    manager_call("StartTransientUnit", body, Job::read)
+}
+
+/// The question to the bus of who holds the manager's name now
+/// (`org.freedesktop.DBus.GetNameOwner`), answered by its unique name: the
+/// name of the one connection a caller that must not believe a well-known
+/// name sends to, and hears the manager's signals from.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made; the call's answer
+/// is [`Error::Refused`] as `org.freedesktop.DBus.Error.NameHasNoOwner`
+/// where nobody holds it.
+pub fn owner() -> Result<Call<BusName>, Error> {
+    let message = Message::method_call(BUS_PATH, "GetNameOwner")?
+        .with_interface(BUS)?
+        .with_destination(BUS)?
+        .with_body(vec![NAME.into()])?;
+    Ok(Call::new(message, "GetNameOwner", |body| match body {
+        [Value::String(owner)] => BusName::read(owner).ok().filter(BusName::is_unique),
+        _ => None,
+    }))
+}
+
+/// The rule of the bus's word that the manager's name changed owner
+/// (`NameOwnerChanged` of systemd's name): for a caller that waits for
+/// the manager to come onto a bus ([`came`]).
+///
+/// # Errors
+///
+/// [`Error::Rule`]: never, for its fixed names.
+pub fn owner_changed() -> Result<MatchRule, Error> {
+    Ok(MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(BUS)
+        .and_then(|rule| rule.interface(BUS))
+        .and_then(|rule| rule.member("NameOwnerChanged"))
+        .and_then(|rule| rule.path(BUS_PATH))
+        .and_then(|rule| rule.argument(0, NAME))?)
+}
+
+/// Whether `message` is the bus's word that somebody holds the manager's
+/// name now: [`owner_changed`]'s signal, a new owner in it.
+#[must_use]
+pub fn came(message: &Message) -> bool {
+    message.kind() == Kind::Signal
+        && message.sender().is_some_and(|sender| *sender == BUS)
+        && message
+            .member()
+            .is_some_and(|member| *member == "NameOwnerChanged")
+        && matches!(
+            message.body(),
+            Ok([name, _, owner]) if name.string() == Some(NAME)
+                && owner.string().is_some_and(|owner| !owner.is_empty())
+        )
+}
+
+/// The manager's `Virtualization`: the hypervisor or container it runs in,
+/// as `systemd-detect-virt` names it; empty on bare hardware.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn virtualisation() -> Result<Call<String>, Error> {
+    call::get(PATH, MANAGER, "Virtualization", unit::text)
+}
+
+/// The rule of every `JobRemoved` the manager broadcasts.
+///
+/// # Errors
+///
+/// [`Error::Rule`]: never, for its fixed names.
+pub fn jobs_removed() -> Result<MatchRule, Error> {
+    Ok(MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(NAME)
+        .and_then(|rule| rule.interface(MANAGER))
+        .and_then(|rule| rule.member("JobRemoved"))?)
+}
+
+/// A job's end, as the manager says it (`JobRemoved(u id, o job, s unit, s
+/// result)`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobRemoved {
+    /// The job's number.
+    pub id: u32,
+    /// Its object.
+    pub job: Job,
+    /// The unit it was queued for.
+    pub unit: String,
+    /// How it ended: `done`, `canceled`, `timeout`, `failed`,
+    /// `dependency`, `skipped`, ... (`org.freedesktop.systemd1(5)`).
+    pub result: String,
+}
+
+impl JobRemoved {
+    /// The job's end `message` says, where it is the manager's
+    /// `JobRemoved` sent by `manager`, its unique name.
+    #[must_use]
+    pub fn read(message: &Message, manager: &str) -> Option<Self> {
+        let removed = message.kind() == Kind::Signal
+            && message.sender().is_some_and(|sender| *sender == manager)
+            && message.path().is_some_and(|path| *path == PATH)
+            && message
+                .interface()
+                .is_some_and(|interface| *interface == MANAGER)
+            && message
+                .member()
+                .is_some_and(|member| *member == "JobRemoved");
+        let body = message.body().ok().filter(|_| removed)?;
+        let [
+            Value::Uint32(id),
+            Value::ObjectPath(job),
+            Value::String(unit),
+            Value::String(result),
+        ] = body
+        else {
+            return None;
+        };
+        Some(Self {
+            id: *id,
+            job: Job(job.clone()),
+            unit: unit.clone(),
+            result: result.clone(),
+        })
+    }
+
+    /// Whether the job ran to its end (`done`).
+    #[must_use]
+    pub fn done(&self) -> bool {
+        self.result == "done"
+    }
+}
+
+/// Waits on `connection` -- subscribed ([`subscribe`]), with
+/// [`jobs_removed`]'s rule added -- for the end of `job`, as `manager`, the
+/// manager's unique name, says it, within `within`: `None` where it did not
+/// come in time. Whatever else arrives meanwhile is put on `deferred`, in
+/// order, for the caller to handle after.
+///
+/// # Errors
+///
+/// [`Error::Bus`] where the connection failed.
+pub fn ended(
+    connection: &mut Connection,
+    job: &Job,
+    manager: &str,
+    within: Duration,
+    deferred: &mut VecDeque<Message>,
+) -> Result<Option<JobRemoved>, Error> {
+    let deadline = Instant::now() + within;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let Some(message) = connection.receive(left)? else {
+            return Ok(None);
+        };
+        match JobRemoved::read(&message, manager).filter(|removed| removed.job == *job) {
+            Some(removed) => return Ok(Some(removed)),
+            None => deferred.push_back(message),
+        }
+    }
+}
