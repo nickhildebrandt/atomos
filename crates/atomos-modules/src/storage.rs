@@ -84,7 +84,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, Runs};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
@@ -94,7 +94,7 @@ use crate::systemd::{
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "storage";
+pub const ID: ModuleId = ModuleId::new("storage");
 
 /// The input a pool is under: `pool:data`, saying `encrypted` or `plain`,
 /// how many disks it has, `mirrored` or `single`, and `internal` or
@@ -253,7 +253,7 @@ const CREATE_LIMIT: &str = "3min";
 pub struct Storage;
 
 impl Module for Storage {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -265,7 +265,7 @@ impl Module for Storage {
         &["zfs-zed.service"]
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // ZFS's programs and its unit for `zed` are the `zfs` module's.
         &[systemfile::ID, systemd::ID, crate::zfs::ID]
     }

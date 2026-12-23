@@ -70,14 +70,14 @@ use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "hardening";
+pub const ID: ModuleId = ModuleId::new("hardening");
 
 /// Where the settings go. The number puts them after a distribution's own,
 /// which is where a system's own answer belongs.
@@ -214,11 +214,11 @@ const ALWAYS: &[(&str, &str)] = &[
 pub struct Hardening;
 
 impl Module for Hardening {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, apt::ID]
     }
 

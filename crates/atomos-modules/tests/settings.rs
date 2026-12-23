@@ -267,7 +267,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     for (id, module) in modules {
         let Err(error) = module.run(
             &Step::new(
-                id,
+                atomos_modulekit::module::ModuleId::new(id),
                 "do the thing",
                 atomos_modulekit::limit::Limit::minutes(1),
             ),
@@ -360,7 +360,7 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
     image.link("/etc", "usr/etc").expect("a link");
     let Err(error) = atomos_modules::hostname::Hostname.run(
         &Step::new(
-            "hostname",
+            atomos_modules::hostname::ID,
             "call the machine gw",
             atomos_modulekit::limit::Limit::minutes(1),
         )

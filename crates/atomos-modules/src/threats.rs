@@ -57,7 +57,7 @@ use atomos_feeds::settings::{FILE, Needed, Settings};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, Runs};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
@@ -67,7 +67,7 @@ use crate::systemfile::{self, SystemFile};
 use crate::unbound::{self, Allowed, Fed, Protected, Tagged};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "threats";
+pub const ID: ModuleId = ModuleId::new("threats");
 
 /// What the fetcher needs of Debian's: the OpenSSL and the zlib it is
 /// linked against (decision 0039) -- zlib unpacks DB-IP's database -- and
@@ -124,11 +124,11 @@ fn tagged(config: &Config, used: &BTreeSet<String>) -> Vec<Tagged> {
 }
 
 impl Module for Threats {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[
             systemfile::ID,
             systemd::ID,

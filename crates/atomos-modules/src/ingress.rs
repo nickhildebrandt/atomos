@@ -95,7 +95,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::facility::{Facility, Made, Package};
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, Runs};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
@@ -144,7 +144,7 @@ const RECOVERY: systemd::Recovery = systemd::Recovery {
 };
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "ingress";
+pub const ID: ModuleId = ModuleId::new("ingress");
 
 /// What the environment is given: Debian's clang, which has BPF's target
 /// built in, and nothing else -- the program includes no header but its own.
@@ -169,7 +169,7 @@ const LIMIT: atomos_modulekit::limit::Limit = atomos_modulekit::limit::Limit::mi
 pub struct Ingress;
 
 impl Module for Ingress {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -178,7 +178,7 @@ impl Module for Ingress {
         true
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The environment is laid and given its compiler as an image's
         // packages are, the account made as every account is, and the units
         // written through the unit module.
