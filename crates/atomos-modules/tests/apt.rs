@@ -354,6 +354,104 @@ fn what_dpkg_unpacks(
     claims
 }
 
+/// Where the system bus reads its policies: a package's, and the machine's.
+const BUS_POLICIES: &[&str] = &["/usr/share/dbus-1/system.d/", "/etc/dbus-1/system.d/"];
+
+/// The image a radio ships on: the laptop's, with the atomos Desktop.
+const THE_WIFI_IMAGE: &str = "laptop-desktop/kq7zvx.atomos.yaml";
+
+/// Who may call the supplicant on the bus is atomos's policy alone, from
+/// real dpkg (decision 0243, point 9): the wifi image's whole package set --
+/// every package a step of its plan installs, Debian's `wpasupplicant` and
+/// NetworkManager among them -- and its drivers' step, which writes atomos's
+/// policy for the name, leave exactly one policy that names the name,
+/// atomos's; and the supplicant arrived, its bus activation file with it.
+fn whose_policy_names_the_supplicant(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+) -> Vec<(String, bool)> {
+    use atomos_config::schema::hardware::SUPPLICANT_BUS_NAME;
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::rootfs::Content;
+
+    let (config, sources) = common::assembled(THE_WIFI_IMAGE);
+    let registry = atomos_modules::registry().expect("it registers");
+    let auxiliary = atomos_engine::plan::gather(
+        &config,
+        &registry,
+        &sources,
+        &atomos_modulekit::material::Generated::default(),
+    )
+    .expect("what the steps read");
+    let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
+    let packages: std::collections::BTreeSet<&str> = plan
+        .steps
+        .iter()
+        .flat_map(|planned| planned.step.installs.iter().map(String::as_str))
+        .collect();
+    let packages: Vec<&str> = packages.into_iter().collect();
+    let mut image = match install_of(entries, sandbox, &packages) {
+        Ok(image) => image,
+        Err(error) => {
+            return vec![(
+                format!("installing the wifi image's packages: {}", why(&error)),
+                false,
+            )];
+        }
+    };
+    let drivers = registry
+        .get(atomos_modules::drivers::ID)
+        .expect("the drivers module");
+    for planned in atomos_engine::plan::steps_of(&plan, atomos_modules::drivers::ID) {
+        if let Err(error) = drivers.run(
+            &planned.step,
+            &mut Build {
+                image: &mut image,
+                sources: &sources,
+                sandbox,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        ) {
+            return vec![(
+                format!("the wifi image's drivers' step: {}", why(&error)),
+                false,
+            )];
+        }
+    }
+    let naming: Vec<String> = image
+        .entries()
+        .iter()
+        .filter(|(path, entry)| {
+            BUS_POLICIES
+                .iter()
+                .any(|directory| format!("/{path}").starts_with(directory))
+                && matches!(&entry.content, Content::File(text)
+                    if text
+                        .windows(SUPPLICANT_BUS_NAME.len())
+                        .any(|window| window == SUPPLICANT_BUS_NAME.as_bytes()))
+        })
+        .map(|(path, _)| format!("/{path}"))
+        .collect();
+    vec![
+        (
+            format!(
+                "the wifi image's {} packages bring Debian's supplicant and NetworkManager, and \
+                 the supplicant's bus activation",
+                packages.len()
+            ),
+            packages.contains(&"network-manager")
+                && image.exists("/usr/sbin/wpa_supplicant")
+                && image.exists(&format!(
+                    "/usr/share/dbus-1/system-services/{SUPPLICANT_BUS_NAME}.service"
+                )),
+        ),
+        (
+            format!("the one bus policy that names the supplicant is atomos's: {naming:?}"),
+            naming == [atomos_modules::drivers::SUPPLICANT_POLICY],
+        ),
+    ]
+}
+
 /// What maintainer scripts decide, as the image keeps it: an identity they
 /// made is not kept, a user unit they enabled is.
 fn what_scripts_decide(
@@ -1314,6 +1412,7 @@ fn run() -> ExitCode {
     let for_owners = base_entries.clone();
     let for_answers = base_entries.clone();
     let for_filters = base_entries.clone();
+    let for_policies = base_entries.clone();
     let again = match install_again(base_entries, &given) {
         Ok(tree) => tree,
         Err(error) => {
@@ -1345,6 +1444,7 @@ fn run() -> ExitCode {
         .chain(what_owners_debian_gives(for_owners, &given))
         .chain(who_the_answers_say(for_answers, &given))
         .chain(what_dpkg_unpacks(&base, for_filters, &given))
+        .chain(whose_policy_names_the_supplicant(for_policies, &given))
     {
         check(&claim, ok);
     }
