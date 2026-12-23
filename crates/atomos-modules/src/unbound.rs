@@ -41,6 +41,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -117,6 +118,7 @@ pub(crate) const RESOLVCONF: &str = "unbound-resolvconf.service";
 /// gives it to its group, and becomes its own user.
 pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     unit: UNIT,
+    layer: Layer::Network,
     because: &[
         "Unbound answers DNS to every client of every network this machine serves.",
         "It binds port 53 as root, makes its control socket in /run/unbound and gives it",
@@ -517,6 +519,7 @@ fn tls(build: &mut Build<'_>, name: &str) -> Result<(), Error> {
         build.image,
         &systemd::Changed {
             unit: UNIT,
+            slice: None,
             name: "20-atomos-tls",
             because: &[
                 "Unbound has no option for the groups its TLS offers: OpenSSL reads them",

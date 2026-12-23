@@ -223,7 +223,9 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     for claim in [
         "vault:held_open/passphrase",
         "vault:opened_by/passphrase",
-        "vault:not_opened_halts/passphrase",
+        "vault:not_opened_stops_itself/passphrase",
+        "vault:not_opened_falls_back/passphrase",
+        "vault:network_never_waits/passphrase",
     ] {
         assert!(
             reported(&said)
