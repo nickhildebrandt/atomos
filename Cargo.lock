@@ -110,6 +110,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "21e4227379beff4205943696e6c3e0cd809bacdf3f0edd6e3dd153e2269571a4"
 
 [[package]]
+name = "atomos-accounts"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-activation"
 version = "0.1.0"
 dependencies = [
@@ -524,6 +532,7 @@ dependencies = [
 name = "atomos-config"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-brake",
  "atomos-config",
  "atomos-cryptography",
@@ -711,9 +720,11 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-testkit",
+ "atomos-xml",
  "gtk4",
  "libadwaita",
  "libtest-mimic",
+ "proptest",
  "tempfile",
  "thiserror",
 ]
@@ -801,6 +812,7 @@ dependencies = [
 name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-archive",
  "atomos-brake",
  "atomos-cache",
@@ -971,6 +983,7 @@ dependencies = [
 name = "atomos-forecasts"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
@@ -1227,6 +1240,7 @@ dependencies = [
 name = "atomos-login"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
@@ -1325,6 +1339,7 @@ dependencies = [
 name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-config",
  "atomos-error",
  "atomos-graph",
@@ -1336,6 +1351,7 @@ dependencies = [
 name = "atomos-modules"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-archive",
  "atomos-brake",
  "atomos-config",
@@ -1400,6 +1416,7 @@ dependencies = [
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
@@ -1670,6 +1687,7 @@ dependencies = [
 name = "atomos-polkit-agent-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-error",
  "atomos-gettext",
  "atomos-secret",
@@ -2155,6 +2173,7 @@ dependencies = [
 name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -2234,6 +2253,7 @@ dependencies = [
 name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-config",
  "atomos-confinement",
  "atomos-cryptography",

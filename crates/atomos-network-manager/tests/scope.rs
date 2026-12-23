@@ -71,7 +71,8 @@ atomos-kea-leases:x:962:962::/:/usr/sbin/nologin
 atomos-respond:x:0:0::/:/usr/sbin/nologin
 broken
 atomos-dyndns:x:not-a-number:1::/:/usr/sbin/nologin
-atomos-node:x:963
+atomos-node:x:963:963::/:/usr/sbin/nologin
+atomos-cut:x:964
 ";
 
 #[test]
@@ -81,6 +82,11 @@ fn an_account_s_uid_is_the_third_field_of_its_line() {
     assert_eq!(uid_of(PASSWD, "root"), Some(0));
     assert_eq!(uid_of(PASSWD, "atomos-dyndns"), None, "no number");
     assert_eq!(uid_of(PASSWD, "broken"), None, "no uid field");
+    assert_eq!(
+        uid_of(PASSWD, "atomos-cut"),
+        None,
+        "a line cut short is no entry of passwd(5)"
+    );
     assert_eq!(uid_of(PASSWD, "atomos-time-adapter"), None, "not there");
     assert_eq!(uid_of(PASSWD, "atomos"), None, "a prefix is no name");
     assert_eq!(uid_of("", "root"), None);

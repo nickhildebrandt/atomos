@@ -489,7 +489,8 @@ Model-View-ViewModel.)*
   parsing source.
 - **R9.4** *(extends §7 and §5d rule 32)* `po/atomos-<app>.pot` is the
   template.
-  - A test makes it from:
+  - A test makes it, with the test kit's `translations` (one reader of
+    each source and one set of checks for every app), from:
     - the interface definitions' `translatable="yes"` strings, with
       context and comments;
     - the code's, the model's and the kit's messages;

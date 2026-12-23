@@ -27,6 +27,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
 
+use atomos_accounts::{Database, Identity};
+
 use crate::near;
 use crate::schema::User;
 
@@ -133,10 +135,12 @@ impl Kind {
         }
     }
 
-    fn master(self) -> &'static str {
+    /// The entries base-passwd's master file of this kind has, each read
+    /// as an entry of its database (`atomos_accounts`).
+    fn entries(self) -> impl Iterator<Item = Identity<'static>> {
         match self {
-            Self::User => PASSWD,
-            Self::Group => GROUP,
+            Self::User => Database::Passwd.identities(PASSWD),
+            Self::Group => Database::Group.identities(GROUP),
         }
     }
 }
@@ -153,13 +157,8 @@ pub enum Maker {
 /// What makes this user or group, if anything in Debian does.
 #[must_use]
 pub fn maker(kind: Kind, name: &str) -> Option<Maker> {
-    if let Some(id) = kind.master().lines().find_map(|line| {
-        let mut fields = line.split(':');
-        (fields.next() == Some(name))
-            .then(|| fields.nth(1)?.parse().ok())
-            .flatten()
-    }) {
-        return Some(Maker::Fixed(id));
+    if let Some(identity) = kind.entries().find(|identity| identity.name == name) {
+        return Some(Maker::Fixed(identity.id));
     }
     packaged(kind)
         .find(|(listed, _)| *listed == name)
@@ -172,9 +171,8 @@ pub fn maker(kind: Kind, name: &str) -> Option<Maker> {
 pub fn nearest(kind: Kind, name: &str) -> Vec<&'static str> {
     near::nearest(
         name,
-        kind.master()
-            .lines()
-            .filter_map(|line| line.split(':').next())
+        kind.entries()
+            .map(|identity| identity.name)
             .chain(packaged(kind).map(|(listed, _)| listed)),
     )
 }

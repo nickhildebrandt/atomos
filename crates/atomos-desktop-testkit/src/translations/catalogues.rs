@@ -1,0 +1,1214 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! An app's `po/` directory held to its template: the template it
+//! commits, every language's catalogue, the list of messages new in the
+//! port that no catalogue need translate, and `LINGUAS`.
+
+use std::ffi::OsStr;
+use std::fmt::Write as _;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use atomos_gettext::{Catalogue, Entry, Message};
+
+use super::template::Template;
+use super::{Error, named, unreadable, unwritten};
+
+/// The first line of every file the blessing writes that takes a comment:
+/// an app's catalogues are under its licence (CONTRIBUTING §11).
+const LICENCE_LINE: &str = "# SPDX-License-Identifier: GPL-3.0-or-later";
+
+/// The list of messages no catalogue need translate.
+const UNTRANSLATED: &str = "untranslated.tsv";
+
+/// The list of the languages that ship.
+const LINGUAS: &str = "LINGUAS";
+
+/// What reading a `po/` directory does with the files the sources make.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// It reads them, to be held to the sources.
+    Compare,
+    /// It writes them from the sources, as `ATOMOS_BLESS=1` asks: the
+    /// template, every catalogue merged with it in the canonical form,
+    /// and `LINGUAS`.
+    Bless,
+}
+
+impl Mode {
+    /// The mode the environment's `ATOMOS_BLESS` asks for.
+    #[must_use]
+    pub fn from_environment() -> Self {
+        Self::asked(std::env::var_os("ATOMOS_BLESS").as_deref())
+    }
+
+    /// The mode `ATOMOS_BLESS` asks for where it is `bless`: [`Mode::Bless`]
+    /// where it is `1`, else [`Mode::Compare`].
+    fn asked(bless: Option<&OsStr>) -> Self {
+        if bless.is_some_and(|value| value == "1") {
+            Self::Bless
+        } else {
+            Self::Compare
+        }
+    }
+}
+
+/// A language's catalogue, as the file holds it.
+#[derive(Debug)]
+struct Language {
+    /// The language's name, the file's stem (`de`, `sr@latin`).
+    name: String,
+    /// The bytes of the file.
+    written: Vec<u8>,
+    /// What it holds.
+    catalogue: Catalogue,
+}
+
+/// A row of `untranslated.tsv`.
+#[derive(Debug, PartialEq, Eq)]
+struct Row {
+    /// The line it is on, counted from one.
+    line: usize,
+    /// The message's context, where the column is not empty.
+    context: Option<String>,
+    /// The message's identifier, unescaped.
+    identifier: String,
+}
+
+/// An app's `po/` directory, read against the template its sources make.
+#[derive(Debug)]
+pub struct Catalogues {
+    /// The directory.
+    directory: PathBuf,
+    /// The template the sources make.
+    template: Catalogue,
+    /// The template's file, `<domain>.pot`.
+    template_path: PathBuf,
+    /// The template's file as committed.
+    committed: Result<Vec<u8>, io::Error>,
+    /// Every language's catalogue, in the order of their names.
+    languages: Vec<Language>,
+    /// The rows of `untranslated.tsv`.
+    untranslated: Vec<Row>,
+    /// The languages `LINGUAS` names.
+    linguas: Vec<String>,
+}
+
+impl Catalogues {
+    /// The `po/` directory `directory` against `template`: the template's
+    /// file `<domain>.pot`, every catalogue `<language>.po` in the order of
+    /// their names, `untranslated.tsv` and `LINGUAS`. With [`Mode::Bless`]
+    /// it first writes the template, merges every catalogue with it as
+    /// `msgmerge` merges one -- a translation kept by its context and
+    /// identifier, a new message added untranslated, a message no longer
+    /// in the template dropped, the header kept, and a message whose
+    /// upstream form ended in an ellipsis the port dropped given upstream's
+    /// translation without it, through `atomos_gettext`'s transform -- and
+    /// writes each in the canonical form `atomos_gettext` writes, and
+    /// writes `LINGUAS`.
+    /// `untranslated.tsv` is written by hand.
+    ///
+    /// Every file is read here, once, before any check: a file that cannot
+    /// be read fails every test of the app with the same error, and under
+    /// blessing nothing is merged until `untranslated.tsv` reads.
+    ///
+    /// # Errors
+    ///
+    /// When a file cannot be read or written, a catalogue is none, or a
+    /// row of `untranslated.tsv` is malformed.
+    pub fn load(directory: &Path, template: &Template, mode: Mode) -> Result<Self, Error> {
+        let wanted = template.catalogue();
+        let template_path = directory.join(format!("{}.pot", template.domain()));
+        if mode == Mode::Bless {
+            write(&template_path, &wanted.po())?;
+        }
+        let untranslated = rows(&directory.join(UNTRANSLATED))?;
+        let mut languages = Vec::new();
+        for path in super::files(directory, "po")? {
+            let name = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .ok_or_else(|| Error::Name { path: path.clone() })?
+                .to_owned();
+            let mut written = std::fs::read(&path).map_err(unreadable(&path))?;
+            let mut catalogue =
+                atomos_gettext::read(&written).map_err(|source| Error::Catalogue {
+                    path: path.clone(),
+                    source,
+                })?;
+            if mode == Mode::Bless {
+                catalogue = merged(&wanted, &catalogue);
+                written = catalogue.po();
+                write(&path, &written)?;
+            }
+            languages.push(Language {
+                name,
+                written,
+                catalogue,
+            });
+        }
+        let mut held = Self {
+            directory: directory.to_owned(),
+            committed: std::fs::read(&template_path),
+            template: wanted,
+            template_path,
+            languages,
+            untranslated,
+            linguas: Vec::new(),
+        };
+        let linguas_path = directory.join(LINGUAS);
+        if mode == Mode::Bless {
+            let mut listed = format!("{LICENCE_LINE}\n");
+            for language in held.complete() {
+                let _ = writeln!(listed, "{language}");
+            }
+            write(&linguas_path, listed.as_bytes())?;
+        }
+        let listed = std::fs::read_to_string(&linguas_path).map_err(unreadable(&linguas_path))?;
+        held.linguas = listed
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(str::to_owned)
+            .collect();
+        Ok(held)
+    }
+
+    /// What keeps the committed template from being the one the sources
+    /// make: its file missing, or each difference between the two.
+    #[must_use]
+    pub fn template_differences(&self) -> Vec<String> {
+        let path = self.template_path.display();
+        let committed = match &self.committed {
+            Ok(committed) if *committed == self.template.po() => return Vec::new(),
+            Ok(committed) => committed,
+            Err(error) => {
+                return vec![format!(
+                    "{path}: {}; write it with ATOMOS_BLESS=1",
+                    atomos_error::said(error)
+                )];
+            }
+        };
+        let mut found = vec![format!(
+            "{path} is not the template the sources make; if the change is meant, write it with ATOMOS_BLESS=1"
+        )];
+        match atomos_gettext::read(committed) {
+            Ok(catalogue) => found.extend(
+                differences(&self.template, &catalogue)
+                    .into_iter()
+                    .map(|difference| format!("{path}: {difference}")),
+            ),
+            Err(error) => found.push(format!(
+                "{path} is no catalogue: {}",
+                atomos_error::said(&error)
+            )),
+        }
+        found
+    }
+
+    /// What each catalogue holds otherwise than exactly the template's
+    /// messages, one difference each.
+    #[must_use]
+    pub fn catalogue_differences(&self) -> Vec<String> {
+        self.languages
+            .iter()
+            .flat_map(|language| {
+                differences(&self.template, &language.catalogue)
+                    .into_iter()
+                    .map(|difference| {
+                        format!(
+                            "{}: {difference}; merge it with ATOMOS_BLESS=1",
+                            language.name
+                        )
+                    })
+            })
+            .collect()
+    }
+
+    /// Each catalogue not written in the canonical form `atomos_gettext`
+    /// writes.
+    #[must_use]
+    pub fn uncanonical(&self) -> Vec<String> {
+        self.languages
+            .iter()
+            .filter(|language| language.catalogue.po() != language.written)
+            .map(|language| {
+                format!(
+                    "{} is not written as atomos_gettext writes it; rewrite it with ATOMOS_BLESS=1",
+                    language.name
+                )
+            })
+            .collect()
+    }
+
+    /// Each row of `untranslated.tsv` that names no message of the
+    /// template, or that names one the template lists no later than the
+    /// message of the row above it: the rows follow the template's order,
+    /// each once.
+    #[must_use]
+    pub fn misplaced_rows(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut previous = None;
+        for row in &self.untranslated {
+            let name = named(row.context.as_deref(), &row.identifier);
+            let position = self.template.entries.iter().position(|entry| {
+                entry.context == row.context && entry.identifier == row.identifier
+            });
+            match position {
+                None => found.push(format!(
+                    "{UNTRANSLATED} line {}: {name} is no message of the template; remove the row",
+                    row.line
+                )),
+                Some(position) => {
+                    if previous.is_some_and(|previous| previous >= position) {
+                        found.push(format!(
+                            "{UNTRANSLATED} line {}: {name} is listed twice or before a message the row above it names, \
+                             which the template lists first; the rows follow the template's order, each once",
+                            row.line
+                        ));
+                    }
+                    previous = Some(position);
+                }
+            }
+        }
+        found
+    }
+
+    /// What keeps `LINGUAS` from naming exactly the languages that
+    /// translate every message `untranslated.tsv` does not list, in the
+    /// order of their names.
+    #[must_use]
+    pub fn linguas_differences(&self) -> Vec<String> {
+        let complete = self.complete();
+        if self.linguas == complete {
+            return Vec::new();
+        }
+        vec![format!(
+            "{} names {:?}, where the languages that translate every message {UNTRANSLATED} does not list are {complete:?}; \
+             write it with ATOMOS_BLESS=1",
+            self.directory.join(LINGUAS).display(),
+            self.linguas
+        )]
+    }
+
+    /// Each language `LINGUAS` names that has no catalogue, or leaves a
+    /// message `untranslated.tsv` does not list untranslated or fuzzy: a
+    /// language that ships translates every one.
+    #[must_use]
+    pub fn incomplete_languages(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        for listed in &self.linguas {
+            let Some(language) = self
+                .languages
+                .iter()
+                .find(|language| language.name == *listed)
+            else {
+                found.push(format!(
+                    "{listed}: {LINGUAS} names it, and {listed}.po is missing; \
+                     add the catalogue, or write {LINGUAS} with ATOMOS_BLESS=1"
+                ));
+                continue;
+            };
+            let missing = self.unlisted_untranslated(&language.catalogue);
+            if !missing.is_empty() {
+                let names: Vec<String> = missing
+                    .iter()
+                    .map(|entry| named(entry.context.as_deref(), &entry.identifier))
+                    .collect();
+                found.push(format!(
+                    "{listed} ships, and leaves untranslated or fuzzy: {}; translate them, list one new in \
+                     the port in {UNTRANSLATED}, or take the language out with ATOMOS_BLESS=1 and \
+                     name it in the commit's Languages-Dropped trailer",
+                    names.join(", ")
+                ));
+            }
+        }
+        found
+    }
+
+    /// Each translation of one of `messages` -- the messages a program
+    /// fills with `atomos_gettext::filled` -- that holds a placeholder the
+    /// filler does not read: filled with values, it has as many percent
+    /// signs as the filled original, each read, or written as the original
+    /// writes one. A fuzzy translation is not used, and not held.
+    #[must_use]
+    pub fn unfilled_placeholders(&self, messages: &[Message]) -> Vec<String> {
+        let values = ["1", "2", "3", "4", "5", "6"];
+        let percents = |text: &str| atomos_gettext::filled(text, &values).matches('%').count();
+        let mut found = Vec::new();
+        for language in &self.languages {
+            for entry in &language.catalogue.entries {
+                let filled = messages.iter().any(|message| {
+                    message.context == entry.context.as_deref()
+                        && message.identifier == entry.identifier
+                });
+                if !filled || entry.fuzzy {
+                    continue;
+                }
+                let expected = percents(&entry.identifier);
+                for translation in entry.translations.iter().filter(|text| !text.is_empty()) {
+                    if percents(translation) != expected {
+                        found.push(format!(
+                            "{}: {} is filled as {:?}, a placeholder the program does not fill; \
+                             write the translation's placeholders as the original's",
+                            language.name,
+                            named(entry.context.as_deref(), &entry.identifier),
+                            atomos_gettext::filled(translation, &values)
+                        ));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// The languages that translate every message `untranslated.tsv` does
+    /// not list, in the order of their names.
+    fn complete(&self) -> Vec<String> {
+        self.languages
+            .iter()
+            .filter(|language| self.unlisted_untranslated(&language.catalogue).is_empty())
+            .map(|language| language.name.clone())
+            .collect()
+    }
+
+    /// The messages of the template `catalogue` leaves untranslated or
+    /// fuzzy that `untranslated.tsv` does not list.
+    fn unlisted_untranslated<'a>(&'a self, catalogue: &Catalogue) -> Vec<&'a Entry> {
+        catalogue
+            .untranslated(&self.template)
+            .into_iter()
+            .filter(|entry| {
+                !self
+                    .untranslated
+                    .iter()
+                    .any(|row| row.context == entry.context && row.identifier == entry.identifier)
+            })
+            .collect()
+    }
+}
+
+/// Writes a blessed file.
+fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    std::fs::write(path, bytes).map_err(unwritten(path))
+}
+
+/// Whether an entry is a catalogue's header.
+fn is_header(entry: &Entry) -> bool {
+    entry.identifier.is_empty() && entry.context.is_none()
+}
+
+/// Whether two entries are one message: the same context and identifier.
+fn same(left: &Entry, right: &Entry) -> bool {
+    left.context == right.context && left.identifier == right.identifier
+}
+
+/// What a catalogue holds otherwise than the template: messages missing,
+/// messages the template does not have, messages out of the template's
+/// order, and a message whose plural, notes or number of forms differ.
+/// Empty where it holds exactly the template's messages.
+fn differences(template: &Catalogue, catalogue: &Catalogue) -> Vec<String> {
+    let mut found = Vec::new();
+    if !catalogue.entries.first().is_some_and(is_header) {
+        found.push(String::from("the first entry is not the header"));
+    }
+    let wanted: Vec<&Entry> = template
+        .entries
+        .iter()
+        .filter(|entry| !is_header(entry))
+        .collect();
+    let held: Vec<&Entry> = catalogue
+        .entries
+        .iter()
+        .filter(|entry| !is_header(entry))
+        .collect();
+    for entry in &wanted {
+        if !held.iter().any(|known| same(known, entry)) {
+            found.push(format!(
+                "missing: {}",
+                named(entry.context.as_deref(), &entry.identifier)
+            ));
+        }
+    }
+    for entry in &held {
+        if !wanted.iter().any(|known| same(known, entry)) {
+            found.push(format!(
+                "not in the template: {}",
+                named(entry.context.as_deref(), &entry.identifier)
+            ));
+        }
+    }
+    if !found.is_empty() {
+        return found;
+    }
+    let forms = catalogue.plural_forms();
+    for (position, (entry, held)) in wanted.iter().zip(&held).enumerate() {
+        let name = named(held.context.as_deref(), &held.identifier);
+        if !same(entry, held) {
+            found.push(format!(
+                "out of the template's order from message {}: {name} where the template has {}",
+                position + 1,
+                named(entry.context.as_deref(), &entry.identifier)
+            ));
+            break;
+        }
+        if entry.plural != held.plural {
+            found.push(format!(
+                "{name}: the plural is {:?}, the template's {:?}",
+                held.plural, entry.plural
+            ));
+        }
+        if entry.notes != held.notes {
+            found.push(format!(
+                "{name}: the notes are {:?}, the template's {:?}",
+                held.notes, entry.notes
+            ));
+        }
+        let expected = match (&held.plural, forms) {
+            (None, _) => Some(1),
+            (Some(_), forms) => forms,
+        };
+        if let Some(expected) = expected
+            && held.translations.len() != expected
+        {
+            found.push(format!(
+                "{name}: {} forms, where the language has {expected}",
+                held.translations.len()
+            ));
+        }
+    }
+    found
+}
+
+/// A catalogue merged with the template, as `msgmerge` merges one: its
+/// header, then the template's messages in their order with their notes,
+/// each with the catalogue's translation of the same context and identifier
+/// where it has one, said in a form at least -- marked fuzzy where its
+/// plural changed --, else upstream's translation of the message with the
+/// ellipsis the port dropped, without it
+/// ([`Catalogue::translations_without_ellipsis`]), and untranslated, in as
+/// many forms as the language has, where neither.
+fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
+    let forms = catalogue.plural_forms().unwrap_or(2);
+    let header = catalogue
+        .entries
+        .iter()
+        .find(|entry| is_header(entry))
+        .or_else(|| template.entries.iter().find(|entry| is_header(entry)))
+        .cloned()
+        .unwrap_or_default();
+    let mut entries = vec![header];
+    for wanted in template.entries.iter().filter(|entry| !is_header(entry)) {
+        let known = catalogue
+            .entries
+            .iter()
+            .find(|entry| same(entry, wanted) && entry.plural.is_some() == wanted.plural.is_some());
+        let untranslated = || {
+            let count = if wanted.plural.is_some() { forms } else { 1 };
+            (vec![String::new(); count], false)
+        };
+        let derived = || {
+            catalogue
+                .translations_without_ellipsis(wanted)
+                .map_or_else(untranslated, |translations| (translations, false))
+        };
+        let (translations, fuzzy) = known
+            .filter(|entry| entry.translations.iter().any(|form| !form.is_empty()))
+            .map_or_else(derived, |entry| {
+                (
+                    entry.translations.clone(),
+                    entry.fuzzy || entry.plural != wanted.plural,
+                )
+            });
+        entries.push(Entry {
+            context: wanted.context.clone(),
+            identifier: wanted.identifier.clone(),
+            plural: wanted.plural.clone(),
+            translations,
+            fuzzy,
+            notes: wanted.notes.clone(),
+        });
+    }
+    Catalogue { entries }
+}
+
+/// The rows of the list `path`: `context`, `identifier` and why, separated
+/// by tabs, a tab, a line feed and a backslash in the first two written
+/// `\t`, `\n` and `\\`; a line beginning with `#` a comment.
+fn rows(path: &Path) -> Result<Vec<Row>, Error> {
+    let text = std::fs::read_to_string(path).map_err(unreadable(path))?;
+    let mut rows = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let line_number = index + 1;
+        let columns: Vec<&str> = line.split('\t').collect();
+        let [context, identifier, why] = columns[..] else {
+            return Err(Error::Columns {
+                path: path.to_owned(),
+                line: line_number,
+            });
+        };
+        if why.trim().is_empty() || identifier.is_empty() {
+            return Err(Error::Unexplained {
+                path: path.to_owned(),
+                line: line_number,
+            });
+        }
+        rows.push(Row {
+            line: line_number,
+            context: if context.is_empty() {
+                None
+            } else {
+                Some(unescaped(context, path, line_number)?)
+            },
+            identifier: unescaped(identifier, path, line_number)?,
+        });
+    }
+    Ok(rows)
+}
+
+/// A column of the list `path`'s line `line` with its escapes undone.
+fn unescaped(written: &str, path: &Path, line: usize) -> Result<String, Error> {
+    let mut text = String::with_capacity(written.len());
+    let mut characters = written.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            text.push(character);
+            continue;
+        }
+        match characters.next() {
+            Some('t') => text.push('\t'),
+            Some('n') => text.push('\n'),
+            Some('\\') => text.push('\\'),
+            other => {
+                return Err(Error::Escape {
+                    path: path.to_owned(),
+                    line,
+                    following: other.map_or_else(
+                        || String::from("the column's end"),
+                        |character| format!("{character:?}"),
+                    ),
+                });
+            }
+        }
+    }
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::path::Path;
+
+    use atomos_gettext::{Catalogue, Entry, Message};
+    use tempfile::TempDir;
+
+    use super::{Catalogues, Mode};
+    use crate::translations::{Error, Template};
+
+    const OPEN: Message = Message::new("Open");
+    const SAVE: Message = Message::new("Save");
+    const FILES: Message = Message {
+        context: None,
+        identifier: "%d file",
+        plural: Some("%d files"),
+    };
+
+    /// The template of the tests: Open, with a note, Save, and a plural.
+    fn template() -> Template {
+        let mut template = Template::new("atomos-example");
+        let made = template
+            .messages("the tests", [OPEN, SAVE, FILES], |message| {
+                (message == OPEN).then_some("A verb.")
+            })
+            .map(|_| ());
+        assert!(made.is_ok(), "{made:?}");
+        template
+    }
+
+    /// A language's catalogue: its header with two plural forms, then each
+    /// of `entries` -- an identifier, its plural, its translations and
+    /// whether it is fuzzy -- with the template's notes.
+    fn catalogue(entries: &[(&str, Option<&str>, &[&str], bool)]) -> Vec<u8> {
+        let mut catalogue = Catalogue {
+            entries: vec![Entry {
+                translations: vec![
+                    "Content-Type: text/plain; charset=UTF-8\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+                        .to_owned(),
+                ],
+                ..Entry::default()
+            }],
+        };
+        for (identifier, plural, translations, fuzzy) in entries {
+            catalogue.entries.push(Entry {
+                context: None,
+                identifier: (*identifier).to_owned(),
+                plural: plural.map(str::to_owned),
+                translations: translations.iter().map(|text| (*text).to_owned()).collect(),
+                fuzzy: *fuzzy,
+                notes: if *identifier == "Open" {
+                    vec!["A verb.".to_owned()]
+                } else {
+                    Vec::new()
+                },
+            });
+        }
+        catalogue.po()
+    }
+
+    /// A `po/` directory every check passes: German translates everything,
+    /// French all but Save, which the list names, Italian not Open.
+    fn directory() -> TempDir {
+        let directory =
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let files: [(&str, Vec<u8>); 6] = [
+            ("atomos-example.pot", template().catalogue().po()),
+            (
+                "de.po",
+                catalogue(&[
+                    ("Open", None, &["\u{d6}ffnen"], false),
+                    ("Save", None, &["Speichern"], false),
+                    (
+                        "%d file",
+                        Some("%d files"),
+                        &["%d Datei", "%d Dateien"],
+                        false,
+                    ),
+                ]),
+            ),
+            (
+                "fr.po",
+                catalogue(&[
+                    ("Open", None, &["Ouvrir"], false),
+                    ("Save", None, &[""], false),
+                    (
+                        "%d file",
+                        Some("%d files"),
+                        &["%d fichier", "%d fichiers"],
+                        false,
+                    ),
+                ]),
+            ),
+            (
+                "it.po",
+                catalogue(&[
+                    ("Open", None, &[""], false),
+                    ("Save", None, &["Salva"], false),
+                    ("%d file", Some("%d files"), &["%d file", "%d file"], false),
+                ]),
+            ),
+            (
+                "untranslated.tsv",
+                b"# context\tidentifier\twhy\n\n\tSave\tnew in the port\n".to_vec(),
+            ),
+            (
+                "LINGUAS",
+                b"# SPDX-License-Identifier: GPL-3.0-or-later\nde\n\nfr\n".to_vec(),
+            ),
+        ];
+        for (name, bytes) in files {
+            written(directory.path(), name, &bytes);
+        }
+        directory
+    }
+
+    fn written(directory: &Path, name: &str, bytes: &[u8]) {
+        let path = directory.join(name);
+        std::fs::write(&path, bytes)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+    }
+
+    /// The catalogue the file `path` holds.
+    fn catalogue_in(path: &Path) -> Catalogue {
+        let written = std::fs::read(path)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+        atomos_gettext::read(&written)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
+    }
+
+    fn read(directory: &Path, mode: Mode) -> Catalogues {
+        Catalogues::load(directory, &template(), mode)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    fn refused(directory: &Path) -> Error {
+        match Catalogues::load(directory, &template(), Mode::Compare) {
+            Ok(read) => panic!("read {read:?}"),
+            Err(error) => error,
+        }
+    }
+
+    /// Every check's findings, in the order a test file asserts them.
+    fn findings(catalogues: &Catalogues) -> Vec<String> {
+        let mut found = catalogues.template_differences();
+        found.extend(catalogues.catalogue_differences());
+        found.extend(catalogues.uncanonical());
+        found.extend(catalogues.misplaced_rows());
+        found.extend(catalogues.linguas_differences());
+        found.extend(catalogues.incomplete_languages());
+        found
+    }
+
+    #[test]
+    fn a_directory_that_keeps_every_rule_has_no_finding() {
+        let directory = directory();
+        assert_eq!(
+            findings(&read(directory.path(), Mode::Compare)),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn blessing_writes_the_template_merges_every_catalogue_and_lists_the_complete_languages() {
+        let directory = directory();
+        std::fs::remove_file(directory.path().join("atomos-example.pot"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        written(
+            directory.path(),
+            "it.po",
+            &catalogue(&[
+                ("Gone", None, &["Andato"], false),
+                ("Open", None, &["Apri"], false),
+                ("%d file", None, &["%d file"], false),
+            ]),
+        );
+        written(directory.path(), "LINGUAS", b"it\n");
+        let blessed = read(directory.path(), Mode::Bless);
+        assert_eq!(findings(&blessed), Vec::<String>::new());
+        assert_eq!(
+            findings(&read(directory.path(), Mode::Compare)),
+            Vec::<String>::new()
+        );
+        let italian = catalogue_in(&directory.path().join("it.po"));
+        let merged: Vec<(&str, &[String], bool)> = italian
+            .entries
+            .iter()
+            .skip(1)
+            .map(|entry| {
+                (
+                    entry.identifier.as_str(),
+                    entry.translations.as_slice(),
+                    entry.fuzzy,
+                )
+            })
+            .collect();
+        assert_eq!(
+            merged,
+            [
+                ("Open", &["Apri".to_owned()][..], false),
+                ("Save", &[String::new()][..], false),
+                ("%d file", &[String::new(), String::new()][..], false),
+            ]
+        );
+        let listed = std::fs::read_to_string(directory.path().join("LINGUAS"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            listed,
+            "# SPDX-License-Identifier: GPL-3.0-or-later\nde\nfr\n"
+        );
+    }
+
+    #[test]
+    fn blessing_gives_a_message_the_port_dropped_an_ellipsis_from_upstream_s_translation_without_it()
+     {
+        // "Save" untranslated beside upstream's "Save…": the port's button
+        // lost the ellipsis, its translation is upstream's without one.
+        let directory = directory();
+        written(
+            directory.path(),
+            "it.po",
+            &catalogue(&[
+                ("Save", None, &[""], false),
+                ("Save…", None, &["Salva…"], false),
+                ("Open", None, &["Apri"], false),
+            ]),
+        );
+        let blessed = read(directory.path(), Mode::Bless);
+        assert_eq!(findings(&blessed), Vec::<String>::new());
+        let italian = catalogue_in(&directory.path().join("it.po"));
+        let save = italian
+            .entries
+            .iter()
+            .find(|entry| entry.identifier == "Save")
+            .unwrap_or_else(|| panic!("no Save in {italian:?}"));
+        assert_eq!(save.translations, ["Salva"]);
+        assert!(!save.fuzzy, "{save:?}");
+    }
+
+    #[test]
+    fn blessing_keeps_a_translation_whose_plural_changed_as_fuzzy() {
+        let directory = directory();
+        written(
+            directory.path(),
+            "it.po",
+            &catalogue(&[(
+                "%d file",
+                Some("%d old files"),
+                &["%d file", "%d file"],
+                false,
+            )]),
+        );
+        let blessed = read(directory.path(), Mode::Bless);
+        assert_eq!(findings(&blessed), Vec::<String>::new());
+        let italian = std::fs::read(directory.path().join("it.po"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let italian = String::from_utf8_lossy(&italian);
+        assert!(
+            italian.contains("#, fuzzy\nmsgid \"%d file\"\nmsgid_plural \"%d files\""),
+            "{italian}"
+        );
+    }
+
+    #[test]
+    fn a_template_that_is_missing_differs_or_is_no_catalogue_is_found() {
+        let directory = directory();
+        let pot = directory.path().join("atomos-example.pot");
+        std::fs::remove_file(&pot).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let missing = read(directory.path(), Mode::Compare).template_differences();
+        assert_eq!(missing.len(), 1);
+        assert!(
+            missing[0].ends_with("; write it with ATOMOS_BLESS=1"),
+            "{missing:?}"
+        );
+        let mut smaller = Template::new("atomos-example");
+        let made = smaller
+            .messages("the tests", [OPEN], |_| Some("A verb."))
+            .map(|_| ());
+        assert!(made.is_ok(), "{made:?}");
+        written(
+            directory.path(),
+            "atomos-example.pot",
+            &smaller.catalogue().po(),
+        );
+        let differing = read(directory.path(), Mode::Compare).template_differences();
+        let path = pot.display();
+        assert_eq!(
+            differing,
+            [
+                format!(
+                    "{path} is not the template the sources make; if the change is meant, write it with ATOMOS_BLESS=1"
+                ),
+                format!("{path}: missing: \"Save\""),
+                format!("{path}: missing: \"%d file\""),
+            ]
+        );
+        written(directory.path(), "atomos-example.pot", b"msgid \"open\n");
+        let broken = read(directory.path(), Mode::Compare).template_differences();
+        assert_eq!(broken.len(), 2);
+        assert!(
+            broken[1].starts_with(&format!("{path} is no catalogue: ")),
+            "{broken:?}"
+        );
+    }
+
+    #[test]
+    fn a_catalogue_that_is_not_the_template_s_says_each_difference() {
+        let directory = directory();
+        let cases: [(&[u8], &[&str]); 6] = [
+            (
+                b"msgid \"Open\"\nmsgstr \"x\"\n",
+                &[
+                    "the first entry is not the header",
+                    "missing: \"Save\"",
+                    "missing: \"%d file\"",
+                ],
+            ),
+            (
+                &catalogue(&[
+                    ("Open", None, &["x"], false),
+                    ("Extra", None, &["x"], false),
+                ]),
+                &[
+                    "missing: \"Save\"",
+                    "missing: \"%d file\"",
+                    "not in the template: \"Extra\"",
+                ],
+            ),
+            (
+                &catalogue(&[
+                    ("Save", None, &["x"], false),
+                    ("Open", None, &["x"], false),
+                    ("%d file", Some("%d files"), &["x", "y"], false),
+                ]),
+                &[
+                    "out of the template's order from message 1: \"Save\" where the template has \"Open\"",
+                ],
+            ),
+            (
+                &catalogue(&[
+                    ("Open", None, &["x"], false),
+                    ("Save", None, &["x"], false),
+                    ("%d file", Some("%d other files"), &["x", "y"], false),
+                ]),
+                &[
+                    "\"%d file\": the plural is Some(\"%d other files\"), the template's Some(\"%d files\")",
+                ],
+            ),
+            (
+                &catalogue(&[
+                    ("Open", None, &["x"], false),
+                    ("Save", None, &["x"], false),
+                    ("%d file", Some("%d files"), &["x", "y", "z"], false),
+                ]),
+                &["\"%d file\": 3 forms, where the language has 2"],
+            ),
+            (
+                b"msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
+                  msgid \"Open\"\nmsgstr \"x\"\n\nmsgid \"Save\"\nmsgstr \"x\"\n\n\
+                  msgid \"%d file\"\nmsgid_plural \"%d files\"\nmsgstr[0] \"x\"\nmsgstr[1] \"y\"\n",
+                &["\"Open\": the notes are [], the template's [\"A verb.\"]"],
+            ),
+        ];
+        for (written_catalogue, said) in cases {
+            written(directory.path(), "it.po", written_catalogue);
+            let expected: Vec<String> = said
+                .iter()
+                .map(|difference| format!("it: {difference}; merge it with ATOMOS_BLESS=1"))
+                .collect();
+            assert_eq!(
+                read(directory.path(), Mode::Compare).catalogue_differences(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn a_catalogue_not_written_in_the_canonical_form_is_named() {
+        let directory = directory();
+        let mut german = std::fs::read(directory.path().join("de.po"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        german.extend_from_slice(b"\n\n");
+        written(directory.path(), "de.po", &german);
+        assert_eq!(
+            read(directory.path(), Mode::Compare).uncanonical(),
+            ["de is not written as atomos_gettext writes it; rewrite it with ATOMOS_BLESS=1"]
+        );
+    }
+
+    #[test]
+    fn a_row_that_names_no_message_or_is_out_of_the_template_s_order_is_found() {
+        let directory = directory();
+        written(
+            directory.path(),
+            "untranslated.tsv",
+            b"\tSave\tnew\n\tOpen\tbefore Save\nmenu\tSave\tno such context\n\tSave\tafter Open\n\tSave\ttwice\n\
+              \t%d file\tlast\n",
+        );
+        let misplaced = |line, name| {
+            format!(
+                "untranslated.tsv line {line}: {name} is listed twice or before a message the row above it names, \
+                 which the template lists first; the rows follow the template's order, each once"
+            )
+        };
+        assert_eq!(
+            read(directory.path(), Mode::Compare).misplaced_rows(),
+            [
+                misplaced(2, "\"Open\""),
+                "untranslated.tsv line 3: \"Save\" (context \"menu\") is no message of the template; remove the row"
+                    .to_owned(),
+                misplaced(5, "\"Save\""),
+            ]
+        );
+    }
+
+    #[test]
+    fn linguas_that_differs_from_the_complete_languages_and_a_listed_incomplete_language_are_found()
+    {
+        let directory = directory();
+        written(directory.path(), "LINGUAS", b"de\nit\nes\n");
+        let catalogues = read(directory.path(), Mode::Compare);
+        assert_eq!(
+            catalogues.linguas_differences(),
+            [format!(
+                "{} names [\"de\", \"it\", \"es\"], where the languages that translate every message untranslated.tsv \
+                 does not list are [\"de\", \"fr\"]; write it with ATOMOS_BLESS=1",
+                directory.path().join("LINGUAS").display()
+            )]
+        );
+        assert_eq!(
+            catalogues.incomplete_languages(),
+            [
+                "it ships, and leaves untranslated or fuzzy: \"Open\"; translate them, list one new in the port \
+                 in untranslated.tsv, or take the language out with ATOMOS_BLESS=1 and name it in the commit's \
+                 Languages-Dropped trailer",
+                "es: LINGUAS names it, and es.po is missing; add the catalogue, or write LINGUAS with ATOMOS_BLESS=1",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_translation_with_a_placeholder_the_program_does_not_fill_is_found() {
+        let directory = directory();
+        written(
+            directory.path(),
+            "de.po",
+            &catalogue(&[
+                ("Open", None, &["\u{d6}ffnen %f"], false),
+                ("Save", None, &["Speichern %f"], true),
+                ("%d file", Some("%d files"), &["%d Datei", "Dateien"], false),
+            ]),
+        );
+        let catalogues = read(directory.path(), Mode::Compare);
+        assert_eq!(
+            catalogues.unfilled_placeholders(&[OPEN, SAVE, FILES]),
+            [
+                "de: \"Open\" is filled as \"\u{d6}ffnen %f\", a placeholder the program does not fill; \
+                 write the translation's placeholders as the original's",
+            ]
+        );
+        assert_eq!(
+            catalogues.unfilled_placeholders(&[SAVE]),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_malformed_list_of_untranslated_messages_is_refused_at_its_line() {
+        let directory = directory();
+        for (list, line, expected) in [
+            (
+                &b"# a comment\n\tSave\n"[..],
+                2,
+                "a row has three columns, context, identifier and why",
+            ),
+            (b"\tSave\t \n", 1, "a row names its message and says why"),
+            (b"\t\twhy\n", 1, "a row names its message and says why"),
+            (
+                b"\tSa\\qve\twhy\n",
+                1,
+                "a backslash before 'q' is no escape of the list, which writes \\t, \\n and \\\\",
+            ),
+            (
+                b"x\\\tSave\twhy\n",
+                1,
+                "a backslash before the column's end is no escape of the list, which writes \\t, \\n and \\\\",
+            ),
+        ] {
+            written(directory.path(), "untranslated.tsv", list);
+            let error = refused(directory.path());
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "{} line {line}: {expected}",
+                    directory.path().join("untranslated.tsv").display()
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_list_s_escapes_are_undone() {
+        let directory = directory();
+        let mut template = Template::new("atomos-example");
+        let made = template
+            .messages(
+                "the tests",
+                [Message {
+                    context: Some("a\tb"),
+                    identifier: "one\ntwo \\ three",
+                    plural: None,
+                }],
+                |_| None,
+            )
+            .map(|_| ());
+        assert!(made.is_ok(), "{made:?}");
+        written(
+            directory.path(),
+            "untranslated.tsv",
+            b"a\\tb\tone\\ntwo \\\\ three\twhy\n",
+        );
+        let catalogues = Catalogues::load(directory.path(), &template, Mode::Compare)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(catalogues.misplaced_rows(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_directory_whose_files_cannot_be_read_or_written_is_refused() {
+        let directory = directory();
+        written(directory.path(), "it.po", b"msgid \"open\n");
+        let error = refused(directory.path());
+        assert!(
+            matches!(&error, Error::Catalogue { path, .. } if path.ends_with("it.po")),
+            "{}",
+            atomos_error::said(&error)
+        );
+        written(directory.path(), "it.po", &catalogue(&[]));
+        let unnamed = directory.path().join(OsStr::from_bytes(b"\xff.po"));
+        std::fs::write(&unnamed, catalogue(&[]))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let error = refused(directory.path());
+        assert!(
+            matches!(&error, Error::Name { path } if *path == unnamed),
+            "{}",
+            atomos_error::said(&error)
+        );
+        std::fs::remove_file(&unnamed)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        std::fs::remove_file(directory.path().join("LINGUAS"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let error = refused(directory.path());
+        assert!(
+            matches!(&error, Error::Unreadable { path, .. } if path.ends_with("LINGUAS")),
+            "{}",
+            atomos_error::said(&error)
+        );
+        std::fs::remove_file(directory.path().join("atomos-example.pot"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        std::fs::create_dir(directory.path().join("atomos-example.pot"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let unwritten = Catalogues::load(directory.path(), &template(), Mode::Bless).map(|_| ());
+        assert!(
+            matches!(unwritten, Err(Error::Unwritten { .. })),
+            "{unwritten:?}"
+        );
+        let absent = refused(&directory.path().join("absent"));
+        assert!(matches!(absent, Error::Unreadable { .. }), "{absent:?}");
+    }
+
+    #[test]
+    fn bless_is_asked_by_one_alone() {
+        assert_eq!(Mode::asked(Some(OsStr::new("1"))), Mode::Bless);
+        assert_eq!(Mode::asked(Some(OsStr::new("0"))), Mode::Compare);
+        assert_eq!(Mode::asked(None), Mode::Compare);
+    }
+
+    #[test]
+    fn blessing_keeps_a_catalogue_s_header_and_its_fuzzy_marks_and_gives_one_without_the_template_s()
+     {
+        let directory = directory();
+        let header =
+            "Content-Type: text/plain; charset=UTF-8\nPlural-Forms: nplurals=2; plural=(n != 1);\n";
+        written(
+            directory.path(),
+            "it.po",
+            &catalogue(&[("Open", None, &["Apri"], true)]),
+        );
+        written(
+            directory.path(),
+            "pt.po",
+            b"msgid \"Save\"\nmsgstr \"Salvar\"\n",
+        );
+        read(directory.path(), Mode::Bless);
+        let italian = catalogue_in(&directory.path().join("it.po"));
+        assert_eq!(italian.entries[0].translations, [header]);
+        assert!(italian.entries[1].fuzzy, "{:?}", italian.entries[1]);
+        assert_eq!(italian.entries[1].translations, ["Apri"]);
+        let portuguese = catalogue_in(&directory.path().join("pt.po"));
+        assert_eq!(portuguese.entries[0], template().catalogue().entries[0]);
+        let forms: Vec<usize> = portuguese
+            .entries
+            .iter()
+            .skip(1)
+            .map(|entry| entry.translations.len())
+            .collect();
+        assert_eq!(
+            forms,
+            [1, 1, 2],
+            "a language that says no number of forms has two"
+        );
+        assert_eq!(portuguese.entries[2].translations, ["Salvar"]);
+    }
+}

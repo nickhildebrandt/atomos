@@ -123,6 +123,7 @@
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
+use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
 use atomos_config::schema::vault::{EARLY_GIVE, GIVE};
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
@@ -575,14 +576,13 @@ pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
 /// The name of the group `user` is a member of by `etc/passwd` in `image`:
 /// none where either table does not say.
 fn primary_group(image: &Rootfs, user: &str) -> Option<String> {
-    let gid = table(image, "etc/passwd")?.lines().find_map(|line| {
-        let mut fields = line.split(':');
-        (fields.next() == Some(user)).then(|| fields.nth(2).map(str::to_owned))?
-    })?;
-    table(image, "etc/group")?.lines().find_map(|line| {
-        let fields: Vec<&str> = line.split(':').collect();
-        (fields.get(2) == Some(&gid.as_str())).then(|| fields[0].to_owned())
-    })
+    let gid = passwd::entries(&table(image, Database::Passwd)?)
+        .find(|entry| entry.name == user)?
+        .gid;
+    Database::Group
+        .identities(&table(image, Database::Group)?)
+        .find(|identity| identity.id == gid)
+        .map(|identity| identity.name.to_owned())
 }
 
 /// The two rules of who a service runs as, alone (§12b): no user of the
@@ -643,21 +643,23 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
     })
 }
 
-/// The ids a table of the image's -- `etc/passwd`, `etc/group` -- defines:
-/// the third field of each line.
-fn defined(image: &Rootfs, name: &str) -> std::collections::BTreeSet<u32> {
-    table(image, name).map_or_default(|text| {
-        text.lines()
-            .filter(|line| !line.starts_with('#'))
-            .filter_map(|line| line.split(':').nth(2)?.parse().ok())
+/// The ids the image's file of `database` -- `etc/passwd`, `etc/group` --
+/// defines: the own id of each line that is an entry of it.
+fn defined(image: &Rootfs, database: Database) -> std::collections::BTreeSet<u32> {
+    table(image, database).map_or_default(|text| {
+        database
+            .identities(&text)
+            .map(|identity| identity.id)
             .collect()
     })
 }
 
-/// The text of the table `name` of `image` -- `etc/passwd`, `etc/group` --
+/// The text of the image's file of `database` -- `etc/passwd`, `etc/group`,
+/// its path without the leading slash, as the tree names its entries --
 /// from the entries as they are: an audit is not a step, and what it reads
 /// is no step's input. None where it is no file.
-fn table(image: &Rootfs, name: &str) -> Option<String> {
+fn table(image: &Rootfs, database: Database) -> Option<String> {
+    let name = database.path().trim_start_matches('/');
     match image.entries().get(name).map(|entry| &entry.content) {
         Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
         _ => None,
@@ -667,8 +669,8 @@ fn table(image: &Rootfs, name: &str) -> Option<String> {
 /// The integrity rule after the build's runs (M15.6): every owner a file
 /// carries is root or an account or group the image defines.
 fn every_owner_is_defined(image: &Rootfs) -> Result<(), Carries> {
-    let users = defined(image, "etc/passwd");
-    let groups = defined(image, "etc/group");
+    let users = defined(image, Database::Passwd);
+    let groups = defined(image, Database::Group);
     for (path, entry) in image.entries() {
         let Owner { uid, gid } = entry.owner;
         if uid != 0 && !users.contains(&uid) {

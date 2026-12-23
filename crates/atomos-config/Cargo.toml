@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "Configuration schema, parsing and validation"
 
 [dependencies]
+# base-passwd's master files read as passwd(5) and group(5) by the one
+# reader of them (decision 0290).
+atomos-accounts = { workspace = true }
 # The velocity brake's catalogue of classes and its limits (decision
 # 0097): what a project's `brake` block writes, read into the limits every
 # machine carries.

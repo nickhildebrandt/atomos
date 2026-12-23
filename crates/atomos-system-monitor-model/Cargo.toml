@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd"
 
 [dependencies]
+# The accounts' lines of passwd(5), read by the one reader of them
+# (decision 0290): a process's user named.
+atomos-accounts = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.

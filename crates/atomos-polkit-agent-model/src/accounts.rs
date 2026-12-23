@@ -18,6 +18,8 @@
 //! The same database names the user polkitd runs as ([`uid`]): the only
 //! user whose calls the agent carries out.
 
+use atomos_accounts::passwd;
+
 /// The longest account name read, in bytes: the C library's
 /// `LOGIN_NAME_MAX`, 256 with its terminating zero. A longer name, or one
 /// with a control character, names nobody: no tool makes one, and the
@@ -63,46 +65,28 @@ pub fn uid(passwd: &str, account: &str) -> Option<u32> {
     passwd
         .lines()
         .filter_map(entry)
-        .find(|entry| entry.account == account)
+        .find(|entry| entry.name == account)
         .map(|entry| entry.uid)
 }
 
 /// The identity line `line` gives `uid`, where it is that account's.
 fn identity(line: &str, uid: u32) -> Option<Identity> {
     let entry = entry(line).filter(|entry| entry.uid == uid)?;
-    let real = entry.gecos.split(',').next().unwrap_or_default().trim();
     Some(Identity {
         uid,
-        account: entry.account.to_owned(),
-        name: if real.is_empty() { entry.account } else { real }.to_owned(),
+        account: entry.name.to_owned(),
+        name: entry.full_name().unwrap_or(entry.name).to_owned(),
     })
 }
 
-/// An account's line, read.
-struct Entry<'line> {
-    account: &'line str,
-    uid: u32,
-    gecos: &'line str,
-}
-
-/// The account line `line` is, where it is one.
-fn entry(line: &str) -> Option<Entry<'_>> {
-    let fields: Vec<&str> = line.split(':').collect();
-    let [account, _password, id, _gid, gecos, _home, _shell] = fields.as_slice() else {
-        return None;
-    };
-    if !id.bytes().all(|byte| byte.is_ascii_digit())
-        || account.is_empty()
-        || account.len() > ACCOUNT_LIMIT
-        || account.contains(char::is_control)
-        || account.starts_with(['+', '-'])
-    {
-        return None;
-    }
-    Some(Entry {
-        account,
-        uid: id.parse().ok()?,
-        gecos,
+/// The account line `line` is (`atomos_accounts::passwd`), where it is
+/// one whose name the helper may be given.
+fn entry(line: &str) -> Option<passwd::Entry<'_>> {
+    passwd::read(line).ok().filter(|entry| {
+        !entry.name.is_empty()
+            && entry.name.len() <= ACCOUNT_LIMIT
+            && !entry.name.contains(char::is_control)
+            && !entry.name.starts_with(['+', '-'])
     })
 }
 
