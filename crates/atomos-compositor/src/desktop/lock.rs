@@ -8,6 +8,11 @@
 //!   -- and from then on nothing but its lock surfaces is drawn or takes
 //!   input: no window, no layer surface, no popup; every grab is ended.
 //!   Where a lock surface is missing, the background's solid colour shows.
+//! - **The session's picture gone.** As it locks, the screen is told to
+//!   draw from then on into buffers that never held the session's picture
+//!   ([`Desktop::take_renewal`], decision 0293, rule 4), so that the frame
+//!   `locked` waits for is in one of them, and the buffers that held the
+//!   session go as it replaces them.
 //! - **`locked` only once shown.** The lock is told `locked` only after a
 //!   frame drawn since it was accepted was presented on every output -- a
 //!   frame that shows no window; the session counts the outputs -- so that
@@ -39,6 +44,9 @@ pub(super) struct Lock {
     /// The lock accepted and not yet told `locked`: told once a frame
     /// drawn since was presented.
     awaiting: Option<SessionLocker>,
+    /// Whether the screen is yet to be told to renew its buffers for the
+    /// lock: from the lock's engaging until the next frame.
+    renewal: bool,
 }
 
 impl Lock {
@@ -60,6 +68,12 @@ impl Desktop {
     #[must_use]
     pub const fn awaits_lock_frame(&self) -> bool {
         self.lock.awaiting.is_some()
+    }
+
+    /// Whether the screen is to renew its buffers before the next frame --
+    /// the session locked since the last -- and that it was told so.
+    pub fn take_renewal(&mut self) -> bool {
+        std::mem::take(&mut self.lock.renewal)
     }
 
     /// A frame drawn while a lock waited for one was presented on every
@@ -112,6 +126,7 @@ impl Desktop {
     fn engage(&mut self) {
         self.show_overview(false);
         self.lock.engaged = true;
+        self.lock.renewal = true;
         self.dismiss_popups();
         self.end_pointer_grabs();
         self.pressed = None;

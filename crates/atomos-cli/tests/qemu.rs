@@ -492,8 +492,8 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     // both run on -- started from its disk with a screen. It shows the
     // program from edge to edge with nothing of the shell running and no
     // socket another client could reach the screen by; no chord that leaves
-    // a desktop leaves it; the administrator's chord switches to the second
-    // console; the program killed comes back, started again by its unit;
+    // a desktop leaves it; the administrator's chord, refused by logind until
+    // atomos's authority answers, leaves the screen alone; the program killed comes back, started again by its unit;
     // the program, an account of its own in a PID namespace of its own,
     // can neither stop the compositor nor end its session; the compositor
     // killed comes back with its program, and so does a compositor stopped,
@@ -504,7 +504,8 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     use acceptance::kiosk_session::{
         a_compositor_killed_comes_back, a_kiosk_of_one_program, a_program_killed_comes_back,
         a_stalled_compositor_comes_back, first_frame, it_came_up, no_key_leads_out,
-        nothing_but_the_program, reachable, running, the_administrator_s_key_leads_to_the_console,
+        nothing_but_the_program, reachable, running,
+        the_administrator_s_refused_key_leaves_the_screen_alone,
         the_program_cannot_reach_the_compositor, the_program_fills_the_screen,
         the_screen_blanks_and_wakes,
     };
@@ -522,7 +523,7 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     assert_eq!(now.console, "tty1", "{now:?}");
     nothing_but_the_program(&kiosk, &now);
     no_key_leads_out(&kiosk, &now);
-    the_administrator_s_key_leads_to_the_console(&kiosk, &now);
+    the_administrator_s_refused_key_leaves_the_screen_alone(&kiosk, &now);
     a_program_killed_comes_back(&kiosk, &now);
     let now = running(&kiosk);
     the_program_cannot_reach_the_compositor(&kiosk, &now);
