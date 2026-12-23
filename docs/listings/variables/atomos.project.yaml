@@ -1,5 +1,6 @@
 # variables -- the project of docs/cli.md's `atomos validate`: one gateway
-# whose description is filled from variables.
+# whose description is filled from variables -- the release the project's,
+# known in every machine's file of it, the revision the gateway's own.
 
 name: variables
 
@@ -11,6 +12,10 @@ sites:
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+variables:
+  - name: release
+    value: 2.4.1
 
 machines:
   - name: gw

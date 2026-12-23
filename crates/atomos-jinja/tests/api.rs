@@ -2,7 +2,7 @@
 
 //! The engine as Rust code uses it: the environment and its settings, a
 //! template rendered with a context, the errors it says, values made from
-//! Rust, objects the engine asks, and a formatter writing into the output.
+//! Rust, objects the engine asks, and the writer a render writes into.
 //! What a template does is `jinja2.rs`'s to say; this is the rest.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,7 +12,7 @@ use std::io;
 use std::sync::Arc;
 
 use atomos_jinja::{
-    Enumerator, Environment, Error, ErrorKind, Object, ObjectRepr, Output, State, Value, ValueKind,
+    Enumerator, Environment, Error, ErrorKind, Object, ObjectRepr, State, Value, ValueKind,
 };
 
 fn render_with(
@@ -337,32 +337,34 @@ fn a_render_that_runs_out_inside_a_value_says_so_and_nothing_else() {
 
 #[test]
 fn a_render_inside_a_render_spends_its_own_fuel() {
-    // A formatter that renders a template of its own with the fuel it is
-    // given: the inner render has that fuel and runs out of it, and the
-    // outer one's is as it was.
+    // A filter that renders a template of its own with the fuel it is given:
+    // the inner render has that fuel and runs out of it, and the outer one
+    // goes on with what it had -- a hundred fuel, far less than the inner
+    // renders spend, so that an outer render left with what an inner one
+    // left, or charged for it, runs out at its next instruction.
     let mut environment = Environment::new();
-    environment.set_fuel(1_000_000);
-    environment.set_formatter(
-        |out: &mut Output<'_>, state: &State<'_, '_>, value: &Value| {
-            let before = state.fuel_levels();
-            let mut inner = Environment::new();
-            inner.set_fuel(state.text_of(value)?.parse().unwrap_or(0));
-            let said = render_with(
+    environment.set_fuel(100);
+    environment.add_filter("inner", |fuel: Value| {
+        let mut inner = Environment::new();
+        inner.set_fuel(fuel.to_string().parse().unwrap_or(0));
+        Value::from(
+            render_with(
                 &inner,
                 "{% for i in range(100) %}{% endfor %}done",
                 Value::from(()),
             )
-            .unwrap_or_else(|error| format!("{:?}", error.kind()));
-            assert_eq!(state.fuel_levels(), before, "the outer fuel moved");
-            out.write_str(&said)?;
-            Ok(())
-        },
-    );
+            .unwrap_or_else(|error| format!("{:?}", error.kind())),
+        )
+    });
     assert_eq!(
-        render_with(&environment, "{{ 1000 }} {{ 10 }}", Value::from(()))
-            .ok()
-            .as_deref(),
-        Some("done OutOfFuel")
+        render_with(
+            &environment,
+            "{{ 1000|inner }} {{ 10|inner }}.",
+            Value::from(())
+        )
+        .ok()
+        .as_deref(),
+        Some("done OutOfFuel.")
     );
 }
 
@@ -435,109 +437,7 @@ fn a_template_shows_its_name() {
     assert!(format!("{template:?}").contains("shown.j2"));
 }
 
-// --- the formatter and the output ---------------------------------------------
-
-#[test]
-fn a_formatter_decides_how_a_printed_value_is_written() {
-    let mut environment = Environment::new();
-    environment.set_formatter(
-        |out: &mut Output<'_>, state: &State<'_, '_>, value: &Value| {
-            let text = state.text_of(value)?;
-            out.write_str("<")?;
-            out.write_str(&text)?;
-            out.write_str(">")?;
-            Ok(())
-        },
-    );
-    let said = render_with(&environment, "a{{ 1 }}b{{ [1, 'x'] }}c", Value::from(()));
-    assert_eq!(said.ok().as_deref(), Some("a<1>b<[1, 'x']>c"));
-}
-
-#[test]
-fn a_formatter_is_not_asked_about_a_name_nobody_set() {
-    let mut environment = Environment::new();
-    environment.set_formatter(|_: &mut Output<'_>, _: &State<'_, '_>, _: &Value| {
-        panic!("the formatter was asked")
-    });
-    let error = render_with(&environment, "{{ missing }}", Value::from(())).expect_err("undefined");
-    assert_eq!(error.kind(), ErrorKind::UndefinedError);
-}
-
-#[test]
-fn a_formatter_sees_the_silent_undefined_of_a_missing_else() {
-    let mut environment = Environment::new();
-    environment.set_formatter(|out: &mut Output<'_>, _: &State<'_, '_>, value: &Value| {
-        out.write_str(if value.is_undefined() {
-            "(nothing)"
-        } else {
-            "(something)"
-        })?;
-        Ok(())
-    });
-    let said = render_with(
-        &environment,
-        "{{ 1 if false }}{{ 1 if true }}",
-        Value::from(()),
-    );
-    assert_eq!(said.ok().as_deref(), Some("(nothing)(something)"));
-}
-
-#[test]
-fn a_formatter_error_ends_the_render_with_it() {
-    let mut environment = Environment::new();
-    environment.set_formatter(|_: &mut Output<'_>, _: &State<'_, '_>, _: &Value| {
-        Err(Error::new(ErrorKind::InvalidOperation, "not here"))
-    });
-    let error = render_with(&environment, "a\n{{ 1 }}", Value::from(())).expect_err("refused");
-    assert_eq!(error.kind(), ErrorKind::InvalidOperation);
-    assert_eq!(error.detail(), Some("not here"));
-    assert_eq!(error.line(), Some(2));
-}
-
-#[test]
-fn a_formatter_writing_past_sixteen_mebibytes_is_told_why() {
-    let mut environment = Environment::new();
-    environment.set_formatter(|out: &mut Output<'_>, _: &State<'_, '_>, _: &Value| {
-        let block = "x".repeat(1 << 20);
-        for _ in 0..17 {
-            out.write_str(&block)?;
-        }
-        Ok(())
-    });
-    let error = render_with(&environment, "{{ 1 }}", Value::from(())).expect_err("too long");
-    assert!(
-        error.to_string().contains("16 MiB"),
-        "{}",
-        atomos_error::said(&error)
-    );
-}
-
-#[test]
-fn the_fuel_a_render_has_spent_is_there_to_read() {
-    let levels = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let seen = Arc::clone(&levels);
-    let mut environment = Environment::new();
-    environment.set_fuel(1000);
-    environment.set_formatter(
-        move |out: &mut Output<'_>, state: &State<'_, '_>, value: &Value| {
-            seen.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(state.fuel_levels());
-            out.write_str(&state.text_of(value)?)?;
-            Ok(())
-        },
-    );
-    assert!(render_with(&environment, "{{ 1 }}{{ 2 }}", Value::from(())).is_ok());
-    let levels = levels
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    assert_eq!(levels.len(), 2);
-    for (spent, left) in &levels {
-        assert_eq!(spent + left, 1000);
-    }
-    assert!(levels[1].0 > levels[0].0, "{levels:?}");
-}
+// --- the output ---------------------------------------------------------------
 
 #[test]
 fn a_writer_that_fails_is_a_write_failure_with_its_cause() {
@@ -927,6 +827,29 @@ struct Nothing;
 
 impl Object for Nothing {}
 
+/// A function that answers with the render it is called in, as its debug
+/// form shows it.
+#[derive(Debug)]
+struct Showing;
+
+impl Object for Showing {
+    fn call(self: &Arc<Self>, state: &State<'_, '_>, _: &[Value]) -> Result<Value, Error> {
+        Ok(Value::from(format!("{state:?}")))
+    }
+}
+
+#[test]
+fn a_render_shows_itself_to_an_object_it_calls() {
+    let shown = rendered(
+        "{% set x = 1 %}{{ show() }}",
+        context(&[("show", Value::from_object(Showing))]),
+    );
+    assert!(
+        shown.contains("State") && shown.contains("\"api\"") && shown.contains("auto_escape"),
+        "{shown}"
+    );
+}
+
 #[test]
 fn a_plain_object_is_called_and_asked_by_name() {
     let greeter = Value::from_object(Greeter);
@@ -1251,37 +1174,6 @@ fn every_kind_has_a_name() {
     for (kind, name) in names {
         assert_eq!(kind.to_string(), name);
     }
-}
-
-#[test]
-fn a_render_shows_itself_to_a_formatter() {
-    let shown = Arc::new(std::sync::Mutex::new(String::new()));
-    let seen = Arc::clone(&shown);
-    let mut environment = Environment::new();
-    environment.set_formatter(
-        move |out: &mut Output<'_>, state: &State<'_, '_>, _: &Value| {
-            *seen
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = format!("{state:?} {out:?}");
-            Ok(())
-        },
-    );
-    assert!(
-        render_with(
-            &environment,
-            "{% set x %}{{ 1 }}{% endset %}",
-            Value::from(())
-        )
-        .is_ok()
-    );
-    let shown = shown
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    assert!(
-        shown.contains("State") && shown.contains("Output") && shown.contains("captures: 1"),
-        "{shown}"
-    );
 }
 
 #[test]

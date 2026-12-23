@@ -55,6 +55,16 @@ fn one(at: &std::path::Path, name: &str, text: &str) -> std::path::PathBuf {
     file
 }
 
+/// As [`one`], the machine's file then given `using` -- its `variables` and
+/// what uses them -- after its choices: what writes them reads the file
+/// without its variables' values, which a `${name}` in it needs.
+fn one_using(at: &std::path::Path, name: &str, using: &str) -> std::path::PathBuf {
+    let file = one(at, name, "");
+    let choices = std::fs::read_to_string(&file).expect("its choices");
+    std::fs::write(&file, format!("{choices}{using}")).expect("its variables");
+    file
+}
+
 /// The pipeline's runner, assembled from its project as `validate` does.
 fn runner() -> atomos_config::schema::Config {
     use atomos_config::project;
@@ -469,20 +479,29 @@ fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
     );
 }
 
-fn a_line_after_rendering_says_it_is_not_the_files_own() {
-    // Not only the parser's: the third level reads the rendered text as well,
-    // and its line numbers are that text's.
+fn a_value_a_variable_put_in_is_refused_at_its_place_in_the_file() {
+    // Decision 0282 T1 and T5: a value is put into the file as read, never
+    // into its text, so the third level's refusal of it names the line and
+    // column of its `${` in the file as written. Technique: error guessing (a
+    // source path that is not there, given by a variable); oracle: the
+    // refusal, and the place of `${motd}` found in the file itself.
     let temporary = tempfile::Builder::new()
-        .prefix("atomos-cli-rendered-")
+        .prefix("atomos-cli-substituted-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let dir = temporary.path();
-    let config = one(
+    let config = one_using(
         dir,
         "gw",
-        "variables:\n  motd:\n    value: ./absent\n\
-         files:\n  - from: \"{{ motd }}\"\n    to: /etc/motd\n",
+        "variables:\n  - name: motd\n    value: ./absent\n\
+         files:\n  - from: \"${motd}\"\n    to: /etc/motd\n",
     );
+    let written = std::fs::read_to_string(&config).expect("the machine's file");
+    let (line, column) = written
+        .lines()
+        .enumerate()
+        .find_map(|(index, line)| line.find("${motd}").map(|at| (index + 1, at + 1)))
+        .expect("the line that uses the variable");
 
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])
@@ -492,7 +511,7 @@ fn a_line_after_rendering_says_it_is_not_the_files_own() {
     assert!(!out.status.success(), "{stderr}");
     assert!(stderr.contains("the source is not there"), "{stderr}");
     assert!(
-        stderr.contains("after its variables were resolved"),
+        stderr.contains(&format!("gw.atomos.yaml:{line}:{column}: files.from")),
         "{stderr}"
     );
 }
@@ -618,10 +637,10 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     let temporary =
         atomos_testkit::shallow::directory("bare-name").expect("a directory of the test's own");
     let at = temporary.path();
-    one(
+    one_using(
         at,
         "gw",
-        "variables:\n  here:\n    command: [/usr/bin/pwd]\n",
+        "variables:\n  - name: here\n    command: [/usr/bin/pwd]\ndescription: ${here}\n",
     );
     let out = atomos()
         .args(["validate", "gw.atomos.yaml"])
@@ -979,10 +998,10 @@ fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let at = temporary.path();
-    let file = one(
+    let file = one_using(
         at,
         "gw",
-        "variables:\n  here:\n    command: [/usr/bin/pwd]\n",
+        "variables:\n  - name: here\n    command: [/usr/bin/pwd]\ndescription: ${here}\n",
     );
     let project = at.join("atomos.project.yaml");
     let written = std::fs::read_to_string(&project).expect("the project");
@@ -1377,8 +1396,8 @@ const TESTS: &[Test] = &[
         body: a_source_the_build_cannot_read_is_found_before_anything_says_valid,
     },
     Test {
-        name: "a_line_after_rendering_says_it_is_not_the_files_own",
-        body: a_line_after_rendering_says_it_is_not_the_files_own,
+        name: "a_value_a_variable_put_in_is_refused_at_its_place_in_the_file",
+        body: a_value_a_variable_put_in_is_refused_at_its_place_in_the_file,
     },
     Test {
         name: "the_plan_shows_the_beginning_of_each_key",
