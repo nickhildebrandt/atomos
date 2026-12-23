@@ -68,6 +68,14 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
         let machine = common::variables::machine(directory, &display, &source, &resolved)?;
         machines.push((entry, display, machine));
     }
+    // What the project's own lines raise -- its workloads' and entries' --
+    // held and answered as `validate` holds and answers them, its machines'
+    // files read as `validate` reads them.
+    let files: Vec<_> = machines
+        .iter()
+        .map(|(entry, display, machine)| (*entry, display.as_str(), machine))
+        .collect();
+    let platform = atomos_config::workload::shown::of(read, shown, &files)?;
     let written: Vec<_> = read.acknowledge.clone();
     let mut answered = std::collections::BTreeSet::new();
     // Every machine's findings, not the first machine's alone.
@@ -94,6 +102,20 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
             &config, &raised,
         ));
     }
+    let (of_the_project, answered_here) =
+        atomos_config::warnings::said_of_the_project(&written, platform.findings);
+    answered.extend(answered_here);
+    findings.extend(
+        of_the_project
+            .into_iter()
+            .filter(atomos_config::warnings::stops)
+            .map(|said| atomos_config::warnings::Stopped {
+                path: shown.to_owned(),
+                in_the_project: true,
+                lapsed: said.lapsed,
+                warning: said.warning,
+            }),
+    );
     findings.extend(
         atomos_config::warnings::unanswered_by_the_project(shown, &written, &answered)
             .into_iter()

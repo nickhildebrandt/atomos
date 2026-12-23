@@ -1,0 +1,32 @@
+# The reference project's first application server, in Berlin: one of the two
+# machines whose pools hold the workloads' data -- a cluster's instances, a
+# store's append-only file, a volume. Neither router holds any: a router
+# never depends on the cluster (F11), so a machine that provides a network
+# is never a placement. It runs the project's Management Plane, so it never
+# sleeps, and no line says so. Each field's meaning and default are said
+# where it is first written, in reference.atomos.yaml.
+
+description: The reference's first application server
+
+networks:
+  - network: lan
+
+pools:
+  - name: data
+    disks: 2
+    encrypted: true  # its site's hub pulls it, and a backup is held encrypted
+    datasets:
+      - name: srv
+        path: /srv
+
+vault:
+  unlock: passphrase
+
+updates:
+  reachable_from: [lan]
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+file_cache: 50%  # of the memory left once what the machine runs has its share
