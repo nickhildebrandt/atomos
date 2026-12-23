@@ -671,6 +671,13 @@ pub enum Check {
     /// Asked as a client meets the site: what a certificate is trusted by is
     /// the client's roots, which the machine does not hold.
     Certified(CertFrom),
+    /// The unit logged a line, since the machine started, that is what
+    /// [`LoggedBy`] says -- or, where not `logged`, none.
+    ///
+    /// Asked of the journal on the machine, as `journalctl` reads it: a line
+    /// a unit wrote is in the journal once journald read it, which the
+    /// machine settled has.
+    Logged(LoggedBy),
     /// This machine's clock, at its address on `on`, answers a time request
     /// sent from `network` -- or, where not `answered`, does not.
     ///
@@ -1170,15 +1177,75 @@ pub struct PageFrom {
     pub on: String,
     /// The page, by its URL.
     pub url: String,
+    /// The method it is asked with (RFC 9110, section 9): `GET` where the
+    /// test names none.
+    pub method: String,
+    /// The content its request carries, where it carries any.
+    pub body: Option<Body>,
     /// The status it is to be answered with.
     pub status: u16,
-    /// A text it is to hold.
-    pub contains: Option<String>,
+    /// What its answer is to hold beside the status.
+    pub holds: Holding,
     /// How long it is given, in seconds.
     pub seconds: u32,
     /// Whether it is to be answered so -- else answered, but with another
-    /// status or without the text.
+    /// status or without what it is to hold; or, asked of a node, answered
+    /// with the status and a JSON document in which no node is so.
     pub answered: bool,
+}
+
+/// The content a page's request carries (a test's `body`): the file it is
+/// read from, as the configuration writes it, and the media type the
+/// request says it is. The bytes are no part of the claim, which an image
+/// carries wherever it goes: `atomos test`, which has the configuration's
+/// directory, reads them when it tests the machine, and hands them to the
+/// prober alone (Q-146).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Body {
+    /// The file, as the configuration writes it.
+    pub from: String,
+    /// The media type its request says, from the file's name ([`media_type`]).
+    pub media_type: &'static str,
+}
+
+/// The media type a request's content is said to be in, from the name of
+/// the file it is read from: the registered type of the few formats an
+/// application is sent -- JSON (RFC 8259), XML (RFC 7303), YAML (RFC 9512),
+/// HTML, CSV (RFC 4180), text -- and `application/octet-stream` for any
+/// other, the type of bytes nothing is said of (RFC 2046, section 4.5.1).
+#[must_use]
+pub fn media_type(from: &str) -> &'static str {
+    let name = from.rsplit('/').next().unwrap_or(from);
+    let extension = name
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase());
+    match extension.as_deref() {
+        Some("json") => "application/json",
+        Some("xml") => "application/xml",
+        Some("yaml" | "yml") => "application/yaml",
+        Some("html" | "htm") => "text/html; charset=utf-8",
+        Some("csv") => "text/csv; charset=utf-8",
+        Some("txt") => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// What a page's answer is to hold beside its status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Holding {
+    /// Nothing more: the status alone.
+    Status,
+    /// A text, somewhere in its content.
+    Text(String),
+    /// A node a JSONPath query (RFC 9535) selects in its content, read as
+    /// JSON -- with `value`, a node that is that value: a string by its
+    /// text, a number by its value, `true`, `false` or `null` by that word.
+    Node {
+        /// The query.
+        path: String,
+        /// The value a selected node is to be.
+        value: Option<String>,
+    },
 }
 
 /// A site, asked from a network on its port as a client asks: what
@@ -1193,9 +1260,28 @@ pub struct CertFrom {
     pub name: String,
     /// The port it is asked on.
     pub port: u16,
+    /// How long the certificate is to stay valid at least, in seconds, from
+    /// the moment it is asked: its horizon, where the test names one.
+    pub valid_for: Option<u64>,
     /// Whether the certificate is to be trusted -- else served, and
     /// trusted by neither root.
     pub answered: bool,
+}
+
+/// A unit's lines in the journal since the machine started, as
+/// `journalctl --unit` reads them: what [`Check::Logged`] asks of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedBy {
+    /// The unit.
+    pub unit: String,
+    /// A text the line holds.
+    pub contains: Option<String>,
+    /// The identifier the line carries in its `MESSAGE_ID` field.
+    pub message_id: Option<String>,
+    /// The severity the line is at, or more severe.
+    pub severity: Option<atomos_journal::Priority>,
+    /// Whether such a line is to be there -- else none is.
+    pub logged: bool,
 }
 
 impl Check {

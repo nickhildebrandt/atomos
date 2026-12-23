@@ -32,6 +32,9 @@ pub(crate) enum Command {
     Mend(String),
     /// `ask <id>`: one claim asked, once.
     Ask(String),
+    /// `beyond <id>`: to the prober, a certificate's horizon asked one
+    /// second past the last instant it lasts -- the breaking run's.
+    Beyond(String),
     /// `reboot`: the machine started again, cleanly -- what a disturbance
     /// asks of it before a round (Q-187).
     Reboot,
@@ -122,6 +125,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 "break" => Some(Command::Break(id)),
                 "mend" => Some(Command::Mend(id)),
                 "ask" => Some(Command::Ask(id)),
+                "beyond" => Some(Command::Beyond(id)),
                 _ => None,
             }
         }
@@ -194,6 +198,7 @@ mod tests {
                 Some(Command::Break("networks:up/private".to_owned())),
                 Some(Command::Mend("networks:up/private".to_owned())),
                 Some(Command::Ask("ssh:reachable/private".to_owned())),
+                Some(Command::Beyond("tests:the-clock-lasts-a-day".to_owned())),
                 Some(Command::Reboot),
                 Some(Command::At(
                     "external".to_owned(),

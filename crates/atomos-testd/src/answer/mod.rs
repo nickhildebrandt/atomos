@@ -183,6 +183,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = about_the_clock(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::journal::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::ingress::about(kind, &fields) {
         return answer;
     }
@@ -628,7 +631,7 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a name is asked for as a client on a network asks for one, with an address of its \
              own, and the router's resolver asked what it answers",
         ),
-        "http" | "http-not" => Answer::Elsewhere(
+        "http" | "http-not" | "http-node" | "http-node-not" => Answer::Elsewhere(
             "a page is asked as a browser on a network asks it, at the machine's address there",
         ),
         "ssh-audited" => Answer::Elsewhere(
@@ -1653,6 +1656,25 @@ mod tests {
         assert!(why.contains("disc.iso could not be written"), "{why}");
     }
 
+    /// Requirement M3.150 (`journal`): a journal's claim is asked as every
+    /// claim is, by the journal's own answer -- here to fields the line
+    /// format does not have (docs/boot/testd.md), so that no journal is
+    /// read, whoever runs the test.
+    #[test]
+    fn a_journal_claim_is_answered_by_the_journal_s_reader() {
+        for kind in ["journal", "journal-not"] {
+            assert_eq!(
+                about(&claim(kind, &["u.service"])),
+                Answer::Failed(
+                    "a journal claim with 1 field(s): a unit, a severity, an identifier and a \
+                     text are asked"
+                        .to_owned()
+                ),
+                "{kind}"
+            );
+        }
+    }
+
     #[test]
     fn a_file_that_says_what_the_claim_said_it_would() {
         let path = file("contains", "one\ntwo\nthree\n");
@@ -2520,6 +2542,8 @@ mod tests {
             "resolves-not",
             "http",
             "http-not",
+            "http-node",
+            "http-node-not",
             "tls",
             "tls-not",
             "clocked",

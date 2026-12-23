@@ -1427,7 +1427,9 @@ check_dependency_direction() {
         # the one reader of the account databases (decision 0290).
         # And Debian's rule for a package's name, which a project's package
         # lists are held to (decision 0273).
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian"
+        # And RFC 9535's JSONPath, a query of a test a person writes read as
+        # the prober asks it (decision 0288): a leaf both sides reach.
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1551,7 +1553,9 @@ check_dependency_direction() {
         # zone server and the world's resolver.
         # And the machine's /etc/passwd and /etc/group, read by the one
         # reader of the account databases (decision 0290): an owner named.
-        "atomos-testd: atomos-accounts atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        # And RFC 9535's JSONPath, the query of an answer the prober asks
+        # (decision 0288).
+        "atomos-testd: atomos-accounts atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-jsonpath"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -1839,6 +1843,11 @@ check_dependency_direction() {
         # A directory taken away whole (§5d rule 41): the command line's kept
         # versions and test runs, and the oracles' tree. A leaf.
         "atomos-removal:"
+        # RFC 9535's JSONPath and RFC 9485's I-Regexp over serde_json's
+        # value (decision 0288): a query of an answer, read and asked. A
+        # leaf the configuration and the prober reach, but for atomos's one
+        # Unicode version, atomos-matching's, its General Categories are of.
+        "atomos-jsonpath: atomos-matching"
         # The one dependency model's engine (decision 0159): the order, its
         # cycles, closures and the structure function, pure. A leaf the
         # registry orders its modules with and the modules' build script
@@ -9579,6 +9588,10 @@ oracle_groups() {
         # A page an operator's test asks for (Q-186), asked with the prober's
         # own arguments of curl, of busybox's server.
         "atomos-testd:busybox curl:the_page_is_asked"
+        # And a request with a method and a content of its own (M3.150):
+        # what curl sends with the prober's arguments, as a server of the
+        # test's own receives it.
+        "atomos-testd:curl:a_put_with_its_content_reaches_the_server"
         # And a certificate one asks for, with the prober's own arguments of
         # OpenSSL's client, of OpenSSL's server.
         "atomos-testd:openssl:the_certificate_is_asked"
