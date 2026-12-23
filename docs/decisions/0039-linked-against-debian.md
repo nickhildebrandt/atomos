@@ -1,15 +1,18 @@
 # 0039 — Every program links Debian's libraries, dynamically
 
-**Date:** 2026-10-19 · **Status:** the host command line superseded by
-[0045](0045-a-static-cli-and-image-programs-built-on-trixie.md), and
-restored by [0069](0069-a-debian-package-for-debian-13.md); accepted,
-being built — libzstd, liblzma, zlib, jemalloc and OpenSSL are linked, every program is built for the GNU
-target, `atomos-init`'s initramfs carrying its loader and libraries, and each
-program's libraries are checked, libdbus the keyring's
-([0041](0041-libdbus.md)) until [0150](0150-atomos-dbus.md) and the
-compositor's since ([0116](0116-the-compositor-s-input-through-logind-and-libinput.md)); `ring` goes with
-[Q-237](../QUESTIONS.md#settled) · **Paragraphs:** §3, §4, §5 ·
-the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203
+**Date:** 2026-10-19 · **Status:** amended; the host command line superseded
+by [0045](0045-a-static-cli-and-image-programs-built-on-trixie.md), and
+restored by [0069](0069-a-debian-package-for-debian-13.md); accepted, being
+built — libzstd, liblzma, zlib, jemalloc and OpenSSL are linked, every
+program is built for the GNU target, `atomos-init`'s initramfs carrying its
+loader and libraries, and each program's libraries are checked, libdbus the
+keyring's ([0041](0041-libdbus.md)) until [0150](0150-atomos-dbus.md) and
+the compositor's since
+([0116](0116-the-compositor-s-input-through-logind-and-libinput.md)); `ring`
+goes with [Q-237](../QUESTIONS.md#settled) · **Paragraphs:** §3, §4, §5 ·
+the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203 · **Amended
+by:** [0045](0045-a-static-cli-and-image-programs-built-on-trixie.md);
+[0069](0069-a-debian-package-for-debian-13.md); [0150](0150-atomos-dbus.md)
 
 ## Context
 

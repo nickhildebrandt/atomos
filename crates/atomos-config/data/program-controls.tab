@@ -1,4 +1,4 @@
-# The controls of the program behaviour catalogue (decision 0276 point 5,
+# The controls of the program behaviour catalogue (roadmap M3.165 point 5,
 # roadmap M3.165): which control of state each program takes -- `clock`,
 # `netfilter`, `link@`, `resolver-configuration`, `device@watchdog`, ... --
 # one row each, written by hand and held by atomos-conformance's catalogue

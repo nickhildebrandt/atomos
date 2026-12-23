@@ -1,4 +1,4 @@
-# The program behaviour catalogue (decision 0276 point 5, roadmap M3.165):
+# The program behaviour catalogue (roadmap M3.165 point 5):
 # what each selected package's programs took when they ran with their
 # packaged configuration, measured by program-behaviour.py. Facts, one a
 # row, each with the run that measured it; no judgement. Not edited by hand.

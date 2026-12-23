@@ -377,8 +377,9 @@ check that holds it. Starting a unit the image installed is the manager's
 ordinary work, and no clause of this section's.
 
 Two things are unaffected. This governs our own code, not the software in the
-image: Unbound, chrony, systemd and the kernel are C and that is
-fine. And it governs build paths, not the test environment — a test may invoke
+image: Unbound, systemd and the kernel are C and that is fine, and so is
+chrony while images carry it, until roadmap M5.133 replaces it by
+adopted ntpd-rs (Q-632). And it governs build paths, not the test environment — a test may invoke
 a reference implementation as an oracle, because a test runs on our machines and
 a build runs on the operator's.
 
@@ -565,8 +566,9 @@ server hold the group it agrees; chrony's GnuTLS has no
 hybrid in Debian 13, and the internal CA is P-384 (Q-202) until roadmap
 M4.13 moves it under the signature rule. Two programs in an image speak TLS
 through another library than OpenSSL, against the first rule above: chrony,
-on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
-0066) -- open for the owner's ruling.
+on GnuTLS, until roadmap M5.133 replaces it by adopted ntpd-rs (Q-632), and
+the kiosk's Chromium, on its bundled BoringSSL (decision 0066) -- open for
+the owner's ruling.
 
 ### Own Rust for control logic, established implementations for cryptographic protocols
 
@@ -957,7 +959,7 @@ can test.
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
-| `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's btrfs does, from tables made at compile time and read eight bytes a step |
+| `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; and the escaping it is written with |
@@ -2123,18 +2125,6 @@ rule.
    `atomos-hardware-harness`, the hardware test harness, is harness too:
    a program no crate depends on and no image carries, copied by `cargo
    xtask hardware` to a machine under test for one run (decision 0263).
-4. **Another's code is a dependency as published, or adopted** (decision
-   0149): there is no third way -- no fork, no `[patch]` table, no copy
-   kept as upstream wrote it. Code taken in is adopted: a member under
-   `crates/`, atomos's own from then on, restructured and trimmed to what
-   atomos uses, held to every rule, and owing upstream no compatibility, as
-   `atomos-syscall` adopts rustix (decision 0125), `atomos-wayland`
-   Smithay's protocol frontend (decision 0112) and `atomos-event-loop`
-   calloop (decision 0149). Adopted code whose files follow another's
-   crate's is watched: `ci/adopted.tsv` names the version taken and the
-   version followed, with that `.crate`'s checksum,
-   `ci/adopted/<crate>.sha256` the upstream files the code follows, and the
-   crate's `ATTRIBUTION.md` the same files.
 
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; the `contract` stage's direction
@@ -2143,35 +2133,7 @@ table names `atomos-testkit` for no crate but `atomos-desktop-testkit`, and
 else but under `[dev-dependencies]`; the `deps` stage's manifest check
 fails a table of dependencies out of the order of their names.
 These are the deps stage's rules §5d.1 and §5d.2 (`atomos-conformance`,
-over the files the index holds). For rule 4, the `deps` stage's graph job
-(`atomos-ci`) parses both manifests and fails a `[patch]` or `[replace]`
-table there in any spelling TOML allows; holds every configuration Cargo
-reads beneath the root to the keys the repository uses, by the one reader
-of Cargo's configuration (`atomos-cargo-configuration`, an allow-list: a
-`paths` override, a `[source]` replacement, an `include` of another file
-and any key Cargo learns later are refused, and Cargo is not asked what it
-resolves under one); and fails a package of either lock built from a
-path that is not a member of the workspace under `crates/` -- or the fuzz
-targets' own package: Cargo makes any path dependency inside the
-workspace's directory a member, and `cargo deny` refuses an unknown
-registry or git source, but not a path. `deny.toml` bans tracing's `log`
-feature (`[[bans.features]]`), the one change a fork once made, and
-`cargo deny` holds both locks to it. Its `check_adopted` (`cargo xtask
-adopted check`, a job of the CI driver, decision 0200) judges the tree as
-recorded, offline -- it asks nothing of the network -- and fails adopted
-code whose list disagrees with itself or its `ATTRIBUTION.md`. Its
-`check_adopted_advisories` fails a vulnerability or an unsound advisory
-against a version followed, read from the run's advisory snapshot, unless a
-row of `ci/adopted-advisories.tsv` clears it and holds: the fix taken over
-in a commit of the history that changes the adopting crate, or the
-advisory's file one the crate does not follow. It also fails a snapshot that
-holds no advisory and a version followed that upstream yanked (read from the
-snapshot's index entries), and says an unmaintained advisory or a notice
-without failing it. A newer upstream release fails no tree: `ci/adopted.py
-watch`, a scheduled job outside the stages, makes it a dated work item, due
-in 14 days, or in 2 where the release speaks of security or changes a safety
-comment, or where the version followed is yanked, not the file recorded, or
-recorded with files not its own (decision 0125 §6, changed 2026-12-22).
+over the files the index holds).
 
 ### A crate
 
@@ -2743,7 +2705,7 @@ a linked module to whatever it points at.
     work for a processor time, a timed wait for a trace. The bounds of
     2026-12-21 and what became of each are measurement 0170's appendix.
 
-44. **A macro is for generated code and for clear repetition alone** (the
+46. **A macro is for generated code and for clear repetition alone** (the
     owner's decision of 2026-12-21): the code a generator's macro writes --
     wayland-server's dispatch delegations, until protocol code is generated
     once and checked in (M22.74) -- and the same item written for many
@@ -2755,7 +2717,7 @@ a linked module to whatever it points at.
     procedural macros. The macros adopted with minijinja that break the
     rule are debt, kept on the list below only until they are rewritten.
 
-**Enforcement of rule 44:** in `contract`, `check_macros`:
+**Enforcement of rule 46:** in `contract`, `check_macros`:
 `ci/macros.py` reads every crate's Rust files and the fuzz targets for
 `macro_rules!`, comments and literals masked, and the manifests for
 `proc-macro = true`, which fails outright. Every file that defines macros is
@@ -2972,6 +2934,51 @@ Beyond the reading, and held by review: a motion computed by hand without
 a curve's name -- a value stepped on a timer, an opacity set on each tick
 (R20.12).
 
+### Another's code
+
+47. **Another's code is a dependency as published, or adopted** (decision
+    0149): there is no third way -- no fork, no `[patch]` table, no copy
+    kept as upstream wrote it. Code taken in is adopted: a member under
+    `crates/`, atomos's own from then on, restructured and trimmed to what
+    atomos uses, held to every rule, and owing upstream no compatibility, as
+    `atomos-syscall` adopts rustix (decision 0125), `atomos-wayland`
+    Smithay's protocol frontend (decision 0112) and `atomos-event-loop`
+    calloop (decision 0149). Adopted code whose files follow another's
+    crate's is watched: `ci/adopted.tsv` names the version taken and the
+    version followed, with that `.crate`'s checksum,
+    `ci/adopted/<crate>.sha256` the upstream files the code follows, and the
+    crate's `ATTRIBUTION.md` the same files.
+
+**Enforcement of rule 47:** the `deps` stage's graph job
+(`atomos-ci`) parses both manifests and fails a `[patch]` or `[replace]`
+table there in any spelling TOML allows; holds every configuration Cargo
+reads beneath the root to the keys the repository uses, by the one reader
+of Cargo's configuration (`atomos-cargo-configuration`, an allow-list: a
+`paths` override, a `[source]` replacement, an `include` of another file
+and any key Cargo learns later are refused, and Cargo is not asked what it
+resolves under one); and fails a package of either lock built from a
+path that is not a member of the workspace under `crates/` -- or the fuzz
+targets' own package: Cargo makes any path dependency inside the
+workspace's directory a member, and `cargo deny` refuses an unknown
+registry or git source, but not a path. `deny.toml` bans tracing's `log`
+feature (`[[bans.features]]`), the one change a fork once made, and
+`cargo deny` holds both locks to it. Its `check_adopted` (`cargo xtask
+adopted check`, a job of the CI driver, decision 0200) judges the tree as
+recorded, offline -- it asks nothing of the network -- and fails adopted
+code whose list disagrees with itself or its `ATTRIBUTION.md`. Its
+`check_adopted_advisories` fails a vulnerability or an unsound advisory
+against a version followed, read from the run's advisory snapshot, unless a
+row of `ci/adopted-advisories.tsv` clears it and holds: the fix taken over
+in a commit of the history that changes the adopting crate, or the
+advisory's file one the crate does not follow. It also fails a snapshot that
+holds no advisory and a version followed that upstream yanked (read from the
+snapshot's index entries), and says an unmaintained advisory or a notice
+without failing it. A newer upstream release fails no tree: `ci/adopted.py
+watch`, a scheduled job outside the stages, makes it a dated work item, due
+in 14 days, or in 2 where the release speaks of security or changes a safety
+comment, or where the version followed is yanked, not the file recorded, or
+recorded with files not its own (decision 0125 §6, changed 2026-12-22).
+
 ### The glossary
 
 | Concept | The word | Not |
@@ -3140,8 +3147,13 @@ The owner's rule (2026-10-18):
 > lookup-able**, kept and extended with the code. Every warning a build raises
 > is collected at its end in one overview.
 
+*(Its categories superseded by [decision
+0154](docs/decisions/0154-one-taxonomy-of-findings.md), 2026-12-20: an entry
+has one of four kinds, below, and no category; the rest of the rule
+stands.)*
+
 - A warning is raised through the catalogue alone, never as a line printed
-  where it happens: its identifier, category, text, why it warns and what to
+  where it happens: its identifier, kind, text, why it warns and what to
   do about it are one entry, with a page under `docs/warnings/`.
 - Every entry has one of four kinds ([decision
   0154](docs/decisions/0154-one-taxonomy-of-findings.md)): *held until
@@ -3194,7 +3206,7 @@ installing a machine — not for one of them.
   starts below it. A failed one says so in the same place, and the run stops
   there.
 - **Steps are named as what they do**, in precise, sober words — "Install
-  packages: nftables, chrony", not a phrase that plays — and fine enough that the
+  packages: nftables, unbound", not a phrase that plays — and fine enough that the
   list says what happens.
 - **The summary at the end is laid out**, as a table or a framed block, not a
   heap of lines.
@@ -3325,7 +3337,7 @@ asking is mandatory:
 | A router pair's Kea failover ([decision 0128](docs/decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) | Two Kea as the build configures them, in network namespaces on one wire, with certificates as the keyring issues them, and busybox's `udhcpc` as the clients: hot standby reached, a lease in the standby's file as the primary hands it out, and the standby serving once the primary is killed, its last state no longer hot standby (`two_keas_of_a_pair_share_their_leases_and_the_standby_serves_once_the_primary_is_gone`); the channel cut, the primary serving alone and the standby never taking over (`a_pair_whose_channel_is_cut_is_served_by_its_primary_alone`); both members started while the channel is cut and the network split between them, one address handed to two clients, and one server again once they meet (`a_pair_started_apart_serves_twice_and_comes_back_to_one_server_once_it_meets`); a partner with a server certificate of the project's own CA refused at the handshake, a client without a certificate refused, and a third holder of a pair certificate answered the failover's own commands alone (`a_pair_s_kea_refuses_a_stranger_s_certificate_a_client_without_one_and_all_but_the_failover`); a member given its credentials empty serving alone as the primary and not at all as the standby (`a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_the_standby`); each member's own ruleset loaded, the failover through restarts and a storm of clients with no connection refused, and a third address never reaching the handshake (`the_failover_lives_within_the_firewall_s_ceiling_on_its_port`) |
 | A router pair member's certificate ([decision 0128](docs/decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) | `openssl verify` takes it as a client's and a server's against its pair's root, and refuses a server certificate of the project's own CA against it (`openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone`) |
 | The names of the leases ([decision 0076](docs/decisions/0076-lease-names-read-from-kea-s-leases.md)) | Kea, the service that reads its leases and Unbound running, a DHCP client on a wire to them, and `dig` -- and the service fed a lease file written by an adversary |
-| chrony's fragment | `chronyd -p`, from a copy of the program, which Debian's `AppArmor` profile would otherwise keep from reading it |
+| chrony's fragment, until ntpd-rs replaces chrony (roadmap M5.133, Q-632) | `chronyd -p`, from a copy of the program, which Debian's `AppArmor` profile would otherwise keep from reading it |
 | sshd's fragment | `sshd -t`, and `sshd -T` for what it would do for a declared account |
 | The file a generated `WireGuard` peer is handed | `wg-quick strip`, and `wg setconf` on a `WireGuard` interface in a namespace of its own, whose `wg show` says back the keys, the endpoint and the network |
 | NetworkManager's settings | `NetworkManager --print-config` against empty directories; Debian's, pinned (decision 0077), its run directory a tmpfs of the test's namespace |
@@ -4270,6 +4282,32 @@ the brain; §8a binds the manual.
   was dropped or changed, which names ids again on purpose. Two rows with
   one id are two things under one name, and a fold that keeps both sides'
   rows makes them (§9).
+- **The records are level with one another** (the architecture review of
+  2026-12-22): the decisions and this rulebook's numbered rules are read
+  by their numbers, as the indices' ids are, so a number names one thing
+  and points at something. A paragraph's numbered rule is one in its
+  paragraph, a rule being an ordered list's item whose text opens with its
+  title in bold (in italics once withdrawn) -- the older keeps its number,
+  as §15's exceptions do, and a new rule takes the next free one. The decisions agree with their index
+  and with one another, in the shape
+  [their README](docs/decisions/README.md#shape) sets out: a record's
+  header is fields apart by ` · `, and its `Status` begins with its state,
+  one of seven; every relation -- supersedes, supersedes in part, amends,
+  absorbs -- is a field of both records' headers, never words; a record's
+  state is the one its inverse fields make, a proposed record making none
+  until it is accepted, and a proposed or withdrawn record staying so; and
+  the index has one row a record, in the order of their numbers, saying
+  its record's state. Every reference resolves, wherever in the
+  repository it is written: a decision named by its number --
+  `decision 0125`, `decisions 0120, 0131 and 0204`, the words apart by
+  white space and the leaders a comment's line opens with -- is a record
+  of `docs/decisions/`, and so is one linked by its file, the file itself
+  in a Markdown page and its number elsewhere; and a rule named as
+  `§5d rule N`, `§5d's rules 9 and 20` -- the `§5d` a link to its
+  paragraph or not -- or `§15.N` is a numbered rule of that paragraph,
+  where the paragraph numbers its rules.
+  A record a lane has claimed but not landed is named by its roadmap row
+  until it lands, never by its number.
 - **Dead links break the build** — internal links, anchors, and referenced file
   paths alike, reference links (`[text][label]` and `[label]: target`) too; a
   reference no line defines is a dead link, and a page that is not UTF-8 is a
@@ -4296,9 +4334,12 @@ the brain; §8a binds the manual.
   and installed -- are run as written on a new Debian 13 machine in stage 3.
 
 **Enforcement:** `cargo doc` with warnings as errors.
+The `lint` stage holds the records by `atomos-conformance`'s rule of §8
+records (`crates/atomos-conformance/src/records/`) -- an index's ids among them --
+which fails a record or an index it reads that is not there rather than
+pass it.
 The `docs` stage verifies module-page coverage and link integrity, the
-README's links among them; the `lint` stage's rule of §8 index ids
-(`atomos-conformance`) an index's ids; the
+README's links among them; the
 `contract` stage, that every schema field appears in `docs/schema/`, and
 the README (`check_readme`): its paths, its steps, its clone, the programs
 it builds and its status table by `ci/readme.py`, which asks itself its
@@ -4663,8 +4704,11 @@ as authors, a checkable format is the only way to keep the history legible.
 - **Never a `Co-Authored-By` naming a model or an assistant. Never a reference
   to AI authorship in a commit, a pull request, or the source. Without
   exception.**
-- **Every commit leaves stage 1 green** (§10). Stage 1 compiles nothing, so
-  a commit on a feature branch may hold unfinished code; what may not be
+- **Every commit leaves stage 1 green** (§10). Stage 1 compiles nothing of
+  the product -- only the CI's own driver, which the commit-msg hook builds
+  from the tree it commits and which builds while a product crate does not
+  (decisions 0059 and 0200) -- so a commit on a feature branch may hold
+  unfinished code; what may not be
   red is its form -- message, format, rules, dependencies, secrets, the
   documentation's structure. Stage 2 is what §7 means by no merge without a
   green pipeline: `develop` receives only what passed it. A cause is found
@@ -4814,15 +4858,15 @@ them side by side as the machine has room, and says one outcome:
 
 | | |
 | --- | --- |
-| `cargo xtask ci` | stage 1, the commit tier; compiles nothing |
+| `cargo xtask ci` | stage 1, the commit tier; compiles nothing of the product, only the CI's own driver |
 | `cargo xtask ci --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
-| `cargo xtask ci --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package and the release on the test laptop |
+| `cargo xtask ci --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package, and the release built on the release VM (`atomos-build4`) and signed on the test laptop |
 | `cargo xtask ci --strict` | as above, but a skipped stage is a failure |
 | `cargo xtask ci lint docs` | those stages alone |
 | `cargo xtask ci --list` | the stages, in execution order, and the tiers that run each |
 | `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
 | `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
-| `cargo xtask adopted check .` | adopted code's record held to itself, as the `deps` stage asks it (§5d rule 4, decision 0125); `lock` and `advisories` are the stage's other two questions |
+| `cargo xtask adopted check .` | adopted code's record held to itself, as the `deps` stage asks it (§5d rule 47, decision 0125); `lock` and `advisories` are the stage's other two questions |
 | `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |
 | `cargo xtask fold rows\|locks\|numbers <path>...` | a path a pick left in conflict, merged three ways from the versions the index holds (§9, decision 0252) |
 | `cargo xtask fold check --onto <stack> <commit>` | the index after a block's commit was picked onto the stack, checked (§9) |
@@ -4872,7 +4916,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), an index's id naming one row (§8) and the program behaviour catalogue held to the lock and to its controls (§13): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records) and the program behaviour catalogue held to the lock and to its controls (§13): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, and only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -5248,7 +5292,7 @@ stage repeats the one below it over its own scope.
 
 | Stage | When, and where | What |
 | --- | --- | --- |
-| **1, commit** | every commit, on the development machine; under a minute the aim, three the hard bound; compiles nothing, so a commit may hold unfinished code | `commit`, `format`, `lint`, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page, every number unique |
+| **1, commit** | every commit, on the development machine; under a minute the aim, three the bound its checks are chosen to keep -- a run past it is said and kept, not failed (F11), as a machine's load is no fault of the commit; compiles nothing of the product, only the CI's own driver, so a commit may hold unfinished code | `commit`, `format`, `lint` -- the repository's rules among it, the records' (§8): every number unique, every reference resolving, the decisions level with their index --, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page |
 | **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`). No virtual machine, no fuzzing, no mutation |
 | **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
@@ -6398,12 +6442,20 @@ so from the start, and nothing re-owns a root afterwards.
 
 ## §12c The minimal standard, and only additions
 
-**Nothing is removed from what Debian gives us** — but the package tooling,
-which §12a takes out of every finished image, whole and said (Q-402). The
+**Nothing is removed from what Debian gives us but what is decided item by
+item** ([Q-519](docs/QUESTIONS.md#settled); the owner's newer ruling,
+[Q-598](docs/QUESTIONS.md#settled), cancels any sweep of Debian's packages:
+a single item is only proposed to the owner, never removed by anyone else),
+each named in one place and said in the image's list: the package tooling, which §12a takes out of every
+finished image, whole ([Q-402](docs/QUESTIONS.md#settled), [decision
+0064](docs/decisions/0064-the-package-free-image.md)); the kernel modules
+every image blocks (§12, below); and the rest of Q-519's list, OpenZFS's
+Python diagnostics among it, and OpenZFS's test suite (Q-598: what atomos
+builds itself). Nothing else goes, and nothing at random. The
 image starts from the minimal standard and everything else is *added* —
 either because the configuration asked for it, or because something this
 project builds needs it. Every addition is opt-in and visible; no subtraction
-is hidden: the one there is happens in one step of the build, decided from
+is hidden: each happens in one step of the build, decided from
 the packages' own relations, and the image's list says what it carries.
 
 That is the same rule §12a states for a package's own files, one level up: it
@@ -6555,8 +6607,7 @@ It follows that:
 **What a program measures is no log line** (Q-461): a state the monitoring
 charts -- what a firewall's set holds, when its list was last confirmed --
 is written by the program that knows it as gauges in the Prometheus text
-exposition format, which VictoriaMetrics and the OpenTelemetry Collector
-read as they are: one file, `<unit>/<what>.prom` in the unit's runtime
+exposition format, which VictoriaMetrics reads as it is: one file, `<unit>/<what>.prom` in the unit's runtime
 directory, written beside its place and renamed over it, readable by
 every user, kept past the run (`RuntimeDirectoryPreserve=yes`) -- and so
 by an account of the unit's own, never a user of the moment (§12b). A
@@ -6625,7 +6676,8 @@ and cert-manager are the ACME client once they are built
 
 - Until then, every certificate a machine serves is the internal CA's:
   `atomos-keyring` issues it from the vault's root at every start and again
-  before it ends -- chrony's for NTS -- and
+  before it ends -- chrony's for NTS, until ntpd-rs replaces it (roadmap
+  M5.133, Q-632) -- and
   every machine of the project trusts the root
   ([trust](docs/modules/trust.md)).
 - One server is taken by its key, for now, not by a name a CA vouches
@@ -7009,7 +7061,7 @@ update.
 
 **What is measured from Debian's archive names the archive state it was
 measured at, and that state is the lock list's.** The program behaviour
-catalogue (decision 0276 point 5,
+catalogue (roadmap M3.165 point 5,
 [docs/build/program-behaviour.md](docs/build/program-behaviour.md)) records
 what Debian's programs took when they ran; its header holds the list's own
 `archive`, `release` and `index` lines, so a raise of the list that moves the
@@ -7271,9 +7323,9 @@ There are exactly **twelve** granted exceptions, and all twelve are named
 here — under the numbers they were granted with, so that what cites one by
 its number still finds it; the second, the eighth, the tenth and the
 fourteenth places are withdrawn ones. The fourth was withdrawn and is
-granted again, the eleventh and the fifteenth are granted and not built yet,
-the twelfth is built and leaves with atomos Setup (M8.24), and the fifth
-narrowed to dpkg when apt left:
+granted again, the eleventh is granted and not built yet, the twelfth is
+built and leaves with atomos Setup (M8.24), and the fifth narrowed to dpkg
+when apt left:
 
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
    `atomos-textdomain`, `atomos-multiprecision` and `atomos-giac` may use
@@ -7509,13 +7561,29 @@ narrowed to dpkg when apt left:
     and ran no program; that verifier went with journald's sealing on
     2026-12-22.
     The number stays, so that the exceptions after it keep theirs.
-15. **The CI's process module may start programs** -- only
-    `atomos-ci::process`, and only the programs `ci/tools.tsv` lists, a
-    conformance rule holding every other place of the CI to none (Q-625,
-    question 2 of research `ci-in-rust.md`). Granted by the owner on
-    2026-12-20, between about 21:40 and 22:19; it takes effect when the CI
-    slice that brings `atomos-ci` lands (the CI rewrite's lane, ci1), and until
-    then `ci/run-all.sh` is the pipeline, as §10 says.
+15. **The CI's driver may start programs, from one module**
+    (`atomos_ci::process`; the owner's decision of 2026-12-20, between
+    about 21:40 and 22:19, Q-625, question 2 of research `ci-in-rust.md`;
+    [decision 0200](docs/decisions/0200-the-ci-in-rust.md)). A pipeline is programs
+    run in order -- cargo, git, the tools `ci/tools.tsv` lists with their
+    versions, and its own stages -- and none of it is a build an operator
+    runs: the driver is in no image and linked into no product binary, and
+    nothing of the product depends on it. Each program is started in a
+    process group of its own, its standard input closed, in a fixed
+    environment (`LC_ALL=C.UTF-8`, `TZ=UTC`, the caller's locale and what
+    `cargo run` set removed, mask `022`), its output to its job's log, to a
+    deadline after which its group is sent TERM and then KILL. Only that
+    module starts one: `atomos-conformance`'s rule of this paragraph reads
+    every other file of the workspace's tooling crates from its syntax tree
+    -- a renamed import, a glob, `libc`'s `system` or `fork` included -- and
+    fails on any that names `std::process::Command` or a call that starts
+    a program, of the C library, of `nix` or of atomos's own system calls
+    (`atomos_syscall`'s `execv`, a raw `syscall`, `SYS_execve`). Every file
+    under a crate's `src/` is its code, `src/tests/` too; and what the
+    compiler would take unread is refused: a symbolic link, an `include!`
+    or `#[path]` module of anything but the crates' own Rust, a path a
+    macro assembles from its variable. The `contract` stage's check of §3
+    holds the rest of the workspace as before.
 16. **The compositor may start the shell's components** ([Q-641](docs/QUESTIONS.md),
     granted by the owner on 2026-12-21; the desktop rulebook's R22.34 and
     R22.38) -- only `atomos-compositor`'s `shell::supervisor`, and only one
@@ -7556,29 +7624,6 @@ narrowed to dpkg when apt left:
     into a field and types into it, so only a client the compositor
     connected itself may be one (SE-16, SE-17), which only the compositor
     starting it can give.
-
-15. **The CI's driver may start programs, from one module**
-    (`atomos_ci::process`; the owner's decision of 2026-12-20, [decision
-    0200](docs/decisions/0200-the-ci-in-rust.md)). A pipeline is programs
-    run in order -- cargo, git, the tools `ci/tools.tsv` lists with their
-    versions, and its own stages -- and none of it is a build an operator
-    runs: the driver is in no image and linked into no product binary, and
-    nothing of the product depends on it. Each program is started in a
-    process group of its own, its standard input closed, in a fixed
-    environment (`LC_ALL=C.UTF-8`, `TZ=UTC`, the caller's locale and what
-    `cargo run` set removed, mask `022`), its output to its job's log, to a
-    deadline after which its group is sent TERM and then KILL. Only that
-    module starts one: `atomos-conformance`'s rule of this paragraph reads
-    every other file of the workspace's tooling crates from its syntax tree
-    -- a renamed import, a glob, `libc`'s `system` or `fork` included -- and
-    fails on any that names `std::process::Command` or a call that starts
-    a program, of the C library, of `nix` or of atomos's own system calls
-    (`atomos_syscall`'s `execv`, a raw `syscall`, `SYS_execve`). Every file
-    under a crate's `src/` is its code, `src/tests/` too; and what the
-    compiler would take unread is refused: a symbolic link, an `include!`
-    or `#[path]` module of anything but the crates' own Rust, a path a
-    macro assembles from its variable. The `contract` stage's check of §3
-    holds the rest of the workspace as before.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

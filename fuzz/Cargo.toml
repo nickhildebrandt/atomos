@@ -54,7 +54,7 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # The repository's rules over a file of the CI's own crates
 # (`check_conformance`), over the manifests, locks and records the
 # dependency rules read (`check_dependency_rules`), decision 0200, and over
-# the program behaviour catalogue (`check_behaviour_catalogue`, decision 0276).
+# the program behaviour catalogue (`check_behaviour_catalogue`, roadmap M3.165).
 atomos-conformance = { path = "../crates/atomos-conformance" }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a

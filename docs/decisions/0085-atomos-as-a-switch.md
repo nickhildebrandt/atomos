@@ -1,14 +1,17 @@
 # 0085 -- atomos as a switch: derived, guarded, and admitted by certificate
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
-(Q-445 to Q-450); the design beyond the owner's answers is the research's,
-the builder's to settle; the device enrolment's design pending (F51); not
-built (roadmap M5.42-M5.52, M18.31) ·
-**Amends:** Q-348 (hostapd runs as the wired authenticator, never as a
-Wi-Fi access point on a router), Q-199 (`clients: isolated` becomes the
-kernel's port isolation), Q-342 (every device's certificate issued
-centrally, the design pending) · **Research:** atomos-coordination
-`research/atomos-as-a-switch.md` · **Paragraphs:** §11b, §12, §12a
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+owner's voice (Q-445 to Q-450); the design beyond the owner's answers is the
+research's, the builder's to settle; the device enrolment's design pending
+(F51); not built (roadmap M5.42-M5.52, M18.31) · **Amends:** Q-348 (hostapd
+runs as the wired authenticator, never as a Wi-Fi access point on a router),
+Q-199 (`clients: isolated` becomes the kernel's port isolation), Q-342
+(every device's certificate issued centrally, the design pending) ·
+**Research:** atomos-coordination `research/atomos-as-a-switch.md` ·
+**Paragraphs:** §11b, §12, §12a · **Amended by:** Q-570 and Q-484 to Q-487
+(2026-12-20: IPv4 only on bridges, no MLD; F51 answered; BPDU guard mstpd's
+alone); [0284](0284-mdns-and-ssdp-reflected-one-way.md), proposed (SSDP
+reflected one way)
 
 > **Amended 2026-12-20** (reconciliation R-12, R-50, R-54; Q-570). The
 > text below stays for its reasons; three points of it are settled

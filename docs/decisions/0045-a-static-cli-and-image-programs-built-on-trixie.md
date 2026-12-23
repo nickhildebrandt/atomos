@@ -1,13 +1,16 @@
 # 0045 -- A static command line, and image programs built on trixie
 
-**Date:** 2026-12-05 · **Status:** accepted, not built; the host command
-line and its release superseded by
+**Date:** 2026-12-05 · **Status:** superseded in part; accepted, not built;
+the host command line and its release superseded by
 [0069](0069-a-debian-package-for-debian-13.md) (2026-12-13): no static
-program, no vendored libraries, no archive or installer, but a `.deb` for Debian 13; what
-it says of the image programs stands, and their clean build is built (M2.2,
-[the image programs](../build/programs.md)) ·
-**Paragraphs:** §3, §4, §5 · [round 16](../planning/round-16.md#releases);
-supersedes [0039](0039-linked-against-debian.md) for the host command line
+program, no vendored libraries, no archive or installer, but a `.deb` for
+Debian 13; what it says of the image programs stands, and their clean build
+is built (M2.2, [the image programs](../build/programs.md)) ·
+**Paragraphs:** §3, §4, §5 · [round 16](../planning/round-16.md#releases)
+for the host command line · **Amends:**
+[0039](0039-linked-against-debian.md) (its host command line, built static;
+restored by 0069) · **Superseded in part by:**
+[0069](0069-a-debian-package-for-debian-13.md)
 
 ## Context
 

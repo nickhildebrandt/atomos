@@ -6283,7 +6283,7 @@ check_temporary_exceptions() {
     note "$held temporary coverage exception(s) read, each to say its last day, no later than $horizon, and the row that removes it"
 }
 
-# §5d rule 44 (the owner's decision of 2026-12-21): a macro is for generated
+# §5d rule 46 (the owner's decision of 2026-12-21): a macro is for generated
 # code and for clear repetition alone, never a language of its own inside
 # logic. ci/macros.py reads every crate's Rust files and the fuzz targets for
 # `macro_rules!` and the manifests for a crate of procedural macros, and holds
@@ -6304,7 +6304,7 @@ check_macros() {
         while IFS= read -r line; do
             [[ "$line" == FAIL$'\t'* ]] && fail "macros: ${line#FAIL$'\t'}"
         done <<<"$found"
-        fail "the macros could not be read: ci/macros.py failed (§5d rule 44)"
+        fail "the macros could not be read: ci/macros.py failed (§5d rule 46)"
         action "its FIXED cases say what it must answer; mend the reading, not the case"
         return
     fi
@@ -6315,14 +6315,14 @@ check_macros() {
             "inspected "*) count="${kind#inspected }" ;;
             NEW)
                 refused=$((refused + 1))
-                fail "$where $what (§5d rule 44)"
+                fail "$where $what (§5d rule 46)"
                 action "write it as functions, or give it a row of ci/macros.tsv: generated or repetition, and why" ;;
             PROC)
                 refused=$((refused + 1))
-                fail "$where is $what: the workspace writes none (§5d rule 44)" ;;
+                fail "$where is $what: the workspace writes none (§5d rule 46)" ;;
             *)
                 refused=$((refused + 1))
-                fail "ci/macros.tsv: $where $what (§5d rule 44)"
+                fail "ci/macros.tsv: $where $what (§5d rule 46)"
                 action "a row names its file, its count and its reason; a macro gone lowers its row, and the list only shrinks" ;;
         esac
     done <<<"$found"
@@ -9540,7 +9540,7 @@ oracle_groups() {
         "atomos-config:/usr/sbin/update-passwd:base_passwds_lists"
         # And which Debian the machine is, which dpkg's presence says it is one.
         "atomos-config:dpkg:the_packages_accounts_are_of_the_release"
-        # The program behaviour catalogue's generator (decision 0276 point
+        # The program behaviour catalogue's generator (roadmap M3.165 point
         # 5): its reading of fixture packages dpkg-deb builds, and its own
         # table's format; and its observation of them, on the pinned root,
         # in the namespaces, under strace and ss, beside D-Bus's daemon and

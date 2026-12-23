@@ -1,14 +1,16 @@
 # 0041 — The keyring speaks D-Bus through Debian's libdbus
 
-**Date:** 2026-10-19 · **Status:** accepted; amended 2026-12-21: libdbus
-left atomos -- the compositor, its last user, speaks to logind through
-`atomos-dbus` -- and AFL-2.1, which §11's list held for it (Q-192), is off
-the list and out of `deny.toml`; amended 2026-12-20 by
+**Date:** 2026-10-19 · **Status:** amended; accepted; amended 2026-12-21:
+libdbus left atomos -- the compositor, its last user, speaks to logind
+through `atomos-dbus` -- and AFL-2.1, which §11's list held for it (Q-192),
+is off the list and out of `deny.toml`; amended 2026-12-20 by
 [0150](0150-atomos-dbus.md): GDBus in every process that links GLib,
 `atomos-dbus` in every other atomos process, zbus nowhere -- the keyring
 speaks D-Bus through `atomos-dbus` and links libdbus no more ·
-**Paragraphs:** §3, §4, §11, §14, §15 · Q-152, Q-192, Q-552; supersedes
-`zbus` in [0032](0032-networkmanager-asks-the-keyring.md)
+**Paragraphs:** §3, §4, §11, §14, §15 · Q-152, Q-192, Q-552 · **Supersedes
+in part:** [0032](0032-networkmanager-asks-the-keyring.md) (`zbus` and its
+exception) · **Amended by:** 2026-12-21, the compositor on `atomos-dbus`:
+libdbus left atomos; [0150](0150-atomos-dbus.md)
 
 > **Amended 2026-12-20** (Q-590): the owner decided by voice, 2026-12-20
 > about 19:50, for a D-Bus broker of atomos's own in Rust, which replaces

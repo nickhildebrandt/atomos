@@ -5,7 +5,7 @@
 //! its attempts both ways.
 //!
 //! Class P, positive: two declarations of one state held equal, and a
-//! hand-written table held to the measured one. Rule ids: decision 0276
+//! hand-written table held to the measured one. Rule ids: roadmap M3.165
 //! point 5 (draft), roadmap M3.165; the procedure is
 //! `docs/build/program-behaviour.md`.
 //!
@@ -23,10 +23,10 @@
 //! record is recorded of every package.
 //!
 //! `crates/atomos-config/data/program-controls.tab` is written by hand: a
-//! row a package, program and control of decision 0276, and its evidence --
+//! row a package, program and control of roadmap M3.165, and its evidence --
 //! `observed`, or `unobservable: ` with why no namespace shows the attempt
 //! and where the control is written down. It is held to the table both
-//! ways -- beyond decision 0276 point 5, which asks the first --, never
+//! ways -- beyond roadmap M3.165 point 5, which asks the first --, never
 //! derived from capabilities: an attempt the table holds has its row;
 //! a row said observed has its attempt; a row said unobservable has none;
 //! every row names a program the table holds. An attempt of a kind this
@@ -85,7 +85,7 @@ const GENERATE: &str = "generate it again on a build VM after the lock's raise \
                         (docs/build/program-behaviour.md)";
 
 /// Each kind of attempt the generator writes that takes a control of
-/// decision 0276 point 1, and the control. A control ending in `@` takes
+/// roadmap M3.165 point 1, and the control. A control ending in `@` takes
 /// its instance, an interface, from the program's configuration.
 const CONTROLS_OF_ATTEMPTS: &[(&str, &str)] = &[
     ("clock", "clock"),
@@ -570,7 +570,7 @@ fn read_controls<'a>(
             found.push(finding(
                 CONTROLS,
                 number,
-                format!("`{control}` is no control of decision 0276"),
+                format!("`{control}` is no control of the catalogue (roadmap M3.165)"),
             ));
         }
         let reason = evidence.strip_prefix(UNOBSERVABLE).map(str::trim);
@@ -1072,7 +1072,7 @@ mod tests {
         said
     }
 
-    // Requirement (decision 0276 point 5, roadmap M3.165): the table and
+    // Requirement (roadmap M3.165 point 5): the table and
     // the lock name one archive state, line for line. Technique:
     // equivalence partitioning -- another archive line, the same archive
     // line with a release file more. Oracle: the finding's place and
@@ -1096,7 +1096,7 @@ mod tests {
         );
     }
 
-    // Requirement (decision 0276 point 5, held both ways as roadmap M3.165
+    // Requirement (roadmap M3.165 point 5, held both ways as roadmap M3.165
     // says beyond the decision): an attempt with no row fails, a row said
     // observed with no attempt fails, a row said unobservable with its
     // attempt observed fails, a row of a program the table does not hold
@@ -1220,7 +1220,7 @@ mod tests {
         ));
     }
 
-    // Requirement (decision 0276 point 5, and one finding a cause): a
+    // Requirement (roadmap M3.165 point 5, and one finding a cause): a
     // malformed file is reported, at its line, and what a malformed line
     // would make of the lines after it is not reported again. Technique:
     // error guessing over each malformation. Oracle: one finding a

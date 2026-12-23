@@ -1,9 +1,14 @@
 # 0032 — NetworkManager asks the keyring
 
-**Date:** 2026-10-11 · **Status:** accepted; `zbus` and its exception superseded
-2026-10-19 by [0041](0041-libdbus.md): the keyring answers through Debian's libdbus,
-synchronous, and §15.8 is withdrawn · **Questions:** Q-115, Q-120 ·
-**Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 2
+**Date:** 2026-10-11 · **Status:** superseded in part; accepted; `zbus` and
+its exception superseded 2026-10-19 by [0041](0041-libdbus.md): the keyring
+answers through Debian's libdbus, synchronous, and §15.8 is withdrawn;
+the secret agent itself stands until the atomos Network Manager's switch,
+roadmap M21.27, which amends this record -- decision 0121, its netlink,
+replaces nothing of it, and the keyring answers a request per network
+secret in the agent's place (roadmap M21.25) · **Questions:** Q-115, Q-120 · **Plan:** [the vault at
+boot](../planning/the-vault-at-boot.md), piece 2 · **Superseded in part
+by:** [0041](0041-libdbus.md)
 
 ## Context
 

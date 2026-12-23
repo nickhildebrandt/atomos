@@ -1,9 +1,11 @@
 # 0104 -- The atomos Desktop is built on GTK 4 and libadwaita through gtk-rs, and tested on a headless display of its own
 
-**Date:** 2026-12-18 · **Status:** accepted (the coordinator's, within the
-owner's decision of 2026-12-18: the GNOME desktop rewritten in Rust, GTK 4
-and libadwaita only, nothing deprecated) · **Paragraphs:** §3, §4, §5, §7,
-§14 · [the desktop's rulebook](../desktop/rules.md)
+**Date:** 2026-12-18 · **Status:** amended; accepted (the coordinator's,
+within the owner's decision of 2026-12-18: the GNOME desktop rewritten in
+Rust, GTK 4 and libadwaita only, nothing deprecated) · **Paragraphs:** §3,
+§4, §5, §7, §14 · [the desktop's rulebook](../desktop/rules.md) · **Amended
+by:**
+[0120](0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md)
 
 ## Context
 

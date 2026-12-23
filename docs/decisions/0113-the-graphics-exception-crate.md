@@ -1,8 +1,8 @@
 # 0113 -- The graphics exception crate: Mesa called from one module, behind a safe interface
 
-**Date:** 2026-12-18 · **Status:** accepted (the owner's graphics exception
-of 2026-12-18 for the desktop's compositor, DESK-2) · **Paragraphs:** §3,
-§5, §7, §15 · **Amended:** by [decision
+**Date:** 2026-12-18 · **Status:** amended; accepted (the owner's graphics
+exception of 2026-12-18 for the desktop's compositor, DESK-2) ·
+**Paragraphs:** §3, §5, §7, §15 · **Amended by:** [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the scanout
 buffer's dmabuf and modifier gone, and `libdrm-dev`; on 2026-12-22, clients'
 DMA-BUFs imported ([below](#amended-2026-12-22-clients-dma-bufs-imported)),
@@ -224,7 +224,7 @@ lent `gbm`'s device out and only a test called, is gone.
 is one pattern: declarations generated, and one checked wrapper. Until
 the block that generates EGL's and GLES's declarations generates these
 too, `tests/libgbm_header.rs` holds the hand declarations to `gbm.h`:
-bindgen, the pinned `bindgen-cli` 0.73.2 of decision 0261 and
+bindgen, the pinned `bindgen-cli` 0.73.2 of roadmap M4.94 and
 `ci/tools.tsv`, generates exactly the twelve functions, the
 `gbm_bo_handle` union and the two flags from the header Debian's
 `libgbm-dev` installs, and the test compares each declaration with

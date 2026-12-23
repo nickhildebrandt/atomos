@@ -1,11 +1,13 @@
 # 0010 — The tree being built is data, not a directory
 
-**Date:** 2026-09-24, amended 2026-10-11 for Q-117
-**Status:** taken while the document was silent; open for the owner to confirm
-or overturn ([Q-032](../QUESTIONS.md)). The boundary's mechanism amended by the
-owner's decision Q-117 c: the tree is written out once a build and kept, and
-each run reads back only what it changed (below)
-**Paragraphs:** §3, §13, §15.4; master prompt sections 4.1 and 17
+**Date:** 2026-09-24, amended 2026-10-11 for Q-117 · **Status:** proposed;
+amended by Q-117 (c); taken while the document was silent; open for the
+owner to confirm or overturn ([Q-032](../QUESTIONS.md)). The boundary's
+mechanism amended by the owner's decision Q-117 c: the tree is written out
+once a build and kept, and each run reads back only what it changed (below)
+· **Paragraphs:** §3, §13, §15.4; master prompt sections 4.1 and 17 ·
+**Amended by:** the owner's answer Q-117 (c): the tree written out once a
+build and kept
 
 ## Context
 

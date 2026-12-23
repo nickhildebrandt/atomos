@@ -3,15 +3,16 @@
 **Date:** 2026-10-19 · **Status:** accepted, being built — SHA-256, the
 internal CA, Secure Boot's signature, SSH and WireGuard keys, the OpenPGP
 verifier, TSIG and the vault's derivation, base64 and randomness are
-OpenSSL's; HTTPS waits for
-[Q-237](../QUESTIONS.md#settled) —
-`ureq`'s `native-tls` comes only with a bundled root list — and the vault's
-cipher for [Q-236](../QUESTIONS.md#settled); the rest moves with [W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4 ·
-Q-163, Q-203, Q-204, Q-205; supersedes the cryptography of
-[0012](0012-the-vault-format.md), [0024](0024-a-verifier-of-our-own.md),
-[0033](0033-the-runtime-vault.md), [0035](0035-x25519-dalek.md),
-[0036](0036-rcgen.md), [0037](0037-authenticode.md) and
-[0038](0038-the-dyndns-program.md)
+OpenSSL's; HTTPS waits for [Q-237](../QUESTIONS.md#settled) — `ureq`'s
+`native-tls` comes only with a bundled root list — and the vault's cipher
+for [Q-236](../QUESTIONS.md#settled); the rest moves with
+[W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:**
+§3, §4 · Q-163, Q-203, Q-204, Q-205 · **Supersedes:**
+[0035](0035-x25519-dalek.md) and [0036](0036-rcgen.md) · **Supersedes in
+part:** the cryptography of [0012](0012-the-vault-format.md),
+[0013](0013-generated-key-material.md),
+[0024](0024-a-verifier-of-our-own.md), [0033](0033-the-runtime-vault.md),
+[0037](0037-authenticode.md) and [0038](0038-the-dyndns-program.md)
 
 ## Context
 

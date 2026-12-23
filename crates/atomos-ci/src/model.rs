@@ -10,7 +10,7 @@ use std::str::FromStr;
 /// One of the three stages of the test strategy, as the pipeline names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tier {
-    /// Stage 1, every commit: the tree read, nothing compiled.
+    /// Stage 1, every commit: the tree read, nothing of the product compiled.
     Commit,
     /// Stage 2, a block done: compiled, and the tests of what it changed.
     Feature,

@@ -1,10 +1,10 @@
 # 0240 -- The broker's name ownership and each connection's budget
 
 **Date:** 2026-12-21 · **Status:** proposed · **Paragraphs:** §3, §5, §12
-("Everything has a rate limit") · amends
-[decision 0228](0228-the-d-bus-broker-s-core.md) ·
-[measurement 0171](../measurements/0171-the-broker-s-budgets-measured.md) ·
-roadmap M22.37 (B3), M22.38 (B4) · Q-590
+("Everything has a rate limit") · **Amends:** [decision
+0228](0228-the-d-bus-broker-s-core.md) · [measurement
+0171](../measurements/0171-the-broker-s-budgets-measured.md) · roadmap
+M22.37 (B3), M22.38 (B4) · Q-590
 
 ## Context
 

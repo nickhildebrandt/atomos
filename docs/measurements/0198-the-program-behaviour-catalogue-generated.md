@@ -1,7 +1,7 @@
 # 0198 -- The program behaviour catalogue, generated
 
 **Date:** 2026-12-22
-**Question:** How large is the program behaviour catalogue of decision 0276
+**Question:** How large is the program behaviour catalogue of roadmap M3.165
 point 5 (roadmap M3.165), and what does a generation cost: how many of
 Debian's packages are selected, how long a package's root and its
 observation take, how long a whole run takes at a raise of the lock, and how

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A macro is for generated code and for clear repetition alone, never a
-language of its own inside logic (CONTRIBUTING §5d rule 44, the owner's
+language of its own inside logic (CONTRIBUTING §5d rule 46, the owner's
 decision of 2026-12-21).
 
 Read: the repository root, the list of the files that define macros
