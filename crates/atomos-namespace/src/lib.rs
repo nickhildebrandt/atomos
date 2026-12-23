@@ -460,6 +460,16 @@ mod tests {
             );
         }
         assert_eq!(check(REVERSE_DOMAIN, REVERSE_DOMAIN), Err(Refusal::Outside));
+        // A text as long as the namespace but of other bytes is neither the
+        // namespace nor a name within it.
+        let refused =
+            std::panic::catch_unwind(|| ReverseDomainName::standard(Standard::BlueZ, "org.blues"))
+                .expect_err("refused");
+        let said = refused
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| refused.downcast_ref::<&str>().copied());
+        assert_eq!(said, Some(Refusal::Outside.said()));
     }
 
     /// Verifies: REQ-NAMESPACE-6. Technique: partition, a program's
