@@ -6,14 +6,14 @@
 # with `apt install ./atomos_<version>_amd64.deb`, which resolves what it
 # depends on. Made by cargo-deb from the metadata in
 # crates/atomos-cli/Cargo.toml, out of the very programs the effect stage
-# built and tested, and the atomos Manual's HTML, built here by the
-# atomos-manual-build the effect stage built with them (ci/release-flags.sh's
-# release_manual) and installed at /usr/share/atomos/manual, which
-# /usr/share/doc/atomos/html and /usr/lib/atomos/manual name (M14.22); and
-# the atomos Desktop, its programs with their entries, catalogues, icons
-# and schemas, gathered by the same atomos-manual-build (release_desktop) and
-# installed at /usr/lib/atomos/desktop, beside the programs (M12.1); and
-# the list of the crates each program is built from (release_crates),
+# built and tested, and every list a release lays beside them, laid here
+# (ci/release-flags.sh's release_lay): the atomos Manual's HTML, built by
+# the atomos-manual-build the effect stage built with them and installed at
+# /usr/share/atomos/manual, which /usr/share/doc/atomos/html and
+# /usr/lib/atomos/manual name (M14.22); the atomos Desktop, its programs
+# with their entries, catalogues, icons and schemas, gathered by the same
+# atomos-manual-build and installed at /usr/lib/atomos/desktop, beside the
+# programs (M12.1); and the list of the crates each program is built from,
 # installed at /usr/lib/atomos/crates, beside them (M4.102).
 #
 #   ci/release-package.sh [--compile] <directory> [<version>]
@@ -209,25 +209,12 @@ for page in "$generated"/man/*.1; do gzip -9 -n "$page"; done
 "$target/release/atomos" completions zsh >"$generated/_atomos"
 "$target/release/atomos" completions fish >"$generated/atomos.fish"
 
-# The manual, built beside the programs as every image with a desktop
-# session takes it.
-release_manual "$REPO_ROOT" "$target" || {
-    echo "release-package: the manual could not be built" >&2
-    exit 1
-}
-
-# The atomos Desktop, gathered beside the programs as every image with a
-# desktop session takes it.
-release_desktop "$target" "${release_config[@]}" || {
-    echo "release-package: the desktop could not be gathered" >&2
-    exit 1
-}
-
-# What each program is built from, beside the programs, where `atomos`
-# reads it for the bill of materials of every image it lays them into
-# (roadmap M4.102).
-release_crates "$REPO_ROOT" "$target" || {
-    echo "release-package: the lists of the programs' crates could not be written" >&2
+# Every list a release lays beside the programs (release_lists): the
+# manual and the desktop, as every image with a desktop session takes
+# them, and what each program is built from, which `atomos` reads for the
+# bill of materials of every image it lays them into (roadmap M4.102).
+release_lay "$REPO_ROOT" "$target" "${release_config[@]}" || {
+    echo "release-package: the lists a release lays could not be laid beside the programs" >&2
     exit 1
 }
 
