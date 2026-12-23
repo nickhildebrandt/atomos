@@ -75,6 +75,7 @@ pub mod journal_files;
 pub mod kernel_module;
 pub mod linked;
 pub mod listening;
+pub mod logind;
 pub mod measured;
 pub mod network_namespace;
 pub mod oracle;

@@ -31,7 +31,7 @@ use wayland_server::Resource as _;
 
 use common::console::Recording;
 use common::keyboard::us;
-use common::logind::{Bus, FakeLogind, Keeping, seat};
+use common::logind::{Bus, Keeping, LogindStandIn, seat};
 use common::world::{FULLSCREEN, HEIGHT, WIDTH, Window, World, id, last_configure, states_of};
 
 /// The kernel's key numbers the tests press.
@@ -502,7 +502,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
 #[test]
 fn a_session_back_in_front_turns_its_blank_screen_on() {
     let bus = Bus::start("compositor-logind");
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let session =
         Session::new(screen_of_the_tests_size(), us(), Some(seat(&bus))).expect("a session");
     let mut world = World::kiosk(
@@ -514,14 +514,14 @@ fn a_session_back_in_front_turns_its_blank_screen_on() {
     );
     said_until(&mut world, "the screen is off: 1 s without input");
     // Away, it does not blank; back, it is on again at once.
-    fake.say(common::logind::Say::Active(false, true));
+    stand_in.say(common::logind::Say::Active(false, true));
     let said = common::logind::said_by_logind(&mut world.session);
     assert_eq!(
         said,
         [(Priority::Notice, "the session left the front".to_owned())]
     );
     assert_eq!(world.session.deadline(), None);
-    fake.say(common::logind::Say::Active(true, false));
+    stand_in.say(common::logind::Say::Active(true, false));
     let said = common::logind::said_by_logind(&mut world.session);
     assert_eq!(
         said,

@@ -24,8 +24,8 @@ use atomos_dbus::message::Message;
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::{
-    Bus, FakeLogind, Flooder, Keeping, MANAGER, Misanswer, NULL, SESSION, Say, flooded_system_bus,
-    system_bus,
+    Bus, Flooder, Keeping, LogindStandIn, MANAGER, Misanswer, NULL, SESSION, Say,
+    flooded_system_bus, system_bus,
 };
 
 /// How long a signal is waited for.
@@ -70,12 +70,12 @@ fn session(bus: &Bus) -> Logind {
 #[test]
 fn the_session_named_is_controlled_and_its_seat_and_state_read() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let logind = session(&bus);
     assert_eq!(logind.seat(), "seat0");
     assert!(logind.is_active());
     assert_eq!(
-        fake.calls(),
+        stand_in.calls(),
         [
             "GetSession 31",
             "Get org.freedesktop.login1.Session Seat",
@@ -89,10 +89,10 @@ fn the_session_named_is_controlled_and_its_seat_and_state_read() {
 #[test]
 fn without_a_name_the_session_is_the_one_of_this_process() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let _logind = Logind::connect_to_session(Some(bus.address()), None).expect("the session");
     assert_eq!(
-        fake.calls()[0],
+        stand_in.calls()[0],
         format!("GetSessionByPID {}", std::process::id())
     );
 }
@@ -105,7 +105,7 @@ fn the_session_and_the_bus_are_read_from_the_environment() {
         return;
     }
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let status = atomos_testkit::run::command(std::env::current_exe().expect("the test binary"))
         .args([
             "--exact",
@@ -118,7 +118,7 @@ fn the_session_and_the_bus_are_read_from_the_environment() {
         .status()
         .expect("the test again");
     assert!(status.success());
-    assert_eq!(fake.calls()[0], "GetSession 31");
+    assert_eq!(stand_in.calls()[0], "GetSession 31");
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
         matches!(refused, Error::Refused { asked, .. } if asked == "hold its name on the bus"),
         "{refused:?}"
     );
-    let _fake = FakeLogind::start(&bus, Keeping::default());
+    let _stand_in = LogindStandIn::start(&bus, Keeping::default());
     let refused = Logind::connect_to_session(Some(bus.address()), Some("99"))
         .expect_err("an unknown session");
     let said = atomos_error::said(&refused);
@@ -148,23 +148,23 @@ fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
 #[test]
 fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
     let bus = system_bus();
-    let fake = FakeLogind::start(
+    let stand_in = LogindStandIn::start(
         &bus,
         Keeping {
-            seat: ("", "/"),
+            seat: None,
             ..Keeping::default()
         },
     );
     let refused = Logind::connect_to_session(Some(bus.address()), Some("31")).expect_err("no seat");
     assert!(matches!(refused, Error::NoSeat), "{refused:?}");
     assert!(
-        !fake
+        !stand_in
             .calls()
             .iter()
             .any(|call| call.starts_with("TakeControl"))
     );
-    drop(fake);
-    let _fake = FakeLogind::start(
+    drop(stand_in);
+    let _stand_in = LogindStandIn::start(
         &bus,
         Keeping {
             refuses_control: true,
@@ -178,13 +178,17 @@ fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
         said.contains("give the compositor control of its session"),
         "{said}"
     );
-    assert!(said.contains("another controller is active"), "{said}");
+    // logind's -EBUSY, as sd-bus says an errno.
+    assert!(
+        said.contains("System.Error.EBUSY: Device or resource busy"),
+        "{said}"
+    );
 }
 
 #[test]
 fn a_device_is_taken_by_its_numbers_and_given_back() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let (fd, device) = logind
         .take_device(Path::new("/dev/null"))
@@ -202,8 +206,13 @@ fn a_device_is_taken_by_its_numbers_and_given_back() {
     let refused = logind
         .take_device(Path::new("/dev/zero"))
         .expect_err("not the session's");
-    assert!(atomos_error::said(&refused).contains("not on the session's seat"));
-    let calls = fake.calls();
+    // No device of the seat: logind's -ENODEV, as sd-bus says an errno.
+    assert!(
+        atomos_error::said(&refused).contains("System.Error.ENODEV: No such device"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let calls = stand_in.calls();
     assert_eq!(
         calls[3..],
         [
@@ -218,7 +227,7 @@ fn a_device_is_taken_by_its_numbers_and_given_back() {
 #[test]
 fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let file = tempfile::NamedTempFile::new().expect("a file");
     let refused = logind.take_device(file.path()).expect_err("a regular file");
@@ -232,7 +241,7 @@ fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
         "{refused:?}"
     );
     assert!(
-        !fake
+        !stand_in
             .calls()
             .iter()
             .any(|call| call.starts_with("TakeDevice"))
@@ -242,14 +251,18 @@ fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
 #[test]
 fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_says() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
+    // A device the compositor holds, as logind pauses no other.
+    let _held = logind
+        .take_device(Path::new("/dev/null"))
+        .expect("the device");
     assert!(logind.changes().expect("nothing yet").is_empty());
     for kind in ["pause", "force", "gone", "a kind logind adds later"] {
-        fake.say(Say::Pause(kind));
+        stand_in.say(Say::Pause(kind));
     }
-    fake.say(Say::PauseMalformed);
-    fake.say(Say::Resume);
+    stand_in.say(Say::PauseMalformed);
+    stand_in.say(Say::Resume);
     let read = changes(&mut logind, 5);
     let kinds: Vec<Pausing> = read
         .iter()
@@ -273,7 +286,7 @@ fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_say
     assert_eq!(*device, NULL);
     assert!(atomos_syscall::fs::fstat(fd).is_ok());
     assert!(
-        !fake
+        !stand_in
             .calls()
             .iter()
             .any(|call| call.starts_with("PauseDeviceComplete")),
@@ -281,7 +294,7 @@ fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_say
     );
     logind.paused(NULL).expect("the pause answered");
     assert_eq!(
-        fake.calls().last().map(String::as_str),
+        stand_in.calls().last().map(String::as_str),
         Some("PauseDeviceComplete 1 3")
     );
 }
@@ -289,21 +302,21 @@ fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_say
 #[test]
 fn the_session_coming_to_the_front_and_leaving_it_is_read() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
-    fake.say(Say::Active(false, true));
+    stand_in.say(Say::Active(false, true));
     // The same again changes nothing.
-    fake.say(Say::Active(false, true));
+    stand_in.say(Say::Active(false, true));
     // Said changed without its value: asked for.
-    fake.say(Say::Active(true, false));
-    fake.say(Say::OtherInterface);
-    fake.say(Say::OtherProperty);
-    fake.say(Say::PropertiesMalformed);
-    fake.say(Say::ResumeMalformed);
-    fake.say(Say::Unread);
-    fake.say(Say::Call);
+    stand_in.say(Say::Active(true, false));
+    stand_in.say(Say::OtherInterface);
+    stand_in.say(Say::OtherProperty);
+    stand_in.say(Say::PropertiesMalformed);
+    stand_in.say(Say::ResumeMalformed);
+    stand_in.say(Say::Unread);
+    stand_in.say(Say::Call);
     // The last of them, to know every one before it came.
-    fake.say(Say::Pause("gone"));
+    stand_in.say(Say::Pause("gone"));
     let read = changes(&mut logind, 3);
     assert!(
         matches!(
@@ -356,7 +369,7 @@ fn routed(connection: &mut Connection) {
 #[test]
 fn a_signal_from_anybody_but_logind_is_not_taken() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let mut impostor = Connection::open(bus.address(), ANSWER).expect("another connection");
     let pause = || {
@@ -375,7 +388,7 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
     }
     routed(&mut impostor);
     // logind's own, last.
-    fake.say(Say::Pause("pause"));
+    stand_in.say(Say::Pause("pause"));
     let read = changes(&mut logind, 1);
     assert!(
         matches!(
@@ -390,37 +403,21 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
 }
 
 #[test]
-fn a_logind_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
-    // The name is asked for while the first holds it, and answered "it
-    // exists"; it is the second's once the first's connection closed, as
-    // when a test starts a logind again right after dropping one.
-    let bus = system_bus();
-    let first = FakeLogind::start(&bus, Keeping::default());
-    std::thread::scope(|scope| {
-        let second = scope.spawn(|| FakeLogind::start(&bus, Keeping::default()));
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the second logind's first refused ask for the name, given 50 ms before the first lets go; the event it should wait on instead: the fake's word of the refused request, a channel received within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
-        drop(first);
-        let _second = second.join().expect("the second logind started");
-        assert_eq!(session(&bus).seat(), "seat0");
-    });
-}
-
-#[test]
 fn the_watched_descriptor_is_readable_when_logind_said_something() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
+    // The device logind pauses, and the release then asks of, taken first.
+    let _held = logind
+        .take_device(Path::new("/dev/null"))
+        .expect("the device");
     let watched = logind.watch().expect("the socket");
     let stat = atomos_syscall::fs::fstat(&watched).expect("its file");
     assert_eq!(
         atomos_syscall::fs::FileType::from_raw_mode(stat.st_mode),
         atomos_syscall::fs::FileType::Socket
     );
-    fake.say(Say::Pause("force"));
+    stand_in.say(Say::Pause("force"));
     let mut polled = [atomos_syscall::event::PollFd::new(
         &watched,
         atomos_syscall::event::PollFlags::IN,
@@ -438,7 +435,7 @@ fn the_watched_descriptor_is_readable_when_logind_said_something() {
 #[test]
 fn a_stranger_s_flood_is_discarded_and_logind_s_word_after_it_kept() {
     let bus = flooded_system_bus();
-    let fake = FakeLogind::start(
+    let stand_in = LogindStandIn::start(
         &bus,
         Keeping {
             floods_before: Some(("ReleaseDevice", Flooder::Stranger)),
@@ -447,6 +444,10 @@ fn a_stranger_s_flood_is_discarded_and_logind_s_word_after_it_kept() {
     );
     let mut logind = session(&bus);
     assert!(logind.is_active());
+    // The device given back, taken first: logind gives back none other.
+    let _held = logind
+        .take_device(Path::new("/dev/null"))
+        .expect("the device");
     // While the release waits for its answer, more than the connection
     // keeps comes from a stranger, and then logind's word: /dev/null given
     // back, and the session leaving the front. The stranger's is discarded
@@ -462,20 +463,21 @@ fn a_stranger_s_flood_is_discarded_and_logind_s_word_after_it_kept() {
     );
     assert!(!logind.is_active());
     assert_eq!(
-        fake.calls()
+        stand_in
+            .calls()
             .iter()
             .filter(|call| *call == "Get org.freedesktop.login1.Session Active")
             .count(),
         1,
         "asked once at the start, and never again: {:?}",
-        fake.calls()
+        stand_in.calls()
     );
 }
 
 #[test]
 fn logind_s_own_word_past_the_connection_s_bound_ends_the_session_said() {
     let bus = flooded_system_bus();
-    let _fake = FakeLogind::start(
+    let _stand_in = LogindStandIn::start(
         &bus,
         Keeping {
             floods_before: Some(("ReleaseDevice", Flooder::Logind)),
@@ -483,6 +485,9 @@ fn logind_s_own_word_past_the_connection_s_bound_ends_the_session_said() {
         },
     );
     let mut logind = session(&bus);
+    let _held = logind
+        .take_device(Path::new("/dev/null"))
+        .expect("the device");
     // logind's own flood, then its word: what was let go cannot be asked
     // for again -- a device given back, a pause waiting for its answer --
     // so the session's devices are no longer known, and it ends, said.
@@ -524,7 +529,7 @@ fn an_answer_of_another_shape_than_its_method_s_is_refused() {
             "Get",
         ),
     ] {
-        let _fake = FakeLogind::start(
+        let _stand_in = LogindStandIn::start(
             &bus,
             Keeping {
                 misanswers: Some(misanswered),
@@ -539,7 +544,7 @@ fn an_answer_of_another_shape_than_its_method_s_is_refused() {
             "{misanswered:?}"
         );
     }
-    let _fake = FakeLogind::start(
+    let _stand_in = LogindStandIn::start(
         &bus,
         Keeping {
             misanswers: Some(("TakeDevice", Misanswer::Empty)),
@@ -559,7 +564,7 @@ fn an_answer_of_another_shape_than_its_method_s_is_refused() {
 #[test]
 fn a_bus_gone_is_said_when_the_changes_are_read() {
     let mut bus = system_bus();
-    let _fake = FakeLogind::start(&bus, Keeping::default());
+    let _stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let watched = logind.watch().expect("the socket");
     bus.stop();
@@ -578,15 +583,15 @@ fn a_bus_gone_is_said_when_the_changes_are_read() {
 #[test]
 fn a_lock_an_unlock_and_sleep_are_read_from_logind_alone() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
-    fake.say(Say::Lock);
-    fake.say(Say::Sleep(true));
-    fake.say(Say::SleepMalformed);
-    fake.say(Say::ManagerOther);
-    fake.say(Say::SleepOnTheSession);
-    fake.say(Say::Sleep(false));
-    fake.say(Say::Unlock);
+    stand_in.say(Say::Lock);
+    stand_in.say(Say::Sleep(true));
+    stand_in.say(Say::SleepMalformed);
+    stand_in.say(Say::ManagerOther);
+    stand_in.say(Say::SleepOnTheSession);
+    stand_in.say(Say::Sleep(false));
+    stand_in.say(Say::Unlock);
     let read = changes(&mut logind, 4);
     assert!(
         matches!(
@@ -617,7 +622,7 @@ fn a_lock_an_unlock_and_sleep_are_read_from_logind_alone() {
         }
     }
     routed(&mut impostor);
-    fake.say(Say::Pause("gone"));
+    stand_in.say(Say::Pause("gone"));
     let read = changes(&mut logind, 1);
     assert!(
         matches!(
@@ -634,24 +639,24 @@ fn a_lock_an_unlock_and_sleep_are_read_from_logind_alone() {
 #[test]
 fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let inhibitor = logind.inhibit_sleep().expect("an inhibitor");
     assert_eq!(
-        fake.calls().last().map(String::as_str),
+        stand_in.calls().last().map(String::as_str),
         Some("Inhibit sleep atomos Desktop The screen is locked before the machine sleeps delay")
     );
-    assert_eq!(fake.inhibitors(), (1, 1));
+    assert_eq!(stand_in.inhibitors(), (1, 1));
     drop(inhibitor);
     // Closed once every copy is: the compositor's, and those the bus and
     // the test's logind let go of on threads and in processes of their
     // own, a moment after the answer came.
     let started = Instant::now();
-    while fake.inhibitors() != (1, 0) {
+    while stand_in.inhibitors() != (1, 0) {
         assert!(
             started.elapsed() < ANSWER,
             "still held: {:?}",
-            fake.inhibitors()
+            stand_in.inhibitors()
         );
         #[expect(
             clippy::disallowed_methods,
@@ -660,11 +665,11 @@ fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
         std::thread::sleep(Duration::from_millis(5));
     }
     drop(logind);
-    drop(fake);
-    let refusing = FakeLogind::start(
+    drop(stand_in);
+    let refusing = LogindStandIn::start(
         &bus,
         Keeping {
-            refused: &["Inhibit"],
+            denied: &["Inhibit"],
             ..Keeping::default()
         },
     );
@@ -677,7 +682,7 @@ fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
     );
     drop(refusing);
     // An answer without its descriptor holds nothing.
-    let _fake = FakeLogind::start(
+    let _stand_in = LogindStandIn::start(
         &bus,
         Keeping {
             misanswers: Some(("Inhibit", Misanswer::Empty)),
@@ -695,7 +700,7 @@ fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
 #[test]
 fn an_inhibitor_refused_as_a_sleep_runs_says_the_sleep() {
     let bus = system_bus();
-    let _fake = FakeLogind::start(
+    let _stand_in = LogindStandIn::start(
         &bus,
         Keeping {
             sleeping: true,
@@ -715,28 +720,21 @@ fn an_inhibitor_refused_as_a_sleep_runs_says_the_sleep() {
 #[test]
 fn whether_the_session_is_locked_is_told_to_logind() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     logind.set_locked_hint(true).expect("told");
     logind.set_locked_hint(false).expect("told");
-    let calls = fake.calls();
+    let calls = stand_in.calls();
     assert_eq!(
         calls[calls.len() - 2..],
         ["SetLockedHint 1".to_owned(), "SetLockedHint 0".to_owned()]
     );
-    drop(logind);
-    drop(fake);
-    let _fake = FakeLogind::start(
-        &bus,
-        Keeping {
-            refused: &["SetLockedHint"],
-            ..Keeping::default()
-        },
-    );
-    let refused = session(&bus).set_locked_hint(true).expect_err("refused");
+    // A session another user owns: logind's owner check refuses.
+    stand_in.hand_to_another();
+    let refused = logind.set_locked_hint(true).expect_err("refused");
     assert_eq!(
         atomos_error::said(&refused),
         "logind did not take whether the session is locked: the call was refused as \
-         org.freedesktop.DBus.Error.AccessDenied: Permission denied"
+         org.freedesktop.DBus.Error.AccessDenied: Only owner of session may set locked hint"
     );
 }
