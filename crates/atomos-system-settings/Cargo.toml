@@ -8,11 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust on GTK 4 and libadwaita, each page read and written through the service that owns its setting"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
+domain = "desktop/apps/system-settings"
 identifier = "de.ts13.atomos.SystemSettings"
 needs = ["atomos-picture-loader"]
 role = "app"

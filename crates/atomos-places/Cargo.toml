@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The places of the atomos Desktop: libgweather's cities and named time zones compiled into a table, each with its zone and coordinates, found by the desktop's one matching, and the sun at a place, which the Clocks and the Weather read alike (decisions 0108 and 0206)"
 
+[package.metadata.atomos]
+# GPL, and read by the Clocks and the Weather alike: a GPL crate stays in a
+# component (decision 0103), here the Clocks', for which it was made (decision
+# 0108).
+domain = "desktop/apps/clocks"
+
 [dependencies]
 # The desktop's one matching: a place's names and the text searched for
 # are folded alike -- case, accents and compatibility forms aside -- and

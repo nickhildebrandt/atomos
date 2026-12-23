@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # A document's SHA-256: what its integrity is judged by, and what holds a
 # third party's references to it (decision 0074).

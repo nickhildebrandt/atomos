@@ -11,6 +11,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports"
 
+[package.metadata.atomos]
+domain = "build"
+
 [dependencies]
 # OSV's archive of an ecosystem's records, `all.zip`: read by atomos's own
 # ZIP reader (decision 0135).

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38)"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
