@@ -10,9 +10,19 @@ use std::process::ExitCode;
 
 use atomos_cli::command_line::arguments::Cli;
 use atomos_output::Output;
-use clap::Parser as _;
+use clap::FromArgMatches as _;
+
+/// The command line, parsed by the library's grammar, whose help says every
+/// command's examples (`atomos_cli::examples`): as clap's own parsing, a
+/// usage error, `--help` and `--version` said and exited on.
+fn parsed() -> Cli {
+    let mut grammar = atomos_cli::command_line::command();
+    let mut matches = grammar.get_matches_mut();
+    Cli::from_arg_matches_mut(&mut matches)
+        .unwrap_or_else(|error| error.format(&mut grammar).exit())
+}
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = parsed();
     atomos_cli::program::run(&cli, &Output::new(cli.verbose))
 }
