@@ -585,7 +585,7 @@ const FACTORS: &[Factor] = &[
             ("a service", |d| {
                 d.top.push(
                     "services:\n  - name: echo\n    package: socat\n    command: [/usr/bin/socat, \
-                     \"TCP-LISTEN:8080,fork,reuseaddr\", \"EXEC:/usr/bin/cat\"]\n    ports: \
+                     \"TCP-LISTEN:8080,fork,reuseaddr\", \"EXEC:/usr/bin/cat\"]\n    speaks: \
                      [tcp/8080]\n    reachable_from: [lan]\n"
                         .into(),
                 );

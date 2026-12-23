@@ -178,7 +178,7 @@ pub(crate) const RELEASE_PAGE: Case<'static> = (
     "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
     "networks:\n  - network: home\nservices:\n  - name: releases\n    package: nginx\n    \
      command: [/usr/sbin/nginx, -e, stderr, -c, /etc/releases/nginx.conf, -g, \"daemon \
-     off;\"]\n    ports: [tcp/80]\n    reachable_from: [home]\n    reads: \
+     off;\"]\n    speaks: [http]\n    reachable_from: [home]\n    reads: \
      [/srv/work/releases]\n",
 );
 
