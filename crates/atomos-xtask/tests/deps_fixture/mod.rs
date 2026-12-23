@@ -99,7 +99,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",
         ),
         (
             "Cargo.toml",

@@ -321,7 +321,27 @@ const CONFORMANT: &[(&str, &str)] = &[
          [the modules](modules/README.md), [the warnings](warnings/README.md), \
          [a warning](warnings/a.md), [the API standard](api/standard.md), \
          [the database's design](database/design.md), [its access](database/access.md), \
-         [its review](database/review.md), [the test kinds](test-kinds.md)\n",
+         [its review](database/review.md), [the test kinds](test-kinds.md), \
+         [the specification](specification/README.md), \
+         [its sources](specification/sources.md)\n",
+    ),
+    // The specification's book at its least (CONTRIBUTING §7a): an area, the
+    // deps fixture's crates levelled, and an inventory of one source.
+    (
+        "docs/specification/README.md",
+        "# The specification\n\n\
+         | Code | Area | Ids | Page | Crates and modules |\n| --- | --- | --- | --- | --- |\n\
+         | FIXTURE | the fixture | `REQ-FIXTURE-<n>` | -- | `atomos-alpha` |\n\n\
+         | Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+         | crates/atomos-alpha/ | minor | CONTRIBUTING §5 | the library |\n\
+         | crates/atomos-cli/ | minor | CONTRIBUTING §5 | the program |\n\
+         | crates/atomos-epoch/ | minor | CONTRIBUTING §5 | the epochs |\n\
+         | crates/atomos-xtask/ | minor | CONTRIBUTING §5 | the tasks |\n",
+    ),
+    (
+        "docs/specification/sources.md",
+        "# Sources\n\n| Source | Newest amendment | Status | Yields |\n| --- | --- | --- | --- |\n\
+         | CONTRIBUTING §5 | - | in force | none: the fixture's crates, no requirement |\n",
     ),
     (
         "docs/modules/ssh.md",
