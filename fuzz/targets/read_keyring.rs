@@ -4,28 +4,68 @@
 //! boundary; Q-083). The base image ships the keyring a build trusts, and a
 //! base image is something a build fetches: whatever is in that file, reading
 //! it and checking a message against it ends in a verdict, never in a panic.
+//! Read as a key file atomos carries and pins, it is refused unless it holds
+//! the pinned certificates alone, and a signer it verifies is always a
+//! pinned key.
 
 use std::time::{Duration, SystemTime};
 
 use atomos_engine::openpgp::{Keyring, verify};
 
-/// A message the test key signed, to ask the keyring about.
+/// A message the test key's subkey signed, to ask the keyring about.
 const SIGNED: &[u8] =
     include_bytes!("../../crates/atomos-engine/tests/fixtures/openpgp/test-signed.txt");
 
-/// One run: the key file, then the message checked against it -- which is
+/// The same, signed by the test key's primary: what a pinned key signs with.
+const BY_PRIMARY: &[u8] =
+    include_bytes!("../../crates/atomos-engine/tests/fixtures/openpgp/test-by-primary.txt");
+
+/// One run: the key file, then the messages checked against it -- which is
 /// what makes every binding and self-signature in it be checked -- and again
-/// with every primary key anchored by its pin (Q-283), which a pinned key's
-/// revocation of itself is checked by.
+/// read as a pinned key file (Q-283), by each of its pins and by all of them,
+/// which a pinned key's revocation of itself is checked by.
 fn exercise(data: &[u8]) {
     let mut keyring = Keyring::default();
-    if keyring.read(data).is_ok() {
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_226_500);
-        let _ = verify(&keyring, SIGNED, now);
-        for pin in keyring.pins() {
-            keyring.anchor(&pin);
+    if keyring.read(data).is_err() {
+        return;
+    }
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_226_500);
+    for message in [SIGNED, BY_PRIMARY] {
+        let _ = verify(&keyring, message, now);
+    }
+    let pins = keyring.pins();
+    let all: Vec<&str> = pins.iter().map(String::as_str).collect();
+    let mut each: Vec<Vec<&str>> = all.iter().map(|&pin| vec![pin]).collect();
+    each.push(all.clone());
+    for named in each {
+        let Ok(pinned) = Keyring::pinned(data, &named) else {
+            continue;
+        };
+        // Taken only as exactly the pinned certificates: one per pin named,
+        // the file holding no other.
+        assert_eq!(
+            pinned.pins().len(),
+            named.len(),
+            "a pinned key file with another certificate"
+        );
+        assert_eq!(
+            pins.len(),
+            named.len(),
+            "a pinned key file with another certificate"
+        );
+        let fingerprints = pinned.fingerprints();
+        for message in [SIGNED, BY_PRIMARY] {
+            if let Ok(verified) = verify(&pinned, message, now) {
+                assert!(
+                    verified
+                        .signers
+                        .iter()
+                        .all(|signer| fingerprints.contains(signer)),
+                    "a signer {:?} that is not a pinned key {fingerprints:?}",
+                    verified.signers
+                );
+            }
         }
-        let _ = verify(&keyring, SIGNED, now);
     }
 }
 
