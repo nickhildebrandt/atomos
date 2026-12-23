@@ -109,9 +109,11 @@ fn one_machine_where_asked(
 /// but for `atomos lock update`, whose exit says whether anything changed,
 /// and `atomos scan`, whose exit says whether a finding holds an image back.
 fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
-    // The processor first, before anything is read or written: below the
-    // baseline every program of atomos stops without a word, so this one
-    // says why while it still can (decision 0301).
+    // The processor first, before anything is read or written. A processor
+    // that lacks the baseline never gets here -- this program's own start,
+    // compiled for it, ends at an illegal instruction first -- but one a
+    // hypervisor presents below it, hiding what the hardware has, does, and
+    // is told why it goes no further (decision 0301).
     atomos_hardware::level::held(&atomos_hardware::cpuid::Features::detected())?;
     // The velocity brake's alerts, before anything a command says (decision
     // 0097) -- but for what only a build, the shell or a reader runs.
