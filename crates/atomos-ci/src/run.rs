@@ -802,6 +802,10 @@ mod tests {
                 break done;
             }
             assert!(Instant::now() < bound, "it never ended");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the job's end looked for every 10 ms; the event it should wait on instead: its program's end, its pidfd readable, polled with the bound left"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         };
         assert_eq!(done.outcome, Outcome::Passed);
