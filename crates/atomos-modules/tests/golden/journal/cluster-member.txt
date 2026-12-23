@@ -1,0 +1,16 @@
+== /etc/systemd/journald.conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: journal.keep, and where the journal is kept.
+# Changes here are replaced on the next build; change the configuration instead.
+[Journal]
+# Kept on the pool data, in the dataset mounted here.
+Storage=persistent
+RuntimeMaxUse=64M
+Compress=yes
+MaxRetentionSec=90d
+== /etc/systemd/journald.conf.d/syslog.conf  file, 0644, 0:0
+# Written by atomos: an atomos machine has no syslog daemon.
+# Changes here are replaced on the next build; change the configuration instead.
+[Journal]
+# No syslog daemon to hand a line to: everything stays in the journal.
+# This file takes the place of Debian's of the same name.
+ForwardToSyslog=no
