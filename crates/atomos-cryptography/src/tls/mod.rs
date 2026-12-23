@@ -57,7 +57,7 @@ use crate::policy::{self, TlsVersion};
 pub use certified::Certified;
 pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
-pub use nts::{Dates, NTS_PROTOCOL, NtsClient, Validity};
+pub use nts::{Dates, NTS_PROTOCOL, NtsClient, Validity, Window};
 pub use server::Server;
 pub use uninterrupted::{Socket, Uninterrupted};
 

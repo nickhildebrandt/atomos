@@ -28,7 +28,7 @@ mod source;
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
-use atomos_cryptography::tls::Validity;
+use atomos_cryptography::tls::{Validity, Window};
 
 use self::combiner::combine;
 use self::source::{AveragingBuffer, FixedMeasurementNoise, KalmanState};
@@ -127,11 +127,13 @@ pub struct KalmanSourceMessage {
 pub struct KalmanClockController {
     /// Each source's last snapshot, and whether it may be selected.
     sources: HashMap<SourceId, (Option<SourceSnapshot<SourceId>>, bool)>,
-    /// The sources whose server's certificate had lapsed when it was
-    /// taken ([`Validity::Lapsed`]), and when it ended, in seconds since
-    /// 1970: counted only for a time they give before it, and only where a
-    /// second, independent operator agrees with them (decision 0207).
-    lapsed: HashMap<SourceId, i64>,
+    /// The sources whose server's certificate was judged while the clock
+    /// was not set ([`Validity::Within`], [`Validity::Lapsed`]): the window
+    /// of times their chain is valid at, which they are counted only for a
+    /// time inside, and whether it had lapsed, which a source is counted
+    /// for only where a second, independent operator agrees with it
+    /// (decision 0207).
+    judged: HashMap<SourceId, (Window, bool)>,
     /// When the clock may be set.
     synchronisation: Synchronisation,
     /// The constants.
@@ -159,7 +161,7 @@ impl KalmanClockController {
     ) -> Self {
         Self {
             sources: HashMap::new(),
-            lapsed: HashMap::new(),
+            judged: HashMap::new(),
             synchronisation,
             algorithm,
             frequency_offset: frequency,
@@ -187,8 +189,9 @@ impl KalmanClockController {
     ) -> TwoWayKalmanSourceController {
         self.sources.insert(id, (None, false));
         match validity {
-            Validity::Lapsed { ended } => self.lapsed.insert(id, ended),
-            Validity::Current => self.lapsed.remove(&id),
+            Validity::Within { window } => self.judged.insert(id, (window, false)),
+            Validity::Lapsed { window } => self.judged.insert(id, (window, true)),
+            Validity::Current => self.judged.remove(&id),
         };
         source::KalmanSourceController::new(
             id,
@@ -224,7 +227,7 @@ impl KalmanClockController {
     /// `id` gone.
     pub fn remove_source(&mut self, id: SourceId) {
         self.sources.remove(&id);
-        self.lapsed.remove(&id);
+        self.judged.remove(&id);
     }
 
     /// Whether `id` may be selected now.
@@ -284,32 +287,32 @@ impl KalmanClockController {
             .map(|snapshot| snapshot.origin)
             .filter(|origin| matches!(origin, Origin::Server(_)))
             .collect();
-        operators.len() < 2
-            && selection
-                .iter()
-                .any(|snapshot| self.lapsed.contains_key(&snapshot.index))
+        operators.len() < 2 && selection.iter().any(|snapshot| self.lapsed(snapshot))
+    }
+
+    /// Whether `snapshot`'s server's certificate had lapsed when it was
+    /// taken.
+    fn lapsed(&self, snapshot: &SourceSnapshot<SourceId>) -> bool {
+        self.judged
+            .get(&snapshot.index)
+            .is_some_and(|&(_, lapsed)| lapsed)
     }
 
     /// Whether `snapshot` says a time, at the moment `time` of this clock,
-    /// before its certificate ended -- always, for a source whose
-    /// certificate had not lapsed.
+    /// inside its certificate's window -- always, for a source whose
+    /// certificate was judged by a clock that is set.
     fn within_its_certificate(
         &self,
         snapshot: &SourceSnapshot<SourceId>,
         time: NtpTimestamp,
     ) -> bool {
-        self.lapsed.get(&snapshot.index).is_none_or(|&ended| {
+        self.judged.get(&snapshot.index).is_none_or(|&(window, _)| {
             #[expect(
                 clippy::cast_precision_loss,
                 reason = "seconds since 1970 are exact in a double for 285 million years"
             )]
             let said = time.unix_seconds() as f64 + snapshot.offset();
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "seconds since 1970 are exact in a double for 285 million years"
-            )]
-            let ended = ended as f64;
-            said < ended
+            window.holds(said)
         })
     }
 
@@ -346,11 +349,13 @@ impl KalmanClockController {
                 snapshot.state = snapshot.state.progress_time(time, snapshot.wander);
             }
         }
-        // A source whose server's certificate had lapsed counts only for a
-        // time it gives before the certificate ended: a clock ahead is set
-        // back to a time the certificate was valid at, and a source that
-        // says a time past its own certificate's end -- one that keys
-        // retired after it would serve -- is never taken (decision 0207).
+        // A source whose server's certificate was judged while the clock
+        // was not set counts only for a time it gives inside the window
+        // its chain is valid at: the moment it was judged at may not be the
+        // time, and a source that says a time past its own certificate's
+        // end -- one that keys retired after it would serve -- or before
+        // its start is never taken; a clock ahead is set back to a time the
+        // certificate was valid at (decision 0207).
         let mut candidates: Vec<SourceSnapshot<SourceId>> = self
             .sources
             .values()
@@ -367,7 +372,7 @@ impl KalmanClockController {
         // where the operators selected are fewer than two, the selection is
         // made again without such sources.
         if self.vouched_alone(&selection) {
-            candidates.retain(|snapshot| !self.lapsed.contains_key(&snapshot.index));
+            candidates.retain(|snapshot| !self.lapsed(snapshot));
             selection = select::select(self.synchronisation, &self.algorithm, &candidates);
         }
         // No agreement: none of them is used now, and the clock is left.
@@ -542,7 +547,7 @@ fn announced(voted: NtpLeapIndicator, now: NtpTimestamp) -> NtpLeapIndicator {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use atomos_cryptography::tls::Validity;
+    use atomos_cryptography::tls::{Validity, Window};
 
     use super::matrix::{Matrix, Vector};
     use super::source::KalmanState;
@@ -775,8 +780,62 @@ pub(super) mod tests {
     /// A certificate lapsed, ended `after` seconds after [`now`].
     fn lapsed_after(after: i64) -> Validity {
         Validity::Lapsed {
-            ended: now().unix_seconds() + after,
+            window: Window {
+                begins: i64::MIN,
+                ends: now().unix_seconds() + after,
+            },
         }
+    }
+
+    /// A certificate judged by an unset clock and valid at that moment,
+    /// from `begins` to `ends` seconds after [`now`].
+    fn within(begins: i64, ends: i64) -> Validity {
+        let at = now().unix_seconds();
+        Validity::Within {
+            window: Window {
+                begins: at + begins,
+                ends: at + ends,
+            },
+        }
+    }
+
+    #[test]
+    fn a_source_judged_by_an_unset_clock_counts_only_for_a_time_inside_its_window() {
+        // Requirement: decision 0207 -- a certificate judged while the clock
+        // is not set was judged at a moment that may not be the time: valid
+        // at the image's date, it may have ended since, its retired key in
+        // other hands. Its source counts only for a time it gives inside
+        // its chain's window. Technique: equivalence classes of the time
+        // said (before the window, inside, past it) with one operator, the
+        // quorum one, and a differential breaker: the same source judged by
+        // a set clock (Current) steps the clock where the window refuses.
+        // Oracle: RFC 5280 section 4.1.2.5 and the security review of
+        // 14c02f2a31, finding 1 -- such a source was Current, and counted
+        // for any time.
+        let ahead = 30.0 * 86_400.0;
+        // The time it says lies past its certificate's end: refused --
+        // and judged by a set clock the same source steps the clock (the
+        // breaker).
+        let ended = within(-60 * DAY, DAY);
+        assert_eq!(
+            step_by(&mut admitting(1, &[(1, 1, ended)]), &[(1, 1)], ahead),
+            None
+        );
+        let unbounded = (1, 1, Validity::Current);
+        let step = step_by(&mut admitting(1, &[unbounded]), &[(1, 1)], ahead).expect("stepped");
+        assert!((step - ahead).abs() < 1.0, "{step}");
+        // Inside: taken, one operator being enough, as for a current one.
+        let inside = within(-60 * DAY, 60 * DAY);
+        let step =
+            step_by(&mut admitting(1, &[(1, 1, inside)]), &[(1, 1)], ahead).expect("stepped");
+        assert!((step - ahead).abs() < 1.0, "{step}");
+        // Before its start: refused, as no honest server says a time
+        // before its own certificate began.
+        let later = within(60 * DAY, 90 * DAY);
+        assert_eq!(
+            step_by(&mut admitting(1, &[(1, 1, later)]), &[(1, 1)], ahead),
+            None
+        );
     }
 
     /// The step the sources `(id, operator)`, each saying the clock is

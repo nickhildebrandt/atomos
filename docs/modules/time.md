@@ -508,11 +508,13 @@ service refuses a step that would land before `epoch`, the day of the
 Debian archive the image was built from, and judges a certificate by the
 later of the clock and that day; it sets nothing itself. A machine whose
 battery died keeps the time its firmware says until servers of two
-operators agree on one. A clock far ahead finds every certificate ended:
-until the clock is set, one that ended after the image's date counts, for
-a time before its end alone and only beside a second operator -- so two
-operators' retired keys can set a clock back to between the image's date
-and their end, on any boot, and no further (decision 0207).
+operators agree on one. Until the clock is set, a server counts only for
+a time inside its certificates' dates, and is asked again once it is set.
+A clock far ahead finds every certificate ended: one that ended after the
+image's date counts only beside a second operator -- so two operators'
+retired keys, or on a project of one operator one key and a clock behind
+at boot, can set a clock back to between the image's date and their end,
+and no further (decision 0207 says who needs what, for how long).
 
 **A network that keeps its clients from the internet keeps them from the
 clock.** A machine on it asks PTB, Netnod and TimeNL and is answered by nobody: name the

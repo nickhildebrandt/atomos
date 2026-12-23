@@ -6,8 +6,8 @@
 //! protocol `ntske/1` asked for by ALPN and refused where the server does
 //! not agree it, and a server's certificate checked against the machine's
 //! trust store and its host name, its dates by the rule of [`Dates`] -- a
-//! certificate taken only because the clock is not set and it ended after
-//! the image's date said so ([`Validity::Lapsed`]).
+//! chain judged while the clock is not set said so, with the window of
+//! times it is valid at ([`Validity::Within`], [`Validity::Lapsed`]).
 //!
 //! Its connection is a [`Stream`], whose [`Stream::exported`] is the
 //! exporter NTS's keys come from (RFC 8915 section 5.1).
@@ -15,7 +15,7 @@
 use std::fmt;
 use std::io::{Read, Write};
 use std::sync::Arc;
-use std::sync::atomic::{self, AtomicI64};
+use std::sync::atomic::{self, AtomicBool, AtomicI64};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use openssl::asn1::{Asn1Time, Asn1TimeRef};
@@ -64,10 +64,17 @@ const OLDEST: SslVersion = match policy::NTS.oldest {
 ///   [`Validity::Lapsed`] -- a clock far ahead, a battery-backed clock that
 ///   failed forward or one set years ahead by hand, finds every certificate
 ///   ended, and would never be set either (the owner's rule of 2026-12-22).
-///   The caller counts a server so admitted only for a time before the
-///   end the validity carries (the coordinator's narrowing of the same
-///   day), only where a second, independent operator agrees with it, and
-///   asks it again once the clock is set.
+///   The caller counts a server so admitted only where a second,
+///   independent operator agrees with it.
+///
+/// Whatever the verdict, a chain judged while the clock is not set was
+/// judged at a moment that may not be the time: a certificate valid at
+/// the image's date may have ended since. So every such chain carries its
+/// [`Window`], the times all of its certificates are valid at, and the
+/// caller counts its server only for a time it gives inside it -- a time
+/// past a certificate's end is one no key of it may vouch for (the
+/// coordinator's narrowing of 2026-12-22) -- and asks it again once the
+/// clock is set.
 ///
 /// A certificate that ended before the image's date is refused whatever
 /// the clock says: no clock of the image's was ever at a time it was
@@ -91,18 +98,23 @@ impl Dates {
     /// by these dates, while the clock is not set -- the one time this is
     /// asked: a verdict that passed stands, and so does one of a
     /// certificate not valid yet, and one of a certificate that ended after
-    /// the image's date, whose end `lapsed` keeps where it is the earliest
-    /// of the chain's; nothing else does.
-    fn stands(self, verified: bool, context: &X509StoreContextRef, lapsed: &AtomicI64) -> bool {
+    /// the image's date, which `judged` keeps as lapsed; nothing else does.
+    /// Every certificate's dates are kept in `judged` on the way, whatever
+    /// the verdict: the chain's window.
+    fn stands(self, verified: bool, context: &X509StoreContextRef, judged: &Judged) -> bool {
+        judged.dated(context);
         if verified {
             return true;
         }
         match context.error().as_raw() {
             NOT_YET_VALID => true,
-            HAS_EXPIRED => self.ended_since_the_image(context).is_some_and(|ended| {
-                lapsed.fetch_min(ended, atomic::Ordering::SeqCst);
-                true
-            }),
+            HAS_EXPIRED => {
+                let taken = self.ended_since_the_image(context).is_some();
+                if taken {
+                    judged.lapsed.store(true, atomic::Ordering::SeqCst);
+                }
+                taken
+            }
             _ => false,
         }
     }
@@ -124,22 +136,118 @@ fn unix_seconds(time: &Asn1TimeRef) -> Option<i64> {
     Some(i64::from(since.days) * 86_400 + i64::from(since.secs))
 }
 
+/// The times a chain is valid at, in seconds since 1970: from the latest
+/// start of its certificates to the earliest end -- the times at which
+/// every one of them is valid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    /// The latest `notBefore` of the chain.
+    pub begins: i64,
+    /// The earliest `notAfter` of the chain.
+    pub ends: i64,
+}
+
+impl Window {
+    /// Whether `time`, in seconds since 1970, lies inside it: at its start
+    /// or after, and before its end.
+    #[must_use]
+    pub fn holds(self, time: f64) -> bool {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "seconds since 1970 are exact in a double for 285 million years"
+        )]
+        let (begins, ends) = (self.begins as f64, self.ends as f64);
+        begins <= time && time < ends
+    }
+}
+
 /// How a server's certificate was taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Validity {
-    /// Valid at the moment it was judged at, or valid but for a start the
-    /// unset clock is behind.
+    /// Valid by a clock that is set.
     Current,
-    /// Ended at the moment it was judged at, after the image's date, and
-    /// taken because the clock is not set ([`Dates`]): the caller counts
-    /// its server only where a second, independent operator agrees, and
-    /// only for a time it gives before `ended` -- the earliest end of the
-    /// chain's lapsed certificates, in seconds since 1970 -- as at no time
-    /// after it was the certificate valid (decision 0207).
-    Lapsed {
-        /// When the chain's earliest lapsed certificate ended.
-        ended: i64,
+    /// Judged while the clock is not set ([`Dates`]) and valid at the
+    /// moment it was judged at, or valid but for a start the unset clock is
+    /// behind: the caller counts its server only for a time it gives
+    /// inside `window`, as the moment it was judged at may not be the time
+    /// -- a certificate valid at the image's date may have ended since --
+    /// and asks it again once the clock is set (decision 0207).
+    Within {
+        /// The times the chain is valid at.
+        window: Window,
     },
+    /// Judged while the clock is not set, ended at the moment it was
+    /// judged at, after the image's date, and taken for it ([`Dates`]):
+    /// the caller counts its server only for a time it gives inside
+    /// `window`, which ends before that moment, only where a second,
+    /// independent operator agrees, and asks it again once the clock is
+    /// set (decision 0207).
+    Lapsed {
+        /// The times the chain is valid at.
+        window: Window,
+    },
+}
+
+impl Validity {
+    /// The window its server is counted inside, for a chain judged while
+    /// the clock is not set.
+    #[must_use]
+    pub const fn window(self) -> Option<Window> {
+        match self {
+            Self::Current => None,
+            Self::Within { window } | Self::Lapsed { window } => Some(window),
+        }
+    }
+}
+
+/// What the verdicts on a chain judged while the clock is not set kept:
+/// the chain's latest start and earliest end, and whether one of its
+/// certificates was taken as lapsed.
+#[derive(Debug)]
+struct Judged {
+    /// The latest `notBefore` seen.
+    begins: AtomicI64,
+    /// The earliest `notAfter` seen.
+    ends: AtomicI64,
+    /// Whether a certificate was taken as lapsed.
+    lapsed: AtomicBool,
+}
+
+impl Judged {
+    /// Nothing seen yet.
+    const fn new() -> Self {
+        Self {
+            begins: AtomicI64::new(i64::MIN),
+            ends: AtomicI64::new(i64::MAX),
+            lapsed: AtomicBool::new(false),
+        }
+    }
+
+    /// The dates of the certificate `context` is at, kept. A date that
+    /// cannot be read narrows nothing: the window's start and end begin as
+    /// the earliest and latest there are, which neither changes.
+    fn dated(&self, context: &X509StoreContextRef) {
+        let certificate = context.current_cert();
+        let begins = certificate.and_then(|certificate| unix_seconds(certificate.not_before()));
+        let ends = certificate.and_then(|certificate| unix_seconds(certificate.not_after()));
+        self.begins
+            .fetch_max(begins.unwrap_or(i64::MIN), atomic::Ordering::SeqCst);
+        self.ends
+            .fetch_min(ends.unwrap_or(i64::MAX), atomic::Ordering::SeqCst);
+    }
+
+    /// The chain's validity, by what was kept.
+    fn validity(&self) -> Validity {
+        let window = Window {
+            begins: self.begins.load(atomic::Ordering::SeqCst),
+            ends: self.ends.load(atomic::Ordering::SeqCst),
+        };
+        if self.lapsed.load(atomic::Ordering::SeqCst) {
+            Validity::Lapsed { window }
+        } else {
+            Validity::Within { window }
+        }
+    }
 }
 
 /// A client of NTS's key exchange.
@@ -222,11 +330,12 @@ impl NtsClient {
     ) -> Result<(Stream<S>, Validity), Error> {
         let mut configured = self.connector.configure().map_err(unmade)?;
         configured.param_mut().set_time(dates.moment(now));
-        let lapsed = Arc::new(AtomicI64::new(i64::MAX));
+        let judged = Arc::new(Judged::new());
         if dates.unsynchronised {
-            // Every verdict OpenSSL reaches is handed here, and judged by
-            // the dates' rule.
-            let told = Arc::clone(&lapsed);
+            // Every verdict OpenSSL reaches is handed here, one a
+            // certificate of the chain at least, and judged by the dates'
+            // rule.
+            let told = Arc::clone(&judged);
             configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
                 dates.stands(verified, context, &told)
             });
@@ -245,9 +354,10 @@ impl NtsClient {
                 host: host.to_owned(),
             });
         }
-        let validity = match lapsed.load(atomic::Ordering::SeqCst) {
-            i64::MAX => Validity::Current,
-            ended => Validity::Lapsed { ended },
+        let validity = if dates.unsynchronised {
+            judged.validity()
+        } else {
+            Validity::Current
         };
         Ok((stream, validity))
     }
@@ -293,7 +403,7 @@ mod tests {
     use openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
     use openssl::x509::{X509, X509NameBuilder};
 
-    use super::{Dates, NTS_PROTOCOL, NtsClient, OFFERED, Validity, now};
+    use super::{Dates, NTS_PROTOCOL, NtsClient, OFFERED, Validity, Window, now};
     use crate::tls::tests::connected;
     use crate::tls::{Error, Uninterrupted, trust};
 
@@ -597,7 +707,11 @@ mod tests {
         let (stream, validity) = client(&certificate)
             .connect("time.test", connected(port), dates(image, true))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(validity, Validity::Lapsed { ended: today - DAY });
+        let window = Window {
+            begins: today - 3 * DAY,
+            ends: today - DAY,
+        };
+        assert_eq!(validity, Validity::Lapsed { window });
         stream.close();
         // With the clock set, the same certificate has ended, and is
         // refused.
@@ -622,7 +736,7 @@ mod tests {
                     validity
                 })
                 .ok(),
-                taken.then_some(Validity::Lapsed { ended }),
+                taken.then_some(Validity::Lapsed { window }),
                 "an image of {image}, the certificate ended {ended}"
             );
         }
@@ -671,7 +785,12 @@ mod tests {
                     validity
                 })
                 .ok(),
-                taken.then_some(Validity::Lapsed { ended }),
+                taken.then_some(Validity::Lapsed {
+                    window: Window {
+                        begins: today - 300 * DAY,
+                        ends: ended
+                    }
+                }),
                 "the authority ended {ended}, the image {image}"
             );
         }
@@ -715,11 +834,54 @@ mod tests {
                 })
                 .ok(),
                 Some(Validity::Lapsed {
-                    ended: today - 2 * DAY
+                    window: Window {
+                        begins: today - 300 * DAY,
+                        ends: today - 2 * DAY
+                    }
                 }),
                 "the authority ended {authority_ended}, the server's own {own_ended}"
             );
         }
+    }
+
+    #[test]
+    fn a_certificate_valid_by_an_unset_clock_is_taken_only_within_its_window() {
+        // Requirement: decision 0207 -- a clock not set judges a chain at a
+        // moment that may not be the time: at the image's date, a
+        // certificate that ended since -- whose key may have been retired
+        // and come into other hands -- is valid. Technique: boundary values
+        // of the window against the time. Oracle: RFC 5280 section 4.1.2.5
+        // (valid from notBefore to notAfter) and the security review of
+        // 14c02f2a31, finding 1: such a chain was Current, and its server
+        // counted for any time it said.
+        let today = now();
+        let image = today - 30 * DAY;
+        let (certificate, key) = certified("time.test", today - 60 * DAY, today - DAY);
+        let (port, _server) = served(&certificate, &key, Answer::Agreeing, ("x", Vec::new(), 1));
+        let (stream, validity) = client(&certificate)
+            .connect_at("time.test", connected(port), dates(image, true), image)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        stream.close();
+        let window = Window {
+            begins: today - 60 * DAY,
+            ends: today - DAY,
+        };
+        assert_eq!(validity, Validity::Within { window });
+        assert_eq!(validity.window(), Some(window));
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "seconds since 1970 are exact in a double for 285 million years"
+        )]
+        let at = |seconds: i64| seconds as f64;
+        // Today lies past its end: no time a key of it may vouch for.
+        assert!(!window.holds(at(today)));
+        assert!(window.holds(at(today - DAY) - 0.5));
+        assert!(!window.holds(at(today - DAY)));
+        assert!(window.holds(at(today - 60 * DAY)));
+        assert!(!window.holds(at(today - 60 * DAY) - 0.5));
+        // By a clock that is set, the same chain is current, and has no
+        // window.
+        assert_eq!(Validity::Current.window(), None);
     }
 
     #[test]
@@ -741,8 +903,17 @@ mod tests {
         let (stream, validity) = client(&certificate)
             .connect("time.test", connected(port), dates(0, true))
             .expect("connected");
-        // Not valid yet is no lapse: the certificate is current.
-        assert_eq!(validity, Validity::Current);
+        // Not valid yet is no lapse: the certificate is valid within its
+        // window.
+        assert_eq!(
+            validity,
+            Validity::Within {
+                window: Window {
+                    begins: today + DAY,
+                    ends: today + 3 * DAY
+                }
+            }
+        );
         stream.close();
         // Taken where the clock is not set, but never for another name.
         let (port, _server) = served(&certificate, &key, Answer::Agreeing, ("x", Vec::new(), 1));
@@ -798,7 +969,17 @@ mod tests {
         let (stream, validity) = client(&root.0)
             .connect_at("time.test", connected(port), dates(image, true), dead)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(validity, Validity::Current);
+        // Within the chain's window: the latest start, the authority's and
+        // the server's, to the earliest end, the server's.
+        assert_eq!(
+            validity,
+            Validity::Within {
+                window: Window {
+                    begins: today - DAY,
+                    ends: today + 90 * DAY
+                }
+            }
+        );
         stream.close();
         // The excuse is what makes it: with the clock taken as set, the
         // same chain is refused at the image's date.
