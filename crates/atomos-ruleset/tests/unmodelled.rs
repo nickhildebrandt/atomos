@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the evaluation refuses to model, each at its line, and the files a
+//! ruleset includes as their writer says them: a proof never passes over a
+//! construct it does not know.
+
+use std::collections::BTreeSet;
+
+use atomos_ruleset::evaluation::{
+    Assumption, Evaluation, Fate, Included, Load, Outcome, Place, Unmodelled,
+};
+use atomos_ruleset::rules::{self, Interval, states};
+use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE};
+
+/// A table holding `body`, its first line the table's.
+fn table(body: &str) -> String {
+    format!("table inet t {{\n{body}\n}}\n")
+}
+
+/// The evaluation of `text` with `included`.
+fn evaluated(text: &str, included: &[(&str, Included<'_>)]) -> Result<Evaluation, Unmodelled> {
+    let ruleset =
+        rules::read(text).unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)));
+    Evaluation::new(&ruleset, included, &Boundaries::default())
+}
+
+/// Why `text` is not modelled, as said.
+fn refused(text: &str, included: &[(&str, Included<'_>)]) -> String {
+    match evaluated(text, included) {
+        Ok(_) => panic!("{text} was modelled"),
+        Err(error) => error.to_string(),
+    }
+}
+
+/// A table of a set `s` of addresses and `e` of hardware addresses, and a
+/// chain on `hook` at `priority` holding `rule`, on line 6.
+fn chain(hook: &str, priority: &str, rule: &str) -> String {
+    table(&format!(
+        "set s {{ type ipv4_addr; }}\nset e {{ type ether_addr; }}\n\
+         chain c {{\ntype filter hook {hook} priority {priority}; policy accept;\n{rule}\n}}"
+    ))
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: partition, each construct the
+/// evaluation does not model, where it is. Oracle: specification (the
+/// kernel's order of hooks: the connection tracker at -200 on prerouting).
+#[test]
+fn a_construct_the_evaluation_does_not_model_is_refused_at_its_line() {
+    let cases: Vec<(String, &str)> = vec![
+        (
+            table("chain c {\ntype nat hook prerouting priority dstnat; policy accept;\n}"),
+            "line 2: a translation of destinations, which the evaluation does not model",
+        ),
+        (
+            chain("prerouting", "raw", "ct state new drop"),
+            "line 6: a connection's field read before the connection tracker, which the \
+             evaluation does not model",
+        ),
+        (
+            chain(
+                "prerouting",
+                "-300",
+                "iifname . ct original proto-dst { \"a\" . 22 } drop",
+            ),
+            "line 6: a connection's field read before the connection tracker, which the \
+             evaluation does not model",
+        ),
+        (
+            chain("prerouting", "-150", "notrack"),
+            "line 6: `notrack` after the connection tracker, which the evaluation does not model",
+        ),
+        (
+            chain("input", "0", "notrack"),
+            "line 6: `notrack` after the connection tracker, which the evaluation does not model",
+        ),
+        (
+            chain("input", "0", "ip6 saddr @s drop"),
+            "line 6: a set asked about a field its elements are not, which the evaluation does \
+             not model",
+        ),
+        (
+            chain("input", "0", "ip saddr @e drop"),
+            "line 6: a set asked about a field its elements are not, which the evaluation does \
+             not model",
+        ),
+        (
+            chain("input", "0", "ip saddr @nowhere drop"),
+            "line 6: the set nowhere, which the table does not declare",
+        ),
+        (
+            chain("input", "0", "update @nowhere { ip saddr } accept"),
+            "line 6: the set nowhere, which the table does not declare",
+        ),
+        (
+            chain("input", "0", "limit name \"nowhere\" drop"),
+            "line 6: the limit nowhere, which the table does not declare",
+        ),
+        (
+            chain("input", "0", "fib saddr type { local, unicast } drop"),
+            "line 6: a source's kind other than local, which the evaluation does not model",
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(refused(&text, &[]), expected, "{text}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: partition, each construct where its
+/// chain hangs that the evaluation does not follow, and each way a file
+/// composes its tables that it does not. Oracle: specification (netfilter:
+/// the routing decision after prerouting, fragments reassembled at -400,
+/// the output hook beside an arriving packet's way, a translation chain run
+/// for a connection's first packet, the SYN proxy completing what it takes;
+/// nftables merging a table declared twice).
+#[test]
+fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
+    let cases: Vec<(String, &str)> = vec![
+        (
+            chain("prerouting", "raw", "oifname \"b\" drop"),
+            "line 6: the outgoing interface read before the routing decision, which the \
+             evaluation does not model",
+        ),
+        (
+            chain(
+                "prerouting",
+                "-450",
+                "iifname . oifname { \"a\" . \"b\" } drop",
+            ),
+            "line 6: the outgoing interface read before the routing decision, which the \
+             evaluation does not model",
+        ),
+        (
+            chain("prerouting", "-400", "ip frag-off & 0x3fff != 0 drop"),
+            "line 6: a fragment's offset read where the kernel has reassembled fragments, which \
+             the evaluation does not model",
+        ),
+        (
+            chain("input", "0", "ip frag-off & 0x3fff != 0 drop"),
+            "line 6: a fragment's offset read where the kernel has reassembled fragments, which \
+             the evaluation does not model",
+        ),
+        (
+            chain("prerouting", "-400", "tcp dport 22 drop"),
+            "line 6: a transport header read before the kernel reassembles fragments, which the \
+             evaluation does not model",
+        ),
+        (
+            chain(
+                "prerouting",
+                "-450",
+                "tcp flags & (fin|syn) == fin|syn drop",
+            ),
+            "line 6: a transport header read before the kernel reassembles fragments, which the \
+             evaluation does not model",
+        ),
+        (
+            chain("output", "0", "drop"),
+            "line 6: a drop on the output or postrouting hook or in a chain of type nat, which \
+             the evaluation does not model",
+        ),
+        (
+            chain("postrouting", "0", "oifname \"b\" drop"),
+            "line 6: a drop on the output or postrouting hook or in a chain of type nat, which \
+             the evaluation does not model",
+        ),
+        (
+            table("chain c {\ntype nat hook postrouting priority srcnat; policy accept;\ndrop\n}"),
+            "line 4: a drop on the output or postrouting hook or in a chain of type nat, which \
+             the evaluation does not model",
+        ),
+        (
+            table("chain c {\ntype filter hook output priority 0; policy drop;\n}"),
+            "line 2: a drop policy on the output or postrouting hook or in a chain of type nat, \
+             which the evaluation does not model",
+        ),
+        (
+            chain("forward", "0", "tcp dport 22 synproxy mss 1460"),
+            "line 6: the SYN proxy outside a filter chain of the input hook, which the \
+             evaluation does not model",
+        ),
+        (
+            table(
+                "set s {\ntype ipv4_addr\nsize 16\nflags dynamic\n}\nchain c {\n\
+                 type filter hook input priority 0; policy accept;\n\
+                 update @s { ip saddr } accept\nip saddr @s drop\n}",
+            ),
+            "line 10: a set looked up on an arriving packet's way that a rule of its table writes, \
+             which the evaluation does not model",
+        ),
+        (
+            "table inet t {\n}\ntable inet t {\n}\n".to_owned(),
+            "line 3: a second table t, which nftables merges into the first, which the \
+             evaluation does not model",
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(refused(&text, &[]), expected, "{text}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: partition, each way a file is
+/// included and said. Oracle: specification (nftables reads an included
+/// file in its place).
+#[test]
+fn an_included_file_is_what_its_writer_says_it_is_and_nothing_else() {
+    let outer = "include \"/elements\"\n";
+    let inner = "include \"/declarations\"\n";
+    assert_eq!(
+        refused(outer, &[]),
+        "line 1: /elements, which the ruleset includes, is a file nobody says the content of"
+    );
+    assert_eq!(
+        refused(&table(inner), &[]),
+        "line 2: /declarations, which the ruleset includes, is a file nobody says the content of"
+    );
+    assert_eq!(
+        refused(
+            outer,
+            &[(
+                "/elements",
+                Included::Declarations("set x { type ipv4_addr; }")
+            )]
+        ),
+        "line 1: declarations included outside a table, /elements, which the evaluation does \
+         not model"
+    );
+    for (text, why) in [
+        (
+            "chain c {\n}",
+            "line 1: `chain` in an included file, which the proof does not model",
+        ),
+        (
+            "\n\ninclude \"/more\"",
+            "line 3: `include` in an included file, which the proof does not model",
+        ),
+        ("set x { type", "the text ends where the set's type belongs"),
+        ("set \"x", "line 1: a quoted string the line ends inside"),
+    ] {
+        let error = evaluated(
+            &table(inner),
+            &[("/declarations", Included::Declarations(text))],
+        )
+        .err()
+        .unwrap_or_else(|| panic!("{text} was modelled"));
+        assert_eq!(
+            error.to_string(),
+            "/declarations, which the ruleset includes",
+            "{text}"
+        );
+        let source = std::error::Error::source(&error).map(ToString::to_string);
+        assert_eq!(source.as_deref(), Some(why), "{text}");
+    }
+    // A set the included file declares is asked about as the table's own,
+    // and a set an included file fills is filled at run time, constant or
+    // not: a packet from 10.0.0.1 may be dropped at the first rule and may
+    // be accepted.
+    let text = format!(
+        "{outer}{}",
+        table(&format!(
+            "{inner}set listed {{ type ipv4_addr; flags constant; elements = {{ 10.0.0.1 }} }}\n\
+             include \"/fed\"\nset fed {{ type ipv4_addr; flags constant; elements = {{ 10.0.0.2 }} }}\n\
+             chain c {{\ntype filter hook input priority 0; policy accept;\n\
+             ip saddr @declared drop\nip saddr @listed drop\nip daddr @fed drop\n}}"
+        ))
+    );
+    let evaluation = evaluated(
+        &text,
+        &[
+            ("/elements", Included::Elements(vec!["listed".to_owned()])),
+            ("/fed", Included::Elements(vec!["fed".to_owned()])),
+            (
+                "/declarations",
+                Included::Declarations("set declared { type ipv4_addr; }\ncounter n { }"),
+            ),
+        ],
+    )
+    .expect("modelled");
+    let fates: Vec<Fate> = evaluation
+        .arriving(&evaluation.space().everything(), Load::Within)
+        .into_iter()
+        .map(|outcome| outcome.fate)
+        .collect();
+    let at = |rule| Place {
+        table: 0,
+        chain: 0,
+        rule: Some(rule),
+    };
+    assert!(fates.contains(&Fate::Dropped(at(0))));
+    assert!(fates.contains(&Fate::Dropped(at(1))));
+    assert!(fates.contains(&Fate::Dropped(at(2))));
+    assert!(fates.contains(&Fate::Accepted));
+    assert_eq!(
+        evaluation.rule(&at(1)).map(|rule| rule.text.as_str()),
+        Some("ip saddr @listed drop")
+    );
+    let (name, chain) = evaluation.chain(&at(1));
+    assert_eq!((name, chain.name.as_str()), ("t", "c"));
+    let policy = Place {
+        table: 0,
+        chain: 0,
+        rule: None,
+    };
+    assert_eq!(evaluation.rule(&policy), None);
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: partition, a set declared constant
+/// with its elements, constant with none, given elements but not constant,
+/// and constant but filled by an included file. Oracle: specification (the
+/// kernel lets no element of a constant set be added or taken away while a
+/// rule refers to it; any other set a program may fill at run time).
+#[test]
+fn only_a_constant_set_the_ruleset_alone_fills_is_fixed() {
+    let text = table(
+        "set kept { type ipv4_addr; flags constant; elements = { 10.0.0.1 } }\n\
+         set empty { type ipv4_addr; flags constant; }\n\
+         set seeded { type ipv4_addr; elements = { 10.0.0.2 } }\n\
+         include \"/fed\"\n\
+         set fed { type ipv4_addr; flags constant; elements = { 10.0.0.3 } }\n\
+         chain c {\ntype filter hook input priority 0; policy accept;\n\
+         ip saddr @kept drop\nip saddr @empty drop\nip saddr @seeded drop\nip saddr @fed drop\n}",
+    );
+    let evaluation = evaluated(
+        &text,
+        &[("/fed", Included::Elements(vec!["fed".to_owned()]))],
+    )
+    .expect("modelled");
+    let space = evaluation.space();
+    let outcomes = evaluation.arriving(&space.everything(), Load::Within);
+    // Only the sets some program may fill are asked about.
+    let asked: BTreeSet<&str> = outcomes
+        .iter()
+        .flat_map(|outcome| &outcome.trail.assumed)
+        .filter_map(|assumption| match assumption {
+            Assumption::Listed { set, .. } => Some(set.as_str()),
+            Assumption::Loaded { .. } | Assumption::Carried { .. } => None,
+        })
+        .collect();
+    assert_eq!(asked, BTreeSet::from(["fed", "seeded"]));
+    // The constant set drops its own address and no other; the empty one
+    // drops nothing.
+    let kept = space.covering(Dimension::Ipv4Source, &[Interval::of(0x0a00_0001)]);
+    let dropped_at = |rule| {
+        outcomes
+            .iter()
+            .filter(move |outcome| {
+                outcome.fate
+                    == Fate::Dropped(Place {
+                        table: 0,
+                        chain: 0,
+                        rule: Some(rule),
+                    })
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_ne!(dropped_at(0), Vec::<&Outcome>::new());
+    assert!(
+        dropped_at(0)
+            .iter()
+            .all(|outcome| outcome.class.atoms(Dimension::Ipv4Source) == &kept)
+    );
+    assert_eq!(dropped_at(1), Vec::<&Outcome>::new());
+    // The set given elements but not constant may hold any address, not
+    // only its own.
+    let seeded = space.covering(Dimension::Ipv4Source, &[Interval::of(0x0a00_0002)]);
+    assert!(dropped_at(2).iter().any(|outcome| {
+        !outcome
+            .class
+            .atoms(Dimension::Ipv4Source)
+            .is_within(&seeded)
+    }));
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: state transition, each hook a
+/// packet arriving meets and the one it never does. Oracle: specification
+/// (netfilter's hooks: prerouting, the routing decision, input or forward
+/// and postrouting; output only for what the machine sends).
+#[test]
+fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
+    // The output chain asks a set the input chain writes, which an
+    // arriving packet's way never meets: modelled.
+    let text = table(
+        "set own {\ntype ipv4_addr\nsize 4\nflags dynamic\n}\n\
+         chain arrived {\ntype filter hook input priority 0; policy accept;\n\
+         update @own { ip daddr }\n}\n\
+         chain sent {\ntype route hook output priority 0; policy accept;\n\
+         ip saddr @own meta mark set 1\n}\n\
+         chain leaving {\ntype filter hook postrouting priority 0; policy accept;\n\
+         meta mark set 2\n}\n\
+         chain crossing {\ntype filter hook forward priority 0; policy drop;\n\
+         log prefix \"crossing \" counter\noifname \"b\" accept\ndrop\naccept\n}\n\
+         chain early {\ntype filter hook prerouting priority -300; policy accept;\n}",
+    );
+    let ruleset = rules::read(&text).expect("reads");
+    let boundaries = Boundaries {
+        names: vec!["a".to_owned(), "b".to_owned()],
+        intervals: Vec::new(),
+    };
+    let evaluation = Evaluation::new(&ruleset, &[], &boundaries).expect("modelled");
+    let space = evaluation.space();
+    let outcomes = evaluation.arriving(&space.everything(), Load::Any);
+    let leaving = |outcome: &Outcome| {
+        outcome
+            .class
+            .atoms(Dimension::OutputInterface)
+            .contains(space.interface("b"))
+    };
+    let marked = |mark: u128| space.covering(Dimension::Mark, &[Interval::of(mark)]);
+    // What crosses to b is accepted and marked on its way out, what
+    // crosses elsewhere is dropped in the forward chain, and what is
+    // addressed to the machine is accepted unmarked: the output hook's
+    // chain is never met.
+    for outcome in &outcomes {
+        let addressed = outcome
+            .class
+            .atoms(Dimension::OutputInterface)
+            .contains(NO_INTERFACE);
+        let mark = outcome.class.atoms(Dimension::Mark);
+        match &outcome.fate {
+            Fate::Accepted if addressed => {
+                assert!(mark != &marked(1) && mark != &marked(2), "{outcome:?}");
+            }
+            Fate::Accepted => {
+                assert!(leaving(outcome), "{outcome:?}");
+                assert_eq!(mark, &marked(2), "{outcome:?}");
+            }
+            Fate::Dropped(place) => {
+                assert_eq!((place.chain, place.rule), (3, Some(2)), "{outcome:?}");
+                assert!(!addressed && !leaving(outcome), "{outcome:?}");
+            }
+            Fate::Proxied(_) => panic!("{outcome:?}"),
+        }
+    }
+    assert!(
+        outcomes
+            .iter()
+            .any(|outcome| matches!(outcome.fate, Fate::Dropped(_)))
+    );
+    // A class of untracked packets alone never arrives so: the tracker
+    // calls a packet that, only where `notrack` kept it from the tracker.
+    let untracked = space.everything().set(
+        Dimension::State,
+        space.covering(Dimension::State, &[Interval::of(states::UNTRACKED)]),
+    );
+    assert_eq!(evaluation.arriving(&untracked, Load::Any), Vec::new());
+}

@@ -503,8 +503,11 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
                 &warnings::REACHED_FROM_THE_INTERNET,
                 format!(
                     "SSH is reached from the internet (ssh.reachable_from, line {}): an \
-                     administration port is the first every scanner tries -- a WireGuard \
-                     access keeps it off the internet altogether",
+                     administration port is the first every scanner tries, and no threat \
+                     feed screens it there -- the administrators' way in is exempt from every \
+                     list the machine fills itself (decision 0309), so an address on a drop \
+                     list reaches sshd, held by keys alone and the per-client limit; a \
+                     WireGuard access keeps it off the internet altogether",
                     named.defined.line()
                 ),
             )
@@ -874,6 +877,11 @@ mod tests {
         assert_eq!(none_apart, Vec::new());
     }
 
+    /// Verifies: REQ-FIREWALL-5 (what the exemption from the feeds costs,
+    /// said in the one finding of SSH reached from the internet), beside the
+    /// warning's own cases. Technique: equivalence partitioning, what the
+    /// internet reaches and from which network. Oracle: specification
+    /// (Q-336, Q-338, decision 0309).
     #[test]
     fn what_the_internet_reaches_is_said_where_it_has_no_business_there() {
         let blocks = "domain: example.org\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
@@ -929,6 +937,12 @@ mod tests {
         );
         assert_eq!(ssh.len(), 1, "{ssh:?}");
         assert!(ssh[0].starts_with("SSH is reached from the internet"));
+        // And what it costs that no feed may close the administrators' way
+        // in (decision 0309): said in the one finding.
+        assert!(
+            ssh[0].contains("an address on a drop list reaches sshd"),
+            "{ssh:?}"
+        );
         // By the next of several ways out the internet reaches into (Q-272)
         // as by the first.
         let ordered = uplink

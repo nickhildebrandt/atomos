@@ -51,6 +51,15 @@ whether a protocol it does not know belongs there. Every opening is still
 counted per sender (§12), and from the internet a sender is counted by the
 /64 it is in.
 
+SSH costs one thing more there. No list the machine fills itself -- a
+threat feed's, a country's -- may close the administrators' way in, so
+that no feed that lists an administrator's address can lock them out (the
+owner's A-8 (a); [decision
+0309](../decisions/0309-the-ruleset-proved-from-its-text.md)). Where SSH
+is reached from the internet, an address on a feed's drop list therefore
+reaches sshd as any other does, held by keys alone -- password logins are
+off -- and by the per-client limit of new connections.
+
 ## What to do
 
 Reach it through a WireGuard access instead: the device elsewhere joins the

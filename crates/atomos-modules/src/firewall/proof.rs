@@ -1,0 +1,758 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The proof before the version (roadmap M21.24; the owner's A-8 (a) of
+//! 2026-12-18; [decision 0309](../../../../docs/decisions/0309-the-ruleset-proved-from-its-text.md)):
+//! the ruleset a step writes, read as the kernel will load it, held to what
+//! the plan intends -- the isolation matrix (V1) and the administrators'
+//! way in (V2) -- before a plan with the step exists. Validating a
+//! configuration derives its plan, and so refuses what building would.
+//!
+//! The intent is said here from the configuration's meaning, not from the
+//! ruleset's text: what a route carries (Q-255), the clients of a network
+//! that reach each other unless it isolates them (Q-199) -- and, where it
+//! keeps them apart, reach a machine of the project on what that machine
+//! opens there (Q-492's hairpins) -- a link between sites by its other
+//! end's networks (Q-274), and the administrators' ways
+//! in ([`super::administrators`]) from every address the plan lets an
+//! administrator come from on that network. The ruleset's text is
+//! `atomos_ruleset`'s to read and evaluate.
+//!
+//! What the configuration's words name is read once, by the module's own
+//! functions, for the rules and for the intent alike -- the networks a
+//! route's ends name ([`super::pairs`]), the ports it carries
+//! ([`super::Carriage`]), a network's devices and the administrators'
+//! openings: one reading of the schema, not two that could drift apart
+//! (decision 0309). A misreading there is no breach of the ruleset's
+//! properties but of the configuration's meaning, which the module's own
+//! tests hold it to. What the proof guards against on that side is a
+//! reading that leaves it nothing to prove: a network `ssh.reachable_from`
+//! names where no way in arrives is refused.
+
+use atomos_config::filtering::{self, BOGONS};
+use atomos_config::schema::Config;
+use atomos_config::schema::firewall::Protocol;
+use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr};
+use atomos_modulekit::module::Error;
+use atomos_modulekit::step::Step;
+use atomos_ruleset::evaluation::Included;
+use atomos_ruleset::proof::{self, Carried, Crossing, Intent, WayIn};
+use atomos_ruleset::rules::{self, Interval, protocols};
+
+use super::{Carriage, ID, administrators, devices, once, pairs};
+
+/// Prove the ruleset `step` writes for `config`.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`]: the ruleset cannot be read or evaluated, or it
+/// breaks a property, each finding said.
+pub(super) fn proved(config: &Config, step: &Step) -> Result<(), Error> {
+    held(config, step, &super::rendered(step)?)
+}
+
+/// Prove `text`, the ruleset `step` writes for `config` -- or a mutant of
+/// it.
+fn held(config: &Config, step: &Step, text: &str) -> Result<(), Error> {
+    if let Some(network) = unreached(config) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "ssh.reachable_from names {network}, where the plan gives an administrator no \
+                 way in for the proof before the version (roadmap M21.24) to hold"
+            ),
+        });
+    }
+    let refused = |what: &str, error: &dyn std::error::Error| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "{what} (the proof before the version, roadmap M21.24): {}",
+            atomos_error::said(error)
+        ),
+    };
+    let ruleset = rules::read(text).map_err(|error| {
+        refused(
+            "the ruleset this configuration makes cannot be read",
+            &error,
+        )
+    })?;
+    let handshakes = step.inputs.get("handshakes").map_or("", String::as_str);
+    let countries: Vec<String> = atomos_config::threats::narrowings(config)
+        .iter()
+        .map(|countries| atomos_config::threats::country_set(countries))
+        .collect();
+    let included = [
+        (
+            filtering::HANDSHAKE_LIMITS,
+            Included::Declarations(handshakes),
+        ),
+        (atomos_feeds::floor::SETS, Included::Elements(countries)),
+    ];
+    proof::prove(&ruleset, &included, &intent(config))
+        .map(|_| ())
+        .map_err(|error| refused("the ruleset this configuration makes is refused", &error))
+}
+
+/// A network `ssh.reachable_from` names that no way in of the
+/// administrators' arrives on, where V2 would have nothing to prove.
+fn unreached(config: &Config) -> Option<String> {
+    let ways = administrators(config);
+    config
+        .ssh
+        .iter()
+        .flat_map(|ssh| ssh.reachable_from.value.iter())
+        .map(|network| network.value.clone())
+        .find(|network| !ways.iter().any(|way| way.network.name.value == *network))
+}
+
+/// What `config` intends of its ruleset.
+fn intent(config: &Config) -> Intent {
+    let mut interfaces = Vec::new();
+    for network in &config.networks {
+        for device in devices(config, &network.name.value) {
+            once(&mut interfaces, device.name);
+        }
+    }
+    for link in &config.links {
+        once(&mut interfaces, link.name.clone());
+    }
+    Intent {
+        interfaces,
+        crossings: crossings(config),
+        ways_in: administrators(config)
+            .into_iter()
+            .map(|way| WayIn {
+                interface: way.device,
+                protocol: match way.protocol {
+                    Protocol::Tcp => protocols::TCP,
+                    Protocol::Udp => protocols::UDP,
+                },
+                port: way.port,
+                sources: sources(config, way.network),
+                destination: way
+                    .network
+                    .written_address()
+                    .then(|| prefix(&way.network.address.value.to_string(), true))
+                    .flatten(),
+                because: way.because,
+            })
+            .collect(),
+    }
+}
+
+/// What may cross between `config`'s networks: each route, each way it
+/// is carried; each link between sites, both ways, by its other end's
+/// networks; and each network's clients among themselves, where it does
+/// not isolate them -- its tunnel's peers with them -- or, where it keeps
+/// them apart, to a machine of the project on each port it opens there,
+/// from the one client it is narrowed to where it is.
+fn crossings(config: &Config) -> Vec<Crossing> {
+    let mut crossings = Vec::new();
+    for route in &config.firewall.routes {
+        let carriage = Carriage::of(route);
+        let carried = if carriage.every {
+            Carried::Ordinary
+        } else {
+            Carried::Ports {
+                tcp: carriage.tcp.clone(),
+                udp: carriage.udp.clone(),
+            }
+        };
+        for (from, to) in pairs(config, &route.from.value, &route.to.value) {
+            crossings.push(Crossing {
+                from: from.name,
+                to: to.name,
+                carried: carried.clone(),
+                sources: None,
+                destinations: None,
+                because: format!(
+                    "firewall.routes, {} to {}",
+                    route.from.value, route.to.value
+                ),
+            });
+        }
+    }
+    for link in &config.links {
+        let theirs: Vec<Interval> = link
+            .peer
+            .carries
+            .iter()
+            .filter_map(|carried| prefix(carried, false))
+            .collect();
+        for own in &link.sends {
+            let because = format!("the link {} to {}", link.name, link.peer.name);
+            crossings.push(Crossing {
+                from: own.clone(),
+                to: link.name.clone(),
+                carried: Carried::Everything,
+                sources: None,
+                destinations: Some(theirs.clone()),
+                because: because.clone(),
+            });
+            crossings.push(Crossing {
+                from: link.name.clone(),
+                to: own.clone(),
+                carried: Carried::Everything,
+                sources: Some(theirs.clone()),
+                destinations: None,
+                because,
+            });
+        }
+    }
+    for hairpin in atomos_config::openings::hairpins(config) {
+        let own = devices(config, &hairpin.network);
+        let port = vec![hairpin.port];
+        let carried = match hairpin.protocol {
+            Protocol::Tcp => Carried::Ports {
+                tcp: port,
+                udp: Vec::new(),
+            },
+            Protocol::Udp => Carried::Ports {
+                tcp: Vec::new(),
+                udp: port,
+            },
+        };
+        for from in &own {
+            for to in &own {
+                crossings.push(Crossing {
+                    from: from.name.clone(),
+                    to: to.name.clone(),
+                    carried: carried.clone(),
+                    sources: hairpin
+                        .source
+                        .as_deref()
+                        .map(|source| host(source).into_iter().collect()),
+                    destinations: Some(host(&hairpin.address).into_iter().collect()),
+                    because: format!(
+                        "{}'s clients to {} at {}: {}",
+                        hairpin.network, hairpin.machine, hairpin.address, hairpin.because
+                    ),
+                });
+            }
+        }
+    }
+    for network in &config.networks {
+        if network.role.value != Role::Provider
+            || network.isolation_or_default() == Isolation::Clients
+        {
+            continue;
+        }
+        let own = devices(config, &network.name.value);
+        for from in &own {
+            for to in &own {
+                crossings.push(Crossing {
+                    from: from.name.clone(),
+                    to: to.name.clone(),
+                    carried: Carried::Everything,
+                    sources: None,
+                    destinations: None,
+                    because: format!("{}'s clients among themselves", network.name.value),
+                });
+            }
+        }
+    }
+    crossings
+}
+
+/// The addresses an administrator may come from on `network`: anything
+/// the internet may send from, where it reaches in (RFC 6890's bogons
+/// aside); the network's own subnet, where the internet is behind it and
+/// an inward service is accepted from that alone (Q-330); its range, or
+/// its address's subnet, on a network of the plan's own; and any address
+/// where the plan says none of these.
+fn sources(config: &Config, network: &Network) -> Vec<Interval> {
+    if network.marked_exposed().is_some() {
+        let bogons: Vec<Interval> = BOGONS
+            .iter()
+            .map(|(octets, length)| prefix_of(u32::from_be_bytes(*octets), *length))
+            .collect();
+        return outside(&bogons);
+    }
+    let subnet = atomos_config::openings::within(config, &network.name.value)
+        .or_else(|| network.range.as_ref().map(|range| range.value.clone()))
+        .or_else(|| {
+            network
+                .written_address()
+                .then(|| network.address.value.to_string())
+        });
+    subnet
+        .and_then(|subnet| prefix(&subnet, false))
+        .map_or_else(|| vec![every_address()], |subnet| vec![subnet])
+}
+
+/// Every IPv4 address.
+fn every_address() -> Interval {
+    Interval {
+        first: 0,
+        last: u32::MAX.into(),
+    }
+}
+
+/// The IPv4 addresses none of `taken` covers, as intervals in order.
+fn outside(taken: &[Interval]) -> Vec<Interval> {
+    let mut taken = taken.to_vec();
+    taken.sort();
+    let mut left = Vec::new();
+    let mut next = 0_u128;
+    for interval in taken {
+        if interval.first > next {
+            left.push(Interval {
+                first: next,
+                last: interval.first - 1,
+            });
+        }
+        next = next.max(interval.last + 1);
+    }
+    if next <= u32::MAX.into() {
+        left.push(Interval {
+            first: next,
+            last: u32::MAX.into(),
+        });
+    }
+    left
+}
+
+/// The addresses of `written`, an address with its prefix length: the
+/// address alone where `host`, its subnet otherwise. `None` for what is no
+/// such address.
+fn prefix(written: &str, host: bool) -> Option<Interval> {
+    let (octets, length) = parse_cidr(written)?;
+    let address = u32::from_be_bytes(octets);
+    Some(if host {
+        Interval::of(address.into())
+    } else {
+        prefix_of(address, length)
+    })
+}
+
+/// The one address `written` is, without a prefix length; `None` for what
+/// is no IPv4 address.
+fn host(written: &str) -> Option<Interval> {
+    let address: std::net::Ipv4Addr = written.parse().ok()?;
+    Some(Interval::of(u32::from(address).into()))
+}
+
+/// The addresses of the subnet of `address` whose prefix is `length` long.
+fn prefix_of(address: u32, length: u8) -> Interval {
+    let mask = atomos_config::schema::networks::mask(length);
+    let first = address & mask;
+    Interval {
+        first: first.into(),
+        last: (first | !mask).into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The proof held to real configurations' rulesets and to their
+    //! mutants: each mutant that cuts the administrators off, opens a
+    //! network to another or closes a route is refused before a version
+    //! exists, with its finding; each way an administrator's addresses and
+    //! each kind of crossing are derived from the configuration's meaning.
+
+    use atomos_config::schema::Config;
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module;
+    use atomos_modulekit::step::Step;
+    use atomos_ruleset::proof::Carried;
+    use atomos_ruleset::rules::Interval;
+
+    use super::super::{Firewall, exempted, rendered};
+    use super::{held, intent};
+
+    /// A router's project: the internet reaching in, a network of its own
+    /// whose clients reach each other (`isolation: none`) and a guests'
+    /// network whose clients are kept apart, the standard (Q-492).
+    const PROJECT: &str = "domain: home.arpa\nnetworks:\n  - name: external\n    internet: \
+                           exposed\n  - name: private\n    range: 192.168.10.0/24\n    vlan: \
+                           110\n    isolation: none\n  - name: guests\n    range: \
+                           192.168.30.0/24\n    vlan: 130\n";
+
+    /// The router: `private` out to the internet, `guests` out to the web.
+    const ROUTER: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: external\n  - \
+                          network: private\n    role: provider\n  - network: guests\n    role: \
+                          provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  \
+                          routes:\n    - from: private\n      to: external\n    - from: guests\n      \
+                          to: external\n      ports: [tcp/443]\n";
+
+    /// SSH from `from`, an administrator's account and key.
+    fn ssh(from: &str) -> String {
+        format!(
+            "users:\n  - name: admin\n    service: false\nssh:\n  reachable_from: [{from}]\n  \
+             users:\n    - user: admin\n      keys:\n        - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse admin\n"
+        )
+    }
+
+    fn configured(blocks: &str, source: &str) -> Config {
+        atomos_config::recommended::on(blocks, source).expect("the configuration reads")
+    }
+
+    /// The router of [`PROJECT`], SSH from `private`.
+    fn router() -> Config {
+        configured(PROJECT, &format!("{ROUTER}{}", ssh("private")))
+    }
+
+    /// The step `config` makes, proved, and the ruleset it writes.
+    fn written(config: &Config) -> (Step, String) {
+        let mut steps = Firewall
+            .steps(config, &Generated::default())
+            .expect("the ruleset is proved");
+        let step = steps.remove(0);
+        let text = rendered(&step).expect("it renders");
+        (step, text)
+    }
+
+    /// Why the mutant `text` of `config`'s ruleset is refused.
+    fn refused(config: &Config, step: &Step, text: &str) -> String {
+        atomos_error::said(&held(config, step, text).expect_err("the mutant is refused"))
+    }
+
+    /// Verifies: REQ-FIREWALL-4, REQ-FIREWALL-5. Technique: mutation of a
+    /// real ruleset, the exemption of the way in from the feeds' screen
+    /// dropped. Oracle: specification (V2).
+    #[test]
+    fn a_mutant_that_cuts_the_administrators_off_is_refused() {
+        let config = router();
+        let (step, text) = written(&config);
+        let exemption = exempted(&config);
+        assert!(text.contains(&exemption), "{exemption}\n{text}");
+        let said = refused(&config, &step, &text.replace(&exemption, ""));
+        assert!(
+            said.contains(
+                "V2, the administrators' way in: its first packet of ssh on private is not \
+                 accepted"
+            ) && said.contains("filled at run time, holds its ip saddr")
+                && said.contains("the proof before the version, roadmap M21.24"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-3. Technique: mutation of a real ruleset, a
+    /// forward rule that opens the guests to the private network. Oracle:
+    /// specification (V1).
+    #[test]
+    fn a_mutant_that_opens_a_network_to_another_is_refused() {
+        let config = router();
+        let (step, text) = written(&config);
+        let head = "type filter hook forward priority filter; policy drop;\n";
+        assert!(text.contains(head), "{text}");
+        let opened = text.replace(
+            head,
+            &format!("{head}\t\tiifname \"guests\" oifname \"private\" accept\n"),
+        );
+        let said = refused(&config, &step, &opened);
+        assert!(
+            said.contains(
+                "V1, the isolation matrix: a new conversation from guests to private, which no \
+                 crossing of the plan permits, is accepted"
+            ),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-3. Technique: mutation of a real ruleset, the
+    /// route's rules dropped. Oracle: specification (V1: a route carries
+    /// what it permits).
+    #[test]
+    fn a_mutant_that_closes_a_route_is_refused() {
+        let config = router();
+        let (step, text) = written(&config);
+        let closed: String = text
+            .lines()
+            .filter(|line| !line.contains("iifname \"private\" oifname \"external\""))
+            .flat_map(|line| [line, "\n"])
+            .collect();
+        assert_ne!(closed, text);
+        let said = refused(&config, &step, &closed);
+        assert!(
+            said.contains(
+                "a new conversation firewall.routes, private to external permits is never \
+                 accepted"
+            ),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-1. Technique: mutation of a real ruleset, a
+    /// statement the proof does not model added. Oracle: specification
+    /// (what the proof cannot read is refused, never passed over).
+    #[test]
+    fn a_mutant_the_proof_cannot_read_is_refused() {
+        let config = router();
+        let (step, text) = written(&config);
+        let said = refused(
+            &config,
+            &step,
+            &format!("{text}add rule inet atomos input accept\n"),
+        );
+        assert!(
+            said.contains("the ruleset this configuration makes cannot be read")
+                && said.contains("`add`, which the proof does not model"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-4. Technique: mutation of a
+    /// real ruleset, a drop where replies leave and an outgoing interface
+    /// read before the routing decision. Oracle: specification (what the
+    /// evaluation does not follow is refused, never passed over).
+    #[test]
+    fn a_mutant_the_evaluation_does_not_follow_is_refused() {
+        let config = router();
+        let (step, text) = written(&config);
+        let output = "type filter hook output priority filter; policy accept;";
+        assert!(text.contains(output), "{text}");
+        let said = refused(
+            &config,
+            &step,
+            &text.replace(
+                output,
+                "type filter hook output priority filter; policy drop;",
+            ),
+        );
+        assert!(
+            said.contains("a drop policy on the output or postrouting hook"),
+            "{said}"
+        );
+        let early = "type filter hook prerouting priority raw; policy accept;\n";
+        assert!(text.contains(early), "{text}");
+        let said = refused(
+            &config,
+            &step,
+            &text.replace(early, &format!("{early}\t\toifname \"private\" drop\n")),
+        );
+        assert!(
+            said.contains("the outgoing interface read before the routing decision"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-4. Technique: error guessing, a network SSH
+    /// is reached from where no way in arrives. Oracle: specification (V2
+    /// with nothing to prove is no proof).
+    #[test]
+    fn a_network_ssh_is_reached_from_without_a_way_in_is_refused() {
+        let mut config = router();
+        let (step, text) = written(&config);
+        let ssh = config.ssh.as_mut().expect("ssh is configured");
+        let mut named = ssh.reachable_from.value[0].clone();
+        named.value = "nowhere".to_owned();
+        ssh.reachable_from.value.push(named);
+        let said = refused(&config, &step, &text);
+        assert!(
+            said.contains(
+                "ssh.reachable_from names nowhere, where the plan gives an administrator no way in"
+            ),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-4. Technique: boundary, addresses taken at
+    /// the ends of the space and in its middle. Oracle: specification (the
+    /// complement of a set of intervals).
+    #[test]
+    fn what_no_interval_takes_is_every_other_address_in_order() {
+        let interval = |first: u128, last: u128| Interval { first, last };
+        assert_eq!(
+            super::outside(&[interval(20, 29), interval(0, 9), interval(25, 40)]),
+            vec![interval(10, 19), interval(41, u32::MAX.into())]
+        );
+        assert_eq!(
+            super::outside(&[interval(0, u32::MAX.into())]),
+            Vec::<Interval>::new()
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-3, REQ-FIREWALL-4. Technique: equivalence
+    /// classes, each kind of crossing and each place an administrator's
+    /// addresses come from. Oracle: specification (Q-199, Q-255, Q-274,
+    /// Q-330 and RFC 6890's bogons).
+    #[test]
+    fn the_intent_is_derived_from_the_configuration_s_meaning() {
+        let config = router();
+        written(&config);
+        let intended = intent(&config);
+        let carried: Vec<(&str, &str, &Carried)> = intended
+            .crossings
+            .iter()
+            .map(|crossing| {
+                (
+                    crossing.from.as_str(),
+                    crossing.to.as_str(),
+                    &crossing.carried,
+                )
+            })
+            .collect();
+        assert!(carried.contains(&("private", "external", &Carried::Ordinary)));
+        assert!(carried.contains(&(
+            "guests",
+            "external",
+            &Carried::Ports {
+                tcp: vec![443],
+                udp: Vec::new()
+            }
+        )));
+        assert!(carried.contains(&("private", "private", &Carried::Everything)));
+        assert!(
+            !carried
+                .iter()
+                .any(|(from, to, _)| *from == "guests" && *to == "guests")
+        );
+        let range = Interval {
+            first: 0xc0a8_0a00,
+            last: 0xc0a8_0aff,
+        };
+        assert_eq!(intended.ways_in[0].sources, vec![range]);
+
+        // Behind somebody else's router: its own subnet alone (Q-330).
+        let home = configured(
+            "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
+            &format!("networks:\n  - network: home\n{}", ssh("home")),
+        );
+        written(&home);
+        assert_eq!(
+            intent(&home).ways_in[0].sources,
+            vec![Interval {
+                first: 0xc0a8_0100,
+                last: 0xc0a8_01ff
+            }]
+        );
+
+        // A network of no range, at an address written: its subnet, the
+        // address the machine's own.
+        let lab = configured(
+            "networks:\n  - name: lab\n    internet: none\n",
+            &format!(
+                "networks:\n  - network: lab\n    address: 192.168.50.2/24\n{}",
+                ssh("lab")
+            ),
+        );
+        written(&lab);
+        let way = &intent(&lab).ways_in[0];
+        assert_eq!(
+            (way.sources.clone(), way.destination),
+            (
+                vec![Interval {
+                    first: 0xc0a8_3200,
+                    last: 0xc0a8_32ff
+                }],
+                Some(Interval::of(0xc0a8_3202))
+            )
+        );
+
+        // A network whose address a lease gives: any address.
+        let leased = configured(
+            "networks:\n  - name: lab\n    internet: none\n",
+            &format!(
+                "networks:\n  - network: lab\n    address: dhcp\n{}",
+                ssh("lab")
+            ),
+        );
+        written(&leased);
+        assert_eq!(
+            intent(&leased).ways_in[0].sources,
+            vec![Interval {
+                first: 0,
+                last: u32::MAX.into()
+            }]
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-4. Technique: scenario, a `WireGuard` access
+    /// an administrator comes in by from the internet. Oracle:
+    /// specification (RFC 6890: anything but a bogon may arrive from the
+    /// internet).
+    #[test]
+    fn a_tunnel_an_administrator_comes_in_by_is_a_way_in_from_the_internet() {
+        let config = configured(
+            "domain: home.arpa\nnetworks:\n  - name: external\n    internet: exposed\n  - name: \
+             vpn\n    range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        \
+             - name: laptop\n          address: 10.99.0.2\n          key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+            &format!(
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: external\n  - network: \
+                 vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n{}",
+                ssh("vpn")
+            ),
+        );
+        written(&config);
+        let intended = intent(&config);
+        let tunnel = intended
+            .ways_in
+            .iter()
+            .find(|way| way.interface == "external")
+            .expect("a way in on the network the internet reaches into");
+        assert_eq!(tunnel.port, 51821);
+        // 8.8.8.8 may come in; 10.0.0.1, 192.168.1.1 and 127.0.0.1 may not.
+        let from = |address: u128| {
+            tunnel
+                .sources
+                .iter()
+                .any(|interval| interval.first <= address && address <= interval.last)
+        };
+        assert!(from(0x0808_0808));
+        assert!(!from(0x0a00_0001) && !from(0xc0a8_0101) && !from(0x7f00_0001));
+        assert_eq!(
+            tunnel.sources.last().map(|last| last.last),
+            Some(0xdfff_ffff)
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-3. Technique: scenario, two sites linked by
+    /// `WireGuard` (Q-274). Oracle: specification (a link carries its other
+    /// end's networks, both ways).
+    #[test]
+    fn a_link_between_sites_crosses_both_ways_by_its_other_end_s_networks() {
+        let project = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
+                       timezone: Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: \
+                       exposed\n  - name: uplink-ham\n    internet: exposed\n  - name: lan-ber\n    \
+                       range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
+                       192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    \
+                       instances: one\n  - name: gw-hamburg\n    instances: one\nlinks:\n  - name: \
+                       ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
+        let router = |lan: &str, uplink: &str, address: &str| {
+            format!(
+                "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    \
+                 role: consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\nvault:\n  unlock: passphrase\n"
+            )
+        };
+        let files = [
+            router("lan-ber", "uplink-ber", "dhcp"),
+            router(
+                "lan-ham",
+                "uplink-ham",
+                "198.51.100.20/24\n    gateway: 198.51.100.1",
+            ),
+        ];
+        let mut berlin = atomos_config::recommended::every(project, &[&files[0], &files[1]])
+            .expect("the configuration reads")
+            .swap_remove(0);
+        berlin.links[0].peer.key = Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned());
+        written(&berlin);
+        let hamburg = Some(vec![Interval {
+            first: 0xc0a8_1400,
+            last: 0xc0a8_14ff,
+        }]);
+        let crossings = intent(&berlin).crossings;
+        let link: Vec<_> = crossings
+            .iter()
+            .filter(|crossing| crossing.because == "the link ber-ham to gw-hamburg")
+            .map(|crossing| {
+                (
+                    crossing.from.as_str(),
+                    crossing.to.as_str(),
+                    crossing.sources.clone(),
+                    crossing.destinations.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            link,
+            vec![
+                ("lan-ber", "ber-ham", None, hamburg.clone()),
+                ("ber-ham", "lan-ber", hamburg, None),
+            ]
+        );
+    }
+}

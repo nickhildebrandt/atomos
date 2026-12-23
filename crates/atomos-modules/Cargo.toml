@@ -116,6 +116,9 @@ atomos-realtime = { workspace = true }
 # and where it lies: one format between the module and the program, as the
 # telemetry module's is with its shipper.
 atomos-reflect = { workspace = true }
+# The ruleset the firewall module writes, read and proved before the
+# version (decision 0309, roadmap M21.24).
+atomos-ruleset = { workspace = true }
 atomos-template = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the administrators' keys and the principals they hold, written as
