@@ -527,3 +527,4 @@ crates/atomos-power/tests/critical.rs	Duration::from_millis(10_050)	what is left
 crates/atomos-power/tests/service.rs	Duration::from_millis(200)	systemd's watchdog time, which the test shortens from two minutes to hear the service told alive at its half, on mains
 crates/atomos-power/tests/poweroff.rs	Duration::from_secs(3)	the one wait for reaching systemd's manager and its answer, which the test shortens from 25 s
 crates/atomos-power/tests/poweroff.rs	Duration::from_secs(2)	how late the played manager takes the connection up and answers, each within the wait and both not
+crates/atomos-compositor/src/interfaces/mod.rs	Duration::from_millis(200)	the bound a silent bus's opening is given, which the opening is to end at, and the error to name
