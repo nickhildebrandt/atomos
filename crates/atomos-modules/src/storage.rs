@@ -360,15 +360,14 @@ fn pools(config: &Config) -> Option<Step> {
             .writes(unit(&mount))
             .writes(unit(&format!("local-fs.target.wants/{mount}")));
     }
-    // A pool that keeps state keeps at least one place.
-    if config.state_pool().is_some() {
-        step = step.writes(Place::path(OWNERS));
-        for place in config.state_places() {
-            step = step.with(
-                format!("{OWNED}{}", place.path),
-                format!("{} {} {:o}", place.user, place.group, place.mode),
-            );
-        }
+    // A machine with a pool keeps its state on one of them, and every
+    // machine keeps at least its clock's place.
+    step = step.writes(Place::path(OWNERS));
+    for place in config.state_places() {
+        step = step.with(
+            format!("{OWNED}{}", place.path),
+            format!("{} {} {:o}", place.user, place.group, place.mode),
+        );
     }
     for one in &datasets {
         step = step.with(

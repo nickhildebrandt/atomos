@@ -21,13 +21,14 @@ use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange::{self, Direction};
 use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
 use atomos_ntp::time::NtpDuration;
+use atomos_syscall::ptp::Reading;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_testkit::timeout::Timeout;
 use atomos_time::configuration::{self, Configuration};
-use atomos_time::hypervisor::{Reading, Reads, Unread};
+use atomos_time::hypervisor::{Reads, Unread};
 use atomos_time::program::{self, Context};
-use atomos_time::status::{self, State};
 use atomos_time::synchronise::{Resolvers, Synchroniser, timestamp};
+use atomos_time_record::State;
 
 use common::nts::record;
 
@@ -129,6 +130,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         resolvers: directory.path().join("resolv.conf"),
         suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
         key_exchange,
+        saved: directory.path().join("clock"),
     };
     let configuration = Configuration {
         servers: vec![configuration::Server {
@@ -191,7 +193,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         );
         synchroniser.round(&mut Bare, Timeout::Answer.duration() / 100, &mut journal);
         let record = std::fs::read_to_string(&context.status).expect("the record");
-        let record = status::Status::read(&record).expect("a record");
+        let record = atomos_time_record::Status::read(&record).expect("a record");
         if record.sources[0].state != State::Unreached {
             break record;
         }

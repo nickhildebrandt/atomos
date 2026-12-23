@@ -28,9 +28,9 @@ fn a_service_that_runs_once_and_ends_is_measured_and_not_claimed_running() {
 
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
-    // The clock's keeper and smartd on every machine -- chrony where the
-    // machine serves time, the time service's three units elsewhere
-    // (decision 0207) --, the keyring where the vault opens
+    // The clock's keeper and smartd on every machine -- the time service's
+    // three units (decision 0207), and its server where the machine serves
+    // time (roadmap M5.155) --, the keyring where the vault opens
     // at boot, NetworkManager where there are networks, Unbound where one is
     // served, and Kea and the service naming its leases where one is handed
     // addresses, and the fetcher of the DNS threat feeds and its loader where
@@ -51,7 +51,10 @@ fn every_daemon_is_measured_where_it_runs() {
     assert_eq!(
         confined(HOME, COHERENT),
         [
-            "chrony.service",
+            "atomos-time-steer.service",
+            "atomos-time.service",
+            "atomos-time-wait.service",
+            "atomos-time-serve.service",
             "smartmontools.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
@@ -69,7 +72,10 @@ fn every_daemon_is_measured_where_it_runs() {
     assert_eq!(
         confined(&pooled, COHERENT),
         [
-            "chrony.service",
+            "atomos-time-steer.service",
+            "atomos-time.service",
+            "atomos-time-wait.service",
+            "atomos-time-serve.service",
             "smartmontools.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
@@ -110,10 +116,23 @@ fn every_daemon_is_measured_where_it_runs() {
             "NetworkManager.service"
         ]
     );
+    assert!(
+        claims_on(HOME, COHERENT)
+            .iter()
+            .any(|expectation| expectation.id == "hardening:running/unbound.service"),
+        "and running"
+    );
+}
+
+#[test]
+fn the_time_server_is_measured_under_its_ceiling_and_running_where_it_serves() {
+    // Roadmap M5.155: where the machine serves time, `atomos-time serve`
+    // under the ceiling its unit was measured to, and running -- systemd
+    // starts it with its sockets.
     let gateway = claims_on(HOME, COHERENT);
     let measured = gateway
         .iter()
-        .find(|expectation| expectation.id == "hardening:confined/chrony.service")
+        .find(|expectation| expectation.id == "hardening:confined/atomos-time-serve.service")
         .expect("measured");
     assert_eq!(
         measured.check,
@@ -123,9 +142,9 @@ fn every_daemon_is_measured_where_it_runs() {
                 "security",
                 &format!(
                     "--threshold={}",
-                    atomos_config::expectations::CLOCK_EXPOSURE
+                    atomos_config::expectations::TIME_SERVER_EXPOSURE
                 ),
-                "chrony.service",
+                "atomos-time-serve.service",
             ]
             .map(str::to_owned)
             .to_vec()
@@ -134,7 +153,7 @@ fn every_daemon_is_measured_where_it_runs() {
     assert!(
         gateway
             .iter()
-            .any(|expectation| expectation.id == "hardening:running/unbound.service"),
+            .any(|expectation| expectation.id == "hardening:running/atomos-time-serve.service"),
         "and running"
     );
 }
@@ -328,7 +347,7 @@ fn a_debt_row_s_unit() -> Option<String> {
 /// run as shipped for a written reason, one a debt row names, passes;
 /// any other fails and is named, with its score.
 ///
-/// A router's units: chrony under its drop-in and ceiling, sshd and the
+/// A router's units: Unbound under its drop-in and ceiling, sshd and the
 /// journal as shipped, the keyring's unit of atomos's own under its
 /// ceiling, and a debt row's unit, written by atomos.
 #[test]
@@ -336,7 +355,7 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
     let debt = a_debt_row_s_unit();
     let mut ours = vec!["atomos-keyring.service"];
     ours.extend(debt.as_deref());
-    let mut scores = vec![("chrony.service", "2.9")];
+    let mut scores = vec![("unbound.service", "2.4")];
     if let Some(unit) = debt.as_deref() {
         scores.push((unit, "1.1"));
     }
@@ -348,7 +367,7 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
             "ssh.service",
             "systemd-journald.service",
             "getty@tty1.service",
-            "chrony.service",
+            "unbound.service",
             "atomos-keyring.service",
             "atomos-testd.service",
         ],
@@ -412,12 +431,14 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
 /// machine's script embeds is what `holding` says.
 #[test]
 fn a_unit_s_holding_is_its_ceiling_first_then_its_reason_then_its_debt_row() {
-    use atomos_config::expectations::{AS_SHIPPED, CLOCK_EXPOSURE, UnitHolding, ceilings, holding};
+    use atomos_config::expectations::{
+        AS_SHIPPED, RESOLVER_EXPOSURE, UnitHolding, ceilings, holding,
+    };
     let config = super::common::projects::on(HOME, COHERENT)
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(
-        holding(&config, "chrony.service"),
-        UnitHolding::Ceiling(CLOCK_EXPOSURE)
+        holding(&config, "unbound.service"),
+        UnitHolding::Ceiling(RESOLVER_EXPOSURE)
     );
     assert!(
         ceilings(&config)
@@ -509,10 +530,9 @@ fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
             asked.insert(unit);
         }
     }
-    // The walk reached the packaged daemons: the clock, the disks' health,
-    // the network's backend and supplicant, the resolver, Kea and ZED.
+    // The walk reached the packaged daemons: the disks' health, the
+    // network's backend and supplicant, the resolver, Kea and ZED.
     for unit in [
-        "chrony.service",
         "smartmontools.service",
         "NetworkManager.service",
         "wpa_supplicant.service",

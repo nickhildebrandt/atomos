@@ -100,15 +100,24 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
         .expect("should parse")
         .early_datasets()
     };
+    // The clock's saved time is a place every machine keeps.
     assert_eq!(
         early("passphrase", true),
-        ["data/atomos-journal", "data/atomos-keyring"]
+        [
+            "data/atomos-journal",
+            "data/atomos-timesync",
+            "data/atomos-keyring"
+        ]
     );
     // A vault the TPM opens keeps its runtime vault there as well
-    // (decision 0258).
+    // (decision 0258), beside the clock's saved time.
     assert_eq!(
         early("tpm", true),
-        ["data/atomos-journal", "data/atomos-keyring"]
+        [
+            "data/atomos-journal",
+            "data/atomos-timesync",
+            "data/atomos-keyring"
+        ]
     );
     // A plain first pool has no early key.
     assert_eq!(early("passphrase", false), Vec::<String>::new());
@@ -118,11 +127,19 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
 fn the_state_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
     // Q-287: the journal's sized by the machine from the pool (decision
     // 0100: no field); the runtime vault's 64 MiB where the machine keeps
-    // one.
+    // one; and the clock's saved time's, which every machine keeps
+    // (decision 0094).
     let reserved = |source: &str| alone(source).expect("should parse").reserved();
     let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
                 datasets:\n      - name: srv\n        path: /srv\n";
-    assert_eq!(reserved(pool), [("data/atomos-journal".to_owned(), None)]);
+    let clock = (
+        "data/atomos-timesync".to_owned(),
+        Some(atomos_config::state::CLOCK.reservation),
+    );
+    assert_eq!(
+        reserved(pool),
+        [("data/atomos-journal".to_owned(), None), clock.clone()]
+    );
     assert_eq!(
         reserved(&format!(
             "vault:\n  unlock: passphrase\n{}",
@@ -137,6 +154,7 @@ fn the_state_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
                 "data/atomos-keyring".to_owned(),
                 Some(atomos_config::schema::storage::KEYRING_RESERVATION)
             ),
+            clock,
         ]
     );
     assert_eq!(reserved(""), Vec::new());
@@ -147,8 +165,8 @@ fn each_kept_place_is_an_early_dataset_of_its_own_with_room_of_its_own() {
     // Decision 0094: a machine that hands out addresses keeps Kea's leases
     // in a dataset of the first pool's of their own, mounted where Kea
     // knows them, opened by the early key -- Kea does not wait for the
-    // vault -- with room of its own and Kea's owner and mode; one that
-    // keeps nothing has no such dataset (above).
+    // vault -- with room of its own and Kea's owner and mode; beside the
+    // clock's saved time, which every machine keeps (above).
     let leased = on(
         "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
          10\n    dhcp: 192.168.10.100-192.168.10.200\n",
@@ -163,12 +181,14 @@ fn each_kept_place_is_an_early_dataset_of_its_own_with_room_of_its_own() {
         [
             "data/atomos-journal",
             "data/atomos-kea",
+            "data/atomos-timesync",
             "data/atomos-keyring"
         ]
     );
-    assert_eq!(
-        leased.reserved().last(),
-        Some(&("data/atomos-kea".to_owned(), Some(kea.reservation)))
+    assert!(
+        leased
+            .reserved()
+            .contains(&("data/atomos-kea".to_owned(), Some(kea.reservation)))
     );
     let kept = leased
         .datasets()

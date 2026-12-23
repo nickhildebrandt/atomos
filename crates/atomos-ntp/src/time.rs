@@ -123,6 +123,23 @@ impl NtpTimestamp {
         }
     }
 
+    /// The moment `seconds` and `nanoseconds` after 1970 is, as NTP counts
+    /// it: seconds from 1900, modulo its era (RFC 5905 section 6) -- what
+    /// the kernel's realtime clock reads, moved to 1900. The inverse of
+    /// [`NtpTimestamp::unix_seconds`] for every second of the era that
+    /// holds 1970 to 2106.
+    #[must_use]
+    pub const fn from_unix(seconds: i64, nanoseconds: u32) -> Self {
+        // Taken modulo the era before and after the move: no second a
+        // `time_t` holds overflows it.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the remainder of an era lies in [0, 2^32)"
+        )]
+        let seconds = (seconds.rem_euclid(ERA) + UNIX_EPOCH).rem_euclid(ERA) as u32;
+        Self::from_seconds_nanoseconds(seconds, nanoseconds)
+    }
+
     /// A moment drawn at random, which a request carries as its transmit
     /// timestamp so that nobody on the path learns the client's clock from
     /// it, and which the answer must carry back as its origin.
@@ -631,5 +648,46 @@ pub(crate) mod tests {
         assert_eq!(moment(3_975_000_000).unix_seconds(), 1_766_011_200);
         // Past 2036's turn of the era, the count starts again from nought.
         assert_eq!(moment(5).unix_seconds(), (1_i64 << 32) + 5 - 2_208_988_800);
+    }
+
+    #[test]
+    fn seconds_since_1970_are_moved_to_ntp_s_era_and_back() {
+        // RFC 5905 section 6: 1970-01-01 is 2,208,988,800 s after 1900.
+        assert_eq!(
+            NtpTimestamp::from_unix(0, 0),
+            NtpTimestamp::from_seconds_nanoseconds(2_208_988_800, 0)
+        );
+        assert_eq!(
+            NtpTimestamp::from_unix(1_766_011_200, 500_000_000),
+            NtpTimestamp::from_seconds_nanoseconds(3_975_000_000, 500_000_000)
+        );
+        // Past 2036's turn of the era the count starts again from nought,
+        // and before 1900 it is the era before's.
+        let turn = (1_i64 << 32) - 2_208_988_800;
+        assert_eq!(
+            NtpTimestamp::from_unix(turn + 7, 0),
+            NtpTimestamp::from_seconds_nanoseconds(7, 0)
+        );
+        assert_eq!(
+            NtpTimestamp::from_unix(-2_208_988_801, 0),
+            NtpTimestamp::from_seconds_nanoseconds(u32::MAX, 0)
+        );
+        // The largest and smallest seconds a `time_t` holds, moved without
+        // overflowing.
+        assert_eq!(
+            NtpTimestamp::from_unix(i64::MAX, 0),
+            NtpTimestamp::from_unix(i64::MAX.rem_euclid(1 << 32), 0)
+        );
+        assert_eq!(
+            NtpTimestamp::from_unix(i64::MIN, 0),
+            NtpTimestamp::from_unix(0, 0)
+        );
+        for seconds in [0, 1_766_011_200, turn - 1, turn, turn + 1_000] {
+            assert_eq!(
+                NtpTimestamp::from_unix(seconds, 0).unix_seconds(),
+                seconds,
+                "{seconds}"
+            );
+        }
     }
 }

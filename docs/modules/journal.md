@@ -192,7 +192,7 @@ atomos installs, and what it does with what it has to say:
 | NetworkManager, `pppd` through it, `wpa_supplicant` | The journal | syslog, at NetworkManager's `INFO` |
 | Unbound | The journal | syslog: what it starts with, and what it refuses |
 | Kea | The journal | its standard output, which the journal takes: every lease, and the names its program gives them |
-| `chrony` | The journal | syslog; the file atomos writes for it has no `logdir` and no `log` line, so nothing is written into `/var/log/chrony` — the directory its unit makes stays empty |
+| `atomos-time` | The journal | its standard error, each line with its priority -- `<3>` an error, `<4>` a warning, `<6>` what it did: among them each step, raise or refusal of the steerer's, and each kind of request the server refused, at most once a minute with the count passed over -- which journald takes as the line's level ([time](time.md)) |
 | `atomos-keyring` | The journal, and the console | its standard error, each line with its priority — `<2>` the reason the machine stops, `<3>` an error, `<4>` a warning, `<6>` what it gave or kept — which journald takes as the line's level; the unit hands it to the console as well, where a vault that does not open says why |
 | `atomos-dyndns` | The journal | its standard error, each line with its priority — `<3>` an error, `<4>` a warning, `<6>` what it did — which journald takes as the line's level ([dyndns](dyndns.md)) |
 | `atomos-reflect` | The journal | its standard error, each line with its priority, which journald takes as the line's level: each pair it reflects as it starts, a network whose card is not there, a card changed, and at most every minute what it heard, sent, withheld and dropped over a budget ([reflect](reflect.md)) |

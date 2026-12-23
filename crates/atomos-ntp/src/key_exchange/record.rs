@@ -14,9 +14,9 @@ use super::{Error, host_name};
 /// The critical bit of a record's type.
 const CRITICAL: u16 = 0x8000;
 
-/// One record, of those a client writes or reads.
+/// One record, of those a client or a server writes or reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Record {
+pub(crate) enum Record {
     /// End of Message, type 0 (section 4.1.1).
     EndOfMessage,
     /// NTS Next Protocol Negotiation, type 1 (section 4.1.2).
@@ -45,7 +45,7 @@ pub(super) enum Record {
 impl Record {
     /// The record at the start of `bytes`, and how many bytes it took;
     /// none where it is not all there yet.
-    pub(super) fn read(bytes: &[u8]) -> Result<Option<(Self, usize)>, Error> {
+    pub(crate) fn read(bytes: &[u8]) -> Result<Option<(Self, usize)>, Error> {
         let [t0, t1, l0, l1, rest @ ..] = bytes else {
             return Ok(None);
         };
@@ -80,9 +80,10 @@ impl Record {
         Ok(Some((record, 4 + length)))
     }
 
-    /// The record as `out` gets it, critical as RFC 8915 says each is a
-    /// client sends.
-    pub(super) fn write(&self, out: &mut Vec<u8>) {
+    /// The record as `out` gets it, critical as RFC 8915 says each is that
+    /// a client or a server sends: every one but a new cookie, whose bit
+    /// is never set (section 4.1.6).
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
         let (record_type, body): (u16, Vec<u8>) = match self {
             Self::EndOfMessage => (CRITICAL, Vec::new()),
             Self::NextProtocol(identifiers) => (1 | CRITICAL, bytes_of(identifiers)),

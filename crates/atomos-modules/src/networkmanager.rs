@@ -73,9 +73,8 @@ pub const ID: &str = "networkmanager";
 /// machine that dials no `PPPoE` session: and `ip` (iproute2), which shows
 /// them, what an administrator reads a network's state with and what the
 /// claims about each network ask. Named here, as Debian makes it no part
-/// of every system (priority `important`): chrony brought it along to
-/// every machine until the time service kept the clock where no time is
-/// served (decision 0207), and a claim must not hold by such an accident.
+/// of every system (priority `important`), and a claim must not hold by
+/// what another package brings along.
 pub(crate) const PACKAGES: &[&str] = &["network-manager", "iproute2"];
 
 /// What a `PPPoE` session needs besides: `pppd`, which `NetworkManager` starts
@@ -94,8 +93,7 @@ pub(crate) const UNIT: &str = "NetworkManager.service";
 pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 
 /// What runs the scripts packages put in NetworkManager's directory as a
-/// network goes up or down -- chrony's among them, which tells chronyd its
-/// sources are reachable -- started over the bus by [`DISPATCHED_AS`], the
+/// network goes up or down, started over the bus by [`DISPATCHED_AS`], the
 /// name its unit's `Alias=` gives it and its package's script enabled.
 pub(crate) const DISPATCHER: &str = "NetworkManager-dispatcher.service";
 

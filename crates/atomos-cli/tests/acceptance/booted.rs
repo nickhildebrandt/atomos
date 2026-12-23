@@ -162,8 +162,9 @@ pub(crate) fn the_system_came_up(said: &str) {
         // sandbox: Debian's unit, which runs only where there is none.
         "Finished sshd-keygen.service",
         "Started ssh.service",
-        // The clock, which no configuration asked for.
-        "Started chrony.service",
+        // The clock, which no configuration asked for: the time service's
+        // synchronising process, on a machine that serves time too.
+        "Started atomos-time.service",
         // And the ruleset loading, which is nftables saying the file this
         // project generated is a ruleset -- the oracle that decides (§7).
         "Finished nftables.service",

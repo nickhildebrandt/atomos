@@ -36,10 +36,19 @@
 //! where it shares the fate of what is kept beside it -- the journal
 //! shipper's cursor, which a journal kept on the pool outlives -- and
 //! nowhere else: what a service makes again at its next start is
-//! [`REBUILT`]. chrony's state is that: systemd requires the mount a
-//! `StateDirectory=` is on, so a kept place would keep the clock from
-//! starting where the pool did not import -- and the floor's check, TLS and
-//! the updater stand on the clock.
+//! [`REBUILT`].
+//!
+//! A place is reached one of two ways ([`Reach`]). Most are a unit's
+//! `StateDirectory=`, whose mount systemd requires: a service whose place is
+//! not mounted does not start. The clock's ([`CLOCK`]) is reached by
+//! `ReadWritePaths=-` and no `StateDirectory=`, so that nothing waits for
+//! its mount: the floor's check, TLS and the updater stand on the clock, and
+//! a pool that did not import must not keep it from starting. It is kept
+//! because a start is better with it -- the clock raised to the last time it
+//! was known, where the real-time clock lost it -- and no worse without:
+//! the time service sets the clock from its servers either way, and the
+//! image's date bounds it from below (Q-244). So its loss, in memory, is
+//! said and not warned of.
 //!
 //! Every state directory a unit of an image names (`StateDirectory=`) is one
 //! of [`PLACES`], one [`REBUILT`] names, one a module keeps in a dataset of
@@ -51,7 +60,6 @@
 //! [`atomos-init`]: ../../../docs/boot/atomos-init.md
 
 use crate::schema::Config;
-use crate::schema::storage::Pool;
 
 /// Whose a place is: the service that keeps it, by which [`Config::keeps`]
 /// says whether a machine runs it.
@@ -68,6 +76,26 @@ pub enum Keeper {
     /// start together, which loses nothing the journal does not -- and no
     /// place is kept.
     Shipper,
+    /// The time service, which keeps the clock on every machine (decision
+    /// 0207).
+    Clock,
+}
+
+/// How a place's unit reaches it, and so whether it waits for its mount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// By `StateDirectory=`: systemd orders the unit after the mounts the
+    /// place is on and requires them, so a unit whose place is not mounted
+    /// does not start (decision 0094). For a place whose loss leaves
+    /// somebody unprotected: in memory, the build warns of it.
+    Required,
+    /// By `ReadWritePaths=-` and no `StateDirectory=`: the unit neither
+    /// waits for the place's mount nor requires it, and starts on what is
+    /// at the path -- the dataset where the pool imported, the writable
+    /// layer where it did not -- the image carrying the directory, its
+    /// owner's. For a place a start is better with and no worse without:
+    /// in memory, said and not warned of.
+    Optional,
 }
 
 /// A place a service keeps state in that outlives a start where the machine
@@ -106,11 +134,13 @@ pub struct Place {
     /// What is lost with it at a start, where it is in memory, and whom
     /// that leaves unprotected.
     pub lost: &'static str,
+    /// How its unit reaches it.
+    pub reach: Reach,
 }
 
 impl Place {
     /// The directory under `/var/lib`, as the unit's `StateDirectory=`
-    /// names it.
+    /// names it, or as its `ReadWritePaths=` names it below `/var/lib`.
     #[must_use]
     pub fn directory(&self) -> &'static str {
         self.path.strip_prefix("/var/lib/").unwrap_or(self.path)
@@ -158,6 +188,7 @@ pub const LEASES: Place = Place {
     holds: "Kea's leases",
     lost: "every lease Kea handed out, so that it may hand an address a client still holds to \
            another (RFC 2131 4.2 asks a server to keep its leases in non-volatile storage)",
+    reach: Reach::Required,
 };
 
 /// The threat feeds' zones and lists and what the fetcher knows of each
@@ -187,6 +218,7 @@ pub const FEEDS: Place = Place {
     lost: "every threat feed's zone and list, so that the resolver refuses nothing a feed lists, \
            and the firewall drops nothing a list names, from the start until a fetch succeeds \
            -- and nothing while a feed's server is unreachable or limits its rate",
+    reach: Reach::Required,
 };
 
 /// The journal shipper's cursor (roadmap M7.5): how far each of journald's
@@ -217,10 +249,40 @@ pub const CURSOR: Place = Place {
     lost: "how far each of the journal's files was shipped, which the journal it shares its fate \
            with outlives: every start ships the whole journal the pool keeps again, so that the \
            receiver holds every entry many times over",
+    reach: Reach::Required,
+};
+
+/// The last time the time service knew the clock synchronised (decision
+/// 0207), in systemd-timesyncd's place and format: what its next start
+/// raises the clock to, forward alone, where the real-time clock lost the
+/// time -- a dead battery, a board with none. Kept on every machine with a
+/// pool, and never waited for ([`Reach::Optional`]).
+pub const CLOCK: Place = Place {
+    keeper: Keeper::Clock,
+    path: crate::schema::time::SAVED_TIME,
+    dataset: "atomos-timesync",
+    unit: crate::schema::time::SYNCHRONISER_UNIT,
+    user: crate::schema::time::ACCOUNT,
+    group: crate::schema::time::ACCOUNT,
+    // As the image carries it, the synchronising account's: systemd's own
+    // mode for a state directory.
+    mode: 0o755,
+    // One empty file, beside the witness of the place's claim: the least
+    // room a place keeps.
+    reservation: 16 << 20,
+    // The file's own moment moves at every save: the place's own outliving
+    // is what the claim asks.
+    content: None,
+    holds: "the last time the clock was known synchronised",
+    lost: "the last time the clock was known synchronised, so that a machine whose real-time \
+           clock lost the time starts at its image's date until a time server answers, rather \
+           than at the time it last knew -- which leaves nobody unprotected: the time service \
+           sets the clock from servers that prove who they are either way",
+    reach: Reach::Optional,
 };
 
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 3] = [LEASES, FEEDS, CURSOR];
+pub const PLACES: [Place; 4] = [LEASES, FEEDS, CURSOR, CLOCK];
 
 /// A state directory that is not a place of the model, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -234,19 +296,11 @@ pub struct Unkept {
 
 /// Every state directory kept nowhere, made again by its service at every
 /// start or run by no image, with why.
-pub const REBUILT: [Unkept; 12] = [
+pub const REBUILT: [Unkept; 11] = [
     Unkept {
         directory: crate::expectations::NAMING,
         because: "what it told the resolver, which the resolver forgets at its own every start \
                   and is told again from Kea's leases",
-    },
-    Unkept {
-        directory: "chrony",
-        because: "chrony's NTS cookies and what it learnt of the clock's drift, which every start \
-                  agrees on with its servers again in a handshake and a few measurements: kept, \
-                  the place's mount would be required by chrony's start, and a pool that did \
-                  not import would leave the machine without the clock its floor's check, TLS \
-                  and its updater stand on",
     },
     Unkept {
         directory: "systemd/backlight",
@@ -406,6 +460,8 @@ impl Config {
             // The cursor where the journal is kept: in memory, the two are
             // lost together.
             Keeper::Shipper => self.ships_its_journal() && self.journal_pool().is_some(),
+            // Every machine keeps its clock.
+            Keeper::Clock => true,
         }
     }
 
@@ -418,22 +474,23 @@ impl Config {
             .collect()
     }
 
-    /// The pool the places are kept on: the one that holds the machine's
-    /// state ([`Config::state_holder`]), where the machine keeps any. None
-    /// where it keeps none -- and so no dataset for them -- or has no pool,
-    /// and they are in memory.
+    /// The places this machine's services cannot start without
+    /// ([`Reach::Required`]): those whose loss in memory the build warns of,
+    /// and that make a pool one the machine uses.
     #[must_use]
-    pub fn state_pool(&self) -> Option<&Pool> {
-        self.state_holder()
-            .filter(|_| !self.state_places().is_empty())
+    pub fn required_places(&self) -> Vec<&'static Place> {
+        self.state_places()
+            .into_iter()
+            .filter(|place| place.reach == Reach::Required)
+            .collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, OWN_DATASETS, PLACES, REBUILT, Unkept,
-        class,
+        CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, OWN_DATASETS, PLACES, REBUILT,
+        Reach, Unkept, class,
     };
 
     #[test]
@@ -485,6 +542,38 @@ mod tests {
             (CURSOR.user, CURSOR.group),
             (CURSOR.dataset, CURSOR.dataset)
         );
+        // The clock's saved time: systemd-timesyncd's directory, the
+        // synchronising account's, reached without its mount required.
+        assert_eq!(CLOCK.directory(), "systemd/timesync");
+        assert!(CLOCK.kept_by(crate::schema::time::SYNCHRONISER_UNIT));
+        assert_eq!((CLOCK.user, CLOCK.group), ("atomos-time", "atomos-time"));
+        assert_eq!(CLOCK.reach, Reach::Optional);
+        for place in [LEASES, FEEDS, CURSOR] {
+            assert_eq!(place.reach, Reach::Required, "{}", place.path);
+        }
+    }
+
+    #[test]
+    fn every_machine_keeps_its_clock_s_saved_time_and_never_requires_it() {
+        let config = |blocks: &str, source: &str| {
+            crate::recommended::on(blocks, source).expect("the case reads")
+        };
+        // No pool: the place in memory, and none the machine requires.
+        let bare = config("", "");
+        assert_eq!(bare.state_places(), [&CLOCK]);
+        assert_eq!(bare.required_places(), Vec::<&super::Place>::new());
+        assert!(bare.state_holder().is_none());
+        // A pool: the place on it, a dataset of its own.
+        let pooled = config(
+            "",
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+             capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n",
+        );
+        assert_eq!(pooled.state_places(), [&CLOCK]);
+        assert_eq!(
+            pooled.state_holder().map(|pool| pool.name.value.as_str()),
+            Some("data")
+        );
     }
 
     #[test]
@@ -503,22 +592,22 @@ mod tests {
         };
         let kept = config(blocks, &pooled);
         assert!(kept.ships_its_journal());
-        assert_eq!(kept.state_places(), [&CURSOR]);
+        assert_eq!(kept.state_places(), [&CURSOR, &CLOCK]);
         assert_eq!(
-            kept.state_pool().map(|pool| pool.name.value.as_str()),
+            kept.state_holder().map(|pool| pool.name.value.as_str()),
             Some("data")
         );
         // In memory, the cursor is lost with the journal it was of: no
         // place, and nothing said lost that the journal is not.
         let in_memory = config(blocks, shipping);
         assert!(in_memory.ships_its_journal());
-        assert_eq!(in_memory.state_places(), Vec::<&super::Place>::new());
+        assert_eq!(in_memory.state_places(), [&CLOCK]);
         // Nor where nothing is shipped: a machine of a project that names
         // no receiver, whose vault would open for nothing.
         let unshipped = pooled.replace("vault:\n  unlock: passphrase\n", "");
         assert_eq!(
             config("domain: office.example.com\n", &unshipped).state_places(),
-            Vec::<&super::Place>::new()
+            [&CLOCK]
         );
     }
 
@@ -544,23 +633,22 @@ mod tests {
         assert_eq!(class("kea"), Some(Class::Kept(&PLACES[0])));
         assert_eq!(class("atomos-feeds:feeds"), Some(Class::Kept(&PLACES[1])));
         assert_eq!(class("atomos-node"), Some(Class::Kept(&PLACES[2])));
+        assert_eq!(class("systemd/timesync"), Some(Class::Kept(&PLACES[3])));
         assert_eq!(
             class("atomos-lease-names"),
             Some(Class::Rebuilt(&REBUILT[0]))
         );
-        // The clock starts whether the pool imported or not.
-        assert_eq!(class("chrony"), Some(Class::Rebuilt(&REBUILT[1])));
         // The kiosk starts clean, in memory of its own even beside a pool.
         assert_eq!(
             class(crate::schema::kiosk::STATE),
-            Some(Class::Rebuilt(&REBUILT[10]))
+            Some(Class::Rebuilt(&REBUILT[9]))
         );
         assert_eq!(
             class("postgresql"),
             Some(Class::OwnDataset(&OWN_DATASETS[0]))
         );
         // A crash's record goes into the journal, and nothing here.
-        assert_eq!(class("systemd/pstore"), Some(Class::Rebuilt(&REBUILT[11])));
+        assert_eq!(class("systemd/pstore"), Some(Class::Rebuilt(&REBUILT[10])));
         assert_eq!(class("NetworkManager"), Some(Class::Gap(&GAPS[0])));
         assert_eq!(class("atomos-update-floor"), None);
         assert_eq!(class(""), None);

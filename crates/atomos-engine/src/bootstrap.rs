@@ -285,7 +285,14 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
     Ok(())
 }
 
-/// The image as a tree the packer can write.
+/// The image as a tree the packer can write, dated `dated`, the image's date
+/// in seconds since 1970 ([`atomos_config::debian::image_date`]).
+///
+/// No time anything recorded is in it: an image that carried the times of
+/// whatever built it would differ from itself on every build (§13). One
+/// file is dated, by its meaning: `/usr/lib/clock-epoch`, whose modification
+/// time PID 1 starts the clock no earlier than (Q-244) -- the image's date,
+/// which the build stamps, the same for the same archive's state.
 ///
 /// Borrows the contents rather than copying them: a root filesystem is
 /// several hundred megabytes.
@@ -293,7 +300,10 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
 /// # Errors
 ///
 /// [`Error::Unpackable`] for something the tree cannot hold, naming the path.
-pub fn tree(rootfs: &Rootfs) -> Result<squashfs::Tree<'_>, Error> {
+pub fn tree(rootfs: &Rootfs, dated: i64) -> Result<squashfs::Tree<'_>, Error> {
+    let epoch = atomos_config::schema::time::CLOCK_EPOCH.trim_start_matches('/');
+    // Within what the filesystem records, to 2106.
+    let date = u32::try_from(dated.max(0)).unwrap_or(u32::MAX);
     let mut tree = squashfs::Tree::new();
     for (path, entry) in rootfs.entries() {
         // The twelve permission bits and nothing past them, which every way a
@@ -313,9 +323,7 @@ pub fn tree(rootfs: &Rootfs) -> Result<squashfs::Tree<'_>, Error> {
             mode,
             uid: entry.owner.uid,
             gid: entry.owner.gid,
-            // Not a time anything recorded: an image that carried the times of
-            // whatever built it would differ from itself on every build (§13).
-            mtime: 0,
+            mtime: if path == epoch { date } else { 0 },
             xattrs: entry
                 .xattrs
                 .iter()
@@ -548,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    fn the_packer_s_tree_is_the_image_s_with_no_time_in_it() {
+    fn the_packer_s_tree_is_the_image_s_with_no_time_in_it_but_its_date() {
         let mut rootfs = Rootfs::new();
         let mut carried = Entry::file(b"#!/bin/sh\n".to_vec(), 0o4755).owned_by(Owner::user(0, 50));
         carried
@@ -560,6 +568,12 @@ mod tests {
             .expect("put");
         rootfs.put("/usr/bin/ping", carried).expect("put");
         rootfs.link("/usr/bin/sh", "dash").expect("linked");
+        rootfs
+            .put("/usr/lib", Entry::directory(0o755))
+            .expect("put");
+        rootfs
+            .put("/usr/lib/clock-epoch", Entry::file(Vec::new(), 0o644))
+            .expect("put");
         rootfs
             .put(
                 "/usr/bin/ping6",
@@ -603,18 +617,35 @@ mod tests {
                 "usr/bin/sh",
                 node(0o777, (0, 0), squashfs::Content::Symlink(b"dash".to_vec())),
             ),
+            ("usr/lib", node(0o755, (0, 0), squashfs::Content::Directory)),
+            (
+                "usr/lib/clock-epoch",
+                Node {
+                    mtime: 1_796_774_400,
+                    ..node(0o644, (0, 0), squashfs::Content::File(b""))
+                },
+            ),
         ] {
             wanted.add(path, made).expect("added");
         }
         assert_eq!(
-            format!("{:?}", tree(&rootfs).expect("a tree")),
+            format!("{:?}", tree(&rootfs, 1_796_774_400).expect("a tree")),
             format!("{wanted:?}")
         );
+        // A date before 1970 is 1970's, and one past what the filesystem
+        // records is its last.
+        for (dated, recorded) in [(-1, 0), (i64::MAX, u32::MAX)] {
+            let packed = format!("{:?}", tree(&rootfs, dated).expect("a tree"));
+            assert!(
+                packed.contains(&format!("mtime: {recorded},")),
+                "{dated}: {packed}"
+            );
+        }
     }
 
     #[test]
     fn what_a_filesystem_cannot_record_is_refused_naming_its_path() {
-        let refused = |rootfs: &Rootfs| match tree(rootfs) {
+        let refused = |rootfs: &Rootfs| match tree(rootfs, 0) {
             Err(Error::Unpackable(why)) => why,
             other => panic!("{other:?}"),
         };

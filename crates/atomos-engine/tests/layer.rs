@@ -495,7 +495,8 @@ fn a_mode_past_the_permission_bits_is_refused_when_the_tree_is_packed() {
         },
     );
     let tree = Rootfs::seeded(entries).expect("a tree the image can hold");
-    let Err(error) = atomos_engine::bootstrap::tree(&tree) else {
+    let Err(error) = atomos_engine::bootstrap::tree(&tree, atomos_config::debian::RELEASED.at)
+    else {
         panic!("a mode with a file type in it is not a mode");
     };
     assert!(

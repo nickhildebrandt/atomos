@@ -10,7 +10,7 @@
 //! carries out what the system says to do to the clock.
 
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use atomos_cryptography::tls::Validity;
@@ -27,6 +27,10 @@ use crate::source::{
 };
 use crate::time::{NtpDuration, NtpTimestamp};
 
+/// RFC 5905's frequency tolerance, PHI: 15 parts per million, by which a
+/// clock's dispersion grows each second after its estimate (section 7.3).
+pub const PHI: Duration = Duration::from_micros(15);
+
 /// What the clock is known to be: how uncertain its time is and grows,
 /// the round trip to its reference, and the leap second announced.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,16 +39,11 @@ pub struct TimeSnapshot {
     pub precision: NtpDuration,
     /// The round trip to its reference.
     pub root_delay: NtpDuration,
-    /// The moment the variance below is of.
+    /// The moment the variance below is of, on the clock's time scale: moved
+    /// with the clock where it is stepped.
     pub root_variance_base_time: NtpTimestamp,
     /// The offset's variance then.
     pub root_variance_base: f64,
-    /// Its growth per second.
-    pub root_variance_linear: f64,
-    /// Per second squared.
-    pub root_variance_quadratic: f64,
-    /// Per second cubed: the wander.
-    pub root_variance_cubic: f64,
     /// The leap second announced.
     pub leap_indicator: NtpLeapIndicator,
     /// How far the clock has been stepped in all.
@@ -52,18 +51,20 @@ pub struct TimeSnapshot {
 }
 
 impl TimeSnapshot {
-    /// How uncertain the clock's time is at `now`: the variance grown
-    /// since it was estimated, as a standard deviation.
+    /// How uncertain the clock's time is at `now`: the estimate's standard
+    /// deviation at its moment, grown by [`PHI`] for every second since, as
+    /// RFC 5905 grows a dispersion (section 7.3) -- none before it, where the
+    /// clock was set back since.
+    ///
+    /// The estimate's own growth -- the variance of its frequency -- is not
+    /// extrapolated: of filters still starting it is no bound at all (a
+    /// variance of 100, ten seconds a second), and grown so, an estimate
+    /// read a minute later said ten minutes; the kernel holds the clock's
+    /// frequency within 500 parts per million whatever an estimate says.
     #[must_use]
     pub fn root_dispersion(&self, now: NtpTimestamp) -> NtpDuration {
-        let elapsed = (now - self.root_variance_base_time).to_seconds();
-        NtpDuration::from_seconds(
-            (self.root_variance_base
-                + elapsed * self.root_variance_linear
-                + elapsed.powi(2) * self.root_variance_quadratic
-                + elapsed.powi(3) * self.root_variance_cubic)
-                .sqrt(),
-        )
+        let elapsed = (now - self.root_variance_base_time).to_seconds().max(0.0);
+        NtpDuration::from_seconds(self.root_variance_base.sqrt() + elapsed * PHI.as_secs_f64())
     }
 }
 
@@ -75,9 +76,6 @@ impl Default for TimeSnapshot {
             root_delay: NtpDuration::ZERO,
             root_variance_base_time: NtpTimestamp::default(),
             root_variance_base: 0.0,
-            root_variance_linear: 0.0,
-            root_variance_quadratic: 0.0,
-            root_variance_cubic: 0.0,
             leap_indicator: NtpLeapIndicator::Unknown,
             accumulated_steps: NtpDuration::ZERO,
         }
@@ -90,7 +88,9 @@ pub struct SystemSnapshot {
     /// Its stratum: one more than the source it follows, sixteen while it
     /// follows none.
     pub stratum: u8,
-    /// The source it follows.
+    /// The source it follows, as a server names it to its clients (RFC
+    /// 5905 section 7.3): a server by its address
+    /// ([`ReferenceId::of_address`]), the hypervisor's clock as `PHC`.
     pub reference_id: ReferenceId,
     /// What the clock is known to be.
     pub time_snapshot: TimeSnapshot,
@@ -114,11 +114,11 @@ impl Default for SystemSnapshot {
 /// reference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SourceSnapshot {
-    /// A server, of this stratum and reference.
+    /// A server, of this stratum, named by this identifier.
     Ntp {
         /// Its stratum.
         stratum: u8,
-        /// Its reference.
+        /// The identifier its address gives ([`ReferenceId::of_address`]).
         reference_id: ReferenceId,
     },
     /// A clock read directly, of this stratum.
@@ -184,14 +184,15 @@ impl System {
     }
 
     /// A source `id` of the server of `operator` -- none where it is not
-    /// known -- at `address`, asked over `nts`, which a key exchange agreed
-    /// under a certificate taken as `validity` says; and its first actions.
+    /// known -- at the second of `addresses`, asked from the first, over
+    /// `nts`, which a key exchange agreed under a certificate taken as
+    /// `validity` says; and its first actions.
     pub fn create_ntp_source(
         &mut self,
         id: SourceId,
         (operator, validity): (Option<Operator>, Validity),
         source: SourceConfiguration,
-        address: SocketAddr,
+        addresses: (IpAddr, SocketAddr),
         nts: NtsSession,
     ) -> (NtpSource, Vec<NtpSourceAction>) {
         let controller = self.controller.add_source(
@@ -201,7 +202,7 @@ impl System {
             source,
         );
         self.sources.insert(id, None);
-        NtpSource::new(address, source, controller, nts)
+        NtpSource::new(addresses, source, controller, nts)
     }
 
     /// A source `id` of the hypervisor's clock, whose readings vary by
@@ -241,7 +242,7 @@ impl System {
         };
         *entry = Some(SourceSnapshot::Ntp {
             stratum: update.snapshot.stratum,
-            reference_id: update.snapshot.reference_id,
+            reference_id: ReferenceId::of_address(update.snapshot.address.ip()),
         });
         match update.message {
             Some(message) => {
@@ -366,7 +367,7 @@ mod tests {
     use crate::identifiers::ReferenceId;
     use crate::packet::NtpLeapIndicator;
     use crate::packet::tests::said;
-    use crate::source::tests::{address, answered, polled, session};
+    use crate::source::tests::{address, answered, local, polled, session};
     use crate::source::{Measurement, NtpSource, NtpSourceAction};
     use crate::time::{NtpDuration, NtpInstant, NtpTimestamp};
 
@@ -413,7 +414,7 @@ mod tests {
                 SourceId(id),
                 (Some(Operator(id)), Validity::Current),
                 SourceConfiguration::default(),
-                address(),
+                (local(), address()),
                 session(8, 100),
             )
             .0
@@ -451,7 +452,12 @@ mod tests {
         let snapshot = system.system_snapshot();
         assert!(snapshot.synchronised);
         assert_eq!(snapshot.stratum, 2);
-        assert_eq!(snapshot.reference_id, ReferenceId::from_bytes(*b"PTB\0"));
+        // Named by the address it is asked at, 192.0.2.1, not by the
+        // reference it names itself (RFC 5905 section 7.3).
+        assert_eq!(
+            snapshot.reference_id,
+            ReferenceId::from_bytes([192, 0, 2, 1])
+        );
         assert_eq!(snapshot.time_snapshot.accumulated_steps, step.abs());
         // A word that leaves no agreement empties the selection: one a
         // minute on, after the step the estimates moved past.
@@ -473,6 +479,53 @@ mod tests {
     }
 
     #[test]
+    fn after_a_step_the_root_dispersion_is_the_estimate_s_own_not_the_step_s() {
+        // Requirement: the root dispersion the record and a server say after
+        // a step is the estimate's, not the step's (QEMU saved-time runs,
+        // 2026-12-23: 7.07 times every step). Technique: a step of an hour
+        // by two operators, the dispersion read on the clock's new time.
+        // Oracle: the dispersion at the estimate's moment, grown by PHI.
+        let mut system = system();
+        let mut first = mobilise(&mut system, 1);
+        let mut second = mobilise(&mut system, 2);
+        answer(&mut system, &mut first, (1, 0.0), 3600.0);
+        let actions = answer(&mut system, &mut second, (2, 0.0), 3600.0);
+        let Some(SystemAction::Clock(ClockAction::Step(step))) = actions.first() else {
+            panic!("a step: {actions:?}");
+        };
+        let snapshot = system.system_snapshot().time_snapshot;
+        // Right after the step, the clock reads the estimate's moment moved
+        // by the step: the estimate's own dispersion, well under a second.
+        let stepped = receive() + *step;
+        let after = snapshot.root_dispersion(stepped).to_seconds();
+        assert!(
+            after < 0.1,
+            "{after} s after a step of {} s",
+            step.to_seconds()
+        );
+        // The estimate's moment moved with the clock.
+        let moved = (snapshot.root_variance_base_time - receive()).to_seconds();
+        assert!((moved - step.to_seconds()).abs() < 0.1, "{moved} s");
+        // Half a minute after the estimate's moment, grown by PHI alone: 15
+        // ppm of 30 s, 450 us -- not by a frequency no estimate of filters
+        // still starting knows.
+        let at = snapshot.root_variance_base_time;
+        let own = snapshot.root_dispersion(at).to_seconds();
+        let later = snapshot
+            .root_dispersion(at + NtpDuration::from_seconds(30.0))
+            .to_seconds();
+        assert!(
+            (later - own - 30.0 * 15e-6).abs() < 1e-9,
+            "{later} s half a minute after {own} s"
+        );
+        // Before its moment -- a clock set back since --, not grown.
+        let before = snapshot
+            .root_dispersion(at - NtpDuration::from_seconds(30.0))
+            .to_seconds();
+        assert!((before - own).abs() < 1e-12, "{before} s");
+    }
+
+    #[test]
     fn a_step_the_clock_did_not_take_is_asked_again() {
         let mut system = system();
         let mut first = mobilise(&mut system, 1);
@@ -488,6 +541,9 @@ mod tests {
         let snapshot = system.system_snapshot();
         assert!(!snapshot.synchronised);
         assert_eq!(snapshot.time_snapshot.accumulated_steps, NtpDuration::ZERO);
+        // The estimate's moment back on the clock's own time, as it was.
+        let back = (snapshot.time_snapshot.root_variance_base_time - receive()).to_seconds();
+        assert!(back.abs() < 0.1, "{back} s");
         // The clock still two seconds behind, the next word asks the same
         // step again.
         let mut retried = None;
@@ -526,7 +582,7 @@ mod tests {
                         SourceId(id),
                         (None, Validity::Current),
                         SourceConfiguration::default(),
-                        address(),
+                        (local(), address()),
                         session(8, 100),
                     )
                     .0
@@ -653,18 +709,18 @@ mod tests {
     }
 
     #[test]
-    fn the_clock_s_uncertainty_grows_from_its_estimate_by_the_variances() {
+    fn the_clock_s_uncertainty_grows_from_its_estimate_by_phi() {
+        // A standard deviation of 1 ms at its moment; ten seconds on, 150 us
+        // more (RFC 5905's PHI, 15 ppm).
         let snapshot = TimeSnapshot {
             root_variance_base_time: NtpTimestamp::default(),
             root_variance_base: 1e-6,
-            root_variance_linear: 1e-8,
-            root_variance_quadratic: 1e-10,
-            root_variance_cubic: 1e-12,
             ..TimeSnapshot::default()
         };
         let now = NtpTimestamp::default() + NtpDuration::from_seconds(10.0);
-        let expected = (1e-6_f64 + 10.0 * 1e-8 + 100.0 * 1e-10 + 1000.0 * 1e-12).sqrt();
-        assert!((snapshot.root_dispersion(now).to_seconds() - expected).abs() < 1e-9);
+        let dispersion = snapshot.root_dispersion(now).to_seconds();
+        assert!((dispersion - (1e-3 + 150e-6)).abs() < 1e-9, "{dispersion}");
+        assert_eq!(super::PHI, Duration::from_micros(15));
         assert_eq!(
             TimeSnapshot::default().leap_indicator,
             NtpLeapIndicator::Unknown

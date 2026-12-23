@@ -1290,6 +1290,7 @@ at the rates that measurement assumes.
 | crates/atomos-ntp/src/key_exchange/ | critical | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md); [0207](../decisions/0207-the-time-service.md) | NTS-KE's records read from the server and written; a misread accepts keys or a server the exchange did not agree |
 | crates/atomos-ntp/src/lib.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | the crate's surface |
 | crates/atomos-ntp/src/packet/ | critical | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md); [0207](../decisions/0207-the-time-service.md) | NTP's packets and NTS's extension fields read from the network; a misread accepts an unauthenticated time |
+| crates/atomos-ntp/src/server/ | critical | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md); [0207](../decisions/0207-the-time-service.md); M5.155 | the server's half of NTS-KE and NTP over NTS, its cookies sealed under the day's key; a fault answers an unauthenticated request as authenticated or discloses a cookie's keys |
 | crates/atomos-ntp/src/source.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | a source's poll and its measurements; a fault is a source given up, visible |
 | crates/atomos-ntp/src/system.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | the sources and the clock's control over them; a fault steers the clock wrongly within the steerer's bounds |
 | crates/atomos-ntp/src/time.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | time as NTP counts it; a fault is a wrong offset within the steerer's bounds |
@@ -1716,6 +1717,7 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor/src/window/ | major | M22.3 | the window |
 | crates/atomos-text-editor/src/worker.rs | major | M22.3 | work on GIO's pool |
 | crates/atomos-textdomain/ | major | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | binds the C library's message domains; an error shows untranslated text |
+| crates/atomos-time-record/ | major | [0207](../decisions/0207-the-time-service.md) | the time service's status record, its types, reader and writer; a fault misreports the clock's state, which the server then refuses to answer by |
 | crates/atomos-time/ | major | [0207](../decisions/0207-the-time-service.md) | the time service; its critical modules are named one by one |
 | crates/atomos-time/src/configuration.rs | major | [0207](../decisions/0207-the-time-service.md) | what the build tells the time service; a misread is refused at the start |
 | crates/atomos-time/src/hypervisor.rs | major | [0207](../decisions/0207-the-time-service.md); M5.7 | the hypervisor's clock as a source; a fault is a source refused, visible |
@@ -1725,10 +1727,11 @@ at the rates that measurement assumes.
 | crates/atomos-time/src/lookup.rs | major | [0207](../decisions/0207-the-time-service.md) | a time server's addresses asked of the resolver; a wrong address fails the key exchange, visibly |
 | crates/atomos-time/src/main.rs | major | [0207](../decisions/0207-the-time-service.md) | the program's entry, its role by its first argument |
 | crates/atomos-time/src/program.rs | major | [0207](../decisions/0207-the-time-service.md) | the service's roles, their journal lines and exit codes; a fault is visible |
-| crates/atomos-time/src/status.rs | major | [0207](../decisions/0207-the-time-service.md) | what the service knows of the clock, in a file; a fault misreports the clock's state |
+| crates/atomos-time/src/saved.rs | critical | [0207](../decisions/0207-the-time-service.md); M5.158 | the last authenticated time, applied at start forward only and within the image's dates; a fault moves the clock outside them |
+| crates/atomos-time/src/serve.rs | critical | [0207](../decisions/0207-the-time-service.md); M5.155 | the network's NTS and NTP server, answering only while its own clock is known to be set; a fault serves a wrong time as authenticated to every machine behind the router |
 | crates/atomos-time/src/steered.rs | major | [0207](../decisions/0207-the-time-service.md) | the synchronising process's side of the steerer's socket; a fault is a step refused by the steerer |
 | crates/atomos-time/src/steering.rs | critical | [0207](../decisions/0207-the-time-service.md) | the one process that sets the clock, only within its bounds; a fault lets a step past the bounds move every certificate's and signature's validity |
-| crates/atomos-time/src/synchronise.rs | major | [0207](../decisions/0207-the-time-service.md) | the clock kept from the servers the build names; a fault leaves the clock unsynchronised, visible |
+| crates/atomos-time/src/synchronise/ | major | [0207](../decisions/0207-the-time-service.md) | the clock kept from the servers the build names; a fault leaves the clock unsynchronised, visible |
 | crates/atomos-time/src/waiting.rs | major | [0207](../decisions/0207-the-time-service.md) | whether the clock is synchronised as the kernel says it; a fault holds or releases time-sync.target wrongly |
 | crates/atomos-toolchain-file/ | major | CONTRIBUTING §2; REQ-DEP-10 | the one reader of rustup's toolchain file, for the deps stage and the image programs' build |
 | crates/atomos-toolchain-file/src/lib.rs | critical | REQ-DEP-10 | refuses every pin but a whole release and what rustup installs from it; a pin read wrongly runs the build under a toolchain the repository never chose |
