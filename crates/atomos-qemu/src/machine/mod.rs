@@ -841,7 +841,7 @@ impl Credential {
     /// # Errors
     ///
     /// The file cannot be made -- it is there already -- or written.
-    pub fn kept(file: &Path, name: &str, value: &str) -> std::io::Result<Self> {
+    pub fn kept(file: &Path, name: &str, value: &str) -> Result<Self, std::io::Error> {
         use std::io::Write as _;
         use std::os::unix::fs::OpenOptionsExt as _;
         std::fs::OpenOptions::new()

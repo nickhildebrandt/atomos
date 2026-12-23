@@ -11,7 +11,8 @@ application without a behavioural test a finding, not a gate (§9) -- F3 to
 F5 from the owner's words; §6 is built, M3.149, the projecttests1 block ·
 **Rows:** M3.149 -- M3.162 (each
 enters the roadmap with its block), M3.175 · **Paragraphs:**
-§4, §5, §6, §7, §10, §13a, §15.9
+§4, §5, §6, §7, §10, §13a, §15.9 · **Amended by:**
+[0311](0311-no-plugins-and-no-webassembly.md) (a plugin's tests)
 
 > **Amended 2026-12-23** (Nick, voice, 01:40, D-20261223-0140): the
 > database client is Diesel on Debian's libpq, no client of atomos's own;

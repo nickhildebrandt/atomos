@@ -318,7 +318,7 @@ impl Rtnetlink {
 
 /// Whether `heard` is the kernel's acknowledgement of request `sequence`,
 /// or what it said instead.
-fn acknowledged(heard: &[u8], sequence: u32) -> std::io::Result<()> {
+fn acknowledged(heard: &[u8], sequence: u32) -> Result<(), std::io::Error> {
     let message =
         NetlinkMessage::<RouteNetlinkMessage>::deserialize(heard).map_err(std::io::Error::other)?;
     match message.payload {
@@ -349,9 +349,9 @@ fn served(listener: &TcpListener, resolver: Resolver) -> ! {
 /// for: Linux passes a connection's own network error on as `accept`'s,
 /// for it to be tried again (accept(2), "Error handling").
 fn taken(
-    accepted: std::io::Result<(TcpStream, SocketAddr)>,
+    accepted: Result<(TcpStream, SocketAddr), std::io::Error>,
     resolver: Resolver,
-) -> Option<JoinHandle<std::io::Result<()>>> {
+) -> Option<JoinHandle<Result<(), std::io::Error>>> {
     let (connection, _) = accepted.ok()?;
     Some(std::thread::spawn(move || match resolver {
         Resolver::Answering(_) => answered(connection),
@@ -361,14 +361,14 @@ fn taken(
 
 /// A connection held without a word until the asker closes it: what it
 /// sends is read and dropped.
-fn held(mut connection: TcpStream) -> std::io::Result<()> {
+fn held(mut connection: TcpStream) -> Result<(), std::io::Error> {
     std::io::copy(&mut connection, &mut std::io::sink()).map(drop)
 }
 
 /// Each query on `connection` answered in the order it came, each after
 /// its length (RFC 1035, 4.2.2), until the asker closes the connection,
 /// sends what is no query, or says nothing for [`IDLE`].
-fn answered(connection: TcpStream) -> std::io::Result<()> {
+fn answered(connection: TcpStream) -> Result<(), std::io::Error> {
     let mut connection = Uninterrupted::new(connection, IDLE);
     loop {
         let mut length = [0_u8; 2];
