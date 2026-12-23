@@ -1,15 +1,16 @@
-# The office's file server, files: a second machine of the project, on the
-# network the gateway runs. Its address is written, so the gateway answers its
-# name as that address -- nobody writes that down twice: the gateway is told,
-# because both are machines of one project.
+# The office's file store, files: a second machine of the project, on the
+# network the gateway runs; the gateway answers its name as its written
+# address. It serves its files to nobody yet -- no listener others reach (the
+# studio's file server serves SFTP) --, but it runs the project's Management
+# Plane, so it never sleeps: that follows, and is not written.
 
-description: File server for the Berlin office
+description: File store for the Berlin office
 
 networks:
   - network: private
     address: 192.168.10.5
 
-# What it keeps, on a pool of two disks that mirror each other: the shares
+# What it keeps, on a pool of two disks that mirror each other: the files
 # under /srv, which outlive every update of the image.
 pools:
   - name: data

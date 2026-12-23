@@ -251,7 +251,7 @@ impl Module for Identity {
         .writes(Place::path(MACHINE_ID))
         .writes(Place::path(DBUS_MACHINE_ID))
         .declared("name", at(&config.name))
-        .with("name", &config.name.value)
+        .with("name", config.name.value.to_string())
         // In the step because it is what `VERSION_ID` says: an image built
         // by another release of atomos is another image, and one served from
         // the cache would name the release before.

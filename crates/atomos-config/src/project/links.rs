@@ -97,7 +97,7 @@ impl LinkEnd {
 
     /// The vault entry `end`'s private key of `link` is.
     #[must_use]
-    pub fn entry_of(link: &str, end: &str) -> String {
+    pub fn entry_of(link: &str, end: impl std::fmt::Display) -> String {
         format!("wireguard_{link}_{end}")
     }
 }
@@ -114,7 +114,7 @@ impl Project {
             .chain(self.links.iter().map(|link| link.name.clone()))
             .collect();
         crate::schema::once(path, &names, "links.name", "network or link name")?;
-        let mut joined: Vec<([&str; 2], Location)> = Vec::new();
+        let mut joined: Vec<([&crate::name::MachineName; 2], Location)> = Vec::new();
         for link in &self.links {
             units::named(
                 path,
@@ -153,7 +153,7 @@ impl Project {
                     ));
                 }
             }
-            let mut pair = [ends[0].name.value.as_str(), ends[1].name.value.as_str()];
+            let mut pair = [&ends[0].name.value, &ends[1].name.value];
             pair.sort_unstable();
             if joined.iter().any(|(earlier, _)| *earlier == pair) {
                 return Err(refused(
@@ -446,7 +446,7 @@ fn half(
         sends: behind.iter().map(|(name, _)| name.clone()).collect(),
         keepalive: false,
         peer: LinkPeer {
-            name: far.name.value.clone(),
+            name: far.name.value.to_string(),
             named,
             address: provided(far)
                 .first()

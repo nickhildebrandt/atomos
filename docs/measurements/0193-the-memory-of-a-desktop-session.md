@@ -94,7 +94,7 @@ free (`min_free_kbytes` 67 MiB with transparent huge pages always, measurement
 | The logins protected, `memory.low` | 30 % | 862 MiB | The session at rest: an update writing the other slot, or the journal, reclaims from the services' cache first |
 | Each login | 20 % | 575 MiB | As before (measurement 0052) |
 | Each account: its logins and its own service manager | 25 % | 718 MiB | Above a login's fifth, so that a login meets its own bound first, as measurement 0052 found for a login below the logins together -- were the two equal, the account's slice could be met first and the kernel would pick among everything of the account, its manager among it; and below what every login together holds, so that a second account's service manager, which no login's fifth holds, meets its own bound before the one the person's session shares |
-| The desktop session's person's account | 60 %, 15 % in swap, 30 % protected | as every login together | The person's session is the machine's work: their account is held as every login together is, not to an account's quarter |
+| The desktop session's person's account | 60 %, 15 % in swap, 30 % protected | as every login together | What the bound is follows from what the machine runs: with a desktop session, the person's account is held as every login together is, not to an account's quarter |
 
 **Why an account's own bound.** A login is no account's service manager: an
 SSH login can start a unit in its account's manager (`systemd-run
@@ -225,7 +225,7 @@ after.
   starts over SSH runs beside their apps, in the account that holds what
   every login together may: pieces of it smaller than an app would be
   weighed against the apps. That is the person's own work, as on any
-  desktop; another account cannot do it.
+  machine with a desktop session; another account cannot do it.
 - **The floor is a share.** A quarter is right for 2.8 GiB; on 32 GiB it is
   8 GiB the session does not get. A floor in bytes for the very hardware is
   Q-340's next step.
@@ -233,9 +233,9 @@ after.
   networks, or a journal under a flood, holds more than here; what is kept
   is its floor, not its bound, and the 8 % of the slice stands behind it.
 - **The kiosk** runs Chromium in its login's scope, held to a fifth, none of
-  it in swap -- a machine whose work is its seat too. Not measured here.
-  *(Amended 2026-12-24: it ran among the services, held by nothing; see the
-  amendment of that day.)*
+  it in swap: its seat is held as the logins of a machine without a
+  desktop session are. Not measured here. *(Amended 2026-12-24: it ran
+  among the services, held by nothing; see the amendment of that day.)*
 
 ## Amendment of 2026-12-23: one slice between two readouts, and a manager's late notice
 
@@ -281,6 +281,15 @@ service manager to the kills its bound makes. The persons' own service
 managers go (Nick, 2026-12-23 08:22), and the work that removes them takes
 this up: the main manager, outside every login's bound, starts a person's
 programs.
+
+## Amendment of 2026-12-23: what the bound follows
+
+(roleout; D-20261223-0828, the owner: a kind of machine cannot be known and
+nothing is built on it.) The reasons said "the person's session is the
+machine's work" and, of the kiosk, "a machine whose work is its seat";
+they now say what the bound follows from: what the machine runs -- a
+desktop session, a kiosk --, never what the machine is for. The numbers
+and the runs stay as measured.
 
 ## Amendment of 2026-12-24: the shell's parts in the person's account
 

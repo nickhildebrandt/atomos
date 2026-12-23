@@ -124,7 +124,7 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     };
     let (shipped, tested) = (cmdline(&shipped), cmdline(&tested));
     assert!(shipped.contains("atomos.upper_size=50%"));
-    assert!(!shipped.contains("console="), "not on a machine in a rack");
+    assert!(!shipped.contains("console="), "not on a shipped image");
     assert!(tested.contains(" console=ttyS0"));
 
     // Both images refuse unsigned modules, which is what replaced locking
@@ -1745,7 +1745,7 @@ fn a_virtual_machine_keeps_its_console_on_the_serial_line() {
     let vm = String::from_utf8_lossy(&uki(&image, b"x", true).expect("an image")).into_owned();
     assert!(vm.contains("console=tty0 console=ttyS0"), "{vm:.300}");
 
-    // And a machine in a rack does not get one it never asked for.
+    // And an installation target gets none it never asked for.
     let real = String::from_utf8_lossy(&uki(&image, b"x", false).expect("an image")).into_owned();
     assert!(!real.contains("console=ttyS0"));
 }

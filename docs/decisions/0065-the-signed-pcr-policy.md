@@ -95,7 +95,7 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 >   seal, leaves revoked by dbx. Proven only by the QEMU claims O1-O9
 >   and the laptop's L1-L6 in roadmap M9.67 -- until L2 holds on real
 >   firmware the condition is open.
-> - **The PIN follows the place** (Q-585, [decision
+> - **The PIN follows the declared protection** (Q-585, [decision
 >   0080](0080-physical-access-and-the-pin.md) as amended): where
 >   `physical_access` is `open`, the vault and the early key are sealed by
 >   a TPM object of atomos's own whose policy is this record's signed
@@ -106,6 +106,8 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 >   key for the `ready` phase, used only by persons' wraps; no standing
 >   seal for atomos Setup, which receives keys only through act-bound
 >   seals; a prediction and `.pcrsig` per UKI profile.
+>   **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "the place" became
+>   the declared protection (`physical_access`).
 > - **Corrected:** the sentence below that `systemd-creds` 257 seals "to a
 >   PIN" is wrong. `systemd-creds` takes no PIN -- systemd's
 >   `systemd-creds(1)` documents `--tpm2-pcrs`, `--tpm2-public-key` and

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The Settings on a desktop machine as its person finds them (roadmap
-//! M22.75, decision 0241): the machine's sound card, found by the
-//! person's own PipeWire session and its session manager, is the output
-//! and the input the Settings' Sound page shows -- read over PipeWire's
-//! `PulseAudio` server by the Settings' own client -- and the screen is held
-//! to its reference picture.
+//! The Settings on a machine with a desktop session, as its person finds them
+//! (roadmap M22.75, decision 0241): the machine's sound card, found by the
+//! person's own PipeWire session and its session manager, is the output and the
+//! input the Settings' Sound page shows -- read over PipeWire's `PulseAudio`
+//! server by the Settings' own client -- and the screen is held to its
+//! reference picture.
 
 #![expect(
     clippy::print_stdout,

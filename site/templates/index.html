@@ -17,7 +17,7 @@
     ("refused", "Refused", "refused", "declare", "Written wrong? Nothing is built.", "yaml", "atomos checks the whole file before it builds anything, and names the line, the column and what would have worked."),
     ("tested", "Tested", "test", "tested", "Every claim tested before it ships.", "tested", "Each image boots in a VM beside a prober that asks everything its file claims, from inside and from every network. Then each claim is broken, to prove the test can fail."),
     ("updates", "Updates", "publish", "updates", "Updates that cannot break a machine.", "management_plane", "A new version is signed, delivered over mutual TLS and kept only once it proves itself on the machine. If it does not, the machine goes back by itself."),
-    ("project", "Project", "studio", "declare", "A whole network, as one project.", "declare", "Gateways, servers and desktops in one project. Each machine is told what the others are to it, and you see what the internet can reach."),
+    ("project", "Project", "studio", "declare", "A whole network, as one project.", "declare", "Networks, services and screens in one project. Each machine is told what the others are to it, and you see what the internet can reach."),
     ("keys", "Keys", "init", "administrators", "Your own keys, from the first command.", "verified_boot", "atomos init makes the project's Secure Boot keys, the first machine's TPM policy key, an administrator key that expires and a recovery key. Administrators hold keys, never passwords.")] %}
   <div class="strip__inner hero" data-claims>
     <div class="hero__text">
@@ -77,13 +77,13 @@
         <svg class="figure__chart" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect class="figure__bar" width="{{ kernel_share }}" height="14" rx="2.5"/><rect class="figure__track" x="{{ kernel_share + 1 }}" width="{{ (99 - kernel_share)|round(2) }}" height="14" rx="2.5"/></svg>
         <p class="figure__note">then {{ figures.boot_systemd.value }} for systemd <a class="source" href="{{ figures.boot_kernel.href }}">measurement {{ figures.boot_kernel.measurement }}, {{ figures.boot_kernel.date }}</a></p>
       </li>
-      <li class="figure" data-claim="gateways">
+      <li class="figure" data-claim="networks_run">
         <p class="figure__value"><span data-count>{{ figures.forwarding.amount }}</span><span class="figure__unit">{{ figures.forwarding.unit }}</span></p>
         <p class="figure__label">forwarded through its firewall and NAT</p>
         <svg class="figure__chart figure__chart--ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="figure__ring" cx="18" cy="18" r="15.9"/><circle class="figure__ring figure__ring--used" cx="18" cy="18" r="15.9" pathLength="100" stroke-dasharray="{{ figures.forwarding_cpu.number }} 100"/></svg>
         <p class="figure__note">at {{ figures.forwarding_cpu.value }} of two processors <a class="source" href="{{ figures.forwarding.href }}">measurement {{ figures.forwarding.measurement }}, {{ figures.forwarding.date }}</a></p>
       </li>
-      <li class="figure" data-claim="gateways">
+      <li class="figure" data-claim="networks_run">
         <p class="figure__value"><span data-count>{{ figures.syn_flood.amount }}</span><span class="figure__unit">{{ figures.syn_flood.unit }}</span></p>
         <p class="figure__label">forged SYNs, and nothing kept</p>
         <svg class="figure__chart" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true"><rect class="figure__bar figure__bar--flare" width="100" height="5" rx="2.5"/><rect class="figure__track" y="9" width="100" height="5" rx="2.5"/></svg>
@@ -108,9 +108,9 @@
         <p class="minor__label">runs of a replicated volume's rules, three machines in a model check, every one held</p>
         <p class="figure__note">under {{ figures.replication_schedules.value }} fault schedules: partitions, freezes, hung agents, stale reads <a class="source" href="{{ figures.replication_runs.href }}">measurement {{ figures.replication_runs.measurement }}, {{ figures.replication_runs.date }}</a></p>
       </li>
-      <li class="minor__item" data-claim="gateways">
+      <li class="minor__item" data-claim="networks_run">
         <p class="minor__value"><span data-count>{{ figures.image_gateway.amount }}</span><span class="figure__unit">MB</span></p>
-        <p class="minor__label">a whole gateway, its system image compressed</p>
+        <p class="minor__label">a whole image of a machine that runs a network, compressed</p>
         <p class="figure__note"><a class="source" href="{{ figures.image_gateway.href }}">measurement {{ figures.image_gateway.measurement }}, {{ figures.image_gateway.date }}</a></p>
       </li>
       <li class="minor__item" data-claim="tested">
@@ -268,7 +268,7 @@
         </div>
         <div data-claim="desktop">
           {%- set size = figures.desktop_image %}
-          <dt>a whole desktop image as delivered, signed system and kernel{% if size.pending %} <span class="pending">to be measured: {{ size.pending }}</span>{% else %} <a class="source" href="{{ size.href }}">measurement {{ size.measurement }}, {{ size.date }}</a>{% endif %}</dt>
+          <dt>a whole image with a desktop session as delivered, signed system and kernel{% if size.pending %} <span class="pending">to be measured: {{ size.pending }}</span>{% else %} <a class="source" href="{{ size.href }}">measurement {{ size.measurement }}, {{ size.date }}</a>{% endif %}</dt>
           <dd>{% if size.pending %}<span class="pending__gap"><span aria-hidden="true">—</span><span class="visually-hidden">not yet measured</span></span>{% else %}<span data-count>{{ size.amount }}</span><span class="desktop__unit">{{ size.unit }}</span>{% endif %}</dd>
         </div>
       </dl>
@@ -303,11 +303,11 @@
   <div class="strip__inner split">
     <div class="split__text">
       <h2 id="network-title" class="strip__title">It keeps serving when a router does not.</h2>
-      <p class="strip__lead" data-claim="router_pair">A gateway can be a pair that shares its leases, with no database and no cluster. Stop one, or cut the line between them.</p>
+      <p class="strip__lead" data-claim="router_pair">The machine that runs a network can be a pair that shares its leases, with no database and no cluster. Stop one, or cut the line between them.</p>
       <ul class="owns">
         <li data-claim="network_manager"><strong>Its own network manager</strong>, speaking route netlink itself, in place of NetworkManager and pppd.</li>
         <li data-claim="own_protocols"><strong>Its own VRRPv3 and DHCP client</strong>, with RFC 7844's privacy on networks not its own.</li>
-        <li data-claim="gateways"><strong>Gateways</strong>: Kea and Unbound, threat feeds, IP reputation, XDP limits before the stack.</li>
+        <li data-claim="networks_run"><strong>Networks a machine runs</strong>: Kea and Unbound, threat feeds, IP reputation, XDP limits before the stack.</li>
       </ul>
     </div>
     <div class="pair" data-pair data-standby="{{ figures.ha_standby.value }}" data-alone="{{ figures.ha_alone.value }}">
@@ -327,17 +327,17 @@
   </div>
 </section>
 
-<section class="strip strip--machines" id="machines" aria-labelledby="machines-title">
+<section class="strip strip--contents" id="contents" aria-labelledby="contents-title">
   <div class="strip__inner">
-    <h2 id="machines-title" class="strip__title">Every machine you run, one file format.</h2>
-    <ul class="machines">
-      <li data-claim="gateways"><strong>Gateways</strong> DHCP, DNS, several uplinks, flood limits in XDP</li>
-      <li data-claim="cluster"><strong>Clusters</strong> k3s, PostgreSQL by CloudNativePG, atomos's own S3; from three servers, failover waits for no one</li>
+    <h2 id="contents-title" class="strip__title">Everything a project contains, one file format.</h2>
+    <ul class="contents">
+      <li data-claim="networks_run"><strong>Networks a machine runs</strong> DHCP, DNS, several uplinks, flood limits in XDP</li>
+      <li data-claim="cluster"><strong>Clusters</strong> k3s, PostgreSQL by CloudNativePG, atomos's own S3; from three machines, failover waits for no one</li>
       <li data-claim="storage"><strong>Storage</strong> ZFS on every disk that keeps data; backups from snapshots to a second site</li>
       <li data-claim="virtual_machines"><strong>Virtual machines</strong> on KubeVirt, run as the cluster runs pods</li>
-      <li data-claim="desktop"><strong>Desktops</strong> the atomos Desktop, every app confined</li>
-      <li data-claim="kiosk"><strong>Kiosks</strong> one page, full screen, and nowhere else to go</li>
-      <li data-claim="identity"><strong>Identity</strong> atomos Identity, written new from the standards: single sign-on by OIDC, offline on a laptop</li>
+      <li data-claim="desktop"><strong>A desktop session</strong> the atomos Desktop, every app confined</li>
+      <li data-claim="kiosk"><strong>A kiosk</strong> one page, full screen, and nowhere else to go</li>
+      <li data-claim="identity"><strong>Identity</strong> atomos Identity, written new from the standards: single sign-on by OIDC, offline on a machine away from its network</li>
       <li data-claim="observability"><strong>Logs and metrics</strong> journals shipped over OpenTelemetry with mutual TLS, out of the machine's reach once received</li>
       <li data-claim="management_plane"><strong>A whole fleet</strong> the Management Plane builds, tests, signs and publishes each version</li>
       <li data-claim="own_modules"><strong>Modules of your own</strong> clone atomos, add a module to its code, build and sign your own</li>

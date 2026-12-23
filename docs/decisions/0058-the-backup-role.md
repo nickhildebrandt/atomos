@@ -52,6 +52,14 @@ restic is marked so
 >   ZFS volumes replicated by atomos ([decision
 >   0127](0127-volumes-replicated-by-atomos.md)).
 
+> **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): the decision's
+> first sentence says "Backup is a module" and names the hub where the
+> project names one, no longer "every site with servers" with "the servers
+> and pools" atomos chooses; a hub's members are counted as members, not
+> servers; "laptops back up through their VPN profile" became a machine
+> that is not on its site's network; "as for servers" became "as for a
+> two-node cluster".
+
 ## Context
 
 Backups went to a target a configuration named, a machine pruned its own
@@ -70,15 +78,15 @@ union, not a consensus.
 
 ## Decision
 
-**Backup is a role.** Every site with servers has a **backup hub**; atomos
-chooses the servers and pools that carry it, and the plan says why. A pool
-may be named for it, never must be.
+**Backup is a module.** Every site whose project names a **backup hub** has
+one; the machines and pools that carry it are named, and the plan says why.
+A pool may be named for it, never must be.
 
 - **Each device backs up to its site's hub**, its home copy; a hub
-  server's own data never goes to itself, which would be no second failure
+  member's own data never goes to itself, which would be no second failure
   domain.
-- **Within a site, synchronously**: with three servers the hub has three
-  members, and a backup is acknowledged once two of them hold it. A member
+- **Within a site, synchronously**: with three members, a backup is
+  acknowledged once two of them hold it. A member
   that fails changes nothing; it is filled again from the others when it
   returns.
 - **Across sites, asynchronously and pulled**: each backup lies at two
@@ -132,9 +140,10 @@ may be named for it, never must be.
   holds against that. **Such an external, immutable copy is recommended
   and optional** (Q-360): atomos advises it, with the reason, and an S3
   target can be added at any time.
-- **Laptops back up through their VPN profile**; no hub is reachable from
-  the internet, and a laptop without a profile waits, the risk analysis
-  saying where that breaks the recovery point.
+- **A machine that is not on its site's network backs up through its VPN
+  profile**; no hub is reachable from the internet, and a machine without a
+  profile waits, the risk analysis saying where that breaks the recovery
+  point.
 - **Integrity in operation is cheap and constant**: every backup is
   verified -- the home copy read in full where a Management Server is, the
   other copies proving by hash that they hold the same bytes. There are
@@ -165,7 +174,7 @@ in an emergency**: the switch only carries out the plan published before,
 and it works without the failed site's Management Server. **From three
 sites atomos carries it out by itself, by majority; with two, only by an
 administrator's command** -- with two, a parting cannot be told from a loss,
-and there is no witness, as for servers. A k3s cluster never spans sites.
+and there is no witness, as for a two-node cluster. A k3s cluster never spans sites.
 
 **Replication beyond backup** follows the same rule, as proposed and not
 yet decided: what atomos runs, atomos distributes as far as the hardware
@@ -180,7 +189,7 @@ the time to recover and where data must stay, never the mechanism.
 | One backup server in the cluster | One failure domain; losing the site needs the external copy |
 | Hubs replicating by `zfs send` between sites *(superseded by Q-454: pulled raw sends are the format)* | A receiving copy cannot judge what it accepts; a compromised sender writes into every copy |
 | Separate retention rules per copy | restic shares blocks between snapshots; copies would drift and their union would no longer be a repository *(the reason superseded with restic by Q-454; one history stays Q-360's)* |
-| A hub reachable from the internet for laptops | A larger surface on the one place every device reaches |
+| A hub reachable from the internet for machines off their site's networks | A larger surface on the one place every device reaches |
 | A cluster stretched over sites | etcd over a WAN is slow and without quorum when the sites part; with two sites a parting cannot be told from a loss |
 | Restore and failover drills in operation | Need dedicated hardware and test a copy, not the real infrastructure; the restore test before publish runs against the real backups instead |
 | An automatic switch between two sites | With two sites a parting cannot be told from a loss; the switch is an administrator's command there |

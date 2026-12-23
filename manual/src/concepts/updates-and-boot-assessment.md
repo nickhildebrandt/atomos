@@ -198,7 +198,7 @@ one.
   stays counted, naming the file: the version on trial then has one try
   fewer.
 - **Good means no unit failed**, not that the machine does its job. A health
-  check derived from what the machine is for is planned.
+  check derived from the services the configuration names is planned.
 - **Two builds in the same minute are the same version**: a version is the
   build's time, to the minute, in UTC.
 - **A version pinned at the boot loader is not updated**, and the claim that

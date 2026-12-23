@@ -18,10 +18,16 @@ a router pair loads two hook libraries) · **Research:** atomos-coordination
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** a member serves the time with `atomos-time serve` in chrony's place: its sockets bound by systemd at its own address and at the pair's on each network it runs (`FreeBind=yes`, so that the member that does not hold the shared address binds it all the same), open to the served networks by `IPAddressAllow=` where chrony had `allow` lines; its NTS certificate, issued by the keyring to `atomos-time-serve.service`, names the pair as well as the member, and the server requires the keyring as chrony did. Each member keeps cookie keys of its own, in memory alone: a failover costs each client one key exchange (RFC 8915 section 6), and no key moves between the members.
 
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): a router is
+defined once as a machine that serves networks, and the rules say so --
+"a machine that serves networks depends on no other machine", "is never a KubeVirt
+guest"; the owner's words of 2026-12-20 stay quoted as he said them.
+
 ## Context
 
-A router that runs a network hands its clients their addresses, names and
-clock, and is their way out. A pair of routers (Q-378) shares that job: one
+A router -- here and below a machine that serves networks, the function and
+never a kind of machine (Q-465) -- hands its clients their addresses, names
+and clock, and is their way out. A pair of routers (Q-378) shares that job: one
 virtual address per network, which one member holds at a time, so that a
 member that fails costs the clients a few seconds and nothing else. What the
 two members have to share beyond the address is the leases: a client that
@@ -62,8 +68,8 @@ What holds the pair's virtual address is not Kea's. The owner decided on
 **A router pair's members share their leases through Kea's own High
 Availability hook, in hot standby, over mutual TLS on the network itself,
 each member proving itself with a certificate of an authority that belongs
-to the pair alone. Nothing else runs between them, and a router depends on
-no other machine for its operation, nor on its own vault and keyring to
+to the pair alone. Nothing else runs between them, and a machine that
+serves networks depends on no other machine for its operation, nor on its own vault and keyring to
 serve: a member that is given no certificate serves alone as the primary,
 and not at all as the standby. Until the network subsystem's VRRP engine
 holds the pair's addresses and DHCP's failover is gated on it, a pair is
@@ -207,7 +213,8 @@ read, assembled and tested, and refused where it would be built.**
   alarm. Where the primary alone is given none and the standby is given
   its own, the standby never reaches its partner and serves too
   ([below](#limitations)).
-- **No dependency.** A router's forwarding, DHCP, DNS, clock and firewall
+- **No dependency.** The forwarding, DHCP, DNS, clock and firewall of a
+  machine that serves networks
   run with no database, no k3s, no management service and no other machine
   of the project; threat feeds are fetched from their publishers and fail
   open. The audit of 2026-12-20 found no built code that breaks this
@@ -467,7 +474,7 @@ word.
 - **Kea's own failure detection accepted** (Q3, (a)), with that alarm.
 - **Hot standby by default** (Q4, (b)); load balancing only above a
   measured capacity of one Kea (roadmap M5.122).
-- **A router is always its own machine** (Q5, (a)): a router run as a
+- **A machine that serves networks is never a KubeVirt guest** (Q5, (a)): one run as a
   KubeVirt guest depends on k3s by definition, so the guest cases of
   roadmap M11.2, M11.14 and [decision 0079](0079-a-guest-s-vault-key-in-two-halves.md)
   do not apply to a router.

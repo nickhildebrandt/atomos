@@ -7,7 +7,7 @@
 // and a replicated block disk is not offered. Not built yet: every part
 // but the refusal is planned.
 
-digraph "Where a service's state lives when its servers can be replaced" {
+digraph "Where a service's state lives when its machines can be replaced" {
     node [class="planned"];
     edge [class="planned"];
 
@@ -19,10 +19,10 @@ digraph "Where a service's state lives when its servers can be replaced" {
         class="atomos";
         postgresql [label="PostgreSQL\nquorum-synchronous replicas", class="store planned"];
         valkey [label="Valkey\nreplicas and Sentinel", class="store planned"];
-        s3 [label="S3 store\nobjects spread over servers", class="store planned"];
+        s3 [label="S3 store\nobjects spread over machines", class="store planned"];
     }
 
-    volume [label="A volume atomos copies\nto other servers, with a stated loss", class="accent store planned"];
+    volume [label="A volume atomos copies\nto other machines, with a stated loss", class="accent store planned"];
     disk [label="A replicated block disk\nnot offered", class="refused"];
 
     workloads -> postgresql [label="transactions"];

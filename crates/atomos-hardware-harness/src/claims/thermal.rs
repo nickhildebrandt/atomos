@@ -77,12 +77,12 @@ pub const REQUIREMENTS: [&str; 2] = ["M22.33", "0263"];
 /// Seconds of load where none are given.
 pub const SECONDS: u32 = 30;
 
-/// The longest load, in seconds: ten minutes. A laptop's processor
-/// package reaches its sustained power limit within seconds and its heat
-/// sink and chassis settle within minutes -- their thermal time constants
-/// are minutes, not hours -- so ten minutes reach the steady state the
-/// claim is about; a longer load measures nothing more and only keeps the
-/// machine near its limits.
+/// The longest load, in seconds: ten minutes, the cap. A processor package
+/// reaches its sustained power limit within seconds, and a heat sink's
+/// temperature settles within minutes -- its thermal time constant is
+/// minutes, not hours -- so ten minutes reach the steady state the claim is
+/// about; a longer load measures nothing more and only keeps the machine
+/// near its limits.
 pub const MOST: u32 = 600;
 
 /// How far below its lowest hot or critical trip a zone must stay, in

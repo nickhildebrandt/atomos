@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A kiosk's page and the machine's memory (Q-229, measurement 0193 as
-//! amended 2026-12-24): a kiosk is a seat session, and what it shows is the
-//! machine's work, held to what the logins together may hold -- three fifths
+//! amended 2026-12-24): a kiosk is a seat session, and what it shows runs as
+//! logins do, held to what the logins together may hold -- three fifths
 //! in memory and three twentieths more in swap -- where measurement 0052's
 //! quarter is every other machine's.
 //!

@@ -61,7 +61,7 @@ is reached by naming the network it reaches into (Q-336).
 | `name` | string | **The project's**: the machine's entry in `atomos.project.yaml`, never its file. Identifies the build and is its host name, and is written into the image's identity — so renaming re-runs that step and every one after it |
 | `description` | string | For a human reader: the machine's name for a person ([identity](../modules/identity.md)) |
 | `variables` | list | Values looked up once, before anything is built: a list of entries, each a `name` and one of `value`, `file` or `command`, each usable in the project's or machine's file as `${name}` ([below](#one-thing-a-configuration-may-look-up)) |
-| `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block, and each a choice ([decision 0100](../decisions/0100-no-implicit-choices.md)): the console's keyboard layout, written on every machine -- `us` the recommendation, which `atomos init` writes --; the locale, written on every machine -- `C.UTF-8` recommended where nobody sits at it, a person's language where people use it --; and `sleep`, written on a machine that provides nothing and refused on one that provides something, which never sleeps: `allowed`, the recommendation, or `never`, the lid, the keys and idling ignored ([sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
+| `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block, and each a choice ([decision 0100](../decisions/0100-no-implicit-choices.md)): the console's keyboard layout, written on every machine -- `us` the recommendation, which `atomos init` writes --; the locale, written on every machine -- `C.UTF-8` recommended, the same on every machine and in every log, a person's language where a desktop session is configured --; and `sleep`, written on a machine that provides nothing and refused on one that provides something, which never sleeps: `allowed`, the recommendation, or `never`, the lid, the keys and idling ignored ([sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal, quoted; absent is Git's: `0644`, or `0755` for a source its owner may execute; required for an absolute `from`), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`; `service`, whether it is a program's account or a person's, a fact written on every account; `groups`; and `shell`, a choice written on a person's account -- `/bin/bash` the recommendation -- and refused on a program's, which has none |
@@ -329,8 +329,8 @@ this machine*, and what that means in packages is the
 | `wifi` | A wireless card: the firmware, what the backend authenticates with, and the country it may transmit in |
 | `bluetooth` | A Bluetooth controller: BlueZ, confined, pairing with Secure Connections wherever the device has them and only when a person asks, visible to others only when a person asks, two minutes by default and five at most; the controllers' firmware; beside `audio`, PipeWire's Bluetooth plugin and its codecs |
 
-**Nothing is on by default**, which is the whole of §12c: a server image names no
-category and carries no graphics stack. And nothing a category does is a removal
+**Nothing is on by default**, which is the whole of §12c: a machine that names no
+category carries no graphics stack. And nothing a category does is a removal
 — the Debian kernel keeps every module it shipped either way.
 
 Three graphics categories rather than one because that is how the free drivers are
@@ -366,7 +366,7 @@ A site's `position` and its rooms' are the project's own data: where the
 project meant its machines to stand, for managing them -- the fleet, the
 risk analysis, physical security. `radius` is how far the true place may be
 from the point, a distance: `10m` for a room, a few hundred metres for a
-campus. A room is a failure domain too, and a machine names the room it
+campus. A room is a part of a site and a failure domain, and a machine names the room it
 stands in. None of it reaches a machine: it says where a machine should be,
 not where it is.
 
@@ -854,7 +854,7 @@ code cannot drift.
 | | |
 | --- | --- |
 | [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gw01.atomos.yaml) | A router and application host: three networks -- its administrators' own among them, which versions are pushed from -- a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
-| [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml) | The other end of the range: installed, no pools, no SSH, one network it does not run, and one page on its screen |
+| [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml) | Installed, no pools, no SSH, one network it does not run, and one page on its screen |
 | [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A virtual machine with a pool for work, whose disk the installer writes as the one raw image every hypervisor imports, with a partition per pool |
 | [`laptop-desktop/`](../../examples/laptop-desktop/atomos.project.yaml), [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml) | A person's laptop: the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and the home on its work disk, a btrfs subvolume, so that it outlives a start -- [how it is installed](../planning/the-laptop-desktop.md) |
 | [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../cli.md#a-project-its-machines-told-of-each-other)) |

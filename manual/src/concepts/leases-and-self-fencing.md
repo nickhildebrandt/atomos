@@ -5,8 +5,8 @@ area: storage
 
 # Leases, self-fencing and generations
 
-A volume atomos replicates must never be written by two servers, through
-every partition, pause, hang, clock fault and lost answer -- and a server
+A volume atomos replicates must never be written by two machines, through
+every partition, pause, hang, clock fault and lost answer -- and a machine
 whose network merely falters must not cause a failover. atomos holds both
 with three mechanisms that
 [Quorum, consensus and split brain](../foundations/availability/quorum-and-consensus.md)
@@ -16,20 +16,20 @@ holds each holder to. This page explains how atomos combines them, with the
 numbers it uses, and what is proved and what is not.
 
 The rules are built, as a library that decides and does nothing, and
-proved by a model check. The node agent on each server that carries them
+proved by a model check. The node agent on each machine that carries them
 out, `atomos-holder`, and the agreement between sites are planned.
 
-## One Lease per workload, held by the server
+## One Lease per workload, held by the machine
 
 Each workload with a class-C volume has one Kubernetes Lease, which covers
 all of its volumes, so that they fail over together. The Lease is held by
-`atomos-holder`, a service on every server, never by the workload: the
+`atomos-holder`, a service on every machine, never by the workload: the
 agent is what can make a dataset writable, so it is what must hold the
 right to, and the workload holds no credential for Kubernetes' API.
 
 Every change of the Lease is a compare-and-swap: a write that names the
 version of the record it read, and fails where another write came first.
-Two servers that try to take a volume at the same moment cannot both
+Two machines that try to take a volume at the same moment cannot both
 succeed.
 
 ## The generation
@@ -38,7 +38,7 @@ The Lease counts its holders in `leaseTransitions`. An admission policy in
 Kubernetes' API makes that count a **fencing token**: on every write, it
 may rise by exactly one when the holder changes, and not otherwise, and
 the new holder must be one of the volume's machines. The API server itself
-then refuses a count that goes backwards, and a server that holds no copy
+then refuses a count that goes backwards, and a machine that holds no copy
 cannot take the Lease.
 
 The generation is a pair: the site's token, which rises with every switch
@@ -55,13 +55,13 @@ that succeeds, it believes it holds the volume for the Lease's **fifteen
 seconds**, less a margin for clocks that run slow, less a second for its
 own stop: 13.985 seconds, counted from the moment it sent the renewal, not
 the moment the answer came. Every time is read from `CLOCK_BOOTTIME`, the
-clock that counts since the server started, through a suspend too, and
+clock that counts since the machine started, through a suspend too, and
 that no time server steps: a wall clock stepped by an hour changes
 nothing.
 
 {{#diagram leases-and-self-fencing}}
 
-When the belief would run out without a newer renewal -- the server cut
+When the belief would run out without a newer renewal -- the machine cut
 off, the API unanswered -- the holder **fences itself**, and it does so
 early: a whole watchdog interval before the belief ends. A renewal that
 fails is retried at the next; an outage of the API of up to 6.985 seconds
@@ -95,13 +95,13 @@ at build.
 
 A copy takes the volume over only when four things hold at once:
 
-- **Kubernetes declared the holder's server lost.** The Lease alone never
+- **Kubernetes declared the holder's machine lost.** The Lease alone never
   starts a failover: a transient outage of the API that delays a renewal
   would otherwise turn into a failover that loses data.
 - **The copy itself saw the record unchanged** for 16.015 seconds on its
   own boot clock: the Lease's fifteen seconds, with a margin for a clock
   that runs fast and a second more.
-- **No other server reports a newer copy** than its own.
+- **No other machine reports a newer copy** than its own.
 - **Its compare-and-swap succeeds**, naming it and raising the generation
   by one.
 
@@ -115,7 +115,7 @@ holder ever took is taken without the verdict and the wait.
 An agent that finds the Lease naming it -- at start, or after it took it
 -- writes the record once more and promotes the volume only on that
 answer: it loads the volume's key, sets the datasets writable, mounts them
-and releases the workload to its server. An answer that leaves less than a
+and releases the workload to its machine. An answer that leaves less than a
 watchdog interval of belief -- the machine frozen between the write and
 its answer -- promotes nothing. Every write carries the time of the
 renewal, so that no write leaves the record as it was: a record written
@@ -124,9 +124,9 @@ see as a renewal.
 
 ### Nothing mounted at boot
 
-A class-C dataset is never mounted when a server starts, and a virtual
+A class-C dataset is never mounted when a machine starts, and a virtual
 machine's disk is not even a device, until the agent has confirmed the
-Lease. A server that returns after a failover finds the Lease naming
+Lease. A machine that returns after a failover finds the Lease naming
 another holder, or a higher generation than it recorded, and becomes a
 copy, keeping its divergent data aside, as
 [Replication and failover](replication-and-failover.md) explains.
@@ -134,9 +134,9 @@ copy, keeping its divergent data aside, as
 ### Where the workload may start
 
 The workload's pod is held back from scheduling by a gate,
-`atomos.dev/holder`, until the holder's agent narrows it to its own server
-and removes the gate. The volume can be staged on a server only while that
-server's agent holds the Lease: the last check on the server itself. A
+`atomos.dev/holder`, until the holder's agent narrows it to its own machine
+and removes the gate. The volume can be staged on a machine only while that
+machine's agent holds the Lease: the last check on the machine itself. A
 lost holder's pod object, which would keep a virtual machine from being
 started elsewhere, is deleted by the successor once it holds the Lease,
 which proves that the old holder has stopped.

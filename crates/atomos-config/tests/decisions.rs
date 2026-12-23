@@ -805,7 +805,7 @@ fn what_is_filtered_before_the_connection_tracker_is_said_where_it_is_derived() 
 
 #[test]
 fn a_seat_session_says_what_its_logins_hold_of_the_memory_and_why() {
-    // Measurement 0193: the person's session is the machine's work, so its
+    // Measurement 0193: the seat session runs as logins do, so its
     // logins hold all but the services' floor -- said with the line of the
     // desktop session it follows from.
     let decisions = decided(indoc! {"
@@ -852,7 +852,7 @@ fn a_seat_session_says_what_its_logins_hold_of_the_memory_and_why() {
     assert!(
         memory
             .because
-            .starts_with("the kiosk, line 5, makes what the machine's seat shows")
+            .starts_with("the kiosk, line 5, runs as logins do")
             && memory.because.contains("measurement 0193"),
         "{memory:?}"
     );

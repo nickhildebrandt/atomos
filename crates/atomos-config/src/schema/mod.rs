@@ -80,8 +80,9 @@ pub use vault_ref::VaultRef;
 #[derive(Debug)]
 pub struct Config {
     /// Identifies the build. Mixed into the cache chain, so renaming it forks a
-    /// fresh chain rather than invalidating the old one.
-    pub name: Spanned<String>,
+    /// fresh chain rather than invalidating the old one. Its machine's name:
+    /// identity alone, never read for what it says ([`crate::name`]).
+    pub name: Spanned<crate::name::MachineName>,
 
     /// The one domain this instance answers under, inside and out. Networks
     /// take subdomains below it.
@@ -355,7 +356,7 @@ pub struct Config {
 impl Config {
     /// The person whose home a mount of `mounts` holds, with the mount: a
     /// home that outlives a start on a machine that keeps nothing of its
-    /// own, as a laptop's on its work disk.
+    /// own, as a home on a disk of its own.
     #[must_use]
     pub fn mounted_homes(&self) -> Vec<(&Mount, &User)> {
         self.mounts
@@ -824,7 +825,9 @@ impl Config {
         }
         self.hostname
             .as_ref()
-            .map_or(self.name.value.as_str(), |hostname| hostname.value.as_str())
+            .map_or(self.name.value.host_name(), |hostname| {
+                hostname.value.as_str()
+            })
     }
 
     /// The name the networks it provides know it by: its pair's, where it

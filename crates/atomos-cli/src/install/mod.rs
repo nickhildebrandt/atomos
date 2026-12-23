@@ -764,7 +764,7 @@ pub(crate) fn proof_beside<'a>(
         &atomos_update::verifier::Ed25519 {
             administrators: &published.administrators,
         },
-        (&published.project, &config.name.value),
+        (&published.project, &config.name.value.to_string()),
     )
     .with_context(|| {
         format!(

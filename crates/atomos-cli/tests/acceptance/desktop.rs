@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A desktop machine as its person finds it (roadmap M12.1): started under
-//! Secure Boot straight into the person's session, the compositor serving
-//! on the machine's screen -- how long after the kernel's start said, and
-//! measured apart on a quiet machine (measurement 0208) -- and every app of
-//! the kit drawing its window there, each held, alone on the screen, to a
-//! reference picture of the screen.
+//! A machine with a desktop session, as its person finds it (roadmap M12.1):
+//! started under Secure Boot straight into the person's session, the
+//! compositor serving on the machine's screen -- how long after the kernel's
+//! start said, and measured apart on a quiet machine (measurement 0208) --
+//! and every app of the kit drawing its window there, each held, alone on
+//! the screen, to a reference picture of the screen.
 
 #![expect(
     clippy::print_stdout,
@@ -29,7 +29,7 @@ use super::building::{
 use super::desktop_memory::readout;
 use super::desktop_overview::{course, watched};
 use super::kept::with_ssh_forwarded;
-use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in, logged_in_as};
+use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
 use super::memory_budgets;
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
@@ -129,7 +129,7 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 pub(crate) fn a_desktop_project(at: &Path, public: &str) -> PathBuf {
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
-            "{}\ndesktop:\n  users: [ada]\npackages: [socat]\n",
+            "{}\ndesktop:\n  users: [ada]\npackages: [socat]\n{SLEEPS}",
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });

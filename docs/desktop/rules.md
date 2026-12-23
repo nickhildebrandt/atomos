@@ -902,7 +902,7 @@ GTK's `Center` covers every app.
   `cargo` and `npm`. The person's own commands are the person's: they are
   protected around, never confined. Roadmap M22.3 gives these tools a
   confinement class of their own and tests the developer workflows; ptrace
-  scope is 1 on desktop images and 2 elsewhere (Q-577, the coordinator's
+  scope is 1 where a desktop session is configured and 2 elsewhere (Q-577, the coordinator's
   decision of 2026-12-20, which follows from this rule).
 - **R18.5 Which layer confines what** (Q-576: the coordinator's decision
   of 2026-12-20 19:25, delegated by the owner the same evening, refined at
@@ -911,7 +911,7 @@ GTK's `Center` covers every app.
     AppArmor, with profiles generated at the build from the module's unit
     description and a QEMU trace, compiled against the image's kernel and
     enforced with breakers; Debian's profiles that only name a program are
-    not shipped. On a desktop the trusted session services -- the
+    not shipped. With a desktop session the trusted session services -- the
     compositor, the keyring, PipeWire, the portals and the login stack, the
     most valuable targets -- each get a full generated profile.
   - **Apps and helpers** are confined by the atomos sandbox -- namespaces
@@ -1131,7 +1131,7 @@ test kit's conformance check holds every app to it.
   `gtk-interface-reduced-motion`, which GTK 4.18 does not have; until the
   toolkit has it, "reduce" means "off" (decision 0257).
 - **R20.11 Frames.** A transition draws every frame of its duration at
-  60 Hz on the laptop class within R20.2's budget. The kit's tests record
+  60 Hz on hardware of the test laptop's class within R20.2's budget. The kit's tests record
   each kind's frames and the app's work for each from GDK's frame clock
   (`atomos_desktop_testkit::motion::recorded`) on the headless display,
   and say them; they gate that the transition is drawn, not its budget,
@@ -1208,11 +1208,11 @@ the shell's or Settings' block before it lands, in the kind named.)*
     well; background work started from Console runs at a lower CPU weight
     by itself (DQ-20 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)).
   - Lock before sleep ≤ 200 ms, the flip waited for; the first frame after
-    resume is the lock screen, ≤ 1.0 s on the laptop (R22.48, SP-15,
+    resume is the lock screen, ≤ 1.0 s on the test laptop (R22.48, SP-15,
     SP-17).
   - Power-off after an hour of continuous standby -- any wake by the
     person starts the hour again -- on AC as on battery, with a visible
-    hint that the laptop shuts down after an hour asleep; a held
+    hint that the machine powers off after an hour asleep; a held
     `shutdown` block inhibitor defers it without limit, and a critical
     battery still powers off, UPower's `CriticalPowerAction` (DQ-6 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20); SP-18).
   - A discrete GPU is never kept awake (R22.49).

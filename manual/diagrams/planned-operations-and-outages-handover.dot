@@ -2,10 +2,10 @@
 //
 // Planned operations and outages
 // (manual/src/concepts/planned-operations-and-outages.md, decision 0127
-// rule 8): how a drain hands a volume atomos replicates to another server
+// rule 8): how a drain hands a volume atomos replicates to another machine
 // without loss. Not built yet: every step is planned.
 
-digraph "How a drain moves a replicated volume to another server without loss" {
+digraph "How a drain moves a replicated volume to another machine without loss" {
     node [class="planned"];
     edge [class="planned"];
 
