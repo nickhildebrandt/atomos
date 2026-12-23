@@ -1540,7 +1540,8 @@ inherited from the workspace, each by the crate it is:
   waits out a failure to accept. Today it links the hypervisor,
   `atomos-image` and the journal's crate, and, for the D-Bus bus of a
   test's own, `atomos-bus`, the broker it hosts, and `atomos-dbus`, its
-  client; the table in `ci/legacy.sh` permits those edges alone: one to
+  client, and, for the stand-in resolvers of a network of a test's own,
+  `atomos-dns`, DNS's wire format (decision 0271); the table in `ci/legacy.sh` permits those edges alone: one to
   `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
@@ -2287,7 +2288,17 @@ a linked module to whatever it points at.
     reach a crate's private items — atomos-syscall's `kms` tests make the
     buffers they scan out through its `raw` module — is a module of the
     file's `mod tests` behind the same `#[cfg(feature = "…")]`, and so
-    are the private helpers only it calls.
+    are the private helpers only it calls. **A test whose program asks
+    the world by itself** -- `atomos validate` asks every resolver a
+    configuration names whether it answers -- runs in a network of its
+    own: its target is `harness = false`, and its `main` is
+    `atomos_testkit::network_namespace::run`, which enters a user and a
+    network namespace before any thread is made, the loopback alone, with
+    the testkit's stand-ins answering at the addresses the program asks
+    and no route beyond them. The program's own probe runs and always
+    says the same; a switch in the program or a filter on its output is
+    never the way (the documentation's transcripts, red by chance in nine
+    lanes, 2026-12-23).
 34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
     through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
     256); a test sets its own only with `ProptestConfig::with_cases` and a

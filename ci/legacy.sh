@@ -1473,8 +1473,11 @@ check_dependency_direction() {
         # archive it publishes OSV's records in, by the one writer (decision
         # 0135; the review of M4.74, 2026-12-21, item 2). And the D-Bus bus
         # of a test's own: atomos's own broker, which it hosts, and its
-        # client (the owner, 2026-12-22; CONTRIBUTING §7).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus"
+        # client (the owner, 2026-12-22; CONTRIBUTING §7). And the stand-in
+        # resolvers of a network of a test's own, which read and answer DNS
+        # by the one crate of its wire format (decision 0271; 2026-12-23,
+        # M0.262).
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns"
         "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the

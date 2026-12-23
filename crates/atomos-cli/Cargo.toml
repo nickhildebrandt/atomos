@@ -82,6 +82,13 @@ section = "admin"
 name = "atomos"
 path = "src/main.rs"
 
+# The documentation's transcripts, run in a network of their own: its
+# `main` enters the network before any thread is made
+# (atomos_testkit::network_namespace).
+[[test]]
+name = "documented"
+harness = false
+
 [dependencies]
 anyhow = { workspace = true }
 # What `atomos brake` signs, and holds to the project (decision 0097).

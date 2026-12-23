@@ -20,6 +20,17 @@
 //! - **What is not run:** a transcript of a command that builds, boots,
 //!   writes a key or asks a person. Each is named in this test's output, so
 //!   that what is not run here is never a silent count.
+//! - **The network it runs in:** one of its own
+//!   (`atomos_testkit::network_namespace`), entered by `main` before any
+//!   thread is made. `atomos validate` asks every resolver a configuration
+//!   names whether it answers; there the examples' resolvers are stand-ins
+//!   of the test's own that answer ([`RESOLVERS`]), and nothing beyond the
+//!   loopback is reached, so a transcript says the same whatever the
+//!   machine's network: what is left of the world is the test's own
+//!   process answering within the probe's patience of 1.5 s, which held in
+//!   48 runs of 48 at a load of twice the processors. A resolver that is
+//!   silent is said as a note, and the note's words are held by a test of
+//!   their own.
 
 #[expect(
     dead_code,
@@ -27,12 +38,53 @@
 )]
 mod common;
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
+use atomos_testkit::network_namespace::{Resolver, Test};
 use atomos_testkit::timeout::Timeout;
 
 use common::manual::{Block, blocks_of, reader};
 use common::transcript::{Shown, held};
+
+/// The resolvers the documentation's and the examples' configurations
+/// name, Quad9's two, each answering; and one that never answers, at an
+/// address of the documentation's range (RFC 5737), for the test of the
+/// note a silence is said as.
+const RESOLVERS: [Resolver; 3] = [
+    Resolver::Answering(IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9))),
+    Resolver::Answering(IpAddr::V4(Ipv4Addr::new(149, 112, 112, 112))),
+    Resolver::Silent(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53))),
+];
+
+fn main() -> ExitCode {
+    atomos_testkit::network_namespace::run(
+        &RESOLVERS,
+        &[
+            Test {
+                name: "every_transcript_the_documentation_shows_is_run_or_named",
+                body: every_transcript_the_documentation_shows_is_run_or_named,
+            },
+            Test {
+                name: "a_transcript_is_run_where_its_commands_read_nothing_but_files",
+                body: a_transcript_is_run_where_its_commands_read_nothing_but_files,
+            },
+            Test {
+                name: "a_file_named_alone_is_the_one_a_page_shows_under_its_name",
+                body: a_file_named_alone_is_the_one_a_page_shows_under_its_name,
+            },
+            Test {
+                name: "a_transcript_that_cannot_be_run_or_says_another_thing_is_named",
+                body: a_transcript_that_cannot_be_run_or_says_another_thing_is_named,
+            },
+            Test {
+                name: "a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes",
+                body: a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes,
+            },
+        ],
+    )
+}
 
 /// The brain, `docs/`: its pages, and the projects of `docs/listings/` its
 /// transcripts run on -- by the path ci/affected.py reads to run this test
@@ -211,7 +263,6 @@ fn transcripts(blocks: &[Block]) -> Vec<(&Block, Vec<Shown>)> {
         .collect()
 }
 
-#[test]
 fn every_transcript_the_documentation_shows_is_run_or_named() {
     let blocks = every_block(&pages());
     let (mut run_here, mut wrong, mut elsewhere) = (0, Vec::new(), Vec::new());
@@ -248,7 +299,6 @@ fn documentation_page(text: &str) -> Vec<Block> {
     blocks_of(Path::new("docs/test.md"), text)
 }
 
-#[test]
 fn a_transcript_is_run_where_its_commands_read_nothing_but_files() {
     let words = |line: &str| -> Vec<String> { line.split(' ').map(str::to_owned).collect() };
     for command in [
@@ -288,7 +338,6 @@ fn a_transcript_is_run_where_its_commands_read_nothing_but_files() {
     assert_eq!(read[1].1.len(), 2, "every command of a block");
 }
 
-#[test]
 fn a_file_named_alone_is_the_one_a_page_shows_under_its_name() {
     let found = documentation_page(
         "# A\n\n```yaml\n# gw.yaml\nname: gw\n```\n\n```yaml\n# twice.yaml\n```\n\n\
@@ -351,7 +400,6 @@ fn a_file_named_alone_is_the_one_a_page_shows_under_its_name() {
     );
 }
 
-#[test]
 fn a_transcript_that_cannot_be_run_or_says_another_thing_is_named() {
     let found = documentation_page(
         "# A\n\n```\n$ atomos validate examples/nowhere\n```\n\n\
@@ -391,4 +439,59 @@ fn a_transcript_that_cannot_be_run_or_says_another_thing_is_named() {
             stated[0]
         );
     }
+}
+
+/// What `atomos validate` says of a resolver that takes the question and
+/// says nothing, in the words a reader is shown: a note, never an error,
+/// and of that resolver alone -- the office's gateway, its first resolver
+/// the network's silent stand-in and its second Quad9's, which answers.
+fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
+    let own = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let project = own.path().join("office");
+    std::fs::create_dir(&project).expect("the project's directory");
+    for entry in std::fs::read_dir(Path::new(EXAMPLES).join("office")).expect("the office") {
+        let entry = entry.expect("listed");
+        std::fs::copy(entry.path(), project.join(entry.file_name())).expect("copied");
+    }
+    let gateway = project.join("gw01.atomos.yaml");
+    let written = std::fs::read_to_string(&gateway).expect("the gateway's file");
+    let asked = "  upstream: [9.9.9.9, 149.112.112.112]\n";
+    assert_eq!(written.lines().nth(53), Some(asked.trim_end()), "line 54");
+    std::fs::write(
+        &gateway,
+        written.replace(
+            asked,
+            "  upstream: [192.0.2.53, 9.9.9.9]\n  tls_name: dns.quad9.net\n",
+        ),
+    )
+    .expect("the gateway's resolvers");
+    let home = own.path().join("home");
+    std::fs::create_dir(&home).expect("a home of the reader's own");
+
+    let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, &home)
+        .args(["validate", "gw01.atomos.yaml"])
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(ran.status.success(), "{said}");
+    let lines: Vec<&str> = said.lines().collect();
+    let noted: Vec<[&str; 2]> = lines
+        .windows(2)
+        .filter(|pair| pair[0].ends_with("did not answer from this machine"))
+        .map(|pair| [pair[0], pair[1]])
+        .collect();
+    assert_eq!(
+        noted,
+        [[
+            "note: 192.0.2.53 did not answer from this machine",
+            "      from dns.upstream:54; the machine that boots this image is on a different \
+             network than the one that built it, so this is worth knowing and not worth \
+             stopping for. The image claims it can reach this resolver, and that claim is \
+             checked on the machine itself",
+        ]],
+        "{said}"
+    );
 }
