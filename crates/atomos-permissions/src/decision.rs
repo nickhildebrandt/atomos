@@ -5,9 +5,14 @@
 //!
 //! In this order, the first that answers deciding:
 //!
-//! 1. **The project's grant**, for an app or a service of the image, told
-//!    by its identity: granted, with no prompt. The person's word does not
-//!    undo it; the privacy page shows it as the project's.
+//! 1. **The project's grant**, told by identity: granted, with no prompt.
+//!    On a machine with persons it is a service's alone, and never a
+//!    sensor: the person at the machine alone allows an app anything and
+//!    anybody a sensor (the owner, 2026-12-22, ~22:29), which the project's
+//!    table cannot hold ([`crate::table::Machine`]). On a machine without a
+//!    person it is what the project declares of its apps and services. The
+//!    person's word does not undo it; the privacy page shows it as the
+//!    project's.
 //! 2. **A service of the image** the project did not grant: denied. A
 //!    system service has no person to ask.
 //! 3. **The person's answer**, for an app, a unit or a program: granted as
@@ -89,12 +94,13 @@ pub struct Tables<'a> {
 
 /// A table handed where one of the other origin belongs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{given} was handed where {expected} belongs")]
-pub struct Misplaced {
-    /// The table's origin.
-    pub given: Origin,
-    /// The origin that belongs there.
-    pub expected: Origin,
+pub enum Misplaced {
+    /// A table not the project's, where the project's belongs.
+    #[error("{0} was handed where the project's table belongs")]
+    Project(Origin),
+    /// A table not a person's, where a person's belongs.
+    #[error("{0} was handed where a person's table belongs")]
+    Person(Origin),
 }
 
 /// A change the person's table does not take.
@@ -116,13 +122,11 @@ impl<'a> Tables<'a> {
     ///
     /// [`Misplaced`] for a table of the other origin in either place.
     pub fn new(project: &'a Table, person: &'a Table, once: &'a Once) -> Result<Self, Misplaced> {
-        for (table, expected) in [(project, Origin::Project), (person, Origin::Person)] {
-            if table.origin() != expected {
-                return Err(Misplaced {
-                    given: table.origin(),
-                    expected,
-                });
-            }
+        if !matches!(project.origin(), Origin::Project(_)) {
+            return Err(Misplaced::Project(project.origin()));
+        }
+        if person.origin() != Origin::Person {
+            return Err(Misplaced::Person(person.origin()));
         }
         Ok(Self {
             project,
@@ -243,17 +247,32 @@ mod tests {
     use crate::once::Once;
     use crate::resource::{Access, Resource};
     use crate::subject::Subject;
-    use crate::table::{Answer, Key, Origin, Refused, Table};
+    use crate::table::{Answer, Key, Machine, Origin, Refused, Table};
 
     fn key(subject: &str, resource: Resource) -> Key {
         Key::new(Subject::from_str(subject).unwrap(), resource, None).unwrap()
     }
 
-    const PROJECT: &str = "app:org.gnome.Weather location approximate\n\
-                           service:atomos-forecasts.service location precise\n";
+    /// A machine with persons: the project grants a service what is no
+    /// sensor, and nothing else.
+    const ATTENDED: &str = "service:atomos-alarms.service notifications allowed\n";
+
+    /// A machine without a person -- a doorbell, a kiosk with no login: the
+    /// project declares what its programs reach.
+    const UNATTENDED: &str = "app:org.example.Kiosk location approximate\n\
+                              service:doorbell.service location precise\n\
+                              service:doorbell.service camera allowed\n";
 
     fn project() -> Table {
-        Table::read(PROJECT.as_bytes(), Origin::Project).unwrap()
+        Table::read(ATTENDED.as_bytes(), Origin::Project(Machine::WithPersons)).unwrap()
+    }
+
+    fn unattended() -> Table {
+        Table::read(
+            UNATTENDED.as_bytes(),
+            Origin::Project(Machine::WithoutPerson),
+        )
+        .unwrap()
     }
 
     fn decided(person: &Table, once: &Once, key: &Key, asked: Access) -> Verdict {
@@ -265,14 +284,47 @@ mod tests {
         )
     }
 
+    /// `key`'s verdict on a machine without a person.
+    fn declared(person: &Table, key: &Key, asked: Access) -> Verdict {
+        let project = unattended();
+        let once = Once::new();
+        decide(Tables::new(&project, person, &once).unwrap(), key, 1, asked)
+    }
+
     #[test]
     fn a_service_the_project_grants_has_it_without_a_prompt() {
         let person = Table::new(Origin::Person);
-        let forecasts = key("service:atomos-forecasts.service", Resource::Location);
+        let alarms = key("service:atomos-alarms.service", Resource::Notifications);
         assert_eq!(
-            decided(&person, &Once::new(), &forecasts, Access::Whole),
+            decided(&person, &Once::new(), &alarms, Access::Whole),
             Verdict::Granted(Access::Whole, Source::Project)
         );
+        let doorbell = key("service:doorbell.service", Resource::Camera);
+        assert_eq!(
+            declared(&person, &doorbell, Access::Whole),
+            Verdict::Granted(Access::Whole, Source::Project)
+        );
+    }
+
+    /// Requirement: on a machine with persons no service has a sensor and
+    /// no app anything the person did not allow, whatever a project wrote
+    /// (the owner, 2026-12-22, ~22:29). Technique: the sensors of a service
+    /// and an app, on a machine with persons. Oracle: his words.
+    #[test]
+    fn on_a_machine_with_persons_a_sensor_is_never_the_project_s_grant() {
+        let person = Table::new(Origin::Person);
+        for resource in [Resource::Location, Resource::Camera, Resource::Microphone] {
+            let service = key("service:atomos-forecasts.service", resource);
+            assert_eq!(
+                decided(&person, &Once::new(), &service, Access::Whole),
+                Verdict::Denied
+            );
+            let app = key("app:org.example.Conference", resource);
+            assert_eq!(
+                decided(&person, &Once::new(), &app, Access::Whole),
+                Verdict::Ask
+            );
+        }
     }
 
     #[test]
@@ -297,10 +349,10 @@ mod tests {
     #[test]
     fn the_project_s_grant_holds_whatever_the_person_said() {
         let mut person = Table::new(Origin::Person);
-        let weather = key("app:org.gnome.Weather", Resource::Location);
-        person.set(weather.clone(), Answer::Denied).unwrap();
+        let kiosk = key("app:org.example.Kiosk", Resource::Location);
+        person.set(kiosk.clone(), Answer::Denied).unwrap();
         assert_eq!(
-            decided(&person, &Once::new(), &weather, Access::Whole),
+            declared(&person, &kiosk, Access::Whole),
             Verdict::Granted(Access::Approximate, Source::Project)
         );
     }
@@ -308,9 +360,9 @@ mod tests {
     #[test]
     fn nothing_is_granted_beyond_what_was_asked() {
         let person = Table::new(Origin::Person);
-        let forecasts = key("service:atomos-forecasts.service", Resource::Location);
+        let doorbell = key("service:doorbell.service", Resource::Location);
         assert_eq!(
-            decided(&person, &Once::new(), &forecasts, Access::Approximate),
+            declared(&person, &doorbell, Access::Approximate),
             Verdict::Granted(Access::Approximate, Source::Project)
         );
         let mut once = Once::new();
@@ -439,15 +491,19 @@ mod tests {
         let once = Once::new();
         assert_eq!(
             Tables::new(&person, &person, &once).unwrap_err(),
-            Misplaced {
-                given: Origin::Person,
-                expected: Origin::Project
-            }
+            Misplaced::Project(Origin::Person)
+        );
+        assert_eq!(
+            Tables::new(&person, &person, &once)
+                .unwrap_err()
+                .to_string(),
+            "a person's table was handed where the project's table belongs"
         );
         let error = Tables::new(&project, &project, &once).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "the project's table was handed where a person's table belongs"
+            "the project's table of a machine with persons was handed where a person's table \
+             belongs"
         );
     }
 

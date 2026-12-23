@@ -41,6 +41,25 @@ session, each in a window of its own, and an app you close opens again
 two seconds later, so that every app is always within reach. Alt+Tab
 brings the next window to the front, and Shift+Alt+Tab the one before.
 
+## Camera, microphone, location and the screen
+
+What the computer sees, hears and shows, and where it is, belong to the
+person at it. On a computer people use, only you allow an app to use the
+camera, the microphone, the location or a picture of the screen, at the
+screen, when the app first asks. The project that builds the computer
+never decides it for you: its configuration has no setting that allows
+these or forbids them, and a build that tries one fails and says why. A
+service of the system never has them either.
+
+The question that asks you comes with atomos's protected dialog, a window
+no app can draw over or answer for you, and that dialog is not built yet.
+Until it is, every app that asks for the camera, the microphone, the
+location or the screen is refused.
+
+A machine nobody uses at a screen -- a camera at a door, a kiosk with no
+login, a server -- is different: there the project's configuration says
+which of its programs use which device, as for any other device.
+
 ## What every app has
 
 Every app has a **main menu** in its header bar, the bar at the top of the

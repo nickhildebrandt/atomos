@@ -293,9 +293,11 @@ none.
 The owner's permission model ([decision 0274](0274-one-permission-model-one-store-two-ways-to-grant.md))
 puts the location under one decision for every resource. The grant a
 `Watch` is served by is the permission service's decision for the
-application the portal tells, never a grant the caller names alone; a
-service of the image the project grants the location calls the service for
-itself, judged by its system unit (R22.35 whole) and granted by the
-project's table alone; and `Uses()` is told to the permission service,
+application the portal tells, never a grant the caller names alone. On a
+machine with persons the person at it alone allows the location, and no
+project grants it to an app or a service (the owner, 2026-12-22, ~22:29);
+on a machine without a person, a service of the image the project grants
+the location calls the service for itself, judged by its system unit
+(R22.35 whole) and granted by the project's table alone. `Uses()` is told to the permission service,
 whose feed the top bar and the privacy pages read for every resource
 alike (roadmap M22.175).

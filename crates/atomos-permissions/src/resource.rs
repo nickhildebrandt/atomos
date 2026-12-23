@@ -13,6 +13,11 @@
 //! asks this crate's [`crate::decision`] whether a subject may, and never
 //! decides itself.
 //!
+//! The first four are **sensors** ([`Resource::senses`]): what the machine
+//! perceives of the person and the person's surroundings. On a machine with
+//! persons only the person at it allows them, never a project ahead of time
+//! (the owner, 2026-12-22, ~22:29; [`crate::table::Machine`]).
+//!
 //! Some resources are per object: a grant for another's secrets names
 //! their owner, a grant for a file names the document, a grant for a device
 //! names the device ([`Resource::per_object`]).
@@ -124,6 +129,19 @@ impl Resource {
         matches!(self, Self::Devices | Self::Files | Self::Secrets)
     }
 
+    /// Whether it is a sensor: the location, a camera, a microphone, the
+    /// screen -- what the machine perceives of the person and the person's
+    /// surroundings, which on a machine with persons the person at it alone
+    /// allows (the owner, 2026-12-22, ~22:29: "camera, microphone, location,
+    /// screen and the like").
+    #[must_use]
+    pub fn senses(self) -> bool {
+        matches!(
+            self,
+            Self::Location | Self::Camera | Self::Microphone | Self::Screen
+        )
+    }
+
     /// Whether it may be given coarsened ([`Access::Approximate`]): the
     /// location alone.
     #[must_use]
@@ -203,6 +221,25 @@ mod tests {
         assert_eq!(
             named,
             [Resource::Devices, Resource::Files, Resource::Secrets]
+        );
+    }
+
+    /// Requirement: the sensors are the four the owner named (2026-12-22,
+    /// ~22:29). Technique: every resource, partitioned. Oracle: his words.
+    #[test]
+    fn the_location_a_camera_a_microphone_and_the_screen_are_the_sensors() {
+        let sensors: Vec<Resource> = Resource::ALL
+            .into_iter()
+            .filter(|resource| resource.senses())
+            .collect();
+        assert_eq!(
+            sensors,
+            [
+                Resource::Location,
+                Resource::Camera,
+                Resource::Microphone,
+                Resource::Screen
+            ]
         );
     }
 

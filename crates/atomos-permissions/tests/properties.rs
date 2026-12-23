@@ -13,8 +13,12 @@ use atomos_permissions::history::{History, RECORDS, Record, WINDOW};
 use atomos_permissions::once::Once;
 use atomos_permissions::resource::{Access, Resource};
 use atomos_permissions::subject::{Kind, Subject};
-use atomos_permissions::table::{Answer, Key, Origin, Table};
+use atomos_permissions::table::{Answer, Key, Machine, Origin, Table};
 use proptest::prelude::{Just, Strategy, prop_assert, prop_assert_eq, prop_oneof, proptest};
+
+fn any_machine() -> impl Strategy<Value = Machine> {
+    prop_oneof![Just(Machine::WithPersons), Just(Machine::WithoutPerson)]
+}
 
 fn any_subject() -> impl Strategy<Value = Subject> {
     let named = prop_oneof![
@@ -92,8 +96,9 @@ proptest! {
     fn a_table_written_reads_back_as_itself(
         grants in proptest::collection::vec((any_key(), any_answer()), 0..24),
         project in proptest::bool::ANY,
+        machine in any_machine(),
     ) {
-        let origin = if project { Origin::Project } else { Origin::Person };
+        let origin = if project { Origin::Project(machine) } else { Origin::Person };
         let table = table_of(origin, grants);
         let written = table.written();
         prop_assert_eq!(Table::read(written.as_bytes(), origin), Ok(table));
@@ -103,7 +108,11 @@ proptest! {
     fn any_text_is_a_table_or_refused_and_what_reads_is_its_one_text(
         input in proptest::collection::vec(proptest::num::u8::ANY, 0..256),
     ) {
-        for origin in [Origin::Project, Origin::Person] {
+        for origin in [
+            Origin::Project(Machine::WithPersons),
+            Origin::Project(Machine::WithoutPerson),
+            Origin::Person,
+        ] {
             if let Ok(table) = Table::read(&input, origin) {
                 let written = table.written();
                 prop_assert_eq!(written.as_bytes(), &input[..]);
@@ -131,13 +140,14 @@ proptest! {
     #[test]
     fn nothing_is_granted_beyond_what_was_asked_or_by_the_project_to_the_person_s_own(
         project in proptest::collection::vec((any_key(), any_answer()), 0..12),
+        machine in any_machine(),
         person in proptest::collection::vec((any_key(), any_answer()), 0..12),
         once in proptest::collection::vec((any_key(), 0_u64..3, any_access()), 0..6),
         key in any_key(),
         instance in 0_u64..3,
         asked in any_access(),
     ) {
-        let project = table_of(Origin::Project, project);
+        let project = table_of(Origin::Project(machine), project);
         let person = table_of(Origin::Person, person);
         let mut held = Once::new();
         for (key, instance, access) in once {
@@ -152,6 +162,10 @@ proptest! {
                 if source == Source::Project {
                     prop_assert!(!key.subject().consent_only());
                     prop_assert!(project.answer(&key).is_some());
+                    if machine == Machine::WithPersons {
+                        prop_assert_eq!(key.subject().kind(), Kind::Service);
+                        prop_assert!(!key.resource().senses());
+                    }
                 }
             }
             Verdict::Denied => {}
@@ -180,7 +194,7 @@ proptest! {
             Just(Reply::Never),
         ],
     ) {
-        let project = Table::new(Origin::Project);
+        let project = Table::new(Origin::Project(Machine::WithPersons));
         let mut person = Table::new(Origin::Person);
         let mut once = Once::new();
         let kept = replied(&mut person, &mut once, key.clone(), instance, reply);
@@ -212,7 +226,7 @@ proptest! {
         key in any_key(),
         to in 0_usize..3,
     ) {
-        let project = Table::new(Origin::Project);
+        let project = Table::new(Origin::Project(Machine::WithPersons));
         let mut person = table_of(Origin::Person, person);
         let mut once = Once::new();
         once.allow(key.clone(), 0, Access::Whole);

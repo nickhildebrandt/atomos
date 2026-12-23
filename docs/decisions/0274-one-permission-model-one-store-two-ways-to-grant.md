@@ -2,7 +2,10 @@
 
 **Date:** 2026-12-22 · **Status:** proposed (the owner's decision, voice
 2026-12-22 ~08:50, "like Android and iOS, clean, without duct tape", and
-~12:45, secrets as one of the resources; roadmap M22.173 to M22.175) ·
+~12:45, secrets as one of the resources; amended by the owner, voice
+2026-12-22 ~22:29 and ~22:31: on a machine with persons the person at it
+alone allows, and no project sets or presupposes a person's privacy;
+roadmap M22.173 to M22.175) ·
 **Paragraphs:** §3, §5, §12 · rulebook R18.6, R18.7, R21.2, R21.5, R22.14,
 R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 [0201](0201-the-location-service.md), [0216](0216-a-peer-s-identity-by-its-pidfd.md),
@@ -96,12 +99,25 @@ device to the machine is no app's grant: Q-594 and 0226 stand, and
   and never are kept in the person's table; only this time is held while
   the app's instance runs, never written. Each is changed on the privacy
   pages of Settings, per resource and per app or service.
-- **The project's grant**, for an app or a service the project file
-  declares: built into the signed image as `/etc/atomos/permissions`
-  (the whole root is the verity image, decision 0061), given by the
-  subject's identity, with no prompt. The project only grants; what it does
-  not grant a service does not have, and an app is asked for. A person's
-  word does not undo it: the privacy page shows it as the project's.
+- **The project's grant**, built into the signed image as
+  `/etc/atomos/permissions` (the whole root is the verity image, decision
+  0061), given by the subject's identity, with no prompt -- and bounded by
+  the machine (the owner, voice 2026-12-22 ~22:29 and ~22:31: "always the
+  person in front allows it, never the company or the project ahead of
+  time"; a project "can never set or presuppose a privacy setting").
+  - **On a machine with persons** -- a desktop, a laptop -- the person at
+    it alone allows an app anything, and anybody a sensor: the location, a
+    camera, a microphone, the screen (`Resource::senses`). The project
+    grants the image's services what is no sensor, and nothing else; a
+    project that grants or denies an app anything, or anybody a sensor, is
+    a build error saying why (`Refused::Privacy`, the class the build
+    reports with its message). So no service has a sensor there.
+  - **On a machine without a person** -- a camera appliance, a kiosk with
+    no login, a server -- the project declares what its apps and services
+    reach, as of any device.
+  - The project only grants, on either: what it does not grant a service
+    does not have, and an app is asked for. A person's word does not undo
+    a grant: the privacy page shows it as the project's.
 
 **Never a grant from anything a person may write**: no unit file, no
 drop-in, no environment, no file in the home. A grant written into a
@@ -112,8 +128,8 @@ unit; the QEMU claim of M22.175 proves it on a running machine.
 
 | Kind | Told by | Granted by |
 |---|---|---|
-| `app:<id>` | its sandbox: the unit it runs in below `app.slice`, as `atomos_peer::unit` -- the one reader of an app's unit's name, never spelt a second time -- reads it (0227, as 0239 amends it), never its word, never `.flatpak-info` or a Registry call | the project, or the person |
-| `service:<unit>` | its system unit: under `/usr`, not transient, the pidfd alive (R22.35 whole, M22.2) | the project alone; never asked |
+| `app:<id>` | its sandbox: the unit it runs in below `app.slice`, as `atomos_peer::unit` -- the one reader of an app's unit's name, never spelt a second time -- reads it (0227, as 0239 amends it), never its word, never `.flatpak-info` or a Registry call | the person; on a machine without a person, the project |
+| `service:<unit>` | its system unit: under `/usr`, not transient, the pidfd alive (R22.35 whole, M22.2) | the project alone, never a sensor on a machine with persons; never asked |
 | `unit:<unit>` | a unit of the person's own manager that is no app's -- an image's user unit, or one the person started with `systemd-run --user` (the manager reads units from the image alone, R22.51) -- by its name, never a name `atomos_peer::unit` reads as an app's or a terminal's | the person's consent alone |
 | `transient:<unit>` | a unit the person's manager made at a call (`systemd-run --user`, `StartTransientUnit`), as the unit's `Transient` property says and never as its name looks: any later call may make one of that name doing anything else, so it is held "only this time" alone, never remembered | the person's consent alone, for the instance |
 | `program:<path>` | a program the person runs outside a unit of their own -- a terminal's -- by its executable as the kernel names it, any bytes, written in systemd's escaped form (`\xNN` for every byte that is not printable ASCII, and for the space and the backslash, which the format's fields and the escape take): `T\xc3\xa9l\xc3\xa9chargements/rec` is asked and remembered like any other path | the person's consent alone |
@@ -164,9 +180,14 @@ names only the resource, the object and what is asked.
 
 ### 5. One decision (`atomos_permissions::decision`)
 
-In order, the first that answers deciding: the project's grant for an app
-or a service; a service the project did not grant is denied; the person's
-answer; only this time for the asking instance; else the person is asked.
+In order, the first that answers deciding: the project's grant -- a
+service's that is no sensor on a machine with persons, an app's or a
+service's on a machine without a person; a service the project did not
+grant is denied; the person's answer; only this time for the asking
+instance; else the person is asked. The prompt that asks comes with the
+protected dialog (trusteddialog's blocks, the owner's ~22:27 and ~22:28):
+until it is built, a mediator refuses what the decision would ask, and the
+manual says so.
 Nothing is given beyond what was asked -- an approximate request of a
 precise grant is approximate. **An approximate grant stays approximate**: a
 precise request of it is given the approximate position, and the person is
@@ -273,9 +294,14 @@ The adversary is a malicious process running as the person.
 - **The mediators deciding themselves from a shared library**, without a
   service: the person's table must then be readable and writable by each
   mediator, so by the person's own units -- the same hole.
-- **The project's grant overridable by the person**: Android's managed
-  devices keep an administrator's grant; a project that grants a kiosk's
-  app the camera means it.
+- **The project's grant overridable by the person**: a project that
+  declares a camera for a kiosk with no login means it, and there is no
+  person there to undo it.
+- **A project's sensor grant on a machine with persons**, with an
+  acknowledgement shown to the person (permissionseverywhere's
+  recommendation; Android's device owner may force-allow, Apple's MDM only
+  deny camera and microphone): the owner refused it (~22:29), and then any
+  project setting of a person's privacy, a denial too (~22:31).
 - **"Only this time" written with an expiry**: a file that says "until"
   outlives a crash and a clock step; memory ends with the instance.
 - **GeoClue's or the portal's host app id**: the asker's word.
@@ -286,10 +312,11 @@ The adversary is a malicious process running as the person.
   the table and history formats with their fuzz targets, the decision and
   its property tests. Nothing calls it yet.
 - M22.174: the service, its prompt, the privacy pages, the build writing
-  `/etc/atomos/permissions` from the project file (question 1 below), and
-  the QEMU claims that a service the project grants has the location
-  without a prompt and that a grant written into a person's unit is
-  ignored.
+  `/etc/atomos/permissions` from the project file (question 1 below) --
+  refusing a person's privacy on a machine with persons --, and the QEMU
+  claims that a service the project grants on a machine without a person
+  has the location without a prompt, that no service has it on a machine
+  with persons, and that a grant written into a person's unit is ignored.
 - M22.175: every mediator on the one decision -- the portal's `Location`,
   `Camera`, `Screenshot`, `ScreenCast`, `Background`, `Usb` and
   `GlobalShortcuts`, the location service (its `grant` taken from the
@@ -316,7 +343,9 @@ The adversary is a malicious process running as the person.
    A service's location or camera is the same kind of thing said twice if
    `permissions:` stands beside `devices:`. Recommended: one list per
    service, the resources of 1 and Q-193's device words in it
-   (`permissions: [camera, location: approximate]`), `devices:` not built
+   (`permissions: [camera, location: approximate]` -- on a machine without
+   a person; on one with persons the build refuses a sensor, and no key
+   names a person's app's privacy at all, ~22:31), `devices:` not built
    under its own name. This changes Q-241 (a), which gives services `audio`
    alone, "can record too", and keeps `microphone` and `camera` for the
    browser: the services' words would be `audio` and `microphone` apart,
