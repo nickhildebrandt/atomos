@@ -436,7 +436,8 @@ fn run() -> Result<(), Failure> {
             Priority::Warning,
             &format!(
                 "atomos-init: /run is not mounted in the new root, so systemd is told neither \
-                 the disk the root was laid over nor the image's signed PCR policy: {why}\n"
+                 the disk the root was laid over, the image's signed PCR policy nor the layers' \
+                 bounds of memory: {why}\n"
             ),
         );
     }
@@ -479,6 +480,11 @@ fn run() -> Result<(), Failure> {
     // And how many connections the kernel tracks, before systemd-sysctl
     // sizes its table (measurement 0097).
     connection_table(Path::new(MERGED));
+    // And the base's floor and the workload's bounds, on `/run` before
+    // systemd reads the slices (decision 0152).
+    if run.is_ok() {
+        layers_memory(Path::new(MERGED));
+    }
     carry_over_pseudo_filesystems()?;
     // Kept whole when the rescue shell was asked for: it lives here, for a
     // failure to enter the new root. Once that is entered, this lies under it
@@ -1172,6 +1178,26 @@ fn connection_table(root: &Path) {
             Priority::Warning,
             &format!("atomos-init: the connection table is the kernel's own size, as {why}\n"),
         ),
+    }
+}
+
+/// The base's floor of memory and the workload's bounds on this machine,
+/// laid over the two slices under `root`'s `/run` where the image carries
+/// them ([`atomos_init::layers`]). Bounds that cannot be worked out are
+/// said, and the slices start without them -- the claims `layers:floor` and
+/// `layers:workload_bounded` fail there.
+fn layers_memory(root: &Path) {
+    use atomos_init::layers;
+    if let Some(laid) = layers::lay(root, std::fs::read_to_string("/proc/meminfo")) {
+        let (warned, said) = layers::told(&laid);
+        say(
+            if warned {
+                Priority::Warning
+            } else {
+                Priority::Info
+            },
+            &said,
+        );
     }
 }
 

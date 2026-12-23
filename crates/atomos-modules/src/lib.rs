@@ -36,6 +36,7 @@ pub mod kernel;
 pub mod keyboard;
 pub mod keyring;
 pub mod kiosk;
+pub mod layers;
 pub mod limits;
 pub mod locale;
 pub mod machine_unique;
@@ -110,6 +111,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(bus::Bus),
             Box::new(nss::Nss),
             Box::new(memory::Memory),
+            Box::new(layers::Layers),
             Box::new(sleep::SleepModule),
             Box::new(networkmanager::NetworkManager),
             Box::new(networks::Networks),

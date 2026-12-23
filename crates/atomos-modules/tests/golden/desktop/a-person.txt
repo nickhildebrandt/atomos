@@ -110,6 +110,7 @@ After=getty@tty1.service systemd-user-sessions.service
 
 [Service]
 Type=simple
+Slice=workload.slice
 ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus /usr/lib/atomos/atomos-compositor
 Restart=always
 RestartMode=direct
@@ -228,6 +229,7 @@ After=atomos-wake.socket
 
 [Service]
 Type=simple
+Slice=workload.slice
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal

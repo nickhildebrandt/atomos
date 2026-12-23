@@ -288,6 +288,7 @@ fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(),
             success_restarts: false,
             failure_restarts: true,
             runs_at_most: None,
+            memory: &[],
         },
     )?;
     systemd::carried(
@@ -301,6 +302,7 @@ fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(),
             success_restarts: true,
             failure_restarts: true,
             runs_at_most: Some(TRIAL_WINDOW),
+            memory: &[],
         },
     )?;
     systemfile::install(

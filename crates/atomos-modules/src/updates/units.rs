@@ -12,6 +12,7 @@
 //! the unit module's case [`Root::Update`]: each to its end, alone in a PID
 //! namespace of its own, with no capability and local sockets alone.
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
     BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT,
     RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, REPORTED_AT, REPORTER, SLOTS, SOCKETS,
@@ -103,7 +104,7 @@ fn name_of<'a>(unit: &'a str, suffix: &str) -> &'a str {
 /// socket it could open would reach `/run/systemd/private`, where systemd
 /// takes root for an administrator.
 fn of_root(name: &str, description: &str) -> Service {
-    let mut service = Service::new(name_of(name, ".service"), description);
+    let mut service = Service::new(name_of(name, ".service"), description).in_layer(Layer::Agent);
     service.kind = Kind::Oneshot;
     service.user = User::Root(Root::Update);
     service.restart = Restart::Never;
@@ -150,6 +151,7 @@ fn receiver() -> Service {
         name,
         "Receive what an administrator's atomos publish sends, over mutual TLS",
     )
+    .in_layer(Layer::Agent)
     .running(&[PROGRAM, "receive"])
     .reaching(Network::Unix);
     service.accepting = Some(Accepting {
