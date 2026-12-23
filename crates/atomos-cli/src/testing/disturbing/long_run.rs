@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use anyhow::Error;
-use atomos_test_world::answer::Speaker;
+use atomos_test_answer::Speaker;
 use atomos_test_world::endurance;
 
 use super::super::qemu::{self, Asked};
@@ -510,7 +510,9 @@ pub(super) mod tests {
     #[test]
     fn a_step_that_lives_the_long_run_fails_where_a_claim_did_not_hold_in_an_hour() {
         use crate::testing::steps::Pair as _;
-        let claims = "time:synchronised\t4\ttime.servers:66\n";
+        let claims = &crate::testing::tests::claims_of(
+            "time:synchronised\t4\ttime.servers:66\tcommand-succeeds\ttimedatectl\n",
+        );
         let round = "TESTD ok time:synchronised [time.servers:66]\n\
                      TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
         let settled = |in_the_hour: &str| {

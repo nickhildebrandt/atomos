@@ -8,14 +8,16 @@
 //! kernel holds, where what is held is the rule: a count and a log line.
 //! Each with a breaker that takes the rule, or the answer, away.
 
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::Argv;
+
 use super::firewall::{nft_ruleset, without_rules};
 use super::networks::{kea_subnet_file, kea_unit};
-use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, Outcome, quoted};
 use crate::egress::{self, Signal};
 use crate::filtering::{UNFORWARDED_COUNTED, UNFORWARDED_SET};
 use crate::protocols::{DENIED_OUTWARD, registered};
 use crate::schema::Config;
-use crate::schema::firewall::{Port, Protocol};
 use crate::schema::networks::{Network, Role, Served};
 
 /// What a breaker answers a name with that the resolver is to answer
@@ -70,7 +72,7 @@ fn untold(config: &Config) -> Vec<Expectation> {
                          systemctl restart {kea}"
                     ),
                     mends: format!("mv {kept} {subnet} && systemctl restart {kea}"),
-                    outcome: atomos_test_world::answer::Outcome::Otherwise,
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("networks:proxy_untold/{name}"),
                 level: Level::Three,
@@ -84,10 +86,8 @@ fn untold(config: &Config) -> Vec<Expectation> {
 }
 
 /// `nft list chain inet atomos <chain>`.
-fn listed(chain: &str) -> Vec<String> {
-    ["nft", "list", "chain", "inet", "atomos", chain]
-        .map(str::to_owned)
-        .into()
+fn listed(chain: &str) -> Argv {
+    Argv::from(["nft", "list", "chain", "inet", "atomos", chain])
 }
 
 /// Where the machine forwards (norms-r6): the forward chain drops a new
@@ -227,7 +227,7 @@ fn absent(config: &Config, network: &Network) -> Vec<Expectation> {
                         "unbound-control view_local_data_remove {view} {zone} && unbound-control \
                          view_local_zone {view} {zone} always_nxdomain"
                     ),
-                    outcome: atomos_test_world::answer::Outcome::Otherwise,
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("networks:absent/{name}/{absent}"),
                 level: Level::Four,

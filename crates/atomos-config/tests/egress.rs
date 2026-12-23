@@ -17,7 +17,7 @@ use atomos_config::egress::{
 use atomos_config::filtering;
 use atomos_config::protocols::{DENIED_OUTWARD, registered};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_port::{Port, Protocol};
 
 use common::projects::on;
 use common::refusals::expect_contradiction_on;
@@ -87,7 +87,7 @@ fn denylist() -> Vec<Port> {
     let mut out = Vec::new();
     for protocol in [Protocol::Tcp, Protocol::Udp] {
         for number in [23, 25, 135, 136, 137, 138, 139, 161, 162, 445] {
-            out.push(Port { protocol, number });
+            out.push(Port::new(protocol, number).expect("no port of the list is 0"));
         }
     }
     out.sort();

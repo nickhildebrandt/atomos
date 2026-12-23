@@ -16,6 +16,7 @@
 //! cannot look at its own screen from inside.
 
 use atomos_program_manifest::{A_BROWSER, Departure};
+use atomos_test_world::claim::Argv;
 
 use super::unit_baseline::{baseline_as_systemd_shows, write_xor_execute_shown_by};
 use super::{
@@ -82,11 +83,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                showing(account, &program, word.as_deref()),
-            ],
+                vec!["-c".to_owned(), showing(account, &program, word.as_deref())],
+            ),
         },
     });
     out.push(Expectation {
@@ -96,20 +96,22 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: as_whom.clone(),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                units
-                    .iter()
-                    .map(|(unit, user)| {
-                        format!(
-                            "[ \"$(systemctl show --property=User --value {unit})\" = {} ]",
-                            quoted(user)
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" && "),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    units
+                        .iter()
+                        .map(|(unit, user)| {
+                            format!(
+                                "[ \"$(systemctl show --property=User --value {unit})\" = {} ]",
+                                quoted(user)
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" && "),
+                ],
+            ),
         },
     });
     out.push(shown_on(kiosk, screen, &program));
@@ -168,11 +170,13 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    compositor_handed(SCREEN_ACCOUNT, option, &value),
-                ],
+                    vec![
+                        "-c".to_owned(),
+                        compositor_handed(SCREEN_ACCOUNT, option, &value),
+                    ],
+                ),
             },
         })
         .collect()
@@ -218,17 +222,19 @@ fn cards_refused() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "pid=$(systemctl show --property=MainPID --value {unit}) && \
-                     [ \"$pid\" -gt 0 ] && {ITS_CREDENTIALS} && nsenter --target \"$pid\" \
-                     --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \
-                     --groups=\"${{groups:-$gid}}\" sh -c {}",
-                    quoted(CARDS_REFUSED)
-                ),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "pid=$(systemctl show --property=MainPID --value {unit}) && \
+                         [ \"$pid\" -gt 0 ] && {ITS_CREDENTIALS} && nsenter --target \"$pid\" \
+                         --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \
+                         --groups=\"${{groups:-$gid}}\" sh -c {}",
+                        quoted(CARDS_REFUSED)
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -296,7 +302,7 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     }
 }
@@ -317,15 +323,17 @@ fn kept_in_memory_of_its_own() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "[ \"$(stat -f -c %T {state})\" = tmpfs ] && share=$(( $(stat -f -c '%b * %S' \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "[ \"$(stat -f -c %T {state})\" = tmpfs ] && share=$(( $(stat -f -c '%b * %S' \
                      {state}) * 100 / $(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) )) && \
                      [ \"$share\" -ge 9 ] && [ \"$share\" -le 10 ]"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -421,7 +429,7 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     }
 }
@@ -444,11 +452,12 @@ fn apart(kiosk: &Kiosk, account: &str) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "pid=$(systemctl show --property=MainPID --value {unit}) && \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "pid=$(systemctl show --property=MainPID --value {unit}) && \
                      [ \"$pid\" -gt 0 ] && [ \"$(stat -c %U /proc/$pid)\" = {} ] && \
                      [ \"$(awk '/^PPid:/ {{ print $2 }}' /proc/$pid/status)\" = 1 ] && \
                      [ \"$(readlink /proc/$pid/ns/pid)\" != \"$(readlink /proc/1/ns/pid)\" ] && \
@@ -456,10 +465,11 @@ fn apart(kiosk: &Kiosk, account: &str) -> Expectation {
                      gid=$(awk -F: -v name={} '$1 == name {{ print $3 }}' /etc/group) && \
                      [ -n \"$gid\" ] && awk -v gid=\"$gid\" '/^Groups:/ {{ for (i = 2; i <= NF; \
                      i++) if ($i == gid) found = 1 }} END {{ exit !found }}' /proc/$pid/status",
-                    quoted(account),
-                    quoted(SCREEN_ACCOUNT)
-                ),
-            ],
+                        quoted(account),
+                        quoted(SCREEN_ACCOUNT)
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -521,7 +531,7 @@ fn hardened(origin: Origin, browser: bool, graphical: bool) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     }
 }

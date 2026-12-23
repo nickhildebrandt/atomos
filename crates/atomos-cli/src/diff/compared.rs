@@ -20,8 +20,9 @@
 
 use std::collections::BTreeMap;
 
-use atomos_config::expectations::{Check, Level, Origin};
+use atomos_config::expectations::Origin;
 use atomos_engine::miss::Miss;
+use atomos_test_world::claim::{Check, Level};
 use serde::Serialize;
 
 /// Where a thing is written: a field of the machine's file or of the
@@ -1166,7 +1167,7 @@ fn unmatched<T: Clone>(
 #[cfg(test)]
 mod tests {
     use atomos_config::decisions::Decision;
-    use atomos_config::expectations::{Check, Level};
+    use atomos_test_world::claim::{Check, Level};
     use proptest::prelude::*;
 
     use super::{

@@ -21,9 +21,11 @@
 
 use std::collections::BTreeMap;
 
+use atomos_port::Protocol;
+use atomos_test_world::claim::NetworkRole;
+
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::Role;
 
 /// The claims: of every image that every socket is attributed; of an image
@@ -51,14 +53,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .map(|access| {
             (
                 format!("wireguard/{}", access.network.value),
-                access.port_or_default(),
+                access.port_or_default().get(),
             )
         })
         .chain(
             config
                 .links
                 .iter()
-                .map(|link| (format!("links/{}", link.name), link.port)),
+                .map(|link| (format!("links/{}", link.name), link.port.get())),
         )
         .collect();
     tunnels.sort();
@@ -112,7 +114,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             check: Check::ListenersDeclared {
                 networks: networks
                     .into_iter()
-                    .map(|(network, (role, ports))| (network, role, ports))
+                    .map(|(network, (role, ports))| {
+                        let role = match role {
+                            Role::Provider => NetworkRole::Provider,
+                            Role::Consumer => NetworkRole::Consumer,
+                        };
+                        (network, role, ports)
+                    })
                     .collect(),
             },
         });

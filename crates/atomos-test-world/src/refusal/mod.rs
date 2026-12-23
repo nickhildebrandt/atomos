@@ -105,7 +105,7 @@
 
 use std::fmt::{self, Write as _};
 
-use crate::clock::decimal;
+use crate::decimal;
 
 mod selinux;
 
@@ -816,9 +816,7 @@ fn apparmor_s(stamp: Stamp, fields: &Fields) -> Refusal {
             format!("{operation} {object}")
         },
         program: command.unwrap_or(NO_PROGRAM).to_owned(),
-        pid: command
-            .and(fields.first_named("pid"))
-            .and_then(crate::clock::decimal),
+        pid: command.and(fields.first_named("pid")).and_then(decimal),
         unit: None,
         detail,
     }
@@ -993,11 +991,11 @@ impl Filtered {
         };
         let executable = named("exe")?;
         Ok(Self {
-            pid: crate::clock::decimal(named("pid")?).ok_or_else(misshapen)?,
+            pid: decimal(named("pid")?).ok_or_else(misshapen)?,
             command: named("comm")?.to_owned(),
             executable: (!UNWRITTEN.contains(&executable)).then(|| executable.to_owned()),
             architecture: hexadecimal("arch")?,
-            call: crate::clock::decimal(named("syscall")?).ok_or_else(misshapen)?,
+            call: decimal(named("syscall")?).ok_or_else(misshapen)?,
             answer: Answer::of(hexadecimal("code")?).ok_or_else(misshapen)?,
         })
     }
@@ -1100,7 +1098,7 @@ fn domains<'a>(records: impl IntoIterator<Item = &'a Record>) -> Domains {
                 .first_named("exe")
                 .or_else(|| fields.first_named("comm"))?
                 .to_owned();
-            let pid = fields.first_named("pid").and_then(crate::clock::decimal);
+            let pid = fields.first_named("pid").and_then(decimal);
             Some((domain, (program, pid)))
         })
         .collect()
@@ -1223,7 +1221,7 @@ pub const REFUSALS_UNREAD: &str = "the refusals of its window could not be read:
 /// the kernel's are that refusal, made while it was asked. The daemon's
 /// reading of the journal excuses them in its own claim
 /// (`hardening:nothing_refused`); it says the line in its transcript, as
-/// every line of its own ([`crate::transcript`]), and a serial line judged
+/// every line of its own ([`atomos_test_answer::transcript`]), and a serial line judged
 /// beside it passes over exactly these records, by their stamps, and over
 /// no other ([`Console::excusing`]; the coordinator's ruling of 2026-12-29
 /// on denialsall's review: no refusal is excused as a kind).
@@ -1232,7 +1230,7 @@ pub const EXCUSED: &str = "TESTD excused ";
 /// The records of the kernel's the test daemon passed over for one claim:
 /// its line, `TESTD excused <id><TAB><enforcer><TAB><wall><TAB><object>`,
 /// each of the three escaped as a field of the claims file is
-/// ([`crate::escape`]), then a tab and a stamp ([`Stamp`]) for each record.
+/// ([`atomos_test_answer::escape`]), then a tab and a stamp ([`Stamp`]) for each record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Excused {
     /// The claim's id.
@@ -1255,9 +1253,9 @@ impl Excused {
             .filter(|id| !id.is_empty() && !id.contains(' '))?;
         let [enforcer, wall, object] = [fields.next()?, fields.next()?, fields.next()?];
         let provoked = Provoked::of(
-            &crate::unescape(enforcer),
-            &crate::unescape(wall),
-            &crate::unescape(object),
+            &atomos_test_answer::unescape(enforcer),
+            &atomos_test_answer::unescape(wall),
+            &atomos_test_answer::unescape(object),
         )?;
         let stamps: Vec<Stamp> = fields.map(Stamp::read).collect::<Option<_>>()?;
         (!stamps.is_empty()).then(|| Self {
@@ -1280,7 +1278,7 @@ impl fmt::Display for Excused {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{EXCUSED}{}", self.id)?;
         for field in self.provoked.fields() {
-            write!(formatter, "\t{}", crate::escape(field))?;
+            write!(formatter, "\t{}", atomos_test_answer::escape(field))?;
         }
         for stamp in &self.stamps {
             write!(formatter, "\t{stamp}")?;
@@ -1370,7 +1368,7 @@ impl Console {
 
     /// The console, passing over the records the test daemon says in
     /// `transcript` -- its own lines, as its port carried them
-    /// ([`crate::transcript`]) -- it passed over ([`Excused`]): read from
+    /// ([`atomos_test_answer::transcript`]) -- it passed over ([`Excused`]): read from
     /// its transcript alone, as the kernel prints into the daemon's lines
     /// on the console and any writer may write one there.
     #[must_use]

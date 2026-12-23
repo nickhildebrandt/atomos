@@ -9,7 +9,7 @@
 //! The table of every kind a node writes, and who believes it, is the k3s
 //! module page's "What a node writes about itself".
 
-use super::{namespace_taken_away, shell, warned};
+use super::{namespace_taken_away, shell, timed, warned};
 use crate::expectations::{Check, Expectation, Level, Origin};
 use crate::project::{
     CLUSTER_DATA, K3S_UNIT, KUBELET_KUBECONFIG, NODE_PODS_MANIFEST, NODE_PODS_POLICY,
@@ -201,9 +201,9 @@ pub(super) fn node_pods(name: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), NODE_PODS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
+            argv: timed(
+                NODE_PODS_WITHIN,
+                &shell(
                     &namespace_taken_away(NODE_PODS_CLAIM, &node_pods_asked()),
                     &[
                         NODE_PODS_POLICY,
@@ -215,8 +215,8 @@ pub(super) fn node_pods(name: &str, origin: Origin) -> Expectation {
                         MANAGER,
                         NODE_PODS_REFUSAL,
                     ],
-                ))
-                .collect(),
+                ),
+            ),
         },
     }
 }

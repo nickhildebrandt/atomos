@@ -33,8 +33,8 @@ mod tests {
     use super::super::tests::{QUICK, claim, scratch, unasked};
     use super::super::{Broken, ByItsKind, broken, by_its_kind};
     use crate::answer::{Answer, Asking, Outcome};
-    use crate::claim::Claim;
     use crate::systemd::tests::stand_in::Manager;
+    use atomos_test_world::claim::Claim;
 
     /// Verifies: REQ-TEST-862. Technique: fault-injection. Oracle: specification.
     #[test]
@@ -75,8 +75,8 @@ mod tests {
         ];
         std::fs::write(&record, laid.iter().map(written).collect::<String>()).expect("recorded");
         let ask = |claim: &Claim, _: &Asking| {
-            let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            crate::sources::held_to(&claim.kind, &fields, &record).expect("a copy's claim")
+            let (kind, fields) = crate::sources::words(&claim.check);
+            crate::sources::held_to(kind, &fields, &record).expect("a copy's claim")
         };
         let manager = Manager::forgetting();
         for (claim, why) in [
@@ -100,12 +100,12 @@ mod tests {
                 broken((&claim, None), QUICK, (manager.machine(), unasked), &ask),
                 Broken::Failed(why),
                 "{}",
-                claim.kind
+                claim.check.word()
             );
             assert!(
                 matches!(ask(&claim, &Asking::default()), Answer::Ok(_)),
                 "{} mended",
-                claim.kind
+                claim.check.word()
             );
         }
     }

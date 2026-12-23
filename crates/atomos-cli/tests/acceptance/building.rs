@@ -1898,9 +1898,11 @@ pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
 pub(crate) fn takes_updates(uki: &[u8]) -> bool {
     let claims = atomos_image::uki::carried(uki, atomos_image::uki::Section::Claims)
         .unwrap_or_else(|why| panic!("the image's claims: {why}"));
-    atomos_test_image::fitting::takes_updates(
+    let (claims, unreadable) = atomos_test_world::claim::read(
         std::str::from_utf8(claims).expect("the image's claims are text"),
-    )
+    );
+    assert_eq!(unreadable, [], "every line the image carries is a claim");
+    atomos_test_image::fitting::takes_updates(&claims)
 }
 
 /// The count of the day of `version`, which atomos Setup counts the

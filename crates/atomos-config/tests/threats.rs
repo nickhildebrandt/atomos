@@ -11,10 +11,11 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Breaker, Check, Stopped, derive};
+use atomos_config::expectations::{Breaker, Stopped, derive};
 use atomos_config::threats::{Allowed, Layer, Rule, of};
 use atomos_feeds::feed::Feed;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Argv, Check};
 
 use common::places::written;
 use common::projects::{alone, machine, named, on};
@@ -897,9 +898,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
     assert_eq!(
         taken.check,
         Check::CommandSucceeds {
-            argv: ["test", "!", "-e", "/run/atomos-feeds/changed"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["test", "!", "-e", "/run/atomos-feeds/changed"]),
         }
     );
     assert_eq!(

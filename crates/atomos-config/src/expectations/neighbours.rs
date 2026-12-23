@@ -13,6 +13,8 @@
 //! network asks it, is its own address there -- the one it was written, or
 //! the lease it was handed, which only the machine itself knows.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
 use crate::schema::networks::Served;
 use crate::schema::{Config, at};
@@ -173,18 +175,20 @@ fn named(config: &Config) -> Vec<Expectation> {
                 // trust store (Q-634). Any address answered that is the
                 // machine's on one of the networks that machine runs.
                 check: Check::CommandSucceeds {
-                    argv: vec![
+                    argv: Argv::new(
                         "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "for a in $(dig +short +time=3 +tries=1 +tls +tls-ca \
-                             +tls-hostname={proven} @{resolver} {name} A | sort -u); do for d in \
-                             {devices}; do ip -4 -o address show dev \"$d\" | grep -qF \" inet \
-                             $a/\" && exit 0; done; done; exit 1",
-                            proven = runs.name,
-                            devices = devices.join(" "),
-                        ),
-                    ],
+                        vec![
+                            "-c".to_owned(),
+                            format!(
+                                "for a in $(dig +short +time=3 +tries=1 +tls +tls-ca \
+                                 +tls-hostname={proven} @{resolver} {name} A | sort -u); do for d in \
+                                 {devices}; do ip -4 -o address show dev \"$d\" | grep -qF \" inet \
+                                 $a/\" && exit 0; done; done; exit 1",
+                                proven = runs.name,
+                                devices = devices.join(" "),
+                            ),
+                        ],
+                    ),
                 },
                 // Its questions to the network's resolver dropped.
                 breaker: dropped_on_the_way(on),

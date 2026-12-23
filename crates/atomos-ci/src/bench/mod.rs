@@ -1681,7 +1681,7 @@ enum Unsaid {
         console: PathBuf,
         /// How.
         #[source]
-        source: atomos_test_world::transcript::Torn,
+        source: atomos_test_answer::transcript::Torn,
     },
     /// Its transcript holds no readings that read.
     #[error("{}", .console.display())]
@@ -1717,8 +1717,8 @@ fn machine_said(consoles: &Path) -> Result<readings::Readings, Unsaid> {
         console: console.clone(),
         source,
     })?;
-    let said = atomos_test_world::transcript::read(&bytes)
-        .and_then(atomos_test_world::transcript::Transcript::ended)
+    let said = atomos_test_answer::transcript::read(&bytes)
+        .and_then(atomos_test_answer::transcript::Transcript::ended)
         .map_err(|source| Unsaid::Torn {
             console: console.clone(),
             source,

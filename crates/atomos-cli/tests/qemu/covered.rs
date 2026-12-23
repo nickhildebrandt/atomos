@@ -7,7 +7,7 @@
 //! show --record` reads the record beside the configuration.
 
 use atomos_config::coverage::record::{self, Connection};
-use atomos_config::schema::firewall::Port;
+use atomos_port::Port;
 use atomos_qemu::machine::Display;
 use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::timeout::Timeout;

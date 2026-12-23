@@ -14,6 +14,7 @@
 // The ports a resolver is asked on: in the clear (RFC 1035 section 4.2),
 // and over TLS (RFC 7858).
 use atomos_dns::{PORT, TLS_PORT};
+use atomos_test_world::claim::{Argv, Lookup, Resolver};
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Section, answers, dropped_in,
@@ -272,27 +273,31 @@ fn asking(config: &Config) -> Vec<Expectation> {
         let asked = Check::CommandOutputContains {
             argv: proven.as_ref().map_or_else(
                 || {
-                    vec![
+                    Argv::new(
                         "dig".to_owned(),
-                        "+time=3".to_owned(),
-                        "+tries=1".to_owned(),
-                        "+short".to_owned(),
-                        format!("@{address}"),
-                        REACHED.to_owned(),
-                    ]
+                        vec![
+                            "+time=3".to_owned(),
+                            "+tries=1".to_owned(),
+                            "+short".to_owned(),
+                            format!("@{address}"),
+                            REACHED.to_owned(),
+                        ],
+                    )
                 },
                 |name| {
-                    vec![
+                    Argv::new(
                         "dig".to_owned(),
-                        "+time=3".to_owned(),
-                        "+tries=1".to_owned(),
-                        "+short".to_owned(),
-                        "+tls".to_owned(),
-                        "+tls-ca".to_owned(),
-                        format!("+tls-hostname={}", name.value),
-                        format!("@{address}"),
-                        REACHED.to_owned(),
-                    ]
+                        vec![
+                            "+time=3".to_owned(),
+                            "+tries=1".to_owned(),
+                            "+short".to_owned(),
+                            "+tls".to_owned(),
+                            "+tls-ca".to_owned(),
+                            format!("+tls-hostname={}", name.value),
+                            format!("@{address}"),
+                            REACHED.to_owned(),
+                        ],
+                    )
                 },
             ),
             needle: answered(world::REACHED),
@@ -473,11 +478,13 @@ fn turned_off(written: Option<crate::error::Location>) -> Expectation {
         level: Level::One,
         origin: Origin::written("threats", written),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                "grep -rqx 'rpz:' /etc/unbound; test $? -eq 1".to_owned(),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    "grep -rqx 'rpz:' /etc/unbound; test $? -eq 1".to_owned(),
+                ],
+            ),
         },
     }
 }
@@ -496,24 +503,26 @@ fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
         level: Level::Four,
         origin: Origin::written("threats", config.threats.as_ref().map(crate::schema::at)),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                // The refusal's line waited for: unbound writes it as it
-                // answers, and journald reads it from unbound's stream after.
-                format!(
-                    "said=$(dig +time=3 +tries=1 {canary}) && printf '%s\\n' \"$said\" | \
+                vec![
+                    "-c".to_owned(),
+                    // The refusal's line waited for: unbound writes it as it
+                    // answers, and journald reads it from unbound's stream after.
+                    format!(
+                        "said=$(dig +time=3 +tries=1 {canary}) && printf '%s\\n' \"$said\" | \
                      grep -q 'status: NXDOMAIN' && printf '%s\\n' \"$said\" | grep -q \
                      'flags: qr aa rd;' && {}",
-                    super::reading::says(
-                        &format!("--boot --unit={RESOLVER_UNIT} --output=cat"),
-                        &[&quoted(&format!(
-                            "rpz: applied [{word}] {canary}. rpz-nxdomain"
-                        ))],
-                        super::reading::LATE
-                    )
-                ),
-            ],
+                        super::reading::says(
+                            &format!("--boot --unit={RESOLVER_UNIT} --output=cat"),
+                            &[&quoted(&format!(
+                                "rpz: applied [{word}] {canary}. rpz-nxdomain"
+                            ))],
+                            super::reading::LATE
+                        )
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -532,14 +541,16 @@ fn version(feed: atomos_feeds::feed::Feed) -> Expectation {
         level: Level::Four,
         origin: Origin::defaulted("dns"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "dig +time=3 +tries=1 +short TXT {name} | grep -qE '^\"since=[0-9]+ \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "dig +time=3 +tries=1 +short TXT {name} | grep -qE '^\"since=[0-9]+ \
                      entries=[0-9]+\"$'"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -627,7 +638,7 @@ fn not_let_through_here(allowed: &crate::threats::Allowed) -> Expectation {
         check: Check::CommandOutputExcludes {
             // Every zone of the names let through, read whole; none at all
             // is read as nothing, which lets nothing through.
-            argv: [
+            argv: Argv::from([
                 "find",
                 "/etc/unbound/policies",
                 "-name",
@@ -636,9 +647,7 @@ fn not_let_through_here(allowed: &crate::threats::Allowed) -> Expectation {
                 "cat",
                 "{}",
                 "+",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: format!("\n{} CNAME rpz-passthru.\n", allowed.name),
         },
     }
@@ -768,7 +777,7 @@ fn nothing_in_the_clear(origin: Origin) -> Expectation {
         check: Check::CommandSucceeds {
             // Bounded as a whole, a name at a time by `dig`'s own wait: the
             // daemon gives the command what its `timeout` gives it.
-            argv: [
+            argv: Argv::from([
                 "timeout",
                 "--kill-after=10",
                 "120",
@@ -821,9 +830,7 @@ fn nothing_in_the_clear(origin: Origin) -> Expectation {
                         "TERM"
                     ),
                 ),
-            ]
-            .map(str::to_owned)
-            .into(),
+            ]),
         },
     }
 }
@@ -844,17 +851,19 @@ fn alone(config: &Config) -> Vec<Expectation> {
     let name = config.host_name();
     // Every pattern a line of what dig said, which a failure prints none of.
     let asked = |name: &str, said: &[&str]| Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "sh".to_owned(),
-            "-c".to_owned(),
-            said.iter().fold(
-                "said=$(dig +time=1 +tries=1 \"$0\")".to_owned(),
-                |line, pattern| {
-                    format!("{line} && printf '%s\\n' \"$said\" | grep -qE '{pattern}'")
-                },
-            ),
-            name.to_owned(),
-        ],
+            vec![
+                "-c".to_owned(),
+                said.iter().fold(
+                    "said=$(dig +time=1 +tries=1 \"$0\")".to_owned(),
+                    |line, pattern| {
+                        format!("{line} && printf '%s\\n' \"$said\" | grep -qE '{pattern}'")
+                    },
+                ),
+                name.to_owned(),
+            ],
+        ),
     };
     vec![
         Expectation {
@@ -921,17 +930,19 @@ fn of_the_world(config: &Config, dns: &crate::schema::dns::Dns, block: Origin) -
             check: super::time::after_the_clock(
                 config,
                 Check::CommandSucceeds {
-                    argv: vec![
+                    argv: Argv::new(
                         "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "said=$(dig +cd +time=3 +tries=1 {REBINDING}); \
-                             printf '%s\\n' \"$said\" >&2; \
-                             printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
-                             ! printf '%s\\n' \"$said\" | grep -qF '{}'",
-                            answered(world::REBINDING)
-                        ),
-                    ],
+                        vec![
+                            "-c".to_owned(),
+                            format!(
+                                "said=$(dig +cd +time=3 +tries=1 {REBINDING}); \
+                                 printf '%s\\n' \"$said\" >&2; \
+                                 printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
+                                 ! printf '%s\\n' \"$said\" | grep -qF '{}'",
+                                answered(world::REBINDING)
+                            ),
+                        ],
+                    ),
                 },
             ),
         });
@@ -996,11 +1007,10 @@ fn unchecked_as_written(written: &atomos_yaml::Spanned<bool>) -> Expectation {
         level: Level::Two,
         origin: Origin::placed("dns.dnssec", written),
         check: Check::CommandOutputExcludes {
-            argv: vec![
+            argv: Argv::new(
                 "unbound-checkconf".to_owned(),
-                "-o".to_owned(),
-                "module-config".to_owned(),
-            ],
+                vec!["-o".to_owned(), "module-config".to_owned()],
+            ),
             needle: "validator".to_owned(),
         },
     }
@@ -1035,7 +1045,7 @@ fn unchecked_as_written(written: &atomos_yaml::Spanned<bool>) -> Expectation {
 fn validated(block: Origin) -> Vec<Expectation> {
     let breaker = || told_the_resolver(&["server:", "    module-config: \"respip iterator\""]);
     let asked = |script: String| Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
     };
     vec![
         Expectation {
@@ -1066,9 +1076,7 @@ fn validated(block: Origin) -> Vec<Expectation> {
             level: Level::Four,
             origin: block,
             check: Check::CommandOutputContains {
-                argv: ["dig", "+time=3", "+tries=1", FORGED]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["dig", "+time=3", "+tries=1", FORGED]),
                 needle: world::FORGERY_REASON.to_owned(),
             },
         },
@@ -1236,60 +1244,6 @@ fn unanswered(breaker: Breaker) -> Breaker {
     }
 }
 
-/// Whom a name is asked of, as a program of this machine asks it
-/// ([`Check::ResolvedHere`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Resolver {
-    /// The resolver `/etc/resolv.conf` names first, over UDP on port 53,
-    /// as the C library asks it.
-    Told,
-    /// A resolver over TLS on port 853 (RFC 7858), its certificate
-    /// verified against the machine's store.
-    OverTls {
-        /// Its address.
-        address: String,
-        /// The name its certificate is to prove.
-        name: String,
-    },
-}
-
-/// A name, whom it is asked of, and the addresses one of which its answer
-/// is to hold: what [`Check::ResolvedHere`] asks.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Lookup {
-    /// The name, asked for its IPv4 addresses (`A`).
-    pub name: String,
-    /// Whom it is asked of.
-    pub of: Resolver,
-    /// The addresses, one of which the answer is to hold.
-    pub among: Vec<String>,
-}
-
-/// A name, asked from a network of this machine's resolver as a client
-/// asks: what [`Check::Resolves`] asks of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NameFrom {
-    /// The network it is asked from.
-    pub network: String,
-    /// The network whose address of this machine is asked.
-    pub on: String,
-    /// The name.
-    pub name: String,
-    /// An address it is to be answered with, among any others.
-    pub address: Option<String>,
-    /// Whether the answer is to be authenticated.
-    pub dnssec: bool,
-    /// Whether it is to resolve: answered with an address, or `address`
-    /// among them -- else answered with no address, or not `address`.
-    pub answered: bool,
-    /// The resolver it is asked of, where it is not this machine at its
-    /// address on `on`: one beyond the machine, whose questions from
-    /// `network` the firewall turns to the machine's own resolver
-    /// (roadmap M5.61) -- so that only the machine's answer is the one
-    /// asked for.
-    pub at: Option<String>,
-}
-
 /// How **this machine** resolves a name, as its one derived answer says
 /// ([`Config::resolution`], [Q-053](../../../../docs/QUESTIONS.md)).
 ///
@@ -1332,11 +1286,13 @@ fn itself(config: &Config) -> Vec<Expectation> {
                 level: Level::Three,
                 origin,
                 check: Check::CommandSucceeds {
-                    argv: vec![
+                    argv: Argv::new(
                         "sh".to_owned(),
-                        "-c".to_owned(),
-                        "! grep -qs '^nameserver' /etc/resolv.conf".to_owned(),
-                    ],
+                        vec![
+                            "-c".to_owned(),
+                            "! grep -qs '^nameserver' /etc/resolv.conf".to_owned(),
+                        ],
+                    ),
                 },
             }];
         }
@@ -1431,12 +1387,14 @@ fn asks_itself(origin: Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(
                     "dig".to_owned(),
-                    "+time=3".to_owned(),
-                    "+tries=1".to_owned(),
-                    "localhost".to_owned(),
-                ],
+                    vec![
+                        "+time=3".to_owned(),
+                        "+tries=1".to_owned(),
+                        "localhost".to_owned(),
+                    ],
+                ),
                 needle: "status: NOERROR".to_owned(),
             },
         },

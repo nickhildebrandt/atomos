@@ -31,7 +31,7 @@ fn every_machine_holds_its_mounts_to_the_table_and_tries_each_place_it_names() {
         assert_eq!(
             held.check,
             Check::MountsHeld {
-                rows: MACHINE_MOUNTS
+                rows: MACHINE_MOUNTS.iter().map(Held::claimed).collect()
             }
         );
         assert_eq!(held.breaker, Breaker::OfItsKind);

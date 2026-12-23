@@ -144,7 +144,8 @@ fn pair() -> (String, String) {
 fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
     use std::fmt::Write as _;
 
-    use atomos_config::expectations::{Breaker, Check, derive};
+    use atomos_config::expectations::{Breaker, derive};
+    use atomos_test_world::claim::Check;
 
     // Q-274: Berlin's end and Hamburg's, each a namespace of its own, the
     // internet a pair of cables between them; each end's tunnel set up as
@@ -283,8 +284,9 @@ fn end(own: &str, theirs: &str, peer: &str) -> String {
 /// a line each -- mended by `again` where NetworkManager would bring the
 /// tunnel up again, as nothing here runs it.
 fn held_broken_mended(claim: &atomos_config::expectations::Expectation, again: &str) -> String {
-    use atomos_config::expectations::{Breaker, Check};
-    use atomos_test_world::answer::Outcome;
+    use atomos_config::expectations::Breaker;
+    use atomos_test_answer::Outcome;
+    use atomos_test_world::claim::Check;
 
     let quoted = |argv: &[String]| {
         argv.iter()

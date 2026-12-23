@@ -69,6 +69,9 @@ atomos-config = { features = ["recommended"], workspace = true }
 # reference a tree's resolution of a path through its links is held to
 # (REQ-ENGINE-4).
 atomos-syscall = { workspace = true }
+# The claims a module declares, as the claims file carries them: their
+# kinds and levels, which the module kit's own code never names.
+atomos-test-world = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

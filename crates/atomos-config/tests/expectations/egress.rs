@@ -7,7 +7,8 @@
 //! away.
 
 use atomos_config::expectations::{Check, Level, NameFrom};
-use atomos_config::schema::firewall::Port;
+use atomos_port::Port;
+use atomos_test_world::claim::Argv;
 use indoc::indoc;
 
 use super::common::claims::{breaks, claim, claims_on};
@@ -59,9 +60,7 @@ fn what_no_router_forwards_is_claimed_dropped_in_the_forward_chain() {
     assert_eq!(
         unforwarded.check,
         Check::CommandOutputContains {
-            argv: ["nft", "list", "chain", "inet", "atomos", "forward"]
-                .map(str::to_owned)
-                .into(),
+            argv: Argv::from(["nft", "list", "chain", "inet", "atomos", "forward"]),
             needle: "ip daddr @unforwarded counter name \"dropped.unforwarded\" drop".to_owned(),
         }
     );
@@ -120,9 +119,7 @@ fn a_question_to_another_resolver_is_claimed_answered_by_the_router_s() {
     assert_eq!(
         counted.check,
         Check::CommandOutputContains {
-            argv: ["nft", "list", "chain", "inet", "atomos", "redirection"]
-                .map(str::to_owned)
-                .into(),
+            argv: Argv::from(["nft", "list", "chain", "inet", "atomos", "redirection"]),
             needle: "update @dns.redirected.lan { ip saddr counter".to_owned(),
         }
     );

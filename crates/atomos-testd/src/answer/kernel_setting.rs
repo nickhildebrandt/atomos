@@ -12,8 +12,8 @@ use super::{Answer, shorten};
 
 /// [`about`], asked of the running kernel's own settings, under
 /// [`atomos_testd::setting::ROOT`].
-pub(super) fn of_the_machine(kind: &str, fields: &[&str]) -> Option<Answer> {
-    about(Path::new(atomos_testd::setting::ROOT), kind, fields)
+pub(super) fn of_the_machine(name: &str, value: &str, held: bool) -> Answer {
+    about(Path::new(atomos_testd::setting::ROOT), name, value, held)
 }
 
 /// The claims about a kernel setting, read under `root` -- `/proc/sys` --
@@ -21,25 +21,17 @@ pub(super) fn of_the_machine(kind: &str, fields: &[&str]) -> Option<Answer> {
 /// holds the value, word by word, or -- `kernel-setting-not` -- holds
 /// another. A name that matches no setting fails either: a claim over
 /// nothing would hold whatever the kernel did.
-pub(super) fn about(root: &Path, kind: &str, fields: &[&str]) -> Option<Answer> {
-    let held = match kind {
-        "kernel-setting" => true,
-        "kernel-setting-not" => false,
-        _ => return None,
-    };
-    let [name, value] = fields else {
-        return None;
-    };
+pub(super) fn about(root: &Path, name: &str, value: &str, held: bool) -> Answer {
     let settings = match atomos_testd::setting::settings(name, root) {
         Ok(settings) => settings,
-        Err(error) => return Some(Answer::Failed(said(&error))),
+        Err(error) => return Answer::Failed(said(&error)),
     };
     let value = atomos_testd::setting::words(value);
     let mut found = Vec::with_capacity(settings.count());
     for path in settings.each() {
         match atomos_testd::setting::read(path) {
             Ok(holds) => found.push((path, holds)),
-            Err(error) => return Some(Answer::Failed(said(&error))),
+            Err(error) => return Answer::Failed(said(&error)),
         }
     }
     let of = if settings.count() > 1 {
@@ -47,29 +39,27 @@ pub(super) fn about(root: &Path, kind: &str, fields: &[&str]) -> Option<Answer> 
     } else {
         String::new()
     };
-    Some(
-        match found.iter().find(|(_, holds)| (*holds == value) != held) {
-            // What the kernel holds, one setting's value a line: as asked
-            // where it held, another where `-not` held.
-            None => Answer::Ok(super::value(
-                found
-                    .iter()
-                    .map(|(_, holds)| holds.as_str())
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            )),
-            Some((path, holds)) if held => Answer::compared(
-                false,
-                format!("{} holds {:?}{of}", path.display(), shorten(holds)),
-                value,
-                shorten(holds),
-            ),
-            Some((path, _)) => Answer::Failed(format!(
-                "{} holds {value:?}{of}, and is to hold another",
-                path.display()
-            )),
-        },
-    )
+    match found.iter().find(|(_, holds)| (*holds == value) != held) {
+        // What the kernel holds, one setting's value a line: as asked
+        // where it held, another where `-not` held.
+        None => Answer::Ok(super::value(
+            found
+                .iter()
+                .map(|(_, holds)| holds.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )),
+        Some((path, holds)) if held => Answer::compared(
+            false,
+            format!("{} holds {:?}{of}", path.display(), shorten(holds)),
+            value,
+            shorten(holds),
+        ),
+        Some((path, _)) => Answer::Failed(format!(
+            "{} holds {value:?}{of}, and is to hold another",
+            path.display()
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -105,7 +95,7 @@ mod tests {
         // `kernel-setting`).
         let root = kernel_settings();
         let asked = |kind: &str, name: &str, value: &str| {
-            about(root.path(), kind, &[name, value]).expect("a setting's claim")
+            about(root.path(), name, value, kind == "kernel-setting")
         };
         let at = |path: &str| root.path().join(path).display().to_string();
         assert_eq!(
@@ -149,7 +139,7 @@ mod tests {
         // that matches nothing never holds. Technique and oracle as above.
         let root = kernel_settings();
         let asked = |kind: &str, name: &str, value: &str| {
-            about(root.path(), kind, &[name, value]).expect("a setting's claim")
+            about(root.path(), name, value, kind == "kernel-setting")
         };
         let at = |path: &str| root.path().join(path).display().to_string();
         // Every interface's, by a `*`, and a dot within a part written `/`.
@@ -202,8 +192,5 @@ mod tests {
                 assert!(said.contains(&why), "{kind} {name}: {said}");
             }
         }
-        // Another kind, or another number of fields: not a setting's claim.
-        assert_eq!(about(root.path(), "file-equals", &["a", "b"]), None);
-        assert_eq!(about(root.path(), "kernel-setting", &["a"]), None);
     }
 }

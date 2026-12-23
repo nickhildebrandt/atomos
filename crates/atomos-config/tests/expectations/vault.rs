@@ -2,7 +2,8 @@
 
 //! The vault: the way it opens at boot and the secrets it gives.
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_world::claim::{Check, Level};
 use indoc::indoc;
 
 use super::check_of;
@@ -71,7 +72,10 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         let Check::CommandSucceeds { argv } = &vault[6].check else {
             panic!("{:?}", vault[6].check);
         };
-        assert_eq!(argv, &["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]);
+        assert_eq!(
+            argv[..],
+            ["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]
+        );
         for expectation in &vault[..5] {
             assert_eq!(
                 expectation.origin.field(),
@@ -95,8 +99,8 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
             panic!("{:?}", vault[2].check);
         };
         assert_eq!(
-            argv,
-            &[
+            argv[..],
+            [
                 "systemctl",
                 "show",
                 "--property=After",
@@ -355,7 +359,10 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
         let Check::CommandSucceeds { argv } = &sealed.check else {
             panic!("{:?}", sealed.check);
         };
-        assert_eq!(argv, &["test", "-s", atomos_config::schema::vault::SEALED]);
+        assert_eq!(
+            argv[..],
+            ["test", "-s", atomos_config::schema::vault::SEALED]
+        );
     }
     // The seal asked again once the moment is over, as root asks it: the
     // keyring's own word, which succeeds only where the TPM refused it.
@@ -376,7 +383,7 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
     let Check::CommandSucceeds { argv } = &shut.check else {
         panic!("{:?}", shut.check);
     };
-    assert_eq!(argv, &["/usr/lib/atomos/atomos-keyring", "shut"]);
+    assert_eq!(argv[..], ["/usr/lib/atomos/atomos-keyring", "shut"]);
     // A machine without a vault claims none.
     let derived = claims("");
     assert!(
@@ -478,7 +485,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
     // that property as decision 0031 had it: the claim decided with
     // systemd's answer stood in for, healthy and as its own breaker leaves
     // it, and the others' breakers leaving it whole.
-    use atomos_test_world::answer::Outcome;
+    use atomos_test_answer::Outcome;
     let failed = atomos_config::schema::update::CHECK_FAILED;
     let healthy = [
         ("FailureAction", "none"),
@@ -631,8 +638,8 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
         panic!("{:?}", claim.check);
     };
     assert_eq!(
-        argv,
-        &[
+        argv[..],
+        [
             "systemctl",
             "show",
             "--property=Requires",

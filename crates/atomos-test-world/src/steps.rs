@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use crate::unescape;
+use crate::claim::{Action, Check, Claim};
 
 /// The kind of a test of steps' own claim.
 pub const STEPS: &str = "steps";
@@ -38,10 +38,6 @@ pub const UPGRADE: &str = "upgrade";
 /// 90 s each (systemd-system.conf(5)), and 20 s for `systemctl` itself --
 /// past them systemd has failed the job, and said so.
 pub const RESTARTING: Duration = Duration::from_secs(200);
-
-/// The kind a claim about what is not built is written inside, its first
-/// field why (`docs/boot/testd.md`).
-const UNBUILT: &str = "unbuilt";
 
 /// What a step is, by which the run asks it or does it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -122,22 +118,14 @@ pub struct Steps {
 /// Why a claims file's steps could not be read: the two halves disagree.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
-    /// A test of steps' field that names no role.
-    #[error("{id}: {word:?} is no step's role; a step is check, checked-act or act")]
-    Role {
-        /// The test's claim.
-        id: String,
-        /// The field.
-        word: String,
-    },
     /// A test of steps that has none.
     #[error("{0}: a test of steps with no step")]
     Empty(String),
     /// A step the file has no line of.
     #[error("{0}: a step the claims file has no line of")]
     Missing(String),
-    /// An act's line of another kind than an act's.
-    #[error("{id}: an act's line of kind {kind:?}, or without its one field")]
+    /// An act's claim of another kind than an act's.
+    #[error("{id}: an act's claim of kind {kind:?}")]
     NoAct {
         /// The step's claim.
         id: String,
@@ -149,17 +137,6 @@ pub enum Refused {
     Orphan(String),
 }
 
-/// One line of the claims file, its fields unescaped: id, level, origin,
-/// kind and the kind's fields. None for a line of fewer than four fields,
-/// which is no claim (`docs/boot/testd.md`).
-fn claim(line: &str) -> Option<(String, String, Vec<String>)> {
-    let fields: Vec<String> = line.split('\t').map(unescape).collect();
-    let [id, _level, _origin, kind, rest @ ..] = &fields[..] else {
-        return None;
-    };
-    Some((id.clone(), kind.clone(), rest.to_vec()))
-}
-
 /// Whether `id` is a step's: an operator's test's, `tests:<name>/<number>`.
 #[must_use]
 pub fn a_step(id: &str) -> bool {
@@ -167,42 +144,43 @@ pub fn a_step(id: &str) -> bool {
         .is_some_and(|name| name.contains('/'))
 }
 
-/// Every test of steps `claims` holds, in the file's order, each step read
-/// from its own line.
+/// Every test of steps among `claims`, in their order, each step read
+/// from its own claim.
 ///
 /// # Errors
 ///
-/// [`Refused`], where the file's steps do not read as the build writes
+/// [`Refused`], where the claims' steps do not read as the build writes
 /// them.
-pub fn read(claims: &str) -> Result<Vec<Steps>, Refused> {
-    let lines: Vec<(String, String, Vec<String>)> = claims.split('\n').filter_map(claim).collect();
-    // Each line by its id, the first where one is written twice: a file of
-    // many lines read once, never once a step.
-    let mut by_id: BTreeMap<&str, (&String, &Vec<String>)> = BTreeMap::new();
-    for (id, kind, fields) in &lines {
-        by_id.entry(id.as_str()).or_insert((kind, fields));
+pub fn read(claims: &[Claim]) -> Result<Vec<Steps>, Refused> {
+    // Each claim by its id, the first where one is written twice: the
+    // claims read once, never once a step.
+    let mut by_id: BTreeMap<&str, &Check> = BTreeMap::new();
+    for claim in claims {
+        by_id.entry(claim.id.as_str()).or_insert(&claim.check);
     }
-    let line_of = |id: &str| by_id.get(id).copied();
     let mut tests = Vec::new();
-    for (id, _, roles) in lines.iter().filter(|(_, kind, _)| kind == STEPS) {
+    for claim in claims {
+        let Check::Steps(roles) = &claim.check else {
+            continue;
+        };
+        let id = &claim.id;
         if roles.is_empty() {
             return Err(Refused::Empty(id.clone()));
         }
         let mut steps = Vec::with_capacity(roles.len());
-        for (index, word) in roles.iter().enumerate() {
+        for (index, role) in roles.iter().enumerate() {
             let step = format!("{id}/{}", index + 1);
-            let role = Role::of_word(word).ok_or_else(|| Refused::Role {
-                id: id.clone(),
-                word: word.clone(),
-            })?;
-            let (kind, fields) = line_of(&step).ok_or_else(|| Refused::Missing(step.clone()))?;
+            let check = by_id
+                .get(step.as_str())
+                .copied()
+                .ok_or_else(|| Refused::Missing(step.clone()))?;
             steps.push(match role {
                 Role::Check => Step::Check(step),
                 Role::CheckedAct => Step::CheckedAct(step),
                 Role::Act => {
-                    let act = act(kind, fields).ok_or_else(|| Refused::NoAct {
+                    let act = act(check).ok_or_else(|| Refused::NoAct {
                         id: step.clone(),
-                        kind: kind.clone(),
+                        kind: check.word().to_owned(),
                     })?;
                     Step::Act(step, act)
                 }
@@ -217,37 +195,39 @@ pub fn read(claims: &str) -> Result<Vec<Steps>, Refused> {
         .iter()
         .flat_map(|test| test.steps.iter().map(Step::id))
         .collect();
-    if let Some((orphan, _, _)) = lines
+    if let Some(orphan) = claims
         .iter()
-        .find(|(id, _, _)| a_step(id) && !taken.contains(id.as_str()))
+        .find(|claim| a_step(&claim.id) && !taken.contains(claim.id.as_str()))
     {
-        return Err(Refused::Orphan(orphan.clone()));
+        return Err(Refused::Orphan(orphan.id.clone()));
     }
     Ok(tests)
 }
 
-/// The act a line of `kind` with `fields` says, where it is one: a unit, a
-/// disturbance's word, and an upgrade not built, inside an `unbuilt` line.
-fn act(kind: &str, fields: &[String]) -> Option<Act> {
-    match (kind, fields) {
-        (RESTART, [unit]) => Some(Act::Restart(unit.clone())),
-        (DISTURB, [word]) => Some(Act::Disturb(word.clone())),
-        (UNBUILT, [why, inner, rest @ ..]) if an_act(inner, rest) => {
+/// The act `check` says, where it is one: a unit, a disturbance's word,
+/// and an act not built, an upgrade among them.
+fn act(check: &Check) -> Option<Act> {
+    match check {
+        Check::Act(Action::Restart(unit)) => Some(Act::Restart(unit.clone())),
+        Check::Act(Action::Disturb(word)) => Some(Act::Disturb(word.clone())),
+        Check::Unbuilt { why, claim } if matches!(**claim, Check::Act(_)) => {
             Some(Act::Unbuilt(why.clone()))
         }
         _ => None,
     }
 }
 
-/// Whether a claim of `kind` with `fields` is an act's: one field, of an
-/// act's kind.
-fn an_act(kind: &str, fields: &[String]) -> bool {
-    matches!((kind, fields), (RESTART | DISTURB | UPGRADE, [_]))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Act, Refused, Role, Step, Steps, read};
+    use super::{Act, Refused, Role, Step, Steps};
+
+    /// The tests of steps among the claims `text` holds, every line of it
+    /// a claim.
+    fn read(text: &str) -> Result<Vec<Steps>, Refused> {
+        let (claims, unreadable) = crate::claim::read(text);
+        assert_eq!(unreadable, [], "{text:?}");
+        super::read(&claims)
+    }
 
     /// Requirement decision 0277 §3, the oracle the claims file's format in
     /// docs/boot/testd.md: a test of steps reads as each step's role, each
@@ -255,9 +235,9 @@ mod tests {
     #[test]
     fn a_test_of_steps_reads_as_its_steps_each_act_by_its_own_line() {
         let claims = "tests:calibration\t3\ttests.steps:9:5\tsteps\tchecked-act\tact\tcheck\tact\tact\n\
-                      tests:calibration/1\t4\ttests.steps.http:10:9\thttp\tplant\n\
+                      tests:calibration/1\t4\ttests.steps.file:10:9\tpath-is\t/srv/plant\tfile\n\
                       tests:calibration/2\t3\ttests.steps.restart:15:18\trestart\treadings.service\n\
-                      tests:calibration/3\t4\ttests.steps.http:16:9\thttp\tplant\n\
+                      tests:calibration/3\t4\ttests.steps.file:16:9\tpath-is\t/srv/plant\tfile\n\
                       tests:calibration/4\t3\ttests.steps.upgrade:20:18\tunbuilt\tnot yet\tupgrade\tsensor01\n\
                       tests:calibration/5\t3\ttests.steps.disturb:21:18\tdisturb\tdhcp\n\
                       tests:plain\t3\ttests.unit:20:11\tcommand-succeeds\ttrue\n";
@@ -290,20 +270,22 @@ mod tests {
     }
 
     /// Equivalence partitions of a file the build did not write, each
-    /// refused by what is wrong with it: a role no step has, a test of no
-    /// step, a step without its line, an act's line of another kind, and a
-    /// step of no test. Requirement decision 0277 §3; oracle: the claims
+    /// refused by what is wrong with it: a role no step has and an act
+    /// without its field (the claims' reader's), a test of no step, a step
+    /// without its claim, an act's claim of another kind, and a step of no
+    /// test. Requirement decision 0277 §3; oracle: the claims
     /// file's form (docs/boot/testd.md).
     #[test]
     fn steps_the_build_did_not_write_are_refused_by_what_is_wrong() {
         let refused = |claims: &str| read(claims).expect_err("refused");
-        assert_eq!(
-            refused("tests:a\t3\tf:1\tsteps\tlook\n"),
-            Refused::Role {
-                id: "tests:a".to_owned(),
-                word: "look".to_owned()
-            }
-        );
+        // A role no step has, and an act without its one field, are no
+        // claims at all: the claims' reader refuses their lines.
+        for unread in [
+            "tests:a\t3\tf:1\tsteps\tlook\n",
+            "tests:a/1\t3\tf:2\trestart\n",
+        ] {
+            assert_ne!(crate::claim::read(unread).1, [], "{unread:?}");
+        }
         assert_eq!(
             refused("tests:a\t3\tf:1\tsteps\n"),
             Refused::Empty("tests:a".to_owned())
@@ -323,11 +305,6 @@ mod tests {
             refused("tests:a/1\t3\tf:2\tcommand-succeeds\ttrue\n"),
             Refused::Orphan("tests:a/1".to_owned())
         );
-        assert!(
-            refused("tests:a\t3\tf:1\tsteps\tact\ntests:a/1\t3\tf:2\trestart\n")
-                .to_string()
-                .contains("without its one field")
-        );
     }
 
     /// Every role is read back from its word, and no other word is one:
@@ -345,7 +322,8 @@ mod tests {
 
         use proptest::prelude::*;
 
-        use super::super::{Role, Step, read};
+        use super::super::{Role, Step};
+        use super::read;
 
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
@@ -354,7 +332,7 @@ mod tests {
             /// panic.
             #[test]
             fn every_step_read_is_its_test_s_numbered_from_one(claims in any::<String>()) {
-                if let Ok(tests) = read(&claims) {
+                if let Ok(tests) = super::super::read(&crate::claim::read(&claims).0) {
                     for test in tests {
                         for (index, step) in test.steps.iter().enumerate() {
                             prop_assert_eq!(step.id(), format!("{}/{}", test.id, index + 1));
@@ -372,7 +350,7 @@ mod tests {
                     roles.iter().map(|role| role.word()).collect::<Vec<_>>().join("\t")
                 );
                 for (index, role) in roles.iter().enumerate() {
-                    let kind = if *role == Role::Act { "restart\ta.service" } else { "file-exists\t/a" };
+                    let kind = if *role == Role::Act { "restart\ta.service" } else { "path-is\t/a\tfile" };
                     let _ = writeln!(claims, "tests:t/{}\t3\tf:2\t{kind}", index + 1);
                 }
                 let read = read(&claims).expect("written as the build writes");

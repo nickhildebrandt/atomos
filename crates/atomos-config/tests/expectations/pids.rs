@@ -6,8 +6,8 @@
 //! and that none both runs in a namespace of its own and says why it needs
 //! the machine's, which contradicts itself.
 
-use atomos_config::expectations::Check;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Check;
 
 use super::common::claims::claims;
 
@@ -78,7 +78,7 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
     let claim = root_in_its_own_pids();
     assert!(matches!(
         claim.level,
-        atomos_config::expectations::Level::Three
+        atomos_test_world::claim::Level::Three
     ));
     let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
     assert_eq!(outcome, Outcome::Otherwise);

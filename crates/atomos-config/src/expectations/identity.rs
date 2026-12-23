@@ -5,7 +5,8 @@
 //! greeting of an SSH login -- claims of no one block's, read from the
 //! machine's own fields.
 
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Argv;
 
 use super::{Breaker, Check, Expectation, Level, Origin, ssh};
 use crate::schema::Config;
@@ -147,9 +148,7 @@ fn greeted(config: &Config, origin: &Origin) -> Vec<Expectation> {
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
-                argv: ["sh", "-c", &greeting_versioned(&greeting)]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["sh", "-c", &greeting_versioned(&greeting)]),
             },
         });
     }
@@ -192,7 +191,7 @@ pub(super) fn derive_identity(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: name.clone(),
             check: Check::CommandOutputContains {
-                argv: ["sh", "-c", STATED].map(str::to_owned).to_vec(),
+                argv: Argv::from(["sh", "-c", STATED]),
                 needle: format!(
                     "NAME={0} ID={0} VERSION_ID={1}",
                     crate::os_release::NAME,
@@ -208,7 +207,7 @@ pub(super) fn derive_identity(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: name.clone(),
             check: Check::CommandOutputContains {
-                argv: vec!["hostnamectl".to_owned()],
+                argv: Argv::new("hostnamectl".to_owned(), Vec::new()),
                 needle: format!("Operating System: {pretty}"),
             },
         },

@@ -40,15 +40,15 @@ pub(super) const AT_ONCE: Duration = Duration::from_millis(100);
 
 const _: () = assert!(AT_ONCE.as_nanos() * 2 <= TCP_RTO_MIN.as_nanos());
 
-/// The crowd a claim names, `written`: 1 to 256 connections begun at once,
+/// The crowd a claim names, `asked`: 1 to 256 connections begun at once,
 /// as many as one address may have in flight (decision 0465) -- or why it
 /// is none.
-pub(super) fn crowded(written: &str) -> Result<u32, String> {
-    written
-        .parse()
-        .ok()
-        .filter(|crowd| (1..=256).contains(crowd))
-        .ok_or_else(|| format!("{written} is no crowd, 1 to 256 connections"))
+pub(super) fn held_to_a_crowd(asked: u32) -> Result<u32, String> {
+    if (1..=256).contains(&asked) {
+        Ok(asked)
+    } else {
+        Err(format!("{asked} is no crowd, 1 to 256 connections"))
+    }
 }
 
 /// The filter the socket that hears the flood's connections handed on

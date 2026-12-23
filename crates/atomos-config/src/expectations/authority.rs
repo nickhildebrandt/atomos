@@ -5,6 +5,8 @@
 //! and by atomos's authority -- asked over the bus, as logind and systemd
 //! ask it.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 
 /// The authority's unit, which the bus starts for its name's first call.
@@ -42,7 +44,7 @@ pub(super) fn derive() -> Vec<Expectation> {
         // authority says it, and only an answer prints it. Within five
         // seconds in all, as the bus's own claim is asked.
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "timeout",
                 "5",
                 "busctl",
@@ -53,9 +55,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                 "/org/freedesktop/PolicyKit1/Authority",
                 "org.freedesktop.PolicyKit1.Authority",
                 "BackendName",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "s \"atomos-authority\"".to_owned(),
         },
     }]
