@@ -3,8 +3,9 @@
 //! The workspace's manifests, read as TOML from the tree a commit holds:
 //! the table of crates (§5), every dependency from the workspace and the
 //! fuzz targets' lock at the workspace's versions (§5d rule 1), a member
-//! manifest's shape (§5d rule 2), and a decision's paragraph for every
-//! direct dependency (§4).
+//! manifest's shape -- a program it builds answering `--version` with the
+//! others -- (§5d rule 2), and a decision's paragraph for every direct
+//! dependency (§4).
 //!
 //! The rules read what Cargo reads -- the manifests parsed as TOML, every
 //! spelling the format allows -- and the table of §5 as CONTRIBUTING.md
@@ -30,8 +31,9 @@ const DEPENDENCY_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build
 
 /// The sections a member manifest may have, in the order it has them
 /// (§5d rule 2): `[[bin]]` and `[[test]]` as their headers are read.
-const SECTIONS: [&str; 9] = [
+const SECTIONS: [&str; 10] = [
     "package",
+    "package.metadata.atomos",
     "package.metadata.deb",
     "[bin]",
     "[test]",
@@ -871,9 +873,45 @@ fn sections(manifest: &str, name: &str, text: &str, found: &mut Vec<Finding>) {
     }
 }
 
+/// The crate that answers `--version` for every program (decision 0068).
+const VERSION: &str = "atomos-version";
+
+/// Whether the facts of `manifest`'s program -- its
+/// `[package.metadata.atomos]` -- say it is one an image may carry (a
+/// `role`) or one installed as a command line, and so one that answers
+/// `--version` by [`VERSION`]: not a tool of the workspace's own.
+fn answers_its_version(manifest: &toml::Table) -> bool {
+    let facts = manifest
+        .get("package")
+        .and_then(|package| package.get("metadata"))
+        .and_then(|metadata| metadata.get("atomos"));
+    facts.is_some_and(|facts| {
+        facts.get("role").is_some()
+            || facts.get("host").and_then(toml::Value::as_str) == Some("command-line")
+    })
+}
+
+/// Whether `manifest`'s `[dependencies]` hold [`VERSION`], under its own
+/// name or renamed.
+fn links_the_version(manifest: &toml::Table) -> bool {
+    manifest
+        .get("dependencies")
+        .and_then(toml::Value::as_table)
+        .is_some_and(|dependencies| {
+            dependencies.iter().any(|(name, entry)| {
+                entry
+                    .get("package")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or(name)
+                    == VERSION
+            })
+        })
+}
+
 /// §5d rule 2: the sections in their order, `publish` inherited, the
 /// description the sentence of §5's table, each table of dependencies in
-/// the order of their names.
+/// the order of their names, and a program an image carries or a command
+/// line installed linking [`VERSION`].
 fn shape(tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
     let sentences: BTreeMap<&str, &str> = tree
@@ -945,6 +983,16 @@ fn shape(tree: &Tree) -> Vec<Finding> {
                 }
             }
         }
+        if answers_its_version(&read) && !links_the_version(&read) {
+            found.push(finding(
+                manifest,
+                0,
+                SHAPE,
+                format!(
+                    "{name} builds a program an image carries or a command line installed, and does not depend on {VERSION}, its answer to --version (decision 0068)"
+                ),
+            ));
+        }
         let text = tree
             .file(manifest)
             .map_or_else(Default::default, String::from_utf8_lossy);
@@ -967,7 +1015,7 @@ const SENTENCE: (&str, &str) = (
 /// §5d rule 2's rule.
 pub(crate) const MANIFEST_SHAPE: Rule = Rule {
     paragraph: SHAPE,
-    holds: "a member manifest has its sections in one order, inherits publish, says its row's sentence, and lists its dependencies by name",
+    holds: "a member manifest has its sections in one order, inherits publish, says its row's sentence, lists its dependencies by name, and a program an image carries or a command line installed depends on atomos-version",
     class: Class::Positive,
     set: Set::Deps,
     places: &[CONTRIBUTING, "crates/"],
@@ -1028,6 +1076,30 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a program an image carries without atomos-version",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\nalpha = { workspace = true }\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a command line installed without atomos-version",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nhost = \"command-line\"\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "the program's facts after its dependencies",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[dependencies]\natomos-version = { workspace = true }\n\n[package.metadata.atomos]\nrole = \"app\"\n",
+            )],
+            links: &[],
+        },
+        Case {
             name: "sections out of order",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
@@ -1040,6 +1112,30 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
         Case {
             name: "a manifest of the shape, its description the table's",
             files: &[SENTENCE, SHAPED],
+            links: &[],
+        },
+        Case {
+            name: "a program an image carries, its facts first, linking atomos-version",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[[bin]]\nname = \"a\"\n\n[dependencies]\natomos-version = { workspace = true }\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a command line linking atomos-version renamed",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nhost = \"command-line\"\n\n[dependencies]\nversion = { package = \"atomos-version\", workspace = true }\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a tool of the workspace's own, which need not link atomos-version",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nhost = \"tool\"\n",
+            )],
             links: &[],
         },
         Case {
@@ -1503,6 +1599,21 @@ mod tests {
             "§5d.2",
             "the Debian package's section in another crate",
             "[package.metadata.deb] is the Debian package, and that is atomos-cli alone",
+        ),
+        (
+            "§5d.2",
+            "a program an image carries without atomos-version",
+            "atomos-a builds a program an image carries or a command line installed, and does not depend on atomos-version",
+        ),
+        (
+            "§5d.2",
+            "a command line installed without atomos-version",
+            "atomos-a builds a program an image carries or a command line installed, and does not depend on atomos-version",
+        ),
+        (
+            "§5d.2",
+            "the program's facts after its dependencies",
+            "[package.metadata.atomos] comes after [dependencies]",
         ),
         (
             "§5d.2",

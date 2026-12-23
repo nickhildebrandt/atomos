@@ -19,8 +19,6 @@ cli-gap-003	CLI-002 atomos restore	Q-501	until: 2027-01-31	row: M3.41	not in the
 cli-gap-004	CLI-003 atomos settings	Q-501	until: 2027-01-31	row: M3.44	not a noun of the list: `settings check` becomes `validate --settings`
 cli-gap-005	CLI-003 atomos ssh	decision 0268; Q-501	until: 2027-01-31	row: M3.44	decision 0268 named the SSH host authority's commands the day the standard was written; `ssh` is no noun of its list -- the noun the standard asks is the thing, as the configuration names it -- and the standard's verb or the noun's place is the owner's to settle with M3.44's renames
 cli-gap-006	CLI-004 --config	Q-422	until: 2027-01-31	row: M3.41	`config` is no word of the vocabulary, and the project is `-p/--project`: `approve -p <PATH>`
-cli-gap-007	CLI-004 --dyndns	Q-501	until: 2027-01-31	row: M3.41	a program's name, no word: the program paths become one `--programs <DIRECTORY>` (27-clilayers)
-cli-gap-008	CLI-004 --testd	Q-501	until: 2027-01-31	row: M3.41	a program's name, no word: the program paths become one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-009	CLI-010 atomos admin recovery-key	Q-501	until: 2027-01-31	row: M3.43	a noun as a verb, three commands by switch: `key create recovery`, `key rotate recovery`, `admin acknowledge`
 cli-gap-010	CLI-010 atomos admin renew	Q-501	until: 2027-01-31	row: M3.43	not a verb of the list: `key rotate administrator`, and `key retire administrator` for `--forget-previous`
 cli-gap-011	CLI-010 atomos admin rights	Q-501	until: 2027-01-31	row: M3.44	a noun as a verb: `admin set <NAME> --right <RIGHT>...`
@@ -85,29 +83,22 @@ cli-gap-069	CLI-035 --at	Q-501	until: 2027-01-31	row: M3.41	a moment on `restore
 cli-gap-070	CLI-035 --because	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-071	CLI-035 --cache	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-072	CLI-035 --cache-size	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
-cli-gap-073	CLI-035 --dyndns	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-074	CLI-035 --external	Q-501	until: 2027-01-31	row: M3.44	a switch on `admin add`, half of a pair with `--staff` on `admin rights`: one flag taking `true` or `false`
 cli-gap-075	CLI-035 --fingerprint	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-076	CLI-035 --image	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
-cli-gap-077	CLI-035 --init	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-078	CLI-035 --json	Q-501	until: 2027-01-31	row: M3.19	a flag of `scan` and of `doctor` alone, with two helps: one global flag
 cli-gap-079	CLI-035 --key	decision 0268; Q-501	until: 2027-01-31	row: M3.41	a public key of an administrator on `admin add` and a machine's host key on `ssh admit`, with two helps: one definition, or two names
-cli-gap-080	CLI-035 --keyring	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-081	CLI-035 --keys	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-082	CLI-035 --leave-out	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-083	CLI-035 --machine	Q-501	until: 2027-01-31	row: M3.41	`approve`'s, without the table's `-m`
 cli-gap-084	CLI-035 --mail	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-085	CLI-035 --output	Q-501	until: 2027-01-31	row: M3.41	`build`'s, its value named `<OUTPUT>` where the table has `<PATH>`
-cli-gap-086	CLI-035 --pools	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-087	CLI-035 --recovery	Q-501	until: 2027-01-31	row: M3.43	on `admin add` and on `approve`, two helps for the recovery key's consent: one definition with the `key` noun
 cli-gap-088	CLI-035 --recovery-key-file	Q-501	until: 2027-01-31	row: M3.43	read by `admin add` and `approve`, written by `init`, `admin recovery-key` and `admin remove`: `--recovery-key-output` for the writing ones (15-clisecrets)
 cli-gap-089	CLI-035 --report	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-090	CLI-035 --right	Q-501	until: 2027-01-31	row: M3.41	a list of strings parsed after clap, with two helps: one value parser over the catalogue of rights (26-clicontract)
 cli-gap-091	CLI-035 --sector-size	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-092	CLI-035 --settings	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
-cli-gap-093	CLI-035 --testd	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
-cli-gap-094	CLI-035 --threats	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
-cli-gap-095	CLI-035 --update	Q-501	until: 2027-01-31	row: M3.41	a program's path, its help said in more than one way: every such flag becomes one `--programs <DIRECTORY>` (27-clilayers)
 cli-gap-096	CLI-038 atomos --json	Q-501	until: 2027-01-31	row: M3.19	not global: every command answers in JSON under one global `--json`
 cli-gap-097	CLI-060 atomos admin add	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
 cli-gap-098	CLI-060 atomos admin init	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`

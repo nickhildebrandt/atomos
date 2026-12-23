@@ -109,6 +109,9 @@ atomos-modulekit = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# atomos's own programs, each where its role puts it, from the one
+# table derived from the workspace's manifests (decision 0264).
+atomos-programs = { workspace = true }
 # The grant of realtime scheduling's name on the system bus, which its bus
 # policy and activation file name (decision 0253).
 atomos-realtime = { workspace = true }

@@ -205,7 +205,7 @@ fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Resul
 /// What the prober is built with: written to `named`, kept in its own
 /// `cache` and signed with its own `keys` -- of what the test was given,
 /// only the init and how much the cache may keep. Never the project's keys,
-/// nor its keyring, settings or programs: the prober is no machine of the
+/// nor its settings or the other programs: the prober is no machine of the
 /// project ([`own_keys`]).
 fn prober_where<'a>(
     building: &Where<'a>,
@@ -215,7 +215,7 @@ fn prober_where<'a>(
 ) -> Where<'a> {
     Where {
         output: Some(named),
-        init: building.init,
+        programs: building.programs.only(atomos_programs::INIT.name),
         cache: Some(cache),
         cache_size: building.cache_size,
         keys: Some(keys),
@@ -1424,17 +1424,19 @@ mod tests {
             PathBuf::from("/bin/init"),
             PathBuf::from("/project/elsewhere"),
         );
+        // Every program elsewhere, the init where it is.
+        let programs: Vec<_> = crate::program::every_program_at(&other)
+            .into_iter()
+            .map(|mut given| {
+                if given.program == &atomos_programs::INIT {
+                    given.path.clone_from(&init);
+                }
+                given
+            })
+            .collect();
         let building = Where {
             output: Some(&other),
-            init: Some(&init),
-            keyring: Some(&other),
-            dyndns: Some(&other),
-            node: Some(&other),
-            pools: Some(&other),
-            update: Some(&other),
-            threats: Some(&other),
-            ingress: Some(&other),
-            reflect: Some(&other),
+            programs: crate::program::Given(&programs),
             manual: Some(&other),
             desktop: Some(&other),
             cache: Some(&other),
@@ -1451,24 +1453,21 @@ mod tests {
         );
         assert_eq!(prober.cache, Some(&cache));
         assert_eq!(prober.output, Some(&named));
-        assert_eq!((prober.init, prober.cache_size), (Some(&init), Some(7)));
         assert_eq!(
             (
-                prober.keyring,
-                prober.dyndns,
-                prober.node,
-                prober.pools,
-                prober.update,
-                prober.threats,
-                prober.ingress,
-                prober.reflect,
-                prober.manual,
-                prober.desktop,
-                prober.settings
+                prober.program(atomos_programs::INIT.name),
+                prober.cache_size
             ),
-            (
-                None, None, None, None, None, None, None, None, None, None, None
-            )
+            (Some(&init), Some(7))
+        );
+        for program in atomos_programs::beside() {
+            if program != &atomos_programs::INIT {
+                assert_eq!(prober.program(program.name), None, "{}", program.name);
+            }
+        }
+        assert_eq!(
+            (prober.manual, prober.desktop, prober.settings),
+            (None, None, None)
         );
         assert!(!prober.new_policy_key);
     }

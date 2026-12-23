@@ -51,7 +51,7 @@ use atomos_config::schema::vault::{
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
@@ -89,6 +89,20 @@ impl Module for Keyring {
 
     fn after(&self) -> &'static [&'static str] {
         &[apt::ID, systemd::ID]
+    }
+
+    /// `atomos-keyring`, everyone's to run.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::KEYRING,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a vault, which opens at boot: the condition its units are
+    /// written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        config.vault.is_some()
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

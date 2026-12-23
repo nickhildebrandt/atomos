@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	5dbef64dbae9ce28
+inputs	a6ed89f85c89fbaf
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -130,6 +130,7 @@ workspace	atomos-pools 0.1.0	-
 workspace	atomos-portal 0.1.0	-
 workspace	atomos-power 0.1.0	-
 workspace	atomos-pppoe 0.1.0	-
+workspace	atomos-programs 0.1.0	-
 workspace	atomos-provider-simulator 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
 workspace	atomos-qemu 0.1.0	-
@@ -574,6 +575,7 @@ workspace-tests	atomos-pools 0.1.0	-
 workspace-tests	atomos-portal 0.1.0	-
 workspace-tests	atomos-power 0.1.0	-
 workspace-tests	atomos-pppoe 0.1.0	-
+workspace-tests	atomos-programs 0.1.0	-
 workspace-tests	atomos-provider-simulator 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
 workspace-tests	atomos-qemu 0.1.0	-
@@ -950,6 +952,7 @@ atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pools 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
+atomos-cli	atomos-programs 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
 atomos-cli	atomos-realtime 0.1.0	-
@@ -1095,6 +1098,7 @@ atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
+atomos-manual-build	atomos-programs 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
 atomos-manual-build	atomos-realtime 0.1.0	-

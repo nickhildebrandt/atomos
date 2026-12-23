@@ -58,7 +58,7 @@ pub const ACCOUNT: &str = "atomos-ingress";
 
 /// Where the program is on the machine: beside the other programs atomos
 /// ships, in the verified system.
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-ingress";
+pub const PROGRAM: &str = atomos_programs::INGRESS.path;
 
 /// The rule of udev's that starts a network's unit again whenever its
 /// interface appears, which the build writes.

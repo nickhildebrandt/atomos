@@ -8,6 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+carried = false
+role = "service"
+
 [dependencies]
 # A refusal and a failure said whole, each cause under it once (§5d rule
 # 39).

@@ -8,6 +8,27 @@ use atomos_camera_model::capture::{Command, Event, Mode, State, after, allows};
 use proptest::prelude::*;
 
 #[test]
+fn every_state_has_a_word_of_its_own_which_the_window_says() {
+    // The words as the journal reads them, in the order of the table.
+    let words = State::ALL.map(State::word);
+    assert_eq!(
+        words,
+        [
+            "asking",
+            "refused",
+            "absent",
+            "opening",
+            "viewing",
+            "counting",
+            "photographing",
+            "recording",
+            "finishing",
+            "failed"
+        ]
+    );
+}
+
+#[test]
 fn every_state_allows_the_commands_of_its_row() {
     // The module's table: picture, start, stop, switch, mode, count,
     // cancel.

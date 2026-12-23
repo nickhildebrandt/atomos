@@ -84,7 +84,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
@@ -280,6 +280,20 @@ impl Module for Storage {
     fn after(&self) -> &'static [&'static str] {
         // ZFS's programs and its unit for `zed` are the `zfs` module's.
         &[systemfile::ID, systemd::ID, crate::zfs::ID]
+    }
+
+    /// `atomos-pools`, root's alone to run.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::POOLS,
+            mode: 0o700,
+        }]
+    }
+
+    /// For a machine with a pool, which the unit that creates a pool asks
+    /// whether every member is there and empty (Q-370).
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        config.is_persistent()
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

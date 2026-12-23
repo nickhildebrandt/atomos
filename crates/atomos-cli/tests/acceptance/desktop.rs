@@ -1602,14 +1602,22 @@ fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
     }
 }
 
+/// The unit of every app of the kit, in the order of the table of programs:
+/// `app-<identifier>.service`, the unit the session starts it as.
+pub(crate) fn app_units() -> Vec<String> {
+    atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App)
+        .filter_map(|app| app.identifier)
+        .map(|identifier| format!("app-{identifier}.service"))
+        .collect()
+}
+
 /// Every app of the kit the session started, each running once it came
 /// up, `ada` logged in to over SSH first: their units.
 pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
     until_logged_in(machine, port, key);
-    let units: Vec<String> = atomos_config::schema::desktop::APPS
-        .iter()
-        .map(|app| format!("app-{}.service", app.identifier))
-        .collect();
+    let units = app_units();
     // The session started every one: each is running, once it has come
     // up -- a unit still starting says `activating`, and ten apps starting
     // beside the compositor on a busy machine take their time.
@@ -1636,10 +1644,7 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
 /// itself begins, whatever the claims before it left open: the screen,
 /// once still, is the compositor's background alone, and is returned.
 pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Picture {
-    let units: Vec<String> = atomos_config::schema::desktop::APPS
-        .iter()
-        .map(|app| format!("app-{}.service", app.identifier))
-        .collect();
+    let units = app_units();
     as_ada(
         port,
         key,
@@ -1659,43 +1664,51 @@ pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Pic
 /// manager, draws its window: the screen, once still, is held to the app's
 /// reference picture. The apps the session started are stopped first, so
 /// that each is alone on the screen.
-pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
+pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path, screens: &Path) {
     let units = the_session_s_apps_run(machine, port, key);
     every_app_stopped(machine, port, key);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
-    for (app, unit) in atomos_config::schema::desktop::APPS.iter().zip(&units) {
+    let apps = atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App);
+    for (app, unit) in apps.zip(&units) {
         let started = Instant::now();
+        let since = machine.said().lines().count();
         as_ada(
             port,
             key,
             &format!("systemctl --user start {unit}"),
-            &format!("{} could not be started", app.program),
+            &format!("{} could not be started", app.name),
         );
+        if let Some((_, lines)) = ANSWERED.iter().find(|(name, _)| *name == app.name) {
+            until_answered(machine, (app.name, since), lines);
+        }
         // Drawn: the screen is the background no more, and still.
         let deadline = Instant::now() + Timeout::Boot.duration();
         let drawn = loop {
-            let shown = settled(machine, app.program);
+            let shown = settled(machine, app.name);
             if shown.share_of(BACKGROUND, 2) < 0.95 {
                 break shown;
             }
             assert!(
                 Instant::now() < deadline,
                 "{} drew no window\n{}",
-                app.program,
+                app.name,
                 tail(&plain(&machine.said()))
             );
             std::thread::sleep(Duration::from_secs(1));
         };
-        let reference = references.join(format!("{}.ppm.gz", app.program));
-        let drawn = unmeasured(drawn, app.program);
+        let reference = references.join(format!("{}.ppm.gz", app.name));
+        let drawn = unmeasured(drawn, app.name);
         let differing = atomos_testkit::screen::held_to(&drawn, &reference, SLACK)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        screens_kept(screens, app.name, &drawn, &reference);
         // How long it took to be still, for the record: a caret blinking
         // keeps a window from being still until GTK ends its blink, ten
         // seconds after the focus.
         println!(
             "{}: {differing:?} pixel(s) differ from its reference, still {:?} after its start",
-            app.program,
+            app.name,
             started.elapsed()
         );
         assert_eq!(
@@ -1703,20 +1716,76 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
             Some(0),
             "{} drew other than {}: look at the screen with ATOMOS_BLESS=1, and keep it \
              where it is meant",
-            app.program,
+            app.name,
             reference.display()
         );
         as_ada(
             port,
             key,
             &format!("systemctl --user stop {unit}"),
-            &format!("{} could not be stopped", app.program),
+            &format!("{} could not be stopped", app.name),
         );
         let _ = settled(machine, "the app gone");
     }
 }
 
-/// An alarm rung while the Clocks are closed opens them, where no
+/// The apps whose first screen waits on an answer from elsewhere, each with
+/// the lines its journal says once that screen is defined: the Camera's on
+/// its portal's and the cameras' answer -- its window's state refused,
+/// absent, viewing or failed (`atomos_camera::window::said_state`), the
+/// spinner of its asking before them. The test waits for one of them, an
+/// event of the app's own, never a time, before it looks at the screen.
+const ANSWERED: &[(&str, &[&str])] = &[(
+    "atomos-camera",
+    &[
+        "the window's state: refused",
+        "the window's state: absent",
+        "the window's state: viewing",
+        "the window's state: failed",
+    ],
+)];
+
+/// Waits until the program `name`, started once the machine had said
+/// `since` lines, says one of `lines` -- read where the test image's journal
+/// is forwarded, the machine's console (`atomos-camera[<pid>]: <line>`),
+/// which a person's own login cannot read of the journal -- within
+/// [`Timeout::Start`]; the line is printed.
+fn until_answered(machine: &Machine, (name, since): (&str, usize), lines: &[&str]) {
+    let tag = format!("{name}[");
+    let answered = |said: &str| {
+        said.lines()
+            .skip(since)
+            .find(|line| line.contains(&tag) && lines.iter().any(|wanted| line.contains(wanted)))
+            .map(str::to_owned)
+    };
+    let said = machine.waiting_for(Timeout::Start.duration(), |said| answered(said).is_some());
+    let line = answered(&said)
+        .unwrap_or_else(|| panic!("{name} said none of {lines:?}:\n{}", tail(&plain(&said))));
+    println!("{line}");
+}
+
+/// Keeps `drawn`, the screen `name` was held to its reference by, and that
+/// reference, in `screens` -- `<name>.drawn.ppm` and
+/// `<name>.reference.ppm` -- where a test that fails leaves them for a look.
+fn screens_kept(screens: &Path, name: &str, drawn: &Picture, reference: &Path) {
+    let written = |file: String, picture: &Picture| {
+        let path = screens.join(file);
+        std::fs::write(&path, picture.ppm()).unwrap_or_else(|error| {
+            panic!(
+                "{} could not be kept: {}",
+                path.display(),
+                atomos_error::said(&error)
+            )
+        });
+    };
+    written(format!("{name}.drawn.ppm"), drawn);
+    if let Ok(reference) = atomos_testkit::screen::reference(reference, "ATOMOS_BLESS=1 writes it")
+    {
+        written(format!("{name}.reference.ppm"), &reference);
+    }
+}
+
+/// An alarm rung while the Clocks are closed opens them, where no/// An alarm rung while the Clocks are closed opens them, where no
 /// notification server runs to show its Stop and Snooze: the stand-in for
 /// the notification daemon (M22.12). The alarm, set through the alarm
 /// service's interface to ring two minutes on, rings; the bus starts the

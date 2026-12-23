@@ -8,6 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+carried = false
+role = "service"
+
 [dependencies]
 # A scanner's key, judged by its fingerprint; and the hash an id is made of
 # where a device names no UUID.
@@ -30,6 +37,9 @@ atomos-mdns = { workspace = true }
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
 atomos-peer = { workspace = true }
+# atomos's own programs, each where its role puts it, from the one
+# table derived from the workspace's manifests (decision 0264).
+atomos-programs = { workspace = true }
 # The kernel: the socket's family, and the waits on a connection and a
 # page's pipe (decision 0125).
 atomos-syscall = { workspace = true }

@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "helper"
+
 # The trace, the breakers and their controls, on the test binary as the
 # probe it starts: its `main` lays the reader's layers before anything else
 # when it is started as the probe, which a libtest harness, starting its
@@ -29,6 +35,9 @@ atomos-confinement = { workspace = true }
 atomos-error = { workspace = true }
 # The channel: a SOCK_SEQPACKET socket, each message one record.
 atomos-syscall = { workspace = true }
+# The one line it says to `--version`: its name, the workspace's version
+# and the commit it was built from (decision 0068).
+atomos-version = { workspace = true }
 # The compressions decoded, Debian's libraries each (decisions 0039 and
 # 0114): bzip2 by libbz2, gzip by zlib, xz and lzma by liblzma, Zstandard
 # by libzstd -- here alone, never in the engine.

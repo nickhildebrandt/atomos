@@ -28,6 +28,24 @@ fn settings() -> Vec<&'static str> {
         .collect()
 }
 
+/// Requirement: a program lives where its role puts it, and its unit
+/// starts it there (the coordinator's ruling of 2026-12-22; atomos's one
+/// table of programs). Technique: an inspection of the unit. Oracle: the
+/// table's place for the service, a service's: `/usr/lib/atomos`.
+#[test]
+fn the_unit_starts_the_service_where_its_role_puts_it() {
+    assert_eq!(atomos_programs::CONSOLE_HOST.name, env!("CARGO_PKG_NAME"));
+    assert_eq!(
+        atomos_programs::CONSOLE_HOST.role,
+        atomos_programs::Role::Service
+    );
+    let started: Vec<&str> = settings()
+        .into_iter()
+        .filter_map(|setting| setting.strip_prefix("ExecStart="))
+        .collect();
+    assert_eq!(started, [atomos_programs::CONSOLE_HOST.path]);
+}
+
 #[test]
 fn the_service_runs_on_an_allow_list_of_system_calls() {
     let settings = settings();
@@ -74,7 +92,9 @@ fn systemd_analyze_scores_the_service_under_its_ceiling() {
     let units = root.path().join("etc/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
     std::fs::write(units.join("atomos-console-host.service"), UNIT).expect("written");
-    let program = root.path().join("usr/libexec/atomos-console-host");
+    let program = root
+        .path()
+        .join(atomos_programs::CONSOLE_HOST.path.trim_start_matches('/'));
     std::fs::create_dir_all(program.parent().unwrap_or(Path::new("/"))).expect("made");
     // What the unit starts need only be there: the score is the unit's.
     atomos_testkit::executable::write(&program, "#!/bin/sh\n", 0o755);

@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The reader as the image carries it: the path the Apache side lays the
-//! archive reader at is the one the Archive Manager starts it from. The
-//! Apache crates depend on none of the GPL's (CONTRIBUTING §11) and write
-//! the path again; this holds the two to one another (decision 0139).
+//! The Archive Manager as the image runs it: the name the one table of
+//! programs carries it under -- its identifier -- is its own, and the image
+//! takes its archive reader with it.
 
-use atomos_archive_manager::application::READER;
-use atomos_config::schema::desktop::{ARCHIVE_READER, INTERNAL_PROGRAMS};
+use atomos_archive_manager::application::{PROGRAM, READER};
+use atomos_programs::{ARCHIVE_MANAGER, ARCHIVE_READER, desktop};
 
 #[test]
-fn the_image_lays_the_reader_where_the_app_starts_it() {
-    assert_eq!(ARCHIVE_READER, READER);
-    assert!(INTERNAL_PROGRAMS.contains(&READER));
-    assert_eq!(READER, "/usr/libexec/atomos/atomos-archive-reader");
+fn the_image_names_the_archive_manager_as_it_names_itself() {
+    // Requirement: the desktop carries the Archive Manager under its own
+    // identifier, and the reader it starts where it starts it (decision
+    // 0139). Technique: the table read against the program's own names.
+    // Oracle: the Archive Manager's `PROGRAM` and `READER`.
+    assert_eq!(ARCHIVE_MANAGER.package, env!("CARGO_PKG_NAME"));
+    assert_eq!(ARCHIVE_MANAGER.identifier, Some(PROGRAM.identifier));
+    assert!(
+        desktop().contains(&&ARCHIVE_MANAGER),
+        "the Archive Manager is one of the kit's apps"
+    );
+    assert_eq!(ARCHIVE_MANAGER.needs, [&ARCHIVE_READER]);
+    assert!(desktop().contains(&&ARCHIVE_READER));
+    assert_eq!(ARCHIVE_READER.path, READER);
 }

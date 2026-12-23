@@ -8,6 +8,15 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+data = ["entry", "icons", "schema", "catalogue"]
+identifier = "de.ts13.atomos.Files"
+needs = ["atomos-files-thumbnailer"]
+role = "app"
+
 [[test]]
 harness = false
 name = "window"
@@ -32,6 +41,9 @@ atomos-files-model = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# atomos's own programs, each where its role puts it, from the one
+# table derived from the workspace's manifests (decision 0264).
+atomos-programs = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }
@@ -45,10 +57,6 @@ gtk = { workspace = true }
 jiff = { workspace = true }
 
 [dev-dependencies]
-# The names the Apache side of the image writes Files under -- its program,
-# its identifier, its thumbnailer's path -- held to Files's own (§11: the
-# Apache crates depend on none of the GPL's, so they write them again).
-atomos-config = { workspace = true }
 # The headless display the window tests draw on (decision 0104).
 atomos-desktop-testkit = { workspace = true }
 # The thumbnailer's work, which the window tests' own program does when

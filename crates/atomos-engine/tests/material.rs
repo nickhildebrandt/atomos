@@ -295,18 +295,18 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     // size, not printed byte by byte.
     let signer = atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key");
     let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key");
+    let programs = atomos_engine::deliver::Programs::from([(
+        atomos_programs::POOLS.name.to_owned(),
+        vec![0u8; 3],
+    )]);
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
-        pools: None,
-        update: None,
-        threats: None,
+        programs: &programs,
         prover: None,
-        ingress: None,
-        reflect: None,
         manual: None,
         desktop: None,
         crates: &atomos_engine::sbom::crates::Lists::new(),
-        vault: None,
+        vault: Some("web-password: sealed"),
         variables: &[],
         file: "gw.atomos.yaml",
         commit: None,
@@ -319,6 +319,13 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     let printed = format!("{delivery:?}");
     assert!(printed.contains("4096 bytes"), "{printed}");
     assert!(!printed.contains("0, 0, 0"), "{printed}");
+    // Every program by its name and size, and the vault by its size alone:
+    // its names are its own business.
+    assert!(
+        printed.contains("programs: [\"atomos-pools: 3 bytes\"]"),
+        "{printed}"
+    );
+    assert!(printed.contains("vault: Some(\"20 bytes\")"), "{printed}");
     // And the PCR policy key by its name alone.
     assert!(printed.contains("policy: PolicyKey { .. }"), "{printed}");
 }
