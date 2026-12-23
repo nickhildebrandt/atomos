@@ -268,15 +268,16 @@ fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
 }
 
 #[test]
-fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_init_derives_them() {
+fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_connection_table_derives_them() {
     let claims = public(&PUBLIC.replace("speaks: [https]", "speaks: [https, https/8443]"));
     let thresholds = claim(&claims, "firewall:handshake_thresholds");
     assert_eq!(thresholds.level, Level::Three);
     let Check::CommandSucceeds { argv } = &thresholds.check else {
         panic!("a command");
     };
-    // The table as atomos-init works it out, a sixteenth of it over 120 s
-    // over the two ports, never less than one; each port's limit asked.
+    // The table as atomos-connection-table works it out, a sixteenth of it
+    // over 120 s over the two ports, never less than one; each port's limit
+    // asked.
     assert!(argv[2].starts_with("entries=$(( $(sed -n"), "{}", argv[2]);
     assert!(
         argv[2].contains("rate=$(( entries / 16 / 120 / 2 )); [ \"$rate\" -ge 1 ] || rate=1;"),

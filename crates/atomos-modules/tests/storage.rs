@@ -430,35 +430,79 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
 
 #[test]
 fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
-    // What atomos-init reads it with, on a machine of 2 GiB less the
-    // kernel's own.
-    let meminfo = "MemTotal:        2014412 kB\nMemFree:         1622932 kB\n";
-    let most = |image: &atomos_modulekit::rootfs::Rootfs| {
-        atomos_init::arc::arc(&text(image, "/etc/atomos/zfs-arc-share"), meminfo)
-            .map(|arc| (arc.share, arc.options()))
-    };
     let image = build(INSTALLED, &Recording::default());
     assert!(text(&image, "/etc/modules-load.d/atomos-zfs.conf").ends_with("\nzfs\n"));
-    let (share, options) = most(&image).expect("a share atomos-init reads");
-    assert_eq!(share, 50);
-    // $(( 2014412 * 1024 * 50 / 100 )), what the claim storage:arc works out.
-    assert!(
-        options.ends_with("\noptions zfs zfs_arc_max=1031378944\n"),
-        "{options}"
+    // The share the ARC's unit reads, as its program reads it.
+    let share = atomos_hardware::memory::Share::read(&text(&image, atomos_pools::arc::SHARE))
+        .expect("a share atomos-pools reads");
+    assert_eq!(share.percent(), 50);
+    assert_eq!(atomos_pools::arc::SHARE, atomos_modules::storage::ARC_SHARE);
+    // Written on the machine at every start, once ZFS is loaded and before
+    // any pool is created or imported, by root holding no capability, who
+    // may write OpenZFS's parameter and nothing else; and kmod's file is the
+    // machine's no more: the image carries none.
+    let unit = text(
+        &image,
+        &format!(
+            "/etc/systemd/system/{}",
+            atomos_config::schema::storage::ARC_UNIT
+        ),
     );
-    // kmod's file is the machine's, and the image carries none: nothing a
-    // shell would work out, which kmod's escapes would garble (stage 3,
-    // 2026-12-13).
+    for line in [
+        format!(
+            "ExecStart={} arc\n",
+            atomos_config::schema::storage::CHECKER
+        ),
+        "User=root\n".to_owned(),
+        "Type=oneshot\n".to_owned(),
+        "DefaultDependencies=no\n".to_owned(),
+        format!("ReadWritePaths=-{}\n", atomos_pools::arc::PARAMETER),
+        "After=systemd-modules-load.service\n".to_owned(),
+        // An early unit stops nothing of the shutdown and never starts
+        // during it.
+        "Conflicts=shutdown.target\n".to_owned(),
+        "Before=atomos-pool-create-system.service atomos-pool-import-system.service \
+         shutdown.target\n"
+            .to_owned(),
+        "CapabilityBoundingSet=\n".to_owned(),
+        "ProtectKernelTunables=yes\n".to_owned(),
+    ] {
+        assert!(unit.contains(&line), "{line:?} not in\n{unit}");
+    }
+    assert!(image.exists(&format!(
+        "/etc/systemd/system/local-fs.target.wants/{}",
+        atomos_config::schema::storage::ARC_UNIT
+    )));
     assert!(
         !image
             .entries()
             .contains_key("etc/modprobe.d/atomos-zfs.conf"),
         "the image carries kmod's file"
     );
-    assert_eq!(
-        format!("/{}", atomos_init::arc::SHARE),
-        atomos_modules::storage::ARC_SHARE
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_arc_s_unit_under_the_sizing_ceiling() {
+    // Requirement: the ARC's unit holds root's rights only as far as writing
+    // OpenZFS's parameter needs (decision 0067's amendment of 2026-12-23).
+    // Technique: an oracle, systemd's own measure of the unit as the build
+    // writes it. Oracle: `systemd-analyze security --offline`.
+    use atomos_config::expectations::SIZING_EXPOSURE;
+    let image = build(INSTALLED, &Recording::default());
+    let unit = atomos_config::schema::storage::ARC_UNIT;
+    let (passes, score, said) = common::oracle::exposure(
+        &image,
+        unit,
+        &[atomos_config::schema::storage::CHECKER],
+        SIZING_EXPOSURE,
     );
+    assert!(
+        !said.contains("System call deny list defined"),
+        "{unit} runs on a deny list:\n{said}"
+    );
+    assert!(passes, "{unit} over {SIZING_EXPOSURE}: {score}\n{said}");
+    eprintln!("{unit}: {score}");
 }
 
 /// An encrypted pool beside the first: its datasets mounted once its key is

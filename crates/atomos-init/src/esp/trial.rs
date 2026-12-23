@@ -2,17 +2,18 @@
 
 //! The state of the boot that runs as a version on trial (decision 0067):
 //! the one type and the one reader every party acts on -- PID 1, which
-//! starts the machine again a minute after a failed start and lays the
-//! drop-ins that make a unit that would stop the machine start it again;
-//! and `atomos-update`, whose `trial` starts it again where the boot did not
-//! complete and whose `marked-good` is the condition the minimum is raised
-//! on (decision 0078).
+//! starts the machine again a minute after a failed start; the trial's
+//! generator, which lays the drop-ins that make a unit that would stop the
+//! machine start it again; and `atomos-update`, whose `trial` starts it
+//! again where the boot did not complete and whose `marked-good` is the
+//! condition the minimum is raised on (decision 0078).
 //!
 //! The reader is pure: it takes the file systemd-boot counted this boot's
 //! try in (`LoaderBootCountPath`, [`crate::slot::counted_file`]) and the
 //! names in [`super::BOOT_IMAGES`], however each party lists them -- PID 1
-//! by atomos's own FAT reader before the ESP is mounted, the updater
-//! through the mount -- so that one listing gives one answer everywhere.
+//! by atomos's own FAT reader before the ESP is mounted, the generator and
+//! the updater through the mount -- so that one listing gives one answer
+//! everywhere.
 //!
 //! The Boot Loader Interface leaves the assessment in the file's name, and
 //! `systemd-bless-boot status` reads it by looking for the file under three
@@ -106,8 +107,8 @@ impl Trial {
     ///
     /// [`Error::Elsewhere`] for a file outside [`BOOT_IMAGES`], and
     /// [`Error::Countless`] for one whose name carries no count: a state
-    /// PID 1 takes as [`Self::counted`], and `atomos-update` refuses to
-    /// decide by.
+    /// PID 1 and the trial's generator take as [`Self::counted`], and
+    /// `atomos-update` refuses to decide by.
     pub fn of(counted: Option<&CountedFile>, images: &[String]) -> Result<Self, Error> {
         let Some(counted) = counted else {
             return Ok(Self::Uncounted);
@@ -138,9 +139,9 @@ impl Trial {
     /// [`BOOT_IMAGES`] hold `images`: [`Trial::Restarted`] where a version's
     /// UKI keeps a try ([`a_try_left`]), [`Trial::Exhausted`] where none
     /// does, so that a start again never starts what has no try left for
-    /// ever. Also what PID 1 takes a counted boot for whose file
-    /// [`Self::of`] refuses: counted all the same, as systemd-boot counts
-    /// it.
+    /// ever. Also what PID 1 and the trial's generator take a counted boot
+    /// for whose file [`Self::of`] refuses: counted all the same, as
+    /// systemd-boot counts it.
     #[must_use]
     pub fn counted(images: &[String]) -> Self {
         if a_try_left(images) {
@@ -322,9 +323,9 @@ mod tests {
 
     #[test]
     fn every_step_of_a_trial_and_every_cut_between_them_has_its_one_state() {
-        // Requirement: decision 0067 -- one state of the trial for PID 1
-        // and the updater's `trial` and `marked-good`, at every step and
-        // after a power cut at each.
+        // Requirement: decision 0067 -- one state of the trial for PID 1,
+        // the trial's generator and the updater's `trial` and
+        // `marked-good`, at every step and after a power cut at each.
         // Technique: decision table over the one reader, a row per step
         // and per name a cut can leave. Oracle: the Boot Loader Interface's
         // assessment as `systemd-bless-boot status` reads it, split by

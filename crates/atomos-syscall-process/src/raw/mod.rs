@@ -355,6 +355,11 @@ mod tests {
             "Written for ptp_sys_offset_precise",
             "Written for ptp_sys_offset",
             "clock_adjtime",
+            // the memory the kernel counts, `sysinfo(2)`, and the structure
+            // it fills: a unit under `ProcSubset=pid` reads no
+            // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
+            "sysinfo",
+            "Zeroable for sysinfo",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).
