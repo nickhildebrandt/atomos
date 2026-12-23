@@ -40,11 +40,12 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cache::Store;
 use atomos_cache::usage::Usage;
+use atomos_security_documents::osv;
 use serde::{Deserialize, Serialize};
 
 use self::arrival::{Received, Unreceived};
 use crate::feeds::nvd::{self, Assessment, Scored};
-use crate::feeds::{Addresses, Feed, Form, Kept, epss, kev, osv, tracker};
+use crate::feeds::{Addresses, Feed, Form, Kept, epss, kev, tracker};
 
 /// How long connecting to a publisher may take.
 const CONNECT: Duration = Duration::from_secs(30);
