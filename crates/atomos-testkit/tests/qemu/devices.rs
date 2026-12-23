@@ -48,18 +48,19 @@ pub(super) fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machi
         .iter()
         .enumerate()
         .map(|(index, (kind, discarded, first, bound))| {
-            let (file, format, bus) = match kind % 5 {
+            let (file, format, bus) = match kind % 6 {
                 0 => (qcow2(index), Format::Qcow2, Bus::Virtio),
                 1 => (directory(index), Format::Directory, Bus::Sata),
                 2 => (raw(index), Format::Raw, Bus::Sata),
                 3 => (raw(index), Format::Raw, Bus::Nvme),
+                4 if index < machine::USB_PORTS => (raw(index), Format::Raw, Bus::Usb),
                 _ => (raw(index), Format::Raw, Bus::Virtio),
             };
             Disk {
                 file,
                 format,
                 bus,
-                slot: (*bound && bus != Bus::Sata)
+                slot: (*bound && !matches!(bus, Bus::Sata | Bus::Usb))
                     .then(|| 0x18 + u8::try_from(index).expect("few")),
                 serial: (bus == Bus::Nvme || index % 2 == 0)
                     .then(|| atomos_testkit::qemu::serial_number(&format!("ATOMOS-{index}"))),
@@ -173,9 +174,11 @@ pub(super) fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
         match place {
             machine::Place::Virtio(slot) => placed.insert(*slot, (VIRTIO, 0x1001)),
             machine::Place::Nvme(slot) => placed.insert(*slot, (0x1b36, 0x0010)),
-            machine::Place::Sata(_) => None,
+            machine::Place::Sata(_) | machine::Place::Usb(_) => None,
         };
     }
+    // QEMU's xHCI controller, `qemu-xhci`.
+    placed.extend(slots.usb.map(|slot| (slot, (0x1b36, 0x000d))));
     placed.extend(slots.cards.iter().map(|slot| (*slot, (VIRTIO, 0x1000))));
     placed.extend(slots.ports.map(|slot| (slot, (VIRTIO, 0x1003))));
     placed.extend(slots.watchdog.map(|slot| (slot, (0x8086, 0x25ab))));
