@@ -193,6 +193,7 @@ dpkg runs, and for a package atomos built itself (`atomos-openzfs`).
 | `/usr/share/lintian/overrides/*`, `/usr/share/linda/*` | Packaging metadata, meaningless on a machine that never builds a package |
 | `/usr/share/doc/kde/HTML/*/*`, `/usr/share/gnome/help/*/*`, `/usr/share/omf/*/*-*.emf` | The help of desktops no image runs; GNOME's own help is in `/usr/share/help`, which stays |
 | `/usr/lib/modules/*/<module>.ko*`, for every module of the blocklist | The kernel modules no atomos machine loads are not shipped either (the owner, 2026-12-20; [kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
+| `/usr/lib/systemd/system/unbound.service`, `/usr/lib/systemd/system/unbound-resolvconf.service`, `/usr/libexec/unbound-helper`, `/etc/init.d/unbound`, `/etc/insserv.conf.d/unbound` | A package's units, its System V script with the ordering it gives `insserv`, and the helper only they run, where atomos runs the service under a unit of its own: one description per program, and one unit of it in an image (the owner, 2026-12-23 07:20; [unbound](unbound.md#hardening)) |
 
 **Every package's translations are kept**, on every image (the owner,
 2026-12-20, amending [Q-055](../QUESTIONS.md#settled)): a machine speaks the
@@ -246,7 +247,7 @@ A socket, a timer and a path unit count as a service does. What stays:
 A module that runs a unit a package ships enables it itself, after its
 install, and says which units it decides (`Module::package_units`):
 `keyboard` the two of `console-setup`, `networks` NetworkManager's three --
-the dispatcher by its bus name -- Unbound's two and Kea's, `drivers` the Wi-Fi
+the dispatcher by its bus name -- and Kea's, `drivers` the Wi-Fi
 supplicant, `time`, `firewall`, `health` and `ssh` their daemons'; `manuals`
 decides that Debian's `man-db.timer` does not run. The units themselves stay as they were shipped (§12a), and so does
 deb-systemd-helper's record under
@@ -256,7 +257,11 @@ the build reads at its end to say, once per unit of a plain package's, that
 it left it disabled -- a [note](../warnings/package-unit-disabled.md), information,
 naming the module that runs the unit, or that none does yet. A unit a module
 of the configuration decides is not said, nor one of a package a module's
-step installs by name as well -- a `services` entry's.
+step installs by name as well -- a `services` entry's. A unit that is not
+unpacked at all (above) is enabled by no script and recorded by none, so
+nothing is said of it: a plain `unbound` package brings Unbound's programs
+and no unit, and the build is silent -- the resolver runs only through the
+[unbound](unbound.md) module, which runs it under a unit of its own.
 
 | Package | What | Where | What the image has instead |
 | --- | --- | --- | --- |
