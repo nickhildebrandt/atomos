@@ -16,6 +16,9 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # Its journal lines' priorities (§5d rule 27).
 atomos-journal = { workspace = true }
+# libadwaita's accent colours, which it tells apps as the appearance's
+# accent: the one place the compositor draws the accent from too.
+atomos-palette = { workspace = true }
 # Who asks: the unit a caller's pidfd runs in (decisions 0216, 0227).
 atomos-peer = { workspace = true }
 # The kernel: a descriptor's flags and status, the trash's directories,
