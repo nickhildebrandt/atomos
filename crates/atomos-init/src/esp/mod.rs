@@ -253,132 +253,6 @@ pub fn holds_storage(modalias: &str) -> bool {
     modalias == "scsi:t-0x00" || modalias.starts_with("mmc:block")
 }
 
-/// The aliases a kernel's modules declare, out of `modules.alias`: each a
-/// pattern a modalias is matched against, and the module it names.
-#[must_use]
-pub fn aliases(text: &str) -> Vec<(String, String)> {
-    text.lines()
-        .filter_map(|line| {
-            let mut words = line.split_whitespace();
-            (words.next()? == "alias").then_some(())?;
-            Some((words.next()?.to_owned(), words.next()?.to_owned()))
-        })
-        .collect()
-}
-
-/// Whether `text` matches a pattern of `modules.alias`: `*` any run of
-/// characters, `?` any one, `[...]` one of a set or range, `[!...]` one not in
-/// it, and everything else itself.
-#[must_use]
-pub fn matches(pattern: &str, text: &str) -> bool {
-    let (pattern, text): (Vec<char>, Vec<char>) =
-        (pattern.chars().collect(), text.chars().collect());
-    // The classic two-pointer match, with the last star to go back to: no
-    // recursion, so a pattern of many stars costs nothing extra.
-    let (mut p, mut t) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while t < text.len() {
-        match pattern.get(p) {
-            Some('*') => {
-                star = Some((p, t));
-                p += 1;
-            }
-            Some('?') => {
-                p += 1;
-                t += 1;
-            }
-            Some('[') => match set(&pattern[p..], text[t]) {
-                Some((true, length)) => {
-                    p += length;
-                    t += 1;
-                }
-                _ => match star {
-                    Some((at, from)) => {
-                        p = at + 1;
-                        t = from + 1;
-                        star = Some((at, from + 1));
-                    }
-                    None => return false,
-                },
-            },
-            Some(&literal) if literal == text[t] => {
-                p += 1;
-                t += 1;
-            }
-            _ => match star {
-                Some((at, from)) => {
-                    p = at + 1;
-                    t = from + 1;
-                    star = Some((at, from + 1));
-                }
-                None => return false,
-            },
-        }
-    }
-    pattern[p..].iter().all(|character| *character == '*')
-}
-
-/// A bracketed set at the start of `pattern`: whether `character` is in it,
-/// and how long the set is; nothing for a set that never closes.
-fn set(pattern: &[char], character: char) -> Option<(bool, usize)> {
-    let mut index = 1;
-    let negated = matches!(pattern.get(index), Some('!' | '^'));
-    if negated {
-        index += 1;
-    }
-    let mut found = false;
-    let mut first = true;
-    loop {
-        let current = *pattern.get(index)?;
-        if current == ']' && !first {
-            return Some((found != negated, index + 1));
-        }
-        first = false;
-        if pattern.get(index + 1) == Some(&'-')
-            && pattern.get(index + 2).is_some_and(|end| *end != ']')
-        {
-            let end = *pattern.get(index + 2)?;
-            found |= (current..=end).contains(&character);
-            index += 3;
-        } else {
-            found |= current == character;
-            index += 1;
-        }
-    }
-}
-
-/// The module files to load for `module`, as `modules.dep` names them --
-/// relative to the kernel's module directory -- in the order they load: what
-/// it depends on first, each once. Nothing for a module the file does not
-/// know.
-#[must_use]
-pub fn load_order(dependencies: &str, module: &str) -> Option<Vec<String>> {
-    let table: Vec<(String, Vec<String>)> = dependencies
-        .lines()
-        .filter_map(|line| {
-            let (path, needs) = line.split_once(':')?;
-            Some((
-                path.trim().to_owned(),
-                needs.split_whitespace().map(str::to_owned).collect(),
-            ))
-        })
-        .collect();
-    let wanted = name(module);
-    let (path, needs) = table
-        .iter()
-        .find(|(path, _)| name_of_file(path) == wanted)?;
-    // `modules.dep` lists every module a module needs, its needs' needs
-    // among them, the deepest last: loaded from the end, each finds what it
-    // needs already there.
-    let mut order: Vec<String> = Vec::new();
-    for need in needs.iter().rev().chain(std::iter::once(path)) {
-        if !order.contains(need) {
-            order.push(need.clone());
-        }
-    }
-    Some(order)
-}
-
 /// Where the versions' UKIs lie on the ESP, and where an update stages one
 /// before it puts it in place (decision 0067).
 pub const BOOT_IMAGES: &str = "EFI/Linux";
@@ -585,24 +459,11 @@ pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
         .collect()
 }
 
-/// A module's name as the kernel compares them: a dash and an underscore are
-/// the same character.
-fn name(module: &str) -> String {
-    module.replace('-', "_")
-}
-
-/// The module a file is, by its name without its directory and its endings.
-fn name_of_file(path: &str) -> String {
-    let file = path.rsplit('/').next().unwrap_or(path);
-    name(file.split(".ko").next().unwrap_or(file))
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
-        Entries, Started, a_try_left, alias_of_a_uki, aliases, entries, forgotten,
-        fresh_machine_id, guid, holds_storage, load_order, machine_id, matches, partition_guid,
-        partition_number, staged_version, stray,
+        Entries, Started, a_try_left, alias_of_a_uki, entries, forgotten, fresh_machine_id, guid,
+        holds_storage, machine_id, partition_guid, partition_number, staged_version, stray,
     };
 
     /// `names` as the directory lists them.
@@ -891,18 +752,6 @@ mod tests {
             let made = fresh_machine_id(random);
             proptest::prop_assert_eq!(machine_id(format!("{made}\n").as_bytes()), Some(made));
         }
-
-        #[test]
-        fn a_text_without_wildcards_matches_itself_and_a_star_matches_anything(
-            text in "[a-zA-Z0-9:-]{0,40}",
-            other in "[a-zA-Z0-9:-]{0,40}",
-        ) {
-            proptest::prop_assert!(matches(&text, &text));
-            proptest::prop_assert!(matches("*", &text));
-            let (prefix, longer) = (format!("{text}*"), format!("{text}{other}"));
-            proptest::prop_assert!(matches(&prefix, &longer));
-            proptest::prop_assert_eq!(matches(&text, &other), text == other);
-        }
     }
 
     /// The ESP's type GUID, which every document writes the same way.
@@ -1101,101 +950,5 @@ mod tests {
         ] {
             assert!(!holds_storage(other), "{other}");
         }
-    }
-
-    #[test]
-    fn the_aliases_are_read_as_patterns_and_the_module_each_names() {
-        let read = aliases(
-            "# Aliases extracted from modules themselves.\n\
-             alias virtio:d00000002v* virtio_blk\n\
-             alias pci:v*d*sv*sd*bc01sc08i02* nvme\n\
-             alias symbol:nothing_we_load nothing\n\
-             not an alias line\n",
-        );
-        assert_eq!(
-            read[0],
-            ("virtio:d00000002v*".to_owned(), "virtio_blk".to_owned())
-        );
-        assert_eq!(read[1].1, "nvme");
-        assert_eq!(read.len(), 3);
-    }
-
-    #[test]
-    fn a_modalias_matches_the_patterns_its_drivers_declare() {
-        let nvme = "pci:v0000144Dd0000A808sv0000144Dsd0000A801bc01sc08i02";
-        assert!(matches("pci:v*d*sv*sd*bc01sc08i02*", nvme));
-        assert!(!matches("pci:v*d*sv*sd*bc01sc06i01*", nvme));
-        assert!(matches("virtio:d00000002v*", "virtio:d00000002v00001AF4"));
-        assert!(!matches("virtio:d00000002v*", "virtio:d00000001v00001AF4"));
-        assert!(matches(
-            "usb:v*p*d*dc*dsc*dp*ic08isc06ip50in*",
-            "usb:v0781p5567d0100dc00dsc00dp00ic08isc06ip50in00"
-        ));
-        assert!(matches("scsi:t-0x00*", "scsi:t-0x00"));
-        assert!(matches(
-            "pci:v00008086d00002922sv*sd*bc*sc*i*",
-            "pci:v00008086d00002922sv00001AF4sd00001100bc01sc06i01"
-        ));
-        // Sets, ranges, and the one character a question mark stands for.
-        assert!(matches("usb:v0BC2p[2-3]*", "usb:v0BC2p2120"));
-        assert!(!matches("usb:v0BC2p[2-3]*", "usb:v0BC2p5120"));
-        assert!(matches("usb:v0BC2p[!2-3]*", "usb:v0BC2p5120"));
-        assert!(matches("a?c", "abc"));
-        assert!(!matches("a?c", "ac"));
-        assert!(matches("*", ""));
-        assert!(
-            !matches("a[", "a["),
-            "a set that never closes matches nothing"
-        );
-        assert!(matches("***x", "aaax"));
-        assert!(!matches("x", "xy"));
-        // A set of single characters, and one that fails after a star: the
-        // star takes one more and the set is tried again.
-        assert!(matches("usb:v0BC2p[25]*", "usb:v0BC2p5120"));
-        assert!(!matches("usb:v0BC2p[25]*", "usb:v0BC2p3120"));
-        assert!(matches("*[0-9]x", "ab1x"));
-        assert!(!matches("*[0-9]x", "abx"));
-        // The mark that negates a set is not one of its members; a dash
-        // before the set closes is one, and begins no range.
-        assert!(matches("[!a]", "!"));
-        assert!(matches("[a-]", "-"));
-    }
-
-    #[test]
-    fn a_module_loads_after_everything_it_needs_and_each_once() {
-        let dependencies = "kernel/drivers/block/virtio_blk.ko.xz: kernel/drivers/virtio/virtio_ring.ko.xz kernel/drivers/virtio/virtio.ko.xz\n\
-            kernel/fs/fat/vfat.ko.xz: kernel/fs/fat/fat.ko.xz\n\
-            kernel/fs/fat/fat.ko.xz:\n\
-            kernel/drivers/usb/storage/usb-storage.ko.xz: kernel/drivers/scsi/scsi_mod.ko.xz kernel/drivers/usb/core/usbcore.ko.xz kernel/drivers/usb/common/usb-common.ko.xz\n";
-        assert_eq!(
-            load_order(dependencies, "virtio_blk"),
-            Some(vec![
-                "kernel/drivers/virtio/virtio.ko.xz".to_owned(),
-                "kernel/drivers/virtio/virtio_ring.ko.xz".to_owned(),
-                "kernel/drivers/block/virtio_blk.ko.xz".to_owned(),
-            ])
-        );
-        assert_eq!(
-            load_order(dependencies, "vfat"),
-            Some(vec![
-                "kernel/fs/fat/fat.ko.xz".to_owned(),
-                "kernel/fs/fat/vfat.ko.xz".to_owned()
-            ])
-        );
-        assert_eq!(
-            load_order(dependencies, "fat"),
-            Some(vec!["kernel/fs/fat/fat.ko.xz".to_owned()])
-        );
-        // A dash and an underscore are one character to the kernel.
-        assert_eq!(
-            load_order(dependencies, "usb_storage").map(|order| order.len()),
-            Some(4)
-        );
-        assert_eq!(load_order(dependencies, "nothing"), None);
-        // A need named twice is loaded once.
-        assert_eq!(
-            load_order("kernel/a.ko: kernel/b.ko kernel/b.ko\n", "a"),
-            Some(vec!["kernel/b.ko".to_owned(), "kernel/a.ko".to_owned()])
-        );
     }
 }

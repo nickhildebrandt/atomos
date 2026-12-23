@@ -188,7 +188,7 @@ const RESTART_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 /// one or no better, and the machine stops where it is, said, rather than
 /// start again for ever. An ESP that does not read is taken to have one.
 fn on_trial() -> bool {
-    let Ok(modules) = machine_id::Modules::of(Path::new(boot::DISK_DRIVERS)) else {
+    let Ok(modules) = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY)) else {
         return false;
     };
     let counted = machine_id::variable(&modules, atomos_init::slot::LOADER_BOOT_COUNT_PATH)
@@ -500,29 +500,18 @@ fn mount_pseudo(
         .map_err(|error| Failure::new(format!("mounting {filesystem} at {target}"), error))
 }
 
-/// The three drivers, in order.
-///
-/// A module that is not there is not an error. It means the kernel was built
-/// with the driver rather than beside it, and the image packer left the file
-/// out because there was nothing to leave in.
+/// The drivers the system is mounted with ([`boot::MODULES`]), each in the
+/// order `modprobe` would load it, out of the initramfs's tree. One built
+/// into the kernel is not in its `modules.dep`, and is there anyway.
 fn load_drivers() -> Result<(), Failure> {
+    let modules = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY))
+        .map_err(|error| Failure::new("reading the initramfs's modules", error))?;
     for name in boot::MODULES {
-        let Some(path) = find_module(name) else {
-            continue;
-        };
-        sys::load_module(&path)
+        modules
+            .load(name)
             .map_err(|error| Failure::new(format!("loading the {name} driver"), error))?;
     }
     Ok(())
-}
-
-/// The module file for a driver, whatever it is compressed with.
-fn find_module(name: &str) -> Option<PathBuf> {
-    let directory = Path::new(boot::MODULE_DIRECTORY);
-    ["ko", "ko.xz", "ko.zst", "ko.gz"]
-        .iter()
-        .map(|suffix| directory.join(format!("{name}.{suffix}")))
-        .find(|candidate| candidate.exists())
 }
 
 /// The read-only image, the writable layer, and the two of them as one.
@@ -912,7 +901,7 @@ fn told_its_disk(block: &Path) -> Result<String, Untold> {
 fn verified_root(
     root: &atomos_init::verity::Root,
 ) -> Result<(PathBuf, PathBuf, Option<Vec<u8>>), Failure> {
-    let drivers = machine_id::Modules::of(Path::new(boot::DISK_DRIVERS))
+    let drivers = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY))
         .map_err(|error| Failure::new("reading the drivers for the disks", error))?;
     // First the processor's own instructions for the hash, where the image
     // carries a driver for them: dm-verity keeps the driver it finds when

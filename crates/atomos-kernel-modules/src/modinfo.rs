@@ -5,12 +5,19 @@
 //! by a zero byte, as `modinfo(8)` prints them. Among them `depends`, the
 //! modules whose symbols this one uses, worked out when the kernel was built
 //! -- which is how a module tree is held to carrying everything a module in
-//! it needs, without asking `depmod`.
+//! it needs, without asking `depmod`, whose `modules.dep` lists only what is
+//! there --; its `alias`es, which `depmod` lists in `modules.alias`; its
+//! `softdep` and `weakdep`, read as `modules.softdep` and
+//! `modules.weakdep` are ([`crate::soft`]); and its `firmware`, each file it
+//! may ask the kernel to load (`MODULE_FIRMWARE`), by its name beneath the
+//! firmware directory -- which `depmod` lists nowhere.
 //!
 //! Read from the object itself, never from a list made of it: an ELF64
 //! little-endian relocatable object, as every x86-64 module is, and its
 //! section headers, the extended numbering for more than 65,279 sections
 //! included (the ELF specification's `SHN_XINDEX`).
+
+use crate::soft::Placement;
 
 /// What a module says of itself, as far as the build needs it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -20,6 +27,17 @@ pub struct Modinfo {
     /// The modules whose symbols it uses, by their names, in the order
     /// written.
     pub depends: Vec<String>,
+    /// The names and devices it answers to, as patterns, in the order
+    /// written: what `depmod` lists in `modules.alias`.
+    pub alias: Vec<String>,
+    /// Its soft dependencies, one an entry, in the order written.
+    pub softdep: Vec<Placement>,
+    /// What it may ask the kernel for while it binds a device, in the
+    /// order written.
+    pub weakdep: Vec<String>,
+    /// The firmware files it may ask the kernel to load, by their names
+    /// beneath the firmware directory, in the order written.
+    pub firmware: Vec<String>,
 }
 
 /// Why an object is not a module whose `.modinfo` can be read.
@@ -137,6 +155,12 @@ fn entries(section: &[u8]) -> Result<Modinfo, Error> {
                     .filter(|name| !name.is_empty())
                     .map(str::to_owned),
             ),
+            Some(("alias", pattern)) if !pattern.is_empty() => {
+                modinfo.alias.push(pattern.to_owned());
+            }
+            Some(("softdep", words)) => modinfo.softdep.push(Placement::of(words)),
+            Some(("weakdep", name)) if !name.is_empty() => modinfo.weakdep.push(name.to_owned()),
+            Some(("firmware", file)) if !file.is_empty() => modinfo.firmware.push(file.to_owned()),
             _ => {}
         }
     }

@@ -129,24 +129,32 @@ atomos-init reads the words itself, as no systemd runs in the initramfs
 wrong, or with an option atomos does not write, stops the boot: a root is
 never believed in part, and the superblock on the disk is never read.
 
-1. **The drivers**, from a tree of the kernel's own modules the initramfs
-   carries below `/modules/disks` with their `modules.dep` and
-   `modules.alias` -- every storage controller a machine boots from, and
-   dm-verity with what it needs (`dm-mod`, `dm-bufio`, `reed_solomon`), the
-   kernel's hash for programs (`af_alg`, `algif_hash`) and the EFI variables
-   (`efivarfs`): the build's `deliver::DISK_DRIVERS`. Loaded as the ESP's
-   are: a driver for each device on the buses a disk can be behind, round
-   after round, until the slot is there or fifteen seconds are spent.
+1. **The drivers**, from the one tree of the kernel's own modules the
+   initramfs carries below `/modules` with its `modules.dep`,
+   `modules.softdep` and `modules.alias`. The build chooses them from
+   roots: every storage controller a machine boots from (the build's
+   `deliver::FOR_THE_DISKS`) and every module atomos-init declares it loads
+   -- `boot::MODULES`, dm-verity's (`verity::MODULES`) and the EFI
+   variables' (`esp::EFIVARS_MODULE`) -- each with what `modules.dep` and
+   its soft dependencies say it needs and nothing else (roadmap M15.71). A
+   module atomos-init declares that the kernel lacks refuses the build by
+   name. Each is loaded in the order modprobe would load it, its soft
+   dependencies before and after it, by the one reader of the kernel's
+   module files the build chose them with (`atomos-kernel-modules`).
+   Loaded as the ESP's are: a driver for each device on the buses a disk
+   can be behind, round after round, until the slot is there or fifteen
+   seconds are spent.
    **First the processor's own SHA-256** (roadmap M15.87): every module
    `modules.alias` names for `crypto-sha256` or `crypto-sha256-all`, the
    names the kernel's crypto API asks a module by -- on x86-64
    `sha256_ssse3`, which registers SHA-NI, AVX2, AVX and SSSE3 as far as
-   the processor runs them, and VIA's `padlock_sha` -- chosen by the build
-   from those declarations, not from a list of names. The kernel's generic
-   SHA-256 is built in, so it never asks for one itself; and dm-verity keeps
-   the driver it finds when its table is loaded for as long as the root is
-   mounted, so a driver loaded later, by udev in the running system, would
-   never hash a block of it. The kernel hands dm-verity the one of the
+   the processor runs them, and VIA's `padlock_sha` -- roots of the
+   initramfs's modules beside the others, chosen by the build from those
+   declarations, not from a list of names, and resolved by the same
+   reader's aliases. The kernel's generic SHA-256 is built in, so it never
+   asks for one itself; and dm-verity keeps the driver it finds when its
+   table is loaded for as long as the root is mounted, so a driver loaded
+   later, by udev in the running system, would never hash a block of it. The kernel hands dm-verity the one of the
    highest priority, and says which (`device-mapper: verity: sha256 using
    shash "sha256-ni"`), after `atomos-init` said which modules it loaded
    (`the implementations of sha256 in sha256_ssse3 loaded for dm-verity`).

@@ -1401,7 +1401,9 @@ check_dependency_direction() {
         # lists are held to (decision 0273).
         # And RFC 9535's JSONPath, a query of a test a person writes read as
         # the prober asks it (decision 0288): a leaf both sides reach.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath"
+        # And a kernel module's name as kmod compares one, which the module
+        # blocklist is held to (roadmap M15.71, M4.144): a leaf.
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1416,12 +1418,15 @@ check_dependency_direction() {
         # by DNS's one codec (decision 0271). And dm-verity's hash and the
         # names its implementations are asked by, atomos-init's alone, which
         # the initramfs carries for it (roadmap M15.87).
+        # And the kernel's modules read by the one reader PID 1 loads them
+        # with, the initramfs's chosen from atomos-init's own declarations
+        # as roots (roadmap M15.71).
         # And an image's /etc/passwd and /etc/group, read by the one reader
         # of the account databases (decision 0290).
         # And Debian's own formats -- the archive's index and release file,
         # relationships, versions, dpkg's status, a package's members --
         # read by the one reader of each (decision 0273).
-        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init"
+        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
         "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
@@ -1454,7 +1459,7 @@ check_dependency_direction() {
         # one reader of the account databases (decision 0290).
         # And the bus name the realtime grant owns, which its policy and
         # activation file name (decision 0253).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1486,7 +1491,9 @@ check_dependency_direction() {
         # And the kernel's error numbers by name, as atomos-syscall answers
         # them, which it links already: ENODEV, a module written for
         # hardware the machine does not have (roadmap M15.87).
-        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process"
+        # And the initramfs's modules, loaded in modprobe's order by the
+        # one reader of the kernel's module files (roadmap M15.71).
+        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-kernel-modules"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
@@ -1831,6 +1838,9 @@ check_dependency_direction() {
         "atomos-error:"
         "atomos-journal: atomos-error"
         "atomos-mounts:"
+        # The kernel's modules as depmod and the modules describe them, read
+        # by one pure reader both sides share (roadmap M15.71). A leaf.
+        "atomos-kernel-modules:"
         "atomos-test-world:"
         # A directory taken away whole (§5d rule 41): the command line's kept
         # versions and test runs, and the oracles' tree. A leaf.
@@ -1850,7 +1860,9 @@ check_dependency_direction() {
         # engine, its digest taken through the one cryptography crate. A
         # leaf of the build side, which every deriver, check and bill of
         # materials of the composition will read.
-        "atomos-composition: atomos-graph atomos-cryptography"
+        # And a module's edges, drawn from the one reader of the kernel's
+        # module files (roadmap M15.71).
+        "atomos-composition: atomos-graph atomos-cryptography atomos-kernel-modules"
         # The one CRC-32 (§5d rule 28): the IEEE and Castagnoli polynomials
         # from tables made at compile time. A leaf, so that a GPT's, a PNG's,
         # a ZIP's and btrfs's checksums are one code below any edge.
@@ -9098,7 +9110,10 @@ oracle_groups() {
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_every_file"
         # The .modinfo reader the kernel step proves its module tree with,
         # against kmod's own over every module of the machine's kernel.
-        "atomos-modules:/usr/sbin/modinfo:every_module_of_the_running_kernel_is_read_as_modinfo_reads_it"
+        "atomos-kernel-modules:/usr/sbin/modinfo:every_module_of_the_running_kernel_is_read_as_modinfo_reads_it"
+        # And the order the one reader loads every module of the machine's
+        # kernel in, against modprobe's own --show-depends.
+        "atomos-kernel-modules:/usr/sbin/modprobe:every_module_of_the_running_kernel_loads_in_the_order_modprobe_shows"
         # fontconfig's own postinst over the log atomos links to /dev/null:
         # nothing kept, and a failing fc-cache still fails the install.
         "atomos-modules:unshare file=/var/lib/dpkg/info/fontconfig.postinst:fontconfig_s_log_to_nowhere"

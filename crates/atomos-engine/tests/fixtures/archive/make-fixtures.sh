@@ -29,8 +29,9 @@
 #                      the accounts and the release this is
 #   init-system-helpers Essential: invoke-rc.d, which asks policy-rc.d
 #                      before it starts a service, as Debian's does
-#   atomos-test-boot   required: the kernel, the stub, the boot loader and
-#                      the microcode a build makes a bootable file of
+#   atomos-test-boot   required: the kernel with depmod's files, the stub,
+#                      the boot loader and the microcode a build makes a
+#                      bootable file of
 #   greeting 2.0-1     a file, and a maintainer script that writes another
 #                      and asks invoke-rc.d to start its service: what a
 #                      step installs
@@ -120,6 +121,19 @@ mkdir -p "$tree/boot" "$tree/usr/lib/systemd/boot/efi" "$tree/usr/bin" \
 printf 'a kernel' > "$tree/boot/vmlinuz-$kernel"
 printf 'CONFIG_BLK_DEV_LOOP=y\nCONFIG_SQUASHFS=y\nCONFIG_OVERLAY_FS=y\nCONFIG_SQUASHFS_ZSTD=y\n' \
     > "$tree/boot/config-$kernel"
+# The files depmod writes for it, as a kernel's package carries them: a
+# kernel with every module atomos-init loads built in -- the system's file
+# systems, dm-verity with what it needs, the kernel's hash for programs and
+# the EFI variables -- and none beside it (roadmap M15.71).
+modules="$tree/usr/lib/modules/$kernel"
+mkdir -p "$modules"
+: > "$modules/modules.dep"
+printf '# Soft dependencies extracted from modules themselves.\n' > "$modules/modules.softdep"
+printf '# Weak dependencies extracted from modules themselves.\n' > "$modules/modules.weakdep"
+printf '# Aliases extracted from modules themselves.\n' > "$modules/modules.alias"
+printf 'kernel/%s.ko\n' fs/squashfs/squashfs fs/overlayfs/overlay drivers/md/dm-mod \
+    drivers/md/dm-bufio lib/reed_solomon/reed_solomon drivers/md/dm-verity crypto/af_alg \
+    crypto/algif_hash fs/efivarfs/efivarfs > "$modules/modules.builtin"
 printf 'an agent' > "$tree/usr/bin/systemd-tty-ask-password-agent"
 chmod 755 "$tree/usr/bin/systemd-tty-ask-password-agent"
 printf 'intel' > "$tree/usr/lib/firmware/intel-ucode/06-8e-0a"

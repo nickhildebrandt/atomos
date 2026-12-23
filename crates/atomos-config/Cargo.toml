@@ -44,6 +44,11 @@ atomos-journal = { workspace = true }
 # A test's JSONPath query (RFC 9535) read as the prober reads it, so that a
 # query it could not ask is refused at its line (decision 0288).
 atomos-jsonpath = { workspace = true }
+# A kernel module's name as kmod compares one, which the module blocklist
+# compares a module by (roadmap M15.71, M4.144): one fold of `-` and `_`
+# with the reader the build and PID 1 read the kernel's modules with, a
+# leaf.
+atomos-kernel-modules = { workspace = true }
 # The key chord a kiosk's `administrator_key` is written as and the longest
 # its `blank_after` may be, in the one form its compositor takes them.
 atomos-kiosk-options = { workspace = true }

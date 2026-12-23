@@ -39,8 +39,8 @@
 //! alike -- the kernel's own `request_module`, `modprobe` from udev by an
 //! alias, a dependency `modprobe` loads first, and `insmod` from anywhere.
 //! `blacklisted()` compares the name byte for byte, as Kbuild spells it --
-//! with `_` where a file's name has `-` -- so [`WORD`] lists each name
-//! [`normalised`]. Read in Debian's own source of its kernel,
+//! with `_` where a file's name has `-` -- so [`WORD`] lists each name as
+//! a module's [`Name`] spells it. Read in Debian's own source of its kernel,
 //! `linux-source-6.12` 6.12.122-1, `kernel/module/main.c`:
 //! `blacklisted()` and its `core_param` at lines 2561 to 2578, its call in
 //! `early_mod_check()` at 3036 to 3038, which `load_module()` makes at 3097,
@@ -51,6 +51,8 @@
 //!
 //! The categories are the owner's (Q-064, Q-074); the names are the Debian
 //! kernel's, each root with everything that depends on it.
+
+use atomos_kernel_modules::Name;
 
 /// What no atomos machine loads, by category, with the reason each category is
 /// here.
@@ -156,20 +158,11 @@ pub fn names() -> impl Iterator<Item = &'static str> {
         .flat_map(|(_, modules)| modules.iter().copied())
 }
 
-/// A module's name as Kbuild spells it, and so as the kernel compares it
-/// byte for byte: every `-` a `_`. `modprobe` takes either for the other;
-/// the kernel does not, so [`WORD`] lists each name so spelt.
+/// Whether the module `name` is one [`BLOCKED`] lists, its name compared as
+/// kmod compares one ([`Name`]: a `-` and a `_` one character).
 #[must_use]
-pub fn normalised(name: &str) -> String {
-    name.replace('-', "_")
-}
-
-/// Whether `name`, spelt with dashes or underscores, is a module
-/// [`BLOCKED`] lists.
-#[must_use]
-pub fn blocked(name: &str) -> bool {
-    let name = normalised(name);
-    names().any(|blocked| normalised(blocked) == name)
+pub fn blocked(name: &Name) -> bool {
+    names().any(|blocked| Name::new(blocked) == *name)
 }
 
 /// The kernel's parameter that refuses a module by its name, as
@@ -177,8 +170,8 @@ pub fn blocked(name: &str) -> bool {
 pub const PARAMETER: &str = "module_blacklist";
 
 /// The word of the kernel's command line that refuses every module
-/// [`BLOCKED`] lists: [`PARAMETER`], `=`, and each name [`normalised`],
-/// apart by commas, in [`BLOCKED`]'s order -- what `blacklisted()` splits
+/// [`BLOCKED`] lists: [`PARAMETER`], `=`, and each name as its [`Name`]
+/// spells it, apart by commas, in [`BLOCKED`]'s order -- what `blacklisted()` splits
 /// at commas and compares byte for byte. Built from [`BLOCKED`] as the
 /// crate is compiled, so that the list is the one source of both.
 pub const WORD: &str = match core::str::from_utf8(&SPELT) {
@@ -217,8 +210,9 @@ const fn word_length() -> usize {
     length + listed - 1
 }
 
-/// [`WORD`], written byte by byte: each name's `-` a `_`, as
-/// [`normalised`] spells it.
+/// [`WORD`], written byte by byte: each name's `-` a `_`, as its [`Name`]
+/// spells it -- that fold again, here, because a `const` cannot call
+/// [`Name::new`]; the test below holds the two to one spelling.
 const fn spelt() -> [u8; WORD_LENGTH] {
     let mut out = [0_u8; WORD_LENGTH];
     let mut at = 0;
@@ -254,24 +248,25 @@ const fn spelt() -> [u8; WORD_LENGTH] {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        BLOCKED, LISTED, SPELT, WORD, WORD_LENGTH, blocked, names, normalised, spelt, word_length,
-    };
+    use atomos_kernel_modules::Name;
+
+    use super::{BLOCKED, LISTED, SPELT, WORD, WORD_LENGTH, blocked, names, spelt, word_length};
 
     #[test]
     fn the_word_is_built_as_it_runs_as_it_was_built_as_the_crate_compiled() {
         // The two `const fn`s run here as well as in the compiler: what
         // they give at run time is what the constants hold, and that is the
-        // list joined the plain way (oracle: `names`, `normalised`, `join`).
+        // list joined the plain way (oracle: `names`, `Name`, `join`).
         assert_eq!(word_length(), WORD_LENGTH);
         assert_eq!(spelt(), SPELT);
-        let joined: Vec<String> = names().map(normalised).collect();
+        let joined: Vec<String> = names().map(|name| Name::new(name).to_string()).collect();
         assert_eq!(WORD, format!("module_blacklist={}", joined.join(",")));
         assert_eq!(LISTED, joined.join(","));
     }
 
     #[test]
     fn a_name_is_blocked_however_its_separators_are_spelt() {
+        let blocked = |name: &str| blocked(&Name::new(name));
         assert!(blocked("firewire-core"));
         assert!(blocked("firewire_core"));
         assert!(blocked("snd_firewire_lib"));
@@ -281,12 +276,11 @@ mod tests {
         // UDF is mounted, read-only (Q-636); HFS+ is not.
         assert!(!blocked("udf"));
         assert!(blocked("hfsplus"));
-        assert_eq!(normalised("snd-firewire-lib"), "snd_firewire_lib");
     }
 
     #[test]
     fn every_name_is_listed_once_and_every_category_says_why() {
-        let mut seen: Vec<String> = names().map(normalised).collect();
+        let mut seen: Vec<Name> = names().map(Name::new).collect();
         let listed = seen.len();
         seen.sort();
         seen.dedup();

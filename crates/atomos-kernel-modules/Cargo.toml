@@ -1,0 +1,26 @@
+[package]
+name = "atomos-kernel-modules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# A module's object as Kbuild writes one, for the reader of its `.modinfo`.
+atomos-testkit = { workspace = true }
+# The running kernel's modules, compressed as Debian's are, read by the
+# oracles as `modinfo` and `modprobe` read them.
+liblzma = { workspace = true }
+# The readers held to what they read back, over any input (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

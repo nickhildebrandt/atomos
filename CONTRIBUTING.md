@@ -938,6 +938,7 @@ can test.
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
+| `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
@@ -1472,6 +1473,23 @@ inherited from the workspace, each by the crate it is:
   server waits out the same way; `atomos-mounts` is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
   sandbox, the test daemon and the hardware harness's rollback read.
+- `atomos-kernel-modules` depends on nothing of this project. Both sides
+  read the kernel's modules (§5d rule 28): PID 1 loads the drivers of the
+  disks and its own declarations from the initramfs's `modules.dep`,
+  `modules.softdep` and `modules.alias`, in the order modprobe would; the
+  build reads the same files of the image's kernel to choose the
+  initramfs's modules from their roots and to order the measurement
+  image's drivers; `atomos-modules` reads a module's `.modinfo` and the
+  modules built in; the composition draws a module's dependencies, soft
+  and weak dependencies and the firmware it may ask for as edges by it
+  (roadmap M15.71); and `atomos-config`'s module blocklist compares a
+  module's name as kmod does, by its `Name`, which `atomos-modules`
+  checks the image's modules and the kernel's built-in ones against
+  (roadmap M4.144). One reader, so that the initramfs and the image
+  cannot read one tree two ways. `atomos-engine` reaches `atomos-init`
+  for the modules PID 1 declares it loads -- the initramfs's roots -- as
+  `atomos-image` reaches it for the ESP: the lower crate holds what both
+  sides need.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091), and `atomos-syscall` and
@@ -1553,13 +1571,15 @@ inherited from the workspace, each by the crate it is:
   wherever it is read ([decision
   0159](docs/decisions/0159-the-dependency-model-s-engine.md)).
 - `atomos-composition` depends on `atomos-graph`, whose graph it keeps,
-  and on `atomos-cryptography`, for the record's digest, and on nothing
-  else of this project. It is the vocabulary of what an image is made of
-  -- artefacts, roots of intent, components, interfaces, owned objects and
-  files, why each edge is drawn, and the record they are kept in -- and
-  reads no file, resolves no package and runs no program: the derivers
-  that draw its edges, the checks of every artefact and the bill of
-  materials depend on it, never it on them ([decision
+  on `atomos-cryptography`, for the record's digest, and on
+  `atomos-kernel-modules`, whose module tree it draws a module's edges
+  from, and on nothing else of this project. It is the vocabulary of what
+  an image is made of -- artefacts, roots of intent, components,
+  interfaces, owned objects and files, why each edge is drawn, and the
+  record they are kept in -- and reads no file, resolves no package and
+  runs no program: the derivers that draw its edges, the checks of every
+  artefact and the bill of materials depend on it, never it on them
+  ([decision
   0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)).
 - `atomos-reflect` depends on `atomos-mdns` and `atomos-dns`, for the
   messages of multicast DNS it filters record by record, read and written
@@ -2293,9 +2313,9 @@ lint level a root sets but §3's.
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: accounts, archive, config, confinement,
-    cryptography, dns, dyndns, engine, escl, hardware, image, init, keyring,
-    location, mdns, modulekit, modules, oci, peer, permissions, portal, pppoe,
-    qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
+    cryptography, dns, dyndns, engine, escl, hardware, image, init,
+    kernel-modules, keyring, location, mdns, modulekit, modules, oci, peer,
+    permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, cache's `arriving`, `collection`, `lease`, `roots` and

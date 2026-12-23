@@ -9,6 +9,7 @@
 //! [`blocklist::BLOCKED`], the one source.
 
 use atomos_config::expectations::{KERNEL_COMMAND_LINE, blocklist};
+use atomos_kernel_modules::Name;
 use proptest::prelude::*;
 
 /// Whether the kernel refuses a module named `name` -- as Kbuild names
@@ -24,7 +25,7 @@ fn every_name_of_the_list_is_on_the_command_line_once_as_the_kernel_spells_it() 
     // Exhaustive over the list (technique: the whole of a finite domain).
     let pieces: Vec<&str> = blocklist::LISTED.split(',').collect();
     for name in blocklist::names() {
-        let spelt = blocklist::normalised(name);
+        let spelt = Name::new(name).to_string();
         assert_eq!(
             pieces.iter().filter(|piece| **piece == spelt).count(),
             1,
@@ -86,8 +87,8 @@ proptest! {
         // Whatever the spelling a file or a person uses, the kernel compares
         // Kbuild's, and refuses it exactly when the list blocks the name.
         prop_assert_eq!(
-            kernel_refuses(blocklist::LISTED, &blocklist::normalised(&name)),
-            blocklist::blocked(&name)
+            kernel_refuses(blocklist::LISTED, Name::new(&name).as_str()),
+            blocklist::blocked(&Name::new(&name))
         );
     }
 }

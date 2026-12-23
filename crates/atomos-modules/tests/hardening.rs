@@ -207,7 +207,9 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             }
             if rest == "filesystems/udf_read_only" {
                 assert!(
-                    !atomos_config::expectations::blocklist::blocked("udf"),
+                    !atomos_config::expectations::blocklist::blocked(
+                        &atomos_kernel_modules::Name::new("udf")
+                    ),
                     "hardening:{rest} claims UDF mounts, and the blocklist refuses it"
                 );
                 continue;
@@ -712,11 +714,12 @@ fn udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw() {
         );
     }
     // HFS+ stays blocked, and FireWire audio too.
-    assert!(atomos_config::expectations::blocklist::blocked("hfsplus"));
-    assert!(atomos_config::expectations::blocklist::blocked(
-        "snd-firewire-lib"
-    ));
-    assert!(!atomos_config::expectations::blocklist::blocked("udf"));
+    let blocked = |name: &str| {
+        atomos_config::expectations::blocklist::blocked(&atomos_kernel_modules::Name::new(name))
+    };
+    assert!(blocked("hfsplus"));
+    assert!(blocked("snd-firewire-lib"));
+    assert!(!blocked("udf"));
 }
 
 #[test]
@@ -763,7 +766,9 @@ fn udf_is_laid_under_every_signature_libblkid_finds_a_filesystem_as() {
 #[ignore = "an oracle: needs a Debian kernel's module tree, and the mechanism stage runs it"]
 fn debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted() {
     let blocked: Vec<String> = atomos_config::expectations::blocklist::names()
-        .map(atomos_config::expectations::blocklist::normalised)
+        // As Kbuild spells a name, folded here as the oracle reads the
+        // kernel's own files below: independent of the reader under test.
+        .map(|name| name.replace('-', "_"))
         .collect();
 
     let release = String::from_utf8(

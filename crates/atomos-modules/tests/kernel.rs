@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_testkit::kernel_module::object;
 
 use common::build;
 
@@ -217,58 +218,6 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_gets_the_kernel_al
 
 // --- the module tree: nothing blocked, and nothing missing -----------------
 
-/// A kernel module's ELF object as Kbuild writes one, as far as the build
-/// reads it: the table of section names and a `.modinfo` holding `entries`,
-/// each ended by a zero byte -- and, with `extended`, numbered as an object
-/// of more than 65,279 sections is, its count and its names' index in the
-/// first section header.
-fn object_with(entries: &[&str], extended: bool) -> Vec<u8> {
-    let names = b"\0.modinfo\0.shstrtab\0";
-    let modinfo: Vec<u8> = entries
-        .iter()
-        .flat_map(|entry| entry.bytes().chain([0]))
-        .collect();
-    let mut object = vec![0_u8; 64];
-    object[..6].copy_from_slice(b"\x7fELF\x02\x01");
-    let names_at = object.len();
-    object.extend_from_slice(names);
-    let modinfo_at = object.len();
-    object.extend_from_slice(&modinfo);
-    while !object.len().is_multiple_of(8) {
-        object.push(0);
-    }
-    let headers = object.len();
-    let section = |name: u32, kind: u32, at: usize, size: usize, link: u32| {
-        let mut header = vec![0_u8; 64];
-        header[..4].copy_from_slice(&name.to_le_bytes());
-        header[4..8].copy_from_slice(&kind.to_le_bytes());
-        header[0x18..0x20].copy_from_slice(&(at as u64).to_le_bytes());
-        header[0x20..0x28].copy_from_slice(&(size as u64).to_le_bytes());
-        header[0x28..0x2c].copy_from_slice(&link.to_le_bytes());
-        header
-    };
-    // The first section is the empty one; where the numbering is extended,
-    // it holds the count and the names' index.
-    object.extend(if extended {
-        section(0, 0, 0, 3, 2)
-    } else {
-        section(0, 0, 0, 0, 0)
-    });
-    object.extend(section(1, 1, modinfo_at, modinfo.len(), 0));
-    object.extend(section(10, 3, names_at, names.len(), 0));
-    object[0x28..0x30].copy_from_slice(&(headers as u64).to_le_bytes());
-    object[0x3a..0x3c].copy_from_slice(&64_u16.to_le_bytes());
-    let (count, names_index): (u16, u16) = if extended { (0, 0xffff) } else { (3, 2) };
-    object[0x3c..0x3e].copy_from_slice(&count.to_le_bytes());
-    object[0x3e..0x40].copy_from_slice(&names_index.to_le_bytes());
-    object
-}
-
-/// [`object_with`], numbered as nearly every module is.
-fn object(entries: &[&str]) -> Vec<u8> {
-    object_with(entries, false)
-}
-
 /// `bytes` compressed as Kbuild compresses Debian's modules: xz, with a
 /// CRC32 check.
 fn xz(bytes: &[u8]) -> Vec<u8> {
@@ -345,6 +294,30 @@ fn a_module_tree_whose_every_need_is_met_is_left_as_dpkg_unpacked_it() {
             "{path}"
         );
     }
+}
+
+#[test]
+fn a_list_of_modules_built_in_that_is_not_depmod_s_refuses_the_image() {
+    // Requirement: M15.71 -- modules.builtin read by the one reader, which
+    // refuses a line that is no module's place. Technique: boundary, a
+    // list whose second line is a directory.
+    let why = kernel_with(vec![
+        ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
+        (
+            "modules.builtin",
+            b"kernel/lib/crc_builtin.ko
+kernel/lib/
+"
+            .to_vec(),
+        ),
+    ])
+    .expect_err("a list of modules built in that is not depmod's");
+    assert!(
+        why.contains(&format!(
+            "/usr/lib/modules/{RELEASE}/modules.builtin: line 2"
+        )),
+        "{why}"
+    );
 }
 
 #[test]
@@ -504,171 +477,5 @@ fn a_module_compressed_another_way_refuses_the_image_naming_its_file() {
             "{why}"
         );
         assert!(why.contains("could not be proven"), "{why}");
-    }
-}
-
-// --- what a module says of itself ---------------------------------------------
-
-#[test]
-fn a_module_s_name_and_needs_are_read_from_its_modinfo() {
-    use atomos_modules::kernel::modinfo;
-
-    let read = modinfo::read(&object(&[
-        "license=GPL",
-        "depends=stp,llc",
-        "name=bridge",
-        "vermagic=6.12.0 SMP mod_unload",
-        "a line with no equals sign",
-    ]))
-    .expect("a module");
-    assert_eq!(read.name.as_deref(), Some("bridge"));
-    assert_eq!(read.depends, ["stp", "llc"]);
-
-    let alone = modinfo::read(&object(&["depends="])).expect("a module of its own");
-    assert_eq!(alone, modinfo::Modinfo::default());
-
-    let extended = modinfo::read(&object_with(&["depends=a"], true)).expect("extended numbering");
-    assert_eq!(extended.depends, ["a"]);
-}
-
-#[test]
-fn what_is_no_module_s_object_is_refused_for_what_it_lacks() {
-    use atomos_modules::kernel::modinfo::{Error, read};
-
-    let module = object(&["depends=a"]);
-    let with = |at: usize, bytes: &[u8]| {
-        let mut changed = module.clone();
-        changed[at..at + bytes.len()].copy_from_slice(bytes);
-        changed
-    };
-    let headers = usize::try_from(u64::from_le_bytes(
-        module[0x28..0x30].try_into().expect("eight bytes"),
-    ))
-    .expect("an offset");
-    for (bytes, wanted) in [
-        (b"\x7fELF".to_vec(), "not an ELF64"),
-        (with(4, &[1]), "not an ELF64"),
-        (with(5, &[2]), "not an ELF64"),
-        (with(0x28, &[0; 8]), "no .modinfo"),
-        (with(0x3a, &[32, 0]), "no .modinfo"),
-        (with(0x28, &[0xff; 8]), "section headers lies beyond"),
-        (with(0x3c, &[9, 0]), "section headers lies beyond"),
-        // Numbered as extended, and the first header counting none.
-        (with(0x3c, &[0, 0]), "no .modinfo"),
-        (with(0x3e, &[7, 0]), "section names lies beyond"),
-        // The .modinfo section said to be empty space, as `.bss` is.
-        (with(headers + 64 + 4, &[8, 0, 0, 0]), "no .modinfo"),
-        // Its name not `.modinfo`.
-        (with(headers + 64, &[10, 0, 0, 0]), "no .modinfo"),
-        // Its bytes beyond the end.
-        (
-            with(headers + 64 + 0x20, &[0xff; 8]),
-            "section .modinfo lies beyond",
-        ),
-        // Its name's index beyond the names.
-        (with(headers + 64, &[0xff, 0xff, 0, 0]), "no .modinfo"),
-        (not_text(), "not UTF-8"),
-    ] {
-        let error: Error = read(&bytes).expect_err(wanted);
-        assert!(
-            error.to_string().contains(wanted),
-            "{} for {wanted}",
-            atomos_error::said(&error)
-        );
-    }
-}
-
-/// A module whose `.modinfo` holds an entry that is not UTF-8.
-fn not_text() -> Vec<u8> {
-    let mut module = object(&["depends=XY"]);
-    let at = module
-        .windows(2)
-        .position(|pair| pair == b"XY")
-        .expect("the entry");
-    module[at..at + 2].copy_from_slice(&[0xff, 0xfe]);
-    module
-}
-
-proptest::proptest! {
-    #[test]
-    fn whatever_the_bytes_the_reader_answers_and_never_with_an_empty_name(
-        bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..512),
-    ) {
-        if let Ok(read) = atomos_modules::kernel::modinfo::read(&bytes) {
-            proptest::prop_assert!(bytes.starts_with(b"\x7fELF\x02\x01"));
-            proptest::prop_assert!(read.depends.iter().all(|name| !name.is_empty()));
-        }
-    }
-
-    #[test]
-    fn a_module_with_any_byte_changed_is_read_or_refused_and_never_with_an_empty_name(
-        at in 0_usize..512,
-        byte in proptest::num::u8::ANY,
-    ) {
-        let mut module = object(&["name=a", "depends=b,c"]);
-        let at = at % module.len();
-        module[at] = byte;
-        if let Ok(read) = atomos_modules::kernel::modinfo::read(&module) {
-            proptest::prop_assert!(read.depends.iter().all(|name| !name.is_empty()));
-        }
-    }
-}
-
-#[test]
-#[ignore = "an oracle: needs /usr/sbin/modinfo, and the mechanism stage runs it"]
-fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
-    // kmod's own reader, over every module the build machine's Debian
-    // kernel has: the same `depends`, module by module, as the step reads
-    // from the image's.
-    use std::io::Read as _;
-
-    let release = String::from_utf8(
-        atomos_testkit::run::command("uname")
-            .arg("-r")
-            .output()
-            .expect("uname runs")
-            .stdout,
-    )
-    .expect("text");
-    let tree = format!("/lib/modules/{}", release.trim());
-    let listed = std::fs::read_to_string(format!("{tree}/modules.dep")).expect("modules.dep");
-    let files: Vec<String> = listed
-        .lines()
-        .filter_map(|line| line.split_once(':'))
-        .map(|(file, _)| format!("{tree}/{file}"))
-        .collect();
-    assert!(files.len() > 1000, "{} modules", files.len());
-    for batch in files.chunks(500) {
-        let out = atomos_testkit::run::command("/usr/sbin/modinfo")
-            .args(["-0", "-F", "depends"])
-            .args(batch)
-            .output()
-            .expect("modinfo runs");
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        let theirs: Vec<&[u8]> = out.stdout.split(|byte| *byte == 0).collect();
-        for (at, file) in batch.iter().enumerate() {
-            let bytes = std::fs::read(file).expect("the module");
-            let object = if bytes.starts_with(b"\xfd7zXZ\0") {
-                let mut object = Vec::new();
-                liblzma::read::XzDecoder::new(&bytes[..])
-                    .read_to_end(&mut object)
-                    .expect("decompressed");
-                object
-            } else {
-                bytes
-            };
-            let ours = atomos_modules::kernel::modinfo::read(&object)
-                .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
-            let theirs: Vec<&str> = std::str::from_utf8(theirs[at])
-                .expect("text")
-                .split(',')
-                .filter(|name| !name.is_empty())
-                .collect();
-            assert_eq!(ours.depends, theirs, "{file}");
-        }
     }
 }

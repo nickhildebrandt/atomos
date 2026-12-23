@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a kernel module says of itself, read from its object's `.modinfo`
+//! (roadmap M15.71): the reader's partitions, its refusals, its properties
+//! over any bytes, Linux 7.3's own modules, and kmod's `modinfo` as its
+//! oracle.
+
+use atomos_kernel_modules::modinfo::{Modinfo, read};
+use atomos_kernel_modules::soft::Placement;
+use atomos_testkit::kernel_module::{linux_7_3_modinfo, object, object_with};
+
+#[test]
+fn every_entry_a_module_says_of_itself_is_read_in_its_order() {
+    // Requirement: M15.71 -- the modinfo `firmware` edge, and a module's
+    // soft and weak dependencies read as the files' are. Technique:
+    // partition over the entries' keys (name, depends, softdep, weakdep,
+    // firmware, others) and their values (none, one, several).
+    let read = read(&object(&[
+        "firmware=rtl_nic/rtl8168h-2.fw",
+        "softdep=pre: realtek",
+        "weakdep=leds",
+        "softdep=post: a b",
+        "firmware=rtl_nic/rtl8125b-2.fw",
+        "firmware=",
+        "weakdep=",
+        "softdep=gcm",
+        "alias=pci:v000010ECd00008168sv*sd*bc*sc*i*",
+        "alias=",
+        "name=r8169",
+        "depends=",
+        "license=GPL",
+    ]))
+    .expect("a module");
+    assert_eq!(read.name.as_deref(), Some("r8169"));
+    assert_eq!(read.depends, Vec::<String>::new());
+    assert_eq!(
+        read.firmware,
+        ["rtl_nic/rtl8168h-2.fw", "rtl_nic/rtl8125b-2.fw"]
+    );
+    assert_eq!(read.weakdep, ["leds"]);
+    assert_eq!(read.alias, ["pci:v000010ECd00008168sv*sd*bc*sc*i*"]);
+    assert_eq!(
+        read.softdep,
+        [
+            Placement::of("pre: realtek"),
+            Placement::of("post: a b"),
+            Placement::default()
+        ]
+    );
+}
+
+#[test]
+fn linux_7_3_s_modules_say_what_their_sources_declare() {
+    // Requirement: M15.71, seeds from the kernel atomos builds (v7.3).
+    // Technique: example-based on the kernel's own objects; oracle: each
+    // module's source at v7.3.10 (`MODULE_FIRMWARE`, `MODULE_SOFTDEP`, the
+    // symbols it imports as modpost wrote them).
+    let r8169 = read(linux_7_3_modinfo("r8169").expect("a module of the fixtures")).expect("r8169");
+    assert_eq!(r8169.name.as_deref(), Some("r8169"));
+    assert_eq!(r8169.softdep, [Placement::of("pre: realtek")]);
+    assert_eq!(r8169.firmware.len(), 29);
+    assert!(r8169.firmware.contains(&"rtl_nic/rtl8125b-2.fw".to_owned()));
+    let e100 = read(linux_7_3_modinfo("e100").expect("a module of the fixtures")).expect("e100");
+    assert_eq!(e100.firmware.len(), 3);
+    assert!(
+        e100.alias
+            .iter()
+            .all(|alias| alias.starts_with("pci:v00008086"))
+    );
+    assert_ne!(e100.alias, Vec::<String>::new());
+    assert!(e100.firmware.iter().all(|file| file.starts_with("e100/")));
+    let verity =
+        read(linux_7_3_modinfo("dm-verity").expect("a module of the fixtures")).expect("dm-verity");
+    assert_eq!(verity.name.as_deref(), Some("dm_verity"));
+    assert_eq!(verity.depends, ["dm-mod", "dm-bufio", "reed_solomon"]);
+    assert!(verity.firmware.is_empty() && verity.softdep.is_empty());
+    for alone in ["efivarfs", "squashfs"] {
+        let module =
+            read(linux_7_3_modinfo(alone).expect("a module of the fixtures")).expect(alone);
+        assert_eq!(module.name.as_deref(), Some(alone));
+        assert_eq!(
+            module,
+            Modinfo {
+                name: Some(alone.to_owned()),
+                alias: vec![format!("fs-{alone}")],
+                ..Modinfo::default()
+            }
+        );
+    }
+    assert_eq!(
+        read(linux_7_3_modinfo("ext4").expect("a module of the fixtures"))
+            .expect("ext4")
+            .depends,
+        ["jbd2", "crc16", "mbcache"]
+    );
+}
+
+#[test]
+fn a_module_s_name_and_needs_are_read_from_its_modinfo() {
+    use atomos_kernel_modules::modinfo;
+
+    let read = modinfo::read(&object(&[
+        "license=GPL",
+        "depends=stp,llc",
+        "name=bridge",
+        "vermagic=6.12.0 SMP mod_unload",
+        "a line with no equals sign",
+    ]))
+    .expect("a module");
+    assert_eq!(read.name.as_deref(), Some("bridge"));
+    assert_eq!(read.depends, ["stp", "llc"]);
+
+    let alone = modinfo::read(&object(&["depends="])).expect("a module of its own");
+    assert_eq!(alone, modinfo::Modinfo::default());
+
+    let extended = modinfo::read(&object_with(&["depends=a"], true)).expect("extended numbering");
+    assert_eq!(extended.depends, ["a"]);
+}
+
+#[test]
+fn what_is_no_module_s_object_is_refused_for_what_it_lacks() {
+    use atomos_kernel_modules::modinfo::{Error, read};
+
+    let module = object(&["depends=a"]);
+    let with = |at: usize, bytes: &[u8]| {
+        let mut changed = module.clone();
+        changed[at..at + bytes.len()].copy_from_slice(bytes);
+        changed
+    };
+    let headers = usize::try_from(u64::from_le_bytes(
+        module[0x28..0x30].try_into().expect("eight bytes"),
+    ))
+    .expect("an offset");
+    for (bytes, wanted) in [
+        (b"\x7fELF".to_vec(), "not an ELF64"),
+        (with(4, &[1]), "not an ELF64"),
+        (with(5, &[2]), "not an ELF64"),
+        (with(0x28, &[0; 8]), "no .modinfo"),
+        (with(0x3a, &[32, 0]), "no .modinfo"),
+        (with(0x28, &[0xff; 8]), "section headers lies beyond"),
+        (with(0x3c, &[9, 0]), "section headers lies beyond"),
+        // Numbered as extended, and the first header counting none.
+        (with(0x3c, &[0, 0]), "no .modinfo"),
+        (with(0x3e, &[7, 0]), "section names lies beyond"),
+        // The .modinfo section said to be empty space, as `.bss` is.
+        (with(headers + 64 + 4, &[8, 0, 0, 0]), "no .modinfo"),
+        // Its name not `.modinfo`.
+        (with(headers + 64, &[10, 0, 0, 0]), "no .modinfo"),
+        // Its bytes beyond the end.
+        (
+            with(headers + 64 + 0x20, &[0xff; 8]),
+            "section .modinfo lies beyond",
+        ),
+        // Its name's index beyond the names.
+        (with(headers + 64, &[0xff, 0xff, 0, 0]), "no .modinfo"),
+        (not_text(), "not UTF-8"),
+    ] {
+        let error: Error = read(&bytes).expect_err(wanted);
+        assert!(
+            error.to_string().contains(wanted),
+            "{} for {wanted}",
+            atomos_error::said(&error)
+        );
+    }
+}
+
+/// A module whose `.modinfo` holds an entry that is not UTF-8.
+fn not_text() -> Vec<u8> {
+    let mut module = object(&["depends=XY"]);
+    let at = module
+        .windows(2)
+        .position(|pair| pair == b"XY")
+        .expect("the entry");
+    module[at..at + 2].copy_from_slice(&[0xff, 0xfe]);
+    module
+}
+
+proptest::proptest! {
+    #[test]
+    fn whatever_the_bytes_the_reader_answers_and_never_with_an_empty_name(
+        bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..512),
+    ) {
+        if let Ok(read) = atomos_kernel_modules::modinfo::read(&bytes) {
+            proptest::prop_assert!(bytes.starts_with(b"\x7fELF\x02\x01"));
+            proptest::prop_assert!(read.depends.iter().all(|name| !name.is_empty()));
+        }
+    }
+
+    #[test]
+    fn a_module_with_any_byte_changed_is_read_or_refused_and_never_with_an_empty_name(
+        at in 0_usize..512,
+        byte in proptest::num::u8::ANY,
+    ) {
+        let mut module = object(&["name=a", "depends=b,c"]);
+        let at = at % module.len();
+        module[at] = byte;
+        if let Ok(read) = atomos_kernel_modules::modinfo::read(&module) {
+            proptest::prop_assert!(read.depends.iter().all(|name| !name.is_empty()));
+        }
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs /usr/sbin/modinfo, and the mechanism stage runs it"]
+fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
+    // Requirement: M15.71 -- one reader of what a module says of itself.
+    // Technique: differential; oracle: kmod's own reader, over every module
+    // the build machine's kernel has -- the same `depends`, `softdep` and
+    // `firmware`, module by module, as the build reads from the image's.
+    use std::io::Read as _;
+
+    let release = String::from_utf8(
+        atomos_testkit::run::command("uname")
+            .arg("-r")
+            .output()
+            .expect("uname runs")
+            .stdout,
+    )
+    .expect("text");
+    let tree = format!("/lib/modules/{}", release.trim());
+    let listed = std::fs::read_to_string(format!("{tree}/modules.dep")).expect("modules.dep");
+    let files: Vec<String> = listed
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .map(|(file, _)| format!("{tree}/{file}"))
+        .collect();
+    assert!(files.len() > 1000, "{} modules", files.len());
+    for batch in files.chunks(500) {
+        let out = atomos_testkit::run::command("/usr/sbin/modinfo")
+            .args(["-0", "-F", "depends"])
+            .args(batch)
+            .output()
+            .expect("modinfo runs");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let theirs: Vec<&[u8]> = out.stdout.split(|byte| *byte == 0).collect();
+        for (at, file) in batch.iter().enumerate() {
+            let bytes = std::fs::read(file).expect("the module");
+            let object = if bytes.starts_with(b"\xfd7zXZ\0") {
+                let mut object = Vec::new();
+                liblzma::read::XzDecoder::new(&bytes[..])
+                    .read_to_end(&mut object)
+                    .expect("decompressed");
+                object
+            } else {
+                bytes
+            };
+            let ours = atomos_kernel_modules::modinfo::read(&object)
+                .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
+            let theirs: Vec<&str> = std::str::from_utf8(theirs[at])
+                .expect("text")
+                .split(',')
+                .filter(|name| !name.is_empty())
+                .collect();
+            assert_eq!(ours.depends, theirs, "{file}");
+            assert_eq!(ours.firmware, modinfo_field(file, "firmware"), "{file}");
+            let softdeps: Vec<Placement> = modinfo_field(file, "softdep")
+                .iter()
+                .map(|words| Placement::of(words))
+                .collect();
+            assert_eq!(ours.softdep, softdeps, "{file}");
+        }
+    }
+}
+
+/// The values of `field` kmod's `modinfo` prints for the module `file`.
+fn modinfo_field(file: &str, field: &str) -> Vec<String> {
+    let out = atomos_testkit::run::command("/usr/sbin/modinfo")
+        .args(["-0", "-F", field, file])
+        .output()
+        .expect("modinfo runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out.stdout
+        .split(|byte| *byte == 0)
+        .filter(|value| !value.is_empty())
+        .map(|value| String::from_utf8_lossy(value).into_owned())
+        .collect()
+}
