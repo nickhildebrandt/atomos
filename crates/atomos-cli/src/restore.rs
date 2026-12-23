@@ -21,7 +21,7 @@ use std::time::SystemTime;
 use anyhow::{Context as _, Result};
 use atomos_cli::arguments::RestoreArguments as Arguments;
 use atomos_config::schema::Config;
-use atomos_config::schema::backup::{ORDER_FILE, Order, REPLACED};
+use atomos_config::schema::backup::{FIRST_YEAR, Moment, ORDER_FILE, Order, REPLACED};
 use atomos_output::Output;
 
 use crate::reading;
@@ -85,11 +85,17 @@ pub(crate) fn ordered(asked: &Asked<'_>, now: SystemTime, output: &Output) -> Re
              `holds: backups` at its site makes one (Q-454)"
         );
     };
-    let pools = chosen(&config, asked, name)?;
+    let (pools, at) = chosen(&config, asked, name)?;
     let keys = asked.keys.map_or_else(|| place.keys(), Path::to_path_buf);
     let file = keys.join(ORDER_FILE);
     let mut orders = carried(&file)?;
-    let order = atomos_engine::moment::stamped(now);
+    let stamp = atomos_engine::moment::stamped(now);
+    let order: Moment = stamp.parse().map_err(|_| {
+        anyhow::anyhow!(
+            "the clock says {stamp}, which no moment of the backup's is -- they are of the \
+             years {FIRST_YEAR} to 9999: set the clock right, and order again"
+        )
+    })?;
     let mut said = Vec::new();
     for pool in &pools {
         let earlier = orders.iter().position(|known| known.pool() == pool);
@@ -122,7 +128,7 @@ pub(crate) fn ordered(asked: &Asked<'_>, now: SystemTime, output: &Output) -> Re
             }
             said.push(format!(
                 "The order {order} restores the pool {pool} of {name} {}, from {}'s backups",
-                asked.at.map_or_else(
+                at.as_ref().map_or_else(
                     || "as the newest backup of every dataset holds it".to_owned(),
                     |at| format!("as it was at {at}")
                 ),
@@ -131,7 +137,7 @@ pub(crate) fn ordered(asked: &Asked<'_>, now: SystemTime, output: &Output) -> Re
             Order::Restore {
                 pool: pool.clone(),
                 order: order.clone(),
-                moment: asked.at.map(str::to_owned),
+                moment: at.clone(),
             }
         };
         match earlier {
@@ -148,9 +154,9 @@ pub(crate) fn ordered(asked: &Asked<'_>, now: SystemTime, output: &Output) -> Re
 }
 
 /// The pools `asked` names of `name`'s `config`, or every one where it names
-/// none -- each one the machine has, and the moment, where it names one, a
-/// moment.
-fn chosen(config: &Config, asked: &Asked<'_>, name: &str) -> Result<Vec<String>> {
+/// none -- each one the machine has -- and the moment it names, where it
+/// names one: a moment of the backup's ([`Moment`]).
+fn chosen(config: &Config, asked: &Asked<'_>, name: &str) -> Result<(Vec<String>, Option<Moment>)> {
     let pools: Vec<String> = if asked.pools.is_empty() {
         config
             .pools
@@ -172,18 +178,20 @@ fn chosen(config: &Config, asked: &Asked<'_>, name: &str) -> Result<Vec<String>>
                 .join(", ")
         );
     }
-    if let Some(at) = asked.at {
-        anyhow::ensure!(
-            !asked.confirm,
-            "--at names the moment a restore puts back, and --confirm orders none"
-        );
-        anyhow::ensure!(
-            atomos_engine::moment::of_stamp(at).is_some(),
+    let Some(at) = asked.at else {
+        return Ok((pools, None));
+    };
+    anyhow::ensure!(
+        !asked.confirm,
+        "--at names the moment a restore puts back, and --confirm orders none"
+    );
+    let moment = at.parse().map_err(|_| {
+        anyhow::anyhow!(
             "{at:?} is not a moment as a backup's snapshot names one: YYYYMMDDTHHMMSSZ, in UTC, \
              as `atomos restore` and the hub's list say them -- 20261214T020000Z"
-        );
-    }
-    Ok(pools)
+        )
+    })?;
+    Ok((pools, Some(moment)))
 }
 
 /// The orders `file` holds, none where there is no such file.
@@ -383,6 +391,10 @@ mod tests {
                 "is not a moment as a backup's snapshot names one",
             ),
             (
+                (Vec::new(), Some("19691231T235959Z"), false),
+                "is not a moment as a backup's snapshot names one",
+            ),
+            (
                 (Vec::new(), Some("20261214T020000Z"), true),
                 "--confirm orders none",
             ),
@@ -393,6 +405,18 @@ mod tests {
             );
             assert!(refused.contains(said), "{refused}");
         }
+        assert!(!keys.exists(), "nothing written");
+        // A clock past the last year a moment is written in: said, and
+        // nothing written.
+        let refused = format!(
+            "{:#}",
+            run(&machine, &keys, (&[], None, false), 253_402_300_800).expect_err("year 10000")
+        );
+        assert!(
+            refused
+                .contains("the clock says 100000101T000000Z, which no moment of the backup's is"),
+            "{refused}"
+        );
         assert!(!keys.exists(), "nothing written");
         // The hub: nothing backs it up.
         let hub = machine.with_file_name("keeper.atomos.yaml");

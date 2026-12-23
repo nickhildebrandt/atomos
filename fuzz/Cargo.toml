@@ -38,6 +38,9 @@ atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
 # `choice-not-written` from any input (decision 0100).
+# The backup's lines, besides: a request to its endpoint, the list it
+# answers and a restore order (`read_backup_request`, `read_backup_list`,
+# `read_restore_order`).
 atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 # A helper's list of the system calls it may make (`read_system_calls`).
 atomos-confinement = { path = "../crates/atomos-confinement" }
@@ -1413,3 +1416,15 @@ path = "targets/read_hardware_interrupts.rs"
 [[bin]]
 name = "read_sound_cards"
 path = "targets/read_sound_cards.rs"
+
+[[bin]]
+name = "read_backup_request"
+path = "targets/read_backup_request.rs"
+
+[[bin]]
+name = "read_backup_list"
+path = "targets/read_backup_list.rs"
+
+[[bin]]
+name = "read_restore_order"
+path = "targets/read_restore_order.rs"

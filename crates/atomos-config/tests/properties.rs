@@ -18,6 +18,7 @@ use std::fmt::Write as _;
 
 use atomos_config::error::Error;
 use atomos_config::project;
+use atomos_config::schema::backup::{List, Listed, Mislisted, Moment, Order, Request, Sender};
 use atomos_config::schema::{Config, parse_mode};
 use proptest::prelude::*;
 
@@ -402,5 +403,190 @@ proptest! {
         prop_assert!(router_testing(&network, &served).is_err());
         let own = format!("tls: gw.{network}.office.example.com");
         prop_assert!(router_testing(&network, &own).is_ok());
+    }
+}
+
+// --- the backup's request and list --------------------------------------
+
+/// A name by the one grammar, `longest` characters at most: a lowercase
+/// letter, then lowercase letters, digits and hyphens, no hyphen last.
+fn backup_name(longest: usize) -> impl Strategy<Value = String> {
+    proptest::string::string_regex(&format!("[a-z]([a-z0-9-]{{0,{}}}[a-z0-9])?", longest - 2))
+        .expect("a name's expression")
+}
+
+/// A dataset as the machine names it, `<pool>/<dataset>`, from the grammar
+/// docs/modules/backup.md states: a pool's name of 32 characters at most and
+/// a dataset's of 63.
+fn backup_dataset() -> impl Strategy<Value = String> {
+    (backup_name(32), backup_name(63)).prop_map(|(pool, name)| format!("{pool}/{name}"))
+}
+
+/// A moment, `YYYYMMDDTHHMMSSZ`, of a second every month has, from 1970:
+/// the 1st to the 28th day, hours 00 to 23, minutes and seconds 00 to 59.
+const BACKUP_MOMENT: &str = "(19[7-9][0-9]|[2-9][0-9]{3})(0[1-9]|1[0-2])(0[1-9]|1[0-9]|2[0-8])T([01][0-9]|2[0-3])[0-5][0-9][0-5][0-9]Z";
+
+/// A signature as the snapshots' program joins it: base64 of some bytes.
+fn backup_signature() -> impl Strategy<Value = String> {
+    proptest::collection::vec(any::<u8>(), 1..=96)
+        .prop_map(|bytes| atomos_cryptography::base64::encode(&bytes))
+}
+
+/// A line of a list, from the grammar: a snapshot signed or not, or -- from
+/// a machine alone -- a bookmark.
+fn backup_listed(bookmarks: bool) -> BoxedStrategy<String> {
+    let snapshot = (
+        backup_dataset(),
+        BACKUP_MOMENT,
+        1..=u64::MAX,
+        proptest::option::of(backup_signature()),
+    )
+        .prop_map(|(dataset, moment, guid, signature)| {
+            format!(
+                "{dataset}@atomos-{moment} {guid} {}",
+                signature.as_deref().unwrap_or("-")
+            )
+        });
+    let bookmark = (backup_dataset(), BACKUP_MOMENT, 1..=u64::MAX)
+        .prop_map(|(dataset, moment, guid)| format!("{dataset}#atomos-{moment} {guid}"));
+    if bookmarks {
+        prop_oneof![snapshot, bookmark].boxed()
+    } else {
+        snapshot.boxed()
+    }
+}
+
+/// A request, from the grammar: `list`, or `send` of a dataset's snapshot,
+/// whole or from a GUID.
+fn backup_request() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("list".to_owned()),
+        (
+            backup_dataset(),
+            BACKUP_MOMENT,
+            proptest::option::of(1..=u64::MAX)
+        )
+            .prop_map(|(dataset, moment, from)| match from {
+                Some(from) => format!("send {dataset} atomos-{moment} {from}"),
+                None => format!("send {dataset} atomos-{moment}"),
+            }),
+    ]
+}
+
+proptest! {
+    /// Verifies: REQ-BACKUP-1, REQ-BACKUP-7. Technique: property. Oracle:
+    /// relation -- a request generated from the grammar docs/modules/backup.md
+    /// states reads, and is written again as the very line.
+    #[test]
+    fn every_request_the_grammar_allows_reads_and_is_written_as_it_was(
+        line in backup_request(),
+    ) {
+        let request = Request::read(&line);
+        prop_assert!(request.is_ok(), "{line:?}: {request:?}");
+        prop_assert_eq!(request.map(|request| request.line()), Ok(line));
+    }
+
+    /// Verifies: REQ-BACKUP-6, REQ-BACKUP-7. Technique: property. Oracle:
+    /// relation -- a list of up to eight lines generated from the grammar,
+    /// a bookmark in a machine's alone, reads for its sender and is written
+    /// again as the very text, each line as its own line.
+    #[test]
+    fn every_list_the_grammar_allows_reads_and_is_written_as_it_was(
+        (sender, lines) in prop_oneof![
+            proptest::collection::vec(backup_listed(true), 0..8)
+                .prop_map(|lines| (Sender::Machine, lines)),
+            proptest::collection::vec(backup_listed(false), 0..8)
+                .prop_map(|lines| (Sender::Hub, lines)),
+        ],
+    ) {
+        let text: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();
+        let list = List::read(&text, sender);
+        prop_assert!(list.is_ok(), "{text:?}: {list:?}");
+        let list = list.map_err(|refusal| TestCaseError::fail(atomos_error::said(&refusal)))?;
+        prop_assert_eq!(list.entries.len(), lines.len());
+        for (listed, line) in list.entries.iter().zip(&lines) {
+            prop_assert_eq!(&listed.line(), line);
+            prop_assert_eq!(&Listed::read(line), &Ok(listed.clone()));
+        }
+        prop_assert_eq!(list.text(), text);
+    }
+
+    /// Verifies: REQ-BACKUP-6. Technique: property. Oracle: invariant -- a
+    /// prefix of a list generated from the grammar that ends between two
+    /// lines is the list of the lines before it, and every other prefix is
+    /// refused as unended.
+    #[test]
+    fn a_list_cut_short_is_refused_unless_it_ends_between_two_lines(
+        lines in proptest::collection::vec(backup_listed(true), 1..4),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let text: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();
+        let at = cut.index(text.len());
+        let prefix = &text[..at];
+        let read = List::read(prefix, Sender::Machine);
+        if prefix.is_empty() || prefix.ends_with('\n') {
+            let whole = prefix.matches('\n').count();
+            prop_assert_eq!(read.map(|list| list.entries.len()), Ok(whole));
+        } else {
+            prop_assert_eq!(read, Err(Mislisted::Unended));
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-1, REQ-BACKUP-6. Technique: property, syntax.
+    /// Oracle: invariant -- a character of none of the grammar's alphabets
+    /// (no `!`, quote, semicolon, dollar, control character or character past
+    /// ASCII), put anywhere in a request or a list's line generated from the
+    /// grammar, makes it refused.
+    #[test]
+    fn a_line_with_a_byte_of_no_field_s_alphabet_is_refused_wherever_it_stands(
+        request in backup_request(),
+        listed in backup_listed(true),
+        foreign in prop::sample::select(vec!["!", "'", ";", "\t", "\0", "\u{e9}", "$"]),
+        at in any::<prop::sample::Index>(),
+    ) {
+        let mut request = request;
+        request.insert_str(at.index(request.len() + 1), foreign);
+        prop_assert!(Request::read(&request).is_err(), "{request:?}");
+        let mut listed = listed;
+        listed.insert_str(at.index(listed.len() + 1), foreign);
+        prop_assert!(Listed::read(&listed).is_err(), "{listed:?}");
+    }
+
+    /// Verifies: REQ-BACKUP-9. Technique: metamorphic. Oracle: relation --
+    /// two moments compare as their year, month, day, hour, minute and second
+    /// do, in that order, so that the newest is the greatest.
+    #[test]
+    fn a_moment_sorts_as_the_time_it_names(
+        one in (1970u32..10_000, 1u32..13, 1u32..29, 0u32..24, 0u32..60, 0u32..60),
+        other in (1970u32..10_000, 1u32..13, 1u32..29, 0u32..24, 0u32..60, 0u32..60),
+    ) {
+        let written = |(year, month, day, hour, minute, second): (u32, u32, u32, u32, u32, u32)| {
+            format!("{year:04}{month:02}{day:02}T{hour:02}{minute:02}{second:02}Z")
+                .parse::<Moment>()
+        };
+        let (first, second) = (written(one).ok(), written(other).ok());
+        prop_assert!(first.is_some() && second.is_some());
+        prop_assert_eq!(first.cmp(&second), one.cmp(&other));
+    }
+
+    /// Verifies: REQ-BACKUP-8, REQ-BACKUP-7. Technique: property. Oracle:
+    /// relation -- an order generated from the grammar `Order`'s
+    /// documentation states, its pool and moments by the backup's rules,
+    /// reads and is written again as the very line.
+    #[test]
+    fn every_restore_order_the_grammar_allows_reads_and_is_written_as_it_was(
+        pool in backup_name(32),
+        order in BACKUP_MOMENT,
+        moment in proptest::option::of(BACKUP_MOMENT),
+        confirm in any::<bool>(),
+    ) {
+        let line = if confirm {
+            format!("confirm {pool} {order}")
+        } else {
+            format!("restore {pool} {order} {}", moment.as_deref().unwrap_or("newest"))
+        };
+        let read = Order::read(&line);
+        prop_assert!(read.is_ok(), "{line:?}: {read:?}");
+        prop_assert_eq!(read.map(|order| order.line()), Ok(line));
     }
 }
