@@ -302,9 +302,9 @@ pub fn resolve(
     // The resolver itself, which is in nobody's packages list: a machine that
     // serves a network needs one whether or not anybody wrote it down.
     apt::install(build, &Request::of(PACKAGES)?)?;
-    systemd::install(build.image, &unit(upstream))?;
+    systemd::install(build.image, crate::networks::ID, &unit(upstream))?;
     // Every name the machine and its networks resolve (Q-383).
-    systemd::boot_critical(build.image, UNIT, failed)?;
+    systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
     if let Some(name) = &upstream.tls {
         tls(build, name)?;
     }

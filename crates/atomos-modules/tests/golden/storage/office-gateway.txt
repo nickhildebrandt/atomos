@@ -483,7 +483,7 @@ WantedBy=local-fs.target
 == /etc/systemd/system/local-fs.target.wants/var-lib-kea.mount  link to ../var-lib-kea.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timesync.mount  link to ../var-lib-systemd-timesync.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-log-journal.mount  link to ../var-log-journal.mount, 0777, 0:0
-== /etc/systemd/system/multi-user.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/zfs.target  link to /usr/lib/systemd/system/zfs.target, 0777, 0:0
 == /etc/systemd/system/srv.mount  file, 0644, 0:0
 # Written by atomos: the mount at /srv.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -590,6 +590,7 @@ TimeoutSec=10s
 
 [Install]
 WantedBy=local-fs.target
+== /etc/systemd/system/zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
 == /etc/systemd/system/zfs-zed.service.d/20-atomos.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of zfs-zed.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -646,6 +647,7 @@ DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
 RuntimeDirectory=zfs-zed
 RuntimeDirectoryPreserve=yes
+== /etc/systemd/system/zfs.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
 == /etc/tmpfiles.d/atomos-state.conf  file, 0644, 0:0
 # Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094).
 # Changes here are replaced on the next build; change the configuration instead.

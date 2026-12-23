@@ -188,7 +188,7 @@ pub const FAILOVER_CREDENTIALS: [&str; 3] =
 pub(crate) const PACKAGES: &[&str] = &["kea-dhcp4-server"];
 
 /// The unit Debian's package ships, which serves every network in one
-/// process: never enabled -- the package facility takes back what its
+/// process: never enabled -- the image's preset disables it, whatever its
 /// script enabled -- as each network's Kea runs in a unit of its own.
 pub(crate) const UNIT: &str = "kea-dhcp4-server.service";
 
@@ -226,7 +226,7 @@ pub fn hand_out(
                 because: format!("networks.{network}.dhcp, which this machine hands out"),
             },
         )?;
-        systemd::install(build.image, &serving(network, failover))?;
+        systemd::install(build.image, ID, &serving(network, failover))?;
         if let Some(failover) = failover {
             systemfile::install(
                 build.image,
@@ -258,7 +258,7 @@ pub fn hand_out(
         .image
         .write(PROGRAM, program(networks).as_bytes(), 0o755)
         .map_err(|error| Error::tree(ID, format!("writing {PROGRAM}"), error))?;
-    systemd::install(build.image, &naming())
+    systemd::install(build.image, ID, &naming())
 }
 
 /// The unit of the Kea that serves `network`, atomos's own (decision 0086):

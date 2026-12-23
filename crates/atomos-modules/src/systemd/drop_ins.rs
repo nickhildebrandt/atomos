@@ -17,7 +17,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use super::escaping::command_line;
 use super::sayable::{is_condition, sayable_value};
-use super::{BASELINE, Capability, DIRECTORY, ID, PACKAGED, doing};
+use super::{BASELINE, Capability, DIRECTORY, ID, PACKAGED};
 use crate::systemfile::{self, SystemFile};
 
 /// A daemon a package ships, and what it can live with (Q-091).
@@ -212,25 +212,6 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     )
 }
 
-/// Enable a unit the image already has.
-///
-/// For the services that come with a package: the unit is the package's and
-/// nothing here writes it, but whether it starts is this project's business.
-/// Debian leaves that to a preset that runs when the package is installed;
-/// an image built rather than installed decides it here, where it is visible.
-///
-/// # Errors
-///
-/// [`Error::Tree`] naming the link.
-pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error> {
-    // Absolute, unlike the link to a unit we wrote ourselves: this one points
-    // out of `/etc` into what the package installed, and the two halves are
-    // not in the same directory to be relative about.
-    let link = format!("{DIRECTORY}/{target}.wants/{unit}");
-    super::link_unit(rootfs, &link, &format!("{PACKAGED}/{unit}"))
-        .map_err(doing(format!("enabling {unit} for {target}")))
-}
-
 /// Make a unit the image already has a check of the boot's assessment
 /// (Q-383, decision 0078): `boot-complete.target` requires it, as
 /// `systemctl add-requires boot-complete.target <unit>` makes it, and is
@@ -260,8 +241,13 @@ pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error
 /// # Errors
 ///
 /// [`Error::Tree`] naming the link or the drop-in.
-pub fn boot_critical(rootfs: &mut Rootfs, unit: &str, failed: Failed) -> Result<(), Error> {
-    made_a_check(rootfs, unit, failed, Retried::Restarted)
+pub fn boot_critical(
+    rootfs: &mut Rootfs,
+    module: &str,
+    unit: &str,
+    failed: Failed,
+) -> Result<(), Error> {
+    made_a_check(rootfs, (module, unit), failed, Retried::Restarted)
 }
 
 /// [`boot_critical`] for a check whose first verdict stands: the drop-in
@@ -275,8 +261,13 @@ pub fn boot_critical(rootfs: &mut Rootfs, unit: &str, failed: Failed) -> Result<
 /// # Errors
 ///
 /// [`Error::Tree`] naming the link or the drop-in.
-pub fn boot_verdict(rootfs: &mut Rootfs, unit: &str, failed: Failed) -> Result<(), Error> {
-    made_a_check(rootfs, unit, failed, Retried::Never)
+pub fn boot_verdict(
+    rootfs: &mut Rootfs,
+    module: &str,
+    unit: &str,
+    failed: Failed,
+) -> Result<(), Error> {
+    made_a_check(rootfs, (module, unit), failed, Retried::Never)
 }
 
 /// Whether a check of the boot's assessment is started again where it
@@ -290,10 +281,11 @@ enum Retried {
     Never,
 }
 
-/// What [`boot_critical`] and [`boot_verdict`] share.
+/// What [`boot_critical`] and [`boot_verdict`] share: the link, the
+/// unit's line in the image's preset under `module`, and the drop-in.
 fn made_a_check(
     rootfs: &mut Rootfs,
-    unit: &str,
+    (module, unit): (&str, &str),
     failed: Failed,
     retried: Retried,
 ) -> Result<(), Error> {
@@ -308,14 +300,15 @@ fn made_a_check(
         let packaged = format!("{PACKAGED}/{unit}");
         (packaged.clone(), packaged)
     };
-    super::link_unit(
+    super::enable_own(
         rootfs,
-        &format!("{DIRECTORY}/boot-complete.target.requires/{unit}"),
-        &target,
-    )
-    .map_err(doing(format!(
-        "making {unit} a check boot-complete.target waits for"
-    )))?;
+        module,
+        (
+            &format!("{DIRECTORY}/boot-complete.target.requires/{unit}"),
+            &target,
+        ),
+        format!("making {unit} a check boot-complete.target waits for"),
+    )?;
     let restarts = retried == Retried::Never
         || rootfs
             .read(&file)
@@ -339,13 +332,14 @@ fn made_a_check(
 }
 
 /// What [`boot_critical`] or [`boot_verdict`] writes for `unit`: the link that makes
-/// `boot-complete.target` require it, and its drop-in -- what a step that
-/// makes a check says it writes.
+/// `boot-complete.target` require it, its drop-in and the preset's line
+/// that enables it -- what a step that makes a check says it writes.
 #[must_use]
 pub fn made_a_boot_check(unit: &str) -> Vec<Place> {
     vec![
         Place::path(format!("{DIRECTORY}/boot-complete.target.requires/{unit}")),
         Place::path(format!("{DIRECTORY}/{unit}.d/{BOOT_CHECK}")),
+        Place::path(super::presets::PRESET),
     ]
 }
 
@@ -448,59 +442,6 @@ fn restarts_by_itself(text: &str) -> bool {
         .rev()
         .find_map(|line| line.trim().strip_prefix("Restart="))
         .is_some_and(|restart| !matches!(restart.trim(), "" | "no"))
-}
-
-/// Give a unit the image already has another name it is started by: an
-/// alias, as a unit's `Alias=` asks `systemctl enable` for -- above all the
-/// name the bus starts a service by, `dbus-org.freedesktop.nm-dispatcher.service`.
-///
-/// For the services that come with a package, like [`enable`]: the package
-/// facility takes back the alias a package's script made, and a module that
-/// runs the service makes it itself (Q-398).
-///
-/// # Errors
-///
-/// [`Error::Tree`] naming the alias.
-pub fn alias(rootfs: &mut Rootfs, unit: &str, alias: &str) -> Result<(), Error> {
-    super::link_unit(
-        rootfs,
-        &format!("{DIRECTORY}/{alias}"),
-        &format!("{PACKAGED}/{unit}"),
-    )
-    .map_err(doing(format!("naming {unit} {alias}")))
-}
-
-/// Stop a unit the image already has from starting.
-///
-/// The other half of [`enable`], and for the same reason: Debian's own presets
-/// enable a great deal that a machine built rather than installed has no use
-/// for, and an image should start what its configuration asks for and nothing
-/// else. What `systemctl disable` does is remove the link, and so does this.
-///
-/// Answers whether there was one, because a caller that undoes somebody else's
-/// decision is usually worth a word in the build log — and because a unit that
-/// was never enabled is not an error.
-///
-/// # Errors
-///
-/// [`Error::Tree`] naming the link.
-pub fn disable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<bool, Error> {
-    let link = format!("{DIRECTORY}/{target}.wants/{unit}");
-    if !rootfs.exists(&link) {
-        return Ok(false);
-    }
-    take_back(rootfs, &link, format!("disabling {unit} for {target}")).map(|()| true)
-}
-
-/// Take back one link that enables a unit, in whichever target's directory
-/// it is: what `systemctl disable` removes, for a caller that found the link
-/// itself -- one an install made, say. `doing_what` says what for.
-///
-/// # Errors
-///
-/// [`Error::Tree`] saying what it was doing.
-pub fn take_back(rootfs: &mut Rootfs, link: &str, doing_what: String) -> Result<(), Error> {
-    rootfs.remove(link).map(|_| ()).map_err(doing(doing_what))
 }
 
 /// What a unit the image already has asks before it starts, said over again
@@ -1272,7 +1213,13 @@ mod tests {
             assert_eq!(Failed::declared(&carried).expect("declared"), failed);
         }
         let mut rootfs = Rootfs::new();
-        boot_critical(&mut rootfs, "nftables.service", Failed::FallsBack).expect("made a check");
+        boot_critical(
+            &mut rootfs,
+            super::ID,
+            "nftables.service",
+            Failed::FallsBack,
+        )
+        .expect("made a check");
         let drop_in = body(
             &rootfs,
             &format!("/etc/systemd/system/nftables.service.d/{BOOT_CHECK}"),
@@ -1285,7 +1232,8 @@ mod tests {
             "{drop_in}"
         );
         let mut rootfs = Rootfs::new();
-        boot_critical(&mut rootfs, "nftables.service", Failed::Said).expect("made a check");
+        boot_critical(&mut rootfs, super::ID, "nftables.service", Failed::Said)
+            .expect("made a check");
         let drop_in = body(
             &rootfs,
             &format!("/etc/systemd/system/nftables.service.d/{BOOT_CHECK}"),
@@ -1311,8 +1259,13 @@ mod tests {
                 0o644,
             )
             .expect("written");
-        super::boot_verdict(&mut rootfs, "atomos-own.service", Failed::FallsBack)
-            .expect("made a check");
+        super::boot_verdict(
+            &mut rootfs,
+            super::ID,
+            "atomos-own.service",
+            Failed::FallsBack,
+        )
+        .expect("made a check");
         assert_eq!(
             body(
                 &rootfs,
@@ -1336,7 +1289,8 @@ mod tests {
         );
         // The same unit made a check that restarts: the three starts a
         // minute, as its own unit restarts not.
-        boot_critical(&mut rootfs, "atomos-own.service", Failed::Said).expect("made a check");
+        boot_critical(&mut rootfs, super::ID, "atomos-own.service", Failed::Said)
+            .expect("made a check");
         assert!(
             body(
                 &rootfs,
@@ -1346,7 +1300,8 @@ mod tests {
         );
         // A package's unit, by its absolute path.
         let mut rootfs = Rootfs::new();
-        super::boot_verdict(&mut rootfs, "nftables.service", Failed::Said).expect("made a check");
+        super::boot_verdict(&mut rootfs, super::ID, "nftables.service", Failed::Said)
+            .expect("made a check");
         assert_eq!(
             link(&rootfs, "nftables.service"),
             Some(atomos_modulekit::rootfs::Content::Symlink(

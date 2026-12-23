@@ -100,10 +100,11 @@ const ALWAYS: &[(&str, &str, &str)] = &[
 
 /// What the kernel's command line hardens, word by word: the three that
 /// decide which modules load (§12) -- only a signed one, and of those none
-/// the blocklist names -- and of the rest the Kernel Self-Protection Project
-/// recommends, what an atomos machine can afford (measurement 0063). One
-/// list: the delivery step writes it into every image, and a claim asks the
-/// running kernel whether it took each word.
+/// the blocklist names -- of the rest the Kernel Self-Protection Project
+/// recommends, what an atomos machine can afford (measurement 0063), and
+/// systemd's own switch that binds `sshd` to no socket the `ssh` block did
+/// not declare. One list: the delivery step writes it into every image, and
+/// a claim asks the running kernel whether it took each word.
 ///
 /// Five are Debian's defaults already, written out as the writable layer's
 /// share is: a value somebody can read in the image they hold is worth more
@@ -158,6 +159,13 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // No 32-bit program runs, nor any 32-bit system call (Q-267): a second
     // way into the kernel nothing an atomos image ships uses.
     "ia32_emulation=0",
+    // systemd's generator binds `sshd`, wherever it is installed, to sockets
+    // of its own -- `AF_VSOCK` port 22 in a virtual machine and a local one
+    // always: ways in by SSH the `ssh` block did not declare, past the
+    // firewall's rules for `reachable_from`. Its official switch, on the
+    // image's own line (decision 0102), turns them off; and in a virtual
+    // machine without vsock the generator no longer fails at every boot.
+    "systemd.ssh_auto=no",
 ];
 
 /// A program of the 32-bit x86 kind as small as one is -- its header, one
@@ -2460,6 +2468,7 @@ fn command_line() -> Vec<Expectation> {
         ),
     ];
     out.push(ia32());
+    out.push(ssh_generator());
     out.push(the_line_as_a_whole());
     out.extend(kfence());
     out
@@ -2509,6 +2518,29 @@ fn kfence() -> [Expectation; 2] {
             ..kernel_claim("kfence", Level::Two, reports(interval, KFENCE_INTERVAL))
         },
     ]
+}
+
+/// That systemd's generator bound `sshd` to none of its own sockets
+/// (`systemd.ssh_auto=no`): systemd knows neither of the two it makes.
+fn ssh_generator() -> Expectation {
+    kernel_claim(
+        "ssh_generator",
+        Level::Two,
+        Check::CommandOutputExcludes {
+            argv: [
+                "systemctl",
+                "list-units",
+                "--all",
+                "--plain",
+                "--no-legend",
+                "sshd-vsock.socket",
+                "sshd-unix-local.socket",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "sshd-".to_owned(),
+        },
+    )
 }
 
 /// That each word of [`KERNEL_COMMAND_LINE`] is the last of its name on

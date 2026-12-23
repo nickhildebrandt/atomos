@@ -56,7 +56,8 @@ fn a_condition_a_unit_cannot_say_is_refused() {
             ..plain()
         };
         let mut rootfs = Rootfs::new();
-        let error = systemd::install(&mut rootfs, &service).expect_err("it cannot be said");
+        let error = systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service)
+            .expect_err("it cannot be said");
         let said = error.to_string();
         assert!(said.contains("thing") && said.contains(named), "{said}");
         assert!(!rootfs.exists("/etc/systemd/system/thing.service"));

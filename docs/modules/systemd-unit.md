@@ -15,17 +15,27 @@ The modules that run something reach it through Rust, where it can express what 
 write, which capabilities and devices it was granted — but never how much of the
 baseline it may skip.
 
-It also owns the other two things a unit can have done to it: **enabling** a
-unit a package shipped, and **disabling** one a package enabled. Both are a
-symbolic link in a `.wants` directory, which is exactly what `systemctl enable`
-and `systemctl disable` write. It contributes no build step of its own.
+It also owns what decides whether a unit starts: the image's preset,
+`/usr/lib/systemd/system-preset/00-atomos.preset` (systemd.preset(5),
+`systemd::presets`) -- an `enable` line for each unit a module runs, under
+the module's name, and `disable *` last -- and the links it makes of it, as
+`systemctl preset` makes them. Every link this module makes to start a unit
+of the machine's own -- a service's, its socket's, a timer's, a mount's, a
+boot's check's -- writes the unit's line under the module that asked for
+it, so that one declaration says what starts and `systemctl preset-all`
+changes nothing; a step that makes such a link declares the preset among
+what it writes. A module that runs a package's unit calls `systemd::presets::enable` with its name, which writes the line
+and links the unit as its own `[Install]` section says; after every install
+[`apt`](apt.md#a-plain-package-brings-programs) applies the preset to the
+units the packages ship (Q-398). The preset is a registry every such module
+adds to, so this module declares it replaceable, as the account files are.
+It contributes no build step of its own.
 
-What a package's maintainer script enabled, [`apt`](apt.md#a-plain-package-brings-programs)
-takes back after every install (Q-398), but for systemd's own units, which no
-module installs and every image keeps as systemd's script enables them:
-`getty@tty1.service`, `remote-fs.target` and `systemd-pstore.service`. This
-module declares them its own (`package_units`), and they are the list the
-package facility keeps (`systemd::OWN`).
+systemd's own units, which no module installs and every image keeps as
+systemd's script enables them -- `getty@tty1.service`, `remote-fs.target`
+and `systemd-pstore.service` (`systemd::OWN`) -- are this module's lines,
+written by the root's step before systemd's script runs; this module
+declares them its own (`package_units`).
 
 ## Parameters
 
@@ -548,11 +558,11 @@ expectations of the module that installed it, answered on the booted machine:
 For units that `enable` linked, the acceptance boot of the office gateway
 example (`crates/atomos-cli/tests/qemu.rs`) waits for `Started ssh.service`,
 `Started atomos-time.service` and `Finished nftables.service` — L4. For units
-`disable` unlinked, `hardening:not_periodic/<timer>` for apt's and dpkg's
-timers and `manuals:not_periodic/man-db.timer` ask `systemctl is-enabled` on
-the machine (L3) -- apt's and dpkg's where the image keeps its package
-tooling: where it does not, the timers went with it, and systemd knows no
-such unit.
+the preset disables, `hardening:not_periodic/<timer>` for apt's and dpkg's
+timers asks `systemctl is-enabled` on the machine (L3) -- where the image
+keeps its package tooling: where it does not, the timers went with it, and
+systemd knows no such unit. `manuals:not_shipped/man-db.timer` and its
+service's ask that systemd knows no such unit, as dpkg does not unpack them.
 
 ## Pitfalls
 

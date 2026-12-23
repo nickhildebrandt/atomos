@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a plain package's script enabled and the build left disabled, said
-//! as a notice (Q-398).
+//! What a plain package ships to be enabled and the build left disabled,
+//! said as a notice (Q-398).
 //!
 //! A plain package brings programs, and a service runs only through a
-//! module: after every install the package facility takes back every link a
-//! package's script made to start a unit, and a module that runs one enables
-//! it itself. Where that took something from the operator's own `packages`
-//! list -- a package the list names, or one such a package depends on --
-//! the build says so, once per unit, every build: a cached step is said as
-//! one that ran. So it is read from the finished tree, where
-//! deb-systemd-helper keeps what each script enabled
-//! (`/var/lib/systemd/deb-systemd-helper-enabled`): a unit whose record
-//! names a link the script made and none of whose links is there.
+//! module: the image's preset enables what a module runs and disables every
+//! other unit (`atomos_modules::systemd::presets`). Where that leaves a unit
+//! of the operator's own `packages` list disabled -- of a package the list
+//! names, or one such a package depends on -- the build says so, once per
+//! unit, every build: a cached step is said as one that ran. So it is read
+//! from the finished tree: each unit a package ships whose `[Install]`
+//! section asks to be linked in -- what Debian's script enables, and
+//! `systemctl preset` would -- and which the image's presets disable
+//! (`atomos_modulekit::preset`).
 //!
 //! Each notice names the plain package, the unit, and the module that runs
 //! the unit where atomos has one -- the module whose `package_units` names
@@ -26,19 +26,11 @@ use atomos_config::schema::Config;
 use atomos_config::warnings::{self, Warning};
 use atomos_debian::status;
 use atomos_modulekit::module::ModuleId;
+use atomos_modulekit::preset::{self, Install, Presets, Verdict};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use crate::plan::Plan;
-
-/// Where deb-systemd-helper keeps what it enabled, as the image keys it:
-/// `<unit>.dsh-also` for each unit, the links enabling it makes, a line
-/// each; and beside them a file at each link's own place for each link it
-/// made.
-const RECORD: &str = "var/lib/systemd/deb-systemd-helper-enabled/";
-
-/// What the links of a record are under, on the machine.
-const LINKS: &str = "/etc/systemd/system/";
 
 /// Where dpkg keeps the list of the files each package ships, as the image
 /// keys it: `<package>.list`, or `<package>:<architecture>.list`.
@@ -47,8 +39,8 @@ const SHIPPED: &str = "var/lib/dpkg/info/";
 /// Where a package's units are, as its list names them.
 const UNITS: [&str; 2] = ["/usr/lib/systemd/system/", "/lib/systemd/system/"];
 
-/// The notices of a finished tree: one for each unit a script of a plain
-/// package's enabled and the image leaves disabled, but those a module of
+/// The notices of a finished tree: one for each unit a plain package ships
+/// to be enabled that the image's presets disable, but those a module of
 /// `plan` decides, and those of a plain package a module's step installs by
 /// name as well -- the module asked for it, and runs what it runs as its own
 /// unit (a `services` entry's).
@@ -62,7 +54,8 @@ pub fn notices(
     registry: &Registry,
     image: &Rootfs,
 ) -> Result<Vec<Warning>, status::Error> {
-    let disabled = left_disabled(image);
+    let shipping = shipped_by(image);
+    let disabled = left_disabled(image, &shipping);
     if disabled.is_empty() {
         return Ok(Vec::new());
     }
@@ -72,12 +65,11 @@ pub fn notices(
         .map(|package| package.value.as_str())
         .collect();
     let brought = brought_by(image, &listed)?;
-    let shipping = shipped_by(image);
     let building: BTreeSet<ModuleId> = plan.steps.iter().map(|planned| planned.module).collect();
     Ok(disabled
         .into_iter()
         .filter_map(|unit| {
-            let package = shipping.get(&template_of(&unit))?;
+            let package = shipping.get(&unit)?;
             let root = brought.get(package)?;
             // The plain list's step installs it, and another step as well.
             let installing = plan
@@ -90,7 +82,7 @@ pub fn notices(
             }
             let runs = registry
                 .ordered()
-                .filter(|module| module.package_units().contains(&unit.as_str()));
+                .filter(|module| module.package_units().iter().any(|own| names(own, &unit)));
             let mut named = None;
             for module in runs {
                 if building.contains(&module.id()) {
@@ -104,6 +96,12 @@ pub fn notices(
             ))
         })
         .collect())
+}
+
+/// Whether a module's unit `own` -- an instance of a template, or a plain
+/// unit -- is the unit whose file is `unit`.
+fn names(own: &str, unit: &str) -> bool {
+    own == unit || preset::split_instance(own).is_some_and(|(template, _)| template == unit)
 }
 
 /// What one notice says.
@@ -120,44 +118,31 @@ fn said(root: &str, unit: &str, package: &str, module: Option<ModuleId>) -> Stri
     format!("{root} brings {unit}{from}; it is left disabled -- {runs}")
 }
 
-/// Every unit a package's script enabled that the image leaves disabled:
-/// whose record names a link the script made -- the file at the link's place
-/// beside it says so -- and none of whose links is there. In the order of
-/// their names.
-fn left_disabled(image: &Rootfs) -> Vec<String> {
-    image
-        .entries()
-        .range(RECORD.to_owned()..)
-        .take_while(|(path, _)| path.starts_with(RECORD))
-        .filter_map(|(path, entry)| {
-            let unit = path[RECORD.len()..].strip_suffix(".dsh-also")?;
-            let Content::File(record) = &entry.content else {
-                return None;
+/// Every unit of `shipping` that asks to be linked in and the image's
+/// presets disable: its file's `[Install]` section names a unit or an alias
+/// to link it into -- a template's with an instance to enable it by -- and
+/// it is not masked. In the order of their names; none where the presets
+/// cannot be read, which no build that applied them reaches.
+fn left_disabled(image: &Rootfs, shipping: &BTreeMap<String, String>) -> Vec<String> {
+    let Ok(presets) = Presets::of_image(image) else {
+        return Vec::new();
+    };
+    shipping
+        .keys()
+        .filter(|unit| {
+            let Some((_, text)) = preset::unit_file(image, unit) else {
+                return false;
             };
-            let links: Vec<&str> = std::str::from_utf8(record)
-                .ok()?
-                .lines()
-                .filter(|line| line.starts_with(LINKS))
-                .collect();
-            let made = links
-                .iter()
-                .any(|link| image.exists(&format!("/{RECORD}{}", &link[LINKS.len()..])));
-            let there = links.iter().any(|link| image.exists(link));
-            (!unit.contains('/') && made && !there).then(|| unit.to_owned())
+            let install = Install::read(&text);
+            let instanced =
+                preset::split_instance(unit).is_none_or(|_| install.default_instance.is_some());
+            install.links()
+                && instanced
+                && !preset::masked(image, unit)
+                && presets.verdict(unit) == Verdict::Disable
         })
+        .cloned()
         .collect()
-}
-
-/// The template a unit is an instance of, or the unit: `getty@tty1.service`
-/// is `getty@.service`'s, which is the file a package ships.
-fn template_of(unit: &str) -> String {
-    match unit.split_once('@') {
-        Some((name, rest)) => match rest.rsplit_once('.') {
-            Some((_, kind)) => format!("{name}@.{kind}"),
-            None => unit.to_owned(),
-        },
-        None => unit.to_owned(),
-    }
 }
 
 /// Which package ships each unit, by the lists dpkg keeps.
@@ -244,7 +229,7 @@ mod tests {
     use atomos_modulekit::step::Step;
     use proptest::prelude::{prop, prop_assert, prop_assert_eq, proptest};
 
-    use super::{brought_by, left_disabled, notices, said, shipped_by, template_of};
+    use super::{brought_by, left_disabled, names, notices, said, shipped_by};
     use crate::keys::Key;
     use crate::plan::{Plan, Planned};
 
@@ -282,52 +267,95 @@ mod tests {
         image
     }
 
-    #[test]
-    fn a_unit_its_script_enabled_and_no_link_starts_is_left_disabled() {
-        let mut image = Rootfs::new();
-        let record = "/var/lib/systemd/deb-systemd-helper-enabled";
-        for (path, contents) in [
-            // Enabled by its script, and taken back.
-            (
-                "postgresql.service.dsh-also",
-                "/etc/systemd/system/multi-user.target.wants/postgresql.service\n",
-            ),
-            ("multi-user.target.wants/postgresql.service", ""),
-            // Enabled by its script, and enabled still: by one link of two.
-            (
-                "ssh.service.dsh-also",
-                "/etc/systemd/system/multi-user.target.wants/ssh.service\n\
-                 /etc/systemd/system/sshd.service\n",
-            ),
-            ("multi-user.target.wants/ssh.service", ""),
-            ("sshd.service", ""),
-            // Recorded and never enabled: its script only kept the record.
-            (
-                "nftables.service.dsh-also",
-                "/etc/systemd/system/sysinit.target.wants/nftables.service\n",
-            ),
-            // A record that is not one.
-            ("README", "not a record\n"),
-        ] {
+    /// The preset atomos writes, its lines `enabled` and `disable *` last.
+    const PRESET: &str = "/usr/lib/systemd/system-preset/00-atomos.preset";
+
+    /// Write each `(unit, [Install] lines)` as a package's unit into `image`.
+    fn units(image: &mut Rootfs, units: &[(&str, &str)]) {
+        for (unit, install) in units {
             image
-                .write(&format!("{record}/{path}"), contents.as_bytes(), 0o644)
+                .write(
+                    &format!("/usr/lib/systemd/system/{unit}"),
+                    format!("[Service]\nExecStart=/bin/true\n\n[Install]\n{install}\n").as_bytes(),
+                    0o644,
+                )
                 .expect("written");
         }
+    }
+
+    /// Who ships what: each unit by the package of the same name before its
+    /// dot.
+    fn shipping(units: &[&str]) -> std::collections::BTreeMap<String, String> {
+        units
+            .iter()
+            .map(|unit| {
+                (
+                    (*unit).to_owned(),
+                    unit.split(['.', '@']).next().unwrap_or(unit).to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_unit_shipped_to_be_enabled_that_the_preset_disables_is_left_disabled() {
+        let mut image = Rootfs::new();
+        units(
+            &mut image,
+            &[
+                ("postgresql.service", "WantedBy=multi-user.target"),
+                (
+                    "ssh.service",
+                    "WantedBy=multi-user.target\nAlias=sshd.service",
+                ),
+                ("bus.service", "Alias=dbus-org.example.service"),
+                // Static: nothing enables it, so nothing leaves it disabled.
+                ("static.service", ""),
+                // A template enabled by its default instance, and one that
+                // nothing enables without an instance named.
+                (
+                    "getty@.service",
+                    "WantedBy=getty.target\nDefaultInstance=tty1",
+                ),
+                ("postgresql@.service", "WantedBy=multi-user.target"),
+                ("masked.service", "WantedBy=multi-user.target"),
+            ],
+        );
         image
-            .link(
-                "/etc/systemd/system/multi-user.target.wants/ssh.service",
-                "/usr/lib/systemd/system/ssh.service",
-            )
-            .expect("linked");
-        // A record that is a link is none.
+            .link("/etc/systemd/system/masked.service", "/dev/null")
+            .expect("masked");
         image
-            .link(
-                &format!("{record}/odd.service.dsh-also"),
-                "ssh.service.dsh-also",
-            )
-            .expect("linked");
-        assert_eq!(left_disabled(&image), ["postgresql.service"]);
-        assert_eq!(left_disabled(&Rootfs::new()), Vec::<String>::new());
+            .write(PRESET, b"enable ssh.service\ndisable *\n", 0o644)
+            .expect("written");
+        let all = [
+            "bus.service",
+            "getty@.service",
+            "masked.service",
+            "missing.service",
+            "postgresql.service",
+            "postgresql@.service",
+            "ssh.service",
+            "static.service",
+        ];
+        assert_eq!(
+            left_disabled(&image, &shipping(&all)),
+            ["bus.service", "getty@.service", "postgresql.service"]
+        );
+        // No preset at all: systemd enables what none names.
+        let mut bare = Rootfs::new();
+        units(
+            &mut bare,
+            &[("postgresql.service", "WantedBy=multi-user.target")],
+        );
+        assert_eq!(left_disabled(&bare, &shipping(&all)), Vec::<String>::new());
+        // One it cannot read, which no build that applied it reaches.
+        image
+            .write(PRESET, b"start everything\n", 0o644)
+            .expect("written");
+        assert_eq!(left_disabled(&image, &shipping(&all)), Vec::<String>::new());
+        assert!(names("getty@tty1.service", "getty@.service"));
+        assert!(names("ssh.service", "ssh.service"));
+        assert!(!names("ssh.service", "sshd.service"));
     }
 
     #[test]
@@ -380,12 +408,6 @@ mod tests {
                 ),
             ]
         );
-        assert_eq!(
-            template_of("postgresql@17-main.service"),
-            "postgresql@.service"
-        );
-        assert_eq!(template_of("postgresql.service"), "postgresql.service");
-        assert_eq!(template_of("odd@"), "odd@");
     }
 
     #[test]
@@ -481,36 +503,28 @@ mod tests {
 
     #[test]
     fn a_unit_is_said_unless_a_module_of_the_build_decides_it_or_asked_for_its_package() {
-        // Two plain packages, each with a unit its script enabled and the
-        // build took back: the supplicant's, which a module runs, and
-        // iperf3's, which none does.
+        // Two plain packages, each with a unit to be enabled that the preset
+        // disables: the supplicant's, which a module runs, and iperf3's,
+        // which none does.
         let mut image = installed(&[
             ("network-manager", "wpasupplicant", ""),
             ("wpasupplicant", "", ""),
             ("iperf3", "", ""),
         ]);
-        let record = "/var/lib/systemd/deb-systemd-helper-enabled";
         for (package, unit) in [
             ("wpasupplicant", "wpa_supplicant.service"),
             ("iperf3", "iperf3.service"),
         ] {
-            let link = format!("/etc/systemd/system/multi-user.target.wants/{unit}");
-            for (path, contents) in [
-                (format!("{record}/{unit}.dsh-also"), format!("{link}\n")),
-                (
-                    format!("{record}/multi-user.target.wants/{unit}"),
-                    String::new(),
-                ),
-                (
-                    format!("/var/lib/dpkg/info/{package}.list"),
-                    format!("/usr/lib/systemd/system/{unit}\n"),
-                ),
-            ] {
-                image
-                    .write(&path, contents.as_bytes(), 0o644)
-                    .expect("written");
-            }
+            image
+                .write(
+                    &format!("/var/lib/dpkg/info/{package}.list"),
+                    format!("/usr/lib/systemd/system/{unit}\n").as_bytes(),
+                    0o644,
+                )
+                .expect("written");
+            units(&mut image, &[(unit, "WantedBy=multi-user.target")]);
         }
+        image.write(PRESET, b"disable *\n", 0o644).expect("written");
         let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",
             "gw",
@@ -556,13 +570,10 @@ mod tests {
                  disabled -- the `drivers` module runs it"
             ]
         );
-        // Enabled after all, by a link that is there: nothing to say of it.
+        // Enabled after all, by a line of the preset: nothing to say of it.
         image
-            .link(
-                "/etc/systemd/system/multi-user.target.wants/iperf3.service",
-                "/usr/lib/systemd/system/iperf3.service",
-            )
-            .expect("linked");
+            .write(PRESET, b"enable iperf3.service\ndisable *\n", 0o644)
+            .expect("written");
         assert_eq!(said(&plan(&[plain]), &image).len(), 1);
         // Nothing left disabled at all: nothing, whatever the plan.
         assert_eq!(

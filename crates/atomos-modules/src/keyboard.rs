@@ -171,8 +171,8 @@ impl Module for Keyboard {
         // What applies it at every boot, enabled here as console-setup's
         // script enables it: a service runs only through a module, and the
         // package facility took back what the script enabled (Q-398).
-        systemd::enable(build.image, KEYMAP_EARLY, "sysinit.target")?;
-        systemd::enable(build.image, CONSOLE, "multi-user.target")?;
+        systemd::presets::enable(build.image, ID, KEYMAP_EARLY)?;
+        systemd::presets::enable(build.image, ID, CONSOLE)?;
         compiled_once(build.image)
     }
 }

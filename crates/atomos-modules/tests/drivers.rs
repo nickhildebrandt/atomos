@@ -848,6 +848,11 @@ fn a_tree_that_will_not_take_bluez_s_policy_says_which_file() {
     image
         .write("/usr/lib/os-release", b"VERSION_CODENAME=trixie\n", 0o644)
         .expect("it says which release it is");
+    // The image's preset, which the root's step begins before any package
+    // is installed.
+    image
+        .write(atomos_modules::systemd::presets::PRESET, b"", 0o644)
+        .expect("the image's preset");
     image
         .link("/etc/bluetooth", "../usr/lib/bluetooth")
         .expect("a link");

@@ -45,13 +45,12 @@ pay for:
 - **The daily timer.** `man-db.timer` rebuilds the index of manual pages every
   night. The pages in a read-only image do not change between boots, so the only
   thing a nightly run could do is write a fresh copy of the same index into the
-  RAM overlay. The timer's link under `timers.target.wants`, which the
-  package's script makes, [`apt`](apt.md#a-plain-package-brings-programs)
-  takes back as it does every unit a script enables (Q-398), and this module
-  does not make it again; the unit
-  file itself is the package's and stays exactly as shipped — whether a shipped
-  unit starts is this project's decision, and what it says is not
-  ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+  RAM overlay. So the timer, and `man-db.service` it starts, are not in the
+  image: dpkg leaves both out of the package as it unpacks it, by a
+  `path-exclude` of the [package facility's](apt.md#hardening) own
+  configuration, and there is nothing for the image's preset to decide. Left
+  out rather than shipped and disabled, because a unit nothing starts and
+  whose work is done another way is only something to read past.
 - **The index built during the build.** `/var/cache/man` is made inside the build
   sandbox. It is a database of inode numbers and timestamps of a tree that will
   not exist again — the same shape as `ldconfig`'s cache, which made every image
@@ -64,14 +63,15 @@ pay for:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `manuals:not_periodic/man-db.timer` | L3 | `systemctl is-enabled man-db.timer` says `disabled` | The index is made with the image, and no timer remakes it on a machine that rebuilds nothing: the link taken back is the one `is-enabled` reads |
+| `manuals:not_shipped/man-db.service` | L3 | `systemctl show --property=LoadState man-db.service` says `LoadState=not-found` | The service the timer would start is not in the image either |
+| `manuals:not_shipped/man-db.timer` | L3 | `systemctl show --property=LoadState man-db.timer` says `LoadState=not-found` | The index is made with the image, and no timer remakes it on a machine that rebuilds nothing: systemd finds no file of the timer anywhere it reads units |
 | `manuals:readable` | L3 | `man -w nft` prints a path under `/usr/share/man/` | A manual page can be found on the running machine — the pages are there *and* the reader is. `nft` because the [firewall](firewall.md) is on every machine, so its page always is too. `-w` asks where the page is rather than formatting it: the same question, with no pager in the way. The needle is the path rather than the name, because `man` says `No manual entry for nft` when it finds nothing |
 
 The claim is made about every image, from no field ("from manuals (default)").
 
 The module's own tests (`crates/atomos-modules/tests/manuals.rs`) are L1,
 against a sandbox that leaves behind what `man-db` leaves behind: the reader is
-asked for, the timer the package enabled is off, the index in `/var/cache/man`
+asked for, dpkg is told to leave the timer and its service out, the index in `/var/cache/man`
 does not reach the image while the directory does, and the step says what it is
 for.
 

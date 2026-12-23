@@ -149,8 +149,125 @@ pub(crate) fn image() -> Rootfs {
     // Root's home, closed, as Debian's root has it.
     entries.insert("root".to_owned(), Entry::directory(0o700));
 
+    // The units of Debian's packages a module runs, as their packages ship
+    // them to be enabled: a module decides one in the image's preset, and
+    // it is linked as its own `[Install]` section says.
+    for directory in ["usr/lib/systemd", "usr/lib/systemd/system"] {
+        entries.insert(directory.to_owned(), Entry::directory(0o755));
+    }
+    for (unit, service, install) in PACKAGED_UNITS {
+        entries.insert(
+            format!("{UNITS}{unit}"),
+            Entry::file(shipped(unit, service, install), 0o644),
+        );
+    }
+
     Rootfs::seeded(entries).expect("a tree the image can hold")
 }
+
+/// Where Debian's packages lay their units.
+const UNITS: &str = "usr/lib/systemd/system/";
+
+/// The unit file `unit` as its package ships it, of its `[Service]` lines
+/// `service` and its `[Install]` section `install`.
+fn shipped(unit: &str, service: &str, install: &str) -> String {
+    format!(
+        "[Unit]\nDescription={unit}, as its package ships it\n\n[Service]\n\
+         ExecStart=/usr/bin/true\n{service}\n[Install]\n{install}\n"
+    )
+}
+
+/// Each unit of a Debian package that keeps a place of the state model
+/// (`atomos_config::state::PLACES`), by its package: laid as dpkg is handed
+/// the package ([`installed_into`]), never in the tree before, since the
+/// image's audit judges every such unit it finds as the place's keeper --
+/// as a real image has it only where the package is. Its `[Service]` lines
+/// and its `[Install]` section as Debian 13's package has them.
+const INSTALLED_UNITS: &[(&str, &str, &str, &str)] = &[(
+    "bluez",
+    "bluetooth.service",
+    "StateDirectory=bluetooth\nStateDirectoryMode=0700\n",
+    "WantedBy=bluetooth.target\nAlias=dbus-org.bluez.service",
+)];
+
+/// The units of [`INSTALLED_UNITS`] of each package in `packages`, laid into
+/// `image` as dpkg would unpack them.
+pub(crate) fn installed_into(image: &mut Rootfs, packages: &[String]) {
+    for (package, unit, service, install) in INSTALLED_UNITS {
+        if packages.iter().any(|name| name == package) {
+            image
+                .write(
+                    &format!("/{UNITS}{unit}"),
+                    shipped(unit, service, install).as_bytes(),
+                    0o644,
+                )
+                .expect("a unit's file the tree can hold");
+        }
+    }
+}
+
+/// Each unit of a Debian package a module runs: the account it runs as, and
+/// its `[Install]` section, as Debian 13's package has them (read from a
+/// built image's root, 2026-12-23).
+const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
+    ("nftables.service", "", "WantedBy=sysinit.target"),
+    (
+        "smartmontools.service",
+        "",
+        "WantedBy=multi-user.target\nAlias=smartd.service",
+    ),
+    (
+        "NetworkManager.service",
+        "",
+        "WantedBy=multi-user.target\nAlso=NetworkManager-dispatcher.service\n\
+         Also=NetworkManager-wait-online.service",
+    ),
+    (
+        "NetworkManager-wait-online.service",
+        "",
+        "WantedBy=network-online.target",
+    ),
+    (
+        "NetworkManager-dispatcher.service",
+        "",
+        "Alias=dbus-org.freedesktop.nm-dispatcher.service",
+    ),
+    ("unbound.service", "", "WantedBy=multi-user.target"),
+    ("unbound-resolvconf.service", "", "WantedBy=unbound.service"),
+    (
+        "kea-dhcp4-server.service",
+        "User=_kea\n",
+        "WantedBy=multi-user.target",
+    ),
+    (
+        "ssh.service",
+        "",
+        "WantedBy=multi-user.target\nAlias=sshd.service",
+    ),
+    (
+        "sshd-keygen.service",
+        "",
+        "WantedBy=ssh.service sshd.service sshd@.service ssh.socket",
+    ),
+    ("keyboard-setup.service", "", "WantedBy=sysinit.target"),
+    ("console-setup.service", "", "WantedBy=multi-user.target"),
+    (
+        "wpa_supplicant.service",
+        "",
+        "WantedBy=multi-user.target\nAlias=dbus-fi.w1.wpa_supplicant1.service",
+    ),
+    (
+        "zfs-zed.service",
+        "",
+        "WantedBy=zfs.target\nAlias=zed.service",
+    ),
+    ("zfs.target", "", "WantedBy=multi-user.target"),
+    (
+        "systemd-boot-check-no-failures.service",
+        "",
+        "RequiredBy=boot-complete.target",
+    ),
+];
 
 /// A directory of the test's own, gone when the test is: `atomos-<name>-`
 /// and a few letters of its own, where the build keeps its tests' files.

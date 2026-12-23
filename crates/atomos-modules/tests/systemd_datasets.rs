@@ -22,7 +22,7 @@ fn papers() -> systemd::Dataset {
 #[test]
 fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before() {
     let mut rootfs = Rootfs::new();
-    systemd::dataset(&mut rootfs, &papers())
+    systemd::dataset(&mut rootfs, atomos_modules::systemd::ID, &papers())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unit = String::from_utf8(
         rootfs
@@ -54,6 +54,7 @@ fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before
     let mut rootfs = Rootfs::new();
     systemd::dataset(
         &mut rootfs,
+        atomos_modules::systemd::ID,
         &systemd::Dataset {
             needs: vec![
                 "atomos-pool-import-data.service".to_owned(),
@@ -164,7 +165,8 @@ fn a_dataset_that_cannot_be_said_is_refused() {
         ),
     ] {
         let mut rootfs = Rootfs::new();
-        let error = systemd::dataset(&mut rootfs, &dataset).expect_err("it cannot be said");
+        let error = systemd::dataset(&mut rootfs, atomos_modules::systemd::ID, &dataset)
+            .expect_err("it cannot be said");
         let said = error.to_string();
         assert!(said.contains(named), "{named}: {said}");
         assert!(!rootfs.exists("/etc/systemd/system/srv-papers.mount"));
@@ -186,7 +188,7 @@ fn snapshot_held() -> systemd::Held {
 #[test]
 fn a_held_snapshot_is_mounted_while_its_maker_runs_and_needed_and_enabled_by_nothing() {
     let mut rootfs = Rootfs::new();
-    let name = systemd::held(&mut rootfs, &snapshot_held())
+    let name = systemd::held(&mut rootfs, atomos_modules::systemd::ID, &snapshot_held())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(name, "run-atomos\\x2dbackup-data-srv.mount");
     let unit = String::from_utf8(
@@ -219,6 +221,7 @@ fn a_held_snapshot_is_mounted_while_its_maker_runs_and_needed_and_enabled_by_not
     let mut rootfs = Rootfs::new();
     systemd::held(
         &mut rootfs,
+        atomos_modules::systemd::ID,
         &systemd::Held {
             name: "data/atomos-restore-check".to_owned(),
             path: "/run/atomos-restore-check/data".to_owned(),
@@ -276,7 +279,8 @@ fn a_held_mount_that_cannot_be_said_is_refused() {
         ),
     ] {
         let mut rootfs = Rootfs::new();
-        let error = systemd::held(&mut rootfs, &held).expect_err("it cannot be said");
+        let error = systemd::held(&mut rootfs, atomos_modules::systemd::ID, &held)
+            .expect_err("it cannot be said");
         let said = error.to_string();
         assert!(said.contains(named), "{named}: {said}");
         assert!(!rootfs.exists("/etc/systemd/system/run-atomos\\x2dbackup-data-srv.mount"));
@@ -292,7 +296,7 @@ fn systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it() {
         .expect("a directory of the test's own");
     let at = temporary.path();
     let mut rootfs = Rootfs::new();
-    let name = systemd::held(&mut rootfs, &snapshot_held())
+    let name = systemd::held(&mut rootfs, atomos_modules::systemd::ID, &snapshot_held())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut taking = Service::new("atomos-backup-snapshot-data", "Take the snapshots")
         .running(&["/usr/bin/true"]);
@@ -302,7 +306,7 @@ fn systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it() {
     taking.devices = vec![Device::Zfs];
     // As the backup's says, a user of the moment that reaches ZFS.
     taking.leaves_nothing = Some("it takes snapshots, which own no directory".to_owned());
-    systemd::install(&mut rootfs, &taking)
+    systemd::install(&mut rootfs, atomos_modules::systemd::ID, &taking)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut files = Vec::new();
     for unit in [name.as_str(), "atomos-backup-snapshot-data.service"] {
@@ -337,7 +341,7 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
         .expect("a directory of the test's own");
     let at = temporary.path();
     let mut rootfs = Rootfs::new();
-    systemd::dataset(&mut rootfs, &papers())
+    systemd::dataset(&mut rootfs, atomos_modules::systemd::ID, &papers())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut import = Service::new("atomos-pool-import-data", "Import the pool data")
         .running(&["/usr/bin/true"])
@@ -351,7 +355,7 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
     // As the storage module's runs: root, for what it makes.
     import.user = systemd::User::Root(systemd::Root::Storage);
     import.limits.time = Some("3min".to_owned());
-    systemd::install(&mut rootfs, &import)
+    systemd::install(&mut rootfs, atomos_modules::systemd::ID, &import)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut files = Vec::new();
     for name in ["srv-papers.mount", "atomos-pool-import-data.service"] {

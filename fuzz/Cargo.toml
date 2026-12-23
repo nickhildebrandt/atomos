@@ -1964,3 +1964,7 @@ path = "targets/read_unbound_control_reply.rs"
 [[bin]]
 name = "read_kernel_uevent"
 path = "targets/read_kernel_uevent.rs"
+
+[[bin]]
+name = "read_unit_presets"
+path = "targets/read_unit_presets.rs"

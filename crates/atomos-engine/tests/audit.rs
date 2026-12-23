@@ -781,6 +781,141 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
     );
 }
 
+#[test]
+fn a_package_s_service_the_image_enables_starts_what_the_image_has() {
+    // The unit is the package's; the link the image's preset made names it.
+    let shipped = |line: &str, linked: bool| {
+        let mut tree = starting(&[]);
+        tree.put(
+            "/usr/lib/systemd/system/daemon.service",
+            Entry::file(format!("[Service]\n{line}\n"), 0o644),
+        )
+        .expect("shipped");
+        if linked {
+            for directory in ["multi-user.target.wants", "timers.target.wants"] {
+                tree.put(
+                    &format!("/etc/systemd/system/{directory}"),
+                    Entry::directory(0o755),
+                )
+                .expect("made");
+            }
+            // Beside it, a mask, links whose unit is gone and one to a unit
+            // of this machine's own: none starts a package's to look for.
+            for (link, target) in [
+                (
+                    "/etc/systemd/system/multi-user.target.wants/daemon.service",
+                    "/usr/lib/systemd/system/daemon.service",
+                ),
+                ("/etc/systemd/system/masked.service", "/dev/null"),
+                (
+                    "/etc/systemd/system/multi-user.target.wants/gone.service",
+                    "/usr/lib/systemd/system/gone.service",
+                ),
+                (
+                    "/etc/systemd/system/timers.target.wants/gone.timer",
+                    "/usr/lib/systemd/system/gone.timer",
+                ),
+                (
+                    "/etc/systemd/system/multi-user.target.wants/own.service",
+                    "../own.service",
+                ),
+            ] {
+                tree.link(link, target).expect("linked");
+            }
+        }
+        match audit::fit_to_ship(&tree) {
+            Err(audit::Carries::Unstartable { unit, program, why }) => Some((unit, program, why)),
+            Ok(()) => None,
+            Err(other) => panic!("refused for something else: {}", atomos_error::said(&other)),
+        }
+    };
+    assert_eq!(
+        shipped("ExecStart=/usr/sbin/daemond", true),
+        Some((
+            "/usr/lib/systemd/system/daemon.service".to_owned(),
+            "/usr/sbin/daemond".to_owned(),
+            "which the image does not have"
+        ))
+    );
+    // One the image has, and one the image does not start.
+    assert_eq!(shipped("ExecStart=/usr/bin/worker", true), None);
+    assert_eq!(shipped("ExecStart=/usr/sbin/daemond", false), None);
+}
+
+#[test]
+fn a_package_s_service_a_timer_socket_or_path_starts_is_asked_as_well() {
+    // Enabled by its trigger alone: the timer's `Unit=`, the socket's
+    // `Service=` or service of its name (an instance's template where it
+    // accepts), the path unit's of its name.
+    let started = |trigger: &str, says: &str, service: &str, line: &str| {
+        let mut tree = starting(&[]);
+        for (path, text) in [
+            (
+                format!("/usr/lib/systemd/system/{trigger}"),
+                says.to_owned(),
+            ),
+            (
+                format!("/usr/lib/systemd/system/{service}"),
+                format!("[Service]\n{line}\n"),
+            ),
+        ] {
+            tree.put(&path, Entry::file(text, 0o644)).expect("shipped");
+        }
+        tree.put(
+            "/etc/systemd/system/x.target.wants",
+            Entry::directory(0o755),
+        )
+        .expect("made");
+        tree.link(
+            &format!("/etc/systemd/system/x.target.wants/{trigger}"),
+            &format!("/usr/lib/systemd/system/{trigger}"),
+        )
+        .expect("linked");
+        match audit::fit_to_ship(&tree) {
+            Err(audit::Carries::Unstartable { unit, .. }) => Some(unit),
+            Ok(()) => None,
+            Err(other) => panic!("refused for something else: {}", atomos_error::said(&other)),
+        }
+    };
+    for (trigger, says, service) in [
+        ("tick.timer", "[Timer]\nUnit=work.service\n", "work.service"),
+        ("tock.timer", "[Timer]\nOnCalendar=daily\n", "tock.service"),
+        ("lone.socket", "[Socket]\nListenStream=1\n", "lone.service"),
+        (
+            "named.socket",
+            "[Socket]\nListenStream=3\nService=served.service\n",
+            "served.service",
+        ),
+        (
+            "each.socket",
+            "[Socket]\nListenStream=2\nAccept=yes\n",
+            "each@.service",
+        ),
+        ("seen.path", "[Path]\nPathExists=/run/x\n", "seen.service"),
+    ] {
+        assert_eq!(
+            started(trigger, says, service, "ExecStart=/usr/sbin/gone"),
+            Some(format!("/usr/lib/systemd/system/{service}")),
+            "{trigger}"
+        );
+        assert_eq!(
+            started(trigger, says, service, "ExecStart=/usr/bin/worker"),
+            None,
+            "{trigger}"
+        );
+    }
+    // A target starts nothing of its own to ask.
+    assert_eq!(
+        started(
+            "x.target",
+            "[Unit]\n",
+            "x.service",
+            "ExecStart=/usr/sbin/gone"
+        ),
+        None
+    );
+}
+
 /// A tree whose accounts are root and `messagebus` (100, group 101), with
 /// `entry` at `path`.
 fn accounted(path: &str, entry: Entry) -> Rootfs {

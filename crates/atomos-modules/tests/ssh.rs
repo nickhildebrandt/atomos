@@ -28,9 +28,9 @@ use common::files::text;
 /// subsystem. A test against a sandbox that installed nothing would prove
 /// nothing about either.
 ///
-/// With `scripts`, what Debian's scripts do besides: dpkg records the package
-/// and the units it ships, and its script enables both of them, with
-/// deb-systemd-helper's record of each (Q-398).
+/// With `scripts`, what Debian's package and scripts do besides: dpkg
+/// records the package and the units it ships, each to be enabled for its
+/// target, and its script enables both of them (Q-398).
 #[derive(Default)]
 struct OpensshPackaging {
     asked: Mutex<Vec<String>>,
@@ -96,10 +96,9 @@ impl Sandbox for OpensshPackaging {
 
 /// What dpkg and openssh-server's script leave in `entries`, of `image`: the
 /// package installed, the units it ships listed as its, and each of
-/// [`PACKAGED_UNITS`] enabled, deb-systemd-helper's record beside the link.
+/// [`PACKAGED_UNITS`] enabled for the target its `[Install]` section names.
 fn debians_scripts(image: &Rootfs, entries: &mut BTreeMap<String, Entry>) {
     use std::fmt::Write as _;
-    let record = "var/lib/systemd/deb-systemd-helper-enabled";
     let mut put = |path: &str, entry: Entry| {
         let mut parent = std::path::Path::new(path).parent();
         while let Some(directory) = parent.filter(|directory| !directory.as_os_str().is_empty()) {
@@ -129,15 +128,10 @@ fn debians_scripts(image: &Rootfs, entries: &mut BTreeMap<String, Entry>) {
         let link = format!("etc/systemd/system/{target}.wants/{unit}");
         put(
             &format!("usr/lib/systemd/system/{unit}"),
-            Entry::file("[Unit]\n", 0o644),
-        );
-        put(
-            &format!("{record}/{unit}.dsh-also"),
-            Entry::file(format!("/{link}\n"), 0o644),
-        );
-        put(
-            &format!("{record}/{target}.wants/{unit}"),
-            Entry::file("", 0o644),
+            Entry::file(
+                format!("[Service]\nExecStart=/usr/bin/true\n\n[Install]\nWantedBy={target}\n"),
+                0o644,
+            ),
         );
         put(
             &link,
