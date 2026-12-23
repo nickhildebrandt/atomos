@@ -656,6 +656,10 @@ fn pipeline(
     }
     environment.extend(snapshots.environment());
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
+    // The base the run was given, read once: the driver's own jobs that
+    // judge a block are handed it (run::Setting::base); the stages of
+    // ci/legacy.sh inherit it with the caller's environment.
+    let base = std::env::var(crate::repository::BASE).ok();
     let began = std::time::Instant::now();
     let done = run::execute(
         &plan,
@@ -663,6 +667,7 @@ fn pipeline(
             root: &root,
             directory: &directory,
             environment: &environment,
+            base: base.as_deref(),
             jobserver: &jobserver,
             output,
             interrupted,

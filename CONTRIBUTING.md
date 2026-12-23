@@ -5295,18 +5295,34 @@ which reads as a pass.
 **Every check has breakers**, in the script's breaker list (`BREAKERS`): a
 breaker lays a small tree that breaks the check's rule -- a Git repository
 of its own, under the system's temporary directory -- runs the check over
-it, in the environment its row names, and the check must fail there and say
-why. A check asks its breakers before it answers; one a breaker passes
-fails, and answers nothing of the tree. `check_breaker_list` holds the list
-to the script's functions: every breaker a row, every row's check asks it,
-and every `check_` function asks breakers -- but those written before the
-rule, which `AWAITING_BREAKERS` names and which only shrinks: a check given
-breakers leaves it, and a new check without them fails. The research of 2026-12-20 found
-five checks that could not fail -- an Argon2 check reading names the code
-never had, a secrets scan blind to history, character classes a C locale
-reads as nothing, a §3 scan an alias passed, a §12 scan blind to a lone
-section line -- and breakers for none of the shell checks. The checks that
-read characters run in a UTF-8 locale whatever the caller's, and fail where
+it, and the check must fail there and say why. A breaker inherits of the
+run it is asked in only what a program needs: its environment is closed to
+the names `BREAKER_ENVIRONMENT` lists -- what finds and runs a program,
+the locale, the toolchain's settings and jobserver, the closed buses, the
+driver -- and to what its row sets. Every other variable is kept from its
+programs, and unset for the shell's own reads where it holds the run's
+value; none is taken out by name. Three things bash keeps it cannot close:
+an environment entry whose name is no identifier, which bash hands on
+untouched; a function the run exported, still defined in the script's
+shell; and a name the script assigns that the run exported with the very
+value the script gave it, which reads as the run's and is unset. A gate's
+`ATOMOS_AFFECTED_BASE`, a commit no breaker's repository holds, once
+stopped `check_machine_figures` before its planted faults, and seven
+lanes' contract stage said the check could not fail (2026-12-23). `bash
+ci/legacy.sh --breakers <check>`, under the driver as a stage, asks one
+check's breakers alone (decision 0200, amended 2026-12-23), until the
+breaker runner is ported. A check asks its breakers before it answers; one
+a breaker passes fails, and answers nothing of the tree.
+`check_breaker_list` holds the list to the script's functions: every
+breaker a row, every row's check asks it, and every `check_` function asks
+breakers -- but those written before the rule, which `AWAITING_BREAKERS`
+names and which only shrinks: a check given breakers leaves it, and a new
+check without them fails. The research of 2026-12-20 found five checks
+that could not fail -- an Argon2 check reading names the code never had, a
+secrets scan blind to history, character classes a C locale reads as
+nothing, a §3 scan an alias passed, a §12 scan blind to a lone section
+line -- and breakers for none of the shell checks. The checks that read
+characters run in a UTF-8 locale whatever the caller's, and fail where
 there is none; a tool's error is never read as "found nothing".
 
 **The allowed skips are held both ways** (`check_skips_allowed`): a row

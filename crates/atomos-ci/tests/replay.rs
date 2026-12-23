@@ -522,6 +522,7 @@ fn outcomes_of_a_run(fixture: &Fixture, stages: &[Stage]) -> Vec<&'static str> {
             root: fixture.root(),
             directory: &directory,
             environment: &fixture.environment(),
+            base: None,
             jobserver: &jobserver,
             output: &Output::new(false),
             interrupted: &Arc::new(AtomicI32::new(0)),
