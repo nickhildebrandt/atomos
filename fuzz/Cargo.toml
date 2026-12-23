@@ -247,7 +247,7 @@ atomos-testd = { path = "../crates/atomos-testd" }
 # them (`read_socket_diagnostics`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
-# `read_networks`, `read_country_table`).
+# `read_networks`, `read_country_table`, `read_threat_collection`).
 atomos-feeds = { path = "../crates/atomos-feeds" }
 # The kernel's trace of the display, and the compositor's frame records
 # (`read_frame_trace`, `read_frame_records`, decision 0225).
@@ -858,6 +858,10 @@ path = "targets/read_socket_diagnostics.rs"
 [[bin]]
 name = "read_threat_feeds"
 path = "targets/read_threat_feeds.rs"
+
+[[bin]]
+name = "read_threat_collection"
+path = "targets/read_threat_collection.rs"
 
 [[bin]]
 name = "read_cache_root"

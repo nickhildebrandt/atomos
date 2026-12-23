@@ -73,15 +73,16 @@ fn provided(
 /// The DNS threat feeds `carried` fetches, as the world serves them
 /// (decision 0089): a `page` line each, at the feed's host and path -- with
 /// abuse.ch's key in it where the feed needs one, as the test's copy of the
-/// vault holds it -- answering the world's list in the feed's format. None
-/// where it fetches none.
+/// vault holds it -- answering the world's list in the feed's format; the
+/// project's collection at its URL, which the world asks no credentials
+/// of. None where it fetches none.
 fn fed(carried: &Carried, shadow: Option<&Shadow>, display: &str) -> Result<Option<String>, Error> {
     if carried.feeds.is_empty() {
         return Ok(None);
     }
     let mut lines = String::new();
     for fed in &carried.feeds {
-        let Some(entry) = &fed.entry else {
+        let Some(entry) = fed.entry.as_ref().filter(|_| fed.feed.keyed()) else {
             lines.push_str(&fed.page(""));
             continue;
         };
@@ -464,7 +465,12 @@ pub(super) fn handed(
         .chain(&carried.pages)
         .chain(keys.besides.iter().flat_map(|besides| &besides.certified))
         .cloned()
-        .chain(carried.feeds.iter().map(|fed| fed.feed.host().to_owned()))
+        .chain(
+            carried
+                .feeds
+                .iter()
+                .map(atomos_config::expectations::wire::Fed::host),
+        )
         .collect();
     let beside = |own: &str, theirs: fn(&Besides) -> &str| {
         format!("{own}{}", keys.besides.map_or_default(theirs))
@@ -600,10 +606,12 @@ mod tests {
             Fed {
                 feed: Feed::Feodo,
                 entry: None,
+                collection: None,
             },
             Fed {
                 feed: Feed::Urlhaus,
                 entry: Some("abuse-ch".to_owned()),
+                collection: None,
             },
         ];
         let refused = fed(&carried, None, "gw").expect_err("no vault");

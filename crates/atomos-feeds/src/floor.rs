@@ -128,6 +128,8 @@ pub fn read(url: &str, packed: &[u8]) -> Result<Floor, Unusable> {
             entries: table.len(),
             tag: None,
             modified: None,
+            until: None,
+            ends: Vec::new(),
         },
         table,
     })
@@ -201,7 +203,7 @@ pub fn credits(feeds: &[Feed], carried: Option<&str>) -> String {
         out.push_str(match terms {
             Terms::CcBy => "IP Geolocation by DB-IP (https://db-ip.com): IP to Country Lite",
             Terms::Spamhaus => "Spamhaus DROP, (c) The Spamhaus Project (https://www.spamhaus.org)",
-            Terms::Cc0 | Terms::NotForProfit => feed.provider(),
+            Terms::Cc0 | Terms::NotForProfit | Terms::Organisation => feed.provider(),
         });
         let _ = write!(out, "\n  {terms}\n  {}\n", terms.published());
         if terms == Terms::CcBy

@@ -328,6 +328,45 @@ fn a_project_that_takes_abuse_ch_s_keyed_feeds_fetches_with_its_key() {
 }
 
 #[test]
+fn a_project_that_declares_its_collection_fetches_it_with_its_credentials() {
+    // Roadmap M5.175: the organisation's own TAXII 2.1 collection, beside
+    // abuse.ch's keyed feeds -- each secret a credential of the fetcher's.
+    let url = "https://cti.partner.example.net/taxii2/api1/collections/\
+               91a7b528-80eb-42ed-a74d-c6fbd5a26116/";
+    let project = CLUB.replace(
+        "    key: vault:feeds-key\ndns:",
+        &format!("    key: vault:feeds-key\n  - collection: {url}\n    key: vault:cti\ndns:"),
+    );
+    let image = build_config(&of_a_project(&project, CLUB_ROUTER), &Nothing);
+    let settings = text(&image, SETTINGS);
+    assert!(
+        settings.contains("feed threatfox\nfeed collection\n"),
+        "{settings}"
+    );
+    assert!(
+        settings.ends_with(&format!("collection {url}\n")),
+        "{settings}"
+    );
+    let table = text(&image, "/etc/atomos/credentials.d/threats");
+    assert!(
+        table.ends_with(
+            "\ngive\tatomos-feeds.service\tfeeds_key\tfeeds-key\n\
+             give\tatomos-feeds.service\tcollection_key\tcti\n"
+        ),
+        "{table}"
+    );
+    let fetcher = text(&image, "/etc/systemd/system/atomos-feeds.service");
+    assert!(
+        fetcher.contains("\nLoadCredential=collection_key:/run/atomos-keyring/give\n"),
+        "{fetcher}"
+    );
+    assert!(
+        text(&image, PASSED).contains("\ncti.partner.example.net CNAME"),
+        "the collection's server never refused"
+    );
+}
+
+#[test]
 fn an_allowance_is_let_through_for_the_clients_it_names() {
     let image = build_config(&of_a_project(CLUB, CLUB_ROUTER), &Nothing);
     let fragment = text(&image, FRAGMENT);
@@ -462,6 +501,12 @@ fn a_step_the_planner_does_not_write_is_refused_with_its_reason() {
     let unnamed = step.clone().with("passed", "com\tno name of a feed's");
     let why = threats_ran(&unnamed, &mut common::image()).expect_err("refused");
     assert!(why.contains("a name never refused: "), "{why}");
+    let uncollected = step.clone().with("collection", "http://cti.example/");
+    let why = threats_ran(&uncollected, &mut common::image()).expect_err("refused");
+    assert!(
+        why.contains("\"http://cti.example/\" is no collection's URL: it is not of HTTPS"),
+        "{why}"
+    );
     let unreadable = step.with("allowed", "-files-.example.net\tno reason\t");
     let why = threats_ran(&unreadable, &mut common::image()).expect_err("refused");
     assert!(why.contains("a name the check step lets through"), "{why}");

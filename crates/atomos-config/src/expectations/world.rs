@@ -36,11 +36,21 @@ pub const FORGED: (&str, [u8; 4]) = ("bogus.example", [192, 88, 99, 67]);
 /// a feed's reader takes for the internet's.
 pub const LISTED: (&str, [u8; 4]) = ("listed.example", [192, 88, 99, 66]);
 
+/// The name the world's TAXII 2.1 collection lists beside [`LISTED`]'s
+/// address (roadmap M5.175), which the world answers nothing for: refused
+/// by the name, the refusal is the collection's alone. Unbound applies a
+/// name's trigger before an answer's, whichever zone each is in, so a
+/// collection that listed [`LISTED`]'s name would refuse it before Feodo
+/// Tracker's address could -- and the operator's test that asks for
+/// Feodo's word in the refusal would hear the collection's.
+pub const COLLECTED: &str = "collected.example";
+
 /// Every name the world has.
 pub const NAMES: [(&str, [u8; 4]); 4] = [REACHED, REBINDING, FORGED, LISTED];
 
 /// What the world serves as `feed`'s list: [`LISTED`], as the feed's format
-/// writes it.
+/// writes it -- the collection's [`COLLECTED`] by its name, and [`LISTED`]
+/// by its address.
 #[must_use]
 pub fn listed(feed: atomos_feeds::feed::Feed) -> String {
     let (name, address) = LISTED;
@@ -62,6 +72,29 @@ pub fn listed(feed: atomos_feeds::feed::Feed) -> String {
         // Before it is packed, which a page of the world's text cannot be.
         atomos_feeds::feed::Format::Countries => {
             format!("{0},{0},ZZ\n", std::net::Ipv4Addr::from(address))
+        }
+        // One page of a TAXII 2.1 collection, on one line: an indicator of
+        // the name, and one of the address.
+        atomos_feeds::feed::Format::Indicators => {
+            let indicator = |number: u8, pattern: String| {
+                format!(
+                    "{{\"type\": \"indicator\", \"spec_version\": \"2.1\", \"id\": \
+                     \"indicator--00000000-0000-4000-8000-0000000000{number:02x}\", \
+                     \"pattern\": \"{pattern}\", \"pattern_type\": \"stix\", \
+                     \"valid_from\": \"2026-01-01T00:00:00Z\"}}"
+                )
+            };
+            format!(
+                "{{\"more\": false, \"objects\": [{}, {}]}}",
+                indicator(1, format!("[domain-name:value = '{COLLECTED}']")),
+                indicator(
+                    2,
+                    format!(
+                        "[ipv4-addr:value = '{}']",
+                        std::net::Ipv4Addr::from(address)
+                    )
+                ),
+            )
         }
     }
 }
@@ -112,6 +145,20 @@ mod tests {
                         .collect::<Vec<_>>(),
                     [(super::LISTED.1.into(), super::LISTED.1.into())]
                 ),
+                atomos_feeds::feed::Format::Indicators => assert_eq!(
+                    atomos_feeds::stix::read(&listed, 1_797_984_000)
+                        .expect("a page")
+                        .taken
+                        .into_iter()
+                        .map(|taken| taken.observable)
+                        .collect::<Vec<_>>(),
+                    [
+                        atomos_feeds::stix::Observable::Name(
+                            atomos_feeds::name::read(super::COLLECTED).expect("a name")
+                        ),
+                        atomos_feeds::stix::Observable::Address(super::LISTED.1.into()),
+                    ]
+                ),
             }
         }
     }
@@ -148,6 +195,20 @@ mod tests {
                     .expect("a table")
                     .into_iter()
                     .map(|located| Trigger::Address(std::net::IpAddr::V4(located.first)))
+                    .collect(),
+                Format::Indicators => atomos_feeds::stix::read(&listed, 1_797_984_000)
+                    .expect("a page")
+                    .taken
+                    .into_iter()
+                    .map(|taken| match taken.observable {
+                        atomos_feeds::stix::Observable::Name(name) => Trigger::Name(name),
+                        atomos_feeds::stix::Observable::Address(address) => {
+                            Trigger::Address(address)
+                        }
+                        atomos_feeds::stix::Observable::Network(network) => {
+                            Trigger::Network(network)
+                        }
+                    })
                     .collect(),
             };
             assert!(!triggers.is_empty(), "{} lists something", feed.word());

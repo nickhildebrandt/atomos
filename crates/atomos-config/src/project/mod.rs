@@ -624,7 +624,7 @@ impl Project {
             crate::schema::time::validate(path, time)?;
         }
         if let Some(threats) = &self.threats {
-            crate::schema::threats::validate(path, &threats.value)?;
+            crate::schema::threats::validate(path, threats)?;
         }
         if let Some(location) = &self.location {
             crate::schema::location::validate(path, location)?;
@@ -1749,7 +1749,11 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     if let Some(threats) = &config.threats {
         take(at(threats), "threats", "threats");
         for threat in &threats.value {
-            take(at(&threat.feed), "threats", "threats");
+            take(
+                threat.at().unwrap_or_else(|| at(threats)),
+                "threats",
+                "threats",
+            );
             if let Some(key) = &threat.key {
                 take(at(key), "threats.key", "threats.key");
             }

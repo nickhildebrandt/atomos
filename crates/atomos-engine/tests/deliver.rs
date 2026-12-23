@@ -416,7 +416,7 @@ fn the_threat_feeds_are_trusted_from_the_world_in_a_test_alone() {
         String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_owned()
     };
-    let fetching = layer("feed\tfeodo\t-\n");
+    let fetching = layer("feed\tfeodo\t-\t-\n");
     for said in [
         "etc/systemd/system/atomos-feeds.service.d/95-atomos-test-world.conf",
         "the world that serves the DNS threat feeds",
