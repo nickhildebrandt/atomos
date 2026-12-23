@@ -759,13 +759,52 @@ fn an_app_that_closes_a_page_ends_the_scan_and_the_job() {
         &json!({ "scanner": id(SECURE), "input": "platen" }),
         true,
     );
-    drop(begun.descriptors.remove(0));
+    // Closed once the service can put no byte more into it: the service
+    // waits in its poll(2) then, which the closing wakes with POLLERR --
+    // the app's doing, `Stopped::Cancelled`. Closed at once, it could land
+    // between the service's poll and its write, which then failed with
+    // EPIPE: the same answer by another arm, so that which arm ran was the
+    // scheduler's choice (the poll's arm of `streamed` uncovered in 11
+    // stage-2 runs of 2026-12-21/22).
+    let page = begun.descriptors.remove(0);
+    until_full(&page);
+    drop(page);
     let ended = next(&mut client);
     assert_eq!(
         failed(&ended),
         (Some("org.atomos.Scanner.Cancelled"), json!({}))
     );
     assert_eq!(tls.deleted(), 1);
+}
+
+/// Returns once the pipe `page` reads takes no byte more from its writer,
+/// as poll(2) tells a writing end of the test's own -- the same pipe,
+/// opened through `/proc/self/fd` -- which is closed again before it
+/// returns.
+fn until_full(page: &std::os::fd::OwnedFd) {
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    use atomos_syscall::time::Timespec;
+
+    let writer = std::fs::OpenOptions::new()
+        .write(true)
+        .open(format!("/proc/self/fd/{}", page.as_raw_fd()))
+        .expect("a writing end of the page's pipe");
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    loop {
+        let mut asked = [PollFd::new(&writer, PollFlags::OUT)];
+        let at_once = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        if poll(&mut asked, Some(&at_once)).expect("polled") == 0 {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the page's pipe never filled"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
 }
 
 #[test]

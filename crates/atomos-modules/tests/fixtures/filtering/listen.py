@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # A server for the behaviour oracle: `listen.py tcp|held|udp <address> <port>
-# <seconds>` -- over TCP every connection taken, greeted and closed, or with
-# `held` greeted and kept open until the end; over UDP every datagram
-# answered, and its length said as `heard: <n> bytes`.
+# <seconds> [<told>]` -- over TCP every connection taken, greeted and closed,
+# or with `held` greeted and kept open until the end; over UDP every
+# datagram answered, and its length said as `heard: <n> bytes`. Ends once
+# nothing came for <seconds>. `listening` is written to the file <told>
+# once it listens: before, a connection to it is refused and a datagram to
+# it dropped.
 import socket
 import sys
 
 kind, address, port, seconds = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4])
+told = sys.argv[5] if len(sys.argv) > 5 else None
 held = []
 if kind in ("tcp", "held"):
     s = socket.socket()
@@ -19,6 +23,9 @@ else:
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     s.bind((address, port))
 s.settimeout(seconds)
+if told:
+    with open(told, "w") as said:
+        said.write("listening\n")
 try:
     while True:
         if kind in ("tcp", "held"):
