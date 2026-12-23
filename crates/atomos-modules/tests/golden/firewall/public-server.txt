@@ -279,6 +279,13 @@ StartLimitBurst=3
 Restart=on-failure
 RestartSec=5s
 RestartMode=direct
+== /etc/systemd/system/nftables.service.d/40-atomos-layer.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of nftables.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The layer this service stands in (decision 0152): a package's unit,
+# run as the package wrote it, placed as every unit of atomos's is.
+[Service]
+Slice=base-network.slice
 == /etc/systemd/system/sysinit.target.wants/atomos-connection-table.service  link to ../atomos-connection-table.service, 0777, 0:0
 == /etc/systemd/system/sysinit.target.wants/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0

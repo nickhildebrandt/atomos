@@ -2,7 +2,8 @@
 
 //! Expectations derived from the `vault` block: the machine opens its vault
 //! the way the configuration says, holds it open, and has no other way to
-//! fall back to (Q-115, Q-120, Q-123); and where a network's secret is the
+//! fall back to (Q-115, Q-120, Q-123) -- what needs a secret does not start
+//! without it, and the base runs on (decision 0152); and where a network's secret is the
 //! vault's, NetworkManager knows the keyring that gives it (decision 0032).
 //!
 //! Its keyring is ordered after the system bus, which its NetworkManager
@@ -19,38 +20,91 @@ use crate::schema::vault::{
     SEALED, STAGED, Unlock,
 };
 
-/// What `vault:not_opened_halts` asks: the keyring's unit stops the machine
-/// where it fails -- or, on a counted boot `atomos-trial-generator` laid
-/// the trial's drop-in over it for, starts it again; anything else said.
-fn halts_or_tries_again() -> String {
-    use crate::schema::update::ON_TRIAL_NAMED;
-    format!(
-        "action=$(systemctl show --property=FailureAction {KEYRING_UNIT}); \
-         case \"$action\" in \
-         FailureAction=halt) ;; \
-         FailureAction=reboot) [ -e /run/systemd/generator/{KEYRING_UNIT}.d/{ON_TRIAL_NAMED} ] || \
-         {{ echo \"{KEYRING_UNIT} starts the machine again where the vault does not open, and the \
-         version is not on trial\"; exit 1; }};; \
-         *) echo \"{KEYRING_UNIT} says $action: a vault that does not open does not stop the \
-         machine\"; exit 1;; \
-         esac"
-    )
-}
+/// The keyring's unit, as the build writes it.
+const UNIT: &str = "/etc/systemd/system/atomos-keyring.service";
 
-/// `vault:not_opened_halts`: no other way to fall back to -- a vault that
-/// does not open stops the machine, with the reason on its console (§6a),
-/// or, on a version on trial, starts it again until the version before
-/// starts ([`halts_or_tries_again`], decision 0067).
-fn not_opened_halts(way: &str, origin: Origin) -> Expectation {
-    Expectation {
-        breaker: dropped_in(KEYRING_UNIT, Section::Unit, "FailureAction=none\n"),
-        id: format!("vault:not_opened_halts/{way}"),
+/// Where the keyring's unit is kept while a claim about it is broken.
+const UNIT_ASIDE: &str = "/run/atomos-keyring.service.kept";
+
+/// The units the network is up by, none of which the keyring may be
+/// ordered before (decision 0152): the network never waits for the vault.
+const NETWORK: [&str; 5] = [
+    "NetworkManager.service",
+    "network-pre.target",
+    "network.target",
+    "nss-lookup.target",
+    "time-sync.target",
+];
+
+/// The claims of what the keyring's failure stops, and of what waits for
+/// it (decision 0152, which replaced the halt of decision 0031): each one
+/// property of its unit as systemd shows it, so that each breaker -- the
+/// property changed back to what it was -- is seen to break its own claim
+/// on the running machine.
+///
+/// - `vault:not_opened_stops_itself`: a vault that does not open is never
+///   worked around -- what needs a secret does not start -- and the rest
+///   of the machine runs on: no `FailureAction=`.
+/// - `vault:not_opened_falls_back`, where an administrator signs versions
+///   for the machine (`falls_back`, decision 0078) -- the one whose boots
+///   are counted and whose updater keeps a fallback: a version on trial
+///   whose vault does not open starts the version before (decision 0067),
+///   `OnFailure=` names the fallback.
+/// - `vault:network_never_waits`: the network never waits for a person at
+///   the console: the keyring is ordered before none of the units the
+///   network is up by ([`NETWORK`]).
+fn not_opened(way: &str, origin: &dyn Fn() -> Origin, falls_back: bool) -> Vec<Expectation> {
+    use crate::schema::update::FALLBACK;
+    let claim = |id: &str, breaker: Breaker, script: String| Expectation {
+        breaker,
+        id: format!("vault:{id}/{way}"),
         level: Level::Two,
-        origin,
+        origin: origin(),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), halts_or_tries_again()],
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
         },
+    };
+    let mut claims = vec![claim(
+        "not_opened_stops_itself",
+        dropped_in(KEYRING_UNIT, Section::Unit, "FailureAction=halt\n"),
+        format!(
+            "action=$(systemctl show -P FailureAction {KEYRING_UNIT}); [ \"$action\" = none ] || \
+                 {{ echo \"{KEYRING_UNIT} says FailureAction=$action: a vault that does not open \
+                 stops the base with it\"; exit 1; }}"
+        ),
+    )];
+    if falls_back {
+        claims.push(claim(
+            "not_opened_falls_back",
+            // A drop-in adds to a unit's dependencies and never takes one
+            // away (an empty `OnFailure=` is ignored, as the QEMU run of
+            // 2026-12-21 showed): the unit's own line taken out, and the
+            // unit put back.
+            Breaker::Commands {
+                breaks: format!(
+                    "cp {UNIT} {UNIT_ASIDE} && sed -i '/^OnFailure=/d' {UNIT} && systemctl \
+                     daemon-reload"
+                ),
+                mends: format!("mv {UNIT_ASIDE} {UNIT} && systemctl daemon-reload"),
+            },
+            format!(
+                "case \" $(systemctl show -P OnFailure {KEYRING_UNIT}) \" in *\" {FALLBACK} \"*) ;; \
+                 *) echo \"{KEYRING_UNIT} does not start {FALLBACK} where it fails: a version on \
+                 trial whose vault does not open is kept\"; exit 1;; esac"
+            ),
+        ));
     }
+    claims.push(claim(
+        "network_never_waits",
+        dropped_in(KEYRING_UNIT, Section::Unit, "Before=NetworkManager.service\n"),
+        format!(
+            "before=\" $(systemctl show -P Before {KEYRING_UNIT}) \"; for unit in {network}; do \
+                 case \"$before\" in *\" $unit \"*) echo \"{KEYRING_UNIT} is ordered before $unit: \
+                 the network waits for the vault\"; exit 1;; esac; done",
+            network = NETWORK.join(" "),
+        ),
+    ));
+    claims
 }
 
 /// The system bus's unit, as Debian ships it.
@@ -95,7 +149,7 @@ const SAID_ONCE: &str = "what the keyring says once it opened the vault: stopped
                          nothing on the machine has it";
 
 /// The vault is open, opened only the way the configuration says, and a vault
-/// that does not open stops the machine.
+/// that does not open stops what needs a secret and nothing else.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(vault) = &config.vault else {
         return Vec::new();
@@ -134,9 +188,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 ),
             ),
         },
-        not_opened_halts(way.word(), origin()),
         ordered_after_the_bus(origin()),
     ];
+    // The fallback where the version that runs may be on trial: a machine an
+    // administrator signs versions for, as the keyring's unit says it
+    // (decision 0078).
+    claims.extend(not_opened(way.word(), &origin, config.published.is_some()));
     // Where a network's secret is the vault's, NetworkManager took the keyring
     // that gives it (decision 0032): the keyring says so once NetworkManager
     // accepted it, and not before.

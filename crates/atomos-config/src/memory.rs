@@ -147,9 +147,11 @@ impl Shares {
 pub struct Survivor {
     /// Its unit, or the template every instance of it is: `getty@.service`.
     pub unit: &'static str,
-    /// The slice its instances are in, where that is not `system.slice`
-    /// itself: what is kept for a unit is bounded by what is kept for the
-    /// slice it is in.
+    /// The slice its instances are in, where that is neither
+    /// `system.slice` itself nor a layer of the base, each of which keeps
+    /// what it is guaranteed already -- `system.slice` its share, a base
+    /// layer the base's floor (decision 0152): what is kept for a unit is
+    /// bounded by what is kept for the slice it is in.
     pub slice: Option<&'static str>,
     /// What is kept for it, in mebibytes: what it held at most in
     /// measurement 0193 (run 5, its unit's `memory.peak`), rounded up to a

@@ -200,6 +200,7 @@ fn compiled_once(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
         image,
         &systemd::Changed {
             unit: CONSOLE,
+            slice: None,
             name: "20-atomos-cached",
             because: &[
                 "The console's font and layout from what the build compiled (keyboard, M15.31):",
