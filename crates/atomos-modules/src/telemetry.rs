@@ -189,11 +189,11 @@ impl Module for Telemetry {
         } else {
             VOLATILE
         };
-        let mut step = Step::new(
+        let mut step = systemd::presets::deciding(Step::new(
             ID,
             format!("Ship the journal to {}", to.value),
             crate::limits::WRITES,
-        )
+        ))
         .reads(Place::path(format!("{}/{UNIT}", systemd::PACKAGED)))
         .writes(Place::path(FILE))
         .writes(Place::path(table()))
@@ -291,6 +291,6 @@ impl Module for Telemetry {
                 0o600,
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
-        systemd::install(build.image, &unit(journal))
+        systemd::install(build.image, ID, &unit(journal))
     }
 }

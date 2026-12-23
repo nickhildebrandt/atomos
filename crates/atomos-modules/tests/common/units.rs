@@ -19,7 +19,7 @@ pub(crate) fn directives(unit: &str) -> std::collections::BTreeMap<String, Strin
 /// The unit `install` writes for a service.
 pub(crate) fn unit_of(service: &Service) -> String {
     let mut rootfs = Rootfs::new();
-    systemd::install(&mut rootfs, service)
+    systemd::install(&mut rootfs, atomos_modules::systemd::ID, service)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let file = format!("/etc/systemd/system/{}.service", service.name);
     String::from_utf8(rootfs.read(&file).expect("the unit is written").to_vec())

@@ -121,8 +121,9 @@ fn its_package_is_installed_once_however_many_services_run_it() {
     );
 }
 
-/// A sandbox that enables `nginx.service` when it is asked to install
-/// nginx, as Debian's maintainer script does, and does nothing else.
+/// A sandbox that ships `nginx.service` and enables it when it is asked to
+/// install nginx, as Debian's package and its maintainer script do, and
+/// does nothing else.
 struct Enabling;
 
 /// The link Debian's script makes.
@@ -139,6 +140,13 @@ impl Sandbox for Enabling {
             .iter()
             .any(|name| name == "nginx")
         {
+            image
+                .write(
+                    "/usr/lib/systemd/system/nginx.service",
+                    b"[Service]\nExecStart=/usr/sbin/nginx\n\n[Install]\nWantedBy=multi-user.target\n",
+                    0o644,
+                )
+                .expect("the unit");
             image
                 .link(ENABLED, "/usr/lib/systemd/system/nginx.service")
                 .expect("the link");
@@ -162,6 +170,14 @@ fn run_step(step: &Step, image: &mut Rootfs, sandbox: &dyn Sandbox) -> Result<()
         .map_err(|error| atomos_error::said(&error))
 }
 
+/// `image` with the preset its root's step writes before any package is
+/// installed: the root's own line, and `disable *` for everything else.
+fn preset_written(mut image: Rootfs) -> Rootfs {
+    atomos_modules::systemd::presets::decide(&mut image, "apt", "fstrim.timer")
+        .expect("the root's line");
+    image
+}
+
 /// The module's install step for `package`, as the planner writes it.
 fn installing(package: &str) -> Step {
     Step::new(atomos_modules::services::ID, "Install", Limit::minutes(2)).with("installs", package)
@@ -171,7 +187,7 @@ fn installing(package: &str) -> Step {
 fn the_units_its_package_enables_do_not_start_and_nothing_else_is_taken_back() {
     // The firewall's, enabled before: not the package's to take back with.
     let kept = "/etc/systemd/system/multi-user.target.wants/nftables.service";
-    let mut image = common::image();
+    let mut image = preset_written(common::image());
     image
         .link(kept, "/usr/lib/systemd/system/nftables.service")
         .expect("the link");
@@ -184,9 +200,10 @@ fn the_units_its_package_enables_do_not_start_and_nothing_else_is_taken_back() {
 }
 
 #[test]
-fn only_a_link_in_a_target_s_directory_is_one_that_enables() {
-    // A unit of the operator's own, a drop-in's directory and a link that
-    // names a unit's alias: none of them is what an install enabled.
+fn a_disabled_unit_loses_every_link_to_it_and_nothing_else() {
+    // A unit of the operator's own and a drop-in's directory are not links
+    // to the unit; a link that names it by another name is, and goes, as
+    // `systemctl preset` takes it.
     let mut image = common::image();
     let mut entries = image.entries().clone();
     for (path, entry) in [
@@ -210,14 +227,14 @@ fn only_a_link_in_a_target_s_directory_is_one_that_enables() {
     ] {
         entries.insert(path.to_owned(), entry);
     }
-    image = Rootfs::seeded(entries).expect("a tree");
+    image = preset_written(Rootfs::seeded(entries).expect("a tree"));
     run_step(&installing("nginx"), &mut image, &Enabling).expect("installed");
-    // The one link the install made is gone, and nothing else.
+    // The links to the unit are gone, and nothing else.
     assert!(!image.exists(ENABLED));
+    assert!(!image.exists("/etc/systemd/system/httpd.service"));
     for path in [
         "/etc/systemd/system/web.service",
         "/etc/systemd/system/nginx.service.d/override.conf",
-        "/etc/systemd/system/httpd.service",
     ] {
         assert!(image.exists(path), "{path}");
     }

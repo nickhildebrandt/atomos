@@ -130,7 +130,6 @@ fn what_this_module_puts_right_after_every_run_is_not_a_package_taking_it() {
         "var/cache/debconf/templates.dat",
         "var/log/journal/0123/system.journal",
         "usr/sbin/policy-rc.d",
-        "etc/systemd/system/timers.target.wants/apt-daily.timer",
     ] {
         install_over(
             &guarding(atomos_modules::identity::ID, path),

@@ -70,30 +70,6 @@ fn every_image_is_hardened_without_being_asked() {
 }
 
 #[test]
-fn no_generator_of_systemd_s_opens_a_way_in_by_ssh_the_ssh_block_did_not_declare() {
-    // systemd-ssh-generator binds sshd to vsock and to local sockets of its
-    // own wherever sshd is installed, and fails at every boot of a virtual
-    // machine without vsock: masked on every image, as systemd.generator(7)
-    // disables one, with or without an `ssh` block.
-    let masked = atomos_modulekit::rootfs::Content::Symlink("/dev/null".to_owned());
-    for image in [
-        build("", &Nothing),
-        common::build_config(&provider(), &Nothing),
-    ] {
-        let link = image
-            .entry("/etc/systemd/system-generators/systemd-ssh-generator")
-            .map(|entry| entry.content.clone());
-        assert_eq!(link, Some(masked.clone()));
-    }
-    // Each one masked is said, with why, where the module keeps them.
-    assert!(
-        atomos_modules::hardening::MASKED_GENERATORS
-            .iter()
-            .all(|(generator, why)| generator.ends_with("-generator") && !why.is_empty())
-    );
-}
-
-#[test]
 fn ipv6_is_off_rather_than_partially_supported() {
     let settings = text(&build("", &Nothing), "/etc/sysctl.d/90-atomos.conf");
     assert!(
@@ -466,47 +442,6 @@ fn a_tree_that_refuses_the_write_says_which_file() {
         error.to_string().contains("sysctl.d"),
         "{}",
         atomos_error::said(&error)
-    );
-}
-
-#[test]
-fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
-    use atomos_modulekit::module::Module as _;
-    use atomos_modulekit::step::Step;
-
-    // Where the mask of systemd's ssh generator goes, a directory: the step
-    // names the generator and why it is masked, never masks half.
-    let mut image = common::image();
-    image
-        .directory(
-            "/etc/systemd/system-generators/systemd-ssh-generator",
-            0o755,
-            atomos_modulekit::rootfs::Owner::ROOT,
-        )
-        .expect("a directory");
-    let Err(error) = atomos_modules::hardening::Hardening.run(
-        &Step::new(
-            atomos_modules::hardening::ID,
-            "harden the kernel",
-            atomos_modulekit::limit::Limit::minutes(1),
-        )
-        .with("forwards", "false"),
-        &mut Build {
-            image: &mut image,
-            sources: &common::nothing_to_read(),
-            sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::written::Written::default(),
-        },
-    ) else {
-        panic!("a link cannot replace a directory");
-    };
-    let said = atomos_error::said(&error);
-    assert!(
-        said.contains(
-            "masking /etc/systemd/system-generators/systemd-ssh-generator, which binds sshd to \
-             vsock and local sockets the ssh block does not declare"
-        ),
-        "{said}"
     );
 }
 

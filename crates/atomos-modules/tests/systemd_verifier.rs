@@ -59,6 +59,7 @@ fn systemd_verifies_a_unit_atomos_writes_and_says_its_every_flaw() {
     let mut rootfs = Rootfs::new();
     systemd::install(
         &mut rootfs,
+        atomos_modules::systemd::ID,
         &Service::new("thing", "Do the thing").running(&["/usr/bin/true"]),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

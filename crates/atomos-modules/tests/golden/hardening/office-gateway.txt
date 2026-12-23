@@ -37,7 +37,6 @@ fs.protected_hardlinks = 1
 dev.tty.legacy_tiocsti = 0
 vm.unprivileged_userfaultfd = 0
 net.ipv4.ip_forward = 1
-== /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
 == /etc/udev/rules.d/72-atomos-graphics-device.rules  file, 0644, 0:0
 # Written by atomos: decision 0293, rule 1: no person is granted a graphics
 # card's primary node; the session's compositor is handed it by logind.

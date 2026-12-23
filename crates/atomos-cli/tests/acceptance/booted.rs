@@ -428,8 +428,8 @@ const UNSUCCESSFUL: [&str; 3] = [
 /// No generator failed at boot: what a generator would have made -- units,
 /// mounts, sockets -- is missing without any unit failing to start, so the
 /// line systemd says of it is the only trace. One of systemd's own that atomos
-/// does not use is masked (`hardening`'s `MASKED_GENERATORS`), never left to
-/// fail.
+/// does not use is switched off by its own switch on the kernel's command
+/// line (`systemd.ssh_auto=no`), never left to fail.
 pub(crate) fn no_generator_failed(said: &str) {
     let failed: Vec<&str> = said
         .lines()

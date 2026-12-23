@@ -44,7 +44,8 @@ the build machine, and a sandbox to run in.
 None. Installing a package opens nothing, and starts nothing: **a plain
 package brings programs; a service runs only through a module** (Q-398).
 What a package's maintainer script enabled -- a service, a socket, a timer, a
-path unit -- is taken back after the install ([apt](apt.md#a-plain-package-brings-programs)),
+path unit -- the image's preset disables, unless a module runs it
+([apt](apt.md#a-plain-package-brings-programs)),
 and the build says so for each unit, as a
 [note](../warnings/package-unit-disabled.md), information, naming the module that runs
 it where atomos has one:
@@ -65,7 +66,7 @@ Everything [apt](apt.md#hardening) carries, and nothing this block can change:
 no recommends and no suggests, nothing interactive, one mirror with its security
 archive, signed sources, the index and the downloaded archives taken out
 afterwards, the periodic update jobs disabled, every unit a package's script
-enabled taken back, and a build that stops if a package replaces a file a
+enabled and no module runs disabled by the preset, and a build that stops if a package replaces a file a
 module wrote.
 
 What the block deliberately does not have:
