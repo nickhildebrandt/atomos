@@ -478,6 +478,82 @@ mod tests {
         );
     }
 
+    /// Regression (the router's campaigns of `read_machine_report`, 2026-12;
+    /// kept here, their bytes escaped, as CONTRIBUTING §1 keeps a text in
+    /// UTF-8 with letters beyond ASCII out of the corpus): a refusal whose
+    /// words hold characters beyond ASCII -- Cyrillic and Hiragana letters,
+    /// a bracket, code points of planes no script has yet -- and a control
+    /// character among them, a tab, a group separator, or a second and
+    /// third line, is no verdict: no line `Verdict::line` writes holds one,
+    /// whatever else it holds.
+    #[test]
+    fn a_refusal_in_other_scripts_with_a_control_character_is_no_verdict() {
+        for (what, bytes) in [
+            (
+                "a tab among Cyrillic",
+                &b"refused on5ovlcbnqfa\ton ifeeeeeeeeleee\xd4\x87al\n"[..],
+            ),
+            (
+                "a group separator before a code point of an unassigned plane",
+                b"refused \x1dmannbnneeUe~eee\xf3\x81\x85\x85\n",
+            ),
+            (
+                "three lines, a bracket ending two",
+                b"refused on6Wrre\xd4\x87ifedeeeeeeeclllllllllllllllllllllllllllllllleee\xe2\x81\x85\n1fecleee\xe2\x81\x85\n1eleee\xd4\x87aq\n",
+            ),
+            (
+                "a report's lines after a refusal in four scripts",
+                b"refused on6\xd4\x87if\xe3\x81\x85{rre\xd4\x87ifeeee\xe3\x81\x85{e\xd4\x87ed\xd4\x87re6\xd4\x87ifedee\xe3\x81\x85222222222222222222222222222222222222222222222222)22222222222222222222222222222222222222222used on6ee\xf3\x81\x85\x85\xe3\x81\x85{rre\xd4\x876ee\xf3\x81\x85\x85\xe3\x81\x85{re\xf3\x81\xa7\x85rre\xd4\x87\xf3\x81\xa7\x85\xe3\x81\x85e\xd4\x87ifee\xe3\x81\x85{ifeeer3T0300Z\nproven yes\nroot-hash 8c7e8e3e3b8b7e\xd4\x87if22\xd4\x87ed\xd4\x87re6\xd4\x87ifedee\xe3\x81\x8522222222222222222222222\n",
+            ),
+        ] {
+            let text = std::str::from_utf8(bytes).expect("a text in UTF-8");
+            assert!(!text.is_ascii(), "{what}: letters beyond ASCII");
+            assert_eq!(Verdict::read(text), None, "{what}");
+        }
+    }
+
+    /// Regression (the router's campaigns of `relay_push`, 2026-12; kept
+    /// here, their bytes escaped, as CONTRIBUTING §1 keeps a text in UTF-8
+    /// with letters beyond ASCII out of the corpus): a writer whose first
+    /// line is a refusal with a control character among characters beyond
+    /// ASCII -- a run of 494 enquiries, a shift-in -- says no verdict, and
+    /// the administrator is told nothing of it.
+    #[test]
+    fn a_writer_s_refusal_with_a_control_character_in_other_scripts_is_relayed_to_no_one() {
+        let enquiries = [
+            &b"refused ~AdAAAAA\xf1\x91\x91\x91ndfeon"[..],
+            &[0x05; 494],
+            b" tri\xe2\x80\x80\n",
+        ]
+        .concat();
+        for (what, said) in [
+            ("a run of enquiries", &enquiries[..]),
+            (
+                "a shift-in",
+                b"refused s\x0fL\xf1\x91\x91\x91nsed otsed osed on tri\xe2\x80\x80n tr\xe2\x80\x80n tri\xe2\x80\x80ri\xe2\x80\x80\n",
+            ),
+        ] {
+            let mut administrator = Talk {
+                said: &b""[..],
+                heard: Vec::new(),
+            };
+            let refused = relayed(
+                Talk {
+                    said,
+                    heard: Vec::new(),
+                },
+                &mut administrator,
+            )
+            .expect_err("refused");
+            let why = atomos_error::said(&refused);
+            assert!(
+                why.contains("neither a file asked for nor a verdict"),
+                "{what}: {why}"
+            );
+            assert_eq!(administrator.heard, b"", "{what}");
+        }
+    }
+
     #[test]
     fn the_writer_asks_on_one_connection_and_is_answered_to_its_verdict() {
         let (writer, administrator) = UnixStream::pair().expect("a pair");
