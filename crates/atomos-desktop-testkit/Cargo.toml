@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns"
+description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns"
 
 # The harness on its own display: GTK on one thread, the harness's.
 [[test]]
@@ -36,6 +36,11 @@ atomos-gettext = { workspace = true }
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).
 atomos-testkit = { workspace = true }
+# An app's XML sources -- its interface definitions, metainfo and settings
+# schema -- read by atomos's one XML reader for the messages its
+# translations' template takes, each element with the comment before it,
+# its translator note.
+atomos-xml = { workspace = true }
 gtk = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # arguments and output, on the thread GTK was started on (decision 0104).
@@ -43,6 +48,11 @@ libtest-mimic = { workspace = true }
 # The display's directory, removed with the display (§5d rule 31).
 tempfile = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a directory's listing decides, held the same in every order the
+# listing may come in (§5d rule 41).
+proptest = { workspace = true }
 
 [lints]
 workspace = true

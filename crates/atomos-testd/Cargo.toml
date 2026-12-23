@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "Assertion daemon running inside the guest"
 
 [dependencies]
+# The machine's /etc/passwd and /etc/group read by the one reader of
+# them (decision 0290): an owner named by its account or group.
+atomos-accounts = { workspace = true }
 # The Landlock ABI a helper of the desktop's needs, which the claim that
 # the kernel speaks it holds the kernel to: the confinement crate's one
 # value (decision 0139).

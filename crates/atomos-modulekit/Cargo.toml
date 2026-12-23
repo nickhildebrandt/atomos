@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "Traits and helpers that modules are written against"
 
 [dependencies]
+# A line of an image's /etc/passwd or /etc/group that is no entry, which a
+# module's error names (decision 0290).
+atomos-accounts = { workspace = true }
 atomos-config = { workspace = true }
 # The order the modules run in, and the cycles that leave none: the one
 # dependency model's engine (decision 0159).
