@@ -59,6 +59,11 @@ pub const STATE: &str = "/sys/power/state";
 /// the cycle's trace runs on as long ([`resume::FOLLOWED`]).
 const SETTLE: Duration = resume::FOLLOWED;
 
+/// The switches that make the kernel print a sleep's timeline -- each
+/// device's callback and its time, each phase's time -- which lengthen the
+/// resume by their printing.
+pub const TIMELINE: [&str; 2] = ["/sys/power/pm_print_times", "/sys/power/pm_debug_messages"];
+
 /// How the machine is put to sleep.
 pub trait Sleep {
     /// The machine asleep until it wakes.
@@ -67,6 +72,10 @@ pub trait Sleep {
     ///
     /// Where the kernel refused or failed the sleep.
     fn sleep(&mut self, machine: &Machine) -> Result<(), machine::Error>;
+
+    /// What is done once a cycle is measured, outside the time it is
+    /// measured in: nothing, but where the sleep's timeline is kept.
+    fn woken(&mut self, _machine: &Machine) {}
 }
 
 /// The kernel asked: `mem` written to [`STATE`].
@@ -146,6 +155,7 @@ pub fn measured<R: Recorder>(
     {
         return unmet(record, &atomos_error::said(&error));
     }
+    timeline_said(machine, &mut record.evidence);
     let sessions = session::compositors(machine);
     let mut measured = Vec::new();
     // Each failed cycle's faults, and the cycles that failed: a cycle with
@@ -187,6 +197,9 @@ pub fn measured<R: Recorder>(
             }
             Err(error) => vec![atomos_error::said(&error)],
         };
+        // Outside the time the cycle is measured in, and after its resume's
+        // trace is read, so that neither holds it.
+        sleep.woken(machine);
         if !found.is_empty() {
             failed += 1;
         }
@@ -212,6 +225,22 @@ pub fn measured<R: Recorder>(
         ));
     }
     judged(record, &measured, (cycles, failed), faults)
+}
+
+/// Each of the kernel's switches of the sleeps' timeline ([`TIMELINE`])
+/// that is on, said in `evidence`: the timeline it prints lengthens each
+/// resume.
+fn timeline_said(machine: &Machine, evidence: &mut Vec<String>) {
+    for switch in TIMELINE {
+        if machine
+            .text(switch)
+            .is_ok_and(|switched| switched.trim() == "1")
+        {
+            evidence.push(format!(
+                "{switch} is on: the kernel prints the sleeps' timeline, which lengthens each resume"
+            ));
+        }
+    }
 }
 
 /// Why one cycle was not measured.
@@ -365,7 +394,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use super::{Kernel, MEM_SLEEP, STATE, Sleep, chosen, measured};
+    use super::{Kernel, MEM_SLEEP, STATE, Sleep, TIMELINE, chosen, measured};
     use crate::command::Settings;
     use crate::machine::{self, Machine};
     use crate::record::{Unit, Verdict};
@@ -596,6 +625,24 @@ mod tests {
                 "{record:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_timeline_switched_on_is_said_for_what_it_costs_the_resume() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle] deep\n");
+        machine.write(TIMELINE[0], "1\n").expect("written");
+        machine.write(TIMELINE[1], "0\n").expect("written");
+        let record = asked(&machine, 420, 980, true, false);
+        assert_eq!(
+            record.evidence[0],
+            "/sys/power/pm_print_times is on: the kernel prints the sleeps' timeline, which lengthens each resume"
+        );
+        assert!(
+            !record.evidence[1].contains("pm_debug_messages"),
+            "{:?}",
+            record.evidence
+        );
     }
 
     #[test]

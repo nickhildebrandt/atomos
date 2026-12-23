@@ -398,6 +398,35 @@ A capture of tier 2 that reads the TPM's event log or the Secure Boot
 variables (laptopcapture2b) adds the forms those hold -- base64 among
 them -- to the table before it is written.
 
+## Amended 2026-12-23: the display's planes, the sleeps' timeline, and the gestures
+
+The decemberplan's tier 2, display and input (#5, #12), and its tier 3's
+recorded gestures (#9), on the same claim kind, the same privacy check and
+the same two tiers (block laptopcapture2a, roadmap
+[M22.284](../planning/roadmap.md)); nothing of the check changed:
+
+| Topic | What it records | For |
+| --- | --- | --- |
+| `kms` | each DRM card asked, never changed: opened to read and told it is understood with universal planes and atomically, nothing set or committed (where no compositor holds the card's master, the kernel makes the open master until it closes, and nothing is done with it); every CRTC's, connector's and plane's every property -- its kind, who may set it, its value now, its bounds and enumeration --, each plane's CRTCs and formats, each blob a property holds now but a connector's `EDID` (`capture display` keeps that with its serial taken out), and each plane's `IN_FORMATS` read: its formats with their modifiers (`atomos_syscall::drm::FormatModifiers`, fuzzed as `read_format_modifiers`) | a device described without the hardware for the compositor's KMS model (M22.9: the cursor plane, modifiers) and the scanout tranches it offers its clients |
+| `suspend` | the `suspend` claim run as it runs alone (`--cycles`, `--seconds`), with `/sys/power/pm_print_times` and `pm_debug_messages` switched on for its cycles and put back after, each read back (the claim says it whenever either is on, since their printing lengthens a resume); for each sleep the kernel's log opened where it stands before it and read once the claim has measured the cycle, so that no reading of the capture's is timed as the resume, and only a sleep's lines kept (each device's callback and its time, each phase's time, the time asleep -- from s2idle's entry to its resume by the log's own clock, or, for a sleep that clock stops in, the time timekeeping was suspended --, the freezing and thawing); before the first sleep and after each, `suspend_stats`, `intel_pmc_core`'s readable files in debugfs, the low-power idle residencies, the wakeup sources and the last wakeup's interrupt -- never `wakeup_count`, whose read waits while a wakeup is in progress; the sleeps the machine had since boot before the first, and what the first took more than the later ones | the plan's observation that the first sleep after a boot resumes slower than the later ones, confirmed or refuted offline (M22.33's S0ix, R22.48) |
+| `gestures` | made in the owner's presence: for `--seconds` (180 by default), while the person follows the topic's written script -- one finger, taps and clicks, two-finger scrolling and pinching, three- and four-finger swipes, a resting palm, then the script's keys --, the events of every node udev calls a touchpad's, a keyboard's or one with keys, each frame (the events up to an `EV_SYN`) kept whole only where its keys are all buttons (`BTN_*`, a touchpad's touches and clicks) or the script's keys -- Super, Alt, Tab, Escape, the arrows, the volume, brightness, microphone and radio keys, none of which writes -- and where it holds a key if it holds a scan code; every other frame left out whole, its timing with it, and only counted; and each touchpad's HID reports (`hidraw`), only where every input device of its HID device is known from udev's database to be no keyboard and to have no keys; every read timed on the wall clock, the clock the kernel stamps events with; each device kept as `libinput record` keeps it (version 1 of its file format, `capture/gestures/<event node>.yml`, which `libinput replay` reads): its description -- its name, identity, every type's codes, every absolute axis's range, fuzz, flat and resolution, its properties, its HID report descriptor and the udev properties libinput reads -- and its frames and HID reports in the order they came, timed since the recording began; the script shown by `cargo xtask hardware capture gestures` before the recording starts (`atomos-hardware-harness script` writes it), and the recording's start and end said there as they come and to the machine's journal; unmet where no touchpad's events could be recorded | the touchpad replayed through `/dev/uhid` and the keyboard through uinput in QEMU with the machine's quirks (M22.102) |
+
+**What tier 1's "never captured" becomes.** "No input event" stays the
+rule of every topic but `gestures`, and `gestures` keeps no event of a key
+that writes, whatever is typed while it records, on whatever device: the
+keys it keeps are a list of the program's, none of which writes, and a
+frame with any other key is left out whole, its scan code and its time
+with it (**no free typing**, by construction, not by the person's care). A touchpad's motion identifies
+nothing. Its tier-2 sibling (laptopcapture2b) adds its own topics after
+these three.
+
+**Read, never changed.** `kms` sets no property and commits nothing; the
+DRM capabilities it sets hold for its own open alone. `suspend` changes
+two switches of the kernel's log, and puts them back; it sleeps the
+machine only as the `suspend` claim does, each cycle woken by its RTC's
+alarm. `gestures` opens its nodes to read and never grabs them: the
+session receives everything as before.
+
 ## Amended 2026-12-24: the thermal claim counts what it says and records what decides it; sleep and lid split every resume
 
 The test laptop's measurement of 2026-12-23

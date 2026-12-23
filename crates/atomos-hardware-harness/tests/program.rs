@@ -39,8 +39,24 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\nrenderer\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\n"
+        "suspend\npower\nthermal\ngpu\nrenderer\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\n"
     );
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+}
+
+#[test]
+fn the_program_writes_the_gestures_script_for_the_seconds_it_is_given() {
+    let out = Run::new(PROGRAM)
+        .args(["script", "--seconds", "60"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(out.status.success(), "{out:?}");
+    let script = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        script.starts_with("For 60 seconds from the moment the recording starts"),
+        "{script}"
+    );
+    assert_eq!(script.lines().count(), 9, "{script}");
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
 

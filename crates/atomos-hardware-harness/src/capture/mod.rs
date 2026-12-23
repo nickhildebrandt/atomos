@@ -18,17 +18,23 @@
 //! what to look for.
 //!
 //! The topics, each a module: [`firmware`], [`display`], [`frames`],
-//! [`input`] and [`power`].
+//! [`input`] and [`power`] (tier 1), [`kms`] and [`suspend`] (tier 2), and
+//! [`gestures`] (tier 3, a person at the machine).
 
 pub mod archive;
 pub mod display;
 pub mod edid;
 pub mod firmware;
 pub mod frames;
+pub mod gestures;
 pub mod identifiers;
 pub mod input;
+pub mod kms;
 pub mod power;
 pub mod privacy;
+pub mod recording;
+pub mod suspend;
+pub mod timeline;
 pub mod tpm;
 
 use std::io::Write as _;
@@ -65,16 +71,25 @@ pub enum Topic {
     Input,
     /// The power and thermal files.
     Power,
+    /// The DRM devices' planes, properties and formats.
+    Kms,
+    /// The sleeps' timeline.
+    Suspend,
+    /// The touchpad's and the keyboard's reports of a script's gestures.
+    Gestures,
 }
 
 impl Topic {
     /// Every topic, in the order `list` says them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 8] = [
         Self::Firmware,
         Self::Display,
         Self::Frames,
         Self::Input,
         Self::Power,
+        Self::Kms,
+        Self::Suspend,
+        Self::Gestures,
     ];
 
     /// The word the topic is asked by.
@@ -86,6 +101,9 @@ impl Topic {
             Self::Frames => "frames",
             Self::Input => "input",
             Self::Power => "power",
+            Self::Kms => "kms",
+            Self::Suspend => "suspend",
+            Self::Gestures => "gestures",
         }
     }
 
@@ -104,7 +122,9 @@ impl Topic {
 
 /// A word that names no topic.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no capture is called {0:?} (firmware, display, frames, input or power)")]
+#[error(
+    "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend or gestures)"
+)]
 pub struct Unknown(String);
 
 impl FromStr for Topic {
@@ -197,6 +217,9 @@ fn recorded(
         Topic::Frames => frames::captured(machine, settings),
         Topic::Input => input::captured(machine),
         Topic::Power => power::captured(machine),
+        Topic::Kms => kms::captured(machine),
+        Topic::Suspend => suspend::captured(machine, settings),
+        Topic::Gestures => gestures::captured(machine, settings),
     };
     record.evidence.extend(captured.evidence.iter().cloned());
     if let Some(unmet) = captured.unmet {
@@ -645,7 +668,12 @@ mod tests {
     #[test]
     fn a_topic_s_words_and_places_are_its_own() {
         let words: Vec<&str> = Topic::ALL.iter().map(|topic| topic.word()).collect();
-        assert_eq!(words, ["firmware", "display", "frames", "input", "power"]);
+        assert_eq!(
+            words,
+            [
+                "firmware", "display", "frames", "input", "power", "kms", "suspend", "gestures"
+            ]
+        );
         for topic in Topic::ALL {
             assert_eq!(topic.word().parse::<Topic>(), Ok(topic));
         }
@@ -657,7 +685,7 @@ mod tests {
         assert_eq!(
             "camera".parse::<Topic>().map_err(|error| error.to_string()),
             Err(
-                "no capture is called \"camera\" (firmware, display, frames, input or power)"
+                "no capture is called \"camera\" (firmware, display, frames, input, power, kms, suspend or gestures)"
                     .to_owned()
             )
         );
@@ -800,6 +828,27 @@ mod tests {
         assert_eq!(
             record.evidence.last().map(String::as_str),
             Some("no claim recorded a trace")
+        );
+        let record = run(Topic::Kms, &machine, &Settings::default());
+        assert_eq!(
+            record.evidence.last().map(String::as_str),
+            Some("the machine has no DRM card")
+        );
+        let record = run(Topic::Gestures, &machine, &Settings::default());
+        assert_eq!(
+            record.evidence.last().map(String::as_str),
+            Some("no touchpad's events could be recorded on the machine")
+        );
+        // A machine that offers no sleep: the suspend claim is unmet, and
+        // so is its capture, by the claim's own sentence.
+        let record = run(Topic::Suspend, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+        assert!(
+            record
+                .evidence
+                .last()
+                .is_some_and(|said| said.starts_with("/sys/power/mem_sleep could not be read")),
+            "{record:?}"
         );
     }
 

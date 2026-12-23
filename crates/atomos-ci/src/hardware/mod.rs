@@ -92,6 +92,7 @@ commands:
                      own boot counting, and the machine back on the version it ran (900 s)
   capture --machine <user@host> --program <file> [--known-hosts <file>] [--trend <file>]
       [--archive <directory>] [--within <seconds>] <topic> [--samples <n>] [--cycles <n>]
+      [--seconds <n>]
                      what the machine's hardware is, captured by the harness into an
                      archive its privacy check found no identifier of the machine in,
                      pulled into the private archive (--archive, or the machine's state:
@@ -103,7 +104,10 @@ claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latenc
         overview, window-switcher, lid, camera, sound, wifi, and rollback, which judges
         a trial reboot --rollback left on the machine and takes it away
 topics: firmware, display, frames (--samples: each latency claim's motions,
-        --cycles: each animation's runs), input, power
+        --cycles: each animation's runs), input, power, kms, suspend (--cycles,
+        --seconds: the suspend claim's), gestures (--seconds recorded while a
+        person at the machine follows the script, said here before it starts,
+        then as the recording starts and ends)
 the trend: --trend, or $XDG_STATE_HOME/atomos/hardware/<host>/trend.jsonl
 the captures: --archive, or $XDG_STATE_HOME/atomos/hardware/<host>/captures/
 
@@ -351,12 +355,15 @@ pub enum Error {
     )]
     Claim(String),
     /// A topic the harness does not capture.
-    #[error("no capture is called {0:?} (firmware, display, frames, input or power)")]
-    Topic(String),
-    /// A number a capture's topic does not take: `frames` alone runs
-    /// claims, and takes their numbers.
     #[error(
-        "capture {topic} takes no {option} (capture frames alone takes --samples and --cycles, for the claims it runs)"
+        "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend or gestures)"
+    )]
+    Topic(String),
+    /// A number a capture's topic does not take: `frames` and `suspend`
+    /// take the numbers of the claims they run, `gestures` the seconds it
+    /// records.
+    #[error(
+        "capture {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other captures none)"
     )]
     Untaken {
         /// The topic.
@@ -897,7 +904,20 @@ fn asked(run: &Run) -> Result<Row, Fault> {
         run.claim,
         &run.numbers,
         run.within,
+        &mut |_| Ok(()),
     )
+}
+
+/// A moment of a run the asker is told of as it comes, to say what a
+/// person at the machine needs to know then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Moment {
+    /// The program is on the machine, and nothing started yet.
+    Installed,
+    /// The program's unit started.
+    Started,
+    /// The program's unit ended.
+    Ended,
 }
 
 /// The harness's program asked `asked` -- a claim, or `capture` and its
@@ -909,7 +929,8 @@ fn asked(run: &Run) -> Result<Row, Fault> {
 /// sleeps the machine for minutes outlives any connection, so none carries
 /// it. The unit is looked at with fresh connections until it ended -- within
 /// `within`, or what `numbers` size -- its files read, and then the unit and
-/// the files taken away.
+/// the files taken away. `told` is told each [`Moment`] as it comes; what
+/// it fails with, the run fails with.
 fn asked_of(
     remote: &Remote,
     program: &Path,
@@ -917,6 +938,7 @@ fn asked_of(
     label: &str,
     numbers: &Numbers,
     within: Option<Duration>,
+    told: &mut dyn FnMut(Moment) -> Result<(), Fault>,
 ) -> Result<Row, Fault> {
     let before = identity(remote, CONNECT, STEP)?;
     step(
@@ -938,6 +960,7 @@ fn asked_of(
         COPY,
     )?;
     let version = text(&step(remote, CONNECT, &[PROGRAM, "--version"], None, STEP)?);
+    told(Moment::Installed)?;
     let unit = format!("atomos-hardware-harness-{label}");
     let standard_output = format!("{DIRECTORY}/{label}.out");
     let standard_error = format!("{DIRECTORY}/{label}.err");
@@ -959,6 +982,7 @@ fn asked_of(
     words.extend(options.iter().map(String::as_str));
     let started = Instant::now();
     step(remote, CONNECT, &words, None, STEP)?;
+    told(Moment::Started)?;
     let within = within.unwrap_or_else(|| numbers.within());
     let status = match waited(remote, &unit, started, within) {
         Ok(status) => status,
@@ -969,6 +993,7 @@ fn asked_of(
             return Err(fault);
         }
     };
+    told(Moment::Ended)?;
     let said = step(
         remote,
         CONNECT,
