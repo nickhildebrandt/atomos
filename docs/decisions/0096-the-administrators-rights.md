@@ -4,6 +4,29 @@
 §12, §13 · **Amended by:**
 [0229](0229-ssh-keys-are-declared-and-outside-the-home.md)
 
+> **Amended 2026-12-23** (the owner, 2026-12-23 05:55 and 07:45,
+> D-20261223-0745): the diagnostics principal and its program removed. A
+> shipped shell script is no longer allowed, and the principal's forced
+> report was one; the read-out is the attested report (Q-473, roadmap
+> M17.17) over atomos's own mutual TLS (Q-462), which is not built yet. No
+> account `atomos-diagnostics`, no keys file and no
+> `/usr/lib/atomos/diagnose` are built; `sshd` lets in exactly `ssh.users`.
+> The right `diagnostics` stays in the catalogue as what is to admit an
+> administrator to that remote reading; until it is built, the right gives
+> no access at the machine. The paragraphs **The diagnostics principal** and
+> **SSH certificates for the principals** below are superseded by this
+> note; nothing replaces them at the machine.
+>
+> And each machine's configuration no longer carries what every
+> administrator holds there (the coordinator, 2026-12-23, on the block's
+> review): nothing at a machine read it once the principal was gone, so
+> `Config::administrators` keeps each admitted administrator's name and
+> where the list says they are external, and no longer their key, its days
+> or their rights worked out for the machine. The first reader -- the
+> admission to the attested report (roadmap M17.17) -- brings back what it
+> reads. The sentence on `Config::administrators` under **Every
+> enforcement point reads the same list** below is superseded by this.
+
 > **Amended 2026-12-20** (reconciliation R-26; Q-587): three answers of
 > research `admin-rights.md` §7, decided by the coordinator on 2026-12-16
 > about 01:50 under the owner's licence for the research's questions, and

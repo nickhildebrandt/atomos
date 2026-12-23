@@ -994,9 +994,9 @@ SSH is off unless an `ssh:` block exists, and the block carries no hardening
 settings — keys only, root by key alone and only where it is named, no legacy
 ciphers — because none of that is optional. The owner's default of
 2026-12-16 -- the administrators' shell on wherever a machine provides
-services or serves networks, a read-only diagnostics principal everywhere --
-needs no field either: it is derived from contents and comes with the SSH CA's
-short-lived certificates ([ssh](../modules/ssh.md), roadmap M18.11).
+services or serves networks -- needs no field either: it is derived from
+contents and comes with the SSH CA's short-lived certificates
+([ssh](../modules/ssh.md), roadmap M18.11).
 
 Two rules in it are worth stating on their own:
 
@@ -2452,7 +2452,7 @@ administrators:
 | `name` | The administrator's name in the project: a name by the rules, each once |
 | `mail` | Their mail address, each once: a dot-atom local part, `@`, and a domain of two labels or more in lower-case letters, digits and hyphens (RFC 5322's plain form), 254 characters at most -- whom to ask, which the list names beside the key |
 | `external` | `true` for a person of another organisation, which raises [`external-administrator`](../warnings/external-administrator.md), a build error until the project acknowledges it; absent for the organisation's own staff |
-| `rights` | What they hold, each a `right` of the catalogue -- `full`, `rollout`, `enrol`, `diagnostics`, `lock` -- once, and where: every machine of the project, or `machines` or `sites` and the names, each a machine or site of the project, once; `full` alone and never narrowed, as it holds every other. An administrator holds one or more; one who asked holds none yet. Signed by the admission with the mail and `external`: changed only by `atomos admin rights`, which signs it anew |
+| `rights` | What they hold, each a `right` of the catalogue -- `full`, `rollout`, `enrol`, `diagnostics`, `lock` -- once, and where: every machine of the project, or `machines` or `sites` and the names, each a machine or site of the project, once; `full` alone and never narrowed, as it holds every other. `diagnostics` is to admit them to a machine's attested report read from afar (roadmap M17.17, not built yet), and never gives a login at the machine. An administrator holds one or more; one who asked holds none yet. Signed by the admission with the mail and `external`: changed only by `atomos admin rights`, which signs it anew |
 | `key` | Their public key as OpenSSH writes it, `ssh-ed25519 <base64>`: an Ed25519 key, each once -- a key is one person's |
 | `created` | The day the key was made, `YYYY-MM-DD`: today or a day before, as `validate`, `build` and `test` judge it |
 | `expires` | The day it stops signing: it signs from `created` to the day before. A year after `created` at most (Q-389). Every command that builds or validates says, at this field, a key that expires within thirty days, and refuses one past the thirty days after it, in which it renews itself still |
