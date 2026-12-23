@@ -1,0 +1,3 @@
+#![cfg(any(feature = "network", feature = "qemu"))]
+#[test]
+fn holds() {}

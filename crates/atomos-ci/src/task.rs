@@ -15,6 +15,10 @@
 //!   input and its `--ignored` listing in the file `ignored`: those not
 //!   ignored, or with `--ignored` the ignored alone, and with `--module`
 //!   those of the module named alone ([`crate::listing`]);
+//! - `cargo xtask suites list` and `suites network|effect|measurements
+//!   [<crate>...]` -- every test of the workspace in its suite and the
+//!   stages that run it, and the targets of a suite, of the crates named or
+//!   of all, as the shell script's stages run them ([`crate::suites`]);
 //! - `cargo xtask deadlines <history> <tier> <floor> <unmeasured>
 //!   <counted>` -- the CI's one deadline rule ([`crate::deadline`]) for
 //!   each name on standard input, as the shell script's test steps and
@@ -130,6 +134,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "recipes" => crate::recipes::main(rest),
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
+        "suites" => suites(rest),
         "control-groups" => crate::control_groups::main(rest),
         "adopted" => crate::adopted::main(rest),
         "conservation" => conservation(rest),
@@ -174,6 +179,9 @@ fn usage() -> String {
          \x20                    from standard input, less the --ignored listing in <ignored>;\n\
          \x20                    with --ignored, those of the --ignored listing alone, and\n\
          \x20                    with --module, those of the module <module> alone, none refused\n\
+         \x20 suites list, suites network|effect|measurements [<crate>...]\n\
+         \x20                    every test in its suite and the stages that run it; the targets\n\
+         \x20                    of a suite, of the crates named or of all, a crate or a target a line\n\
          \x20 deadlines <history> <tier> <floor> <unmeasured> <counted>\n\
          \x20                    the deadline of each name on standard input, by its runs\n\
          \x20 deadlines --replay <history>...\n\
@@ -1286,6 +1294,70 @@ fn gating(arguments: &[String]) -> ExitCode {
         }
         Err(error) => failed(&output, &atomos_error::said(&error)),
     }
+}
+
+/// `cargo xtask suites list`: every test of the workspace, a line each --
+/// its crate, what it is, its name, its gates, its suite and the stages that
+/// run it; `cargo xtask suites <suite> [<crate>...]`: the targets of the
+/// suite of the crates named, or of every crate, as the stages of the shell
+/// script read them ([`crate::suites::Inventory::listed`]). A test in no
+/// suite fails both, each said: a stage runs every target of its suite or
+/// none, never fewer than the tree has.
+fn suites(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    let suite = match arguments {
+        [list] if list == "list" => None,
+        [word, ..] => {
+            if let Some(suite) = crate::suites::LISTED
+                .into_iter()
+                .find(|suite| suite.word() == word)
+            {
+                Some(suite)
+            } else {
+                usage_error(&format!(
+                    "suites takes list, or a suite -- network, effect or measurements -- and \
+                     crates: not {word}"
+                ));
+                return ExitCode::from(USAGE);
+            }
+        }
+        [] => {
+            usage_error("suites takes list, or a suite and crates: suites network [<crate>...]");
+            return ExitCode::from(USAGE);
+        }
+    };
+    let root = match std::env::current_dir()
+        .map_err(Error::Unplaced)
+        .and_then(|here| crate::repository::root(&here).map_err(Error::from))
+    {
+        Ok(root) => root,
+        Err(error) => return failed(&output, &atomos_error::said(&error)),
+    };
+    let source = |path: &str| std::fs::read(root.join(path)).ok();
+    let inventory = match crate::suites::asked(&root, &Program::cargo(), &source) {
+        Ok(inventory) => inventory,
+        Err(error) => return failed(&output, &atomos_error::said(&error)),
+    };
+    if !inventory.findings.is_empty() {
+        for finding in &inventory.findings {
+            output.error(finding);
+        }
+        return failed(
+            &output,
+            "a test is in no suite: the stages run none of a suite rather than fewer than the \
+             tree has",
+        );
+    }
+    let lines = match suite {
+        None => inventory.table(),
+        Some(suite) => inventory.listed(suite, &arguments[1..]),
+    };
+    atomos_output::answer(&lines.iter().fold(String::new(), |mut said, line| {
+        said.push_str(line);
+        said.push('\n');
+        said
+    }));
+    ExitCode::SUCCESS
 }
 
 /// `cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>`:

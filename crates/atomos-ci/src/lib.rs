@@ -36,7 +36,9 @@
 //! replayed ([`replay`]), atomos-openssl's binding held to its generator
 //! ([`binding`]), and the `contract` stage's audit of the one crate that
 //! chooses cryptography ([`cryptography`]) and its job of the toolchain's
-//! currency ([`toolchain`]). The `deps` stage is the driver's own whole
+//! currency ([`toolchain`]). Every test target is run by the stages of its
+//! suite, which the stages of the script ask the driver for and the
+//! contract stage holds ([`suites`]). The `deps` stage is the driver's own whole
 //! ([`deps`]), judged against the local snapshots of the advisories and of
 //! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
 //! ([`schedule`]). A stage moves into Rust whole, its
@@ -118,6 +120,7 @@ pub mod secrets;
 pub mod skips;
 pub mod snapshot;
 pub mod style;
+pub mod suites;
 pub mod sweep;
 pub mod task;
 pub mod toolchain;

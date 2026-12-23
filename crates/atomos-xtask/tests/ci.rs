@@ -82,7 +82,8 @@ exit 0
 
 /// The decisions' index at its least: its Shape, and no record.
 const DECISIONS: &str = "# Decisions\n\n## Shape\n\n**Status:** proposed | accepted | amended | \
-                         superseded in part | superseded | absorbed | withdrawn\n\n## Index\n";
+                         superseded in part | superseded | absorbed | withdrawn\n\n## Index\n\n\
+                         | Document | Decision |\n| --- | --- |\n";
 
 /// The revision a run builds, stated as two variables.
 const REVISION: &str = r#"import os, sys
@@ -111,16 +112,6 @@ const PINNED: &str = "1.99.0";
 /// files: each file and its text.
 const CONFORMANT: &[(&str, &str)] = &[
     (
-        "Cargo.toml",
-        "[workspace]\nmembers = [\"crates/atomos-xtask\"]\nresolver = \"3\"\n\n\
-         [workspace.lints.rust]\nmissing_docs = \"warn\"\n",
-    ),
-    (
-        "crates/atomos-xtask/Cargo.toml",
-        "[package]\nname = \"atomos-xtask\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
-         [lints]\nworkspace = true\n",
-    ),
-    (
         "crates/atomos-xtask/src/main.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n//! The tasks.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
     ),
@@ -137,6 +128,10 @@ const CONFORMANT: &[(&str, &str)] = &[
              in part | superseded | absorbed | withdrawn\n\n## Index\n\n",
             "| Document | Decision |\n| --- | --- |\n",
             "| [0069](0069-a-debian-package-for-debian-13.md) | A Debian package for Debian 13 |\n",
+            // The deps fixture's record (the resolved features' header
+            // cites it), kept where this index is written again.
+            "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos \
+             reads |\n",
         ),
     ),
     (
@@ -359,7 +354,9 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A repository whose list of tools is `tools`, its files staged.
+    /// A repository whose list of tools is `tools`, its files staged: with
+    /// the workspace and fuzz targets' project the deps fixture writes, which
+    /// the contract stage's job of the test targets asks cargo for.
     fn new(tools: &str) -> Self {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let fixture = Self { directory };
@@ -380,11 +377,16 @@ impl Fixture {
                 "# No slowdown accepted.\n# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
             ),
             // What the repository's rules ask of every tree besides: the
-            // registry of generated files and the documentation's two
-            // entries, every page of the brain linked from its own.
+            // registry of generated files, naming the two locks the deps
+            // fixture writes, and the documentation's two entries, every
+            // page of the brain linked from its own.
             (
                 "ci/generated.tsv",
-                "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+                "# kind: data\n\
+                 # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                 Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
+                 fuzz/Cargo.lock\tcargo update --manifest-path fuzz/Cargo.toml\t\
+                 fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n",
             ),
             (
                 "docs/README.md",
@@ -396,7 +398,10 @@ impl Fixture {
         ] {
             fixture.write(path, text);
         }
+        // A repository first: the deps fixture writes its resolved features
+        // with the driver, which asks Git for the repository's root.
         fixture.git(&["init", "-q"]);
+        deps_fixture::workspace(&fixture.root());
         fixture.git(&["add", "."]);
         // A current toolchain snapshot of the fixture's own, which says the
         // stable release is the one `audited` pins.
@@ -461,8 +466,8 @@ impl Fixture {
         assert!(said.status.success(), "git {arguments:?}: {said:?}");
     }
 
-    /// The repository made one every job of stage 1 passes: a workspace
-    /// rustfmt reads, the lists the rules read, the documents the docs
+    /// The repository made one every job of stage 1 passes: its workspace's
+    /// program in form, the lists the rules read, the documents the docs
     /// rules read, the manual's style configuration, committed in form; and
     /// a Vale of the test's own that finds nothing, first on the `PATH`
     /// returned.
@@ -646,11 +651,15 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "contract-legacy.log",
         "contract-cryptography.log",
         "contract-toolchain.log",
+        "contract-suites.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
+    // Five jobs, each started and ended: clippy's, and the contract stage's
+    // four -- the shell script's checks, the cryptography audit, the
+    // toolchain's currency and the test targets' suites.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 8, "{events}");
+    assert_eq!(events.lines().count(), 10, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
 }
 
@@ -746,11 +755,9 @@ fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
 #[test]
 fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time() {
     let fixture = Fixture::new(TOOLS);
+    // The deps stage's jobs judge the fixture's workspace: one each passes.
     let conformant = fixture.conformant();
     std::fs::create_dir_all(fixture.root().join("target")).expect("made");
-    // The deps stage's jobs judge a workspace: one each passes.
-    deps_fixture::workspace(&fixture.root());
-    fixture.git(&["add", "."]);
     let tools = deps_fixture::tools(
         &fixture.directory.path().join("tools"),
         &fixture.directory.path().join("cargo-home"),
