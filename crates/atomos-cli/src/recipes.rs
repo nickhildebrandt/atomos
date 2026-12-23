@@ -68,8 +68,8 @@ pub(crate) fn built(
     crate::ssh_hosts::bound(&mut read.config, &[&given], &place.keys())?;
     let config = &read.config;
     let registry = atomos_modules::registry().context("building the module registry")?;
-    let sources = crate::sources_beside(place.file());
-    let root = crate::cache_root(cache)?;
+    let sources = crate::program::sources_beside(place.file());
+    let root = crate::program::cache_root(cache)?;
     let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
         let store = atomos_engine::store::Cache::at(&root).context("opening the cache")?;
         let store = if fresh { store.fresh() } else { store };
