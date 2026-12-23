@@ -1,0 +1,7 @@
+-	5%
+%%$-for x 
+%%>% {{ None |map('join', N   )+None |map('join', N       )+1 }}|sor{ n is
+ro{{ n1 }}|sor{ n is
+ro{{ n is
+int }}"<"   )+1 }}|sorro{{ n is
+int }}"'int  }}"<"

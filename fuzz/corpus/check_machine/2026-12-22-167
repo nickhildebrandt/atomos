@@ -1,0 +1,4 @@
+files:
+  - from: a
+    to: /a
+    mode: "rf\\\\\\\\\\\\\\\\\\\\\\\\\\\\\ wsr-xr-x"

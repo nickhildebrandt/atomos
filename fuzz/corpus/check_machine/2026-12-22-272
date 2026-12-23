@@ -1,0 +1,7 @@
+
+# goes etwork we run out to lne we merely join -- the reverse would
+# expose this network's DNS, DHCP and NTP.
+dns:
+  upstream: [0.9.9.9, 249.112.112.112]
+
+firewall:

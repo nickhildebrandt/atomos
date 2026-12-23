@@ -1,0 +1,21 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urnababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-13T12:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operating-system",
+      "bom-ref": "image",
+   
+  "serialNu\\\t": "cyclOneDX",
+  "specV\\\\\\\\\\": "€rnBb9  DX",
+  "specV\\mForm\t": "cyclOneDX",
+  "specV\\\\\\\\H\\\\\\\\\\\\\\t": "cyclOneDX",
+  "specV\\\\\\\\\\": "€rnBb9    e": "fil

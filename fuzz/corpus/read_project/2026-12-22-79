@@ -1,0 +1,7 @@
+name: office
+sites:
+  - name: berlin
+    timezone: E_rope/Berlin
+machines:
+  - name: gw
+    instances: one

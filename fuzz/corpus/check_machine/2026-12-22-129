@@ -1,0 +1,4 @@
+files:
+  - from: d
+    to: /..
+    mode: "mlzi-kz.j"

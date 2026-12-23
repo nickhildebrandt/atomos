@@ -1,0 +1,5 @@
+name: oos.project.vault
+#<be timezone: Eur  ]nstances: op
+machines:
+  - name: gw
+   *]nstances: one

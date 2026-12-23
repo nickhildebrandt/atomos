@@ -1,0 +1,8 @@
+variables:
+  # {{ a }} ilease
+  a:
+    value: one
+uee: #
+deWcript:
+  cores:
+%- 

@@ -1,0 +1,6 @@
+name: office
+sites:
+  - nameZ berlin
+    timezone: Europe/Berlin
+machines:
+ ne

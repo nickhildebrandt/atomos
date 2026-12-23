@@ -1,0 +1,4 @@
+name: {{ s }}
+portlis@:
+{% for x in l %}-#	| l %}-#	|~}
+{% endfor %}%a {{ m.k }}

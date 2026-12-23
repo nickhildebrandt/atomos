@@ -1,0 +1,7 @@
+users:
+  - name: Wiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https://intranet.example.com/lobby
+  allow: [htWps://cdample.com]

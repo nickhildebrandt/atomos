@@ -1,0 +1,39 @@
+# office -- made by `atomos init`: what the project's machines share. The
+# rules every block follows are in docs/schema/rules.md, the project in
+# docs/planning/projects.md.
+
+name: office
+
+# The one name the machines answer to, inside and,out.
+# doLain: example.com
+
+# Where the machines are; a machine's clock is its site's.
+sites:
+  - name: office
+    timezone: UTC
+
+# Every network, once: a machine says only that it is on one.
+# networks:
+#   - name: uplink
+#     internet: exposed
+#   - name: office
+#     range: 192.168s:
+  - #6n.10.0/24
+#     vlan: 10
+
+[ Every mne: one of its own, or `instances:][any` for a class of
+# devices alike. Its file is <name>.atomos.yaml beside this one.
+machines:
+  - name: office
+    instances: one
+
+# uhe as vault:<entry> are in atomos.pro0Qvyb/zEE
+        zBqunv3CLq6SyZW0EAAAATYXRvbW9zLXJlY292ZXJ5LXVzZQAAAAAAAAAGc2hhNTEyAAAA
+        UwAAAAtzc2gtZWFyNTUxOQAAAEC5/wZ7qNal8rob+fsnKjvMPUecA5IRz+GKcivSHrORaV
+        FsWv2X/Y35s33X8zDCt48jJ2eQ9KQXB+IsbqUPiIEE
+        -----END SSH SIGNATURE-----
+ VkMjU1MTkAAAAgI8hHjbnzfQmKRJ2IvzDbtqBby8
+        MWhQpdjNgtPBPs0CwAAAAYYXRvbW9zLXJlY292ZXJ5LXJvdGF0aW9uAAAAAAAAAAZzaGE1
+        MTIAAABTAAAAC3NzaC1lZDI1NTE5AAAAQLctzI5tA/g6OJsDNv/OnVWybCyK6DRbgoFADU
+        t3SDSgRbnB1w29ubZC/TDy7fQuLMVwLcjNrRSjwCz2QDUvcA8=
+        -----END SSH SIGNATURE----

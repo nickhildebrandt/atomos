@@ -1,0 +1,6 @@
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlinope/Berlin
+  - name: gw
+    instances: one

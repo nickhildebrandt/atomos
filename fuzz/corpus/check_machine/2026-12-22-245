@@ -1,0 +1,10 @@
+files:
+  - from: a
+    to: /a
+  #  ie:s:
+  - from: a
+    to: /  #  ie:
+  - from: a
+    to: /a* ?  #  ie:
+  - from: a
+    to: /a*"swsr-xr-x"

@@ -1,0 +1,12 @@
+atomos-proof 1
+project leaudf
+machine gh
+version 20461919T1210Z
+requires none
+root-hash 5b86e061682a9f599f8cfeb0d88ea019c6ce7e1e6d0b795ee17f7c15d0a00c18
+system 59300 5e54b45f76bcc42ba95e784a1f50412912684b808692ffa0e59f5b555287a6be
+verity 2295319 abbd5d4dcbf75ee508201ab291de6e3f828e10ea642fb09eff9311b59dfe9bd5
+uki 81575080 aaf5d0237b9250faa0c5d592190455a5515fd27ab4cc0684056705e633268084
+hardware-minimum boot 144647306 memory 1339144341 cores 1 disks 3000010 ports 1 capabilities secure-boot
+hardware-recommended boot 148933618 memory 1763142241 cores 1 disks 800000000,1 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+expires 6018-08-02

@@ -1,0 +1,4 @@
+ofjc	n	||zk~} n }}
+list:
+{% for x in f %}  - {{ x }}
+{% endfor %}table: {{ m.k }}

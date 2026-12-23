@@ -1,0 +1,43 @@
+Package: fcvb-fruar
+Version: 0
+Architecture: amd64
+SHA256: 0011111111111111111111111111111111111111111111111111111111100000
+Filename: msb
+Size: 0
+Essential: yes
+Priority: mapiqpac
+Pre-Depends: libc6 (>= 1)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 1000011111111111111111111111111111111111111111111111111111111100
+Filename: posv95-eee
+Size: 0
+Priority: required
+
+Package: rfmq
+Version: 0
+Architecture: amd64
+SHA256: 1111111111111111111111111111111111111111111111111111000000000001
+Filename: pqss/id54
+Size: 0
+Priority: required
+Provides: awk
+
+Package: icqs
+Version: 0
+Architecture: amd64
+SHA256: 1011111111111111111111111111111111111111111111111111111111111000
+Filename: p.efc
+Size: 0
+Priority: required
+Provides: aWvu (= 0)
+
+Package: tlqn
+Version: 0
+Architecture: amd64
+SHA256: 1001111111111111111111111111111111111111111111111111111000000001
+Filename: wpvde
+Size: 0
+Depends: awk, rpxtnnv {	y (<< 5)

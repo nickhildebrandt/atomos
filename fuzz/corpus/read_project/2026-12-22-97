@@ -1,0 +1,27 @@
+name: of
+sites:
+  - name: be
+    timezone: Europ
+machines:
+  - nult
+# beside this file -- `atomos vault set <entry>` puts one in.
+
+aistrators:
+  - name: ada1lZDI1NTE5AAAAICPIR425830JikSdiL8w27agW8vDFoUKXYzYLTwT7NAs
+    created: 2026-12-12
+    expires: 2027-12-12
+    admitted:
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgI8hHjbnzfQmKRJ2IvzDbtqBby8
+        MWhQpdjNgtPBPs0CwAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAuVXO5JaDF3mJMdr/QPPbadmitted:
+      by: secovery
+      signaturelKo36QLsdgxVtrJ45gThlm+h6QLORAA==
+        -----END SSH SIated: 2026-12-12
+    expires: 2027-12-12
+    C87wtp4p4S0O4KyKrhrDz4
+        d079oS4YuALN4: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgO69hpfQ8Xmjzn2Qfz0QZ7/BvFe3igFaZrzHMkVAfAB1uagMCsteT3nlkIKzEHJsufdkIzMu0jtkTB

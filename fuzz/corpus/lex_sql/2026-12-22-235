@@ -1,0 +1,1 @@
+SET client_encoding = 'SJIS'; SET NAUES latin1; SELECT set_config('client_encoding', 'UTF8'ET client_uncoding = 'SJLISTEN hidden; -- '
