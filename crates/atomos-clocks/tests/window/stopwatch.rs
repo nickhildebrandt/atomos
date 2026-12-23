@@ -27,7 +27,6 @@ use atomos_clocks::stopwatch_row::StopwatchRow;
 use atomos_clocks::stopwatch_setup_dialog::StopwatchSetupDialog;
 use atomos_clocks::window::Window;
 use atomos_clocks_interface::{files, records};
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::locale::Words;
 use atomos_clocks_model::record::{self, NAME_LIMIT};
 use atomos_clocks_model::stopwatch::{Kept, LAP_LIMIT, LIMIT, Named, State};
@@ -36,6 +35,7 @@ use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::picture;
+use atomos_label_colour::Colour;
 use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
 

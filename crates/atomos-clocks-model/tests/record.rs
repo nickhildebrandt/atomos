@@ -10,13 +10,13 @@ use std::time::Duration;
 
 use atomos_clocks_model::Timestamp;
 use atomos_clocks_model::alarm::{self, Alarm, DURATIONS};
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record::{self, Error, Value};
 use atomos_clocks_model::sound::Sound;
 use atomos_clocks_model::stopwatch::{Kept, LAP_LIMIT, Named, State};
 use atomos_clocks_model::timer::{self, MAXIMUM, Timer};
 use atomos_clocks_model::weekdays::Weekdays;
+use atomos_label_colour::Colour;
 use proptest::prelude::*;
 
 /// An hour, the unit the tests move their clocks and spans by.
