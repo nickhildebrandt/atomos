@@ -182,9 +182,12 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
 /// What an example raises once its project admits an administrator and
 /// the choices that apply from then on are written: each by the example,
 /// its machine's file and the finding. An acknowledgement of the journal
-/// kept unsealed, which answers nothing once an administrator is there to
-/// escrow its key to and the machine's vault seals it (Q-439): refused, and
-/// taken out as `atomos validate` says. The receiver of pushed versions,
+/// kept unsealed, which answers nothing on this line once an administrator
+/// is there to escrow its key to and the machine's vault seals it: refused,
+/// and taken out as `atomos validate` says. That sealing is Q-439's,
+/// superseded on 2026-12-22 (D-20261222-2153: journald seals nothing); line
+/// J removes it, and with it this row, and how the journal is sealed is
+/// open again (D-20261223-0720-4). The receiver of pushed versions,
 /// not built for a machine with no vault of its own or for a class
 /// (decision 0098): held, and acknowledged by the test.
 const ADMITTED: &[(&str, &str, &str)] = &[
