@@ -573,6 +573,13 @@ pub enum Root {
     /// `/srv/home` or the runtime vault's directory would belong to a uid
     /// systemd hands to the next service it starts.
     Storage,
+    /// What removes the journal's files once `journal.keep` has passed by
+    /// the clock the time service set (decision 0295): journald's
+    /// directories are root's, which systemd's own rule of `tmpfiles.d`
+    /// gives them, and a file is removed only by who may write its
+    /// directory -- a user of the moment could not, and one granted that
+    /// would be the uid the next service is given.
+    JournalRetention,
     /// What keeps a machine's SSH host key sealed to its TPM on the ESP --
     /// its directory made, the key opened and sealed (decision 0065): the key
     /// and its sealed copy are root's; `systemd-creds` works as root alone.
@@ -645,6 +652,7 @@ impl Root {
                  the question gives",
             ),
             Self::Storage
+            | Self::JournalRetention
             | Self::HostKey
             | Self::Update
             | Self::VaultPassphrase
@@ -658,6 +666,7 @@ impl Root {
         match self {
             Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
             Self::Storage
+            | Self::JournalRetention
             | Self::HostKey
             | Self::Update
             | Self::VaultPassphrase
@@ -687,6 +696,11 @@ impl Root {
             Self::Storage => {
                 "makes pools and datasets, whose root directories ZFS gives to the user that \
                  makes them: they are root's, never a user's of the moment, whose uid the next \
+                 service is given"
+            }
+            Self::JournalRetention => {
+                "removes the journal's files once journal.keep has passed, from journald's \
+                 directories, which are root's: never a user's of the moment, whose uid the next \
                  service is given"
             }
             Self::HostKey => {

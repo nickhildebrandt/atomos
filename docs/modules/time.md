@@ -40,6 +40,17 @@ against, and `publicsuffix`, the list an operator is told by: a server's
 registrable domain is its operator. `atomos-time wait` is how a unit that
 judges by the clock asks the kernel whether it is set -- the updater's
 among them ([updates](updates.md)).
+And on every machine the [journal](journal.md) module runs `atomos-time
+retain-journal` hourly, which keeps the journal for `journal.keep` days by
+the clock as the steerer set it: the steerer's own lines of its steps,
+`atomos-time: the clock stepped by N nanoseconds`, date what journald
+stamped before them ([decision
+0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)). Those
+lines are a record the retention reads, so their words are one constant
+of the program's (`atomos_time::record`), written and read alike; each run
+says how the running boot's clock was set. Where the clock is
+not set, the retention holds the journal and warns, never removing by the
+stamps.
 
 chrony kept every machine's clock until decision 0207: from 2026-12-20
 the time service kept that of every machine that served no time, and from
@@ -519,12 +530,23 @@ was slewed, never stepped. The test asserts the slew's direction, the wall
 clock running faster than the kernel log's clock than it did while kept,
 and the steerer's 500 parts per million -- not its speed, measured at 115
 and 21 parts per million beyond the kept drift instead of the controller's
-200, which roadmap M5.176 mends and then asserts. A clock started a year
-behind was raised by systemd to its build date and then stepped forward
-once (+252.8 days), every `time:` claim holding. That first run (on
-e596247da) lost the journal's lines across the step, with no cause
-established; the run on the final code held every claim, the journal's
-among them (below), and the loss did not recur, so none is claimed.
+200, which roadmap M5.176 mends and then asserts. A clock started a year behind was
+raised by systemd to its build date and then stepped forward once
+(+252.8 days), every `time:` claim holding. journald archives its file as
+the clock jumps; until 2026-12-22 the retention `journal.keep` wrote into
+journald (`MaxRetentionSec=90d`) then removed at once the archive whose
+entries were stamped a year back -- the kernel's lines and the boot's first
+units (measured with journald's debug output, [decision
+0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)). Now
+`atomos-time retain-journal` keeps the journal by the clock as set (above),
+and journald seals nothing (Q-439 as amended 2026-12-22), whose seal had
+dropped the step's own line and failed after a step back: both clocked
+tests assert that the boot's first line, the kernel's, is still there
+after the step; that the build's retention unit, its days changed by a
+drop-in, keeps the journal of a boot set on 2026-12-01 for as many days as
+it is old and thirty more, removes it and nothing of the boot when told
+one day, and says the running boot's clock was stepped by the steerer's
+step; and that `journalctl --verify` passes after it.
 
 Every test of the time service in QEMU, on the final code of the server
 slice (2026-12-23), with `atomos-time serve` as the world's NTS servers

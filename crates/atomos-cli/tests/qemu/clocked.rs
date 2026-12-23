@@ -46,6 +46,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_config::expectations::{derive, wire as wired};
+use atomos_config::schema::journal::RETENTION;
 use atomos_qemu::machine::{self, Handed, Moment};
 use atomos_testkit::qemu::{
     Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
@@ -57,6 +58,7 @@ use crate::acceptance::building::{
     built, built_answering, enrolled_firmware, signing_keys, started_from, wire,
 };
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
+use crate::acceptance::login::written_as;
 use crate::acceptance::pooled::{as_root, started_on_its_pool};
 use crate::acceptance::prober::PROBER_CONFIGURATION;
 use crate::acceptance::reproducible::record_of;
@@ -254,8 +256,193 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
     );
     // And every claim the machine makes held, the clock's among them.
     every_claim_it_makes_about_itself(&said, &[], 20);
+    kept_across_the_step(step, port, &root);
     slewed_after_a_pause(&machine, port, &root);
     drop(machine);
+}
+
+/// The boot's journal from its first line: the kernel's first, as it
+/// started.
+const FROM_THE_START: &str = "journalctl --boot --dmesg --output=cat --quiet | head -n 1";
+
+/// The newest entry's stamp of the journal of a boot the time service set
+/// on 2026-12-01 (`atomos_testkit::stepped::SET`), in microseconds since
+/// 1970: its steerer's record dates it by the clock as set, as the
+/// machine's own boots are -- a journal no record dates is held, never
+/// removed by its stamps (decision 0295).
+const SET_NEWEST: u64 = atomos_testkit::stepped::SET_AT + 59_500_000;
+
+/// Where that journal is laid on the machine, as journald names a file it
+/// put away: its sequence, its oldest entry's number and stamp.
+const SET_FILE: &str = "/var/log/journal/$(cat /etc/machine-id)/system@\
+                        7bf4b1dfda9d408dad184f6c3d759721-0000000000000001-0006618735272120.journal";
+
+/// Microseconds in a day.
+const DAY: u64 = 86_400_000_000;
+
+/// The drop-in, in `/run` as `systemctl edit --runtime` writes one, that
+/// has the retention's unit keep the journal for other days.
+fn kept_for_by_its_unit() -> String {
+    format!("/run/systemd/system/{RETENTION}.service.d/days.conf")
+}
+
+/// The retention's unit, as the build wrote it, run once to its end with
+/// its days changed to `days` -- everything else of its command line, and
+/// its whole sandbox, as written -- or as written, where none: its result
+/// and its run's journal lines.
+fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, String) {
+    let unit = format!("{RETENTION}.service");
+    let dropped = kept_for_by_its_unit();
+    // The drop-in of a run before taken away first, so that the command
+    // read is the build's alone.
+    let changed = days.map_or_else(String::new, |days| {
+        format!(
+            " && set -- $(systemctl cat {unit} | sed -n 's/^ExecStart=//p') && program=$1 \
+             role=$2 && shift 3 && mkdir -p $(dirname {dropped}) && printf \
+             '[Service]\\nExecStart=\\nExecStart=%s %s %s %s\\n' \"$program\" \"$role\" {days} \
+             \"$*\" > {dropped} && systemctl daemon-reload"
+        )
+    });
+    as_root(
+        port,
+        root,
+        &format!(
+            "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
+             '^ExecStart=' >&2; systemctl start {unit}; journalctl --sync"
+        ),
+    );
+    let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
+    let lines = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --no-pager --output=cat _SYSTEMD_INVOCATION_ID=$(systemctl show -P \
+             InvocationID {unit})"
+        ),
+    );
+    (result.trim().to_owned(), lines)
+}
+
+/// That the journal kept the boot across the step (decision 0295): from
+/// its first line, the kernel's, to the step's own; judged by the time
+/// service's retention by the clock as it set it, so that a keep of a day
+/// -- shorter than the clock was off by, longer than the boot -- removes
+/// nothing of the boot, while a file of a journal truly older than a day
+/// goes; journald's own limit by age off, the retention's timer started,
+/// its unit -- the build's, its days changed by a drop-in -- removing the
+/// file within its sandbox, saying that the running boot's clock was
+/// stepped by `step` nanoseconds, and ending well; and every file of the
+/// journal whole by `journalctl --verify`.
+///
+/// Oracles: the kernel's first line (`Linux version`), the first the boot
+/// has -- journald stamps the kernel's lines as it reads them, seconds in,
+/// so their own stamps say nothing of where the boot began; the
+/// retention's own lines; and the journal of a boot the time service set
+/// on 2026-12-01 (`atomos_testkit::stepped::SET`, in journald's format,
+/// its steerer's record in it), laid beside the machine's as journald
+/// names a file it put away -- stamped by a true clock, days before this
+/// run, and kept for as many days as it is old and thirty more, so that
+/// the keep never depends on the day the test runs.
+fn kept_across_the_step(step: i128, port: u16, root: &Path) {
+    let whole = |when: &str| {
+        let start = as_root(port, root, FROM_THE_START);
+        eprintln!("the boot's journal from its start, {when}:\n{start}");
+        assert!(
+            start.starts_with("Linux version "),
+            "the boot's journal does not begin with the kernel's first line, {when}:\n{start}"
+        );
+    };
+    whole("as the machine booted");
+    // journald removes nothing by age itself, writes a file for a tenth of
+    // the days at most, and the timer is started.
+    let settings = as_root(
+        port,
+        root,
+        &format!(
+            "systemd-analyze cat-config systemd/journald.conf | grep -E \
+             '^(MaxRetentionSec|MaxFileSec|SystemMaxFiles)='; systemctl is-active {RETENTION}.timer"
+        ),
+    );
+    assert!(
+        settings.lines().last() == Some("active")
+            && settings.contains("MaxRetentionSec=0\n")
+            && settings.contains("MaxFileSec=777600s\n"),
+        "journald keeps days of its own, or the retention's timer is not started:\n{settings}"
+    );
+    // What a file costs, kept as evidence (the ruling of 2026-12-23 on
+    // `MaxFileSec=`): each of the journal's files, its length and what it
+    // takes on the pool, and how long the machine has run.
+    eprintln!(
+        "the journal's files and what they take:\n{}",
+        as_root(
+            port,
+            root,
+            "cat /proc/uptime; du --bytes --all /var/log/journal; du --all /var/log/journal; \
+             journalctl --disk-usage"
+        )
+    );
+    // The timer stopped while the unit is run by hand, so that no run of
+    // its own joins or follows one of the test's; started again after.
+    as_root(port, root, &format!("systemctl stop {RETENTION}.timer"));
+    // A journal truly older than a day, put away as journald names a file.
+    written_as("root", port, root, SET_FILE, atomos_testkit::stepped::SET);
+    let now = as_root(port, root, "date +%s%6N");
+    let now: u64 = now
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("no moment: {now}"));
+    let old = now.saturating_sub(SET_NEWEST).div_ceil(DAY);
+    // Kept for thirty days more than it is old, it stays; kept for one, it
+    // goes -- and nothing of this boot, which the clock was off by more
+    // than a day for.
+    let (result, said) = retained_by_its_unit(port, root, Some(old + 30));
+    eprintln!("kept for {} days:\n{said}", old + 30);
+    let listed = as_root(port, root, &format!("ls {SET_FILE}"));
+    assert!(
+        result == "success" && !said.contains("removed ") && listed.contains("/system@7bf4"),
+        "a keep of {} days removed something, or failed ({result}):\n{said}",
+        old + 30
+    );
+    let (result, said) = retained_by_its_unit(port, root, Some(1));
+    eprintln!("kept for a day:\n{said}");
+    assert_eq!(result, "success", "a keep of a day failed:\n{said}");
+    let removed: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("atomos-time: removed "))
+        .collect();
+    assert!(
+        removed.len() == 1 && removed[0].contains("system@7bf4b1dfda9d408dad184f6c3d759721-"),
+        "a keep of a day removed other than the file of 2026-12-01:\n{said}"
+    );
+    // The run says how it judged the boot that runs: recorded set, by the
+    // step the steerer made -- read from the journal as journald keeps the
+    // steerer's line, so that nothing but a record that was read dates it.
+    let boot = as_root(port, root, "cat /proc/sys/kernel/random/boot_id").replace('-', "");
+    let recorded = format!(
+        "atomos-time: the running boot {}'s clock was set by the time service: stepped by {step} \
+         nanoseconds",
+        boot.trim()
+    );
+    assert!(
+        said.contains(&recorded),
+        "the run judged the boot without its record ({recorded:?}):\n{said}"
+    );
+    whole("kept for a day");
+    // The unit as the build wrote it, ending well, and its timer again.
+    let (result, said) = retained_by_its_unit(port, root, None);
+    assert_eq!(result, "success", "the retention's unit:\n{said}");
+    as_root(port, root, &format!("systemctl start {RETENTION}.timer"));
+    // Every file of the journal whole.
+    let verified = as_root(
+        port,
+        root,
+        "journalctl --verify --quiet 2>&1; echo \"verified $?\"",
+    );
+    eprintln!("the journal verified:\n{verified}");
+    assert!(
+        verified.contains("verified 0"),
+        "the journal is not whole across the step:\n{verified}"
+    );
 }
 
 /// That `step`, in nanoseconds, is what the clock was `off` by: the moment

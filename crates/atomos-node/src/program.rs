@@ -37,10 +37,11 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::reader::LARGEST;
 
 use crate::journal::Journal;
 use crate::journal::cursor::Cursor;
-use crate::journal::file::{ENTRY_LARGEST, LARGEST};
+use crate::journal::file::ENTRY_LARGEST;
 use crate::records::{self, Machine};
 use crate::selection;
 use crate::settings::{self, RENEWED_WITHIN, Settings};
@@ -915,6 +916,7 @@ mod tests {
 
     use atomos_journal::Priority;
     use atomos_journal::file::OBJECT_HEADER;
+    use atomos_journal::reader::SMALL;
     use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
     use atomos_testkit::received::Received;
     use atomos_vault::authority::{Issued, Root};
@@ -924,7 +926,7 @@ mod tests {
         Round, Shipper, Started, Supervisor, Systemd, Woken, idle, serve, ship_journal, shipper,
         started, waited, watched,
     };
-    use crate::journal::file::{SMALL, ZSTD};
+    use crate::journal::file::ZSTD;
     use crate::otlp;
     use crate::records::Machine;
     use crate::shipping::Outcome;

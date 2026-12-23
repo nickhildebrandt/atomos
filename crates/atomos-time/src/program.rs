@@ -9,7 +9,10 @@
 //! - `status`: the record the synchronising process keeps, printed whole;
 //! - `wait SECONDS`: until the kernel says the clock is synchronised, or
 //!   the seconds are up;
-//! - `steer`: the steerer, on the socket systemd hands it.
+//! - `steer`: the steerer, on the socket systemd hands it;
+//! - `retain-journal DAYS steered|unsettable [-]DIRECTORY...`: the
+//!   journal kept for its days by the clock as the time service set it
+//!   (decision 0295).
 //!
 //! `synchronise` is [`crate::synchronise`]'s.
 
@@ -30,6 +33,8 @@ use atomos_time_record::Status;
 
 use crate::configuration::{self, Configuration};
 use crate::lookup;
+use crate::record::{Record, SAID_AS};
+use crate::retention;
 use crate::saved;
 use crate::steering::{self, Bounds, Kernel, Leap, Refusal, Reply, Request, Steerer};
 use crate::waiting;
@@ -159,7 +164,7 @@ pub fn steer_handed<K: Kernel>(
 /// standard error, which journald reads: the one place the program writes
 /// a line (§5d rule 27).
 pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    let _ = writeln!(journal, "{priority}atomos-time: {text}");
+    let _ = writeln!(journal, "{priority}{SAID_AS}{text}");
 }
 
 /// The configuration at `path`, read.
@@ -307,6 +312,425 @@ pub fn wait(
     }
 }
 
+/// The role that keeps the journal for its days, as its unit names it.
+pub const RETAIN_JOURNAL: &str = "retain-journal";
+
+/// The word that tells [`RETAIN_JOURNAL`] the time service's steerer keeps
+/// the machine's clock and records each step and setting in the journal.
+pub const STEERED: &str = "steered";
+
+/// And the word that tells it nothing can set the clock, so that it judges
+/// by the clock as it runs.
+pub const UNSETTABLE: &str = "unsettable";
+
+/// What [`RETAIN_JOURNAL`]'s exit code is where it holds archived files
+/// that its days would remove by their stamps: the clock not set, or a
+/// boot's never recorded -- the unit fails, and says so where a failed
+/// unit is looked for, without removing them.
+pub const HELD: u8 = 4;
+
+/// What keeps the machine's clock, as the retention is told it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keeper {
+    /// The time service's steerer, whose records date the journal: judged
+    /// once the running boot is recorded set, or the kernel says the clock
+    /// is synchronised.
+    Steerer,
+    /// Nothing: judged by the stamps and the clock as it runs, the only one
+    /// the machine will ever have.
+    Nothing,
+}
+
+impl Keeper {
+    /// The keeper `word` names: [`STEERED`] or [`UNSETTABLE`].
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        match word {
+            STEERED => Some(Self::Steerer),
+            UNSETTABLE => Some(Self::Nothing),
+            _ => None,
+        }
+    }
+}
+
+/// A directory of journald's, in which this machine's journal is the
+/// directory its ID names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Directory {
+    /// Where it is: `/var/log/journal`, `/run/log/journal`.
+    pub path: PathBuf,
+    /// Whether this machine's journal must be there -- the pool's, where
+    /// the journal is kept on one -- so that its absence is said; written
+    /// `-` before the path where it may be missing, as systemd writes it.
+    pub required: bool,
+}
+
+impl Directory {
+    /// The directory a word of the command names.
+    #[must_use]
+    pub fn named(word: &str) -> Self {
+        match word.strip_prefix('-') {
+            Some(path) => Self {
+                path: PathBuf::from(path),
+                required: false,
+            },
+            None => Self {
+                path: PathBuf::from(word),
+                required: true,
+            },
+        }
+    }
+}
+
+/// What `atomos-time retain-journal DAYS steered|unsettable
+/// [-]DIRECTORY...` is told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Retained {
+    /// How many days an entry is kept: `journal.keep`.
+    pub days: u32,
+    /// What keeps the machine's clock.
+    pub keeper: Keeper,
+    /// journald's directories.
+    pub directories: Vec<Directory>,
+    /// Where the machine's ID is: `/etc/machine-id` on the machine.
+    pub machine: PathBuf,
+}
+
+/// The share of the filesystem journald lets its files take, as its
+/// manual says its default (`SystemMaxUse=`, `RuntimeMaxUse=`), which
+/// bounds what the retention holds: a tenth, at most 4 GiB.
+const JOURNALD_SHARE: &str = "a tenth of its filesystem and at most 4 GiB, or 64 MiB in memory";
+
+/// `atomos-time retain-journal DAYS steered|unsettable
+/// [-]DIRECTORY...`: the journal kept for `retained`'s days by the clock as
+/// the time service set it (decision 0295) -- in each of its directories,
+/// this machine's journal there, the archived files whose newest entry was
+/// written longer ago removed ([`retention`]), each said.
+///
+/// Judged only by a clock that is set where anything can set it: where the
+/// steerer keeps it, the boot that writes the journal now
+/// ([`retention::running`]) was recorded set -- the steerer grants no step
+/// after that, so `now` lies on the line every later stamp lies on -- or
+/// else the kernel, asked by `clock`, marks the clock synchronised
+/// ([`waiting::synchronised`]); where chrony keeps it, the kernel's mark
+/// alone. A clock not yet set holds every file: what its stamps would
+/// remove is named, with the room it takes and journald's own bound on it,
+/// and the run ends [`HELD`] -- detected and said, never decided here. So
+/// is a file the records cannot date yet, and an active file of an earlier
+/// boot past its days, which journald alone archives. How the running
+/// boot's clock was set is said; a running boot that cannot be named, and
+/// a directory the journal must be in and is not, are warned of.
+pub fn retain_journal(
+    retained: &Retained,
+    clock: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
+    now: u64,
+    journal: &mut dyn Write,
+) -> ExitCode {
+    let machine = match std::fs::read_to_string(&retained.machine) {
+        Ok(machine) => machine.trim().to_owned(),
+        Err(source) => {
+            let error = Error::Unread {
+                path: retained.machine.clone(),
+                source,
+            };
+            say(
+                journal,
+                Priority::Error,
+                format_args!(
+                    "the machine's ID, which names its journal's directory: {}",
+                    said(&error)
+                ),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    // Every directory read before any is judged: the steerer's records in
+    // one date the files of the other.
+    let mut clocks = retention::Clocks::default();
+    let journals = read_journals(&retained.directories, &machine, &mut clocks, journal);
+    let running = retention::running(&journals);
+    let running_set = running.is_some_and(|boot| clocks.set(&boot));
+    if retained.keeper == Keeper::Steerer {
+        said_of_the_running_boot(running, &clocks, journal);
+    }
+    let judged_now = match retained.keeper {
+        Keeper::Nothing => true,
+        Keeper::Steerer if running_set => true,
+        Keeper::Steerer => match clock() {
+            Ok((unsynchronised, maximum_error)) => {
+                atomos_syscall::time::synchronised(unsynchronised, maximum_error)
+            }
+            Err(error) => {
+                say(
+                    journal,
+                    Priority::Error,
+                    format_args!(
+                        "the kernel would not say how the clock stands: {}",
+                        said(&error)
+                    ),
+                );
+                return ExitCode::FAILURE;
+            }
+        },
+    };
+    if !judged_now {
+        let keep = u64::from(retained.days).saturating_mul(retention::DAY);
+        let held: Vec<retention::Waiting> = journals
+            .iter()
+            .flat_map(|(_, kept)| retention::past_by_their_stamps(kept, now, keep))
+            .collect();
+        if held.is_empty() {
+            say(
+                journal,
+                Priority::Notice,
+                "the clock is not set yet: no file of the journal is judged by it",
+            );
+            return ExitCode::SUCCESS;
+        }
+        said_held(
+            &held,
+            "archived files",
+            retained.days,
+            "the clock is not set yet, so no file of the journal is judged by it",
+            "let the machine reach a time server, or run on a hypervisor whose clock it reads \
+             (atomos-time status says what it has heard)",
+            journal,
+        );
+        return ExitCode::from(HELD);
+    }
+    let dating = match retained.keeper {
+        Keeper::Steerer => retention::Dating::Recorded(&clocks),
+        Keeper::Nothing => retention::Dating::Stamped,
+    };
+    removed_and_held(&journals, dating, now, retained.days, running, journal)
+}
+
+/// Each of `journals` judged by `dating` at `now` for `days`: what has
+/// passed its days removed and said, and what is kept although it has --
+/// an archive nothing dates yet, an active file journald never archived --
+/// said with what to do; `running` the boot that writes the journal, where
+/// known. Ends with a failure where a file could not be removed, else
+/// [`HELD`] where any is kept so.
+fn removed_and_held(
+    journals: &[(PathBuf, Vec<retention::Kept>)],
+    dating: retention::Dating<'_>,
+    now: u64,
+    days: u32,
+    running: Option<[u8; 16]>,
+    journal: &mut dyn Write,
+) -> ExitCode {
+    let keep = u64::from(days).saturating_mul(retention::DAY);
+    let mut failed = false;
+    let mut waiting = Vec::new();
+    let mut unarchived = Vec::new();
+    for (_, kept) in journals {
+        let judgement = retention::judged(kept, dating, now, keep, running);
+        for expired in &judgement.expired {
+            failed |= !removed(expired, days, journal);
+        }
+        waiting.extend(judgement.waiting);
+        unarchived.extend(judgement.unarchived);
+    }
+    if !waiting.is_empty() {
+        said_held(
+            &waiting,
+            "archived files",
+            days,
+            "their boots' clocks were never recorded set and no record of the time service \
+             follows them yet, or a clock that was ahead stamped them",
+            "they are dated once a later boot's clock is set; remove them by hand only knowing \
+             when they were written",
+            journal,
+        );
+    }
+    if !unarchived.is_empty() {
+        said_held(
+            &unarchived,
+            "active files",
+            days,
+            "journald has not archived them -- it begins a new file only when it writes to one, \
+             and nothing has written to these since -- and only an archived file is removed here",
+            "journalctl --rotate archives them, and the next run removes them",
+            journal,
+        );
+    }
+    if failed {
+        ExitCode::FAILURE
+    } else if waiting.is_empty() && unarchived.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(HELD)
+    }
+}
+
+/// This machine's journal, `machine` its ID, in each of `directories`
+/// that holds it, read, the steerer's records added to `clocks`; each file
+/// that cannot be read, and a directory the journal must be in and is not,
+/// said.
+fn read_journals(
+    directories: &[Directory],
+    machine: &str,
+    clocks: &mut retention::Clocks,
+    journal: &mut dyn Write,
+) -> Vec<(PathBuf, Vec<retention::Kept>)> {
+    let mut journals = Vec::new();
+    for directory in directories {
+        let path = directory.path.join(machine);
+        if !path.is_dir() {
+            if directory.required {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "{} is not there, where this machine's journal is kept: nothing of it \
+                         is judged",
+                        path.display()
+                    ),
+                );
+            }
+            continue;
+        }
+        let (kept, unread) = retention::read(&path, clocks);
+        for line in unread {
+            say(journal, Priority::Warning, line);
+        }
+        journals.push((path, kept));
+    }
+    journals
+}
+
+/// How the clock of the boot that writes the journal, `running`, was set,
+/// as `clocks` record it, said; or that it is not yet; or that no boot
+/// could be named -- and then only a record that follows a file dates it.
+fn said_of_the_running_boot(
+    running: Option<[u8; 16]>,
+    clocks: &retention::Clocks,
+    journal: &mut dyn Write,
+) {
+    let Some(boot) = running else {
+        say(
+            journal,
+            Priority::Warning,
+            "the boot that writes the journal could not be named -- no active system.journal \
+             was read: a file of a boot never recorded set is dated only by a record that \
+             follows it",
+        );
+        return;
+    };
+    let named = hex::encode(boot);
+    match clocks.first(&boot) {
+        Some(retention::Setting {
+            realtime,
+            stepped: Some(nanoseconds),
+        }) => say(
+            journal,
+            Priority::Info,
+            format_args!(
+                "the running boot {named}'s clock was set by the time service: stepped by \
+                 {nanoseconds} nanoseconds, recorded at {} s since 1970",
+                realtime / 1_000_000
+            ),
+        ),
+        Some(retention::Setting { realtime, .. }) => say(
+            journal,
+            Priority::Info,
+            format_args!(
+                "the running boot {named}'s clock was set by the time service: found right and \
+                 said synchronised at {} s since 1970",
+                realtime / 1_000_000
+            ),
+        ),
+        None => say(
+            journal,
+            Priority::Notice,
+            format_args!(
+                "the running boot {named}'s clock is not recorded set by the time service yet: \
+                 its files wait for its record"
+            ),
+        ),
+    }
+}
+
+/// `expired` removed and said, kept for `days`; whether it is gone.
+fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Write) -> bool {
+    let moment = expired.dated.moment() / 1_000_000;
+    let how = match expired.dated {
+        retention::Dated::Stamped(_) => "as stamped".to_owned(),
+        retention::Dated::Moved { stamp, by } => format!(
+            "stamped {} s since 1970, {} s later by the clock its boot's time service set",
+            stamp / 1_000_000,
+            by / 1_000_000
+        ),
+        retention::Dated::Followed { stamp, .. } => format!(
+            "stamped {} s since 1970 by a clock the time service never set, and written before \
+             the record of a later boot's that follows it",
+            stamp / 1_000_000
+        ),
+        retention::Dated::Named(_) => "as its name says: it could not be read".to_owned(),
+    };
+    match retention::remove(&expired.path) {
+        Ok(retention::Removal::Removed) => say(
+            journal,
+            Priority::Info,
+            format_args!(
+                "removed {}: its newest entry was written {moment} s since 1970 ({how}), more \
+                 than journal.keep's {days} days ago",
+                expired.path.display(),
+            ),
+        ),
+        Ok(retention::Removal::Gone) => {}
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!(
+                    "{} could not be removed: {}",
+                    expired.path.display(),
+                    said(&error)
+                ),
+            );
+            return false;
+        }
+    }
+    true
+}
+
+/// The files `held` -- `what` they are -- kept although their stamps say
+/// `days` have passed, said with `why`, the room they take, journald's own
+/// bound on it and what to do: a warning, never a removal.
+fn said_held(
+    held: &[retention::Waiting],
+    what: &str,
+    days: u32,
+    why: &str,
+    what_to_do: &str,
+    journal: &mut dyn Write,
+) {
+    let bytes: u64 = held.iter().map(|file| file.size).sum();
+    let files: Vec<String> = held
+        .iter()
+        .map(|file| {
+            format!(
+                "{} (stamped {} s since 1970)",
+                file.path.display(),
+                file.stamped / 1_000_000
+            )
+        })
+        .collect();
+    say(
+        journal,
+        Priority::Warning,
+        format_args!(
+            "{} {what} of the journal, {bytes} bytes, are past journal.keep's {days} days by \
+             their stamps and kept: {why}. journald removes the oldest of its files \
+             itself once all of them take its share, {JOURNALD_SHARE}, so they never fill it. \
+             What to do: {what_to_do}. Kept: {}",
+            held.len(),
+            files.join(", ")
+        ),
+    );
+}
+
 /// `atomos-time steer`: every connection to `listener` -- the socket
 /// systemd made at [`Context::socket`] -- answered in turn, from the
 /// socket's owner alone: the synchronising process's account, which
@@ -445,11 +869,9 @@ fn said_of(
             Priority::Warning,
             format_args!("refused {request}: {}", said(&refusal)),
         ),
-        (Request::Step(nanoseconds), Reply::Applied(_), _) => say(
-            journal,
-            Priority::Notice,
-            format_args!("the clock stepped by {nanoseconds} nanoseconds"),
-        ),
+        (Request::Step(nanoseconds), Reply::Applied(_), _) => {
+            say(journal, Priority::Notice, Record::Stepped(nanoseconds));
+        }
         (Request::Raise { to }, Reply::Applied(_), Some(by)) => say(
             journal,
             Priority::Notice,
@@ -461,11 +883,7 @@ fn said_of(
         ),
         (Request::Leap(leap), Reply::Applied(_), _) if *told != Some(leap) => {
             *told = Some(leap);
-            say(
-                journal,
-                Priority::Info,
-                format_args!("the clock is now {}", Request::Leap(leap)),
-            );
+            say(journal, Priority::Info, Record::Now(leap));
         }
         _ => {}
     }
@@ -595,5 +1013,35 @@ mod tests {
              <6>atomos-time: the clock is now unsynchronised\n"
         );
         assert_eq!(steerer.kernel().0.len(), 6, "every state told the kernel");
+    }
+
+    #[test]
+    fn a_file_dated_by_a_later_boot_s_record_is_said_so_when_it_goes() {
+        // Decision 0295: a boot never recorded set is dated by the first
+        // record that follows it in its sequence; its removal says both its
+        // own stamp and that record's moment, the one it was judged by.
+        let directory = tempfile::TempDir::new().expect("a directory");
+        let path = directory.path().join("system@never-set.journal");
+        std::fs::write(&path, b"").expect("written");
+        let expired = crate::retention::Expired {
+            path: path.clone(),
+            dated: crate::retention::Dated::Followed {
+                stamp: 1_000_000_000_000,
+                record: 1_700_000_000_000_000,
+            },
+        };
+        let mut journal = Vec::new();
+        assert!(super::removed(&expired, 7, &mut journal));
+        assert!(!path.exists());
+        assert_eq!(
+            String::from_utf8(journal).expect("text"),
+            format!(
+                "<6>atomos-time: removed {}: its newest entry was written 1700000000 s since 1970 \
+                 (stamped 1000000 s since 1970 by a clock the time service never set, and \
+                 written before the record of a later boot's that follows it), more than \
+                 journal.keep's 7 days ago\n",
+                path.display()
+            )
+        );
     }
 }

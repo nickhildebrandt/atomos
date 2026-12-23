@@ -934,7 +934,7 @@ can test.
 | `atomos-password-policy` | The one password policy (decision 0270): NIST SP 800-63B-4's rules for a password a person chooses, its normal form, the shipped list of compromised passwords looked up by fingerprint, and the per-account wait after failed attempts, kept on disk |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
-| `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks |
+| `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
 | `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers |
 | `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
@@ -6753,14 +6753,16 @@ the `account` module — the backup's restore as `atomos-restore`. **Root is
 only ever without a network**: where there is no other way, a service runs as
 root, and that is a **case**, never a name — a closed list in the unit
 module, each argued there and said in the unit it writes: what makes a
-pool or a dataset, what keeps the SSH host key sealed to the TPM, the keyring and its early half, which hold the vault's keys
-(Q-115, Q-399), systemd's password agent on the serial line, and the
-updater's units, whose slots, ESP, TPM and firmware variables are root's.
-Root adds ownership and nothing else; its powers stay the capabilities it
-is granted, under the whole baseline, and it opens no socket of any family
-(`RestrictAddressFamilies=none`) but where its case answers or asks over a
-local one and says why -- the keyring, its early half and the password
-agent, `AF_UNIX` alone, never the network. systemd and
+pool or a dataset, what removes the journal's files once `journal.keep` has
+passed, from journald's directories, which are root's (decision 0295), what
+keeps the SSH host key sealed to the TPM, the keyring and its early half,
+which hold the vault's keys (Q-115, Q-399), systemd's password agent on the
+serial line, and the updater's units, whose slots, ESP, TPM and firmware
+variables are root's. Root adds ownership and nothing else; its powers stay
+the capabilities it is granted, under the whole baseline, and it opens no
+socket of any family (`RestrictAddressFamilies=none`) but where its case
+answers or asks over a local one and says why -- the keyring, its early half
+and the password agent, `AF_UNIX` alone, never the network. systemd and
 D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting

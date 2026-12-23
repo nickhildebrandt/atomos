@@ -1291,6 +1291,9 @@ name = "atomos-journal"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-testkit",
+ "hex",
+ "proptest",
  "tempfile",
  "thiserror",
 ]
@@ -2665,6 +2668,7 @@ dependencies = [
  "atomos-time-record",
  "atomos-version",
  "atomos-yaml",
+ "hex",
  "jiff",
  "libtest-mimic",
  "proptest",
