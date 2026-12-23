@@ -30,9 +30,15 @@
 //! again byte for byte. Nothing else is in it: no comment, no blank line.
 //!
 //! **Who may be granted what, and by whom** ([`Origin`]). The project
-//! grants apps and the image's services, by their identity; it denies
-//! nothing, since what it does not grant a service does not have and an
-//! app is asked for. A person grants and denies apps, the person's own
+//! grants by identity and denies nothing -- it never sets, or presupposes,
+//! a person's privacy (the owner, 2026-12-22, ~22:31) --, and what it may
+//! grant depends on the machine ([`Machine`]). On a machine with persons
+//! the person at it alone allows an app anything and anybody a sensor
+//! ([`Resource::senses`]), so the project grants the image's services what
+//! is no sensor and nothing else ([`Refused::Privacy`]): the build refuses
+//! the rest. On a machine without a person -- a camera appliance, a kiosk
+//! with no login -- the project declares what its apps and services reach,
+//! as of any other device. A person grants and denies apps, the person's own
 //! units and programs, and never a service, which the person's word does
 //! not reach, nor a subject nothing names again -- a unit whose name
 //! systemd made up, an unlinked program ([`Subject::remembered`]) --, which
@@ -54,12 +60,24 @@ pub const SIZE: usize = 4 << 20;
 /// Bytes of an object's name at most.
 pub const OBJECT: usize = 255;
 
+/// Whether persons use a machine: what the project may grant on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Machine {
+    /// A person sits at it: a desktop, a laptop. The person at it alone
+    /// allows an app anything and anybody a sensor.
+    WithPersons,
+    /// No person uses it: a server, a camera appliance, a kiosk with no
+    /// login. The project declares what its programs reach.
+    WithoutPerson,
+}
+
 /// Whose table it is, which says who may be granted what in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
-    /// The project's, written by the build into the signed image: grants
-    /// alone, for apps and services.
-    Project,
+    /// The project's, written by the build into the signed image for a
+    /// machine of this kind: grants alone, for apps and services, as the
+    /// machine allows ([`Machine`]).
+    Project(Machine),
     /// A person's, written by the permission service on the person's
     /// answer: grants and denials, for apps, units and programs.
     Person,
@@ -121,6 +139,18 @@ pub enum Refused {
     /// an unlinked program --, in a person's table.
     #[error("{0} is named by nothing that names it again, and is asked only this time: never kept")]
     Unremembered(Subject),
+    /// A person's privacy in the project's table of a machine with
+    /// persons: anything of an app's, a sensor of anybody's.
+    #[error(
+        "{subject} {resource} is the person's privacy, which the person at the machine alone \
+         allows: no project grants or denies it on a machine with persons"
+    )]
+    Privacy {
+        /// The subject.
+        subject: Subject,
+        /// The resource.
+        resource: Resource,
+    },
     /// A denial in the project's table.
     #[error("{origin} grants, and denies nothing: what it does not grant is asked for")]
     Denial {
@@ -206,7 +236,7 @@ impl Origin {
     #[must_use]
     pub fn takes(self, subject: &Subject) -> bool {
         match self {
-            Self::Project => matches!(subject.kind(), Kind::App | Kind::Service),
+            Self::Project(_) => matches!(subject.kind(), Kind::App | Kind::Service),
             Self::Person => subject.kind() != Kind::Service,
         }
     }
@@ -215,7 +245,10 @@ impl Origin {
 impl fmt::Display for Origin {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Project => "the project's table",
+            Self::Project(Machine::WithPersons) => "the project's table of a machine with persons",
+            Self::Project(Machine::WithoutPerson) => {
+                "the project's table of a machine without a person"
+            }
             Self::Person => "a person's table",
         })
     }
@@ -408,7 +441,8 @@ impl Table {
     /// # Errors
     ///
     /// [`Refused`] for an answer the resource does not take, a subject the
-    /// table's origin grants nothing, and a denial in the project's.
+    /// table's origin grants nothing, a person's privacy in the project's
+    /// table of a machine with persons, and a denial in the project's.
     pub fn set(&mut self, key: Key, answer: Answer) -> Result<(), Refused> {
         if !answer.fits(key.resource) {
             return Err(Refused::Answer {
@@ -425,7 +459,15 @@ impl Table {
         if self.origin == Origin::Person && !key.subject.remembered() {
             return Err(Refused::Unremembered(key.subject));
         }
-        if self.origin == Origin::Project && answer == Answer::Denied {
+        if self.origin == Origin::Project(Machine::WithPersons)
+            && (key.subject.kind() == Kind::App || key.resource.senses())
+        {
+            return Err(Refused::Privacy {
+                subject: key.subject,
+                resource: key.resource,
+            });
+        }
+        if matches!(self.origin, Origin::Project(_)) && answer == Answer::Denied {
             return Err(Refused::Denial {
                 origin: self.origin,
             });
@@ -525,7 +567,7 @@ fn is_object(resource: Resource, name: &str) -> bool {
 mod tests {
     use std::str::FromStr as _;
 
-    use super::{Answer, Error, Key, Origin, Refused, SIZE, Table};
+    use super::{Answer, Error, Key, Machine, Origin, Refused, SIZE, Table};
     use crate::resource::{Access, Resource};
     use crate::subject::Subject;
 
@@ -560,9 +602,10 @@ mod tests {
 
     #[test]
     fn an_empty_input_is_an_empty_table() {
-        let table = Table::read(b"", Origin::Project).unwrap();
+        let attended = Origin::Project(Machine::WithPersons);
+        let table = Table::read(b"", attended).unwrap();
         assert!(table.is_empty());
-        assert_eq!(table.origin(), Origin::Project);
+        assert_eq!(table.origin(), attended);
         assert_eq!(table.written(), "");
     }
 
@@ -773,12 +816,18 @@ mod tests {
         );
     }
 
+    /// Requirement: on a machine without a person the project declares what
+    /// its apps and services reach, and denies nothing (decision 0274; the
+    /// owner, 2026-12-22, ~22:29 and ~22:31). Technique: one grant of each
+    /// subject kind the project may name, and each it may not. Oracle: the
+    /// decision's text.
     #[test]
-    fn the_project_grants_apps_and_services_alone_and_denies_nothing() {
-        let project = "app:org.gnome.Weather location approximate\n\
-                       service:atomos-forecasts.service location precise\n";
+    fn the_project_declares_apps_and_services_of_a_machine_without_a_person() {
+        let unattended = Origin::Project(Machine::WithoutPerson);
+        let project = "app:org.example.Kiosk location approximate\n\
+                       service:doorbell.service camera allowed\n";
         assert_eq!(
-            Table::read(project.as_bytes(), Origin::Project)
+            Table::read(project.as_bytes(), unattended)
                 .unwrap()
                 .written(),
             project
@@ -788,18 +837,75 @@ mod tests {
             "program:/a camera allowed\n",
         ] {
             assert!(matches!(
-                Table::read(consent.as_bytes(), Origin::Project),
+                Table::read(consent.as_bytes(), unattended),
                 Err(Error::Refused {
                     source: Refused::Subject { .. },
                     ..
                 })
             ));
         }
-        let error = Table::read(b"app:a.b camera denied\n", Origin::Project).unwrap_err();
+        let error = Table::read(b"app:a.b camera denied\n", unattended).unwrap_err();
         assert_eq!(
             atomos_error::said(&error),
-            "line 1: the project's table grants, and denies nothing: what it does not grant \
-             is asked for"
+            "line 1: the project's table of a machine without a person grants, and denies \
+             nothing: what it does not grant is asked for"
+        );
+    }
+
+    /// Requirement: on a machine with persons a project never sets a
+    /// person's privacy -- no app's anything, nobody's sensor, granted or
+    /// denied -- and the build refuses it saying why (the owner,
+    /// 2026-12-22, ~22:29 and ~22:31). Technique: each resource for an app
+    /// and for a service, granted and denied. Oracle: his words -- the
+    /// person at the machine alone allows an app, and a sensor of anyone's.
+    #[test]
+    fn a_project_sets_no_person_s_privacy_on_a_machine_with_persons() {
+        let attended = Origin::Project(Machine::WithPersons);
+        for resource in Resource::ALL {
+            let object = if resource == Resource::Secrets {
+                " app:a.b"
+            } else if resource.per_object() {
+                " d1"
+            } else {
+                ""
+            };
+            for subject in ["app:org.example.Conference", "service:a.service"] {
+                for answer in ["allowed", "denied"] {
+                    let answer = if resource.coarsens() && answer == "allowed" {
+                        "precise"
+                    } else {
+                        answer
+                    };
+                    let line = format!("{subject} {resource} {answer}{object}\n");
+                    let read = Table::read(line.as_bytes(), attended);
+                    let private = subject.starts_with("app:") || resource.senses();
+                    let refused = matches!(
+                        read,
+                        Err(Error::Refused {
+                            source: Refused::Privacy { .. },
+                            ..
+                        })
+                    );
+                    assert_eq!(refused, private, "{line}");
+                    if !private {
+                        assert_eq!(read.is_ok(), answer != "denied", "{line}");
+                    }
+                }
+            }
+        }
+        let error =
+            Table::read(b"app:org.example.Conference camera allowed\n", attended).unwrap_err();
+        assert_eq!(
+            atomos_error::said(&error),
+            "line 1: app:org.example.Conference camera is the person's privacy, which the person \
+             at the machine alone allows: no project grants or denies it on a machine with persons"
+        );
+        let services = "service:atomos-backup.service devices allowed usb:0781:5583\n";
+        assert_eq!(
+            Table::read(services.as_bytes(), attended)
+                .unwrap()
+                .written(),
+            services
         );
     }
 

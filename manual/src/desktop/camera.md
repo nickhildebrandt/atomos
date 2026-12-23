@@ -11,11 +11,13 @@ one plugged in by USB. It is a Rust port of GNOME Camera.
 
 ## Allow the camera
 
-The first time Camera opens, the system asks whether it may use the
-camera. Camera never opens a camera device itself: it asks the system's
-camera portal, which keeps your answer, and receives only the cameras,
-nothing else of your sound and video. If you said no, the window says
-**Missing Camera Permission**; allow it in Settings. Where no camera is
+The camera is yours to allow
+([Camera, microphone, location and the screen](index.md#camera-microphone-location-and-the-screen)).
+Camera never opens a camera device itself: it asks the system's camera
+portal, and receives only the cameras, nothing else of your sound and
+video. The question that asks you whether Camera may use the camera comes
+with atomos's protected dialog, which is not built yet; until it is, the
+camera is refused, and the window says **Missing Camera Permission**. Where no camera is
 connected, the window says **No Camera Found**, and shows the camera as
 soon as you plug one in.
 

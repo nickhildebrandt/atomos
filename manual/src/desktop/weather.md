@@ -143,8 +143,12 @@ every half hour, and never more often than that.
 With **Automatic location** on, the switch of the current location's
 row, Weather asks the desktop's location portal where the computer is,
 at a city's accuracy, and shows the weather there, named after the
-nearest city. The portal asks you first; what you allow there decides
-how precise the position may be. Where the current location was shown
+nearest city. The location is yours to allow
+([Camera, microphone, location and the screen](index.md#camera-microphone-location-and-the-screen)),
+and what you allow decides how precise the position may be. The question
+comes with atomos's protected dialog, which is not built yet; until it
+is, the location is refused, and the row says the current location is
+not available. Where the current location was shown
 last, Weather shows your first place at once and changes to the current
 location when the portal answers. Where no portal answers, the row says
 the current location is not available. Weather asks the portal only

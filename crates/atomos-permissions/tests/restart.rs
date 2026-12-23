@@ -14,11 +14,17 @@ use atomos_permissions::history::{History, Record};
 use atomos_permissions::once::Once;
 use atomos_permissions::resource::{Access, Resource};
 use atomos_permissions::subject::Subject;
-use atomos_permissions::table::{Key, Origin, Table};
+use atomos_permissions::table::{Key, Machine, Origin, Table};
 
-/// What the build writes into the image.
-const PROJECT: &str = "app:org.gnome.Weather location approximate\n\
-                       service:atomos-forecasts.service location precise\n";
+/// What the build writes into the image of a machine with persons: what the
+/// project grants the image's services that is no person's privacy.
+const PROJECT: &str = "service:atomos-alarms.service notifications allowed\n";
+
+/// The project's table of a machine with persons, as a start reads it.
+fn project() -> Table {
+    Table::read(PROJECT.as_bytes(), Origin::Project(Machine::WithPersons))
+        .expect("the project's table")
+}
 
 /// The second the first run's uses begin.
 const USED: u64 = 1_766_400_030;
@@ -47,7 +53,15 @@ fn asked() -> [Key; 5] {
     ]
 }
 
-/// The image's forecast service's key.
+/// The image's alarm service's key, which the project grants.
+fn alarms() -> Key {
+    let service = "service:atomos-alarms.service".parse().expect("a service");
+    Key::new(service, Resource::Notifications, None).expect("a key")
+}
+
+/// The image's forecast service's location, which on a machine with
+/// persons no project grants (the owner, 2026-12-22, ~22:29) and nobody is
+/// asked for.
 fn forecasts() -> Key {
     let service = "service:atomos-forecasts.service"
         .parse()
@@ -94,10 +108,10 @@ fn first_run(project: &Table) -> (Table, Once, History) {
 
 #[test]
 fn what_the_person_answered_is_decided_alike_after_a_restart() {
-    let project = Table::read(PROJECT.as_bytes(), Origin::Project).expect("the project's table");
+    let project = project();
     let (person, once, _) = first_run(&project);
     let [maps, snapshot, recorder, unlinked, wallet] = asked();
-    let kept = [&maps, &snapshot, &recorder, &forecasts()];
+    let kept = [&maps, &snapshot, &recorder, &alarms(), &forecasts()];
     let before: Vec<Verdict> = kept
         .iter()
         .map(|key| decided(&project, &person, &once, key))
@@ -109,6 +123,7 @@ fn what_the_person_answered_is_decided_alike_after_a_restart() {
             Verdict::Denied,
             Verdict::Granted(Access::Whole, Source::Person),
             Verdict::Granted(Access::Whole, Source::Project),
+            Verdict::Denied,
         ]
     );
     let person = Table::read(person.written().as_bytes(), Origin::Person).expect("read again");
@@ -129,8 +144,7 @@ fn what_the_person_answered_is_decided_alike_after_a_restart() {
 
 #[test]
 fn the_person_s_table_and_history_are_written_as_their_one_text() {
-    let project = Table::read(PROJECT.as_bytes(), Origin::Project).expect("the project's table");
-    let (person, _, history) = first_run(&project);
+    let (person, _, history) = first_run(&project());
     assert_eq!(
         person.written(),
         "app:org.gnome.Maps location approximate\n\
@@ -162,4 +176,33 @@ fn the_person_s_table_and_history_are_written_as_their_one_text() {
             ),
         ]
     );
+}
+
+/// Requirement: a build that grants a sensor, or anything of an app's, on a
+/// machine with persons fails, saying why (the owner, 2026-12-22, ~22:29
+/// and ~22:31). Technique: the project's table as the build would write
+/// it, read as a start reads it. Oracle: his words -- the person at the
+/// machine alone allows them, and no project sets a person's privacy.
+#[test]
+fn a_build_granting_a_person_s_privacy_on_a_machine_with_persons_is_refused() {
+    let attended = Origin::Project(Machine::WithPersons);
+    for (written, said) in [
+        (
+            "app:org.gnome.Weather location approximate\n",
+            "line 1: app:org.gnome.Weather location is the person's privacy",
+        ),
+        (
+            "service:atomos-forecasts.service location precise\n",
+            "line 1: service:atomos-forecasts.service location is the person's privacy",
+        ),
+    ] {
+        let error = Table::read(written.as_bytes(), attended).expect_err(written);
+        let whole = atomos_error::said(&error);
+        assert!(whole.starts_with(said), "{whole}");
+        let unattended = Origin::Project(Machine::WithoutPerson);
+        assert!(
+            Table::read(written.as_bytes(), unattended).is_ok(),
+            "{written}"
+        );
+    }
 }
