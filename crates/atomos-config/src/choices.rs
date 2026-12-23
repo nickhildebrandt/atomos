@@ -33,8 +33,8 @@ use atomos_yaml::Spanned;
 use crate::error::{Error, Location};
 use crate::project::{Entry, Instances, MachineFile, Project};
 use crate::schema::backup::Holds;
-use crate::schema::journal::Journal;
 use crate::schema::networks::{Internet, Isolation};
+use crate::schema::retention::{Class, Periods, Retention};
 use crate::schema::units::{Duration, Share};
 use crate::schema::wireguard::Tunnel;
 use crate::schema::{Sleep, Target, at};
@@ -78,7 +78,7 @@ pub const TIME_SERVERS: [&str; 4] = [
 pub struct Missing {
     /// The file it is to be written in.
     pub path: String,
-    /// The field, as the file writes its path: `journal.keep`.
+    /// The field, as the file writes its path: `retention.security_evidence`.
     pub field: String,
     /// The line it goes after: the file's last, for a field of the file's
     /// top; its entry's name, for a field of an entry. Zero for a file
@@ -111,8 +111,6 @@ pub enum Fill {
     Locale(usize, String),
     /// Its `sleep`.
     Sleep(usize, Sleep),
-    /// Its `journal.keep`, in days.
-    Journal(usize, u32),
     /// Its `file_cache`, in hundredths.
     FileCache(usize, u8),
     /// `holds: state` on its pool of that index.
@@ -139,6 +137,8 @@ pub enum Fill {
     BackupEvery(u64),
     /// The project's `backup.keep`, in days.
     BackupKeep(u64),
+    /// The project's `retention` block: each class's period, in days.
+    Retention(Vec<(Class, u64)>),
     /// The `tunnel` of a peer: the network's index in the project's, and
     /// the peer's in its tunnel's.
     Tunnel(usize, usize, Tunnel),
@@ -223,8 +223,9 @@ pub struct Chosen {
     pub locale: Spanned<String>,
     /// `sleep`, where it provides nothing.
     pub sleep: Option<Spanned<Sleep>>,
-    /// `journal`.
-    pub journal: Spanned<Journal>,
+    /// Its project's `retention`: the periods of the classes it keeps,
+    /// the journal's among them.
+    pub retention: Periods,
     /// `file_cache`, where it has a pool.
     pub file_cache: Option<Spanned<Share>>,
     /// Its project's `proprietary`.
@@ -404,23 +405,6 @@ impl Asked<'_> {
                 Fill::Locale(index, LOCALE.to_owned()),
             )
         });
-        let journal = written(machine.journal.as_ref(), missing, || {
-            let days = crate::schema::journal::RECOMMENDED;
-            self.top(
-                "journal.keep",
-                (
-                    format!(
-                        "journal: {{ keep: {days}d }}  # incidents surface late; nothing \
-                         personal is kept longer than needed"
-                    ),
-                    format!("{days}d"),
-                ),
-                "an intrusion is commonly found weeks after it began, and the journal names \
-                 people, whom data minimisation keeps no longer than needed (the BSI's minimum \
-                 standard for logging, 2024)",
-                Fill::Journal(index, days),
-            )
-        });
         let sleep = self.sleep(missing)?;
         let file_cache = self.file_cache(missing)?;
         self.state(missing)?;
@@ -428,14 +412,15 @@ impl Asked<'_> {
         self.shells(missing);
         // The project's, said once where it is missing (`project_choices`).
         let proprietary = self.project.proprietary.clone();
+        let retention = periods(self.project);
         Ok(
-            match (site, target, keyboard, locale, journal, proprietary) {
+            match (site, target, keyboard, locale, retention, proprietary) {
                 (
                     Some(site),
                     Some(target),
                     Some(keyboard),
                     Some(locale),
-                    Some(journal),
+                    Some(retention),
                     Some(proprietary),
                 ) => Some(Chosen {
                     timezone: site.timezone.clone(),
@@ -444,7 +429,7 @@ impl Asked<'_> {
                     keyboard,
                     locale,
                     sleep,
-                    journal,
+                    retention,
                     file_cache,
                     proprietary,
                 }),
@@ -837,6 +822,7 @@ fn project_choices(
 ) -> Result<Option<BackupDays>, Error> {
     sites(project, path, missing);
     proprietary(project, path, missing);
+    retention(project, path, missing)?;
     time(project, path, read, missing);
     threats(project, path, read, missing)?;
     location(project, path, read, missing)?;
@@ -938,6 +924,95 @@ fn proprietary(project: &Project, path: &str, missing: &mut Vec<Missing>) {
         command: "atomos project set proprietary=true".to_owned(),
         fill: Fill::Proprietary(true),
     });
+}
+
+/// The classes the project keeps a kind of data of ([`Class::kept`]),
+/// whose periods it writes.
+fn kept_classes() -> Vec<Class> {
+    Class::ALL
+        .into_iter()
+        .filter(|class| class.kept())
+        .collect()
+}
+
+/// The project's `retention` (decision 0160): each class's period, a choice
+/// written where the project keeps a kind of data of the class
+/// ([`Class::kept`]) -- the security evidence's in every project, its
+/// machines keeping their journals -- and refused where it keeps none, a
+/// period nothing keeps by doing nothing (§11b). Every kept class the
+/// block leaves out is said in `missing`, the whole block where it is
+/// missing whole ([`Retention::unwritten`]).
+fn retention(project: &Project, path: &str, missing: &mut Vec<Missing>) -> Result<(), Error> {
+    let kept = kept_classes();
+    if let Some(block) = project.retention.as_ref() {
+        for class in Class::ALL.into_iter().filter(|class| !kept.contains(class)) {
+            if let Some(period) = block.value.written(class) {
+                return Err(refused(
+                    path,
+                    at(period),
+                    &format!("retention.{}", class.key()),
+                    (
+                        &format!(
+                            "a period for {}, which nothing the project keeps",
+                            class.word()
+                        ),
+                        "a period for each class the project keeps a kind of data of",
+                    ),
+                    class.kept_by().to_owned(),
+                    "take it out: a period nothing keeps by does nothing, and the line comes \
+                     back with what keeps the class",
+                ));
+            }
+        }
+    }
+    let Some(unwritten) = Retention::unwritten(project.retention.as_ref(), &kept, project.ends)
+    else {
+        return Ok(());
+    };
+    let classes = unwritten.classes;
+    missing.push(Missing {
+        path: path.to_owned(),
+        field: unwritten.field,
+        after: unwritten.after,
+        text: unwritten.text,
+        recommended: Some(
+            classes
+                .iter()
+                .map(|class| format!("{} {}d", class.word(), class.recommended()))
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+        why: classes
+            .iter()
+            .map(|class| class.source())
+            .collect::<Vec<_>>()
+            .join("; "),
+        command: format!(
+            "atomos project set {}",
+            classes
+                .iter()
+                .map(|class| format!("retention.{}={}d", class.key(), class.recommended()))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        fill: Fill::Retention(
+            classes
+                .iter()
+                .map(|class| (*class, class.recommended()))
+                .collect(),
+        ),
+    });
+    Ok(())
+}
+
+/// The project's periods, settled: where its `retention` writes the
+/// period of every class it keeps; none while one is missing, which
+/// [`retention`] says.
+fn periods(project: &Project) -> Option<Periods> {
+    Periods::settled(
+        project.retention.as_ref().map(|block| &block.value),
+        &kept_classes(),
+    )
 }
 
 /// The project's `time.servers`, where a machine of it takes time from the

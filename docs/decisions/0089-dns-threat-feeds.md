@@ -48,6 +48,10 @@ allowances and off switch); the virtual-machine scenario waiting for stage 3
 >   works-council note stays. *(Amended 2026-12-22: journald seals nothing
 >   until atomos's own sealer, roadmap M4.123, which seals the journal
 >   likewise and takes over its retention; the reason stands.)*
+>   **2026-12-23** (M7.51 built): `journal.keep` is gone; the journal, and
+>   the refusal lines in it, are kept for the project's
+>   `retention.security_evidence` until roadmap M7.69 keeps the lines apart
+>   under the personal detail's period.
 
 > **Reopened 2026-12-23** (Nick, voice, 07:20, D-20261223-0720-4): whether
 > the newest systemd's own sealing seals the journal well enough is tested

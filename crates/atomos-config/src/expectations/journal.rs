@@ -168,7 +168,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ),
             id: "journal:keep".to_owned(),
             level: Level::Two,
-            origin: Origin::declared("journal.keep", config.journal.value.keep.defined.line()),
+            origin: Origin::in_the_project(
+                "retention.security_evidence",
+                Some(config.retention.security_evidence.at.line),
+            ),
             check: is("MaxRetentionSec", &format!("{}d", config.journal_keeps())),
         },
     ];

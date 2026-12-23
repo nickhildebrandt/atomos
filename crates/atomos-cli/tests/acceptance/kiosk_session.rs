@@ -108,7 +108,6 @@ fn configuration() -> String {
          '--override=colors.background={red:02x}{green:02x}{blue:02x}', --, /usr/bin/sleep, \
          infinity]\n  display: graphical\n  administrator_key: {key}\n  blank_after: {blank}\n\
          target: installation\n\
-         journal: {{ keep: 90d }}\n\
          sleep: allowed\n\
          ssh:\n  reachable_from: [office]\n  users:\n    - user: root\n      keys: [generate]\n\
          acknowledge:\n  - warning: root-over-ssh\n    because: the test reads the kiosk as \

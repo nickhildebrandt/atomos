@@ -141,7 +141,7 @@ fn an_unknown_top_level_field_is_rejected() {
 fn an_unknown_field_inside_a_block_is_rejected() {
     let source = indoc! {"
         keyboard: de
-        journal:
+        ssh:
           kep: 30d
     "};
     let error = alone(source).expect_err("a typo must not be ignored");
@@ -278,7 +278,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
         ),
         (
             machine_file,
-            "journal: [de]\n",
+            "ssh: [de]\n",
             "expected `key: value` lines here",
         ),
         (machine_file, "packages: vim\n", "expected a list here"),

@@ -1250,7 +1250,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     );
     assert!(
         every.contains(
-            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 30)"
+            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 32)"
         ),
         "{every}"
     );
