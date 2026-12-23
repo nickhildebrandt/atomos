@@ -197,7 +197,12 @@ The session:
   the socket, mode 0660, which the compositor opens to its group --
   `connect(2)` asks write permission on it -- while everything else it
   makes stays its own (`UMask=0077`). The one logind makes under
-  `/run/user` comes after it and is not there inside it.
+  `/run/user` comes after it and is not there inside it. The unit starts
+  `/usr/lib/atomos/atomos-compositor` itself, no wrapper in front of it,
+  and systemd names the directory to it in `$RUNTIME_DIRECTORY`; the
+  session's `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`, which PAM
+  sets last of all to what the confinement hides, systemd takes out again
+  (`UnsetEnvironment=`, applied after PAM), as in every session's unit.
 - **The compositor reaches no network**: local and netlink sockets in the
   machine's network namespace alone -- the program talks to it over its
   socket, and udev says over netlink that a screen or a keyboard came or
@@ -384,7 +389,7 @@ in-memory image with a stand-in for the sandbox:
 | An application's kiosk installs every package the compositor runs on and none of the desktop's own — no toolkit, theme, sound or app library | The compositor alone, no shell, no app (the owner, 2026-12-22) |
 | The PAM service registers the session with logind and asks for no password | Nobody types into it |
 | The policy is JSON, with no comment on top, and takes away developer tools, downloads, the password manager, extensions, safe-browsing lookups, metrics, the camera, every device chooser, Cast, the way past a certificate warning and component updates | What a kiosk has no use for |
-| The kiosk's unit starts the compositor through its own runtime directory with `--kiosk` and nothing after it, as `atomos-kiosk-screen` and never the program's account, in a session on the first console, `notify`, watched for ten seconds, started again whatever ended it with a backoff and no start limit, its runtime directory its group's to enter and its umask the baseline's, Mesa's interpreting renderer, wanting the program's unit; no input device, card or render node bound in, even with a graphics driver, no network, nothing of the browser's or of the program's state, no PID namespace of its own, no administrator's key and no blanking unless written | The compositor has the screen and starts nothing |
+| The kiosk's unit starts the compositor itself, its runtime directory the unit's, which systemd names to it, and PAM's runtime directory and bus taken out again, with `--kiosk` and nothing after it, as `atomos-kiosk-screen` and never the program's account, in a session on the first console, `notify`, watched for ten seconds, started again whatever ended it with a backoff and no start limit, its runtime directory its group's to enter and its umask the baseline's, Mesa's interpreting renderer, wanting the program's unit; no input device, card or render node bound in, even with a graphics driver, no network, nothing of the browser's or of the program's state, no PID namespace of its own, no administrator's key and no blanking unless written | The compositor has the screen and starts nothing |
 | A graphical kiosk makes the compositor's account, a service account with no home and no shell, and its group; the program's unit runs as the block's account in that group. A kiosk on the console makes none | Least privilege per program (§12b) |
 | The program's unit starts the browser — not Debian's wrapper, and without the time from Google — as the account, in the compositor's account's group, the first of a PID namespace of its own, bound to the compositor's unit and after it, told the compositor's socket, `simple`, started again with the same backoff and no start limit, with the browser's case, the page last; no session, console, input or card, no runtime directory of its own, the render node granted under the closed device policy only with a graphics driver, never the card's primary node, no `/dev` of its own taken away and handed back; never `--no-sandbox`, no `GALLIUM_DRIVER` | The program apart from the compositor |
 | The administrator's key and the blanking reach the compositor's command line as written, the duration in seconds, and each is an input of the step, so that a change of either is a change of the plan | What leads out, and how long the screen is lit |
