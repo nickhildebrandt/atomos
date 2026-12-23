@@ -45,7 +45,7 @@ fn a_token_is_answered_with_what_it_was_asked_for_and_handed_back_once() {
     let surface = world.surface();
     let request = activation.get_activation_token(&world.queue(), ());
     request.set_serial(7, &world.seat);
-    request.set_app_id("org.atomos.TextEditor".to_owned());
+    request.set_app_id("de.ts13.atomos.TextEditor".to_owned());
     request.set_surface(&surface);
     request.commit();
     let answered = tokens(world.heard());
@@ -62,7 +62,7 @@ fn a_token_is_answered_with_what_it_was_asked_for_and_handed_back_once() {
         asked.serial.as_ref().map(|(serial, _)| *serial),
         Some(Serial::from(7))
     );
-    assert_eq!(asked.app_id.as_deref(), Some("org.atomos.TextEditor"));
+    assert_eq!(asked.app_id.as_deref(), Some("de.ts13.atomos.TextEditor"));
     let on_server: ServerSurface = world.on_server(&surface);
     assert_eq!(asked.surface.as_ref(), Some(&on_server));
     assert_eq!(asked.access, Access::Public);
@@ -75,7 +75,7 @@ fn a_token_is_answered_with_what_it_was_asked_for_and_handed_back_once() {
     activation.activate(token.clone(), &shown);
     world.assert_served();
     let (data, activated) = world.server.activations.last().expect("an activation");
-    assert_eq!(data.app_id.as_deref(), Some("org.atomos.TextEditor"));
+    assert_eq!(data.app_id.as_deref(), Some("de.ts13.atomos.TextEditor"));
     assert_eq!(activated, &world.on_server::<ServerSurface>(&shown));
     // Used once, it is gone.
     activation.activate(token.clone(), &shown);
@@ -138,7 +138,7 @@ fn a_request_changed_or_committed_after_its_commit_is_already_used() {
         request.commit();
         match change {
             0 => request.set_serial(1, &world.seat),
-            1 => request.set_app_id("org.atomos.Calculator".to_owned()),
+            1 => request.set_app_id("de.ts13.atomos.Calculator".to_owned()),
             2 => request.set_surface(&surface),
             _ => request.commit(),
         }
@@ -187,7 +187,7 @@ fn a_client_past_its_bound_ends_its_own_oldest_token() {
         .activation
         .mint(TokenData {
             serial: None,
-            app_id: Some("org.atomos.Clocks".to_owned()),
+            app_id: Some("de.ts13.atomos.Clocks".to_owned()),
             surface: None,
             access: Access::Public,
             client: None,
@@ -204,7 +204,7 @@ fn a_client_past_its_bound_ends_its_own_oldest_token() {
         .iter()
         .map(|(data, _)| data.app_id.clone())
         .collect();
-    assert_eq!(activated, [None, Some("org.atomos.Clocks".to_owned())]);
+    assert_eq!(activated, [None, Some("de.ts13.atomos.Clocks".to_owned())]);
     // The client's second token was the one handed back.
     assert_eq!(
         world.server.activations[0].0.client,
@@ -218,7 +218,7 @@ fn the_compositor_holds_at_most_its_bound_and_forgets_the_oldest() {
     let now_us = world.server.now_us;
     let own = |app: usize| TokenData {
         serial: None,
-        app_id: Some(format!("org.atomos.App{app}")),
+        app_id: Some(format!("de.ts13.atomos.App{app}")),
         surface: None,
         access: Access::Public,
         client: None,
@@ -237,7 +237,7 @@ fn the_compositor_holds_at_most_its_bound_and_forgets_the_oldest() {
         .activation
         .take(&made[1], now_us)
         .expect("the second token held");
-    assert_eq!(second.app_id.as_deref(), Some("org.atomos.App1"));
+    assert_eq!(second.app_id.as_deref(), Some("de.ts13.atomos.App1"));
     // Tokens too old are forgotten as a new one is made.
     let later = now_us + TOKEN_LIFETIME_US + 1;
     let _fresh = world.server.activation.mint(TokenData {

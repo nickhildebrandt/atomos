@@ -8,7 +8,13 @@ slice with rows M22.75 to M22.78, Sound and Displays next; amended by
 for Sound, Users, the clock's synchronisation and the layouts' names) · roadmap
 M22.18, M22.20, M22.75, M22.76, M22.77, M22.78, M22.124, M22.125,
 M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.md`](../desktop/ports/settings.md) ·
-**Amended by:** [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md)
+**Amended by:** [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the interfaces the pages read, now `de.ts13.atomos.NetworkManager` and `de.ts13.atomos.Power` -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
 
 ## Context
 
@@ -26,7 +32,7 @@ configuration, own them.
 Three facts of atomos shape the port:
 
 - **Each setting has one owner** (one way, no relocation). The power mode
-  is the atomos power service's, `org.atomos.Power` on Varlink (decision
+  is the atomos power service's, `de.ts13.atomos.Power` on Varlink (decision
   0202); the networks are the atomos Network Manager's, which shows the
   networks the system configuration declares and, as decided for its
   first form, changes none of them; the time zone and the keyboard layouts
@@ -55,11 +61,11 @@ Three facts of atomos shape the port:
    | Page | Owner | Interface | What the page does |
    | --- | --- | --- | --- |
    | Wi-Fi | the Network Manager's wireless part (M21.31) | Varlink | waits: row M22.77 |
-   | Network | the atomos Network Manager | `org.atomos.NetworkManager`, `Subscribe` of the kinds `network` and `link` | shows the wired networks the configuration declares, their state and addresses; changes nothing. A link's `up` is the plan's word, administratively up, not a carrier: a link held down says "Disabled", one being written towards the plan "Connecting", one up whose network is not configured "Status unknown" -- "Cable unplugged" waits for the carrier in the link model (M21.35) |
+   | Network | the atomos Network Manager | `de.ts13.atomos.NetworkManager`, `Subscribe` of the kinds `network` and `link` | shows the wired networks the configuration declares, their state and addresses; changes nothing. A link's `up` is the plan's word, administratively up, not a carrier: a link held down says "Disabled", one being written towards the plan "Connecting", one up whose network is not configured "Status unknown" -- "Cable unplugged" waits for the carrier in the link model (M21.35) |
    | Bluetooth | a Bluetooth service of atomos | -- | waits: row M22.20 |
    | Displays | the compositor | `de.ts13.atomos.Compositor.Displays`, stated below | waits: row M22.76 |
    | Sound | PipeWire, through its own `PulseAudio` server (decision 0241) | the `PulseAudio` native protocol on `pulse/native` in the person's runtime directory, a client of atomos's own | shows the output and input devices and their volumes, live as devices come and go; sets the default device, the volume and the muting |
-   | Power | the atomos power service | `org.atomos.Power`: `Subscribe`, `SetProfile` | shows the battery and the power modes, and sets the mode chosen |
+   | Power | the atomos power service | `de.ts13.atomos.Power`: `Subscribe`, `SetProfile` | shows the battery and the power modes, and sets the mode chosen |
    | Keyboard | the system configuration, as localed reports it | `org.freedesktop.locale1`, read; XKB's `evdev.lst` for the names, translated by xkeyboard-config's catalogues (decision 0241) | shows the layouts in the person's language; keeps them while localed, idle, has left the bus, and reads them again as it comes back |
    | Date & Time | the system configuration, as the C library reads it; the clock format the person's; the clock's synchronisation the time service's, as the kernel says it | `/etc/localtime` through GLib's local zone (Q-043); `org.gnome.desktop.interface` `clock-format`; `org.freedesktop.timedate1`'s `NTPSynchronized` | shows the date, the time and the zone; sets the person's clock format; shows whether the clock is synchronised, timedated's `NTPSynchronized`, asked each minute (decision 0241) |
    | Users | accountsservice (decision 0241) | `org.freedesktop.Accounts.FindUserByName`, the person's `org.freedesktop.Accounts.User` | shows the person's picture and name, read only |

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `org.atomos.Scanner` on the wire (decision 0224;
-//! `crates/atomos-scand/data/org.atomos.Scanner.varlink`): the calls the
+//! `de.ts13.atomos.Scanner` on the wire (decision 0224;
+//! `crates/atomos-scand/data/de.ts13.atomos.Scanner.varlink`): the calls the
 //! app makes, and each reply read into the Document Scanner's records
 //! (`atomos_document_scanner_model::scanner`), held to the interface's
 //! types and bounds. A reply that says anything else is malformed, never
@@ -17,7 +17,7 @@ use atomos_varlink::message::{Call, Reply};
 use serde_json::{Map, Value};
 
 /// The interface's name.
-pub const INTERFACE: &str = "org.atomos.Scanner";
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Scanner");
 
 /// The full name of the interface's `member`.
 #[must_use]

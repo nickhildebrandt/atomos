@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A call to `org.atomos.Forecasts` as `atomos-forecasts` reads it (§7:
+//! A call to `de.ts13.atomos.Forecasts` as `atomos-forecasts` reads it (§7:
 //! every parser boundary; decision 0206): a Varlink message at most 4 KiB,
 //! `Forecast` or `Held` with a position on the Earth and nothing else.
 //!

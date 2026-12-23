@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150)"
 
 [dependencies]
+# A name a program asks the bus for is atomos's own, built from its
+# namespace, or a standard's, by construction (decision 0319).
+atomos-namespace = { workspace = true }
 # The connection's socket, its descriptors sent and received beside the
 # bytes (SCM_RIGHTS), and the waits on it (decision 0125).
 atomos-syscall = { workspace = true }

@@ -3,7 +3,7 @@
 //! The greeter's model, without a screen: what GNOME's login screen
 //! (gnome-shell's `js/gdm/`, 48.7 as Debian ships it, checked against
 //! `main`) decides without GTK, GLib or a socket, ported to Rust over the
-//! login daemon's interface, `io.atomos.Login` (roadmap M22.17;
+//! login daemon's interface, `de.ts13.atomos.Login` (roadmap M22.17;
 //! `docs/desktop/login.md`).
 //!
 //! - [`people`]: the persons the daemon lists, and the order the list

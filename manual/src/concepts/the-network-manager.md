@@ -41,7 +41,7 @@ the model says what the machine holds, never what a lease asked for. Each
 change of the
 model is a generation with a number. Other services read the model over
 Varlink, the protocol systemd uses between its own services, on the socket
-`/run/atomos-network-manager/org.atomos.NetworkManager`. `varlinkctl` on the
+`/run/atomos-network-manager/de.ts13.atomos.NetworkManager`. `varlinkctl` on the
 machine reads it too.
 
 A service subscribes to the kinds of object it needs. It is sent every

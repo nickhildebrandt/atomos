@@ -116,7 +116,7 @@ impl<D: Discovery + 'static> Served<D> {
 /// The reply to `method` with `parameters`, asking for more where `more`.
 pub(crate) fn ask(client: &mut Client, method: &str, parameters: &Value, more: bool) -> Answer {
     let mut call = Call::new(
-        &format!("org.atomos.Scanner.{method}"),
+        &format!("de.ts13.atomos.Scanner.{method}"),
         parameters.as_object().expect("an object").clone(),
     );
     call.more = more;

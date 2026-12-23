@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A client's connection to the login daemon, `io.atomos.Login`: the
+//! A client's connection to the login daemon, `de.ts13.atomos.Login`: the
 //! socket the compositor connected and handed on at descriptor 3, the first
 //! after the standard streams, which `ATOMOS_LOGIN_SOCKET=3` names. A
 //! client never connects by itself: the daemon answers the leader of the

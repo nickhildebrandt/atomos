@@ -20,6 +20,8 @@ fn has(unit: &str, line: &str) -> bool {
     unit.lines().any(|written| written == line)
 }
 
+/// Verifies: REQ-NAMESPACE-6. Technique: partition, the socket unit's
+/// address. Oracle: specification, the unit file as shipped.
 #[test]
 fn the_socket_listens_where_the_interface_says_for_every_person_s_apps() {
     assert!(has(SOCKET_UNIT, &format!("ListenStream={SOCKET}")));

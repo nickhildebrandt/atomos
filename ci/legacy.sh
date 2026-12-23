@@ -1237,7 +1237,7 @@ check_one_power_writer() {
             fail "$relpath:$line names a power setting's file, which $own alone writes and reads (decision 0202)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
         done <<<"$found"
-        action "ask org.atomos.Power for the profile, or read the knobs through atomos_power::machine; a second writer overwrites the first"
+        action "ask de.ts13.atomos.Power for the profile, or read the knobs through atomos_power::machine; a second writer overwrites the first"
     done < <(tracked_files '*.rs' '*.sh' '*.py' '*.yaml' '*.yml' '*.toml' '*.service' '*.conf' '*.rules' '*.tsv')
     note "$inspected source(s) name no power setting's file but $own (decision 0202)"
 }

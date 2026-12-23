@@ -4,7 +4,7 @@
 //! person chooses in the quick settings -- `power-saver`, `balanced`,
 //! `performance` -- written to what the machine's hardware has, a low
 //! battery's hold of `power-saver`, the machine powered off at an empty
-//! battery (roadmap M22.73), and the interface `org.atomos.Power`
+//! battery (roadmap M22.73), and the interface `de.ts13.atomos.Power`
 //! the shell, Settings and programs ask over. The program is
 //! `src/main.rs`; this library is what its tests and the fuzz targets
 //! `read_power_supply` and `read_power_call` link.
@@ -19,7 +19,7 @@
 //!   done -- decided, nothing done;
 //! - [`poweroff`]: the machine powered off, by systemd's manager;
 //! - [`seat`]: who may change it;
-//! - [`interface`]: the calls of `org.atomos.Power`, read, and the state
+//! - [`interface`]: the calls of `de.ts13.atomos.Power`, read, and the state
 //!   it carries;
 //! - [`server`]: the socket and its connections;
 //! - [`program`]: the service's loop.

@@ -2511,7 +2511,7 @@ mod tests {
                 .expect("tests")
                 .iter()
                 .map(|test| {
-                    let own = &test["extra"]["org.atomos.test"];
+                    let own = &test["extra"]["de.ts13.atomos.test"];
                     let said = Said {
                         test_id: text(test, "testId").expect("an id"),
                         outcome: text(test, "rawStatus").expect("the outcome"),
@@ -2559,7 +2559,7 @@ mod tests {
                             .filter_map(|one| text(one, "path")),
                     ),
                     Some("execution.finished") => {
-                        let own = &event["extra"]["org.atomos.test"];
+                        let own = &event["extra"]["de.ts13.atomos.test"];
                         entry.file = text(&event, "filePath");
                         entry.line = event.get("line").and_then(Value::as_u64);
                         entry.column = own["place"].get("column").and_then(Value::as_u64);

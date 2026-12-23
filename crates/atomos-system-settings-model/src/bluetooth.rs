@@ -2,7 +2,7 @@
 
 //! The Bluetooth page: GNOME Settings' Bluetooth panel
 //! (`panels/bluetooth/`) with gnome-bluetooth's list of devices, made of
-//! what the settings daemon serves on `org.atomos.Bluetooth`
+//! what the settings daemon serves on `de.ts13.atomos.Bluetooth`
 //! ([decision 0226](../../../docs/decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md))
 //! in place of gnome-bluetooth's client of BlueZ.
 //!
@@ -169,13 +169,13 @@ pub enum Ask {
 }
 
 impl Ask {
-    /// The method of `org.atomos.Bluetooth` it is.
+    /// The method of `de.ts13.atomos.Bluetooth` it is.
     #[must_use]
     pub const fn method(&self) -> &'static str {
         match self {
-            Self::Pair => "org.atomos.Bluetooth.Pair",
-            Self::Connect => "org.atomos.Bluetooth.Connect",
-            Self::Disconnect => "org.atomos.Bluetooth.Disconnect",
+            Self::Pair => atomos_namespace::reverse_domain!("Bluetooth", "Pair"),
+            Self::Connect => atomos_namespace::reverse_domain!("Bluetooth", "Connect"),
+            Self::Disconnect => atomos_namespace::reverse_domain!("Bluetooth", "Disconnect"),
         }
     }
 }
@@ -382,9 +382,9 @@ mod tests {
         assert_eq!(
             [Ask::Pair, Ask::Connect, Ask::Disconnect].map(|ask| ask.method()),
             [
-                "org.atomos.Bluetooth.Pair",
-                "org.atomos.Bluetooth.Connect",
-                "org.atomos.Bluetooth.Disconnect"
+                "de.ts13.atomos.Bluetooth.Pair",
+                "de.ts13.atomos.Bluetooth.Connect",
+                "de.ts13.atomos.Bluetooth.Disconnect"
             ]
         );
     }

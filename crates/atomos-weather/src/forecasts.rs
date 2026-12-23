@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The forecast service's client: `org.atomos.Forecasts`, asked over
+//! The forecast service's client: `de.ts13.atomos.Forecasts`, asked over
 //! Varlink at the socket its unit listens on (decision 0206 points 2 and 5;
-//! `crates/atomos-forecasts/data/org.atomos.Forecasts.varlink`). The app
+//! `crates/atomos-forecasts/data/de.ts13.atomos.Forecasts.varlink`). The app
 //! reaches no network: every forecast it shows is the service's.
 //!
 //! A call is made off the main thread ([`asked`], R12.1, R12.4) and every
@@ -29,7 +29,7 @@ use serde_json::{Map, Value};
 
 /// Where the service listens: the socket its unit names
 /// (`crates/atomos-forecasts/data/atomos-forecasts.socket`).
-pub const SOCKET: &str = "/run/atomos-forecasts/org.atomos.Forecasts";
+pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-forecasts", "Forecasts");
 
 /// The interface the service serves.
 pub const INTERFACE: &str = forecast::INTERFACE;

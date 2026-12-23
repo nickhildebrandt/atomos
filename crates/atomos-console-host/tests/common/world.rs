@@ -121,7 +121,7 @@ impl World {
         });
         // Served once the name has an owner, as the bus says.
         assert!(
-            owner_until(&mut client, interface::NAME, true, PATIENCE),
+            owner_until(&mut client, interface::NAME.word(), true, PATIENCE),
             "the service did not take its name"
         );
         Self {
@@ -141,7 +141,7 @@ impl World {
     ) -> Result<Message, connection::Error> {
         let call = Message::method_call(interface::PATH, member)
             .and_then(|call| call.with_interface(interface::INTERFACE))
-            .and_then(|call| call.with_destination(interface::NAME))
+            .and_then(|call| call.with_destination(interface::NAME.word()))
             .and_then(|call| call.with_body(body))
             .expect("a call");
         self.client.call(&call, PATIENCE)
@@ -202,7 +202,7 @@ impl World {
     /// Whether the service let go of its name within `within`, as it does
     /// as it ends: the bus says so.
     pub(crate) fn let_go(&mut self, within: Duration) -> bool {
-        owner_until(&mut self.client, interface::NAME, false, within)
+        owner_until(&mut self.client, interface::NAME.word(), false, within)
     }
 
     /// Ends the bus and waits for the service, which ends with it.

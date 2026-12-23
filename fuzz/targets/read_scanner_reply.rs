@@ -2,7 +2,7 @@
 
 //! What the Document Scanner reads from the scan service (§7: every parser
 //! boundary; decision 0224): a reply on its connection to
-//! `org.atomos.Scanner`, read as Varlink by `atomos_varlink::message::read`
+//! `de.ts13.atomos.Scanner`, read as Varlink by `atomos_varlink::message::read`
 //! and, where it is a reply, by the reader the first byte picks of
 //! `atomos-scanner-interface`'s `reply`: `0` the scanners listed,
 //! `1` a scanner's capabilities, `2` a scan's progress, `3` a key

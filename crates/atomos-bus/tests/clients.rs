@@ -106,7 +106,7 @@ fn sd_bus_lists_the_names_and_owns_one() {
             "org.freedesktop.DBus",
             "RequestName",
             "su",
-            "org.atomos.Test",
+            "de.ts13.atomos.Test",
             "0",
         ],
         false,

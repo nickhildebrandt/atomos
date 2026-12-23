@@ -57,7 +57,7 @@ fn the_program_serves_where_its_runtime_directory_is_and_says_where_it_is_not() 
         String::from_utf8_lossy(&out.stderr),
         "<6>atomos-power: 0 frequency policies (no driver), 0 processors with a bias, a platform \
          profile none; it offers no profile\n<3>atomos-power: the socket \
-         /run/atomos-power/org.atomos.Power could not be bound: No such file or directory (os \
+         /run/atomos-power/de.ts13.atomos.Power could not be bound: No such file or directory (os \
          error 2)\n"
     );
 }

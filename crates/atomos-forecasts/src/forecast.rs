@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A forecast as the service holds and answers it -- the `Forecast`,
-//! `Step` and `Period` of `org.atomos.Forecasts` -- written as the
+//! `Step` and `Period` of `de.ts13.atomos.Forecasts` -- written as the
 //! interface's JSON ([`Forecast::json`]) and read back from it ([`read`],
 //! [`from_value`]), which the cache reads what it kept with.
 //!

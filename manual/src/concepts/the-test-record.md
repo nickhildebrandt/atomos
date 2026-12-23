@@ -72,7 +72,7 @@ project's run writes one record of all its machines.
   phase but the first; its `filePath` and `line` are the entry's place, its
   `assertionFailures` carry the expected and found values, its
   `attachments` the evidence, and the rest of the entry is under `extra`,
-  in `org.atomos.test`.
+  in `de.ts13.atomos.test`.
 - **`junit`** is JUnit's XML in the flat form most services read: a suite
   for each machine, a case for each entry, with `file` and `line`, and the
   evidence as `[[ATTACHMENT|<path>]]` in the case's output.

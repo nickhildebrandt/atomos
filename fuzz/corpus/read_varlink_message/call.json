@@ -1,1 +1,1 @@
-{"method":"org.atomos.NetworkManager.Ingest","parameters":{"facts":[]},"more":true,"oneway":true}
+{"method":"de.ts13.atomos.NetworkManager.Ingest","parameters":{"facts":[]},"more":true,"oneway":true}

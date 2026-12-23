@@ -23,6 +23,9 @@ atomos-error = { workspace = true }
 atomos-https = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }
+# Its interface's name, its socket's and its errors', built from atomos's
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
@@ -31,7 +34,7 @@ atomos-peer = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number those calls fail with (decision 0200).
 atomos-syscall-process = { workspace = true }
-# Its interface, org.atomos.Forecasts, on atomos's own Varlink (decision
+# Its interface, de.ts13.atomos.Forecasts, on atomos's own Varlink (decision
 # 0136; one protocol for the system layer, the owner, 2026-12-20).
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).

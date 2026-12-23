@@ -25,6 +25,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
 use super::devices::FakeDevices;
@@ -342,7 +343,11 @@ const FLOOD: usize = 20;
 fn own_name(connection: &mut Connection) {
     let asked = Instant::now();
     while connection
-        .request_name(logind::LOGIND, 4, PATIENCE)
+        .request_name(
+            const { ReverseDomainName::standard(Standard::FreeDesktop, logind::LOGIND) },
+            4,
+            PATIENCE,
+        )
         .expect("logind's name")
         != 1
     {

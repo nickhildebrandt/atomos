@@ -5,7 +5,7 @@
 //! checked against `main` -- as a GTK 4 program of its own, which the
 //! compositor in greeter mode starts as its one client.
 //!
-//! - It speaks to the login daemon, `io.atomos.Login`, over the connection
+//! - It speaks to the login daemon, `de.ts13.atomos.Login`, over the connection
 //!   the compositor made and handed it (`atomos_login_client::connection`):
 //!   it never connects by itself, as the daemon answers a session's leader
 //!   alone (`docs/desktop/login.md`).

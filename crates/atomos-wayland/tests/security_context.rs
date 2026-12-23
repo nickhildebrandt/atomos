@@ -103,8 +103,8 @@ impl Launching {
     /// A context committed with every name set, as the server holds it.
     fn committed(&mut self, sockets: &Sockets) -> WpSecurityContextV1 {
         let context = self.context(sockets);
-        context.set_sandbox_engine("org.atomos.sandbox".to_owned());
-        context.set_app_id("org.atomos.TextEditor".to_owned());
+        context.set_sandbox_engine("de.ts13.atomos.sandbox".to_owned());
+        context.set_app_id("de.ts13.atomos.TextEditor".to_owned());
         context.set_instance_id("instance-1".to_owned());
         context.commit();
         self.world.assert_served();
@@ -122,8 +122,8 @@ fn a_committed_context_is_handed_to_the_compositor_with_its_identity() {
     assert_eq!(
         *context.identity(),
         SandboxIdentity {
-            engine: Some("org.atomos.sandbox".to_owned()),
-            app_id: Some("org.atomos.TextEditor".to_owned()),
+            engine: Some("de.ts13.atomos.sandbox".to_owned()),
+            app_id: Some("de.ts13.atomos.TextEditor".to_owned()),
             instance_id: Some("instance-1".to_owned()),
         }
     );
@@ -186,8 +186,8 @@ fn a_descriptor_that_is_no_listening_unix_stream_socket_is_refused() {
 #[test]
 fn each_name_is_set_once() {
     let setters: [fn(&WpSecurityContextV1); 3] = [
-        |context| context.set_sandbox_engine("org.atomos.sandbox".to_owned()),
-        |context| context.set_app_id("org.atomos.Calculator".to_owned()),
+        |context| context.set_sandbox_engine("de.ts13.atomos.sandbox".to_owned()),
+        |context| context.set_app_id("de.ts13.atomos.Calculator".to_owned()),
         |context| context.set_instance_id("1".to_owned()),
     ];
     for set in setters {
@@ -344,7 +344,7 @@ fn a_context_s_socket_accepts_sandboxed_clients_until_its_close_end_hangs_up() {
     let source = ContextListenerSource::new(context);
     assert_eq!(
         source.identity().app_id.as_deref(),
-        Some("org.atomos.TextEditor")
+        Some("de.ts13.atomos.TextEditor")
     );
     let mut accepting = Accepting::new(source);
     let first = UnixStream::connect_addr(&sockets.address).expect("connected");
@@ -353,7 +353,7 @@ fn a_context_s_socket_accepts_sandboxed_clients_until_its_close_end_hangs_up() {
     assert_eq!(accepting.kept.accepted.len(), 2);
     assert_eq!(
         accepting.kept.accepted[0].1.engine.as_deref(),
-        Some("org.atomos.sandbox")
+        Some("de.ts13.atomos.sandbox")
     );
     drop((first, second));
     // Data on the close end is no hang-up.
@@ -445,8 +445,8 @@ fn a_sandboxed_client_sees_the_public_globals_alone() {
     let mut server = Server::made(&display.handle());
     let (theirs, ours) = UnixStream::pair().expect("a pair");
     let identity = SandboxIdentity {
-        engine: Some("org.atomos.sandbox".to_owned()),
-        app_id: Some("org.atomos.Clocks".to_owned()),
+        engine: Some("de.ts13.atomos.sandbox".to_owned()),
+        app_id: Some("de.ts13.atomos.Clocks".to_owned()),
         instance_id: None,
     };
     let access = Arc::new(ClientAccess::sandboxed(identity.clone()));

@@ -14,14 +14,16 @@
 //! below an app's own is one the app may own itself under a portal's or a
 //! broker's rules, and this one is the host's.
 
+use atomos_namespace::ReverseDomainName;
+
 /// The service's well-known name.
-pub const NAME: &str = "de.ts13.atomos.ConsoleHost";
+pub const NAME: ReverseDomainName = atomos_namespace::name!("ConsoleHost");
 
 /// Its one object.
 pub const PATH: &str = "/de/ts13/atomos/ConsoleHost";
 
 /// Its interface.
-pub const INTERFACE: &str = "de.ts13.atomos.ConsoleHost1";
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("ConsoleHost1");
 
 /// Starts a shell: `Open(a{sv} options) -> (h terminal, s unit)`, the
 /// pseudo-terminal's controlling side and the name of the shell's unit.

@@ -61,6 +61,7 @@ use atomos_dbus::connection::{self, BUS, Connection, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
 use atomos_journal::Priority;
+use atomos_namespace::ReverseDomainName;
 
 use crate::capture::{self, Asked, Picture};
 use crate::interfaces::callers::{Callers, Judged};
@@ -68,13 +69,17 @@ use crate::session::{self, Screen, Session};
 use crate::time::now_us;
 
 /// The name the compositor holds on the session's bus.
-pub const NAME: &str = "de.ts13.atomos.Compositor";
+pub const NAME: ReverseDomainName = atomos_namespace::name!("Compositor");
 
 /// Its object.
 pub const PATH: &str = "/de/ts13/atomos/Compositor";
 
 /// What its object says of itself.
-pub const INTROSPECTION: &str = include_str!("../../data/de.ts13.atomos.Compositor.xml");
+pub const INTROSPECTION: &str = include_str!(concat!(
+    "../../data/",
+    atomos_namespace::reverse_domain!("Compositor"),
+    ".xml"
+));
 
 /// The most calls waiting for their judgment at once.
 pub const JUDGING: usize = 16;

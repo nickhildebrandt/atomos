@@ -690,8 +690,8 @@ guard, as a daemon failing over and over does.
 ### Asked on its line
 
 Where whoever runs the machine gives it a line to the daemon — a port of
-QEMU's virtio console named `org.atomos.testd`, which the machine has as
-`/dev/virtio-ports/org.atomos.testd` — the daemon reads it once it has said
+QEMU's virtio console named `de.ts13.atomos.testd`, which the machine has as
+`/dev/virtio-ports/de.ts13.atomos.testd` — the daemon reads it once it has said
 everything else, and does what each line asks:
 
 ```
@@ -864,7 +864,7 @@ the port answers once.
 ### As the prober
 
 Handed another machine's claims, networks and wires through QEMU's firmware
-configuration device — `opt/org.atomos/claims`, `networks`, `wires`, `world`
+configuration device — `opt/de.ts13.atomos/claims`, `networks`, `wires`, `world`
 where the machine expects anything of it, `zone`, the world's names, and
 `authority`, the instance's root, where the test found one in the keys
 directory (Q-198), `devices`, the files of the devices it joins as, where
@@ -1205,7 +1205,7 @@ its errors 10 ms), and writes the record anew. Which clock is true is the one th
   ([measurement 0108](../measurements/0108-a-clock-no-world-keeps.md)): a
   claim judged against one is judged by the moment it is asked. There the
   world keeps the machine's time: the prober has a second port,
-  `org.atomos.clock`, on which it asks `now` and a number, and `atomos test`
+  `de.ts13.atomos.clock`, on which it asks `now` and a number, and `atomos test`
   answers the number and the nanoseconds since the Unix epoch -- a late
   answer to a question given up on is passed over by its number -- the
   host's wall clock less how far the machine's clock is behind it, as QEMU

@@ -149,7 +149,7 @@ pub async fn owner(connection: &gio::DBusConnection) -> Result<String, Error> {
     // service the bus knows by it, and `Ping` is every peer's.
     connection
         .call_future(
-            Some(interface::NAME),
+            Some(interface::NAME.word()),
             interface::PATH,
             interface::PEER,
             interface::PING,
@@ -165,7 +165,7 @@ pub async fn owner(connection: &gio::DBusConnection) -> Result<String, Error> {
             BUS_PATH,
             BUS,
             "GetNameOwner",
-            Some(&(interface::NAME,).to_variant()),
+            Some(&(interface::NAME.word(),).to_variant()),
             None,
             gio::DBusCallFlags::NONE,
             PATIENCE,

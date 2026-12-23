@@ -20,16 +20,17 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
+use atomos_namespace::name;
 
 use common::bus::{Bus, PATIENCE, listening, options, socket, started};
 
 /// The name a test's service owns.
-const SERVICE: &str = "org.atomos.Test";
+const SERVICE: &str = "de.ts13.atomos.Test";
 
 /// A call of `member` on `/a` to `destination`.
 fn call_to(destination: &str, member: &str) -> Message {
     Message::method_call("/a", member)
-        .and_then(|call| call.with_interface("org.atomos.Test"))
+        .and_then(|call| call.with_interface("de.ts13.atomos.Test"))
         .and_then(|call| call.with_destination(destination))
         .expect("a call")
 }
@@ -69,6 +70,8 @@ fn file(contents: &[u8]) -> OwnedFd {
     file.into()
 }
 
+/// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
+/// asked for. Oracle: observation, the bus's answer.
 #[test]
 fn a_call_reaches_a_name_s_owner_and_its_reply_comes_back() {
     let bus = started();
@@ -77,7 +80,9 @@ fn a_call_reaches_a_name_s_owner_and_its_reply_comes_back() {
     assert_eq!(service.unique_name().to_string(), ":1.1");
     assert!(service.unix_fds());
     assert_eq!(
-        service.request_name(SERVICE, 0, PATIENCE).expect("asked"),
+        service
+            .request_name(name!("Test"), 0, PATIENCE)
+            .expect("asked"),
         1
     );
     assert_eq!(
@@ -117,14 +122,14 @@ fn a_signal_reaches_those_whose_rules_match_it() {
     let mut deaf = bus.connect();
     let rule = MatchRule::new()
         .kind(Kind::Signal)
-        .interface("org.atomos.Test")
+        .interface("de.ts13.atomos.Test")
         .and_then(|rule| rule.argument(0, "wanted"))
         .expect("a rule");
     listener.add_match(&rule, PATIENCE).expect("added");
     deaf.add_match(&MatchRule::new().member("Other").expect("a rule"), PATIENCE)
         .expect("added");
     for first in ["unwanted", "wanted"] {
-        let signal = Message::signal("/a", "org.atomos.Test", "Said")
+        let signal = Message::signal("/a", "de.ts13.atomos.Test", "Said")
             .and_then(|signal| signal.with_body(vec![first.into()]))
             .expect("a signal");
         sender.send(&signal, PATIENCE).expect("sent");
@@ -336,7 +341,7 @@ fn a_reader_that_takes_nothing_is_closed_after_its_patience_and_a_flood_ends_nob
     }
     let flood = |number: u32, size: usize| {
         let body = "x".repeat(size);
-        Message::signal("/a", "org.atomos.Test", "Flood")
+        Message::signal("/a", "de.ts13.atomos.Test", "Flood")
             .and_then(|signal| signal.with_body(vec![Value::Uint32(number), body.as_str().into()]))
             .expect("a signal")
     };
@@ -413,7 +418,9 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
         let mut asker = Connection::open(&address, PATIENCE).expect("the asker");
         let mut owner = Connection::open(&address, PATIENCE).expect("the owner");
         assert_eq!(
-            owner.request_name(SERVICE, 4, PATIENCE).expect("asked"),
+            owner
+                .request_name(name!("Test"), 4, PATIENCE)
+                .expect("asked"),
             1,
             "round {round}"
         );

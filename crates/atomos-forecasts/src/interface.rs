@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The interface `org.atomos.Forecasts` (its description is
-//! `data/org.atomos.Forecasts.varlink`): the one reader of what reaches the
+//! The interface `de.ts13.atomos.Forecasts` (its description is
+//! `data/de.ts13.atomos.Forecasts.varlink`): the one reader of what reaches the
 //! service on it, [`read`] -- and [`called`] for a call already read --
 //! and the writer of its replies.
 //!
@@ -17,35 +17,46 @@
 //! Varlink service answers is the program's, before this.
 
 use atomos_varlink::message::{self, Call, Message, Reply};
-use atomos_varlink::service::Failure;
+use atomos_varlink::service::{Failure, Interface};
 use serde_json::{Map, Value};
 
 use crate::cell::{Cell, Outside};
 use crate::forecast::Forecast;
 
+/// The interface: its name, atomos's own (decision 0319), and its
+/// description, which declares it.
+pub const DEFINITION: Interface = Interface::new(
+    atomos_namespace::name!("Forecasts"),
+    include_str!(concat!(
+        "../data/",
+        atomos_namespace::reverse_domain!("Forecasts"),
+        ".varlink"
+    )),
+);
+
 /// The interface's name.
-pub const INTERFACE: &str = "org.atomos.Forecasts";
+pub const INTERFACE: &str = DEFINITION.name().word();
 
 /// Its description.
-pub const DESCRIPTION: &str = include_str!("../data/org.atomos.Forecasts.varlink");
+pub const DESCRIPTION: &str = DEFINITION.description();
 
 /// Where the service listens: its socket unit's `ListenStream=`, which
 /// every person's apps may connect to.
-pub const SOCKET: &str = "/run/atomos-forecasts/org.atomos.Forecasts";
+pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-forecasts", "Forecasts");
 
 /// The longest message the service reads, NUL not counted: a call is some
 /// hundred bytes.
 pub const LONGEST: usize = 4 * 1024;
 
 /// The error a call for a cell with nothing held is answered with.
-pub const NOT_HELD: &str = "org.atomos.Forecasts.NotHeld";
+pub const NOT_HELD: &str = atomos_namespace::reverse_domain!("Forecasts", "NotHeld");
 
 /// The error a call is answered with where nothing is held and nothing
 /// could be fetched.
-pub const UNAVAILABLE: &str = "org.atomos.Forecasts.Unavailable";
+pub const UNAVAILABLE: &str = atomos_namespace::reverse_domain!("Forecasts", "Unavailable");
 
 /// The error a caller over the service's bounds is answered with.
-pub const TOO_MANY: &str = "org.atomos.Forecasts.TooMany";
+pub const TOO_MANY: &str = atomos_namespace::reverse_domain!("Forecasts", "TooMany");
 
 /// What a call asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,17 +223,17 @@ mod tests {
     fn a_call_is_read_into_its_method_and_cell() {
         let position = json!({ "latitude": 59.913_868, "longitude": 10.752_245 });
         assert_eq!(
-            called(&call("org.atomos.Forecasts.Forecast", position.clone())),
+            called(&call("de.ts13.atomos.Forecasts.Forecast", position.clone())),
             Ok(Request::Forecast(oslo()))
         );
         assert_eq!(
-            called(&call("org.atomos.Forecasts.Held", position)),
+            called(&call("de.ts13.atomos.Forecasts.Held", position)),
             Ok(Request::Held(oslo()))
         );
         // A whole number of degrees is a number of degrees.
         assert_eq!(
             called(&call(
-                "org.atomos.Forecasts.Held",
+                "de.ts13.atomos.Forecasts.Held",
                 json!({ "latitude": 0, "longitude": 0 })
             )),
             Ok(Request::Held(Cell::of(0.0, 0.0).expect("a cell")))
@@ -244,7 +255,10 @@ mod tests {
             (json!({ "latitude": 1e300, "longitude": 1.0 }), "latitude"),
         ] {
             assert_eq!(
-                called(&call("org.atomos.Forecasts.Forecast", parameters.clone())),
+                called(&call(
+                    "de.ts13.atomos.Forecasts.Forecast",
+                    parameters.clone()
+                )),
                 Err(Failure::InvalidParameter(named.to_owned())),
                 "{parameters}"
             );
@@ -254,14 +268,16 @@ mod tests {
     #[test]
     fn another_method_or_interface_is_not_found() {
         assert_eq!(
-            called(&call("org.atomos.Forecasts.Fetch", json!({}))),
+            called(&call("de.ts13.atomos.Forecasts.Fetch", json!({}))),
             Err(Failure::MethodNotFound(
-                "org.atomos.Forecasts.Fetch".to_owned()
+                "de.ts13.atomos.Forecasts.Fetch".to_owned()
             ))
         );
         assert_eq!(
-            called(&call("org.atomos.Location.Watch", json!({}))),
-            Err(Failure::InterfaceNotFound("org.atomos.Location".to_owned()))
+            called(&call("de.ts13.atomos.Location.Watch", json!({}))),
+            Err(Failure::InterfaceNotFound(
+                "de.ts13.atomos.Location".to_owned()
+            ))
         );
         assert_eq!(
             called(&call("nonsense", json!({}))),
@@ -272,7 +288,7 @@ mod tests {
     #[test]
     fn bytes_are_read_into_their_call_or_refused() {
         let asked = call(
-            "org.atomos.Forecasts.Held",
+            "de.ts13.atomos.Forecasts.Held",
             json!({ "latitude": 59.91, "longitude": 10.75 }),
         );
         assert_eq!(read(&asked.json()).ok(), Some(Request::Held(oslo())));
@@ -292,7 +308,7 @@ mod tests {
         );
         assert_eq!(
             atomos_error::said(
-                &read(br#"{"method":"org.atomos.Forecasts.Held"}"#).expect_err("refused")
+                &read(br#"{"method":"de.ts13.atomos.Forecasts.Held"}"#).expect_err("refused")
             ),
             "the call is refused: org.varlink.service.InvalidParameter (latitude)"
         );
@@ -313,11 +329,11 @@ mod tests {
         assert_eq!(reply.error, None);
         assert_eq!(reply.parameters["forecast"], held.json());
         for (reply, error, parameters) in [
-            (not_held(), "org.atomos.Forecasts.NotHeld", json!({})),
-            (too_many(), "org.atomos.Forecasts.TooMany", json!({})),
+            (not_held(), "de.ts13.atomos.Forecasts.NotHeld", json!({})),
+            (too_many(), "de.ts13.atomos.Forecasts.TooMany", json!({})),
             (
                 unavailable(Cause::Network),
-                "org.atomos.Forecasts.Unavailable",
+                "de.ts13.atomos.Forecasts.Unavailable",
                 json!({ "cause": "network" }),
             ),
         ] {
@@ -353,5 +369,21 @@ mod tests {
         ] {
             assert!(DESCRIPTION.contains(member), "{member}");
         }
+    }
+
+    /// Verifies: REQ-NAMESPACE-6. Technique: partition, the interface's
+    /// name, its errors and its socket. Oracle: specification, decision
+    /// 0319's names.
+    #[test]
+    fn every_interface_atomos_serves_is_named_within_its_namespace_at_its_socket() {
+        assert_eq!(super::DEFINITION.name(), "de.ts13.atomos.Forecasts");
+        assert_eq!(INTERFACE, "de.ts13.atomos.Forecasts");
+        assert_eq!(
+            super::SOCKET,
+            "/run/atomos-forecasts/de.ts13.atomos.Forecasts"
+        );
+        assert_eq!(super::NOT_HELD, "de.ts13.atomos.Forecasts.NotHeld");
+        assert_eq!(super::UNAVAILABLE, "de.ts13.atomos.Forecasts.Unavailable");
+        assert_eq!(super::TOO_MANY, "de.ts13.atomos.Forecasts.TooMany");
     }
 }

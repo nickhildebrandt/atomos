@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The daemon's reader of `org.atomos.Power` held to the power service's
+//! The daemon's reader of `de.ts13.atomos.Power` held to the power service's
 //! own code (decision 0215, the coordinator's decision 4 of settingsd1's
 //! fix round): every state below is written by `atomos_power::interface`
 //! from the service's own policy -- no copy of its schema -- and read by

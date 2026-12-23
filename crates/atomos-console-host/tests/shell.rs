@@ -272,7 +272,7 @@ fn the_fuzzer_s_seeds_are_the_calls_the_console_sends() {
     for (name, options, read) in seeds {
         let call = Message::method_call(interface::PATH, interface::OPEN)
             .and_then(|call| call.with_interface(interface::INTERFACE))
-            .and_then(|call| call.with_destination(interface::NAME))
+            .and_then(|call| call.with_destination(interface::NAME.word()))
             .and_then(|call| call.with_body(vec![options]))
             .and_then(|call| call.encode(NonZeroU32::MIN))
             .expect("a call");

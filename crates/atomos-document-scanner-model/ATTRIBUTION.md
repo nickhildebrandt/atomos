@@ -60,7 +60,7 @@ Ltd."; the source files below say "Copyright (C) 2009-2015 Canonical Ltd."
 - The translatable messages of these files, by msgid, with the notes
   upstream gives its translators -> `text` and the modules above.
 
-`scanner` holds the records of the atomos scan service (`org.atomos.Scanner`,
+`scanner` holds the records of the atomos scan service (`de.ts13.atomos.Scanner`,
 decision 0224) that replace `src/scanner.vala`'s SANE thread -- its device
 listing, options and reading of scan lines; the service's client itself is
 the crate `atomos-scanner-interface`. Nothing of upstream's code is taken

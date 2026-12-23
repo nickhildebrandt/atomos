@@ -23,6 +23,9 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # Its journal lines' priorities (§5d rule 27).
 atomos-journal = { workspace = true }
+# Its name asked of the bus, the portal specification's, named as the
+# standard's (decision 0319).
+atomos-namespace = { workspace = true }
 # libadwaita's accent colours, which it tells apps as the appearance's
 # accent: the one place the compositor draws the accent from too.
 atomos-palette = { workspace = true }

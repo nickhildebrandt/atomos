@@ -2393,7 +2393,7 @@ it, as its summary says. Each entry holds:
   machine and the claim's family; `filePath` and `line` its place;
   `rawStatus` the outcome's own word; `message` the reason; CTRF's
   `assertionFailures` its `expected` and `actual`; `attachments` the
-  evidence; every field of the entry under `extra`, in `org.atomos.test`.
+  evidence; every field of the entry under `extra`, in `de.ts13.atomos.test`.
   A test whose duration was not measured has 0. What stopped a machine's
   test -- a machine that did not start, a build that did not go through --
   is among the run's `errors`.
@@ -2437,7 +2437,7 @@ failed; its workspace written `<dir>`). In CTRF:
 {
   "duration": 2030,
   "extra": {
-    "org.atomos.test": {
+    "de.ts13.atomos.test": {
       "asked_by": "prober",
       "from": "lan",
       "id": "tests:no-telnet-on-lan",

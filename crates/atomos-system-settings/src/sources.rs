@@ -16,14 +16,18 @@ use std::path::PathBuf;
 use atomos_system_settings_model::system::Release;
 
 /// The power service's socket (`atomos-power`, decision 0202).
-pub const POWER: &str = "/run/atomos-power/org.atomos.Power";
+pub const POWER: &str = atomos_namespace::varlink_socket!("atomos-power", "Power");
 
 /// The atomos Network Manager's socket (decision 0136).
-pub const NETWORK: &str = "/run/atomos-network-manager/org.atomos.NetworkManager";
+pub const NETWORK: &str =
+    atomos_namespace::varlink_socket!("atomos-network-manager", "NetworkManager");
 
 /// The settings daemon's Bluetooth socket, in the person's runtime
 /// directory (decision 0226).
-pub const BLUETOOTH: &str = "atomos-settingsd/org.atomos.Bluetooth";
+pub const BLUETOOTH: &str = concat!(
+    "atomos-settingsd/",
+    atomos_namespace::reverse_domain!("Bluetooth")
+);
 
 /// How long a service is given to answer a call, or to begin a stream: a
 /// local service answers in milliseconds; ten seconds is a service that
@@ -118,7 +122,7 @@ mod tests {
         assert!(
             machine
                 .bluetooth
-                .ends_with("atomos-settingsd/org.atomos.Bluetooth")
+                .ends_with("atomos-settingsd/de.ts13.atomos.Bluetooth")
         );
     }
 }

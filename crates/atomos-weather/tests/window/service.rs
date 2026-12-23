@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A fake forecast service: `org.atomos.Forecasts` on a socket of the
+//! A fake forecast service: `de.ts13.atomos.Forecasts` on a socket of the
 //! tests' own, answering every call as the test sets it -- the fixture's
 //! forecast for Oslo, an error of the interface, a reply that is no
 //! forecast, or nothing -- and keeping the methods it was called with, so
@@ -95,7 +95,7 @@ fn start() -> Fake {
     // given, and that path must fit an address (CONTRIBUTING.md §5d rule 31).
     let directory = atomos_testkit::shallow::directory("forecasts")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let path = directory.path().join("org.atomos.Forecasts");
+    let path = directory.path().join("de.ts13.atomos.Forecasts");
     let listener = UnixListener::bind(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let state = Arc::new(Mutex::new(State {
         forecast: Answer::CURRENT,
@@ -249,7 +249,7 @@ fn serve(stream: UnixStream, state: &Mutex<State>) {
                 json!({ "parameters": parameters })
             }
             Answer::Error(name, parameters) => json!({
-                "error": format!("org.atomos.Forecasts.{name}"),
+                "error": format!("de.ts13.atomos.Forecasts.{name}"),
                 "parameters": parameters,
             }),
             Answer::Garbage => json!({ "parameters": { "forecast": "rain" } }),

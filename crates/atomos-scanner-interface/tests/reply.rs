@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `org.atomos.Scanner` on the wire: the interface's names, each reply
+//! `de.ts13.atomos.Scanner` on the wire: the interface's names, each reply
 //! read into its types, every refusal by its name, a reply that breaks the
 //! interface refused by the field it lacks -- and no reply at all, however
 //! it is made, read with a panic. A scan asked is held to the service's own
@@ -72,8 +72,8 @@ fn key() -> Key {
 
 #[test]
 fn the_interface_and_its_methods_are_named_as_the_service_names_them() {
-    assert_eq!(INTERFACE, "org.atomos.Scanner");
-    assert_eq!(reply::method("Scan"), "org.atomos.Scanner.Scan");
+    assert_eq!(INTERFACE, "de.ts13.atomos.Scanner");
+    assert_eq!(reply::method("Scan"), "de.ts13.atomos.Scanner.Scan");
 }
 
 #[test]
@@ -367,7 +367,7 @@ fn every_error_the_interface_names_is_read_as_its_refusal() {
         (
             error_reply("Overheated", json!({})),
             Refusal::Other {
-                error: "org.atomos.Scanner.Overheated".to_owned(),
+                error: "de.ts13.atomos.Scanner.Overheated".to_owned(),
             },
         ),
         (
@@ -378,9 +378,9 @@ fn every_error_the_interface_names_is_read_as_its_refusal() {
         ),
         // A name that begins as the interface's and is another's.
         (
-            Reply::failed("org.atomos.ScannerTwo.Busy", Map::new()),
+            Reply::failed("de.ts13.atomos.ScannerTwo.Busy", Map::new()),
             Refusal::Other {
-                error: "org.atomos.ScannerTwo.Busy".to_owned(),
+                error: "de.ts13.atomos.ScannerTwo.Busy".to_owned(),
             },
         ),
     ];
@@ -468,7 +468,7 @@ fn a_scan_asked_for_is_a_call_for_more_with_only_what_was_asked() {
         region: None,
     };
     let call = reply::scan(&bare);
-    assert_eq!(call.method, "org.atomos.Scanner.Scan");
+    assert_eq!(call.method, "de.ts13.atomos.Scanner.Scan");
     assert!(call.more);
     assert!(!call.oneway);
     assert_eq!(

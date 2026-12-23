@@ -1,1 +1,1 @@
-{"method":"io.atomos.Login.Cancel","oneway":true}
+{"method":"de.ts13.atomos.Login.Cancel","oneway":true}

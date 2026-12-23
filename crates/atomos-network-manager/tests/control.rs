@@ -83,9 +83,9 @@ fn served_fields(replaced: Value) -> Value {
 
 #[test]
 fn the_interface_names_its_errors_and_bounds() {
-    assert_eq!(INTERFACE, "org.atomos.NetworkManager");
+    assert_eq!(INTERFACE, "de.ts13.atomos.NetworkManager");
     assert!(
-        DESCRIPTION.contains("interface org.atomos.NetworkManager\n"),
+        DESCRIPTION.contains("interface de.ts13.atomos.NetworkManager\n"),
         "{DESCRIPTION}"
     );
     for error in [RESYNC_REQUIRED, REFUSED, TOO_MANY] {
@@ -107,22 +107,22 @@ fn a_message_that_is_no_call_is_refused() {
     let error = read(br#"{"parameters":{}}"#).expect_err("a reply");
     assert!(matches!(error, Error::Reply));
     assert_eq!(error.to_string(), "a reply came where calls are answered");
-    let error = read(br#"{"method":"org.atomos.NetworkManager.Nope"}"#).expect_err("refused");
+    let error = read(br#"{"method":"de.ts13.atomos.NetworkManager.Nope"}"#).expect_err("refused");
     assert_eq!(
         error.to_string(),
         "the call is refused: org.varlink.service.MethodNotFound \
-         (org.atomos.NetworkManager.Nope)"
+         (de.ts13.atomos.NetworkManager.Nope)"
     );
     assert!(
         matches!(&error, Error::Refused(Failure::MethodNotFound(method))
-            if method == "org.atomos.NetworkManager.Nope")
+            if method == "de.ts13.atomos.NetworkManager.Nope")
     );
 }
 
 #[test]
 fn a_call_read_keeps_its_flags() {
     let read = read(
-        br#"{"method":"org.atomos.NetworkManager.Subscribe","parameters":{"kinds":["link"]},"more":true}"#,
+        br#"{"method":"de.ts13.atomos.NetworkManager.Subscribe","parameters":{"kinds":["link"]},"more":true}"#,
     )
     .expect("a call");
     assert_eq!(
@@ -175,7 +175,7 @@ fn an_upgrade_an_interface_or_a_method_not_there_is_refused() {
     assert_eq!(
         called(&ours("Nope", json!({}))),
         Err(Failure::MethodNotFound(
-            "org.atomos.NetworkManager.Nope".to_owned()
+            "de.ts13.atomos.NetworkManager.Nope".to_owned()
         ))
     );
 }
@@ -817,4 +817,39 @@ fn the_snapshot_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
         refused.to_string(),
         "its object servedLease lan/192.168.10.51 does not hold together"
     );
+}
+
+/// Verifies: REQ-NAMESPACE-6. Technique: partition, the interface's name,
+/// its errors and its socket. Oracle: specification, decision 0319's
+/// names.
+#[test]
+fn every_interface_atomos_serves_is_named_within_its_namespace_at_its_socket() {
+    assert_eq!(
+        atomos_network_manager::control::DEFINITION.name(),
+        "de.ts13.atomos.NetworkManager"
+    );
+    assert_eq!(
+        atomos_network_manager::control::INTERFACE,
+        "de.ts13.atomos.NetworkManager"
+    );
+    assert_eq!(
+        atomos_network_manager::program::SOCKET,
+        "/run/atomos-network-manager/de.ts13.atomos.NetworkManager"
+    );
+    for (error, name) in [
+        (
+            atomos_network_manager::control::RESYNC_REQUIRED,
+            "de.ts13.atomos.NetworkManager.ResyncRequired",
+        ),
+        (
+            atomos_network_manager::control::REFUSED,
+            "de.ts13.atomos.NetworkManager.Refused",
+        ),
+        (
+            atomos_network_manager::control::TOO_MANY,
+            "de.ts13.atomos.NetworkManager.TooMany",
+        ),
+    ] {
+        assert_eq!(error, name);
+    }
 }

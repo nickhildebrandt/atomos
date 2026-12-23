@@ -74,7 +74,7 @@ fn a_session_that_ends_while_it_starts_ends_it_normally() {
     assert!(
         owner_until(
             &mut client,
-            interface::NAME,
+            interface::NAME.word(),
             true,
             Timeout::Start.duration()
         ),
@@ -110,7 +110,7 @@ fn it_serves_until_the_bus_ends() {
     assert!(
         owner_until(
             &mut client,
-            interface::NAME,
+            interface::NAME.word(),
             true,
             Timeout::Start.duration()
         ),

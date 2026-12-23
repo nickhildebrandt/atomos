@@ -53,6 +53,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The bus names the stand-in service manager asks for, built from the
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # Where the service lives, its role's place in atomos's one table of
 # programs, which its unit starts it from.
 atomos-programs = { workspace = true }

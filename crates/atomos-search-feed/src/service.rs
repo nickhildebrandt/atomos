@@ -51,7 +51,7 @@ use atomos_varlink::service::{Failure, Info};
 use serde_json::{Map, Value};
 
 use crate::grant::{self, Dataset, Refusal};
-use crate::{ASK, BATCH, DESCRIPTION, EVENTS, Error, GRANT, INTERFACE, LIMIT, PATIENCE, REPORTS};
+use crate::{ASK, BATCH, DEFINITION, EVENTS, Error, GRANT, INTERFACE, LIMIT, PATIENCE, REPORTS};
 
 /// The most reads of the group one answer holds: 16 MiB, more than the
 /// kernel's queue holds when full -- 16384 events of at most some 600 bytes
@@ -158,7 +158,7 @@ fn info() -> Info {
         product: "atomos-search-feed".to_owned(),
         version: atomos_version::STATED.to_owned(),
         url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-        interfaces: vec![(INTERFACE.to_owned(), DESCRIPTION.to_owned())],
+        interfaces: vec![DEFINITION],
     }
 }
 

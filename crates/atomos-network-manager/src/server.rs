@@ -39,8 +39,7 @@ use atomos_varlink::service::{Failure, Info};
 use serde_json::{Map, Value, json};
 
 use crate::control::{
-    self, DESCRIPTION, ElementRequest, Fact, INTERFACE, LONGEST, REFUSED, RESYNC_REQUIRED, Request,
-    TOO_MANY,
+    self, DEFINITION, ElementRequest, Fact, LONGEST, REFUSED, RESYNC_REQUIRED, Request, TOO_MANY,
 };
 use crate::model::{Delta, Entry, Key, Kind, Model, Object, configured};
 use crate::scope::{CONNECTIONS, PER_ACCOUNT, QUEUE, SUBSCRIPTIONS, Scope, Scopes};
@@ -169,7 +168,7 @@ fn info() -> Info {
         product: "atomos-network-manager".to_owned(),
         version: atomos_version::STATED.to_owned(),
         url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-        interfaces: vec![(INTERFACE.to_owned(), DESCRIPTION.to_owned())],
+        interfaces: vec![DEFINITION],
     }
 }
 

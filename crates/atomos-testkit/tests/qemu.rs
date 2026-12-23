@@ -2100,7 +2100,7 @@ proptest::proptest! {
             credentials,
             ports: (0..ports)
                 .map(|index| machine::Port {
-                    name: format!("org.atomos.port{index}"),
+                    name: format!("de.ts13.atomos.port{index}"),
                     socket: at.join(format!("port{index}.sock")),
                 })
                 .collect(),

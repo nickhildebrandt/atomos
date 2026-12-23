@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The machine's power service played on a socket of the test's own:
-//! `org.atomos.Power.Subscribe` answered with the states the test hands
+//! `de.ts13.atomos.Power.Subscribe` answered with the states the test hands
 //! it, each a reply that continues, as the service answers a subscriber --
 //! and what no service sends, a message cut short or a connection ended,
 //! where the test has it. Every state and every reply is written by the

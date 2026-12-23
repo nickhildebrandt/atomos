@@ -106,7 +106,7 @@ fn every_refusal_of_the_service_says_what_to_do_but_a_scan_the_person_stopped() 
         ),
         (
             Refusal::Other {
-                error: "org.atomos.Scanner.Newer".to_owned(),
+                error: "de.ts13.atomos.Scanner.Newer".to_owned(),
             },
             (advice::ERROR_COMMUNICATING, advice::SERVICE_FAILED),
         ),

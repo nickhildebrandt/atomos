@@ -10,7 +10,7 @@
 //! ([`monitor::behind`]) -- the host's time when the machine started, and
 //! the machine's own since. Until it starts, the host's.
 //!
-//! The prober reads it on a port of its own, `org.atomos.clock`
+//! The prober reads it on a port of its own, `de.ts13.atomos.clock`
 //! ([`atomos_qemu::machine::CLOCK_PORT`]), in the line `atomos_test_world::clock`
 //! says: a numbered question, and a line answered under its number, the
 //! nanoseconds since the Unix epoch -- or `!` and why there is no time to

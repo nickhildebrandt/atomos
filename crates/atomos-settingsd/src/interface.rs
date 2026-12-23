@@ -39,18 +39,27 @@ use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
+use atomos_namespace::ReverseDomainName;
 
 use crate::power::Warning;
 use crate::state::{Asked, Display};
 
 /// The daemon's name on the session bus.
-pub const NAME: &str = "de.ts13.atomos.SettingsDaemon";
+pub const NAME: ReverseDomainName = atomos_namespace::name!("SettingsDaemon");
 
 /// Its object.
 pub const PATH: &str = "/de/ts13/atomos/SettingsDaemon/Power";
 
 /// Its interface.
-pub const INTERFACE: &str = "de.ts13.atomos.SettingsDaemon.Power";
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("SettingsDaemon", "Power");
+
+/// The error a brightness logind refused is answered with.
+pub const FAILED: &str = atomos_namespace::reverse_domain!("SettingsDaemon", "Error", "Failed");
+
+/// The error a brightness asked of a machine without a backlight is
+/// answered with.
+pub const NO_BACKLIGHT: &str =
+    atomos_namespace::reverse_domain!("SettingsDaemon", "Error", "NoBacklight");
 
 /// The interface every object's introspection is asked over.
 const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
@@ -62,8 +71,11 @@ const PEER: &str = "org.freedesktop.DBus.Peer";
 /// Specification's format, without the document type declaration, which
 /// the specification shows but no reader needs -- its address is one atomos
 /// names nowhere else.
-pub const INTROSPECTION: &str = r#"<node>
-  <interface name="de.ts13.atomos.SettingsDaemon.Power">
+pub const INTROSPECTION: &str = concat!(
+    r#"<node>
+  <interface name=""#,
+    atomos_namespace::reverse_domain!("SettingsDaemon", "Power"),
+    r#"">
     <property name="Brightness" type="i" access="readwrite"/>
     <property name="Display" type="s" access="read"/>
     <property name="Battery" type="i" access="read"/>
@@ -110,7 +122,8 @@ pub const INTROSPECTION: &str = r#"<node>
     </method>
   </interface>
 </node>
-"#;
+"#,
+);
 
 /// Why an answer could not be made.
 #[derive(Debug, thiserror::Error)]
@@ -328,7 +341,7 @@ pub fn brightness_answer(call: &Message, reached: Result<u8, &str>) -> Result<Me
     Ok(match reached {
         Ok(_) if property_set => Message::method_return(call)?,
         Ok(percent) => Message::method_return(call)?.with_body(vec![i32::from(percent).into()])?,
-        Err(why) => Message::error(call, "de.ts13.atomos.SettingsDaemon.Error.Failed", why)?,
+        Err(why) => Message::error(call, FAILED, why)?,
     })
 }
 
@@ -341,7 +354,7 @@ pub fn brightness_answer(call: &Message, reached: Result<u8, &str>) -> Result<Me
 pub fn no_backlight(call: &Message) -> Result<Message, Error> {
     Ok(Message::error(
         call,
-        "de.ts13.atomos.SettingsDaemon.Error.NoBacklight",
+        NO_BACKLIGHT,
         "the machine has no backlight",
     )?)
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `org.atomos.Scanner`, the service's interface (decision 0224): its
+//! `de.ts13.atomos.Scanner`, the service's interface (decision 0224): its
 //! description, and a call read into the request it is -- every parameter
 //! of its type and within its bound, or refused with the protocol's error
 //! naming it, before anything is asked of a scanner.
@@ -17,14 +17,25 @@ use atomos_cryptography::tls::Fingerprint;
 use atomos_escl::capabilities::{Input, Mode};
 use atomos_escl::settings::Region;
 use atomos_varlink::message::{self, Call, Message};
-use atomos_varlink::service::Failure;
+use atomos_varlink::service::{Failure, Interface};
 use serde_json::{Map, Value};
 
+/// The interface: its name, atomos's own (decision 0319), and its
+/// description, which declares it.
+pub const DEFINITION: Interface = Interface::new(
+    atomos_namespace::name!("Scanner"),
+    include_str!(concat!(
+        "../data/",
+        atomos_namespace::reverse_domain!("Scanner"),
+        ".varlink"
+    )),
+);
+
 /// The interface's name.
-pub const INTERFACE: &str = "org.atomos.Scanner";
+pub const INTERFACE: &str = DEFINITION.name().word();
 
 /// Its description, as `varlinkctl introspect` shows it.
-pub const DESCRIPTION: &str = include_str!("../data/org.atomos.Scanner.varlink");
+pub const DESCRIPTION: &str = DEFINITION.description();
 
 /// The longest id of a scanner an app may name.
 pub const MOST_ID: usize = 128;
@@ -341,12 +352,12 @@ mod tests {
     #[test]
     fn each_method_is_read_into_its_request() {
         assert_eq!(
-            requested("org.atomos.Scanner.ListScanners", &json!({}), false),
+            requested("de.ts13.atomos.Scanner.ListScanners", &json!({}), false),
             Ok(Request::List)
         );
         assert_eq!(
             requested(
-                "org.atomos.Scanner.GetCapabilities",
+                "de.ts13.atomos.Scanner.GetCapabilities",
                 &json!({ "scanner": SCANNER }),
                 false
             ),
@@ -355,7 +366,7 @@ mod tests {
         let fingerprint = atomos_cryptography::tls::Fingerprint::of(b"a key");
         assert_eq!(
             requested(
-                "org.atomos.Scanner.ConfirmKey",
+                "de.ts13.atomos.Scanner.ConfirmKey",
                 &json!({ "scanner": SCANNER, "fingerprint": fingerprint.to_string() }),
                 false
             ),
@@ -363,7 +374,7 @@ mod tests {
         );
         assert_eq!(
             requested(
-                "org.atomos.Scanner.Scan",
+                "de.ts13.atomos.Scanner.Scan",
                 &json!({
                     "scanner": SCANNER,
                     "input": "feeder",
@@ -390,7 +401,7 @@ mod tests {
         );
         assert_eq!(
             requested(
-                "org.atomos.Scanner.Scan",
+                "de.ts13.atomos.Scanner.Scan",
                 &json!({ "scanner": SCANNER, "input": "platen", "duplex": null, "mode": null }),
                 true
             ),
@@ -408,13 +419,15 @@ mod tests {
     #[test]
     fn a_call_of_another_interface_or_method_is_refused_by_name() {
         assert_eq!(
-            requested("org.atomos.Printer.List", &json!({}), false),
-            Err(Failure::InterfaceNotFound("org.atomos.Printer".to_owned()))
+            requested("de.ts13.atomos.Printer.List", &json!({}), false),
+            Err(Failure::InterfaceNotFound(
+                "de.ts13.atomos.Printer".to_owned()
+            ))
         );
         assert_eq!(
-            requested("org.atomos.Scanner.Print", &json!({}), false),
+            requested("de.ts13.atomos.Scanner.Print", &json!({}), false),
             Err(Failure::MethodNotFound(
-                "org.atomos.Scanner.Print".to_owned()
+                "de.ts13.atomos.Scanner.Print".to_owned()
             ))
         );
         assert_eq!(
@@ -427,16 +440,16 @@ mod tests {
     fn a_scan_asked_for_one_reply_or_a_stream_without_replies_is_refused() {
         let scan = json!({ "scanner": SCANNER, "input": "platen" });
         assert_eq!(
-            requested("org.atomos.Scanner.Scan", &scan, false),
+            requested("de.ts13.atomos.Scanner.Scan", &scan, false),
             Err(Failure::ExpectedMore)
         );
-        let mut both = call("org.atomos.Scanner.Scan", &scan, true);
+        let mut both = call("de.ts13.atomos.Scanner.Scan", &scan, true);
         both.oneway = true;
         assert_eq!(
             called(&both),
             Err(Failure::InvalidParameter("more".to_owned()))
         );
-        let mut upgraded = call("org.atomos.Scanner.ListScanners", &json!({}), false);
+        let mut upgraded = call("de.ts13.atomos.Scanner.ListScanners", &json!({}), false);
         upgraded.upgrade = true;
         assert_eq!(
             called(&upgraded),
@@ -448,7 +461,7 @@ mod tests {
     fn every_parameter_out_of_its_type_or_bound_is_refused_by_its_name() {
         let refused = |parameters: Value, name: &str| {
             assert_eq!(
-                requested("org.atomos.Scanner.Scan", &parameters, true),
+                requested("de.ts13.atomos.Scanner.Scan", &parameters, true),
                 Err(Failure::InvalidParameter(name.to_owned())),
                 "{parameters}"
             );
@@ -516,7 +529,7 @@ mod tests {
         );
         assert_eq!(
             requested(
-                "org.atomos.Scanner.ConfirmKey",
+                "de.ts13.atomos.Scanner.ConfirmKey",
                 &json!({ "scanner": SCANNER, "fingerprint": "MD5:00" }),
                 false
             ),
@@ -524,7 +537,7 @@ mod tests {
         );
         assert_eq!(
             requested(
-                "org.atomos.Scanner.ConfirmKey",
+                "de.ts13.atomos.Scanner.ConfirmKey",
                 &json!({ "scanner": SCANNER }),
                 false
             ),
@@ -541,12 +554,12 @@ mod tests {
 
     #[test]
     fn a_message_is_read_as_a_call_or_refused() {
-        let called = read(br#"{"method":"org.atomos.Scanner.ListScanners"}"#).expect("a call");
+        let called = read(br#"{"method":"de.ts13.atomos.Scanner.ListScanners"}"#).expect("a call");
         assert_eq!(called.request, Request::List);
         assert!(matches!(read(br#"{"parameters":{}}"#), Err(Error::Reply)));
         assert!(matches!(read(b"{"), Err(Error::Message(_))));
         assert!(matches!(
-            read(br#"{"method":"org.atomos.Scanner.Print"}"#),
+            read(br#"{"method":"de.ts13.atomos.Scanner.Print"}"#),
             Err(Error::Refused(Failure::MethodNotFound(_)))
         ));
     }
@@ -560,7 +573,7 @@ mod tests {
         #[test]
         fn any_resolution_in_bounds_is_taken_and_none_beyond(resolution in 0_u64..20_000) {
             let asked = requested(
-                "org.atomos.Scanner.Scan",
+                "de.ts13.atomos.Scanner.Scan",
                 &json!({ "scanner": SCANNER, "input": "platen", "resolution": resolution }),
                 true,
             );
@@ -569,5 +582,18 @@ mod tests {
                 (1..=u64::from(super::MOST_RESOLUTION)).contains(&resolution)
             );
         }
+    }
+
+    /// Verifies: REQ-NAMESPACE-6. Technique: partition, the interface's
+    /// name, its errors and its socket. Oracle: specification, decision
+    /// 0319's names.
+    #[test]
+    fn every_interface_atomos_serves_is_named_within_its_namespace_at_its_socket() {
+        assert_eq!(super::DEFINITION.name(), "de.ts13.atomos.Scanner");
+        assert_eq!(super::INTERFACE, "de.ts13.atomos.Scanner");
+        assert_eq!(
+            crate::serving::SOCKET,
+            "/run/atomos-scand/de.ts13.atomos.Scanner"
+        );
     }
 }

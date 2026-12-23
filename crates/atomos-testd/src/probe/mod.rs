@@ -65,7 +65,10 @@ use crate::settling;
 pub(crate) use self::world::{CERTIFICATE, KEY};
 
 /// Where QEMU's firmware configuration device puts what it is given.
-const HANDED: &str = "/sys/firmware/qemu_fw_cfg/by_name/opt/org.atomos";
+const HANDED: &str = concat!(
+    "/sys/firmware/qemu_fw_cfg/by_name/opt/",
+    atomos_namespace::reverse_domain!()
+);
 
 /// Where the prober keeps what it writes while it runs.
 const RUN: &str = "/run/atomos-probe";

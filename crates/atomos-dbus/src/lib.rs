@@ -22,7 +22,11 @@
 //! libdbus or zbus (decision 0041, amended by decision 0150).
 //!
 //! It depends on nothing of this project but the kernel's interface, the
-//! one crate whose calls reach a socket's descriptors; the codec itself
+//! one crate whose calls reach a socket's descriptors, and the one
+//! namespace, whose typed name is what a program asks the bus for
+//! ([decision
+//! 0319](../../../docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md));
+//! the codec itself
 //! is pure -- no process, no file, no clock -- and only [`connection`]
 //! and [`peer_to_peer`] make a system call.
 //!

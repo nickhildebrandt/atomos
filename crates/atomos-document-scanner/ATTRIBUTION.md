@@ -6,7 +6,7 @@ commit **8c6534208ed9881b1f42c79a69eac652e9944e1e** (2026-12-17, version
 50.0 in its `meson.build`; repository
 <https://gitlab.gnome.org/GNOME/simple-scan>), to Rust. GNOME is named here
 as the origin only; the product is "Document Scanner" of the atomos
-Desktop. It scans through the atomos scan service (`org.atomos.Scanner`,
+Desktop. It scans through the atomos scan service (`de.ts13.atomos.Scanner`,
 decision 0224) alone, from network scanners that speak eSCL (AirScan), in
 place of upstream's SANE.
 
