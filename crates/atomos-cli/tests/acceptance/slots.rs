@@ -255,9 +255,22 @@ impl Updated {
             "{}",
             tail(&refused)
         );
-        assert_eq!(refused.matches("atomos-init: the version is").count(), 1);
         assert_eq!(writes_said(&refused), 0, "written below the minimum");
-        refused
+        // The writer's refusal ends it in success, which starts the reboot:
+        // left no reason, it is skipped by its condition once more than
+        // the claims' writers had it skipped, and the machine stays up
+        // (decisions 0067 and 0098, as amended 2026-12-23).
+        let before = said.matches(REBOOT_SKIPPED).count();
+        let stayed = plain(&machine.waiting_for(Timeout::Answer.duration(), |now| {
+            plain(now).matches(REBOOT_SKIPPED).count() > before
+        }));
+        assert!(
+            stayed.matches(REBOOT_SKIPPED).count() > before,
+            "{}",
+            tail(&stayed)
+        );
+        assert_eq!(stayed.matches("atomos-init: the version is").count(), 1);
+        stayed
     }
 }
 
@@ -1538,6 +1551,20 @@ pub(crate) fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
     std::fs::remove_file(&raw).expect("the copy removed");
 }
 
+/// What systemd says where the reboot a writer's success or the
+/// fallback's starts finds no reason left in
+/// `atomos_config::schema::update::RESTART`: skipped by its condition, the
+/// machine not started again. systemd 257 says it as `<unit> -
+/// <description> skipped, unmet condition check <condition>`; the
+/// reboot's is the one unit with this condition, so its end names it.
+const REBOOT_SKIPPED: &str =
+    "skipped, unmet condition check ConditionDirectoryNotEmpty=/run/atomos-update-restart";
+
+/// What `atomos-update trial` says as it leaves its reason to start the
+/// machine again: a version on trial whose boot did not complete.
+const FELL_BACK: &str = "atomos-update: the version that runs is on trial, and its boot did \
+                         not complete: the machine starts again, a try counted off";
+
 /// What `machine` -- [`on_trial_below_the_minimum`], named `lowered` --
 /// said on trial, and on the start after it: the check of the boot's
 /// assessment failed for the minimum, the version never marked good, and
@@ -1570,6 +1597,9 @@ pub(crate) fn fell_back_below_the_minimum(machine: &Machine, lowered: &str) -> S
         "{}",
         tail(first)
     );
+    // Decided by the fallback, confined, which left its reason for the
+    // reboot (decision 0067, as amended 2026-12-23).
+    assert!(first.contains(FELL_BACK), "{}", tail(first));
     assert!(
         !reported(first)
             .iter()

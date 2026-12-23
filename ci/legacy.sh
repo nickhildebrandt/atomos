@@ -1506,15 +1506,15 @@ check_dependency_direction() {
         "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware atomos-syscall-process atomos-error"
         # The updater (decision 0067): the slots of a table by the image
         # crate's pure reader, which udev's slot-of reads the boot disk with,
-        # the HTTPS client it fetches over, the vault's reader of keys and
-        # signatures, the policy's SHA-256, and PID 1's reader of
-        # systemd-boot's variables; nothing from the build side.
+        # the vault's reader of keys and signatures, the policy's SHA-256,
+        # and PID 1's reader of systemd-boot's variables; nothing from the
+        # build side.
         # And what a version needs of the machine's hardware, which it is
         # held to before anything is written (Q-318): a leaf. And the velocity
         # brake it executes for a publish (decision 0097). And the protocol
         # of the brake's ledger anchor in the TPM, which the log engine holds
         # for every log it anchors (decision 0307).
-        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-ledger"
+        "atomos-update: atomos-image atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-ledger"
         # The velocity brake (decision 0097): pure, both sides -- the
         # approvals' signatures by the vault's reader, the ledger's chain by
         # the policy's SHA-256, an error said whole; nothing from the build
@@ -9541,7 +9541,6 @@ oracle_groups() {
         # And what the writer's sandbox is asked where nothing can set the
         # clock: the clock's unit's answer there, and no clock set in it.
         "atomos-config:bash:the_writer_sees_no_clock_set_where_the_clock_s_unit_answered_none"
-        "atomos-modules:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
         "atomos-config:bash sed awk head cat:the_hash_driver_claim_holds_where_dm_verity_took"
         "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"

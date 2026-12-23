@@ -5,10 +5,11 @@
 //!
 //! In this order, each step only once every one before it held:
 //!
-//! 0. **The slot asked for is the free one**: the writer's unit is started
-//!    for one slot, by its name, and systemd starts it only for the free one
-//!    (its `ExecCondition=`); the writer holds it to that again, so that an
-//!    instance started for the slot the machine runs from writes nothing.
+//! 0. **The slot asked for is the free one**: the writer is started for
+//!    the connection on one slot's socket, by its name, and the receiver
+//!    hands a push to the free slot's alone; the writer holds it to that
+//!    again, so that one started for the slot the machine runs from writes
+//!    nothing.
 //! 1. **The manifest**, read whole, held to an administrator's signature, to
 //!    this project and machine, to its day, and to the system and the
 //!    version that run ([`newest`]) -- the version that runs proven by the
@@ -16,10 +17,9 @@
 //!    not anchored, its name; where it is refused, the minimum alone -- the
 //!    version that runs not on trial,
 //!    as the slot written is the one the machine falls back to; a version
-//!    whose UKI is on the ESP with no tries left did not start here, one
-//!    whose bytes were not the manifest's is not fetched again, and one
-//!    whose writing failed otherwise waits the longer the more often it did;
-//!    and **the velocity brake** passed it ([`crate::braked`], decision
+//!    whose UKI is on the ESP with no tries left did not start here, and
+//!    one whose bytes were not the manifest's is not taken again; and **the
+//!    velocity brake** passed it ([`crate::braked`], decision
 //!    0097): what it does to the administrators the machine trusts, counted
 //!    against the limits the running image carries, or an approval that
 //!    names it.
@@ -38,7 +38,7 @@
 //!    (`atomos-init`), which so is there only once the system beneath it
 //!    is. A failure from here on leaves both partitions' first and last
 //!    mebibyte zeroed -- no superblock, no top block -- and a version whose
-//!    bytes were not the manifest's noted on the ESP, not fetched again.
+//!    bytes were not the manifest's noted on the ESP, not taken again.
 //! 5. **The UKI** written onto the ESP under a name nothing starts, held to
 //!    the manifest, read back past the cache, and its signed command line
 //!    held to the root hash the manifest names.
@@ -71,37 +71,21 @@ use atomos_vault::administrator::Day;
 
 use crate::braked::{self, Blocked, Passed, Publish, Trusting};
 use crate::esp::{Esp, Unheld, hash_held, streamed};
-use crate::fetch::Request;
 use crate::judged::{Refusal, Running, Verdict, judged};
 use crate::machine::{self, Machine, SlotName};
 use crate::manifest::{self, LARGEST, Manifest, Part};
-use crate::source::{Source, bounded};
+use crate::source::{Request, Source, bounded};
 use crate::verifier::Ed25519;
 
-/// How a version reaches the writer: what decides whether a version whose
-/// writing failed before waits before it is tried again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Delivery {
-    /// Fetched by the machine on its own: a version whose writing failed
-    /// for what was no fault of its waits the longer the more often it did,
-    /// rather than the whole slot being written at every pass.
-    Fetched,
-    /// Pushed by an administrator, who is there and asked for it now: tried
-    /// at once (decision 0098).
-    Pushed,
-}
-
-/// When and how a pass of the writer's judges what it is offered: the day
-/// a manifest's and its signer's days are held to, the clocks the velocity
-/// brake counts elapsed time by (decision 0097), and how the version came.
+/// When a pass of the writer's judges what it is offered: the day a
+/// manifest's and its signer's days are held to, and the clocks the
+/// velocity brake counts elapsed time by (decision 0097).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pass {
     /// Today, by the clock.
     pub today: Day,
     /// The clocks the program reads itself, now.
     pub now: braked::Clocks,
-    /// How the version reaches the writer.
-    pub delivery: Delivery,
 }
 
 /// What the newest version offered is to this machine.
@@ -174,14 +158,6 @@ pub enum Newest {
         /// The version that runs.
         running: String,
     },
-    /// A newer version whose writing failed for what was no fault of its,
-    /// waiting to be tried again ([`Esp::waiting`]).
-    Waiting {
-        /// It.
-        version: String,
-        /// The day it is tried again.
-        until: Day,
-    },
 }
 
 /// What the machine's hardware says of a version that is written
@@ -233,8 +209,8 @@ pub enum Error {
         /// It.
         version: String,
     },
-    /// The source could not be asked, or did not answer: the fetcher, or
-    /// the administrator's command that pushes.
+    /// The source could not be asked, or did not answer: the
+    /// administrator's command that pushes.
     #[error("asking for the {asked}, and nothing is written")]
     Asked {
         /// What was asked for.
@@ -244,7 +220,7 @@ pub enum Error {
         source: std::io::Error,
     },
     /// The manifest does not read.
-    #[error("the manifest fetched, and nothing is written")]
+    #[error("the manifest handed over, and nothing is written")]
     Manifest(#[from] manifest::Error),
     /// The manifest does not hold.
     #[error(transparent)]
@@ -364,7 +340,7 @@ pub enum Error {
 }
 
 /// The newer version `manifest`, signed by `signer` as `read` -- the
-/// bytes `fetched` -- says, judged by the velocity brake (decision 0097)
+/// bytes `handed` -- says, judged by the velocity brake (decision 0097)
 /// against what the version that runs trusts: to be written, with what the
 /// machine's `hardware` says of it, where it passes, held where it is
 /// blocked.
@@ -374,12 +350,12 @@ pub enum Error {
 /// [`Error`]: the brake unable to judge it.
 fn braked_newer(
     (machine, source): (&Machine, &dyn Source),
-    (manifest, signer, read, fetched): (Box<Manifest>, String, &manifest::Signed, &[u8]),
+    (manifest, signer, read, handed): (Box<Manifest>, String, &manifest::Signed, &[u8]),
     hardware: Hardware,
     trusting: Trusting<'_>,
 ) -> Result<Newest, Error> {
     let publish = Publish {
-        statement: atomos_cryptography::digest::sha256(fetched),
+        statement: atomos_cryptography::digest::sha256(handed),
         signer: &signer,
         version: &manifest.version,
         declared: &manifest.declared,
@@ -419,14 +395,10 @@ fn ran_by_update<'a>(machine: &Machine, runs: &'a machine::Runs) -> Option<brake
 ///
 /// # Errors
 ///
-/// [`Error`]: the machine's facts unread, the fetcher unasked, the manifest
+/// [`Error`]: the machine's facts unread, the source unasked, the manifest
 /// unread or refused, the brake unable to judge it.
 pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newest, Error> {
-    let Pass {
-        today,
-        now,
-        delivery,
-    } = pass;
+    let Pass { today, now } = pass;
     let settings = machine.settings()?;
     let trusted = machine.declared()?;
     let administrators = &trusted.administrators;
@@ -453,11 +425,11 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
     if esp.on_trial(&running)? {
         return Err(Error::OnTrial { version: running });
     }
-    let fetched = bounded(source, &Request::Manifest, LARGEST).map_err(|source| Error::Asked {
+    let handed = bounded(source, &Request::Manifest, LARGEST).map_err(|source| Error::Asked {
         asked: Request::Manifest.file(),
         source,
     })?;
-    let signed = manifest::read(&fetched)?;
+    let signed = manifest::read(&handed)?;
     let verifier = Ed25519 { administrators };
     // What the hardware's unit recorded last: none where it could not read
     // the machine, which then is held to what the version that runs needs
@@ -507,15 +479,6 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
                     running,
                 });
             }
-            if let Some(until) = esp
-                .waiting(&manifest.version, today)?
-                .filter(|_| delivery == Delivery::Fetched)
-            {
-                return Ok(Newest::Waiting {
-                    version: manifest.version,
-                    until,
-                });
-            }
             let trusting = Trusting {
                 running: &trusted,
                 project: &settings.project,
@@ -529,7 +492,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
             };
             braked_newer(
                 (machine, source),
-                (manifest, signer, &signed, &fetched),
+                (manifest, signer, &signed, &handed),
                 hardware,
                 trusting,
             )
@@ -658,11 +621,6 @@ pub fn written(
                  tried again"
             )));
         }
-        Newest::Waiting { version, until } => {
-            return Err(nothing(format!(
-                "writing {version} failed, and it is tried again on {until}"
-            )));
-        }
         Newest::Passed {
             version,
             running,
@@ -675,14 +633,7 @@ pub fn written(
             }));
         }
     };
-    write_newer(
-        machine,
-        source,
-        slot,
-        (*manifest, &text, signer),
-        pass.today,
-    )
-    .map(|written| Written {
+    write_newer(machine, source, slot, (*manifest, &text, signer)).map(|written| Written {
         hardware,
         braked,
         ..written
@@ -690,9 +641,8 @@ pub fn written(
 }
 
 /// `manifest`, read from `text` and signed by `signer`, written into the
-/// free slot `slot` of `machine` from `source`, judged on `today`: the
-/// partitions, then the UKI staged and put in place, then the version that
-/// runs ranked below it. What the machine's hardware and the brake said of
+/// free slot `slot` of `machine` from `source`: the partitions, then the
+/// UKI staged and put in place, then the version that runs ranked below it. What the machine's hardware and the brake said of
 /// it is the caller's to add: both were judged before this was asked.
 ///
 /// # Errors
@@ -704,7 +654,6 @@ fn write_newer(
     source: &dyn Source,
     slot: SlotName,
     (manifest, text, signer): (Manifest, &str, String),
-    today: Day,
 ) -> Result<Written, Error> {
     let running = machine.version()?;
     let paths = slot.links().map(|link| machine.link(&link));
@@ -724,7 +673,7 @@ fn write_newer(
     // leaves no UKI that starts the free slot, nor a slot atomos-init finds.
     esp.settled()?;
     cleared(&devices[1]).map_err(device_failed("clearing", &paths[1]))?;
-    let undone = |error: &Error| refused(&esp, &manifest, (&devices, today), error);
+    let undone = |error: &Error| refused(&esp, &manifest, &devices, error);
     for ((part, device), path) in parts.into_iter().zip(&devices).zip(&paths) {
         part_written((device, path), &manifest, part, source).inspect_err(undone)?;
     }
@@ -854,20 +803,14 @@ fn said(tidied: Vec<Result<PathBuf, crate::esp::Error>>) -> Vec<String> {
 /// partition's superblock and top block and a filesystem's own.
 pub const CLEARED: u64 = 1 << 20;
 
-/// What a write that failed on `error` on `today` leaves: both partitions'
-/// ends cleared, so that nothing takes what was written in part for a
-/// system -- `atomos-init` believes a slot's verity partition's top block
-/// alone, and none is left -- and a version whose bytes were not what it
-/// was signed as noted, not to be fetched again. A disk that reads back
-/// otherwise, or an address cut off, is no fault of the version's: it is
-/// tried again, once it waited the longer the more often it failed
-/// ([`Esp::waiting`]).
-fn refused(
-    esp: &Esp,
-    manifest: &Manifest,
-    (devices, today): (&[std::fs::File; 2], Day),
-    error: &Error,
-) {
+/// What a write that failed on `error` leaves: both partitions' ends
+/// cleared, so that nothing takes what was written in part for a system --
+/// `atomos-init` believes a slot's verity partition's top block alone, and
+/// none is left -- and a version whose bytes were not what it was signed as
+/// noted, not to be taken again. A disk that reads back otherwise, or a
+/// connection cut, is no fault of the version's: it is taken again when it
+/// is pushed again.
+fn refused(esp: &Esp, manifest: &Manifest, devices: &[std::fs::File; 2], error: &Error) {
     for device in devices {
         let _ = cleared(device);
     }
@@ -875,8 +818,6 @@ fn refused(
         error
     {
         let _ = esp.refuse(&manifest.version);
-    } else {
-        let _ = esp.failed_once_more(&manifest.version, today);
     }
 }
 

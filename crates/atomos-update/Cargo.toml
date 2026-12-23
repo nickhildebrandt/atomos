@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it"
+description = "A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
@@ -24,9 +24,6 @@ atomos-error = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.
 atomos-hardware = { workspace = true }
-# The manifest fetched over HTTPS, as atomos-dyndns asks its provider:
-# OpenSSL with the machine's own trust store (Q-237).
-atomos-https = { workspace = true }
 # The slot's partitions found and named in the disk's table, and the names
 # of a version's partitions and UKI: written once, for the build, the
 # installer and this (§5d rule 28).
@@ -53,7 +50,6 @@ atomos-version = { workspace = true }
 # The manifest's hashes, written as hexadecimal (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039).
