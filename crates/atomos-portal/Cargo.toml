@@ -8,11 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 carried = false
+domain = "desktop/session/portal"
 role = "service"
 
 [dependencies]

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names"
 
+[package.metadata.atomos]
+domain = "network"
+
 [dependencies]
 # The names a command carries, held to RFC 1035's bounds by the one name
 # type (decision 0271).
