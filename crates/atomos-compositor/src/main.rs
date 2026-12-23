@@ -12,13 +12,14 @@
 //! 1920x1080 framebuffer at 60 Hz instead, with no seat. `--shell PATH`
 //! starts the shell's components from the program at `PATH` --
 //! `/usr/lib/atomos/atomos-shell` on a desktop -- and keeps them running;
-//! without it the compositor shows windows alone, as a kiosk's does. The keyboard's
-//! layout is the machine's, as `/etc/default/keyboard` says it. It serves
-//! Wayland on the first
-//! free `wayland-N` under `$XDG_RUNTIME_DIR`, and names it in its line
-//! `<6>serving wayland-N on ...`, said once it is ready and stops cleanly
-//! on SIGTERM or SIGINT. Before it, it says what a failure in one client's
-//! request ends: that client alone, built to unwind as the
+//! without it the compositor shows windows alone, as a kiosk's does. The
+//! keyboard's layout is the machine's, as `/etc/default/keyboard` says it.
+//! It serves Wayland on the first free `wayland-N` under
+//! `$XDG_RUNTIME_DIR`, and names it in its line `<6>serving wayland-N on
+//! ...`, said once it is ready and stops cleanly on SIGTERM, SIGINT or
+//! SIGHUP -- as its session's display server, the person's graphical
+//! session ended first (`ending`). Before it, it says what a failure in one
+//! client's request ends: that client alone, built to unwind as the
 //! `release-compositor` profile builds it, or, as a warning, the whole
 //! compositor where it was built to abort. SIGUSR1 switches the check of
 //! every frame drawn by its damage against it drawn whole on, and off
@@ -34,6 +35,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_compositor::ending;
 use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::keyboard::{self, Keyboard};
@@ -185,8 +187,8 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
 
 /// What every screen is served with, whichever the command line asked for.
 struct Serving {
-    /// SIGTERM, SIGINT and the check's SIGUSR1, blocked before the screen's
-    /// driver starts its threads.
+    /// SIGTERM, SIGINT and SIGHUP, and the check's SIGUSR1, blocked before
+    /// the screen's driver starts its threads.
     signals: Signals,
     /// The machine's keyboard layout.
     keyboard: Keyboard,
@@ -199,9 +201,10 @@ struct Serving {
 /// Serves Wayland on `screen`, its keys read by `serving`'s keyboard from
 /// `seat`'s devices where it has one, the shell's components started from
 /// `serving`'s shell where it names a program and its privileged interfaces
-/// served on `serving`'s bus where it names one, until SIGTERM or SIGINT;
-/// says the socket's name first, and the outputs it serves on -- what the
-/// screen found of its monitors follows among the session's lines.
+/// served on `serving`'s bus where it names one, until SIGTERM, SIGINT or
+/// SIGHUP, then ended ([`ending`]); says the socket's name first, and the
+/// outputs it serves on -- what the screen found of its monitors follows
+/// among the session's lines.
 fn serve<S: session::Screen + 'static>(
     screen: S,
     serving: Serving,
@@ -231,10 +234,10 @@ fn serve<S: session::Screen + 'static>(
     say(priority, &line);
     let socket = ListeningSocketSource::bind_free().map_err(Error::Socket)?;
     let socket_name = socket.name().to_owned();
-    // The loop first: from here SIGTERM and SIGINT are its own, and stop the
-    // compositor cleanly, socket removed, however soon they come.
-    let mut event_loop = session::event_loop(&mut session, socket, signals)?;
-    serve_interfaces(&event_loop.handle(), bus)?;
+    // The loop first: from here SIGTERM, SIGINT and SIGHUP are its own, and
+    // stop the compositor cleanly, socket removed, however soon they come.
+    let (mut event_loop, listening) = session::event_loop(&mut session, socket, signals)?;
+    serve_interfaces(&event_loop.handle(), bus.clone())?;
     say(Priority::Info, &session.machine().said());
     // Said at once: what starts the compositor waits for this line.
     say(
@@ -247,6 +250,14 @@ fn serve<S: session::Screen + 'static>(
         session.start_shell(&program, now_us()?);
     }
     session::serve(&mut session, &mut event_loop, say)?;
+    // Asked to stop: the session ends before the screen is given back.
+    ending::end(
+        &mut session,
+        &mut event_loop,
+        listening,
+        bus.as_deref(),
+        say,
+    )?;
     Ok(())
 }
 

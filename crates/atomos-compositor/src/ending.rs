@@ -1,0 +1,393 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The session's end (roadmap M0.200): what the compositor does between
+//! being asked to stop -- the person logged out, or the machine shuts down,
+//! a path no test measures yet -- and giving its screen back. The shell's
+//! components, the compositor's own children, were stopped as the loop
+//! stopped serving ([`session::serve`]); GNOME ends a session in another
+//! order, its apps first and gnome-shell last, which waits as roadmap
+//! M0.209. The apps are stopped without being asked whether they hold work
+//! that writes or is unsaved: decision 0209's inhibitors wait for a session
+//! manager (roadmap M0.208).
+//!
+//! 1. **No client more through the public socket.** It leaves the loop
+//!    and its file is removed. The person's service manager starts the
+//!    graphical session by that file (the desktop's path unit); a file
+//!    still there when the graphical session has ended would start it
+//!    again at once, and its apps would connect to a compositor on its way
+//!    out. The sandboxes' sockets stay, as their engines own them; an app
+//!    in a sandbox is a unit of the graphical session too, and stopped
+//!    with it.
+//! 2. **The person's graphical session ended in their own service
+//!    manager**: `graphical-session.target` stopped (`StopUnit`, mode
+//!    `replace`), which stops every unit `PartOf=` it -- each app, the
+//!    alarm service, the Secret Service -- and the session's target bound
+//!    to it, as `systemd.special(7)` has a session end. An app is stopped
+//!    by its manager while its compositor still serves it: it ends as a
+//!    stopped unit does, not as one whose display vanished, and the next
+//!    login starts it again. Asked on a thread of its own, so that the
+//!    loop goes on serving the clients while the bus answers.
+//! 3. **The clients waited for**: the loop turns on until the last client
+//!    has left, or [`ENDING`] has passed, or the manager refused; a client
+//!    still connected then ends with the compositor.
+//!
+//! Steps 2 and 3 are the session's display server's alone: the compositor
+//! that holds its seat through logind
+//! ([`Session::is_display_server`]). One started headless in a terminal
+//! of a person's session inherits her session's bus, and her graphical
+//! session is not its own: it says so ([`NESTED`]) and ends at once, as
+//! gnome-session ends a GNOME session and a nested Mutter never does.
+//! Without a session's bus -- a headless compositor outside a session --
+//! nobody is asked either. The screen is given back afterwards, as the
+//! session's values are dropped.
+
+use std::cell::RefCell;
+use std::num::NonZeroUsize;
+use std::rc::Rc;
+use std::time::Duration;
+
+use atomos_dbus::connection::{self, Connection};
+use atomos_dbus::message::{self, Message};
+use atomos_event_loop::{EventLoop, Received, RegistrationToken};
+use atomos_journal::Priority;
+
+use crate::interfaces::callers::MANAGER;
+use crate::session::{self, Screen, Session};
+use crate::time::now_us;
+
+/// The target of every graphical session of the person's, which their
+/// service manager stops to end one.
+pub const TARGET: &str = "graphical-session.target";
+
+/// The longest the session waits for its clients once its graphical
+/// session was asked to end: an app stopped by its manager leaves within
+/// milliseconds; one that does not leave within this ends with the
+/// compositor.
+pub const ENDING: Duration = Duration::from_secs(5);
+
+/// The longest opening the connection to the session's bus takes, and
+/// again the longest the manager's answer takes, on their own thread: the
+/// session's bus answers within milliseconds.
+pub const ASKING: Duration = Duration::from_secs(1);
+
+/// What a compositor that is not its session's display server says as it
+/// ends: the bus it inherited is the session's of the person it runs in,
+/// whose graphical session is not its own to end.
+pub const NESTED: &str = "not the session's display server, nested in it: the person's \
+                          graphical session is left as it is";
+
+/// The service manager's object.
+const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
+
+/// Its interface.
+const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
+
+/// Why the graphical session could not be asked to end.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The bus failed, or the manager refused.
+    #[error("the session's bus failed")]
+    Bus(#[from] connection::Error),
+    /// The call could not be made.
+    #[error("the call could not be made")]
+    Message(#[from] message::Error),
+}
+
+/// What the person's service manager answered, as the loop learns it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    /// The graphical session ends.
+    Ending,
+    /// It does not.
+    Refused,
+}
+
+/// The manager's answer once it came, with the line that says it: taken by
+/// the wait.
+type Told = Rc<RefCell<Option<(Answer, (Priority, String))>>>;
+
+/// What the wait does next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Next {
+    /// The loop turns on.
+    Turn,
+    /// The wait is over, the line said where there is one.
+    End(Option<(Priority, String)>),
+}
+
+/// `StopUnit` of [`TARGET`], the job replacing any other of the unit's.
+///
+/// # Errors
+///
+/// [`message::Error`] where the call cannot be made.
+pub fn stop_call() -> Result<Message, message::Error> {
+    Message::method_call(MANAGER_PATH, "StopUnit")?
+        .with_interface(MANAGER_INTERFACE)?
+        .with_destination(MANAGER)?
+        .with_body(vec![TARGET.into(), "replace".into()])
+}
+
+/// Asks the person's service manager on the bus at `address` to end the
+/// graphical session.
+///
+/// # Errors
+///
+/// [`Error`] where the bus cannot be reached or the manager refuses.
+pub fn ask(address: &str) -> Result<(), Error> {
+    let mut connection = Connection::open(address, ASKING)?;
+    connection.call(&stop_call()?, ASKING)?;
+    Ok(())
+}
+
+/// Ends `session`, turned by `event_loop`, as the module says: its
+/// `listening` socket removed, its graphical session asked to end through
+/// the session's bus at `bus` where there is one, and its clients waited
+/// for; every line said through `say`.
+///
+/// # Errors
+///
+/// When the socket cannot leave the loop, the asking thread cannot be
+/// started, or the loop or a frame fails while the clients are waited for.
+pub fn end<S: Screen + 'static>(
+    session: &mut Session<S>,
+    event_loop: &mut EventLoop<Session<S>>,
+    listening: RegistrationToken,
+    bus: Option<&str>,
+    mut say: impl FnMut(Priority, &str),
+) -> Result<(), session::Error> {
+    event_loop.handle().remove(listening)?;
+    let Some(address) = bus else {
+        return Ok(());
+    };
+    if !session.is_display_server() {
+        say(Priority::Info, NESTED);
+        return Ok(());
+    }
+    let told = asked(event_loop, address.to_owned())?;
+    let connected = session.client_count();
+    let asked_us = now_us()?;
+    let mut answer = None;
+    loop {
+        session.say_said(&mut say);
+        if let Some((state, (priority, line))) = told.borrow_mut().take() {
+            say(priority, &line);
+            answer = Some(state);
+        }
+        let waited_us = now_us()?.saturating_sub(asked_us);
+        match next(answer, connected, session.client_count(), waited_us) {
+            Next::Turn => {
+                let rest = ENDING
+                    .saturating_sub(Duration::from_micros(u64::try_from(waited_us).unwrap_or(0)));
+                session::turn(event_loop, session, rest)?;
+            }
+            Next::End(line) => {
+                if let Some((priority, line)) = line {
+                    say(priority, &line);
+                }
+                return Ok(());
+            }
+        }
+    }
+}
+
+/// What the wait does next, the manager's `answer` had where it came, the
+/// session having had `connected` clients when it was asked to end and
+/// `left` now, `waited_us` microseconds on: it ends once the answer came
+/// and every client left, or at once on a refusal, or at [`ENDING`].
+fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -> Next {
+    let took = waited_us / 1000;
+    if answer.is_some() && left == 0 {
+        return Next::End((connected > 0).then(|| {
+            (
+                Priority::Info,
+                format!("its {connected} client(s) left within {took} ms"),
+            )
+        }));
+    }
+    if answer == Some(Answer::Refused) {
+        return Next::End(None);
+    }
+    if u128::try_from(waited_us).unwrap_or(0) < ENDING.as_micros() {
+        return Next::Turn;
+    }
+    Next::End(Some((
+        Priority::Notice,
+        if answer.is_none() {
+            format!(
+                "the person's service manager did not answer within {} s",
+                ENDING.as_secs()
+            )
+        } else {
+            format!(
+                "{left} of its {connected} client(s) still connected after {} s end with the \
+                 compositor",
+                ENDING.as_secs()
+            )
+        },
+    )))
+}
+
+/// Asks, on a thread of its own, the person's service manager on the bus
+/// at `address` to end the graphical session; what it answered comes in
+/// the loop of `event_loop`, into what this answers.
+fn asked<S: Screen + 'static>(
+    event_loop: &EventLoop<Session<S>>,
+    address: String,
+) -> Result<Told, session::Error> {
+    let told: Told = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&told);
+    // The thread sends its answer, once, into a channel of one; its sender
+    // dropped with it, the channel says it closed and its source leaves the
+    // loop.
+    let (sender, answered) = atomos_event_loop::channel(NonZeroUsize::MIN)?;
+    event_loop
+        .handle()
+        .insert_source(answered, move |received, _: &mut Session<S>| {
+            if let Received::Value(asked) = received {
+                *kept.borrow_mut() = Some(answered_as(asked));
+            }
+        })?;
+    std::thread::Builder::new()
+        .name(String::from("ending"))
+        .spawn(move || {
+            // The one value of a channel of one is never refused as full;
+            // the loop may be gone by then, and nobody is left to tell.
+            let _sent = sender.send(ask(&address));
+        })?;
+    Ok(told)
+}
+
+/// What the manager's answer `asked` means for the wait, and the line that
+/// says it.
+fn answered_as(asked: Result<(), Error>) -> (Answer, (Priority, String)) {
+    match asked {
+        Ok(()) => (
+            Answer::Ending,
+            (
+                Priority::Info,
+                format!(
+                    "the person's graphical session ends: {TARGET} stops in their service manager"
+                ),
+            ),
+        ),
+        Err(error) => (
+            Answer::Refused,
+            (
+                Priority::Notice,
+                format!(
+                    "the person's graphical session could not be asked to end, and its clients \
+                     end with the compositor: {}",
+                    atomos_error::said(&error)
+                ),
+            ),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_dbus::connection;
+    use atomos_journal::Priority;
+
+    use super::{Answer, ENDING, Error, Next, TARGET, answered_as, next, stop_call};
+
+    #[test]
+    fn the_call_stops_the_graphical_session_in_the_person_s_manager() {
+        let call = stop_call().expect("a call");
+        assert_eq!(
+            call.path().map(ToString::to_string).as_deref(),
+            Some("/org/freedesktop/systemd1")
+        );
+        assert_eq!(
+            call.interface().map(ToString::to_string).as_deref(),
+            Some("org.freedesktop.systemd1.Manager")
+        );
+        assert_eq!(
+            call.member().map(ToString::to_string).as_deref(),
+            Some("StopUnit")
+        );
+        assert_eq!(
+            call.destination().map(ToString::to_string).as_deref(),
+            Some("org.freedesktop.systemd1")
+        );
+        assert_eq!(
+            call.body().expect("its body"),
+            [TARGET.into(), "replace".into()]
+        );
+    }
+
+    #[test]
+    fn an_answer_ends_the_session_or_says_why_it_cannot() {
+        assert_eq!(
+            answered_as(Ok(())),
+            (
+                Answer::Ending,
+                (
+                    Priority::Info,
+                    String::from(
+                        "the person's graphical session ends: graphical-session.target stops in \
+                         their service manager"
+                    )
+                )
+            )
+        );
+        let refused = Error::Bus(connection::Error::Refused {
+            name: String::from("org.freedesktop.DBus.Error.ServiceUnknown"),
+            text: String::from("no manager"),
+        });
+        let (answer, (priority, line)) = answered_as(Err(refused));
+        assert_eq!((answer, priority), (Answer::Refused, Priority::Notice));
+        assert_eq!(
+            line,
+            "the person's graphical session could not be asked to end, and its clients end with \
+             the compositor: the session's bus failed: the call was refused as \
+             org.freedesktop.DBus.Error.ServiceUnknown: no manager"
+        );
+    }
+
+    #[test]
+    fn the_wait_ends_once_answered_and_every_client_left_or_at_its_bound() {
+        let bound = i64::try_from(ENDING.as_micros()).expect("micros");
+        // Answered, and every client gone: said, with how long it took.
+        assert_eq!(
+            next(Some(Answer::Ending), 6, 0, 312_400),
+            Next::End(Some((
+                Priority::Info,
+                String::from("its 6 client(s) left within 312 ms")
+            )))
+        );
+        // No client to wait for: nothing said.
+        assert_eq!(next(Some(Answer::Ending), 0, 0, 10), Next::End(None));
+        // A refusal ends the wait, the clients left as they are.
+        assert_eq!(next(Some(Answer::Refused), 2, 2, 10), Next::End(None));
+        // A refusal, and every client gone of its own: how long they took is
+        // said all the same, after the line that said the refusal.
+        assert_eq!(
+            next(Some(Answer::Refused), 2, 0, 4_000),
+            Next::End(Some((
+                Priority::Info,
+                String::from("its 2 client(s) left within 4 ms")
+            )))
+        );
+        // Every client gone, but no answer yet; or an answer, and clients
+        // still there: the loop turns on, up to the bound.
+        assert_eq!(next(None, 1, 0, 10), Next::Turn);
+        assert_eq!(next(Some(Answer::Ending), 3, 1, bound - 1), Next::Turn);
+        assert_eq!(
+            next(Some(Answer::Ending), 3, 1, bound),
+            Next::End(Some((
+                Priority::Notice,
+                String::from(
+                    "1 of its 3 client(s) still connected after 5 s end with the compositor"
+                )
+            )))
+        );
+        assert_eq!(
+            next(None, 3, 0, bound),
+            Next::End(Some((
+                Priority::Notice,
+                String::from("the person's service manager did not answer within 5 s")
+            )))
+        );
+    }
+}
