@@ -29,6 +29,14 @@
 //! `Command::new` where it lifts the lint -- and the tester's machine to
 //! the three programs §15.9 grants it (`owners::lifted`).
 //!
+//! A row may grant by a ledger beside or in place of files: an owner
+//! `ci/<list>.tsv:<column>` grants every file that named column of the list
+//! names, for as long as its row stands, so that a debt's grant ends with
+//! its row, which C-LISTS-1 ends on its day. A pause kept as a debt is
+//! granted so, by ci/pauses.tsv and ci/polls.tsv (§5d rule 44); a lift in a
+//! file no ledger's row names is found where it stands, and a ledger's row
+//! whose file lifts the lint nowhere at that row.
+//!
 //! The `clippy` stage gives the three lints their level itself, last on
 //! Clippy's command line, which no manifest's `[lints]`, workspace's lints
 //! or `rustflags` lowers; what the source says comes after it, and Clippy
@@ -73,6 +81,11 @@ const PARAGRAPH: &str = "\u{a7}7a rule 17";
 /// The table, from the repository's root.
 pub const TABLE: &str = "ci/owners.tsv";
 
+/// Where a ledger a row may grant by is: a list of `ci/`, which C-LISTS-1
+/// holds, one of whose named columns names the file each of its rows is
+/// about.
+const LEDGERS: &str = "ci/";
+
 /// Clippy's configuration, which holds the table's refusals by path.
 pub const CLIPPY: &str = "clippy.toml";
 
@@ -114,6 +127,7 @@ const WARNINGS: &str = "warnings";
 /// refusals aside.
 const PLACES: &[&str] = &[
     TABLE,
+    LEDGERS,
     CLIPPY,
     DENY,
     dependencies::ROOT,
@@ -304,7 +318,7 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
     };
     if let Some(owner) = owners.iter().find(|owner| {
         if clippy {
-            !is_rust(owner) || owner.contains(char::is_whitespace)
+            !(is_rust(owner) || ledger(owner).is_some()) || owner.contains(char::is_whitespace)
         } else {
             !is_crate(owner)
         }
@@ -312,7 +326,7 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
         return Err(refused(format!(
             "grants \"{owner}\", which is no {}: list them comma-separated, or `-` for none",
             if clippy {
-                "Rust file's path"
+                "Rust file's path, nor a ledger's column, `ci/<list>.tsv:<column>`"
             } else {
                 "crate's name"
             }
@@ -342,6 +356,75 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
         reason: (*reason).to_owned(),
         comments: Vec::new(),
     })
+}
+
+/// The list and the column `owner` names, where it is a ledger's,
+/// `ci/<list>.tsv:<column>`: a grant of every file the column names, each
+/// for as long as its row stands, so that a debt's grant ends with its row.
+fn ledger(owner: &str) -> Option<(&str, &str)> {
+    let (list, column) = owner.split_once(':')?;
+    let named = !column.is_empty()
+        && column.chars().all(|character| {
+            character.is_ascii_lowercase() || character == '-' || character == '_'
+        });
+    (list.starts_with(LEDGERS)
+        && list.ends_with(".tsv")
+        && list != TABLE
+        && !list.contains(char::is_whitespace)
+        && named)
+        .then_some((list, column))
+}
+
+/// Where a file a ledger grants was granted: the list and its row's line.
+type Origins<'a> = BTreeMap<(usize, String), (&'a str, usize)>;
+
+/// `table` with each ledger among a row's owners replaced by the files its
+/// column names, in the ledger's order; where each of those was granted,
+/// by the row's line and the file; and a finding at the row for each
+/// ledger that is not there or declares no such column. A file the column
+/// names that is not there is the ledger's own rule's to say.
+fn expanded<'a>(tree: &Tree, table: &'a Table) -> (Table, Origins<'a>, Vec<Finding>) {
+    let mut findings = Vec::new();
+    let mut origins = Origins::new();
+    let mut rows = Vec::new();
+    for row in &table.rows {
+        let mut owners = Vec::new();
+        for owner in &row.owners {
+            let Some((list, name)) = ledger(owner).filter(|_| row.kind.lint().is_some()) else {
+                owners.push(owner.clone());
+                continue;
+            };
+            let Some(text) = tree.file(list) else {
+                findings.push(at_row(
+                    row.line,
+                    format!("grants by {list}, which is not there: take it off the row"),
+                ));
+                continue;
+            };
+            let Some(named) = crate::lists::column(&String::from_utf8_lossy(text), name) else {
+                findings.push(at_row(
+                    row.line,
+                    format!(
+                        "grants by {list}'s column {name}, which the list does not declare: name                          one of the columns its head declares"
+                    ),
+                ));
+                continue;
+            };
+            for (line, file) in named {
+                origins
+                    .entry((row.line, file.clone()))
+                    .or_insert((list, line));
+                if !owners.contains(&file) {
+                    owners.push(file);
+                }
+            }
+        }
+        rows.push(Row {
+            owners,
+            ..row.clone()
+        });
+    }
+    (Table { rows }, origins, findings)
 }
 
 /// Whether `item` is a path of Rust's: words joined by `::`.
@@ -607,7 +690,8 @@ fn first_difference(file: &str, mended: &str) -> usize {
 /// file no row of the lint's kind grants, and every grant whose file names
 /// none.
 fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
-    let mut findings = Vec::new();
+    let (table, origins, mut findings) = expanded(tree, table);
+    let table = &table;
     // Each lint's granted files, and the row that first grants each.
     let mut granted: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
     for row in &table.rows {
@@ -620,7 +704,7 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
                 .or_default()
                 .entry(owner.as_str())
                 .or_insert(row.line);
-            if tree.file(owner).is_none() {
+            if tree.file(owner).is_none() && !origins.contains_key(&(row.line, owner.clone())) {
                 findings.push(at_row(
                     row.line,
                     format!("grants {owner}, which is not there: take it off the row"),
@@ -629,6 +713,8 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
         }
     }
     let mut named: BTreeSet<(&str, &str)> = BTreeSet::new();
+    // The rows whose function each file's lifts name.
+    let mut reached: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
     for (path, bytes) in tree.under(&["crates/", "fuzz/"]) {
         if !is_rust(path) {
             continue;
@@ -676,20 +762,86 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             });
         }
         if lifts_methods {
-            findings.extend(lifted::covered(path, bytes, table));
+            let covered = lifted::covered(path, bytes, table);
+            findings.extend(covered.findings);
+            reached.insert(path, covered.named);
         }
     }
     for (lint, files) in &granted {
         for (file, line) in files {
-            if tree.file(file).is_some() && !named.contains(&(*lint, *file)) {
-                findings.push(at_row(
+            if tree.file(file).is_none() || named.contains(&(*lint, *file)) {
+                continue;
+            }
+            findings.push(match origins.get(&(*line, (*file).to_owned())) {
+                Some((list, at)) => Finding {
+                    path: (*list).to_owned(),
+                    line: *at,
+                    column: 0,
+                    rule: PARAGRAPH,
+                    message: format!(
+                        "names {file}, which {TABLE}'s row {line} grants clippy::{lint} by this \
+                         list, and the file lifts it nowhere: take the row off"
+                    ),
+                },
+                None => at_row(
                     *line,
                     format!(
                         "grants {file} clippy::{lint}, and the file lifts it nowhere: take it \
                          off the row"
                     ),
-                ));
+                ),
+            });
+        }
+    }
+    findings.extend(unnamed(table, &origins, &reached));
+    findings
+}
+
+/// Every grant of a free function -- a row whose path's word before the
+/// function's is a module's, lowercase, so that it is called by its path
+/// alone and a lift that calls it names it -- to a file whose lifts of
+/// `clippy::disallowed_methods`, `reached`, name it nowhere: a grant the
+/// file no longer uses, found where it was made -- the table's row, or the
+/// ledger's -- so that the grants can only shrink with the code. A method
+/// of a type, called on a value, is one a syntax tree does not see named
+/// (`owners::lifted`); its grant is held by the lint's alone.
+fn unnamed(
+    table: &Table,
+    origins: &Origins<'_>,
+    reached: &BTreeMap<&str, BTreeSet<usize>>,
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for row in table.rows.iter().filter(|row| row.kind == Kind::Method) {
+        let free = row
+            .item
+            .rsplit("::")
+            .nth(1)
+            .is_some_and(|module| module.starts_with(|first: char| first.is_ascii_lowercase()));
+        if !free {
+            continue;
+        }
+        for file in &row.owners {
+            let Some(rows) = reached.get(file.as_str()) else {
+                continue;
+            };
+            if rows.contains(&row.line) {
+                continue;
             }
+            let message = format!(
+                "grants {file} {}, and its lifts of clippy::disallowed_methods name it nowhere: \
+                 take the grant off",
+                row.item
+            );
+            findings.push(match origins.get(&(row.line, file.clone())) {
+                Some((list, at)) => Finding {
+                    path: (*list).to_owned(),
+                    line: *at,
+                    column: 0,
+                    rule: PARAGRAPH,
+                    message,
+                },
+                None => at_row(row.line, message),
+            });
         }
     }
     findings
@@ -933,6 +1085,24 @@ const FUZZ_MANIFEST: &str = "[dependencies]\natomos-alpha = { path = \"../crates
 const GRANTED: &str =
     "#[expect(clippy::disallowed_methods, reason = \"the one way\")]\nfn run() {}\n";
 
+/// [`PASSING_TABLE`] and a pause granted by a ledger's column.
+const LEDGER_TABLE: &str = "# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\nmethod\tstd::thread::sleep\tci/pauses.tsv:path\teverywhere\ta pause waits for an event\n";
+
+/// What [`LEDGER_TABLE`] generates in `clippy.toml`.
+const LEDGER_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndisallowed-methods = [\n    # The one way.\n    { path = \"std::process::Command::new\", reason = \"one way to start a program\" },\n    { path = \"std::thread::sleep\", reason = \"a pause waits for an event\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = [\n    { path = \"log::warn\", reason = \"the catalogue\", allow-invalid = true },\n]\n# END ci/owners.tsv\n";
+
+/// The ledger [`LEDGER_TABLE`] grants by.
+const LEDGER: &str = "ci/pauses.tsv";
+
+/// A ledger of one pause, in the file [`WAITED`] holds.
+const PAUSES: &str = "# kind: data\n# columns:\tpath\tfunction\twhy\ncrates/atomos-alpha/src/wait.rs\tsettled\tthe kernel says nothing\n";
+
+/// The file the ledger names.
+const WAITING: &str = "crates/atomos-alpha/src/wait.rs";
+
+/// A pause the ledger grants, its lift on the statement.
+const WAITED: &str = "fn settled() {\n    #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): the kernel says nothing\")]\n    std::thread::sleep(std::time::Duration::from_millis(1));\n}\n";
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
@@ -1166,6 +1336,69 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a lift in a file no row of the ledger names",
+            files: &[
+                (TABLE, LEDGER_TABLE),
+                (CLIPPY, LEDGER_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+                (LEDGER, PAUSES),
+                (WAITING, WAITED),
+                ("crates/atomos-beta/src/wait.rs", WAITED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a row of the ledger whose file lifts nothing",
+            files: &[
+                (TABLE, LEDGER_TABLE),
+                (CLIPPY, LEDGER_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+                (LEDGER, PAUSES),
+                (WAITING, "fn settled() {}\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a file granted a pause it makes nowhere it lifts the lint",
+            files: &[
+                (
+                    TABLE,
+                    "# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\nmethod\tstd::thread::sleep\tci/pauses.tsv:path,crates/atomos-alpha/src/run.rs\teverywhere\ta pause waits for an event\n",
+                ),
+                (CLIPPY, LEDGER_CLIPPY),
+                (DENY, PASSING_DENY),
+                (
+                    "crates/atomos-alpha/src/run.rs",
+                    "#[expect(clippy::disallowed_methods, reason = \"the one way\")]\nfn run() {\n    let _ = std::process::Command::new(\"true\");\n}\n",
+                ),
+                (LEDGER, PAUSES),
+                (WAITING, WAITED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a ledger that is not there, and a column a ledger does not declare",
+            files: &[
+                (
+                    TABLE,
+                    "method\tstd::thread::sleep\tci/pauses.tsv:path,ci/polls.tsv:file\teverywhere\ta pause waits for an event\n",
+                ),
+                (
+                    CLIPPY,
+                    "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::thread::sleep\", reason = \"a pause waits for an event\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n",
+                ),
+                (
+                    DENY,
+                    "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n",
+                ),
+                ("ci/polls.tsv", PAUSES),
+                (WAITING, WAITED),
+            ],
+            links: &[],
+        },
+        Case {
             name: "path dependencies outside the workspace's crates",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1226,6 +1459,18 @@ pub(crate) const RULE: Rule = Rule {
                     "[build]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n",
                 ),
                 (THIS_FILE, "const VARIABLE: &str = \"CLIPPY_CONF_DIR\";\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a pause granted by the ledger's row of its file",
+            files: &[
+                (TABLE, LEDGER_TABLE),
+                (CLIPPY, LEDGER_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+                (LEDGER, PAUSES),
+                (WAITING, WAITED),
             ],
             links: &[],
         },
