@@ -59,14 +59,20 @@
 //! the backend holds; the duplicate is what the deadline shuts. A client
 //! the backend disconnected is forgotten, and its duplicate closed, at the
 //! end of the dispatch that disconnected it.
+//!
+//! What a client is told in pieces goes only where its connection has room
+//! ([`Clients::room`]); a connection awaited makes
+//! [`Clients::room_waker`] readable once it has (`room`).
 
 mod deadline;
 pub mod machine;
+mod room;
 mod spent;
 
 use std::any::Any;
 use std::fmt;
 use std::io;
+use std::os::fd::BorrowedFd;
 use std::os::unix::net::UnixStream;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
@@ -80,6 +86,7 @@ use wayland_server::{Client, Display, DisplayHandle};
 use crate::quota;
 use deadline::Deadline;
 use machine::{Machine, Observation, Sample};
+use room::Waker;
 use spent::Spent;
 
 /// Messages a client sends, at the least, between two counts of its
@@ -131,6 +138,8 @@ pub struct Clients {
     /// When they began to be served: what the spans of each client's
     /// window are counted from.
     began: Instant,
+    /// What watches the connections awaited for room.
+    waker: Waker,
 }
 
 /// One client, as the dispatch keeps it.
@@ -152,6 +161,8 @@ struct Served {
     /// Once that is past [`quota::JUDGED_TIME`]: what its dispatches used
     /// since, and what the machine took meanwhile.
     watch: Option<Watch>,
+    /// Whether its connection is awaited for room.
+    awaited: bool,
 }
 
 /// A client watched since its window came past [`quota::JUDGED_TIME`]:
@@ -309,7 +320,7 @@ impl Clients {
     ///
     /// # Errors
     ///
-    /// When the thread cannot be started.
+    /// When the thread cannot be started, or no epoll instance made.
     pub fn new() -> Result<Self, io::Error> {
         Self::on(Machine::of_this_process())
     }
@@ -319,7 +330,7 @@ impl Clients {
     ///
     /// # Errors
     ///
-    /// When the thread cannot be started.
+    /// When the thread cannot be started, or no epoll instance made.
     pub fn on(machine: Machine) -> Result<Self, io::Error> {
         let machine = Arc::new(machine);
         Ok(Self {
@@ -332,6 +343,7 @@ impl Clients {
             machine,
             dropped: Vec::new(),
             began: Instant::now(),
+            waker: Waker::new()?,
         })
     }
 
@@ -346,7 +358,8 @@ impl Clients {
     ///
     /// # Errors
     ///
-    /// When the stream cannot be duplicated or made non-blocking.
+    /// When the stream cannot be duplicated, made non-blocking or watched
+    /// for room.
     pub fn insert(
         &mut self,
         display: &mut DisplayHandle,
@@ -354,6 +367,7 @@ impl Clients {
         data: Arc<dyn ClientData>,
     ) -> Result<Client, io::Error> {
         let socket = Arc::new(stream.try_clone()?);
+        self.waker.watch(&socket)?;
         let client = display.insert_client(stream, data)?;
         let pid = client.get_credentials(display).ok().map(|said| said.pid);
         self.served.push(Served {
@@ -365,8 +379,43 @@ impl Clients {
             since: 0,
             spent: Spent::default(),
             watch: None,
+            awaited: false,
         });
         Ok(client)
+    }
+
+    /// The bytes the connection of the client `id` of `display` takes now
+    /// without waiting: a quarter of its socket's send buffer where the
+    /// backend writes everything it holds for it now and the socket takes
+    /// more, none otherwise -- or for a client not served. A connection
+    /// whose flush fails other than for want of room is ended, forgotten by
+    /// the next dispatch.
+    #[must_use]
+    pub fn room(&self, display: &DisplayHandle, id: &ClientId) -> usize {
+        self.served
+            .iter()
+            .find(|served| served.id == *id)
+            .map_or(0, |served| room::room(display, id, &served.socket))
+    }
+
+    /// Awaits room on the connections of `clients`, and no longer on any
+    /// other's: [`Self::room_waker`] is readable while one of them has
+    /// room.
+    pub fn await_room(&mut self, clients: &[ClientId]) {
+        for served in &mut self.served {
+            let awaited = clients.contains(&served.id);
+            if awaited != served.awaited && self.waker.awaited(&served.socket, awaited) {
+                served.awaited = awaited;
+            }
+        }
+    }
+
+    /// The descriptor readable while a connection awaited has room
+    /// ([`Self::await_room`]): a source of the compositor's loop, which
+    /// sends what is to be sent once it is.
+    #[must_use]
+    pub fn room_waker(&self) -> BorrowedFd<'_> {
+        self.waker.descriptor()
     }
 
     /// How many clients are served.
@@ -404,6 +453,8 @@ impl Clients {
         }
         let handle = display.handle();
         let backend = handle.backend_handle();
+        // A client forgotten closes its duplicate, the backend its own
+        // socket before: the kernel takes it out of the waker's instance.
         self.served
             .retain(|served| backend.get_client_data(served.id.clone()).is_ok());
         Ok(())
