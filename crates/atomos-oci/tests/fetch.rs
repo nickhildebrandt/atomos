@@ -1889,6 +1889,7 @@ fn a_collection_beside_a_build_takes_neither_its_lock_nor_what_it_writes() {
         &[atomos_cache::collection::Place {
             name: "pool",
             layout: atomos_cache::collection::Layout::Files { ending: ".deb" },
+            retained: false,
         }],
     );
     let scheduler = Scheduler::new(quick());
