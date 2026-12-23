@@ -1,0 +1,331 @@
+# 0297 -- One protected dialog for every secret and approval, and atomos's own authority
+
+**Date:** 2026-12-23
+
+**Status:** proposed (the study trusteddialog, 2026-12-22/23, corrected by
+the planning block dialogbriefs; written by the block dialogrecord). It
+rests on the owner's decisions of 2026-12-22 22:27, 22:28, 22:29 and 22:31,
+22:33, 22:41 and 22:42, on his answer in Q-616, and on the coordinator's
+decision of 22:31 on elevation. Of the seven questions to the owner
+(below), five were settled by him on 2026-12-23 and stand below as settled;
+two are open: run0 through the authority (3) and the narrowing of the
+prompt-free elevation over SSH (7). Each implementing block appends here,
+dated, what it settles, and amends the records it changes. References to
+the study (its sections, its lab runs, its reviews' findings F2 to F8) are
+to trusteddialog's report, kept with the project's coordination records.
+
+**Paragraphs:** CONTRIBUTING sections 3, 5, 12 and 14; rulebook R1.5,
+R18.6, R22.34, R22.36, R22.38; roadmap, claimed for the blocks that build
+this design and written by each of them: M4.124, M4.125, M4.127, M4.128,
+M6.31, M22.227 to M22.238, and M4.126, held on question 3; the existing rows
+it amends are named under Consequences.
+
+**Builds on:** [0096](0096-the-administrators-rights.md) (five rights),
+[0216](0216-a-peer-s-identity-by-its-pidfd.md) (a peer by its pidfd),
+[0228](0228-the-d-bus-broker-s-core.md) (the broker),
+[0270](0270-one-password-policy-enforced-through-the-login-daemon.md)
+(one verifier, one count),
+[0274](0274-one-permission-model-one-store-two-ways-to-grant.md) (one
+permission model)
+
+## Context
+
+The owner decided on 2026-12-22, by voice:
+
+- **22:27:** password prompts, approvals and the keyring run under a user of
+  their own, and everything security-relevant goes through them -- polkit,
+  WebAuthn, the TPM, password managers, the keyring -- on atomos's own D-Bus
+  broker, security first.
+- **22:28:** the protected dialog covers everything security-relevant,
+  consent questions included, with a check that nothing asks another way.
+- **22:29, made final at 22:31:** a person's privacy is theirs alone; a
+  project never sets or presupposes a privacy setting.
+- **22:33:** atomos gets a polkit of its own, entirely in Rust. Apps ask at
+  the first use for notifications and for running in the background.
+- **22:41 and 22:42:** isolation never causes an incompatibility, a further
+  workaround or a dead end for the person; security stays first, and not
+  obstructing decides between equally safe ways.
+
+His answer to DQ-15 in Q-616 (2026-12-20): no secure attention key; the
+anti-spoofing of trusted prompts is dimmed outputs and a badge no client can
+overlap.
+
+The coordinator decided at 22:31 (from Q-392, Q-364 and 0096): elevation
+comes from the project's signed administrator list alone; Identity never
+grants rights.
+
+What the study found against these decisions:
+
+- **Upstream polkit cannot take an agent under another uid.** Its
+  registration refuses a non-root caller whose uid differs from the
+  subject's (`polkitbackendinteractiveauthority.c:2832-2847`), an agent must
+  sit inside the session, and any process of the person may register an
+  agent when none is registered: a phishing slot by design.
+- **Every prompt planned until then ran as the person**: the polkit agent of
+  0244 as the compositor's prompt role, the keyring, the network secret
+  agent, the permission service's prompt that 0274 has the compositor start.
+  A process of the person's own uid reads, signals and attaches to all of
+  them.
+- **Measured** in a QEMU prototype (trusteddialog section 6, on a build
+  VM): the whole path ran -- run0, systemd, an authority of atomos's own,
+  the dialog under its own uid, a root verifier -- in 155 to 249 ms from the
+  request to the dialog on screen without a process started ahead, at 25 MB.
+  The person's own uid failed against the processes of the dialog, the
+  authority and the bus on 14 of 16 levers; the other two, `cmdline` and
+  `status`, are public for every process. A relay put in place of a socket
+  in the person's runtime directory was caught only by the dialog's own peer
+  check: a socket the person can reach is a hole.
+- **Two reviews**, one an attacker's, found ways to misuse the real dialog
+  the first draft left open (a forgeable app identity, a run0 command swapped
+  in a compromised shell, a client cursor drawn over the prompt, the custody
+  of a listening Prompt socket, set-user-ID programs that still verify the
+  password). The decision below closes all but the run0 swap, which is
+  question 3.
+
+## Decision
+
+1. **One dialog, `atomos-prompt`.** A system unit under an account of its
+   own, one process per question, with one process started ahead per
+   session (discarded at a switch of person).
+   - Sandboxed as measured: an empty file system view (read-only `/usr`,
+     fonts and the sockets it reaches), no network, `@system-service`
+     without `@privileged`, no capabilities, `MemoryDenyWriteExecute` with cairo
+     rendering, no devices, non-dumpable, no core dump, no swap.
+   - Asked only by six askers -- the authority, the keyring, the permission
+     service, the Network Manager, the Bluetooth agent
+     (`atomos-bluetooth-agent`, BlueZ's one agent) and the login daemon --
+     through one interface, the Varlink interface `io.atomos.Prompt`, in
+     fixed forms per asker. Strings from outside are shown as data, never as
+     markup. Only identities the person's programs cannot forge are shown.
+   - Input counts only from 400 ms after the dialog's first frame, and input
+     from before that frame is discarded; there is no default button. One
+     queue across all askers, with caps per person and asker and refusals
+     that stick. Never on the person's accessibility bus.
+   - The owner's "the TPM" of 22:27 reaches the secrets asked in the
+     running session; what is asked before the compositor runs, a machine's
+     PIN, stays as [0080](0080-physical-access-and-the-pin.md) says. This is
+     the coordinator's reading of 22:27, recorded on 2026-12-23.
+2. **Its connection to the compositor is made per question by the login
+   daemon**, for a live question of that session: a socket pair whose end
+   the compositor receives with the question's cookie and serves only while
+   the cookie is live. No listening Prompt socket exists. The compositor
+   serves it in the **Prompt role**: above everything, the pointer included
+   (the compositor draws its own cursor while a prompt is up); input to it
+   alone, synthetic input never; dimmed outputs and the badge, carrying a
+   marker the person chose at setup that apps cannot know; never captured;
+   cancelled at lock and at a switch of person. The compositor is
+   non-dumpable and reads only system keymaps, cursors and fonts.
+3. **Passwords typed there go to the login daemon, the one verifier**
+   (0270), which tells the asker the outcome; a typed secret never goes back
+   to an app. No set-user-ID or set-group-ID file and no file capability
+   exists on any image (`unix_chkpwd`, `mount`, `umount`, `ssh-agent` and
+   `pppd` stay as files without the bit, since PAM and services call them).
+   The login daemon admits root callers from listed system units alone. The
+   unlock and new-password fields are the dialog's.
+4. **`atomos-authority` serves `org.freedesktop.PolicyKit1` on every image**,
+   under an account of its own, without capabilities:
+   - actions compiled at build; root-granting actions from the signed
+     administrator list alone. The owner's 2026-12-23 08:18 gives becoming
+     root to project administrators alone and adds no right (question 6
+     below); this
+     record reads that as 0096's `full`, the one of its five rights that
+     allows everything;
+   - no rule engine, no agents, no set-user-ID helper;
+   - alone, not joined with the broker, the login daemon, the keyring or the
+     dialog: least privilege per job, sharing crates, not a process;
+   - Q-364's optional absence of the prompt stands as the owner gave it.
+     Narrowing it over SSH to an administrator's certificate, never from the
+     machine itself or a forwarded key (attacker review F6), would amend his
+     decision, so it is question 7 below, and the authority builds Q-364's
+     form until he answers;
+   - a presence check for a person's own tools: a caller checking its own
+     subject for an action the catalogue lacks learns that its own person is
+     present and is granted nothing more, since the answer gives it nothing
+     it could not get by asking its person.
+5. **The person's bus, keyring and portal run as system units under
+   accounts of their own**, in the person's `user-<uid>-session.slice`, each
+   with `User=` of its own account, reached at addresses the person cannot
+   replace, their consent scoped per call and per connection. A person's
+   apps are units of the system manager below the root-owned
+   `user-<uid>-app.slice` (question 1 below), so the dialog and the keyring
+   name an app by that root-owned unit path, read by atomos-peer. A restart
+   action and a session-filtered reader of these services' journal are the
+   person's way out (22:41); the keyring exports and imports through the
+   dialog.
+6. **What every asker shares:** the subject, read once from the kernel,
+   the same object shown and granted (atomos-peer, 0216); presence, verdict
+   and the access record (`atomos-access`, a new leaf crate, its verdict
+   ordered so that an error is a refusal by construction); and the one way
+   to ask, `io.atomos.Prompt` with its interface crate. The decision tables
+   stay apart -- polkit's actions and the signed list in
+   `atomos-authority-model`, a person's consent in `atomos-permissions` --
+   because their inputs and scopes differ. A grant is a value only the
+   dialog's client makes, from a closed set of origins. A document's own
+   secret (a PKCS#12 passphrase) is typed in one widget of the desktop kit,
+   inside the app that consumes it; a token's PIN goes to the service that
+   holds the token, through the dialog's PIN form.
+
+## The questions to the owner
+
+The study asked three (1 to 3); dialogbriefs added three and numbered all
+six as below, and the record's review added the seventh. These numbers are
+kept, since briefs cite them. (dialogbriefs' own summary for the owner
+numbered question 5 below as its "Q4" and question 6 as its "Q5".)
+
+1. **An app's or a Console tab's name in the dialog.** The study
+   recommended apps and tabs as units of the system manager, so that the
+   name shown is one the person's programs cannot forge. **Settled
+   2026-12-23** by the owner's 07:20 (the person's session in the user
+   slice), 08:02 (no service manager per person) and 08:22 (the system
+   manager starts a person's programs): a person's session, apps, sound and
+   helpers included, lives in the person's user slice; no per-person service
+   manager remains; the system manager starts a person's programs. Carried
+   by 12-appunits (M22.238) with 01-sessionunits and 13-appunitname; 0238 is
+   amended there, and shellglue's measurement of the person's manager (not
+   yet on develop) gets its dated note from 01-sessionunits.
+2. **Who starts the shell's parts.** The study recommended that the
+   compositor start them again, on socket pairs it connects, against the
+   owner's 2026-12-22 20:30. **Settled otherwise 2026-12-23** by the same
+   decisions (07:20 and 08:22): the shell's parts are
+   units of the system manager in the person's user slice, laid by
+   00-sessioncompose; 07-shellpartsstart (M22.239) is withdrawn. Q-641 and
+   R22.34 are amended by the blocks that build this.
+3. **run0 through atomos's authority, which shows and starts the command.**
+   **Open.** systemd's run0 asks polkit about a transient unit, not about the
+   command (lab run 7: `unit`, `verb`, `polkit.message`), so the dialog
+   cannot show what will run, and a shell an attacker controls can swap the
+   command after the person approved what they typed.
+   - Recommended: yes. `run0` becomes atomos's thin client of
+     `io.atomos.Elevate`; the authority resolves the executable, shows that
+     argument vector in the dialog, marks a path the person can write, and
+     starts exactly that transient unit itself (10-elevate, M4.126, held on
+     this question). Elevating from a shell an attacker controls is then
+     visible, not preventable.
+   - With no: systemd's run0 stays as Q-364 writes it; the dialog shows the
+     unit and the caller, not the command; 10-elevate is withdrawn; no pkexec
+     front is needed, since no image ships pkexec or a caller of it.
+   - Either way, settled by the owner's 08:18: becoming root is run0 and for
+     project administrators alone; no sudo, ever.
+4. **A compositor protocol for a person's own panels and overlays, granted
+   in the dialog.** **Settled 2026-12-23** at 02:51 (the owner; record
+   0232): the compositor offers that protocol to no client, so the
+   dialog grants nothing of the kind.
+5. **A person's own lock and dialog keeping a failure wait of their own**
+   (attacker review F8: whoever reaches the greeter can make the owner wait
+   at their own lock). The study recommended yes. **Settled no 2026-12-23**
+   at 07:33 by the owner: failed passwords keep counting together
+   everywhere, the person's own lock included, so that a thief gets no
+   further tries anywhere. 0270's one count stands, at its stated price: an
+   hour's wait at most, never a lasting lock.
+6. **A sixth administrator right `elevate`** beside 0096's five
+   (permissionseverywhere's recommendation). **Settled no 2026-12-23** at
+   08:18 by the owner: becoming root is run0 and for project
+   administrators alone; no right to elevate for anyone else; no sixth
+   right; people who need tools work in development environments. This
+   record reads root-granting actions as following `full` (point 4).
+7. **Prompt-free elevation over SSH narrowed to an administrator's
+   certificate.** **Open.** Q-364 (the owner, 2026-12-12) gives root-granting
+   actions an optional absence of the prompt, and says nothing of where the
+   session came from. The attacker review (F6) found that this lets a
+   process that reaches an administrator's session elevate without anyone
+   typing anything: a program on the machine itself logging in over
+   loopback, or a forwarded agent's key used from another machine.
+   - Recommended: yes. Without a prompt only where all hold, each read from
+     a source the person cannot write: the session is SSH's, its login used
+     an administrator's certificate holding a right on this machine, the
+     connection did not come from the machine itself, and the key was not
+     agent-forwarded; any condition that cannot be read trustworthily
+     refuses.
+   - Until he answers, and with no: the authority builds Q-364's form, the
+     optional absence of the prompt for project administrators as the
+     signed list declares it, without the conditions above; the conditions
+     are kept in one predicate so that a yes adds them in one place.
+   - With yes: Q-364 is amended (dated), and an administrator who used a
+     forwarded key or logs in from the machine itself loses the prompt-free
+     path; over SSH, where no prompt is shown, the action is refused.
+
+## Alternatives
+
+- **polkitd with a patch**: a patch carried for ever against upstream,
+  JavaScript rules on a 101,000-line engine, and a history of CVEs in
+  classes this design removes (set-user-ID, pid races, client-supplied uids,
+  fail-open errors); the owner chose an authority of atomos's own (22:33).
+- **An agent of the person's uid relaying to the dialog**: the person's own
+  processes reach the relay, and the phishing slot stays.
+- **The dialog started by the compositor as the person**: the person's uid
+  reads and attaches to it, against 22:27.
+- **A listening Prompt socket passed at session start**: the dialog would
+  learn who called `listen()`, not who accepts; custody would rest on
+  close-on-exec in every child of the compositor; one dialog account could
+  reach every session.
+- **The authority joined with the broker, the login daemon or the keyring**:
+  one fault reaches all IPC, the shadow file, or the secrets; sharing crates
+  gives the gain without the loss.
+- **One dialog process for the whole session**: one question's secret or
+  state could reach the next.
+- **An askpass for foreign tools**: it returns the typed secret to an app.
+- **A rule that scans the code for other ways of asking**: an absence scan,
+  against the owner's rule of 2026-12-22 05:29; one way to ask is made by
+  construction instead (13-onewaytoask, M4.128).
+
+## Consequences
+
+- **Records to amend, each by the block that changes it:**
+  - [0244](0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md):
+    superseded in points 1 to 3 and 5 to 7, and in point 4 but for the
+    port of GNOME Shell's dialog on GTK 4 and libadwaita and its model's
+    bounds: the program `atomos-polkit-agent`, its name and its speech on
+    the system bus are superseded, since there are no agents (point 4) and
+    the dialog is asked only through `io.atomos.Prompt` (point 1).
+  - [0242](0242-atomos-s-own-secret-service.md): points 1, 2, 4, 6, 8, 9
+    and 10.
+  - [0245](0245-a-person-s-network-profiles.md): a person's profiles'
+    secrets kept by the keyring under its account.
+  - [0224](0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md): the
+    confirmation in the protected chooser.
+  - [0270](0270-one-password-policy-enforced-through-the-login-daemon.md):
+    the root caller class.
+  - [0227](0227-the-portal-front-end-is-atomos-s-own.md) and
+    [0219](0219-the-compositor-s-privileged-interfaces.md): the portal
+    judged by its account.
+  - [0274](0274-one-permission-model-one-store-two-ways-to-grant.md),
+    sections 2, 5 and 6: the prompt is this dialog, not a program the
+    compositor starts.
+  - [0238](0238-apps-are-launched-by-d-bus-activation.md): question 1.
+  - shellglue's measurement of the person's manager (not yet on develop):
+    its dated note that the owner's 08:02 rests on it, from 01-sessionunits.
+  - Q-364: the owner's 2026-12-23 08:18 (who becomes root); again if
+    question 3 is answered yes (run0 as atomos's front); again if question 7
+    is answered yes (the prompt-free elevation over SSH narrowed).
+  - Q-641: question 2.
+- **Rules:** R22.34 (a third origin of a privileged connection, the login
+  daemon's per-question pair; its point, a connection no client can obtain,
+  kept), R22.36 (the unlock field moves to the dialog), R22.38 (the dialog
+  is started and restarted by the system, not the compositor).
+- **Roadmap rows amended in place:** M22.13 (its agents), M22.83, M3.36,
+  M12.1, M22.39, M22.107, M21.31, M22.20, M22.174, M6.29. 28-polkit128 is
+  withdrawn.
+- **Designs not yet recorded on develop that this one touches,** each
+  named by its design and the lane that brings its record:
+  - the graphics device's (lane graphicsdevice): its `login1.chvt` rule is
+    compiled by the authority;
+  - the hand-over between greeter and session (lane seamlessflow): prompts
+    are cancelled before an announced switch;
+  - the one accounts reader of the desktop kit (lane kitdedup): the
+    authority and the dialog read accounts through it;
+  - the device admission (lane deviceidentity, being redone by
+    admissionredesign since the owner sent its design back on 2026-12-23 at
+    08:22): the scanner's confirmation is in the chooser until the admission
+    that replaces it decides otherwise.
+- **What it costs:** a restart action and a session-filtered journal reader
+  are needed for every service moved off the person's uid; about 25 MB per
+  session for the process started ahead; the dialog renders with cairo, not
+  GL; no screen reader reads the dialog until the compositor mediates
+  reading (atomos has no screen reader yet, R1.5); `passwd`, `su`, `chfn`
+  and `chsh` leave the images, and run0 and the Settings replace them.
+- **What it makes easy:** one place shows every question and is tested
+  once; a password typed in a running session gives rights only through
+  this dialog; what is shown and what is granted are one object.
+- **To reverse:** each asker holds one client of `io.atomos.Prompt`, so the
+  dialog's place can change behind one interface; moving it back under the
+  person's uid would undo the owner's 22:27 and is his alone to reopen.
