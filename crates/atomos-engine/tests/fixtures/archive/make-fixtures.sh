@@ -26,7 +26,8 @@
 #                      library and Perl; Debian's own root is laid the same
 #                      way and measured in docs/measurements/0091
 #   base-files         Essential: /bin a link to usr/bin, as trixie's is,
-#                      the accounts and the release this is
+#                      the accounts, and the release this is in
+#                      os-release and debian_version
 #   init-system-helpers Essential: invoke-rc.d, which asks policy-rc.d
 #                      before it starts a service, as Debian's does
 #   atomos-test-boot   required: the kernel with depmod's files, the stub,
@@ -86,6 +87,10 @@ ln -s usr/bin "$tree/bin"
 printf 'PRETTY_NAME="Debian GNU/Linux 13 (trixie)"\nID=debian\nVERSION_CODENAME=trixie\n' \
     > "$tree/usr/lib/os-release"
 ln -s ../usr/lib/os-release "$tree/etc/os-release"
+# The point release, as base-files says which Debian its packages are: what a
+# build holds to the one Debian it builds on, once the identity module has
+# made os-release atomos's (decision 0044).
+printf '13.8\n' > "$tree/etc/debian_version"
 printf 'root:x:0:0:root:/root:/bin/sh\n' > "$tree/etc/passwd"
 printf 'root:x:0:\n' > "$tree/etc/group"
 package base-files 13.8 main "$tree" $'Essential: yes\nPriority: required\nPre-Depends: busybox'

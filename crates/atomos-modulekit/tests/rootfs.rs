@@ -945,7 +945,7 @@ fn an_image_that_was_seeded_carries_what_it_was_seeded_with() {
             ("etc".to_owned(), Entry::directory(0o755)),
             (
                 "etc/os-release".to_owned(),
-                Entry::file("ID=debian\n", 0o644),
+                Entry::file("ID=atomos\n", 0o644),
             ),
         ]
         .into(),
@@ -956,7 +956,7 @@ fn an_image_that_was_seeded_carries_what_it_was_seeded_with() {
     assert!(!rootfs.is_empty());
     assert_eq!(
         rootfs.read("/etc/os-release").expect("read"),
-        b"ID=debian\n"
+        b"ID=atomos\n"
     );
     assert_eq!(
         rootfs.entries().keys().collect::<Vec<_>>(),

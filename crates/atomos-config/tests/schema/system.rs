@@ -66,27 +66,29 @@ fn a_description_is_one_line() {
 }
 
 #[test]
-fn a_description_escaped_for_os_release_reads_back_as_it_was_written() {
-    // os-release is a file of shell assignments, and its readers -- a shell
-    // that sources it among them -- take back what was written, the four
-    // characters a shell would act on included.
+fn a_description_quoted_for_machine_info_reads_back_as_it_was_written() {
+    // The description is `PRETTY_HOSTNAME` in /etc/machine-info (M24.56),
+    // a file of shell assignments as os-release is, quoted by the one
+    // function both take: its readers -- a shell that sources it among
+    // them -- take back what was written, the four characters a shell
+    // would act on included.
     let temporary = tempfile::Builder::new()
-        .prefix("atomos-os-release-")
+        .prefix("atomos-machine-info-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
-    let at = temporary.path().join("os-release");
+    let at = temporary.path().join("machine-info");
     for written in [
         "Ben's \"lab\" box, $5 a `month` \\o/",
         "$(printf injected) and ${HOME}",
         "",
     ] {
         let line = format!(
-            "PRETTY_NAME={}\n",
+            "PRETTY_HOSTNAME={}\n",
             atomos_config::schema::os_release_quoted(written)
         );
         std::fs::write(&at, &line).expect("written");
         let read = atomos_testkit::run::command("sh")
-            .args(["-c", ". \"$1\" && printf %s \"$PRETTY_NAME\"", "sh"])
+            .args(["-c", ". \"$1\" && printf %s \"$PRETTY_HOSTNAME\"", "sh"])
             .arg(&at)
             .output()
             .expect("sh runs");

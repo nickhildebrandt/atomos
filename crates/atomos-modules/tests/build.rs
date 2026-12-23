@@ -506,7 +506,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         );
     }
     // What a step needs past its first input: identity's target after its
-    // name, and wireguard's wires after its tunnels.
+    // name and release, and wireguard's wires after its tunnels.
     let partly = |id: &'static str| {
         Step::new(
             id,
@@ -517,7 +517,9 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     for (module, step, missing) in [
         (
             &atomos_modules::identity::Identity as &dyn atomos_modulekit::module::Module,
-            partly("identity").with("name", "gw"),
+            partly("identity")
+                .with("name", "gw")
+                .with("version", "0.1.0"),
             "no target",
         ),
         (
