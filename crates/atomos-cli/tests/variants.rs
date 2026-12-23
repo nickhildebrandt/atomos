@@ -9,8 +9,17 @@
 //! the secrets). A variant refused here is refused before the release tier
 //! boots it; this is where stage 2 sees it (2026-12-17: after 56891677 every
 //! variant was refused, and only the release tier, booting, said so).
+//!
+//! Its network is one of its own (`atomos_testkit::network_namespace`,
+//! CONTRIBUTING §5d rule 33), entered by `main` before any thread is made:
+//! the resolvers the variants name, which the validation asks, are
+//! stand-ins of the target's own there (`common::RESOLVERS`), and nothing
+//! past the loopback is reached.
 
 use std::path::Path;
+use std::process::ExitCode;
+
+use atomos_testkit::network_namespace::Test;
 
 #[expect(
     dead_code,
@@ -30,7 +39,6 @@ const KEY: &str = concat!(
     "/variants-administrator/id_atomos"
 );
 
-#[test]
 fn every_variant_is_read_as_atomos_test_reads_it() {
     let rows = atomos_testkit::variants::rows();
     assert!(!rows.is_empty(), "no pairwise variant");
@@ -82,7 +90,6 @@ fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result
 /// updated by stick alone, a finding that holds it: made ready, its
 /// machine's file acknowledges it as a test's bench, and it reads. No row of the generator is such a
 /// machine today; the next one that is reads the same way.
-#[test]
 fn a_variant_on_no_network_its_project_runs_acknowledges_versions_by_stick_alone() {
     let variant = atomos_testkit::variants::Variant {
         levels: "a vault, and its way out to a provider alone".to_owned(),
@@ -106,3 +113,19 @@ fn a_variant_on_no_network_its_project_runs_acknowledges_versions_by_stick_alone
         "{machine}"
     );
 }
+
+fn main() -> ExitCode {
+    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
+}
+
+/// This target's tests, each named as its function is.
+const TESTS: &[Test] = &[
+    Test {
+        name: "every_variant_is_read_as_atomos_test_reads_it",
+        body: every_variant_is_read_as_atomos_test_reads_it,
+    },
+    Test {
+        name: "a_variant_on_no_network_its_project_runs_acknowledges_versions_by_stick_alone",
+        body: a_variant_on_no_network_its_project_runs_acknowledges_versions_by_stick_alone,
+    },
+];

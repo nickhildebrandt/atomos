@@ -24,7 +24,7 @@
 //!   (`atomos_testkit::network_namespace`), entered by `main` before any
 //!   thread is made. `atomos validate` asks every resolver a configuration
 //!   names whether it answers; there the examples' resolvers are stand-ins
-//!   of the test's own that answer ([`RESOLVERS`]), and nothing beyond the
+//!   of the test's own that answer (`common::RESOLVERS`), and nothing beyond the
 //!   loopback is reached, so a transcript says the same whatever the
 //!   machine's network: what is left of the world is the test's own
 //!   process answering within the probe's patience of 1.5 s, which held in
@@ -44,70 +44,59 @@
 )]
 mod common;
 
-use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_testkit::network_namespace::{Resolver, Test};
+use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
 
 use common::command_lines::{atomos_words, commands_of, lines_run, refused, shown_in};
 use common::manual::{Block, blocks_of, reader};
 use common::transcript::{Shown, held};
 
-/// The resolvers the documentation's and the examples' configurations
-/// name, Quad9's two, each answering; and one that never answers, at an
-/// address of the documentation's range (RFC 5737), for the test of the
-/// note a silence is said as.
-const RESOLVERS: [Resolver; 3] = [
-    Resolver::Answering(IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9))),
-    Resolver::Answering(IpAddr::V4(Ipv4Addr::new(149, 112, 112, 112))),
-    Resolver::Silent(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53))),
-];
-
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::run(
-        &RESOLVERS,
-        &[
-            Test {
-                name: "every_transcript_the_documentation_shows_is_run_or_named",
-                body: every_transcript_the_documentation_shows_is_run_or_named,
-            },
-            Test {
-                name: "a_transcript_is_run_where_its_commands_read_nothing_but_files",
-                body: a_transcript_is_run_where_its_commands_read_nothing_but_files,
-            },
-            Test {
-                name: "a_file_named_alone_is_the_one_a_page_shows_under_its_name",
-                body: a_file_named_alone_is_the_one_a_page_shows_under_its_name,
-            },
-            Test {
-                name: "a_transcript_that_cannot_be_run_or_says_another_thing_is_named",
-                body: a_transcript_that_cannot_be_run_or_says_another_thing_is_named,
-            },
-            Test {
-                name: "a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes",
-                body: a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes,
-            },
-            Test {
-                name: "every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_grammar_takes",
-                body: every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_grammar_takes,
-            },
-            Test {
-                name: "a_command_line_is_read_as_a_shell_reads_it",
-                body: a_command_line_is_read_as_a_shell_reads_it,
-            },
-            Test {
-                name: "a_command_s_program_is_found_past_its_prompt_assignments_and_wrappers",
-                body: a_command_s_program_is_found_past_its_prompt_assignments_and_wrappers,
-            },
-            Test {
-                name: "a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line",
-                body: a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line,
-            },
-        ],
-    )
+    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
 }
+
+/// This target's tests, each named as its function is.
+const TESTS: &[Test] = &[
+    Test {
+        name: "every_transcript_the_documentation_shows_is_run_or_named",
+        body: every_transcript_the_documentation_shows_is_run_or_named,
+    },
+    Test {
+        name: "a_transcript_is_run_where_its_commands_read_nothing_but_files",
+        body: a_transcript_is_run_where_its_commands_read_nothing_but_files,
+    },
+    Test {
+        name: "a_file_named_alone_is_the_one_a_page_shows_under_its_name",
+        body: a_file_named_alone_is_the_one_a_page_shows_under_its_name,
+    },
+    Test {
+        name: "a_transcript_that_cannot_be_run_or_says_another_thing_is_named",
+        body: a_transcript_that_cannot_be_run_or_says_another_thing_is_named,
+    },
+    Test {
+        name: "a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes",
+        body: a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes,
+    },
+    Test {
+        name: "every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_grammar_takes",
+        body: every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_grammar_takes,
+    },
+    Test {
+        name: "a_command_line_is_read_as_a_shell_reads_it",
+        body: a_command_line_is_read_as_a_shell_reads_it,
+    },
+    Test {
+        name: "a_command_s_program_is_found_past_its_prompt_assignments_and_wrappers",
+        body: a_command_s_program_is_found_past_its_prompt_assignments_and_wrappers,
+    },
+    Test {
+        name: "a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line",
+        body: a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line,
+    },
+];
 
 /// The brain, `docs/`: its pages, and the projects of `docs/listings/` its
 /// transcripts run on -- by the path ci/affected.py reads to run this test
