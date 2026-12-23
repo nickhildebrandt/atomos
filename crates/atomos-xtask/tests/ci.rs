@@ -336,10 +336,14 @@ impl Fixture {
         Said::from(run.output().expect("the driver ran"))
     }
 
-    /// The driver's command, told where to keep what it keeps.
+    /// The driver's command, told where to keep what it keeps, and given no
+    /// base to compare with unless a test names one: the base of the test's
+    /// own run, a commit of the gate's tree, is not in the fixture's
+    /// repository.
     fn command(&self, arguments: &[&str]) -> Run {
         Run::new(PROGRAM)
             .args(arguments)
+            .env_remove(atomos_ci::repository::BASE)
             .env("ATOMOS_CI_HISTORY", self.history())
             .env("CARGO_TARGET_DIR", self.directory.path().join("target"))
             .env("ATOMOS_CI_CORES", "4")
@@ -754,6 +758,32 @@ fn the_commit_hook_s_message_is_the_commit_stage_s_and_no_revision_is_stated() {
     assert!(
         said.all()
             .contains("the pipeline failed at commit/messages"),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-CI-26. Technique: partition. Oracle: specification.
+/// The invalid class, a base that names no commit, given to the run reaches
+/// each of the driver's jobs that judge a block -- the commit messages, the
+/// secrets scan -- which compares with it and fails, rather than with a
+/// base of its own.
+#[test]
+fn the_base_a_run_is_given_reaches_the_jobs_that_judge_a_block() {
+    let fixture = Fixture::new(TOOLS);
+    // Two commits, the history both jobs read.
+    fixture.conformant();
+    let nowhere = [(atomos_ci::repository::BASE, "nowhere")];
+    let said = fixture.xtask(&["ci", "commit"], &nowhere);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("the commits of nowhere..HEAD could not be listed"),
+        "{said:?}"
+    );
+    let said = fixture.xtask(&["ci", "secrets"], &nowhere);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains("secrets: nowhere names no commit"),
         "{said:?}"
     );
 }

@@ -77,11 +77,11 @@ impl Said {
 
 /// The commit stage over the repository at `root`, handed `arguments` --
 /// a message's file, a range, or nothing for the block -- what it found
-/// written to `log`, and how the job came out.
+/// written to `log`, and how the job came out; `named` the base the run was
+/// given ([`repository::BASE`]), none for the repository's own.
 #[must_use]
-pub fn run(root: &Path, log: File, arguments: &[String]) -> Outcome {
-    let named = std::env::var(repository::BASE).ok();
-    let said = judged(root, arguments, named.as_deref());
+pub fn run(root: &Path, log: File, arguments: &[String], named: Option<&str>) -> Outcome {
+    let said = judged(root, arguments, named);
     crate::run::written(log, &said.lines);
     if said.findings == 0 {
         Outcome::Passed
@@ -800,7 +800,7 @@ mod tests {
         let root = directory.path();
         let log = root.join("log");
         assert_eq!(
-            run(root, std::fs::File::create(&log).expect("made"), &[]),
+            run(root, std::fs::File::create(&log).expect("made"), &[], None),
             Outcome::Passed
         );
         assert_eq!(
@@ -822,7 +822,7 @@ mod tests {
             "{}",
             text(&said)
         );
-        let outcome = run(root, std::fs::File::create(&log).expect("made"), &[]);
+        let outcome = run(root, std::fs::File::create(&log).expect("made"), &[], None);
         assert_eq!(
             outcome,
             Outcome::Failed("1 finding(s) of the commit messages".to_owned())
