@@ -12,6 +12,9 @@ description = "The one dependency model's engine (decision 0159): nodes of the c
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The workspace's one seeded stream, which the measured project is made
+# from (CONTRIBUTING.md §5d rule 28).
+atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

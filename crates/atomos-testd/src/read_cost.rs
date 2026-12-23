@@ -45,6 +45,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::random::Seeded;
 use atomos_error::said;
 
 /// What begins every line the subcommand says, so that the harness finds
@@ -686,9 +687,9 @@ fn pages(size: u64) -> u64 {
 }
 
 /// `reads` pages drawn uniformly over the pages of `files`, by file index
-/// and page: `SplitMix64` ([`splitmix64`]) seeded with `seed` gives every
-/// draw, mapped onto
-/// the pages by Lemire's multiplication; a draw in the same [`SPAN`]-aligned
+/// and page: the workspace's seeded stream ([`Seeded`], CONTRIBUTING.md
+/// §5d rule 28) begun at `seed` gives every draw, mapped onto the pages by
+/// Lemire's multiplication ([`Seeded::up_to`]); a draw in the same [`SPAN`]-aligned
 /// mebibyte of a file as one already drawn is drawn again -- squashfs's
 /// blocks are aligned to their size, so no two draws share a block.
 fn drawn(files: &[(PathBuf, u64)], reads: usize, seed: u64) -> Result<Vec<(usize, u64)>, String> {
@@ -698,15 +699,14 @@ fn drawn(files: &[(PathBuf, u64)], reads: usize, seed: u64) -> Result<Vec<(usize
         total += pages(*size);
         ends.push(total);
     }
-    let mut state = seed;
+    let mut stream = Seeded::new(seed);
     let mut spans = HashSet::new();
     let mut drawn = Vec::with_capacity(reads);
     for _ in 0..reads.saturating_mul(DRAWS_PER_READ) {
         if drawn.len() == reads || total == 0 {
             break;
         }
-        let page = u64::try_from((u128::from(splitmix64(&mut state)) * u128::from(total)) >> 64)
-            .unwrap_or_default();
+        let page = stream.up_to(total - 1);
         let index = ends.partition_point(|end| *end <= page);
         let first = index
             .checked_sub(1)
@@ -725,16 +725,6 @@ fn drawn(files: &[(PathBuf, u64)], reads: usize, seed: u64) -> Result<Vec<(usize
         ));
     }
     Ok(drawn)
-}
-
-/// `SplitMix64` (Steele, Lea and Flood, 2014): the next number of the
-/// sequence `state` is at, and `state` moved on.
-fn splitmix64(state: &mut u64) -> u64 {
-    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    let mut mixed = *state;
-    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    mixed ^ (mixed >> 31)
 }
 
 /// A duration in whole nanoseconds.
@@ -785,7 +775,7 @@ mod tests {
 
     use super::{
         Asked, MARK, Machine, PAGE, SPAN, difference, drawn, maps_paths, meminfo, of_the_system,
-        pages, reached, regular_files, reported, splitmix64, stat, summary, written,
+        pages, reached, regular_files, reported, stat, summary, written,
     };
 
     /// A test's machine: `/proc` and `/sys` as a tree of the test's own,
@@ -1019,16 +1009,6 @@ mod tests {
             (vec![(PathBuf::from("/b"), 1)], 2)
         );
         assert_eq!(of_the_system(Vec::new()), (Vec::new(), 0));
-    }
-
-    // Requirement: SplitMix64 as published. Technique: known answer.
-    // Oracle: the reference implementation's first outputs for seed 0
-    // (Vigna, splitmix64.c).
-    #[test]
-    fn splitmix64_gives_the_reference_sequence() {
-        let mut state = 0;
-        assert_eq!(splitmix64(&mut state), 0xE220_A839_7B1D_CDAF);
-        assert_eq!(splitmix64(&mut state), 0x6E78_9E6A_A1B9_65F4);
     }
 
     proptest! {
