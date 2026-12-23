@@ -240,11 +240,8 @@ impl Stages {
             limits::KERNEL,
         );
         let programs = (!programs.is_empty()).then(|| {
-            next(
-                &format!("Install atomos's programs: {}", programs.join(", ")),
-                Kind::Assemble,
-                limits::PROGRAMS,
-            )
+            let named = format!("Install atomos's programs: {}", programs.join(", "));
+            next(&named, Kind::Assemble, limits::PROGRAMS)
         });
         let vault = vaulted.then(|| next("Install the vault", Kind::Assemble, limits::VAULT));
         let [audit, inventory, tooling, pack, boot, outputs] = [

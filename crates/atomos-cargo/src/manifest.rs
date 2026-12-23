@@ -194,32 +194,16 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
                             }
                         }
                     }
-                    Table::Members if key == ["members"] => {
-                        let Some(members) = strings(&value) else {
-                            return Err(refused(line, "members that are no list of strings"));
-                        };
-                        if members
-                            .iter()
-                            .any(|member| member.contains(['*', '?', '[']))
-                        {
-                            return Err(refused(
-                                line,
-                                "a member named by a pattern, whose manifests no reading can list \
-                                 as cargo does",
-                            ));
-                        }
-                        manifest.members = members.into_iter().map(PathBuf::from).collect();
-                    }
                     Table::Root if matches!(name.as_str(), "patch" | "replace") => {
                         return Err(refused(
                             line,
                             "a crate put in place of a registry's, which no rule allows",
                         ));
                     }
-                    Table::Package | Table::Binary | Table::Program => {
+                    Table::Package | Table::Binary | Table::Members | Table::Program => {
                         described(&mut manifest, table, (&key, &value), (text, line))?;
                     }
-                    Table::Root | Table::Members | Table::Other => {}
+                    Table::Root | Table::Other => {}
                 }
             }
         }
@@ -259,6 +243,19 @@ fn described(
         Table::Binary if one("name") => {
             let name = string(value).ok_or_else(|| refused("a name that is no string"))?;
             manifest.binaries.push(name.to_owned());
+        }
+        Table::Members if one("members") => {
+            let members =
+                strings(value).ok_or_else(|| refused("members that are no list of strings"))?;
+            if members
+                .iter()
+                .any(|member| member.contains(['*', '?', '[']))
+            {
+                return Err(refused(
+                    "a member named by a pattern, whose manifests no reading can list as cargo does",
+                ));
+            }
+            manifest.members = members.into_iter().map(PathBuf::from).collect();
         }
         Table::Program => {
             let [fact] = key else {

@@ -1568,11 +1568,17 @@ mod tests {
                 service(&atomos_programs::KEYRING, 0o755)
             ]
         );
-        // A router that reflects multicast DNS and SSDP: a route between
-        // two networks it provides, wired and the internet not behind
-        // either, is a pair (roadmap M5.68), and the same router without
-        // the route reflects nothing; with the route it forwards, and
-        // fetches what its firewall drops by (decision 0092).
+    }
+
+    #[test]
+    fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_nothing_is_not() {
+        // Requirement: the reflect module runs atomos-reflect where the
+        // machine reflects anything (roadmap M5.68). Technique: equivalence
+        // partitioning on whether the configuration reflects. Oracle: the
+        // reflection's rule (R1) -- a route between two provided, wired,
+        // internet-less networks is a pair; without the route the same
+        // router reflects nothing. With the route it forwards, and fetches
+        // what its firewall drops by (decision 0092).
         let blocks = "name: home\ndomain: home.arpa\nnetworks:\n  - name: lan\n    range: \
                       192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
                       192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
