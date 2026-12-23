@@ -30,7 +30,11 @@
 //! unloaded until the next list (stage 3 at d03b39fa).
 //!
 //! Each version kept refuses the feed's canary beside what it lists
-//! ([`Feed::canary`]). A feed of addresses is written as atomos's own zone,
+//! ([`Feed::canary`]). The project's own collection is read page by page
+//! ([`crate::stix`]): its names, addresses and networks written as
+//! atomos's own zone, its IPv4 addresses and networks as a list of networks
+//! for the firewall, and every object of it not taken said with its reason
+//! and its id. A feed of addresses is written as atomos's own zone,
 //! and as a list of networks for the firewall; a provider's own zone is
 //! kept as it was published and included by one of atomos's
 //! ([`zone::including`]); a feed of networks as its list alone; DB-IP's
@@ -74,14 +78,18 @@ use std::path::{Path, PathBuf};
 use atomos_journal::Priority;
 use atomos_secret::SecretString;
 
+use crate::collection;
 use crate::countries::{self, Country};
 use crate::feed::{self, Feed, Format};
 use crate::fetch::{self, Answer};
 use crate::kept::{self, Changes, Kept, Version};
 use crate::networks::{self, Network};
 use crate::settings::{self, CREDENTIAL, Needed, Settings};
+use crate::stix;
 use crate::zone::{self, Action, Trigger};
 use crate::{addresses, rpz};
+
+mod collected;
 
 /// The exit status of a run that asks to be started again soon: a publisher
 /// it could not reach (`EX_TEMPFAIL` of sysexits.h, "a temporary failure;
@@ -262,6 +270,57 @@ enum Failure {
     /// A version that read, and is refused.
     #[error("what was fetched is refused")]
     Refused(#[from] kept::Refusal),
+    /// The collection's credentials could not be read.
+    #[error(
+        "the collection's credentials, the credential {}, could not be read",
+        collection::CREDENTIAL
+    )]
+    Credentials(#[source] atomos_secret::credential::Error),
+    /// The collection's credentials are none HTTP Basic sends.
+    #[error(
+        "the collection's credentials, the credential {}",
+        collection::CREDENTIAL
+    )]
+    NoCredentials(#[from] collection::NoCredentials),
+    /// The collection fetched, and its URL not in the settings.
+    #[error("the settings name the collection, and not its URL")]
+    Unlocated,
+    /// A page of the collection that is no envelope.
+    #[error("page {pages} of the collection")]
+    Page {
+        /// How many pages were fetched, this one among them.
+        pages: usize,
+        /// Why.
+        #[source]
+        source: stix::Error,
+    },
+    /// A page that says more is to be had, and not how it is asked.
+    #[error(
+        "page {pages} of the collection says it has more, and names neither a `next` nor a \
+         moment after its last object, other than the page before's, to ask it by"
+    )]
+    Unpaged {
+        /// How many pages were fetched.
+        pages: usize,
+    },
+    /// More pages than a collection is ever asked in.
+    #[error(
+        "the collection still says it has more after {} pages, the most it is asked in",
+        collection::MOST_PAGES
+    )]
+    Endless,
+    /// Pages that take longer together than one version may.
+    #[error(
+        "the collection's pages took longer than the {} seconds one version may",
+        fetch::WHOLE.as_secs()
+    )]
+    Slow,
+    /// Pages that weigh more together than a version may.
+    #[error(
+        "the collection's pages weigh more than the {} bytes a version may",
+        feed::HEAVIEST
+    )]
+    Heavy,
     /// What is kept could not be read or written.
     #[error("the version kept")]
     Kept(#[source] std::io::Error),
@@ -651,6 +710,9 @@ fn fetched(
     context: &Context,
     journal: &mut dyn Write,
 ) -> Result<Outcome, Failure> {
+    let Some(whole) = Whole::of(feed.format()) else {
+        return collected::collected(feed, settings, needed, before, context, journal);
+    };
     let key = if feed.keyed() {
         let text = atomos_secret::credential::text(context.credentials.as_deref(), CREDENTIAL)
             .map_err(Failure::Key)?;
@@ -695,6 +757,8 @@ fn fetched(
         entries,
         tag: tag.clone(),
         modified: modified.clone(),
+        until: None,
+        ends: Vec::new(),
     };
     let asked = Asking {
         settings,
@@ -702,9 +766,40 @@ fn fetched(
         before,
         context,
     };
-    let version = version(feed, &text, &asked, &kept, journal)?;
+    let version = version(feed, whole, &text, &asked, &kept, journal)?;
     let changed = kept::keep(&context.directory, feed, &version, before).map_err(Failure::Kept)?;
     Ok(Outcome::Kept(version.kept.entries, changed))
+}
+
+/// How many ids a line names of the objects passed over for one reason:
+/// the rest are counted.
+pub const NAMED: usize = 5;
+
+/// A format its publisher sends whole, at one address: every feed's but the
+/// project's collection, which is sent page by page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whole {
+    /// [`Format::Addresses`].
+    Addresses,
+    /// [`Format::Zone`].
+    Zone,
+    /// [`Format::Networks`].
+    Networks,
+    /// [`Format::Countries`].
+    Countries,
+}
+
+impl Whole {
+    /// `format`, where its publisher sends it whole.
+    fn of(format: Format) -> Option<Self> {
+        match format {
+            Format::Addresses => Some(Self::Addresses),
+            Format::Zone => Some(Self::Zone),
+            Format::Networks => Some(Self::Networks),
+            Format::Countries => Some(Self::Countries),
+            Format::Indicators => None,
+        }
+    }
 }
 
 /// What a version is checked against: the settings, the addresses the
@@ -722,14 +817,15 @@ struct Asking<'a> {
 /// said to `journal`, and never dropped.
 fn version(
     feed: Feed,
+    whole: Whole,
     text: &str,
     asked: &Asking<'_>,
     kept: &dyn Fn(usize) -> Kept,
     journal: &mut dyn Write,
 ) -> Result<Version, Failure> {
     let now = asked.context.now;
-    Ok(match feed.format() {
-        Format::Addresses => {
+    Ok(match whole {
+        Whole::Addresses => {
             let listed = addresses::read(text)?;
             kept::checked(feed, asked.before, now, listed.len())?;
             // What the machine needs is said, and is no trigger and no
@@ -768,7 +864,7 @@ fn version(
                 kept: kept(listed.len()),
             }
         }
-        Format::Zone => {
+        Whole::Zone => {
             let names = rpz::read(text)?;
             kept::checked(feed, asked.before, now, names.len())?;
             Version {
@@ -782,7 +878,7 @@ fn version(
                 kept: kept(names.len()),
             }
         }
-        Format::Networks => {
+        Whole::Networks => {
             let listed = networks::read(text)?;
             kept::checked(feed, asked.before, now, listed.len())?;
             let before = believed_list(feed, asked.before, asked.context)
@@ -801,7 +897,7 @@ fn version(
                 kept: kept(listed.len()),
             }
         }
-        Format::Countries => {
+        Whole::Countries => {
             let table = countries::read(text)?;
             kept::checked(feed, asked.before, now, table.len())?;
             let named: Vec<Country> = asked.settings.countries.iter().flatten().copied().collect();
@@ -987,13 +1083,25 @@ fn unbelieved(
                 journal,
                 Priority::Error,
                 format_args!(
-                    "{word}: {why}; the version fetched {} days ago is older than the {} days \
-                     a version of it is believed, and is withdrawn: it {} until a version is \
-                     fetched again",
-                    age / 86_400,
-                    feed.oldest() / 86_400,
+                    "{word}: {why}; {}, and is withdrawn: it {} until a version is fetched \
+                     again",
+                    match before.until.filter(|until| *until <= context.now) {
+                        Some(_) => format!(
+                            "every indicator of the version fetched {} hours ago has ended \
+                             (valid_until)",
+                            age / 3600
+                        ),
+                        None => format!(
+                            "the version fetched {} days ago is older than the {} days a \
+                             version of it is believed",
+                            age / 86_400,
+                            feed.oldest() / 86_400
+                        ),
+                    },
                     match feed.format() {
-                        Format::Addresses | Format::Zone => "blocks nothing but its canary",
+                        Format::Addresses | Format::Zone | Format::Indicators => {
+                            "blocks nothing but its canary"
+                        }
                         Format::Networks => "blocks nothing",
                         Format::Countries => "narrows by the database the image carries",
                     }
@@ -1054,13 +1162,13 @@ mod tests {
         text
     }
 
-    struct World {
-        published: Published,
-        directory: tempfile::TempDir,
+    pub(super) struct World {
+        pub(super) published: Published,
+        pub(super) directory: tempfile::TempDir,
     }
 
     impl World {
-        fn new(settings: &str) -> Self {
+        pub(super) fn new(settings: &str) -> Self {
             let published = Published::start();
             let directory = tempfile::tempdir().expect("a directory");
             std::fs::create_dir(directory.path().join("state")).expect("the state");
@@ -1078,13 +1186,13 @@ mod tests {
             }
         }
 
-        fn publish(&self, feed: Feed, document: Document) {
+        pub(super) fn publish(&self, feed: Feed, document: Document) {
             let key = if feed.keyed() { KEY } else { "" };
             self.published
                 .publish(&format!("/{}/{key}", feed.word()), document);
         }
 
-        fn serve(&self, feed: Feed, body: &str) {
+        pub(super) fn serve(&self, feed: Feed, body: &str) {
             self.publish(
                 feed,
                 Document {
@@ -1094,7 +1202,7 @@ mod tests {
             );
         }
 
-        fn context(&self, now: u64) -> Context {
+        pub(super) fn context(&self, now: u64) -> Context {
             Context {
                 settings: self.directory.path().join("settings"),
                 directory: self.state(),
@@ -1135,11 +1243,11 @@ mod tests {
             }
         }
 
-        fn run(&self, now: u64) -> (u8, String) {
+        pub(super) fn run(&self, now: u64) -> (u8, String) {
             Self::run_in(&self.context(now))
         }
 
-        fn run_in(context: &Context) -> (u8, String) {
+        pub(super) fn run_in(context: &Context) -> (u8, String) {
             let mut journal = Vec::new();
             let status = run(
                 [OsString::from("atomos-feeds"), OsString::from("fetch")],
@@ -1151,7 +1259,7 @@ mod tests {
 
         /// A run at `now` in which `feed`'s publisher cannot be reached: its
         /// address a port held and never listening, which refuses at once.
-        fn run_unreached(&self, feed: Feed, now: u64) -> (u8, String) {
+        pub(super) fn run_unreached(&self, feed: Feed, now: u64) -> (u8, String) {
             let (_held, closed) = atomos_testkit::listening::refusing();
             let mut context = self.context(now);
             let base = self.published.url("");
@@ -1166,7 +1274,7 @@ mod tests {
         }
 
         /// How often the publisher was asked for `feed`.
-        fn asked(&self, feed: Feed) -> usize {
+        pub(super) fn asked(&self, feed: Feed) -> usize {
             let prefix = format!("/{}/", feed.word());
             self.published
                 .heard()
@@ -1175,29 +1283,29 @@ mod tests {
                 .count()
         }
 
-        fn state(&self) -> PathBuf {
+        pub(super) fn state(&self) -> PathBuf {
             self.directory.path().join("state")
         }
 
-        fn requests(&self) -> PathBuf {
+        pub(super) fn requests(&self) -> PathBuf {
             self.directory.path().join("requests")
         }
 
-        fn read(path: &Path) -> String {
+        pub(super) fn read(path: &Path) -> String {
             std::fs::read_to_string(path).expect("a file")
         }
 
-        fn zone(&self, feed: Feed) -> String {
+        pub(super) fn zone(&self, feed: Feed) -> String {
             Self::read(&kept::zone_file(&self.state(), feed))
         }
 
-        fn known(&self, feed: Feed) -> kept::Kept {
+        pub(super) fn known(&self, feed: Feed) -> kept::Kept {
             kept::known(&self.state(), feed)
                 .expect("readable")
                 .expect("kept")
         }
 
-        fn changed(&self) -> bool {
+        pub(super) fn changed(&self) -> bool {
             let place = self.requests().join(CHANGED);
             let was = place.exists();
             if was {

@@ -19,7 +19,10 @@
 //! name that does not exist is, and only the upstream answer tells the two
 //! apart. Feodo Tracker's list, which needs no key, is fetched now and held
 //! to the addresses the upstream answer names; the machine's journal says
-//! each refusal, under the feed's word.
+//! each refusal, under the feed's word. The project's own TAXII 2.1
+//! collection (roadmap M5.175) is named by its id and its API root, as the
+//! configuration declares it: it is fetched with its credentials, which
+//! are in the vault, and is not fetched here.
 
 use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
@@ -351,7 +354,14 @@ fn explained(
     };
     let heard = heard(name, config, &feeds, asking, &route);
     let verdict = verdict(&heard);
-    let (refused, wanted) = refused(name, machine, &feeds, &heard, &verdict);
+    let collection = atomos_config::threats::collection(config);
+    let (refused, wanted) = refused(
+        name,
+        machine,
+        (&feeds, collection.as_ref()),
+        &heard,
+        &verdict,
+    );
     summary.row(["Refused".to_owned(), refused]);
     summary.row(["Machine".to_owned(), said(&heard.machine)]);
     summary.row(["Upstream".to_owned(), said(&heard.upstream)]);
@@ -386,7 +396,7 @@ fn explained(
     summary.section(format!("Each feed, as {machine} keeps it"));
     for (feed, version) in &heard.versions {
         summary.row([
-            feed.provider().to_owned(),
+            feed_named(*feed, collection.as_ref()),
             feed_said(*feed, version, &heard),
         ]);
     }
@@ -563,12 +573,22 @@ fn said(reply: &Result<Reply, String>) -> String {
     said
 }
 
+/// What a line calls `feed`: its provider's name, or the project's
+/// collection's id and API root, which `collection` holds.
+fn feed_named(feed: Feed, collection: Option<&atomos_feeds::collection::Collection>) -> String {
+    match (feed, collection) {
+        (Feed::Collection, Some(collection)) => collection.to_string(),
+        _ => feed.provider().to_owned(),
+    }
+}
+
 /// The row that says whether the machine refuses `name`, and whether the
-/// lines that let it through are wanted.
+/// lines that let it through are wanted: `feeds` those it fetches, the
+/// project's collection among them where it declares one.
 fn refused(
     name: &Name,
     machine: &str,
-    feeds: &[Feed],
+    (feeds, collection): (&[Feed], Option<&atomos_feeds::collection::Collection>),
     heard: &Heard,
     verdict: &Verdict,
 ) -> (String, bool) {
@@ -583,10 +603,10 @@ fn refused(
             false,
         ),
         Verdict::ByName => {
-            let named: Vec<&str> = feeds
+            let named: Vec<String> = feeds
                 .iter()
-                .filter(|feed| feed.format() == Format::Zone)
-                .map(|feed| feed.provider())
+                .filter(|feed| matches!(feed.format(), Format::Zone | Format::Indicators))
+                .map(|feed| feed_named(*feed, collection))
                 .collect();
             let by = if named.is_empty() {
                 format!("though {machine} fetches no feed of names: its journal says by which zone")
@@ -610,6 +630,13 @@ fn refused(
                         "{} lists {} now",
                         Feed::Feodo.provider(),
                         self::listed(listed)
+                    ),
+                    Ok(_) if feeds.contains(&Feed::Collection) => format!(
+                        "{} lists none of its addresses now: {} may list one, which is fetched \
+                         with its credentials and not here, or the name changed between the two \
+                         questions, or {machine} keeps an older version",
+                        Feed::Feodo.provider(),
+                        feed_named(Feed::Collection, collection)
                     ),
                     Ok(_) => format!(
                         "{} lists none of its addresses now: the name changed between the two \
@@ -648,7 +675,7 @@ fn refused(
             ),
             _ => (
                 format!("not known: {machine} could not be asked ({why})"),
-                feeds.iter().any(|feed| feed.keyed()),
+                feeds.iter().any(|feed| feed.credential().is_some()),
             ),
         },
     }
@@ -669,7 +696,9 @@ fn feed_said(feed: Feed, version: &Version, heard: &Heard) -> String {
         Version::Unanswered(why) => format!("not answered: {why}"),
         Version::Unasked => "not asked: the machine could not be asked".to_owned(),
     };
-    if feed.keyed() {
+    if feed == Feed::Collection {
+        said.push_str("; fetched with its credentials, which are in the vault, and not here");
+    } else if feed.keyed() {
         said.push_str("; fetched with abuse.ch's key, which is in the vault, and not here");
     } else {
         let upstream = heard.upstream_addresses();
@@ -1235,7 +1264,7 @@ mod tests {
         let unfetched = heard(Err("gone".to_owned()));
         let all = [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox];
         let said = |feeds: &[Feed], heard: &Heard, verdict: Verdict| {
-            refused(&name, "gw01", feeds, heard, &verdict)
+            refused(&name, "gw01", (feeds, None), heard, &verdict)
         };
         assert_eq!(
             said(&all, &none, Verdict::Answered(Vec::new())),
@@ -1296,6 +1325,91 @@ mod tests {
     }
 
     #[test]
+    fn a_refusal_by_the_collection_names_it_by_its_id_and_its_api_root() {
+        // Roadmap M5.175: the collection lists names and addresses, which
+        // `dns why` cannot fetch without its credentials.
+        let name = named("c2.example.net");
+        let heard = |listed: Result<Vec<Ipv4Addr>, String>| Heard {
+            machine: Err("gone".to_owned()),
+            versions: Vec::new(),
+            upstream: reply(
+                "9.9.9.9",
+                answer(Code::Answered, false, true, &["45.33.32.156"], &[]),
+            ),
+            listed,
+        };
+        let none = heard(Ok(Vec::new()));
+        let unfetched = heard(Err("gone".to_owned()));
+        let by_address = "yes, by an address in its answer: NXDOMAIN with recursion said \
+                          available, while 9.9.9.9 answers c2.example.net -- ";
+        // The project's collection, named by its id and its API root.
+        let collection = atomos_feeds::collection::read(
+            "https://cti.example/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/",
+        )
+        .expect("a collection");
+        let collecting = [Feed::Feodo, Feed::Collection];
+        let named = "the TAXII 2.1 collection 91a7b528-80eb-42ed-a74d-c6fbd5a26116 at \
+                     https://cti.example/taxii2/api1/";
+        assert_eq!(
+            refused(
+                &name,
+                "gw01",
+                (&collecting, Some(&collection)),
+                &none,
+                &Verdict::ByName
+            ),
+            (
+                format!(
+                    "yes, by name: NXDOMAIN with authority and recursion said unavailable, as a \
+                     name a feed lists is answered; {named} lists it"
+                ),
+                true
+            )
+        );
+        assert_eq!(
+            refused(
+                &name,
+                "gw01",
+                (&collecting, Some(&collection)),
+                &none,
+                &Verdict::ByAddress
+            ),
+            (
+                format!(
+                    "{by_address}abuse.ch Feodo Tracker lists none of its addresses now: {named} \
+                     may list one, which is fetched with its credentials and not here, or the \
+                     name changed between the two questions, or gw01 keeps an older version"
+                ),
+                true
+            )
+        );
+        assert_eq!(
+            super::feed_named(Feed::Collection, Some(&collection)),
+            named
+        );
+        assert_eq!(
+            super::feed_named(Feed::Collection, None),
+            "the project's TAXII 2.1 collection"
+        );
+        assert_eq!(
+            super::feed_named(Feed::Drop, Some(&collection)),
+            "Spamhaus DROP"
+        );
+        // A machine not asked, whose collection is fetched with credentials:
+        // the lines are wanted, as they are for a keyed feed.
+        assert!(
+            refused(
+                &name,
+                "gw01",
+                (&[Feed::Collection], Some(&collection)),
+                &unfetched,
+                &Verdict::Unasked("gone".to_owned())
+            )
+            .1
+        );
+    }
+
+    #[test]
     fn a_verdict_that_is_no_refusal_or_not_known_is_said_and_wants_the_lines_where_one_may_be() {
         let name = named("c2.example.net");
         let heard = |listed: Result<Vec<Ipv4Addr>, String>| Heard {
@@ -1312,7 +1426,7 @@ mod tests {
         let unfetched = heard(Err("gone".to_owned()));
         let all = [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox];
         let said = |feeds: &[Feed], heard: &Heard, verdict: Verdict| {
-            refused(&name, "gw01", feeds, heard, &verdict)
+            refused(&name, "gw01", (feeds, None), heard, &verdict)
         };
         assert_eq!(
             said(&all, &none, Verdict::Nonexistent),
@@ -1414,6 +1528,11 @@ mod tests {
             ),
             "not answered: silent; fetched with abuse.ch's key, which is in the vault, and not \
              here"
+        );
+        assert_eq!(
+            feed_said(Feed::Collection, &kept(2), &listing),
+            "kept since 2026-12-15T00:00:00Z, 2 entries; fetched with its credentials, which are \
+             in the vault, and not here"
         );
     }
 

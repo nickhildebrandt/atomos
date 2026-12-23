@@ -73,15 +73,16 @@ fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (Strin
     use std::fmt::Write as _;
     let (mut world, mut certified) = (String::new(), Vec::new());
     let theirs: Vec<&str> = theirs.collect();
-    // A neighbour's DNS threat feeds, served as pages: those it fetches
-    // without a key, which the test can serve without its vault.
+    // A neighbour's DNS threat feeds, served as pages: those whose page
+    // needs no secret of its vault's -- every one but abuse.ch's keyed ones,
+    // the collection's too, which the world asks no credentials of.
     let fed: Vec<String> = theirs
         .iter()
         .flat_map(|text| {
             atomos_config::expectations::wire::world_read(text)
                 .map_or_else(|_| Vec::new(), |read| read.feeds)
         })
-        .filter(|fed| fed.entry.is_none())
+        .filter(|fed| fed.entry.is_none() || !fed.feed.keyed())
         .map(|fed| fed.page(""))
         .collect();
     for line in fed
@@ -1524,15 +1525,38 @@ mod tests {
     fn a_neighbour_s_threat_feed_without_a_key_is_served_as_a_page_of_the_world() {
         // Decision 0089: Feodo Tracker needs no key, and the world serves it
         // for the router behind the image; URLhaus's key is in the
-        // neighbour's vault, which is not the test's to open.
-        let router = "resolver\t9.9.9.9\tdns.quad9.net\nfeed\tfeodo\t-\nfeed\turlhaus\tabuse-ch\n";
-        let (world, certified) = super::beside_worlds("", [router].into_iter());
+        // neighbour's vault, which is not the test's to open. Its TAXII 2.1
+        // collection (roadmap M5.175) is served too: the world asks no
+        // credentials, so none of the vault's is needed.
+        let url = "https://cti.example.org/taxii2/api1/collections/\
+                   91a7b528-80eb-42ed-a74d-c6fbd5a26116/";
+        let router = format!(
+            "resolver\t9.9.9.9\tdns.quad9.net\nfeed\tfeodo\t-\t-\nfeed\turlhaus\tabuse-ch\t-\n\
+             feed\tcollection\tcti\t{url}\n"
+        );
+        let (world, certified) = super::beside_worlds("", [router.as_str()].into_iter());
+        let collected = atomos_config::expectations::wire::Fed {
+            feed: atomos_feeds::feed::Feed::Collection,
+            entry: Some("cti".to_owned()),
+            collection: Some(url.to_owned()),
+        }
+        .page("");
+        assert!(
+            collected.starts_with(
+                "page\tcti.example.org\t443\t/taxii2/api1/collections/\
+                 91a7b528-80eb-42ed-a74d-c6fbd5a26116/objects/?match%5Btype%5D=indicator\t200\t{"
+            ),
+            "{collected}"
+        );
         assert_eq!(
             world,
-            "page\tfeodotracker.abuse.ch\t443\t/downloads/ipblocklist_recommended.txt\t200\t\
-             # The test world's list.\\n192.88.99.66\\n\nresolver\t9.9.9.9\tdns.quad9.net\n"
+            format!(
+                "page\tfeodotracker.abuse.ch\t443\t/downloads/ipblocklist_recommended.txt\t200\t\
+                 # The test world's list.\\n192.88.99.66\\n\n{collected}\
+                 resolver\t9.9.9.9\tdns.quad9.net\n"
+            )
         );
-        assert_eq!(certified, ["feodotracker.abuse.ch"]);
+        assert_eq!(certified, ["feodotracker.abuse.ch", "cti.example.org"]);
     }
 
     #[test]

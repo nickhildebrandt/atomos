@@ -99,8 +99,13 @@ pub const SHRINKING: u64 = 25;
 pub const LEAST: u64 = 1 << 16;
 
 /// The most what is kept of a version, [`kept_file`], may weigh: twice the
-/// lines [`Kept`] writes at their longest.
-const KNOWN_MOST: u64 = 1024;
+/// lines [`Kept`] writes at their longest, [`ENDS`] moments among them.
+const KNOWN_MOST: u64 = 4096;
+
+/// How many moments [`Kept::ends`] says at the most: enough that the entries
+/// still valid are known to within a thirty-second of the version, few
+/// enough that what is kept stays a few lines.
+pub const ENDS: usize = 32;
 
 /// The longest text kept of what a publisher said: an entity tag, a date.
 const LONGEST: usize = 200;
@@ -121,14 +126,41 @@ pub struct Kept {
     /// The date its publisher gave it, which the next fetch asks with where
     /// there is no tag (`If-Modified-Since`).
     pub modified: Option<String>,
+    /// The moment its last entry ends, in seconds since 1970, where every
+    /// entry says how long it is valid -- an indicator of the project's
+    /// collection its `valid_until` (STIX 2.1, section 4.7): it is believed
+    /// no longer, as nothing of it is valid past that moment.
+    pub until: Option<u64>,
+    /// When its entries that say how long they are valid end: moments in
+    /// order, each with how many entries end from it -- [`ENDS`] at the
+    /// most, an entry counted at the earliest end of its group
+    /// ([`grouped`]). What [`checked`] measures the next version by is the
+    /// entries still valid ([`Kept::valid_at`]): indicators that end on
+    /// schedule are no version that vanished.
+    pub ends: Vec<(u64, usize)>,
 }
 
 impl Kept {
     /// Whether it is still believed at `now`: confirmed no longer than
-    /// [`Feed::oldest`] before.
+    /// [`Feed::oldest`] before, and not every entry of it ended
+    /// ([`Kept::until`]).
     #[must_use]
     pub fn fresh(&self, feed: Feed, now: u64) -> bool {
         now.saturating_sub(self.fetched) <= feed.oldest()
+            && self.until.is_none_or(|until| now < until)
+    }
+
+    /// How many of its entries are still valid at `now`: those whose end
+    /// [`Kept::ends`] says has come not counted.
+    #[must_use]
+    pub fn valid_at(&self, now: u64) -> usize {
+        let ended: usize = self
+            .ends
+            .iter()
+            .filter(|(moment, _)| *moment <= now)
+            .map(|(_, entries)| entries)
+            .sum();
+        self.entries.saturating_sub(ended)
     }
 
     /// What the versions' zone says of it: since when, and how many.
@@ -150,6 +182,16 @@ impl fmt::Display for Kept {
         if let Some(modified) = &self.modified {
             writeln!(formatter, "modified {modified}")?;
         }
+        if let Some(until) = self.until {
+            writeln!(formatter, "until {until}")?;
+        }
+        if !self.ends.is_empty() {
+            formatter.write_str("ends")?;
+            for (moment, entries) in &self.ends {
+                write!(formatter, " {moment}:{entries}")?;
+            }
+            writeln!(formatter)?;
+        }
         Ok(())
     }
 }
@@ -158,7 +200,8 @@ impl fmt::Display for Kept {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "what is kept of a feed, {text:?}, is not `fetched <seconds>`, `since <seconds>`, `entries \
-     <count>`, and an optional `tag` and `modified`"
+     <count>`, and an optional `tag`, `modified`, `until <seconds>` and `ends <seconds>:<count> \
+     ...`"
 )]
 pub struct Error {
     /// What it says, cut to 80 characters.
@@ -208,6 +251,17 @@ pub fn read(text: &str) -> Result<Kept, Error> {
     };
     let tag = said("tag")?;
     let modified = said("modified")?;
+    let until = match lines.next_if(|line| line.starts_with("until ")) {
+        None => None,
+        Some(line) => Some(seconds(&line["until ".len()..]).ok_or_else(refused)?),
+    };
+    let ends = match lines.next() {
+        None => Vec::new(),
+        Some(line) => line
+            .strip_prefix("ends ")
+            .and_then(ends_in)
+            .ok_or_else(refused)?,
+    };
     if lines.next().is_some() {
         return Err(refused());
     }
@@ -217,7 +271,51 @@ pub fn read(text: &str) -> Result<Kept, Error> {
         entries,
         tag,
         modified,
+        until,
+        ends,
     })
+}
+
+/// `text`, a number of seconds: digits alone.
+fn seconds(text: &str) -> Option<u64> {
+    (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
+/// The moments an `ends` line says, `<seconds>:<count>` apart by a space:
+/// [`ENDS`] at the most, in order, each with an entry or more.
+fn ends_in(text: &str) -> Option<Vec<(u64, usize)>> {
+    let ends = text
+        .split(' ')
+        .map(|pair| {
+            let (moment, entries) = pair.split_once(':')?;
+            let entries = usize::try_from(seconds(entries)?).ok()?;
+            let moment = seconds(moment)?;
+            (entries > 0).then_some((moment, entries))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (ends.len() <= ENDS && ends.is_sorted_by(|before, after| before.0 < after.0)).then_some(ends)
+}
+
+/// The ends of entries, `ends`, one a moment each, as [`Kept::ends`] keeps
+/// them: in order, cut into [`ENDS`] groups of as many entries each as can
+/// be, each group said at its earliest end. Never later than an entry's
+/// own end: an entry counted as ended a little early makes the next version
+/// measured against fewer, never refused for one that ended on schedule.
+#[must_use]
+pub fn grouped(mut ends: Vec<u64>) -> Vec<(u64, usize)> {
+    ends.sort_unstable();
+    let size = ends.len().div_ceil(ENDS).max(1);
+    let mut out: Vec<(u64, usize)> = Vec::new();
+    for group in ends.chunks(size) {
+        match out.last_mut() {
+            // Two groups that start at one moment are one.
+            Some((moment, entries)) if *moment == group[0] => *entries += group.len(),
+            _ => out.push((group[0], group.len())),
+        }
+    }
+    out
 }
 
 /// What a publisher said of a version, to be kept where it is printable
@@ -251,7 +349,7 @@ pub enum Refusal {
     Grown {
         /// How many it lists.
         entries: usize,
-        /// How many the kept version lists.
+        /// How many of the kept version's are still valid.
         before: usize,
         /// The most it may list after it.
         bound: usize,
@@ -261,7 +359,7 @@ pub enum Refusal {
     Vanished {
         /// How many it lists.
         entries: usize,
-        /// How many the kept version lists.
+        /// How many of the kept version's are still valid.
         before: usize,
     },
     /// Networks that hold more addresses than the feed ever holds.
@@ -333,24 +431,29 @@ pub fn checked(feed: Feed, before: Option<&Kept>, now: u64, entries: usize) -> R
             most: feed.most(),
         });
     }
-    // A version withdrawn, or past belief, is no measure of the next.
-    let Some(before) = before.filter(|before| before.entries > 0 && before.fresh(feed, now)) else {
+    // A version withdrawn, or past belief, is no measure of the next; nor
+    // are its entries that ended, as their publisher said they would.
+    let Some(valid) = before
+        .filter(|before| before.fresh(feed, now))
+        .map(|before| before.valid_at(now))
+        .filter(|valid| *valid > 0)
+    else {
         return Ok(());
     };
     let bound = GROWTH
-        .saturating_mul(before.entries.max(feed.usual()))
+        .saturating_mul(valid.max(feed.usual()))
         .min(feed.most());
     if entries > bound {
         return Err(Refusal::Grown {
             entries,
-            before: before.entries,
+            before: valid,
             bound,
         });
     }
-    if before.entries >= LARGE && entries.saturating_mul(2) <= before.entries {
+    if valid >= LARGE && entries.saturating_mul(2) <= valid {
         return Err(Refusal::Vanished {
             entries,
-            before: before.entries,
+            before: valid,
         });
     }
     Ok(())
@@ -675,6 +778,8 @@ pub fn withdrawn(before: &Kept, zone: Option<String>, now: u64) -> Version {
             entries: 0,
             tag: None,
             modified: None,
+            until: None,
+            ends: Vec::new(),
         },
     }
 }
@@ -724,12 +829,78 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::{
-        Changes, Error, Kept, Refusal, Version, checked, keep, kept_file, known, list_file,
-        overreaching, packed_file, published_file, reached, read, read_within, resized,
+        Changes, ENDS, Error, Kept, Refusal, Version, checked, grouped, keep, kept_file, known,
+        list_file, overreaching, packed_file, published_file, reached, read, read_within, resized,
         unreachable, unreached, unreached_file, validator, wait, waiting, waiting_file, widened,
         withdrawn, zone_file,
     };
     use crate::feed::Feed;
+
+    #[test]
+    fn entries_that_end_on_schedule_are_no_version_that_vanished() {
+        // The review of 2026-12-23: a collection whose 1,200 of 1,800
+        // indicators end at one moment sends the 600 still valid then --
+        // which is no half of the version vanished at once, and kept.
+        let at = 1_798_000_000;
+        let before = Kept {
+            fetched: at - 3600,
+            ends: vec![(at, 1_200)],
+            until: None,
+            ..kept(1_800)
+        };
+        assert_eq!(before.valid_at(at - 1), 1_800);
+        assert_eq!(before.valid_at(at), 600);
+        assert_eq!(checked(Feed::Collection, Some(&before), at, 600), Ok(()));
+        // A moment before they end, the same 600 are half of it vanished.
+        assert_eq!(
+            checked(Feed::Collection, Some(&before), at - 1, 600),
+            Err(Refusal::Vanished {
+                entries: 600,
+                before: 1_800
+            })
+        );
+        // Growth is measured from the entries still valid too.
+        assert_eq!(
+            checked(Feed::Collection, Some(&before), at, 20_001),
+            Err(Refusal::Grown {
+                entries: 20_001,
+                before: 600,
+                bound: 20_000
+            })
+        );
+        // Every entry ended: no measure at all.
+        let ended = Kept {
+            fetched: at - 3600,
+            ends: vec![(at, 1_800)],
+            ..kept(1_800)
+        };
+        assert_eq!(checked(Feed::Collection, Some(&ended), at, 1), Ok(()));
+    }
+
+    #[test]
+    fn the_ends_of_entries_are_kept_in_groups_each_at_its_earliest_end() {
+        assert_eq!(grouped(Vec::new()), []);
+        assert_eq!(grouped(vec![30, 10, 20, 10]), [(10, 2), (20, 1), (30, 1)]);
+        // More moments than are kept: groups of equal size, each said at its
+        // first end -- never later than any entry of it ends.
+        let ends: Vec<u64> = (0..100).rev().collect();
+        let kept = grouped(ends.clone());
+        assert!(kept.len() <= ENDS, "{kept:?}");
+        assert_eq!(kept.iter().map(|(_, entries)| entries).sum::<usize>(), 100);
+        assert!(kept.is_sorted_by(|before, after| before.0 < after.0));
+        let at = |end: u64| {
+            kept.iter()
+                .rev()
+                .find(|(moment, _)| *moment <= end)
+                .map(|(moment, _)| *moment)
+        };
+        assert!(
+            ends.iter()
+                .all(|end| at(*end).is_some_and(|moment| moment <= *end))
+        );
+        // Groups that would begin at one moment are one.
+        assert_eq!(grouped(vec![5; 100]), [(5, 100)]);
+    }
 
     fn kept(entries: usize) -> Kept {
         Kept {
@@ -738,6 +909,8 @@ mod tests {
             entries,
             tag: None,
             modified: None,
+            until: None,
+            ends: Vec::new(),
         }
     }
 
@@ -749,6 +922,8 @@ mod tests {
             entries: 12,
             tag: Some("\"1f7-6557159bdf54d\"".to_owned()),
             modified: Some("Tue, 30 Jun 2026 04:53:05 GMT".to_owned()),
+            until: None,
+            ends: Vec::new(),
         };
         assert_eq!(
             known.to_string(),
@@ -761,6 +936,35 @@ mod tests {
             ..known.clone()
         };
         assert_eq!(read(&bare.to_string()), Ok(bare));
+        let ending = Kept {
+            until: Some(1_798_000_000),
+            ends: Vec::new(),
+            ..known.clone()
+        };
+        assert!(ending.to_string().ends_with("GMT\nuntil 1798000000\n"));
+        assert_eq!(read(&ending.to_string()), Ok(ending.clone()));
+        let grouped_ends = Kept {
+            ends: vec![(1_797_990_000, 2), (1_798_000_000, 10)],
+            ..ending
+        };
+        assert!(
+            grouped_ends
+                .to_string()
+                .ends_with("GMT\nuntil 1798000000\nends 1797990000:2 1798000000:10\n")
+        );
+        assert_eq!(read(&grouped_ends.to_string()), Ok(grouped_ends));
+        // The most moments, each at its longest, still read (boundary
+        // value): what is kept stays within what is read of it.
+        let most = Kept {
+            ends: (0..ENDS)
+                .map(|index| (u64::MAX - 100 + index as u64, usize::MAX))
+                .collect(),
+            tag: Some("t".repeat(200)),
+            modified: Some("m".repeat(200)),
+            until: Some(u64::MAX),
+            ..known.clone()
+        };
+        assert_eq!(read(&most.to_string()), Ok(most));
         assert_eq!(known.stated(), "since=1796000000 entries=12");
         for text in [
             "",
@@ -774,6 +978,18 @@ mod tests {
             "entries 1\nfetched 1\nsince 1\n",
             "fetched  1\nsince 1\nentries 1\n",
             "fetched 99999999999999999999999\nsince 1\nentries 1\n",
+            "fetched 1\nsince 1\nentries 1\nuntil \n",
+            "fetched 1\nsince 1\nentries 1\nuntil -1\n",
+            "fetched 1\nsince 1\nentries 1\nuntil 99999999999999999999999\n",
+            "fetched 1\nsince 1\nentries 1\nuntil 1\nuntil 2\n",
+            "fetched 1\nsince 1\nentries 1\nends \n",
+            "fetched 1\nsince 1\nentries 1\nends 5\n",
+            "fetched 1\nsince 1\nentries 1\nends 5:0\n",
+            "fetched 1\nsince 1\nentries 1\nends 5:1 4:1\n",
+            "fetched 1\nsince 1\nentries 1\nends 5:1 5:1\n",
+            "fetched 1\nsince 1\nentries 1\nends 5:1  6:1\n",
+            "fetched 1\nsince 1\nentries 1\nends 5:1\nuntil 6\n",
+            "fetched 1\nsince 1\nentries 1\nends 5:1\nends 6:1\n",
         ] {
             assert_eq!(
                 read(text),
@@ -1020,6 +1236,8 @@ mod tests {
             entries: 3,
             tag: Some("t".to_owned()),
             modified: None,
+            until: None,
+            ends: Vec::new(),
         };
         assert!(known.fresh(Feed::Feodo, 100 + Feed::Feodo.oldest()));
         assert!(!known.fresh(Feed::Feodo, 101 + Feed::Feodo.oldest()));
@@ -1035,10 +1253,20 @@ mod tests {
                     since: 9_000,
                     entries: 0,
                     tag: None,
-                    modified: None
+                    modified: None,
+                    until: None,
+                    ends: Vec::new(),
                 }
             }
         );
+        // An entry that ends ends the version's belief with it.
+        let ending = Kept {
+            until: Some(500),
+            ends: Vec::new(),
+            ..known.clone()
+        };
+        assert!(ending.fresh(Feed::Collection, 499));
+        assert!(!ending.fresh(Feed::Collection, 500));
         // Withdrawn again, it is withdrawn since it first was.
         assert_eq!(
             withdrawn(&gone.kept, Some("canary\n".to_owned()), 9_900)

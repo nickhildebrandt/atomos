@@ -24,9 +24,10 @@
 //!   [`atomos_feeds::program::CHANGED`] is there, which it takes first
 //!   ([`systemd::Watch`]). The fetcher never holds the control socket, and
 //!   the loader never the network.
-//! - **The keyring's table** for it, where it fetches with abuse.ch's key:
-//!   the unit's credential is the vault entry the project's `threats` names
-//!   as a keyed feed's `key` (Q-496, decision 0100).
+//! - **The keyring's table** for it, where it fetches with abuse.ch's key
+//!   or the project's collection's credentials: each a credential of the
+//!   unit's, the vault entry the project's `threats` names as the feed's
+//!   `key` (Q-496, decision 0100, roadmap M5.175).
 //! - **The resolver's zones and clauses** ([`unbound::protect`]): the
 //!   names never refused first, then each allowance, then the versions'
 //!   zone, then the feeds.
@@ -42,6 +43,7 @@
 //! ships for the target, which the build puts into the image.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
@@ -51,7 +53,7 @@ use atomos_feeds::floor;
 use atomos_feeds::program::{
     CHANGED, DIRECTORY, FIRST_RETRY, LAST_RETRY, LISTED, REQUESTS, RETRIES, RETRY, TRANSACTION,
 };
-use atomos_feeds::settings::{CREDENTIAL, FILE, Needed, Settings};
+use atomos_feeds::settings::{FILE, Needed, Settings};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::material::Generated;
@@ -239,6 +241,13 @@ impl Module for Threats {
         {
             step = step.with("entry", key.value.entry());
         }
+        if let Some(collection) = &fetched.collection {
+            step = step.with("collection", collection.url());
+        }
+        // A collection is never declared without its key.
+        if let Some(key) = atomos_config::threats::key_of(config, Feed::Collection) {
+            step = step.with("collection_entry", key.value.entry());
+        }
         Ok(vec![step])
     }
 
@@ -257,7 +266,17 @@ impl Module for Threats {
                 because: "the feeds atomos-feeds fetches (decisions 0089 and 0092)".to_owned(),
             },
         )?;
-        fetcher(build, step.inputs.get("entry"), !resolved.is_empty())?;
+        let given: Vec<(&str, &String)> = [
+            (atomos_feeds::settings::CREDENTIAL, step.inputs.get("entry")),
+            (
+                atomos_feeds::collection::CREDENTIAL,
+                step.inputs.get("collection_entry"),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(credential, entry)| entry.map(|entry| (credential, entry)))
+        .collect();
+        fetcher(build, &given, !resolved.is_empty())?;
         if !settings.blocked.is_empty() || !settings.countries.is_empty() {
             let carried = if settings.countries.is_empty() {
                 None
@@ -338,6 +357,18 @@ fn settings_of(step: &Step, feeds: Vec<Feed>, protected: &Protected) -> Result<S
         problem,
     };
     Ok(Settings {
+        collection: step
+            .inputs
+            .get("collection")
+            .map(|url| {
+                atomos_feeds::collection::read(url).map_err(|error| {
+                    unsupported(format!(
+                        "{url:?} is no collection's URL: {}",
+                        atomos_error::said(&error)
+                    ))
+                })
+            })
+            .transpose()?,
         feeds,
         blocked: feeds_of(step, "blocked")?,
         countries: input(step, "countries")?
@@ -433,10 +464,10 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
     })
 }
 
-/// The fetcher's unit and its timer, given abuse.ch's key from the vault's
-/// `entry` where a feed needs it, and after the resolver where it serves
-/// one its zones (`resolving`).
-fn fetcher(build: &mut Build<'_>, entry: Option<&String>, resolving: bool) -> Result<(), Error> {
+/// The fetcher's unit and its timer, given each credential of `given` from
+/// its vault entry -- abuse.ch's key, the collection's credentials -- and
+/// after the resolver where it serves one its zones (`resolving`).
+fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) -> Result<(), Error> {
     let mut fetcher = Service {
         // Up once it was executed, not once it ended: the boot does not
         // wait for the world, and a run that asks to be started again is
@@ -480,22 +511,27 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>, resolving: bool) -> Re
     if resolving {
         fetcher.after.push(unbound::UNIT.to_owned());
     }
-    if let Some(entry) = entry {
+    if !given.is_empty() {
+        let mut table = "# Written by atomos: atomos-feeds is given each key its feeds are\n\
+                         # fetched with, the vault entry the project's threats names as the\n\
+                         # feed's key (decision 0100).\n"
+            .to_owned();
+        for (credential, entry) in given {
+            let _ = writeln!(table, "give\t{FETCHER}.service\t{credential}\t{entry}");
+        }
         // Root's alone, as every part of the table is.
         build
             .image
             .write(
                 &format!("{CREDENTIAL_TABLES}/threats"),
-                format!(
-                    "# Written by atomos: atomos-feeds is given abuse.ch's key, the\n\
-                     # vault entry the project's threats names as its key (decision 0100).\n\
-                     give\t{FETCHER}.service\t{CREDENTIAL}\t{entry}\n"
-                )
-                .as_bytes(),
+                table.as_bytes(),
                 0o600,
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
-        fetcher.credentials = vec![(CREDENTIAL.to_owned(), GIVE.to_owned())];
+        fetcher.credentials = given
+            .iter()
+            .map(|(credential, _)| ((*credential).to_owned(), GIVE.to_owned()))
+            .collect();
         fetcher.after.push("atomos-keyring.service".to_owned());
     }
     systemd::install(build.image, &fetcher)?;

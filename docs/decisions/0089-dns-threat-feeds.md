@@ -8,6 +8,14 @@ allowances and off switch); the virtual-machine scenario waiting for stage 3
 **Paragraphs:** §3, §5, §6a, §12, §12b · **Amended by:**
 [0160](0160-three-retention-classes.md)
 
+> **Amended 2026-12-23 by roadmap M5.175** (Q7 of the security
+> interfaces, answered 2026-12-22 evening: atomos-coordination
+> `fragen-2026-12-22-abend.md`, item 4.7): a
+> project may declare its organisation's own TAXII 2.1 collection as a
+> feed, off until declared, fetched with its credentials from the vault,
+> its indicators of single equality comparisons alone, under every check
+> below (`docs/modules/threats.md`, "The organisation's own collection").
+>
 > **Amended 2026-12-20** (reconciliation R-03, R-10, R-43). The text below
 > stays for its reasons; these parts of it no longer hold:
 > - **Filter categories, opt-in** (Q-569). The owner, voice, 2026-12-15

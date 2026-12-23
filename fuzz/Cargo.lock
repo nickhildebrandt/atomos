@@ -452,6 +452,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "flate2",
+ "serde_json",
  "thiserror",
  "ureq",
 ]
@@ -1514,6 +1515,7 @@ dependencies = [
  "atomos-image",
  "atomos-journal",
  "atomos-qemu",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "flate2",

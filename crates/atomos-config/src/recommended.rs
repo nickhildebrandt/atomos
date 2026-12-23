@@ -216,10 +216,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
             project.threats = Some(nowhere(
                 feeds
                     .into_iter()
-                    .map(|feed| crate::schema::threats::Threat {
-                        feed: nowhere(feed),
-                        key: None,
-                    })
+                    .map(|feed| crate::schema::threats::Threat::feed(nowhere(feed)))
                     .collect(),
             ));
         }

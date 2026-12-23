@@ -172,7 +172,7 @@ pub(crate) fn the_world_handed(
         .clocks
         .iter()
         .cloned()
-        .chain(read.feeds.iter().map(|fed| fed.feed.host().to_owned()))
+        .chain(read.feeds.iter().map(wire::Fed::host))
         .collect();
     let proven: Vec<String> = read
         .resolvers

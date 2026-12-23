@@ -745,6 +745,8 @@ mod tests {
                 entries,
                 tag: None,
                 modified: None,
+                until: None,
+                ends: Vec::new(),
             };
             std::fs::write(kept::kept_file(&self.state(), feed), known.to_string()).expect("kept");
             std::fs::write(kept::list_file(&self.state(), feed), list).expect("listed");
@@ -766,6 +768,8 @@ mod tests {
                 entries: 1,
                 tag: None,
                 modified: None,
+                until: None,
+                ends: Vec::new(),
             };
             std::fs::write(
                 kept::kept_file(&self.floor(), Feed::Countries),

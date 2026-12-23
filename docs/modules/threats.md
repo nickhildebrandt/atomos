@@ -133,6 +133,102 @@ it is published under. abuse.ch signs none of its files: what
 stands for a signature is HTTPS to abuse.ch's own hosts, checked against
 the machine's certificates, and the checks below.
 
+### The organisation's own collection (TAXII 2.1)
+
+An organisation that keeps its own threat intelligence -- in MISP, OpenCTI
+or any server of OASIS's TAXII 2.1 -- takes it into its machines' resolvers
+and firewalls as one more feed (roadmap M5.175, the owner's answer to Q7 of
+the security interfaces, 2026-12-22). No project has it unless it declares
+it, by the collection's URL and the vault entry of an account of the
+server's:
+
+```text
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - collection: https://cti.example.org/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/
+    key: vault:cti   # <user>:<password>, an account of the TAXII server's
+```
+
+- **How it is asked.** TAXII 2.1 is HTTPS alone (section 1.6.4). The fetcher
+  asks the collection's `objects/` for its indicators
+  (`match[type]=indicator`), with TAXII's media type and HTTP Basic
+  authentication, which every TAXII server supports (section 1.6.8.1);
+  where the server says it has more, it asks page after page with the
+  `next` it named, or, where it named none, after the moment the page's
+  last object was added (`added_after`, from `X-TAXII-Date-Added-Last`,
+  section 3.7) -- a moment that has to move on from page to page. A page
+  weighs 8 MiB at the most, as it is read whole and its JSON takes several
+  times that in the fetcher's 512 MiB; the pages together a thousand at the
+  most, as many bytes as one version may weigh (64 MiB), and the five
+  minutes one version may take. TAXII has no
+  validators of a version, and objects a server deletes never appear in a
+  poll of what was added since (sections 3.4.2, 5.7): so the collection is
+  asked whole at every run, every quarter of an hour, and a version is
+  what it holds at that moment.
+- **What is taken.** An indicator of STIX 2.1, of the STIX pattern
+  language, not revoked, valid at the moment -- `valid_from` reached,
+  `valid_until` not (STIX 2.1, section 4.7) -- whose pattern is a single
+  equality comparison of one object's `value`: `ipv4-addr` (an address,
+  or a network in CIDR notation no wider than a `/12`), `ipv6-addr` (an
+  address), `domain-name`, or `url` where it names its host alone -- no
+  path beyond `/`, no query -- whose host is taken, the authority ending
+  at a backslash as at a slash, as browsers read it. A resolver and a
+  firewall refuse a host whole: a URL of one page of a shared host (a
+  repository of a code forge's, a file of a cloud drive's) would refuse
+  all of it, and is passed over as a value no feed may list. The
+  grammar is OASIS's `STIXPattern.g4` narrowed to that one form: white
+  space between any two tokens, the path's `value` written bare or as a
+  string literal, parentheses around the observation or the comparison,
+  eight deep at the most. A network wider than a `/12` is passed over:
+  2^20 addresses is the reach a collection is reckoned at, and one wider
+  indicator would have every version of it refused by the checks below.
+- **What is not, and said.** Every other object is passed over whole,
+  never half read -- `[domain-name:value = 'a' OR ipv4-addr:value = 'b']`
+  is no list of two -- and counted with its reason, the first five ids
+  named, on a line of the fetcher's journal: another version, a value no
+  feed may list (a network of somebody's own, a top-level domain, a URL of
+  more than its host), a network wider than one indicator may refuse, a
+  malformed object at `warning`, what the organisation may mend; no
+  indicator, another language (Snort, YARA, Sigma), another pattern (a
+  file's hash, two comparisons), revoked, not valid yet or no more at
+  `info` -- what a collection holds as a matter of course, said again
+  every run, where a warning would be one nobody reads.
+  OASIS's APT1 report, read as one page: four `/15`s and three domains
+  taken, three MD5s and two certificates passed over as patterns, 64
+  objects of other types.
+- **The same checks as every feed.** A version's entries -- each name,
+  address and network once -- are held to the feed's bounds: 10,000 usual,
+  50,000 at the most, no more than twice the version kept, not half of a
+  large one vanished at once -- the version kept counted by its entries
+  still valid: `ends` in `<feed>.kept` keeps when its entries end, in 32
+  groups at the most, each counted from its earliest end, so that
+  indicators that end on schedule are no version that vanished (the review
+  of 2026-12-23); its networks to 2^20 addresses usual, five
+  times that at the most, no more than twice the version kept
+  (`widened`, `overreaching`); an address the machine needs taken out and
+  said; the names never refused, the collection's own server among them,
+  asked first. A version refused, or a page that is no envelope, or
+  credentials the server refuses (401), keeps the version before.
+- **How long it is believed.** A week after it was last fetched, as Feodo
+  Tracker's -- and never past the moment the last of its indicators ends,
+  where every one names its end (`until` in `<feed>.kept`). Past it, the
+  version is withdrawn and the zone refuses its canary alone, until the
+  server answers again. An indicator that ends before the others is left
+  out of the next version, a quarter of an hour later at the latest; while
+  the server cannot be reached, the version is kept whole, as every feed's
+  is -- refusing a little past an indicator's end rather than dropping
+  what is still valid with it (fail open). The first indicator's end
+  bounding the whole version had withdrawn all of it with the one that
+  ended first (the self-review of 2026-12-23).
+- **Where it goes.** atomos writes the zone (`collection.threats.atomos.ts13.de`,
+  after the catalogue's) -- the names exactly, the addresses and networks
+  in answers -- and the firewall's set `blocked.collection` of the IPv4
+  addresses and networks, on a machine that forwards. `atomos dns why`
+  names the collection by its id and its API root.
+- **One collection a project.** Its zone, its set and its claims are the
+  collection's; an organisation composes what its machines enforce on its
+  server (an OpenCTI collection is a filter, a MISP one a selection).
+
 ### What a version has to be
 
 A version is refused whole, and the one before kept, where:
@@ -486,7 +582,12 @@ what it allows.
   reached told apart from one that answered and retried four times and
   alone (`cargo test -p atomos-feeds`); the backoff's directives, read
   by systemd in the unit-shape oracle (`crates/atomos-modules/tests/systemd.rs`);
-  the configuration's feeds, names never
+  the project's collection read page by page from a loopback TAXII 2.1
+  server of the testkit's (`Published::collection`) serving OASIS's own
+  threat reports, its credentials and media type asked, a bad update and
+  refused credentials keeping the version before, an indicator's end
+  ending the version's belief; the reader held to OASIS's examples
+  (`src/stix.rs`); the configuration's feeds, names never
   refused, allowances of the machine and the project, the feeds left out,
   refusals and claims, and the guard that every host atomos's code reaches
   is never refused (`crates/atomos-config/tests/threats.rs`).
@@ -503,7 +604,9 @@ what it allows.
   `systemd-analyze security` scores both units
   (`systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings`).
 - **Fuzz**: `read_threat_feeds` -- a provider's zone, a list of addresses,
-  a `Retry-After`, the settings and what is kept; `read_networks` -- the
+  a `Retry-After`, the settings and what is kept; `read_threat_collection`
+  -- a page of the project's collection, a pattern's comparison, the
+  collection's URL; `read_networks` -- the
   DROP list, covered, its resolvers taken out, written as the transaction;
   `read_country_table` -- DB-IP's database, packed and unpacked.
 - **Firewall oracle**: the ruleset and a transaction the loader would

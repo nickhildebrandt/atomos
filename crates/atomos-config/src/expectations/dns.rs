@@ -192,10 +192,13 @@ fn threats(config: &Config, dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
         let Some(feed) = threat.of().filter(|feed| protection.feeds.contains(feed)) else {
             continue;
         };
-        let origin = threat.key.as_ref().map_or_else(
-            || Origin::declared("threats.feed", threat.feed.defined.line()),
-            |key| Origin::declared("threats.key", key.defined.line()),
-        );
+        // The collection at its URL, which is what is fetched; a keyed
+        // feed at its key, without which it waits; a free one at its word.
+        let origin = match (&threat.collection, &threat.key) {
+            (Some(url), _) => Origin::declared("threats.collection", url.defined.line()),
+            (None, Some(key)) => Origin::declared("threats.key", key.defined.line()),
+            (None, None) => Origin::declared("threats.feed", threat.at().map_or(0, |at| at.line)),
+        };
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: format!("dns:threats/fetched/{}", feed.word()),

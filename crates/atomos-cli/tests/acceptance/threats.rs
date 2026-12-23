@@ -3,15 +3,19 @@
 //! A router that refuses what the DNS threat feeds list (decision 0089),
 //! drops what the firewall's lists name and narrows a page to countries
 //! (decision 0092): the gateway as it ships, with a name let through, a
-//! page reached from the fifteen countries of the largest networks alone
-//! and eight tests of its operator's -- a
+//! page reached from the fifteen countries of the largest networks alone,
+//! its organisation's TAXII 2.1 collection fetched with the credentials its
+//! vault holds (roadmap M5.175), and eleven tests of its operator's -- a
 //! listed name refused with the answer a refusal gives, the name let through
 //! answered, a fetch that fails keeping the version before, a version that
 //! would empty a large zone refused, the address of a name the machine never
-//! refuses taken out of a version, the world's DROP list loaded into the
-//! firewall's set, a DROP fetch that fails keeping the set as it was, and
-//! the ruleset loading the floor's 177,000 prefixes in time -- asked beside
-//! every claim, each broken and mended, the world serving the feeds. And the
+//! refuses taken out of a version, the name the collection lists refused
+//! under its word, a fetch of the collection that fails and a version of it
+//! that would empty it each keeping the version before, the world's DROP
+//! list loaded into the firewall's set, a DROP fetch that fails keeping the
+//! set as it was, and the ruleset loading the floor's 177,000 prefixes in
+//! time -- asked beside every claim, each broken and mended, the world
+//! serving the feeds and the collection. And the
 //! same gateway on a pool, rebooted: its leases and the feeds' zones outlive
 //! the reboot (decision 0094).
 
@@ -21,19 +25,36 @@ use super::atomos_test::{atomos_test_told, broken_and_mended, held_when_first_to
 use super::building::{built_answering, output};
 use super::kept::vault_secret;
 use super::prober::GATEWAY_CONFIGURATION;
-use super::vaulted::{PASSPHRASE, admitted};
+use super::vaulted::{PASSPHRASE, admitted, atomos_typed};
 use super::vm::{assembled, changed_in_its_project};
 use crate::common::fixtures;
+use crate::common::guarding::COLLECTION_ENTRY;
 
 /// The gateway as it ships, a name let through and the tests of the threat
 /// protection added, built in `at` as the project of one machine as
-/// [`super::prober::gateway_as_it_ships`] builds it: the machine's file, and
-/// the passphrase its own vault opens by.
+/// [`super::prober::gateway_as_it_ships`] builds it, its project fetching
+/// its organisation's TAXII 2.1 collection with the credentials an operator
+/// sets in its vault (roadmap M5.175): the machine's file, and the
+/// passphrase its own vault opens by.
 fn guarding_gateway(at: &Path) -> (PathBuf, String) {
     let gateway = changed_in_its_project(at, GATEWAY_CONFIGURATION, |shipped| {
         fixtures::guarding_gateway(&shipped)
     });
+    let project = at.join(atomos_config::project::FILE);
+    let declared = std::fs::read_to_string(&project).expect("the project");
+    std::fs::write(&project, fixtures::guarding_project(&declared))
+        .expect("the project, with its collection");
     admitted(at.as_os_str());
+    let (entry, credentials) = COLLECTION_ENTRY;
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            at.as_os_str(),
+            entry.as_ref(),
+        ],
+        &[PASSPHRASE, credentials],
+    );
     built_answering(
         at,
         &gateway.display().to_string(),
@@ -56,7 +77,10 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
 /// listed answer refused and logged, the name let through answered at that
 /// very address, the version before kept when the next fetch fails, a
 /// version refused where it would empty a large zone, an address the
-/// machine needs taken out of a version, and a page narrowed to fifteen
+/// machine needs taken out of a version, the collection's own name refused
+/// under its word and its version before kept on a failed fetch and on one
+/// that would empty it, its canary refused and its firewall's set filled,
+/// and a page narrowed to fifteen
 /// countries by the database the image carries -- which every load of the
 /// ruleset fills the set from, in time -- refused to the prober, which
 /// stands at an address no country holds.
@@ -86,6 +110,13 @@ pub(crate) fn refused_and_let_through(at: &Path) {
         "dns:threats/feodo",
         "dns:threats/feodo/version",
         "tests:a-listed-answer-is-refused",
+        "tests:a-collected-name-is-refused",
+        "tests:a-failed-collection-fetch-keeps-the-version-before",
+        "tests:a-vanished-collection-is-refused",
+        "dns:threats/collection",
+        "dns:threats/collection/version",
+        "firewall:blocked/collection",
+        "firewall:blocked/collection/dropped",
         "tests:a-vanished-version-is-refused",
         "tests:a-needed-address-is-taken-out-of-a-version",
         "tests:an-allowed-name-is-answered",
