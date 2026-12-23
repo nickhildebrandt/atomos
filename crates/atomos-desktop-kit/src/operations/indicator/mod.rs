@@ -72,22 +72,6 @@ impl Indicator {
         self.imp().button.popup();
     }
 
-    /// Names the toggle inside its menu button by the menu button, which
-    /// takes the focus and which a screen reader reads: the menu button
-    /// is named, the toggle labelled by it.
-    fn labelled(&self) {
-        let button = &self.imp().button;
-        let mut child = button.first_child();
-        while let Some(part) = child {
-            if part.is::<gtk::ToggleButton>() {
-                part.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
-                    button.upcast_ref()
-                ])]);
-            }
-            child = part.next_sibling();
-        }
-    }
-
     /// Shows the face of its placement.
     fn placed(&self) {
         let imp = self.imp();

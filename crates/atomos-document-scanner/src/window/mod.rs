@@ -130,23 +130,13 @@ impl Window {
         self.imp().service.borrow().clone()
     }
 
-    /// Names what GTK leaves unnamed to a screen reader: the menu buttons'
-    /// inner toggles, and the Scan button's arrow, a menu button of its own
-    /// that its tooltip does not name.
+    /// Names what GTK and libadwaita leave unnamed to a screen reader: the
+    /// crop button's inner toggle (the kit names the primary menu's), and
+    /// the Scan button's arrow, by its dropdown tooltip.
     fn name_buttons(&self) {
         let imp = self.imp();
-        atomos_desktop_kit::accessible::name_toggle(&imp.menu_button);
         atomos_desktop_kit::accessible::name_toggle(&imp.crop_button);
-        let mut child = imp.scan_button.first_child();
-        while let Some(widget) = child {
-            if let Some(options) = widget.downcast_ref::<gtk::MenuButton>() {
-                options.update_property(&[gtk::accessible::Property::Label(
-                    &messages::translated(messages::SCAN_OPTIONS),
-                )]);
-                atomos_desktop_kit::accessible::name_toggle(options);
-            }
-            child = widget.next_sibling();
-        }
+        atomos_desktop_kit::accessible::name_split_button(&imp.scan_button);
     }
 
     /// Wires what the template cannot: the pages' list and its factory,

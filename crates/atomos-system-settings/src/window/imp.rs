@@ -26,9 +26,6 @@ pub struct Window {
     /// The sidebar and the page beside it.
     #[template_child]
     pub(super) split_view: TemplateChild<adw::NavigationSplitView>,
-    /// The primary menu's button.
-    #[template_child]
-    pub(super) menu_button: TemplateChild<gtk::MenuButton>,
     /// The search toggle.
     #[template_child]
     pub(super) search_button: TemplateChild<gtk::ToggleButton>,

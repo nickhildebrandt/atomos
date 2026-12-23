@@ -150,24 +150,66 @@ pub fn tree(root: &impl IsA<gtk::Accessible>) -> String {
     written
 }
 
-/// The controls under an accessible that have no name: no label, no
-/// labelling relation, and no text of their own -- each as its line of the
-/// [`tree`] would start, with its widget's name for where it is.
+/// The controls under an accessible that assistive technology would say
+/// without their name (R11.1), each as its line of the [`tree`] would
+/// start, with its widget's name for where it is:
+///
+/// - a control with no label, no labelling relation and no text of its own;
+/// - the part of a composite control the focus is on -- a `GtkMenuButton`'s
+///   toggle button, a `GtkColorDialogButton`'s button -- that its control
+///   does not label through `LabelledBy`, where the control has a label of
+///   its own (a name the part's text would replace) or the part shows no
+///   text, and such a part labelled by a control that has no name; each
+///   with its control's type and template identifier.
+///
+/// GTK tells a test whether a relation is set, not to what: the one module
+/// that sets it, `atomos_desktop_kit::accessible`, sets it to the control,
+/// or, for a tab overview's primary menu button, which libadwaita gives no
+/// words, to the window's primary menu button.
 #[must_use]
 pub fn unnamed(root: &impl IsA<gtk::Accessible>) -> Vec<String> {
     let mut found = Vec::new();
     walk(root.as_ref(), 0, &mut |accessible, _| {
         let role = accessible.accessible_role();
-        if CONTROLS.contains(&role) && !labelled(accessible) && !texted(accessible) {
-            let name = accessible
-                .downcast_ref::<gtk::Widget>()
-                .map_or_else(String::new, |widget| {
-                    format!(" {} {:?}", widget.type_().name(), widget.widget_name())
-                });
-            found.push(format!("{role:?}{name}"));
+        let widget = accessible.downcast_ref::<gtk::Widget>();
+        // Written only for what is found.
+        let line = || {
+            let name = widget.map_or_else(String::new, |widget| {
+                format!(" {} {:?}", widget.type_().name(), widget.widget_name())
+            });
+            format!("{role:?}{name}")
+        };
+        if let Some(control) =
+            widget.and_then(|part| part.parent().filter(|control| composite(control, part)))
+        {
+            let identifier = control
+                .dynamic_cast_ref::<gtk::Buildable>()
+                .and_then(BuildableExt::buildable_id)
+                .unwrap_or_default();
+            let of = format!("of {} {identifier:?}", control.type_().name());
+            let own = gtk::test_accessible_has_property(&control, gtk::AccessibleProperty::Label);
+            if !gtk::test_accessible_has_relation(accessible, gtk::AccessibleRelation::LabelledBy) {
+                if own || !texted(accessible) {
+                    found.push(format!("{} {of}: not labelled by it", line()));
+                }
+            } else if !labelled(control.upcast_ref()) {
+                found.push(format!(
+                    "{} {of}: labelled by it, which has no name",
+                    line()
+                ));
+            }
+        } else if CONTROLS.contains(&role) && !labelled(accessible) && !texted(accessible) {
+            found.push(line());
         }
     });
     found
+}
+
+/// Whether `part` is the part of `control`, its parent, that GTK leaves
+/// unnamed.
+fn composite(control: &gtk::Widget, part: &gtk::Widget) -> bool {
+    (control.is::<gtk::MenuButton>() && part.is::<gtk::ToggleButton>())
+        || (control.is::<gtk::ColorDialogButton>() && part.is::<gtk::Button>())
 }
 
 /// Calls `visit` for an accessible and, depth first, each one under it
