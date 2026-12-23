@@ -1490,6 +1490,9 @@ inherited from the workspace, each by the crate it is:
   recorder and judgement onto hardware (decision 0263); nothing else does
   but as a development dependency: the
   desktop's QEMU suites judge their traces with it (roadmap M22.32), and
+  the desktop's time to serve is said in its order statistics (atomos-cli's
+  QEMU test, [measurement
+  0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)), and
   no crate of a build reaches it. It reads the kernel's
   trace of the display, never the compositor's own word, so that it judges
   any compositor alike; the compositor's frame records are held to it, and
@@ -2254,7 +2257,10 @@ leaves a derive list as written, and its `group_imports` is unstable, which
     `#[ignore]`: a feature no gating stage runs, since a gate's verdict
     never depends on the world outside (§7). clippy compiles it with every
     feature; stage 3's `measurements` stage runs it, rather than a hand,
-    with `--ignored`, recorded and never failing the tier (§10). One that must
+    with `--ignored`, recorded and never failing the tier (§10), from the
+    one module of atomos-cli's acceptance target the feature brings,
+    `real_world`; the target's other measurements are a person's waits,
+    taken by hand on a quiet machine reserved for them (rule 45). One that must
     reach a crate's private items — atomos-syscall's `kms` tests make the
     buffers they scan out through its `raw` module — is a module of the
     file's `mod tests` behind the same `#[cfg(feature = "…")]`, and so
@@ -4679,7 +4685,7 @@ than after a QEMU boot, and the tiers that run each:
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
-| `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
+| `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world`, as the CI's driver chooses them (`cargo xtask gating --ignored --module real_world`) -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name -- the fuzz targets' campaigns, and the mutants | -- |
 
 ### The snapshots, portable jobs
@@ -4826,23 +4832,31 @@ machine -- the scope weighs as many units as it runs tests at once: its
 delegation turns the processor controller on among them, which until then
 shared the processors thread by thread, and a run weighed as one unit left
 its twenty builds 3 to 11 of 64 processors beside two gates and failed
-their deadlines. The desktop's compositor, bounded at 30 s, served at 41.8
+their deadlines. The desktop's compositor, then bounded at 30 s, served at 41.8
 s and 39.9 s beside twenty image builds and at 8.1 s alone before (QA,
 2026-12-22); with its machine weighed alone and no ceiling, still at 34.2
 s, its machine waiting for a processor in 1 to 4 % of its boot but 11.6 s
 of it spent while the kernel cleared its memory; with the weights and the
 ceiling, at 25.0 s, and at 8.7 s once every build was born in its group,
 booting at a load of 416 on 64 processors beside twenty tests and eighteen
-builds. It still shares the processors with the other tests' machines.
+builds. It still shares the processors with the other tests' machines,
+so that the weights shorten every boot of a run but make none a fit
+subject for a bound on its time: that time is what a person waits, a
+measurement on a quiet machine (§5d rule 45, [measurement
+0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)), and the
+weights stay for what they save every test.
 The machines `atomos test` boots are its own program's, and run with its
 builds. The disks are not weighed: the user's service manager is delegated
 no `io` controller on Debian 13, and the build machines' disks run without
-a scheduler that honours a weight. A timed bound on a boot is held by
-`atomos_testkit::timed::within`, by the kernel's clock on the console, and a
-boot past it names its slowest stretch -- the longest silence of its console
-by then, with the lines around it -- and the load it met: the host's
-pressure stall information for processors and disks, the test's own
-group's, and how many other tests and builds of its run ran beside it.
+a scheduler that honours a weight. A point of a boot is waited for by
+`atomos_testkit::timed::reached` and its time read by the kernel's clock on
+the console, said in the run's log and judged by nothing; the wait ends
+only a boot that hangs, at its liveness bound (`Timeout::Boot`), which
+says the whole console -- the journal on it -- its slowest stretch, the
+longest silence of its console, with the lines around it, and the load it
+met: the host's pressure stall information for processors, disks and
+memory, the test's own group's, and how many other tests and builds of its
+run ran beside it.
 Every stage says what it took, and a whole run too — a merge that took longer
 than the hour the suite is given fails; each run's times are kept outside
 the build directory, which a sweep or `cargo clean` empties, under

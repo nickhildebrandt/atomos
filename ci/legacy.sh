@@ -11735,14 +11735,16 @@ acceptance_admitted() {
 # without --ignored is not run, and its program exits 0, so a test the
 # listing carries in was taken for passed (§5d rule 33) -- or, with
 # `--ignored` as $2, the ignored ones alone, which the measurements stage
-# runs with --ignored. Which they are is the driver's (`cargo xtask
-# gating`), the one reading of a program's listing; one that cannot be
-# read or made fails, never a run of no tests.
+# runs with --ignored, and with `--module <module>` after it, those of the
+# module alone. Which they are is the driver's (`cargo xtask gating`), the
+# one reading of a program's listing, which is handed every argument after
+# the program; one that cannot be read or made fails, and so does a module
+# that holds none, never a run of no tests.
 tests_to_run() {
     local ignored listed=1 gated=1
     ignored="$(mktemp)" || return 1
     if "$1" --list --ignored --format terse >"$ignored" 2>/dev/null; then
-        "$1" --list --format terse 2>/dev/null | "$ATOMOS_CI_DRIVER" gating ${2:+"$2"} "$ignored"
+        "$1" --list --format terse 2>/dev/null | "$ATOMOS_CI_DRIVER" gating "${@:2}" "$ignored"
         listed="${PIPESTATUS[0]}" gated="${PIPESTATUS[1]}"
     fi
     rm -f "$ignored"
@@ -11951,8 +11953,12 @@ in %s half-minute looks%s\n' "$YELLOW" "$shared" "$OFF"
 
 # The measurements that ask services outside the host (§5d rule 33): the
 # ignored tests of atomos-cli's acceptance target built with its
-# `real-world` feature, which no other stage builds them with -- DoT to the
-# real Quad9 among them (measurement 0176). Each is run as an acceptance test
+# `real-world` feature, which no other stage builds them with, in the one
+# module that feature brings, `real_world` -- DoT to the real Quad9 among
+# them (measurement 0176). The target's other measurements are a person's
+# waits, each taken by hand on a quiet machine reserved for it (§5d rule 45:
+# the desktop's time to serve, measurement 0208), never on the machine a
+# release tier shares with its other stages. Each is run as an acceptance test
 # is, by its name and with --ignored, in its run's control groups; what it said is
 # said here, in the run's log, and its time and how it came out are kept in
 # the history beside the acceptance tests'. A gate's verdict never depends on
@@ -11993,16 +11999,14 @@ stage_measurements() {
         return 1
     fi
     local tests=() listing
-    if ! listing="$(tests_to_run "$binary" --ignored)"; then
+    # The driver refuses a module that lists none, so that a module renamed
+    # or moved fails here rather than leave the stage nothing to run.
+    if ! listing="$(tests_to_run "$binary" --ignored --module real_world)"; then
         fail "$what: its measurements could not be listed"
-        action "$binary --list --format terse, and with --ignored, say why"
+        action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world (crates/$crate/tests/qemu/real_world.rs)"
         return 1
     fi
-    [ -n "$listing" ] && mapfile -t tests <<<"$listing"
-    if [ ${#tests[@]} -eq 0 ]; then
-        note "$what: none is written"
-        return 0
-    fi
+    mapfile -t tests <<<"$listing"
     local results history="$TIMES/measurements-$crate-$name.tsv"
     mkdir -p "$REPO_ROOT/target/acceptance-results"
     results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
