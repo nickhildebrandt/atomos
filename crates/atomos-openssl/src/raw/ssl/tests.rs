@@ -301,7 +301,7 @@ mod handshake {
         Read, ShutdownResult, Ssl, SslAcceptor, SslAcceptorBuilder, SslConnector,
         SslContextBuilder, SslMethod, SslVerifyMode, SslVersion, Unfinished, Write,
         X509StoreBuilder, callbacks, catch_unwind, certificate, ffi, greeting, key, midway, pair,
-        presenting, root, serving, trusting,
+        presenting, root, trusting,
     };
     use crate::ssl::SslMode;
     use crate::x509::X509VerifyResult;
@@ -379,24 +379,6 @@ mod handshake {
             ShutdownResult::Received
         );
         drop(server.join().expect("the server"));
-    }
-
-    #[test]
-    fn a_stream_that_ends_without_the_peer_s_close_reads_as_its_end() {
-        let (socket, server) = serving(presenting().build(), |stream| {
-            // The session dropped unshut: the socket closes with no
-            // close_notify, as many servers over HTTPS close.
-            stream.write_all(b"hello").is_ok()
-        });
-        let mut stream = connector()
-            .connect("foobar.com", socket)
-            .expect("a session");
-        let mut said = String::new();
-        stream
-            .read_to_string(&mut said)
-            .expect("the end without a close, read as the end");
-        assert_eq!(said, "hello");
-        assert!(server.join().expect("the server").expect("its handshake"));
     }
 
     #[test]
@@ -818,8 +800,6 @@ mod session {
 }
 
 mod stream {
-    use std::error::Error as _;
-
     use super::{
         AssertUnwindSafe, Error, Read, Ssl, SslContextBuilder, SslMethod, SslStream, UnixStream,
         Write, catch_unwind, greeting, io, kind, midway, presenting, trusting,
@@ -951,11 +931,18 @@ mod stream {
     }
 
     #[test]
-    fn a_stream_that_ends_midway_fails_the_handshake_without_a_cause() {
+    fn a_stream_that_ends_midway_fails_the_handshake_as_truncated() {
         let (waits, error) = stopped(Scripted::reading(Act::Nothing));
         assert!(!waits);
-        assert!(matches!(error, Error::Stream(None)));
-        assert!(error.source().is_none());
+        assert!(
+            matches!(error, Error::Truncated(_)),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            error.to_string(),
+            "the stream of the TLS session ended without the peer's close_notify"
+        );
     }
 
     #[test]
@@ -1473,5 +1460,289 @@ mod exporter {
             .step_by(2)
             .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
             .collect()
+    }
+}
+
+/// The end of a TLS stream (decision 0261, amended 2026-12-23; RFC 8446
+/// section 6.1): the peer's `close_notify` alone reads as the end; a
+/// stream that ends anywhere else -- before a record, inside its header or
+/// its body, between the last record and the close, inside the close -- is
+/// `UnexpectedEof`, and nothing of a record it cut is read; a reset is the
+/// stream's own error. State transition over a session of this crate's
+/// server and client on a pair of sockets, the server's bytes after its
+/// handshake cut where each row says; oracle: RFC 8446 sections 5.2 and
+/// 6.1, and `SSL_get_error(3)` of OpenSSL 3.5.
+mod end {
+    use std::fmt;
+
+    use super::{
+        Error, JoinHandle, Read, Ssl, SslOptions, UnixStream, Write, ffi, io, presenting, thread,
+        trusting,
+    };
+
+    /// What the server writes: one record of data.
+    const GREETING: &[u8] = b"hello";
+
+    /// The bytes a TLS 1.3 record holds beside its content (RFC 8446
+    /// section 5.2): its header of 5, the inner content type of 1 and the
+    /// AEAD tag of 16 of every suite OpenSSL offers by default (AES-GCM
+    /// and ChaCha20-Poly1305).
+    const AROUND: usize = 5 + 1 + 16;
+
+    /// The greeting's record.
+    const RECORD: usize = GREETING.len() + AROUND;
+
+    /// The close's record: an alert of 2 bytes (RFC 8446 section 6).
+    const CLOSE: usize = 2 + AROUND;
+
+    /// The server's socket, passing on of what is written after its
+    /// handshake only the first `passing` bytes, where it is set; the rest
+    /// is taken and dropped, as a connection cut there drops it.
+    #[derive(Debug)]
+    struct Cutting {
+        socket: UnixStream,
+        written: usize,
+        passing: Option<usize>,
+    }
+
+    impl Read for Cutting {
+        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+            self.socket.read(bytes)
+        }
+    }
+
+    impl Write for Cutting {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let passed = match &mut self.passing {
+                None => bytes.len(),
+                Some(left) => {
+                    let passed = bytes.len().min(*left);
+                    *left -= passed;
+                    passed
+                }
+            };
+            self.socket.write_all(&bytes[..passed])?;
+            self.written += bytes.len();
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.socket.flush()
+        }
+    }
+
+    /// The client's end of a pair of sockets, whose other end a server
+    /// greets over: after its handshake, it writes [`GREETING`] and, where
+    /// `close`, its `close_notify`, of which only the first `passing` bytes
+    /// reach the client where that is set; then its socket closes. The
+    /// thread answers the bytes the server wrote after its handshake.
+    fn served(passing: Option<usize>, close: bool) -> (UnixStream, JoinHandle<usize>) {
+        let (client, server) = UnixStream::pair().expect("a pair of sockets");
+        let handle = thread::spawn(move || {
+            let mut context = presenting();
+            // No ticket after the handshake: the greeting's record is the
+            // first the server writes then.
+            context.set_options(SslOptions::NO_TICKET);
+            context.set_num_tickets(0).expect("no tickets");
+            let socket = Cutting {
+                socket: server,
+                written: 0,
+                passing: None,
+            };
+            let mut stream = Ssl::new(&context.build())
+                .expect("a server's session")
+                .accept(socket)
+                .expect("the server's handshake");
+            let handshake = stream.get_ref().written;
+            stream.get_mut().passing = passing;
+            stream.write_all(GREETING).expect("the greeting");
+            if close {
+                stream.shutdown().expect("the server's close");
+            }
+            stream.get_ref().written - handshake
+        });
+        (client, handle)
+    }
+
+    /// What the client read over `socket` until the end, and how the
+    /// reading ended.
+    fn read(socket: impl Read + Write + fmt::Debug) -> (Vec<u8>, Result<usize, io::Error>) {
+        let mut stream = Ssl::new(&trusting().build())
+            .expect("a client's session")
+            .connect(socket)
+            .expect("the client's handshake");
+        let mut read = Vec::new();
+        let ended = stream.read_to_end(&mut read);
+        (read, ended)
+    }
+
+    /// Whether `ended` is the truncation: `UnexpectedEof`, this crate's
+    /// [`Error::Truncated`] under it.
+    fn truncated(ended: &Result<usize, io::Error>) -> bool {
+        ended.as_ref().is_err_and(|error| {
+            error.kind() == io::ErrorKind::UnexpectedEof
+                && error
+                    .get_ref()
+                    .and_then(|inner| inner.downcast_ref::<Error>())
+                    .is_some_and(|inner| matches!(inner, Error::Truncated(_)))
+        })
+    }
+
+    #[test]
+    fn the_peer_s_close_after_the_whole_greeting_is_the_end() {
+        let (socket, server) = served(None, true);
+        let (read, ended) = read(socket);
+        assert_eq!(read, GREETING);
+        assert_eq!(ended.expect("the end, by the close"), GREETING.len());
+        let written = server.join().expect("the server");
+        assert_eq!(
+            written,
+            RECORD + CLOSE,
+            "the records are as RFC 8446 lays them"
+        );
+    }
+
+    #[test]
+    fn a_stream_that_ends_after_the_greeting_without_a_close_is_truncated() {
+        let (socket, server) = served(None, false);
+        let (read, ended) = read(socket);
+        assert_eq!(read, GREETING, "what came whole is read");
+        assert!(truncated(&ended), "{ended:?}");
+        let error = ended.expect_err("no close came");
+        assert_eq!(
+            error.to_string(),
+            "the stream of the TLS session ended without the peer's close_notify"
+        );
+        assert_eq!(server.join().expect("the server"), RECORD);
+    }
+
+    #[test]
+    fn a_stream_cut_before_or_inside_the_greeting_s_record_reads_none_of_it() {
+        for (passing, row) in [
+            (0, "before the record"),
+            (3, "inside its header"),
+            (5, "after its header"),
+            (RECORD - 1, "before the last byte of its tag"),
+        ] {
+            let (socket, server) = served(Some(passing), true);
+            let (read, ended) = read(socket);
+            assert!(read.is_empty(), "{row}: {read:?}");
+            assert!(truncated(&ended), "{row}: {ended:?}");
+            assert_eq!(server.join().expect("the server"), RECORD + CLOSE, "{row}");
+        }
+    }
+
+    #[test]
+    fn a_stream_cut_after_the_greeting_s_record_before_its_close_is_complete_and_truncated() {
+        for (passing, row) in [
+            (RECORD, "between the record and the close"),
+            (RECORD + 3, "inside the close's header"),
+            (RECORD + 5, "after the close's header"),
+            (RECORD + CLOSE - 1, "before the last byte of the close"),
+        ] {
+            let (socket, server) = served(Some(passing), true);
+            let (read, ended) = read(socket);
+            assert_eq!(read, GREETING, "{row}");
+            assert!(truncated(&ended), "{row}: {ended:?}");
+            assert_eq!(server.join().expect("the server"), RECORD + CLOSE, "{row}");
+        }
+    }
+
+    /// Set in the test run again under a machine's configuration.
+    const AGAIN: &str = "ATOMOS_OPENSSL_TEST_UNEXPECTED_EOF";
+
+    /// A machine's OpenSSL configuration that asks every context to read
+    /// an end without `close_notify` as the close.
+    const IGNORING: &str = "openssl_conf = init\n\n[init]\nssl_conf = ssl\n\n[ssl]\n\
+                            system_default = defaults\n\n[defaults]\n\
+                            Options = IgnoreUnexpectedEOF\n";
+
+    /// A machine's configuration that has every context ignore an
+    /// unexpected end (`Options = IgnoreUnexpectedEOF`) changes nothing:
+    /// run again under it, a context OpenSSL makes carries the option --
+    /// the control, that the configuration is in force -- and a stream
+    /// that ends without the close is truncated still.
+    #[test]
+    fn a_machine_s_configuration_that_ignores_an_unexpected_end_is_overruled() {
+        if std::env::var_os(AGAIN).is_some() {
+            // SAFETY: OS-2, OS-4: OpenSSL is initialised; the context is
+            // OpenSSL's own, its options read by setting none, and freed.
+            let configured = unsafe {
+                let context = ffi::SSL_CTX_new(ffi::TLS_client_method());
+                assert!(!context.is_null(), "a context");
+                let options = ffi::SSL_CTX_set_options(context, 0);
+                ffi::SSL_CTX_free(context);
+                options
+            };
+            assert_eq!(
+                configured & ffi::SSL_OP_IGNORE_UNEXPECTED_EOF,
+                ffi::SSL_OP_IGNORE_UNEXPECTED_EOF,
+                "the configuration is in force"
+            );
+            let (socket, server) = served(None, false);
+            let (read, ended) = read(socket);
+            assert_eq!(read, GREETING);
+            assert!(truncated(&ended), "{ended:?}");
+            assert_eq!(server.join().expect("the server"), RECORD);
+            return;
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-openssl-configuration-")
+            .tempdir()
+            .expect("a directory");
+        let configuration = directory.path().join("openssl.cnf");
+        std::fs::write(&configuration, IGNORING).expect("the configuration written");
+        let run = atomos_testkit::run::command(
+            std::env::current_exe().expect("the test program"),
+        )
+        .args([
+            "--exact",
+            "raw::ssl::tests::end::a_machine_s_configuration_that_ignores_an_unexpected_end_is_overruled",
+            "--test-threads=1",
+        ])
+        .env(AGAIN, "1")
+        .env("OPENSSL_CONF", &configuration)
+        .output()
+        .expect("the test program started again");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success() && said.contains("1 passed"),
+            "{}\n{said}\n{}",
+            run.status,
+            String::from_utf8_lossy(&run.stderr)
+        );
+    }
+
+    /// The client's socket, whose end reads as a reset.
+    #[derive(Debug)]
+    struct Resetting(UnixStream);
+
+    impl Read for Resetting {
+        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+            match self.0.read(bytes)? {
+                0 if !bytes.is_empty() => Err(io::ErrorKind::ConnectionReset.into()),
+                count => Ok(count),
+            }
+        }
+    }
+
+    impl Write for Resetting {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.0.flush()
+        }
+    }
+
+    #[test]
+    fn a_reset_is_the_stream_s_own_error_and_not_the_truncation() {
+        let (socket, server) = served(None, false);
+        let (read, ended) = read(Resetting(socket));
+        assert_eq!(read, GREETING);
+        let error = ended.expect_err("the reset");
+        assert_eq!(error.kind(), io::ErrorKind::ConnectionReset);
+        assert_eq!(server.join().expect("the server"), RECORD);
     }
 }

@@ -502,13 +502,13 @@ fn copied(
 }
 
 /// What a failure to read an answer's body is: one longer than its limit,
-/// one cut short, or a connection that failed.
+/// one cut short -- before the end its framing says, or, over TLS, by a
+/// connection that ended without TLS's closure before it was whole
+/// ([`atomos_https::cut_short`]) -- or a connection that failed.
 fn received(error: ureq::Error) -> Error {
     match error {
         ureq::Error::BodyExceedsLimit(_) => Error::Oversized,
-        ureq::Error::Io(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
-            Error::Truncated
-        }
+        error if atomos_https::cut_short(&error) => Error::Truncated,
         error => Error::Unreachable(error),
     }
 }
@@ -526,6 +526,13 @@ mod tests {
         ));
         let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "Peer disconnected");
         assert!(matches!(received(ureq::Error::Io(cut)), Error::Truncated));
+        let incomplete = std::io::Error::other(atomos_https::Incomplete(
+            std::io::ErrorKind::UnexpectedEof.into(),
+        ));
+        assert!(matches!(
+            received(ureq::Error::Io(incomplete)),
+            Error::Truncated
+        ));
         let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
         assert!(matches!(
             received(ureq::Error::Io(reset)),
