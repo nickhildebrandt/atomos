@@ -1,0 +1,12 @@
+# Specification: a person's secrets
+
+The requirements of a person's secrets -- atomos's own Secret Service
+(decision 0242) and the cryptography it speaks with its clients -- each
+once, with a stable identifier that is never reused (decision 0259,
+accepted 2026-12-22: the test strategy's specification, a page per area).
+A test names the requirement it verifies in the first line of its doc
+comment, as `Verifies: REQ-SECRETS-<n>`.
+
+| ID | Requirement | Source | Status | Quality | Level | Verified by |
+| --- | --- | --- | --- | --- | --- | --- |
+| REQ-SECRETS-1 | If a secret transferred under `dh-ietf1024-sha256-aes128-cbc-pkcs7` has an IV other than one block of 16 bytes, or a ciphertext of no block or of a part of one, then the Secret Service shall refuse it as undecrypted before it uses any key. | [0242](../decisions/0242-atomos-s-own-secret-service.md) (AES-128-CBC with PKCS #7 and a fresh IV per secret) | in force | security.integrity | critical | test: boundary, decision-table, partition |

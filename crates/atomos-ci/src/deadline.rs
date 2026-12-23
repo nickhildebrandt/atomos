@@ -221,11 +221,10 @@ pub fn drawn(runs: &[Timed], bounds: Bounds) -> Deadline {
             .filter(|run| !run.hung)
             .map(|run| run.seconds)
             .fold(0.0, f64::max);
-        let ceiling = if FACTOR * ended > bounds.ceiling.as_secs_f64() {
-            times_three(ended)
-        } else {
-            bounds.ceiling
-        };
+        // Three times the most a run that did not hang took, cut to whole
+        // seconds, or the bound's ceiling, whichever is larger: never below
+        // the ceiling, a fractional one too.
+        let ceiling = times_three(ended).max(bounds.ceiling);
         let measured = times_three(most);
         if measured > ceiling {
             Deadline {
@@ -880,6 +879,83 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-66. Technique: boundary. Oracle: specification.
+    /// Three times the most, cut to whole seconds, below, at and past the
+    /// ceiling: without a hang, and with one that alone decides it. Decision
+    /// 0144 point 4: a deadline is held down only where a hang would raise it
+    /// past the ceiling; one that reaches the ceiling and no further is what
+    /// the runs measured.
+    #[test]
+    fn a_deadline_at_the_ceiling_is_measured_and_one_past_it_held_down() {
+        let ran = |seconds, hung| Timed { seconds, hung };
+        for (runs, within, basis) in [
+            (vec![ran(599.9, false)], 1_799, Basis::Measured { runs: 1 }),
+            (vec![ran(600.0, false)], 1_800, Basis::Measured { runs: 1 }),
+            (vec![ran(600.1, false)], 1_800, Basis::Measured { runs: 1 }),
+            (
+                vec![ran(100.0, false), ran(599.9, true)],
+                1_799,
+                Basis::Measured { runs: 2 },
+            ),
+            (
+                vec![ran(100.0, false), ran(600.0, true)],
+                1_800,
+                Basis::Measured { runs: 2 },
+            ),
+            (
+                vec![ran(100.0, false), ran(600.4, true)],
+                1_800,
+                Basis::Hung,
+            ),
+        ] {
+            assert_eq!(
+                drawn(&runs, STEP),
+                Deadline {
+                    within: seconds(within),
+                    basis,
+                },
+                "{runs:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-66. Technique: boundary. Oracle: specification.
+    /// Three times the most a run that did not hang took just below, at and
+    /// just above a ceiling of a fraction of a second, and past its next whole
+    /// second. Decision 0144 point 4: that most three times, cut to whole
+    /// seconds, or the ceiling as it is, whichever is larger; never below the
+    /// ceiling.
+    #[test]
+    fn a_hang_is_held_to_a_fractional_ceiling_and_never_below_it() {
+        let ceiling = Duration::from_millis(1_000_500);
+        let bounds = Bounds { ceiling, ..STEP };
+        for (ended, within) in [
+            (333.4, ceiling),
+            (333.5, ceiling),
+            (333.6, ceiling),
+            (333.9, seconds(1_001)),
+        ] {
+            let runs = [
+                Timed {
+                    seconds: ended,
+                    hung: false,
+                },
+                Timed {
+                    seconds: 5_000.0,
+                    hung: true,
+                },
+            ];
+            assert_eq!(
+                drawn(&runs, bounds),
+                Deadline {
+                    within,
+                    basis: Basis::Hung,
+                },
+                "{ended}"
+            );
+        }
+    }
+
     // Requirement: the finding names the deadline and what it was drawn
     // from (decision 0154). Technique: partition over the bases. Oracle:
     // the wording each basis is said with.
@@ -947,6 +1023,65 @@ mod tests {
         assert_eq!(
             super::replay(&[]).to_string(),
             "0 stage runs replayed, 0 past their deadline, 0 of them passed\n"
+        );
+    }
+
+    /// Verifies: REQ-CI-67. Technique: boundary. Oracle: specification.
+    /// A run that took just below, exactly and just above the deadline its
+    /// stage's runs before it drew: three times 100 s, the floor. Measurement
+    /// 0194's rule: a run is ended only past its deadline; the room a passing
+    /// run had is the deadline over its time, the least kept.
+    #[test]
+    fn a_run_of_exactly_its_deadline_is_not_ended_and_one_past_it_is() {
+        for (took, ended, room) in [
+            (299.9, false, 300.0 / 299.9),
+            (300.0, false, 1.0),
+            (300.1, true, 18.0),
+        ] {
+            let history = [run(100.0, "ok", "lint"), run(took, "ok", "lint")];
+            let replay = super::replay(&history);
+            assert_eq!(replay.runs, 2, "{took}");
+            let past: &[(Row, Duration)] = if ended {
+                &[(history[1].clone(), seconds(300))]
+            } else {
+                &[]
+            };
+            assert_eq!(replay.ended, past, "{took}");
+            assert_eq!(replay.room, [(Stage::Lint, room)], "{took}");
+        }
+    }
+
+    /// Verifies: REQ-CI-67. Technique: partition. Oracle: specification.
+    /// A row's seconds: negative, infinite and no number, the invalid classes;
+    /// none, the valid class's edge; its result: passed, failed. Measurement
+    /// 0194's rule: a row whose seconds are no finite, non-negative number
+    /// says nothing of a run and is passed over; the room is counted over
+    /// passed runs of some time alone, a failed run's being no measure of the
+    /// stage.
+    #[test]
+    fn a_replay_judges_only_runs_of_a_time_and_counts_room_only_where_they_passed() {
+        let invalid = [
+            run(-1.0, "ok", "lint"),
+            run(f64::INFINITY, "ok", "lint"),
+            run(f64::NAN, "ok", "lint"),
+        ];
+        let replay = super::replay(&invalid);
+        assert_eq!(
+            (replay.runs, replay.ended.as_slice(), replay.room.as_slice()),
+            (0, [].as_slice(), [].as_slice())
+        );
+        // No time: judged, and given no room, which no time has.
+        let replay = super::replay(&[run(0.0, "ok", "lint")]);
+        assert_eq!(
+            (replay.runs, replay.ended.as_slice(), replay.room.as_slice()),
+            (1, [].as_slice(), [].as_slice())
+        );
+        // A failed run within its deadline: judged, its room not counted.
+        let history = [run(100.0, "ok", "lint"), run(250.0, "failed", "lint")];
+        let replay = super::replay(&history);
+        assert_eq!(
+            (replay.runs, replay.ended.as_slice(), replay.room.as_slice()),
+            (2, [].as_slice(), [(Stage::Lint, 18.0)].as_slice())
         );
     }
 
@@ -1071,6 +1206,37 @@ mod tests {
                 .fold(0.0, f64::max);
             let cap = STEP.ceiling.as_secs_f64().max(3.0 * ended).max(STEP.floor.as_secs_f64());
             prop_assert!(step(&history, "t").within.as_secs_f64() <= cap);
+        }
+
+        /// Verifies: REQ-CI-66. Technique: property. Oracle: invariant.
+        /// Runs none of which hung, below, at and past a third of the ceiling.
+        /// Decision 0144 point 4 for them: measured from the last five, within a
+        /// second below three times their most, or raised to the floor where that
+        /// is less; never held down.
+        #[test]
+        fn runs_without_a_hang_are_measured_or_raised_to_the_floor(
+            tenths in prop::collection::vec(0_u32..=12_000, 1..8),
+        ) {
+            let runs: Vec<Timed> = tenths
+                .iter()
+                .map(|tenths| Timed { seconds: f64::from(*tenths) / 10.0, hung: false })
+                .collect();
+            let last = &runs[runs.len().saturating_sub(5)..];
+            let three = 3.0 * last.iter().map(|run| run.seconds).fold(0.0, f64::max);
+            let drawn = drawn(&runs, STEP);
+            let within = drawn.within.as_secs_f64();
+            prop_assert!(
+                drawn.basis == Basis::Measured { runs: last.len() } || drawn.basis == Basis::Floor,
+                "{:?}",
+                drawn
+            );
+            if drawn.basis == Basis::Floor {
+                prop_assert_eq!(drawn.within, STEP.floor);
+                prop_assert!(three < STEP.floor.as_secs_f64(), "{}", three);
+            } else {
+                prop_assert!(three - 1.0 < within && within <= three, "{} {}", three, within);
+                prop_assert!(drawn.within >= STEP.floor);
+            }
         }
 
         // Requirement: the rule is the history's alone. Technique:
