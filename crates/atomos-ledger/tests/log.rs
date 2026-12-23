@@ -16,7 +16,7 @@ use atomos_ledger::anchor::{Asked, BEGUN, Reading};
 use atomos_ledger::checkpoint::{self, Checkpoint};
 use atomos_ledger::hash;
 use atomos_ledger::key::{Composite, Refused, Signer, Verifier};
-use atomos_ledger::log::{Error, Log, Reader, Verified};
+use atomos_ledger::log::{Error, Log, MOST, Reader, Verified};
 use atomos_ledger::proof::{verify_consistency, verify_inclusion};
 use atomos_ledger::store::{Created, Directory, Store, Swapped};
 use proptest::prelude::{ProptestConfig, prop_assert, prop_assert_eq, proptest};
@@ -42,6 +42,37 @@ fn entries(from: u64, count: u64) -> Vec<Vec<u8>> {
 
 fn borrowed(entries: &[Vec<u8>]) -> Vec<&[u8]> {
     entries.iter().map(Vec::as_slice).collect()
+}
+
+/// `count` entries from `from` that no other holds within it: `<entry
+/// 0000005>` is in no `<entry 0000050>`.
+fn marked(from: u64, count: u64) -> Vec<Vec<u8>> {
+    (from..from + count)
+        .map(|number| format!("<entry {number:07}>").into_bytes())
+        .collect()
+}
+
+/// Every byte of every file below `root`, the store's own files with them,
+/// read by listing the directory -- not through the engine.
+fn held(root: &Path) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut directories = vec![root.to_owned()];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a directory") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                directories.push(path);
+            } else {
+                bytes.extend(std::fs::read(&path).expect("a file"));
+            }
+        }
+    }
+    bytes
+}
+
+/// Whether `needle` is anywhere in `bytes`.
+fn holds(bytes: &[u8], needle: &[u8]) -> bool {
+    bytes.windows(needle.len()).any(|window| window == needle)
 }
 
 #[test]
@@ -671,7 +702,7 @@ fn a_power_cut_anywhere_in_a_prune_leaves_the_range_pruned_or_whole_never_lost()
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path().join("log");
         opened(&root)
-            .append(&borrowed(&entries(0, 600)), None)
+            .append(&borrowed(&marked(0, 600)), None)
             .expect("appended");
         let left = Rc::new(Cell::new(usize::MAX));
         let mut log = Log::open(
@@ -695,10 +726,8 @@ fn a_power_cut_anywhere_in_a_prune_leaves_the_range_pruned_or_whole_never_lost()
         } else {
             after += 1;
         }
-        if pruned {
-            break;
-        }
-        // The prune run again ends the work.
+        // The prune run again ends the work -- run again where it ended,
+        // too: nothing left to do.
         log.prune(520).expect("pruned");
         assert_eq!(
             log.reader().verify().expect("verified"),
@@ -707,10 +736,21 @@ fn a_power_cut_anywhere_in_a_prune_leaves_the_range_pruned_or_whole_never_lost()
                 pruned: 512
             }
         );
+        // No byte of an entry of the two tiles below the minimum is left
+        // in the directory; the entries above it are.
+        let kept = held(&root);
+        for entry in marked(0, 512) {
+            assert!(!holds(&kept, &entry), "{steps} steps");
+        }
+        assert!(holds(&kept, &marked(599, 1)[0]));
+        if pruned {
+            break;
+        }
     }
-    // Cut before the minimum was signed, and in each of the four removals
-    // after it, and none.
-    assert_eq!((before, after), (1, 5));
+    // Cut before the minimum was signed, at each of the twelve store
+    // operations that take the two tiles' bundles and leaves away with
+    // their partial forms, and none.
+    assert_eq!((before, after), (1, 13));
 }
 
 #[test]
@@ -945,6 +985,14 @@ fn what_lies_beyond_the_log_or_a_bundle_is_refused_with_what_was_asked() {
         log.reader().consistency(3, 2),
         Err(Error::Proof(_))
     ));
+    let refused = log
+        .append(&vec![&b""[..]; MOST + 1], None)
+        .expect_err("too many");
+    assert!(matches!(refused, Error::Batch { entries } if entries == MOST + 1));
+    assert_eq!(
+        refused.to_string(),
+        "an append of 256001 entries is more than the 256000 one append takes"
+    );
     let oversized = vec![0; 65_536];
     let refused = log
         .append(&[b"short", &oversized], None)
@@ -1087,9 +1135,93 @@ fn an_append_whose_tidying_fails_has_moved_the_head_and_says_so() {
     assert!(matches!(refused, Error::Untidied(_)));
     assert!(atomos_error::said(&refused).contains("the listing failed"));
     assert_eq!(log.reader().checkpoint().size, 260);
-    drop(log);
-    let log = opened(&root);
+    // The writer ends its tidy before it appends or prunes again.
+    for refused in [
+        log.append(&[b"more"], None).map(|_| ()),
+        log.prune(0).map(|_| ()),
+    ] {
+        assert!(matches!(refused, Err(Error::Store(_))));
+    }
     assert_eq!(log.reader().checkpoint().size, 260);
     assert!(root.join("tile/0/000.p/250").exists());
+    drop(log);
+    // Its next opening finds and takes away what was left.
+    let log = opened(&root);
+    assert_eq!(log.reader().checkpoint().size, 260);
+    for partials in ["tile/0/000.p", "tile/entries/000.p"] {
+        assert!(!root.join(partials).exists(), "{partials}");
+    }
     assert_eq!(log.reader().verify().expect("verified").entries, 260);
+}
+
+#[test]
+fn a_power_cut_anywhere_in_an_append_leaves_no_byte_of_what_a_later_prune_takes_away() {
+    let (mut before, mut after, mut left_behind) = (0, 0, 0);
+    for steps in 0.. {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path().join("log");
+        opened(&root)
+            .append(&borrowed(&marked(0, 250)), None)
+            .expect("appended");
+        let left = Rc::new(Cell::new(usize::MAX));
+        let mut log = Log::open(
+            Cut {
+                store: Directory::open(&root).expect("a store"),
+                left: Rc::clone(&left),
+            },
+            common::signer(),
+            ORIGIN,
+        )
+        .expect("a log");
+        left.set(steps);
+        // Across the first tile's end: its full forms, and the partial
+        // forms before them to take away.
+        let appended = log.append(&borrowed(&marked(250, 20)), None).is_ok();
+        drop(log);
+        let partials_left = root.join("tile/entries/000.p").exists();
+        // A file staged and never linked, as a cut inside the store leaves
+        // it: the store's opening takes it away.
+        std::fs::write(root.join(".staging/left"), &marked(0, 1)[0]).expect("staged");
+        let mut log = opened(&root);
+        let size = log.reader().checkpoint().size;
+        if size == 270 {
+            after += 1;
+            left_behind += u32::from(partials_left);
+            // The opening took away what the cut left of the filled tile.
+            for partials in ["tile/0/000.p", "tile/entries/000.p"] {
+                assert!(!root.join(partials).exists(), "{steps} steps: {partials}");
+            }
+        } else {
+            assert_eq!(size, 250, "{steps} steps");
+            before += 1;
+        }
+        // Other entries up to 600, and the first two tiles pruned.
+        log.append(&borrowed(&marked(1000 + size, 600 - size)), None)
+            .expect("appended");
+        log.prune(512).expect("pruned");
+        let kept = held(&root);
+        for entry in [marked(0, 270), marked(1000 + size, 512 - size)].concat() {
+            assert!(
+                !holds(&kept, &entry),
+                "{steps} steps: {}",
+                String::from_utf8_lossy(&entry)
+            );
+        }
+        assert!(holds(&kept, &marked(1599, 1)[0]));
+        assert_eq!(
+            log.reader().verify().expect("verified"),
+            Verified {
+                entries: 88,
+                pruned: 512
+            }
+        );
+        if appended {
+            break;
+        }
+    }
+    // The cut fell before the swap, after it, and -- between the swap and
+    // the tidy -- left the filled tile's partial forms behind.
+    assert!(before >= 6, "{before} cuts before the swap");
+    assert!(after >= 2, "{after} cuts after it");
+    assert!(left_behind >= 1, "{left_behind} cuts between swap and tidy");
 }

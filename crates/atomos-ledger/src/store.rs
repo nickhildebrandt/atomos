@@ -506,6 +506,8 @@ mod tests {
                 .kind(),
             ErrorKind::NotADirectory
         );
+        // The file staged for it, never linked, is taken away all the same.
+        assert_eq!(staged(&directory), 0);
         assert_eq!(
             store.remove("tile/0").expect_err("not empty").kind(),
             ErrorKind::DirectoryNotEmpty
