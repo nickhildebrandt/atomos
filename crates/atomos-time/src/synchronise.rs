@@ -165,6 +165,10 @@ enum Standing {
     Asking(Box<Asked>),
 }
 
+/// Why a server whose keys were agreed while the clock was not set is
+/// asked for them again once it is.
+const UNSET_AGAIN: &str = "its certificate was judged before the clock was set; keys agreed again";
+
 /// A server asked the time.
 #[derive(Debug)]
 struct Asked {
@@ -176,8 +180,8 @@ struct Asked {
     timer: Option<Instant>,
     /// When its last request left.
     sent: NtpTimestamp,
-    /// How its certificate was taken: a lapsed one is asked again once the
-    /// clock is set (decision 0207).
+    /// How its certificate was taken: one judged while the clock was not
+    /// set is asked again once it is (decision 0207).
     validity: Validity,
 }
 
@@ -445,8 +449,9 @@ impl Synchroniser {
         journal: &mut dyn Write,
     ) {
         // An exchange begun before the clock was set, ended after it: its
-        // lapsed certificate is judged again, by the clock.
-        if matches!(agreed.validity, Validity::Lapsed { .. }) && self.set {
+        // certificate, judged by the image's dates, is judged again, by the
+        // clock.
+        if agreed.validity != Validity::Current && self.set {
             let server = &mut self.servers[index];
             say(
                 journal,
@@ -457,7 +462,7 @@ impl Synchroniser {
                     server.name
                 ),
             );
-            server.reason = Some("its certificate had lapsed; keys agreed again".to_owned());
+            server.reason = Some(UNSET_AGAIN.to_owned());
             server.standing = Standing::Waiting(Instant::now());
             return;
         }
@@ -482,18 +487,28 @@ impl Synchroniser {
                 agreed.cookies.len()
             ),
         );
-        if let Validity::Lapsed { ended } = agreed.validity {
-            say(
+        match agreed.validity {
+            Validity::Current => {}
+            Validity::Within { window } => say(
+                journal,
+                Priority::Info,
+                format_args!(
+                    "{}'s certificate was judged while the clock is not set: counted only for a \
+                     time from {} to {} seconds since 1970, and asked again once the clock is set",
+                    server.name, window.begins, window.ends
+                ),
+            ),
+            Validity::Lapsed { window } => say(
                 journal,
                 Priority::Warning,
                 format_args!(
                     "{}'s certificate ended after the image's date and before the clock as it \
-                     reads, at {ended} seconds since 1970: taken while the clock is not set, \
+                     reads, at {} seconds since 1970: taken while the clock is not set, \
                      counted only for a time before that and only where a second operator \
                      agrees, and asked again once the clock is set",
-                    server.name
+                    server.name, window.ends
                 ),
-            );
+            ),
         }
         server.reason = None;
         let session = NtsSession::new(
@@ -619,15 +634,17 @@ impl Synchroniser {
     }
 
     /// The clock set since the machine booted: from now on the controller
-    /// slews alone, and every server whose certificate had lapsed when its
-    /// keys were agreed is asked for keys again -- judged now by a clock
-    /// that is set, where an ended certificate is ended (decision 0207).
+    /// slews alone, and every server whose keys were agreed while the clock
+    /// was not set is asked for keys again -- its certificate judged now by
+    /// a clock that is set, where an ended certificate is ended, however
+    /// it was taken before (decision 0207). An exchange still under way
+    /// is judged again as it ends ([`Self::asking`]).
     fn clock_set(&mut self, journal: &mut dyn Write) {
         self.set = true;
         self.system.handle_clock_set();
         let now = Instant::now();
         for (index, server) in self.servers.iter_mut().enumerate() {
-            if !matches!(&server.standing, Standing::Asking(asked) if matches!(asked.validity, Validity::Lapsed { .. }))
+            if !matches!(&server.standing, Standing::Asking(asked) if asked.validity != Validity::Current)
             {
                 continue;
             }
@@ -642,7 +659,7 @@ impl Synchroniser {
                     server.name
                 ),
             );
-            server.reason = Some("its certificate had lapsed; keys agreed again".to_owned());
+            server.reason = Some(UNSET_AGAIN.to_owned());
             server.standing = Standing::Waiting(now);
         }
     }
@@ -947,17 +964,8 @@ impl Synchroniser {
                 let (state, offset, uncertainty) = match &server.standing {
                     Standing::Asking(asked) => {
                         let observed = asked.source.observe();
-                        // Eight requests unanswered is unreached, whatever
-                        // its last answer still counts for.
-                        let state = if observed.unanswered_polls >= 8 {
-                            State::Unreached
-                        } else if used.contains(&id) {
-                            State::Agreeing
-                        } else {
-                            State::Outvoted
-                        };
                         (
-                            state,
+                            standing(observed.unanswered_polls, used.contains(&id)),
                             Some(nanoseconds(observed.timedata.offset)),
                             Some(nanoseconds(observed.timedata.uncertainty)),
                         )
@@ -1028,6 +1036,19 @@ impl Synchroniser {
                 ),
             );
         }
+    }
+}
+
+/// Where a server asked stands, by how many requests in a row it left
+/// unanswered and whether the selection `used` it: eight unanswered is
+/// unreached, whatever its last answer still counts for.
+const fn standing(unanswered: u32, used: bool) -> State {
+    if unanswered >= 8 {
+        State::Unreached
+    } else if used {
+        State::Agreeing
+    } else {
+        State::Outvoted
     }
 }
 
@@ -1232,7 +1253,9 @@ mod tests {
     use std::time::Instant;
 
     use atomos_cryptography::nts::{Algorithm, Key};
-    use atomos_cryptography::tls::{NtsClient, Server as TlsServer, Uninterrupted, Validity};
+    use atomos_cryptography::tls::{
+        NtsClient, Server as TlsServer, Uninterrupted, Validity, Window,
+    };
     use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
@@ -1250,8 +1273,8 @@ mod tests {
 
     use super::{
         EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, HYPERVISOR_PATIENCE, LAST_RETRY, Outcome,
-        REFUSED_FOR, Standing, Synchroniser, measurement, nanoseconds, retry_after, seconds,
-        synchronise, timestamp,
+        REFUSED_FOR, Standing, Synchroniser, UNSET_AGAIN, measurement, nanoseconds, retry_after,
+        seconds, standing, synchronise, timestamp,
     };
     use crate::configuration::{Configuration, Hypervisor, Server};
     use crate::hypervisor::{Reading, Reads, Unread};
@@ -1472,6 +1495,17 @@ mod tests {
         assert_eq!(retry_after(4), FIRST_RETRY * 8);
         assert_eq!(retry_after(9), LAST_RETRY);
         assert_eq!(retry_after(u32::MAX), LAST_RETRY);
+    }
+
+    #[test]
+    fn a_server_asked_agrees_where_used_is_outvoted_where_not_and_unreached_after_eight() {
+        assert_eq!(standing(0, true), State::Agreeing);
+        assert_eq!(standing(7, true), State::Agreeing);
+        assert_eq!(standing(0, false), State::Outvoted);
+        assert_eq!(standing(7, false), State::Outvoted);
+        assert_eq!(standing(8, true), State::Unreached);
+        assert_eq!(standing(8, false), State::Unreached);
+        assert_eq!(standing(u32::MAX, true), State::Unreached);
     }
 
     #[test]
@@ -2062,29 +2096,48 @@ mod tests {
         asked.timer = Some(Instant::now());
     }
 
+    /// The window of a certificate judged while the clock was not set, as
+    /// wide as the dates a test needs no further.
+    const WIDE: Window = Window {
+        begins: i64::MIN,
+        ends: i64::MAX,
+    };
+
     #[test]
-    fn a_server_taken_with_a_lapsed_certificate_is_asked_for_keys_again_once_the_clock_is_set() {
-        // Two servers asked: one whose certificate had lapsed when its keys
-        // were agreed, one whose had not. Once the clock is set, the lapsed
-        // one's source is dropped and its keys are agreed afresh, judged by
-        // a clock that is set (decision 0207); the other is asked on.
+    fn every_server_whose_keys_were_agreed_before_the_clock_was_set_is_asked_again_once_it_is() {
+        // Three servers asked: one whose certificate had lapsed when its
+        // keys were agreed, one whose certificate was current by the image's
+        // dates alone, one judged by a clock that was set. Once the clock is
+        // set, the first two are dropped and their keys agreed afresh, their
+        // certificates judged by a clock that is set (decision 0207): a
+        // session agreed before the clock was set is judged again, however
+        // its certificate was taken. The third is asked on.
         let directory = tempfile::tempdir().expect("a directory");
         let (_responder, address) = responder();
         let mut journal = Vec::new();
         let mut synchroniser = synchroniser(
-            &["ptbtime1.ptb.de", "sth1.nts.netnod.se"],
+            &["ptbtime1.ptb.de", "ptbtime2.ptb.de", "sth1.nts.netnod.se"],
             false,
             directory.path(),
         );
         let (mut lapsed, _, _) = agreed(8);
-        lapsed.validity = Validity::Lapsed { ended: i64::MAX };
+        lapsed.validity = Validity::Lapsed { window: WIDE };
         synchroniser.asking(0, lapsed, address, &mut journal);
+        let (mut within, _, _) = agreed(8);
+        within.validity = Validity::Within { window: WIDE };
+        synchroniser.asking(1, within, address, &mut journal);
         let (current, _, _) = agreed(8);
-        synchroniser.asking(1, current, address, &mut journal);
+        synchroniser.asking(2, current, address, &mut journal);
         let before = said(&journal);
         assert!(
             before.contains(
                 "<4>atomos-time: ptbtime1.ptb.de's certificate ended after the image's date"
+            ),
+            "{before}"
+        );
+        assert!(
+            before.contains(
+                "<6>atomos-time: ptbtime2.ptb.de's certificate was judged while the clock is not set"
             ),
             "{before}"
         );
@@ -2094,23 +2147,31 @@ mod tests {
         );
         synchroniser.clock_set(&mut journal);
         assert!(synchroniser.set);
+        for index in [0, 1] {
+            assert!(matches!(
+                synchroniser.servers[index].standing,
+                Standing::Waiting(_)
+            ));
+            assert_eq!(
+                synchroniser.servers[index].reason.as_deref(),
+                Some(UNSET_AGAIN)
+            );
+        }
+        // The breaker: a session agreed by a set clock is not asked again.
         assert!(matches!(
-            synchroniser.servers[0].standing,
-            Standing::Waiting(_)
-        ));
-        assert!(matches!(
-            synchroniser.servers[1].standing,
+            synchroniser.servers[2].standing,
             Standing::Asking(_)
         ));
-        assert_eq!(
-            synchroniser.servers[0].reason.as_deref(),
-            Some("its certificate had lapsed; keys agreed again")
-        );
+        assert_eq!(synchroniser.servers[2].reason, None);
         let after = said(&journal);
-        assert!(
-            after.contains("the clock is set: keys are agreed with ptbtime1.ptb.de again"),
-            "{after}"
-        );
+        for name in ["ptbtime1.ptb.de", "ptbtime2.ptb.de"] {
+            assert!(
+                after.contains(&format!(
+                    "the clock is set: keys are agreed with {name} again"
+                )),
+                "{after}"
+            );
+        }
         assert!(
             !after.contains("agreed with sth1.nts.netnod.se again"),
             "{after}"
@@ -2118,33 +2179,36 @@ mod tests {
     }
 
     #[test]
-    fn a_lapsed_certificate_agreed_after_the_clock_was_set_is_judged_again() {
+    fn keys_agreed_by_an_unset_clock_and_ended_after_it_was_set_are_judged_again() {
         // A key exchange begun while the clock was not set, ended after it
-        // was: what it agreed under the image's dates is not taken.
-        let directory = tempfile::tempdir().expect("a directory");
-        let (_responder, address) = responder();
-        let mut journal = Vec::new();
-        let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
-        synchroniser.clock_set(&mut journal);
-        let (mut lapsed, _, _) = agreed(8);
-        lapsed.validity = Validity::Lapsed { ended: i64::MAX };
-        synchroniser.asking(0, lapsed, address, &mut journal);
-        assert!(matches!(
-            synchroniser.servers[0].standing,
-            Standing::Waiting(_)
-        ));
-        assert_eq!(
-            synchroniser.servers[0].reason.as_deref(),
-            Some("its certificate had lapsed; keys agreed again")
-        );
-        assert!(
-            said(&journal).contains(
-                "the clock was set while keys were agreed with ptbtime1.ptb.de: they are agreed \
-                 again"
-            ),
-            "{}",
-            said(&journal)
-        );
+        // was: what it agreed under the image's dates is not taken, whether
+        // the certificate had lapsed by them or not.
+        for validity in [
+            Validity::Lapsed { window: WIDE },
+            Validity::Within { window: WIDE },
+        ] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let (_responder, address) = responder();
+            let mut journal = Vec::new();
+            let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
+            synchroniser.clock_set(&mut journal);
+            let (mut unset, _, _) = agreed(8);
+            unset.validity = validity;
+            synchroniser.asking(0, unset, address, &mut journal);
+            assert!(matches!(
+                synchroniser.servers[0].standing,
+                Standing::Waiting(_)
+            ));
+            assert_eq!(synchroniser.servers[0].reason.as_deref(), Some(UNSET_AGAIN));
+            assert!(
+                said(&journal).contains(
+                    "the clock was set while keys were agreed with ptbtime1.ptb.de: they are \
+                     agreed again"
+                ),
+                "{}",
+                said(&journal)
+            );
+        }
     }
 
     #[test]
