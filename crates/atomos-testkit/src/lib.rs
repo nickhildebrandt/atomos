@@ -24,7 +24,9 @@
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`]. And an eSCL scanner a test stands up, scripted to fail
-//! as real devices fail, over HTTP and over TLS: [`escl`].
+//! as real devices fail, over HTTP and over TLS: [`escl`]; and an IPP
+//! Everywhere printer, scripted the same way: [`ipp`] -- both served as
+//! one device's HTTP server is.
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
 //! program the testkit starts; and
@@ -56,6 +58,8 @@ pub mod executable;
 pub mod heard;
 pub mod held;
 pub mod hosted;
+mod http_device;
+pub mod ipp;
 pub mod journal_files;
 pub mod linked;
 pub mod listening;

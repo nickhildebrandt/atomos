@@ -794,7 +794,11 @@ questions, records and a transaction signature's framing -- one leaf,
 `atomos-dns`, in place of the six readers multicast DNS, the dynamic DNS
 client, the threat feeds, DHCP's option 119, the test world and the test
 daemon each kept, so that every message the machine reads is held to RFC
-1035's and RFC 9267's bounds by one reader.
+1035's and RFC 9267's bounds by one reader;
+and [decision
+0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md),
+which made IPP a crate of its own, `atomos-ipp`: one encoding of its
+messages for the print service and its client alike, never a second.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -910,6 +914,8 @@ can test.
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
+| `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
+| `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
@@ -971,7 +977,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
   `atomos-settingsd`,
-  `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-testd`,
+  `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node` and `atomos-forecasts`
   depend on nothing from the build side.
@@ -1415,6 +1421,24 @@ inherited from the workspace, each by the crate it is:
   and `atomos-compositor` on it: the loop waits on the kernel through
   `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
   Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
+- `atomos-ipp` depends on `atomos-mdns` and `atomos-dns` alone: the
+  browse's instances it reads as printers, at the address `atomos-mdns`'s
+  admission takes for the scan and the print services alike (roadmap
+  M12.75), their services named as DNS's one codec names them; like `atomos-escl` it is handed an agent of
+  `atomos-https` and knows no socket of its own, so that the print service
+  and its client reach a printer one way ([decision
+  0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
+- `atomos-printd` depends on `atomos-ipp`, the one encoding of IPP it
+  answers its callers in and asks the printers in, and on what
+  `atomos-scand` depends on to find a device of the local network and
+  take it by its key -- `atomos-mdns` and `atomos-dns` for the browse,
+  `atomos-https` and `atomos-cryptography` for the agent and the key --,
+  on `atomos-peer` for who connected and the account it is,
+  `atomos-syscall` and `atomos-syscall-process` for the wait on its
+  socket, and on `atomos-journal`, `atomos-error` and `atomos-version` as
+  every program; nothing depends on it but the fuzz targets of what a
+  caller sends and of the directory it is handed ([decision
+  0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
 - `atomos-epoch` depends on nothing of this project, and is never linked
   into anything shipped: it is what `atomos-engine`'s and `atomos-modules`'
   build scripts share to work out their cache epochs (§5d rule 8), which

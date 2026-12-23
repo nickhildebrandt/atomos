@@ -50,10 +50,14 @@
 //!
 //! The files are read under [`Roots`], the control groups' file system and
 //! logind's directory on a machine, a test's own directories in a test.
+//!
+//! A service that judges or records a caller by its account names the
+//! [`User`] by the machine's [`accounts`].
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod accounts;
 pub mod fdinfo;
 pub mod logind;
 pub mod members;

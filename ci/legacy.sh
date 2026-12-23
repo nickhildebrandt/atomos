@@ -1764,6 +1764,17 @@ check_dependency_direction() {
         "atomos-mdns: atomos-cryptography atomos-dns atomos-syscall atomos-syscall-process"
         "atomos-escl: atomos-xml"
         "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        # Printing (decision 0249): IPP's one encoding for the print service
+        # and its client, the printers a DNS-SD browse found read from
+        # atomos-mdns's instances at the address its admission takes (roadmap
+        # M12.75), their services named in DNS's one codec (decision 0271),
+        # handed the agent the one HTTPS client made and reaching nothing else
+        # of this project.
+        "atomos-ipp: atomos-dns atomos-mdns"
+        # The print service (decision 0249): IPP's one encoding, the browse and
+        # the agent by a key as the scan service has them, the caller named
+        # by the kernel and its account, its socket's wait.
+        "atomos-printd: atomos-cryptography atomos-dns atomos-error atomos-https atomos-ipp atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-version"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): an error said as one line (§5d rule 39), in a leaf every
         # crate may reach and the CI's driver reaches without the product
@@ -6795,7 +6806,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|printd|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -8966,6 +8977,18 @@ oracle_groups() {
         # which reads its units (decision 0206).
         "atomos-forecasts:varlinkctl:systemd_s_varlinkctl_"
         "atomos-forecasts:systemd-analyze:systemd_verifies_the_socket_the_service_and_the_timer"
+        # systemd's verifier, which reads the print service's units (decision
+        # 0249).
+        "atomos-printd:systemd-analyze:systemd_verifies_the_socket_and_the_service"
+        # CUPS's ipptool, a client of libcups, running RFC 8011's suite and
+        # CUPS's standard tests against the printer simulator and the print
+        # service on its socket (decision 0249, roadmap M12.76).
+        "atomos-printd:ipptool:ipptool_holds_"
+        # Debian's lp and lpstat, libcups's own programs, in a container of
+        # bwrap with the service's socket bound at libcups's default path,
+        # as a person's development environment reaches the service
+        # (decision 0249 as amended on 2026-12-23).
+        "atomos-printd:lp lpstat bwrap:libcups_s_"
         "atomos-desktop-kit:/usr/bin/glib-compile-schemas"
         # Debian's GNOME Calculator, whose --solve the Calculator's engine is
         # held to on the expressions both releases answer alike (decision
