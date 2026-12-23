@@ -20,6 +20,9 @@ atomos-archive = { path = "../crates/atomos-archive" }
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
 atomos-brake = { path = "../crates/atomos-brake" }
+# The workspace's `.cargo/config.toml`, read by the one reader of Cargo's
+# configuration (`read_cargo_config`).
+atomos-cargo-configuration = { path = "../crates/atomos-cargo-configuration" }
 # A kiosk's administrator's chord, as its configuration and its compositor
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }

@@ -146,28 +146,99 @@ pub const EXPORTED: &[&str] = &[
     "rust-toolchain.toml",
 ];
 
+/// The places of the index Cargo's configuration is read from: wherever
+/// it stands, since any cargo run below it would take it.
+const CONFIGURATIONS: &[&str] = &[":(glob)**/.cargo/config", ":(glob)**/.cargo/config.toml"];
+
+/// Why a job's files could not be handed to Cargo and the tools.
+#[derive(Debug, thiserror::Error)]
+enum Unexported {
+    /// The index could not be read, or written out.
+    #[error("the index could not be read")]
+    Read(#[from] crate::repository::Error),
+    /// A configuration of Cargo's the index holds is refused, and Cargo
+    /// would run under it.
+    #[error(
+        "Cargo is not run under a configuration of its own the graph's job refuses: {}",
+        .0.join(", ")
+    )]
+    Configured(Vec<String>),
+}
+
+/// Each configuration of Cargo's `tree` holds that the one reader of
+/// Cargo's configuration refuses (decision 0149): its path, and the
+/// finding that says why.
+fn configured(tree: &Tree) -> Vec<(&str, String)> {
+    tree.under(&[""])
+        .filter(|(path, _)| sources::is_configuration(path))
+        .filter_map(|(path, bytes)| {
+            let why = match std::str::from_utf8(bytes) {
+                Ok(text) => format!(
+                    ", {}",
+                    // Held to the keys and their forms: the processor named
+                    // is the build's to hold, whose baseline the driver does
+                    // not link (decision 0200).
+                    atomos_error::said(
+                        &atomos_cargo_configuration::read(
+                            text,
+                            atomos_cargo_configuration::Processor::Any,
+                        )
+                        .err()?
+                    )
+                ),
+                Err(_) => {
+                    " is no UTF-8, the one encoding Cargo reads a configuration in".to_owned()
+                }
+            };
+            Some((path, format!("{path}{why} (decision 0149)")))
+        })
+        .collect()
+}
+
 /// The index's files Cargo and the tools read, written out of the
 /// repository at `root` for a job ([`crate::repository::export`]), in the
-/// person's own cache ([`crate::repository::scratch`]).
-fn exported(root: &Path) -> Result<tempfile::TempDir, crate::repository::Error> {
+/// person's own cache ([`crate::repository::scratch`]) -- unless a
+/// configuration of Cargo's among them is refused, under which Cargo and
+/// the tools would run.
+fn exported(root: &Path) -> Result<tempfile::TempDir, Unexported> {
+    let refused: Vec<String> = configured(&crate::repository::index(root, CONFIGURATIONS)?)
+        .into_iter()
+        .map(|(path, _)| path.to_owned())
+        .collect();
+    if !refused.is_empty() {
+        return Err(Unexported::Configured(refused));
+    }
     let within = crate::repository::scratch(&|name| std::env::var_os(name))
         .ok_or(crate::repository::Error::Placeless)?;
-    crate::repository::export(root, EXPORTED, &within)
+    Ok(crate::repository::export(root, EXPORTED, &within)?)
+}
+
+/// The graph job's reading of the repository at `root`: the index under
+/// its places, and its files written out for Cargo -- none where a
+/// configuration of Cargo's it holds is refused: Cargo answers under every
+/// configuration of its own above where it runs, so that what it resolves
+/// would be that configuration's doing, and the configuration is the one
+/// cause to name.
+fn graphed(root: &Path) -> Result<(Tree, Option<tempfile::TempDir>), Unexported> {
+    let tree = crate::repository::index(root, GRAPH_PLACES)?;
+    let files = if configured(&tree).is_empty() {
+        Some(exported(root)?)
+    } else {
+        None
+    };
+    Ok((tree, files))
 }
 
 /// The index read under `places`, and its files for Cargo written out.
-fn read(
-    root: &Path,
-    places: &[&str],
-) -> Result<(Tree, tempfile::TempDir), crate::repository::Error> {
-    crate::repository::index(root, places)
-        .and_then(|tree| exported(root).map(|files| (tree, files)))
+fn read(root: &Path, places: &[&str]) -> Result<(Tree, tempfile::TempDir), Unexported> {
+    let tree = crate::repository::index(root, places)?;
+    exported(root).map(|files| (tree, files))
 }
 
 /// A tool's job that could not begin: the index could not be written out
 /// for it -- said to `log` as its one finding.
-fn unexported(mut log: File, error: &crate::repository::Error) -> Outcome {
-    let why = format!("the index could not be read: {}", atomos_error::said(error));
+fn unexported(mut log: File, error: &Unexported) -> Outcome {
+    let why = atomos_error::said(error);
     let _ = writeln!(log, "  FAIL  {why}");
     Outcome::Failed(why)
 }
@@ -218,19 +289,32 @@ impl Said {
 #[must_use]
 pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     let mut said = Said::default();
-    let (tree, files) = match read(root, GRAPH_PLACES) {
+    let (tree, files) = match graphed(root) {
         Ok(read) => read,
         Err(error) => {
-            said.fail(format!(
-                "the index could not be read: {}",
-                atomos_error::said(&error)
-            ));
+            said.fail(atomos_error::said(&error));
             return said.outcome(log, "the dependency graph");
         }
     };
-    let root = std::fs::canonicalize(files.path()).unwrap_or_else(|_| files.path().to_owned());
+    for (_, finding) in configured(&tree) {
+        said.fail(finding);
+    }
+    if files.is_none() {
+        said.note(
+            "what Cargo resolves is not asked while a configuration of its own is refused: it would answer under it",
+        );
+    }
+    let root = files.as_ref().map_or_else(
+        || root.to_owned(),
+        |files| std::fs::canonicalize(files.path()).unwrap_or_else(|_| files.path().to_owned()),
+    );
+    let asked = if files.is_some() {
+        vec![("workspace", root.clone()), ("fuzz", root.join("fuzz"))]
+    } else {
+        Vec::new()
+    };
     let mut graphs: Vec<(&str, Metadata)> = Vec::new();
-    for (name, directory) in [("workspace", root.clone()), ("fuzz", root.join("fuzz"))] {
+    for (name, directory) in asked {
         match metadata::asked(&directory, name, cargo) {
             Ok(mut metadata) => {
                 for package in &mut metadata.packages {
@@ -265,6 +349,11 @@ fn boundary(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut Sa
             return;
         }
     };
+    // Without a graph, nothing is judged, and nothing said to hold: the
+    // graph that could not be said is the finding.
+    if graphs.is_empty() {
+        return;
+    }
     let attributed: BTreeSet<String> = tree
         .under(&["crates/"])
         .filter_map(|(path, _)| path.strip_suffix("/ATTRIBUTION.md"))
@@ -315,26 +404,11 @@ fn published(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut S
             said.fail(format!("{manifest} is not there, and the sources of the crates are read from it (decision 0149)"));
             continue;
         };
-        for key in sources::refused(&String::from_utf8_lossy(text), &sources::MANIFEST_KEYS) {
+        for key in sources::refused(&String::from_utf8_lossy(text)) {
             let what = if sources::MANIFEST_KEYS.contains(&key.as_str()) {
                 format!("{manifest} has a [{key}] table")
             } else {
                 format!("{manifest} is {key}")
-            };
-            said.fail(format!(
-                "{what}, which no rule allows (decision 0149): {advice}"
-            ));
-        }
-    }
-    for (path, text) in tree
-        .under(&[""])
-        .filter(|(path, _)| sources::is_configuration(path))
-    {
-        for key in sources::refused(&String::from_utf8_lossy(text), &sources::CONFIGURATION_KEYS) {
-            let what = if sources::CONFIGURATION_KEYS.contains(&key.as_str()) {
-                format!("{path} has {key}")
-            } else {
-                format!("{path} is {key}")
             };
             said.fail(format!(
                 "{what}, which no rule allows (decision 0149): {advice}"
@@ -435,10 +509,7 @@ pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
     let (tree, files) = match read(root, SHIPPED_PLACES) {
         Ok(read) => read,
         Err(error) => {
-            said.fail(format!(
-                "the index could not be read: {}",
-                atomos_error::said(&error)
-            ));
+            said.fail(atomos_error::said(&error));
             return said.outcome(log, "the shipped programs' features");
         }
     };

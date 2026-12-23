@@ -9,9 +9,13 @@
 //! - a `[patch]` or `[replace]` table of either manifest, in any spelling
 //!   TOML allows -- a quoted key, a dotted one, a header with spaces in
 //!   it -- as the manifests are parsed, not searched;
-//! - a `[patch]` table, `paths` override or `[source]` replacement of a
-//!   configuration Cargo reads (`.cargo/config.toml`, or `.cargo/config`)
-//!   anywhere in the tree, where any cargo run below it would take it;
+//! - a configuration Cargo reads (`.cargo/config.toml`, or `.cargo/config`)
+//!   anywhere in the tree, where any cargo run below it would take it,
+//!   that holds anything but the keys the repository uses -- read by the
+//!   one reader of Cargo's configuration, an allow-list
+//!   ([`atomos_cargo_configuration::read`]), so that a `[patch]`, a `paths`
+//!   override, a `[source]` replacement and an `include` of another file
+//!   that says them are refused as any key Cargo learns later is;
 //! - and whatever comes through all the same: a package of either graph
 //!   that comes from no registry and is not both a member of the workspace
 //!   and a crate under `crates/` -- nor the fuzz targets' own package.
@@ -29,15 +33,12 @@ use super::metadata::Metadata;
 /// What a manifest may not hold at its top.
 pub const MANIFEST_KEYS: [&str; 2] = ["patch", "replace"];
 
-/// What a configuration Cargo reads may not hold at its top.
-pub const CONFIGURATION_KEYS: [&str; 3] = ["patch", "paths", "source"];
-
-/// The keys of `keys` the TOML `text` holds at its top, in order; a text
-/// that is no TOML said as its one finding.
+/// The keys of [`MANIFEST_KEYS`] the manifest `text` holds at its top, in
+/// order; a text that is no TOML said as its one finding.
 #[must_use]
-pub fn refused(text: &str, keys: &[&str]) -> Vec<String> {
+pub fn refused(text: &str) -> Vec<String> {
     match text.parse::<toml::Table>() {
-        Ok(table) => keys
+        Ok(table) => MANIFEST_KEYS
             .iter()
             .filter(|key| table.contains_key(**key))
             .map(|key| (*key).to_owned())
@@ -107,51 +108,28 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use super::{CONFIGURATION_KEYS, MANIFEST_KEYS, allowed, is_configuration, outsiders, refused};
+    use super::{allowed, is_configuration, outsiders, refused};
     use crate::deps::metadata::{Metadata, Package, Resolve};
 
-    /// The fixed cases of `ci/published-or-adopted.py`: a text and the keys
-    /// it must be refused for, in every spelling TOML allows.
+    /// The fixed cases of `ci/published-or-adopted.py`: a manifest and the
+    /// keys it must be refused for, in every spelling TOML allows.
     #[test]
     fn a_table_is_refused_in_every_spelling() {
-        let cases: &[(&str, &[&str], &[&str])] = &[
-            ("[workspace]\nmembers = []\n", &MANIFEST_KEYS, &[]),
-            (
-                "[patch.crates-io]\na = { path = \"x\" }\n",
-                &MANIFEST_KEYS,
-                &["patch"],
-            ),
-            (
-                "[ \"patch\" . 'crates-io' ]\na.path = \"x\"\n",
-                &MANIFEST_KEYS,
-                &["patch"],
-            ),
-            (
-                "patch.crates-io.a.path = \"x\"\n",
-                &MANIFEST_KEYS,
-                &["patch"],
-            ),
-            (
-                "[replace]\n\"a:1.0.0\" = { path = \"x\" }\n",
-                &MANIFEST_KEYS,
-                &["replace"],
-            ),
+        let cases: &[(&str, &[&str])] = &[
+            ("[workspace]\nmembers = []\n", &[]),
+            ("[patch.crates-io]\na = { path = \"x\" }\n", &["patch"]),
+            ("[ \"patch\" . 'crates-io' ]\na.path = \"x\"\n", &["patch"]),
+            ("patch.crates-io.a.path = \"x\"\n", &["patch"]),
+            ("[replace]\n\"a:1.0.0\" = { path = \"x\" }\n", &["replace"]),
             (
                 "[package]\nname = \"patch\"\n[dependencies]\npatch = \"1\"\n",
-                &MANIFEST_KEYS,
                 &[],
             ),
-            (
-                "paths = [\"../a\"]\n[source.crates-io]\nreplace-with = \"v\"\n",
-                &CONFIGURATION_KEYS,
-                &["paths", "source"],
-            ),
-            ("[alias]\nxtask = \"run\"\n", &CONFIGURATION_KEYS, &[]),
         ];
-        for (text, keys, expected) in cases {
-            assert_eq!(refused(text, keys), *expected, "{text:?}");
+        for (text, expected) in cases {
+            assert_eq!(refused(text), *expected, "{text:?}");
         }
-        assert!(refused("[patch\n", &MANIFEST_KEYS)[0].starts_with("no TOML ("));
+        assert!(refused("[patch\n")[0].starts_with("no TOML ("));
     }
 
     #[test]

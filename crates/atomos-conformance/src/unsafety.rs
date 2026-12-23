@@ -34,8 +34,10 @@
 //! It reads the Rust of the workspace's crates and of the fuzz project's
 //! targets, where all of the repository's is; the stage read `*.rs`
 //! anywhere. Where it cannot read, it says so: a file that does not lex, a
-//! symbolic link to a Rust file, which the compiler follows and the rule
-//! does not, and a tree with no Rust of the crates at all, which is no pass.
+//! symbolic link among the sources -- to a Rust file, to a directory of
+//! them, or to any file a `#[path]` names -- which the compiler follows and
+//! the rule does not, and a tree with no Rust of the crates at all, which
+//! is no pass.
 
 use std::collections::BTreeMap;
 
@@ -131,7 +133,7 @@ const UNLIFTED: &str = "unsafe is used but nothing lifts the lint: the allowlist
 const UNUSED: &str = "the unsafe lint is lifted but no unsafe code uses it: remove the allow; an \
                       exception that is not exercised is one nobody notices being used later";
 
-/// What a symbolic link to a Rust file is told.
+/// What a symbolic link among the Rust is told.
 const LINKED: &str = "is a symbolic link, which the compiler follows and the rule does not: what \
                       it points at would be compiled unread; write the file itself";
 
@@ -278,9 +280,13 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a symbolic link to a Rust file",
+            name: "a symbolic link to a Rust file, to a directory of them, and to any file",
             files: &[("crates/atomos-a/build.rs", "fn main() {}")],
-            links: &["crates/atomos-a/src/linked.rs"],
+            links: &[
+                "crates/atomos-a/src/linked.rs",
+                "crates/atomos-a/src/sys",
+                "crates/atomos-a/src/data.txt",
+            ],
         },
         Case {
             name: "no Rust file of the crates to read",
@@ -343,12 +349,12 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a symbolic link to no Rust file, and files that are no Rust",
+            name: "files that are no Rust",
             files: &[
                 ("crates/atomos-a/data/plan.txt", "unsafe { }"),
                 ("crates/atomos-a/build.rs", "fn main() {}"),
             ],
-            links: &["crates/atomos-a/data/linked"],
+            links: &[],
         },
     ],
 };
@@ -590,11 +596,12 @@ pub(crate) fn unread(tree: &Tree, rule: &'static str) -> Option<Finding> {
     })
 }
 
-/// Every symbolic link to a Rust file under `places`, found for `rule`:
-/// the compiler follows it, and no rule reads what it points at.
+/// Every symbolic link under `places`, found for `rule`: the compiler
+/// follows a link to a Rust file, one to a directory -- a module beneath it
+/// -- and one to any file a `#[path]` names alike, and no rule reads what it
+/// points at.
 pub(crate) fn links(tree: &Tree, places: &[&str], rule: &'static str) -> Vec<Finding> {
     tree.links_under(places)
-        .filter(|link| is_rust(link))
         .map(|link| Finding {
             path: link.to_owned(),
             line: 0,
@@ -764,8 +771,12 @@ mod tests {
                 )],
             ),
             (
-                "a symbolic link to a Rust file",
-                vec![at("crates/atomos-a/src/linked.rs", 0, 0, LINKED)],
+                "a symbolic link to a Rust file, to a directory of them, and to any file",
+                vec![
+                    at("crates/atomos-a/src/data.txt", 0, 0, LINKED),
+                    at("crates/atomos-a/src/linked.rs", 0, 0, LINKED),
+                    at("crates/atomos-a/src/sys", 0, 0, LINKED),
+                ],
             ),
             (
                 "no Rust file of the crates to read",

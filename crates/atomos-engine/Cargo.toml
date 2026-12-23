@@ -34,6 +34,10 @@ name = "sandbox"
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive = { workspace = true }
 atomos-cache = { workspace = true }
+# The workspace's `.cargo/config.toml`, what of it reaches the image
+# programs' compile, read by the one reader of Cargo's configuration, which
+# the CI's deps stage holds every such file to.
+atomos-cargo-configuration = { workspace = true }
 atomos-config = { workspace = true }
 # Every cache key, every package and output digest, a member's GUID,
 # randomness and base64: the policy's (decision 0074).
