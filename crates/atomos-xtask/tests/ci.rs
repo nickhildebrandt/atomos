@@ -117,14 +117,6 @@ const TOOLS: &str =
 /// files: each file and its text.
 const CONFORMANT: &[(&str, &str)] = &[
     (
-        "Cargo.toml",
-        "[workspace]\nmembers = [\"crates/atomos-xtask\"]\nresolver = \"3\"\n",
-    ),
-    (
-        "crates/atomos-xtask/Cargo.toml",
-        "[package]\nname = \"atomos-xtask\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
-    ),
-    (
         "crates/atomos-xtask/src/main.rs",
         "#![forbid(unsafe_code)]\n\nfn main() {}\n",
     ),
@@ -197,7 +189,9 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A repository whose list of tools is `tools`, its files staged.
+    /// A repository whose list of tools is `tools`, its files staged: with
+    /// the workspace and fuzz targets' project the deps fixture writes, which
+    /// the contract stage's job of the test targets asks cargo for.
     fn new(tools: &str) -> Self {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let fixture = Self { directory };
@@ -211,6 +205,7 @@ impl Fixture {
         ] {
             fixture.write(path, text);
         }
+        deps_fixture::workspace(&fixture.root());
         fixture.git(&["init", "-q"]);
         fixture.git(&["add", "."]);
         fixture
@@ -243,8 +238,8 @@ impl Fixture {
         assert!(said.status.success(), "git {arguments:?}: {said:?}");
     }
 
-    /// The repository made one every job of stage 1 passes: a workspace
-    /// rustfmt reads, the lists the rules read, the documents the docs
+    /// The repository made one every job of stage 1 passes: its workspace's
+    /// program in form, the lists the rules read, the documents the docs
     /// rules read, the manual's style configuration, committed in form; and
     /// a Vale of the test's own that finds nothing, first on the `PATH`
     /// returned.
@@ -400,11 +395,14 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "events.jsonl",
         "clippy-legacy.log",
         "contract-legacy.log",
+        "contract-suites.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
+    // Three jobs, each started and ended: clippy's, and the contract
+    // stage's two -- the shell script's checks and the test targets' suites.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 4, "{events}");
+    assert_eq!(events.lines().count(), 6, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
 }
 
@@ -499,10 +497,8 @@ fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
 #[test]
 fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time() {
     let fixture = Fixture::new(TOOLS);
+    // The deps stage's jobs judge the fixture's workspace: one each passes.
     let conformant = fixture.conformant();
-    // The deps stage's jobs judge a workspace: one each passes.
-    deps_fixture::workspace(&fixture.root());
-    fixture.git(&["add", "."]);
     let tools = deps_fixture::tools(
         &fixture.directory.path().join("tools"),
         &fixture.directory.path().join("cargo-home"),

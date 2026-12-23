@@ -1,0 +1,3 @@
+#![cfg(all(feature = "qemu", feature = "network"))]
+#[test]
+fn boots() {}

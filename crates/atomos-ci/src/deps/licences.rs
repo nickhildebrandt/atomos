@@ -418,7 +418,7 @@ pub fn desktop_members(workspaces: &[(&str, &Metadata)]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use proptest::prelude::*;
 
@@ -438,6 +438,8 @@ mod tests {
                     source: None,
                     manifest_path: format!("/{name}/Cargo.toml"),
                     license: Some((*licence).to_owned()),
+                    targets: Vec::new(),
+                    features: BTreeMap::new(),
                 })
                 .collect(),
             workspace_members: members.iter().map(|name| (*name).to_owned()).collect(),

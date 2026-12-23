@@ -30,7 +30,9 @@
 //! rules, a stage's set each, their skips judged by the list
 //! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
 //! style by Vale ([`style`]), the doc tests, and the fuzz targets' corpora
-//! replayed ([`replay`]). The `deps` stage is the driver's own whole
+//! replayed ([`replay`]). Every test target is run by the stages of its
+//! suite, which the stages of the script ask the driver for and the
+//! contract stage holds ([`suites`]). The `deps` stage is the driver's own whole
 //! ([`deps`]), judged against the local snapshots of the advisories and of
 //! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
 //! ([`schedule`]). A stage moves into Rust whole, its
@@ -85,5 +87,6 @@ pub mod secrets;
 pub mod skips;
 pub mod snapshot;
 pub mod style;
+pub mod suites;
 pub mod task;
 pub mod tools;

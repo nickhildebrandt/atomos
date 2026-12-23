@@ -422,6 +422,8 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>, plan: &Plan) -> std::io:
                 .args(["fmt", "--all", "--", "--check"])
                 .current_dir(setting.root),
         ),
+        // Cargo, asked for each workspace's targets, within its bound.
+        Work::Suites => thread(Box::new(move || crate::suites::run(&root, log)), stop),
         Work::Replay => {
             let replay = crate::replay::Setting {
                 root: setting.root.to_owned(),

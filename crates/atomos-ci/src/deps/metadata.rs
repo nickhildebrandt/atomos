@@ -11,6 +11,7 @@
 //! that an edge counts whatever section, target or feature declares it and
 //! through whatever crate it is reached.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -38,6 +39,34 @@ pub struct Package {
     /// Its licence, an SPDX expression, where its manifest says one.
     #[serde(default)]
     pub license: Option<String>,
+    /// Its targets: the library, the programs, the tests, the build
+    /// script.
+    #[serde(default)]
+    pub targets: Vec<Target>,
+    /// The features it declares, each with what it turns on.
+    #[serde(default)]
+    pub features: BTreeMap<String, Vec<String>>,
+}
+
+/// A target of a package.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Target {
+    /// Its name.
+    pub name: String,
+    /// Its kinds: `lib`, `bin`, `test`, `bench`, `example`,
+    /// `custom-build`.
+    pub kind: Vec<String>,
+    /// Its root source file, as an absolute path.
+    pub src_path: String,
+    /// The features without which Cargo passes it over.
+    #[serde(default, rename = "required-features")]
+    pub required_features: Vec<String>,
+    /// Whether `cargo test` builds and runs it by default.
+    #[serde(default)]
+    pub test: bool,
+    /// Whether `cargo test --doc` runs its documentation's examples.
+    #[serde(default)]
+    pub doctest: bool,
 }
 
 /// A dependency of a node of the resolved graph.
