@@ -8,10 +8,10 @@
 //! a listener that lets it run.
 //!
 //! A filter is a classic BPF program over the call's `seccomp_data`. Its
-//! instructions are the few [`Instruction`] makes -- the call's number and
-//! architecture loaded, jumps on constants, an [`Action`] returned -- and no
-//! other, so that no filter can make a call seem to succeed that never ran
-//! (SC-12). A thread may install one only with `no_new_privs` set, or with
+//! instructions are the few [`Instruction`] makes -- the call's number,
+//! architecture, first argument and low half of its second loaded, a mask,
+//! jumps on constants, an [`Action`] returned -- and no other, so that no
+//! filter can make a call seem to succeed that never ran (SC-12). A thread may install one only with `no_new_privs` set, or with
 //! `CAP_SYS_ADMIN`; filters stack, and the strictest answer of all of them
 //! is taken.
 
@@ -137,11 +137,13 @@ const ARCHITECTURE_OFFSET: u32 = 4;
 /// `offsetof(struct seccomp_data, args)`: the first argument, its low word
 /// first on a little-endian processor.
 const FIRST_ARGUMENT_OFFSET: u32 = 16;
+/// The second argument's offset, eight bytes past the first's.
+const SECOND_ARGUMENT_OFFSET: u32 = FIRST_ARGUMENT_OFFSET + 8;
 
 /// One instruction of a filter, `struct sock_filter`: only the kinds a
 /// filter of atomos's is made of (SC-12) -- loads of the call's number, its
-/// architecture and its first argument, a mask of what was loaded, jumps
-/// on constants, and returns.
+/// architecture, its first argument and the low half of its second, a mask
+/// of what was loaded, jumps on constants, and returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Instruction {
     code: u16,
@@ -173,6 +175,14 @@ impl Instruction {
     #[must_use]
     pub const fn load_first_argument_high() -> Self {
         Self::of(LOAD_WORD, FIRST_ARGUMENT_OFFSET + 4, 0, 0)
+    }
+
+    /// The low 32 bits of the call's second argument, loaded: all of an
+    /// argument the kernel takes as an `int` or an `unsigned int`, as
+    /// `fcntl(2)` takes its command.
+    #[must_use]
+    pub const fn load_second_argument_low() -> Self {
+        Self::of(LOAD_WORD, SECOND_ARGUMENT_OFFSET, 0, 0)
     }
 
     /// What was loaded, its bits outside `mask` cleared.
@@ -411,6 +421,7 @@ mod tests {
         for (load, offset) in [
             (Instruction::load_first_argument_low(), arguments),
             (Instruction::load_first_argument_high(), arguments + 4),
+            (Instruction::load_second_argument_low(), arguments + 8),
         ] {
             assert_eq!(
                 u32::from(load.raw().code),
@@ -510,6 +521,36 @@ mod tests {
         .join()
         .expect("the thread ended");
         assert_eq!(answers, (Ok(()), Err(Errno::NOSYS)));
+    }
+
+    #[test]
+    fn a_call_is_told_by_the_low_half_of_its_second_argument() {
+        // `fcntl` runs to read a descriptor's own flags (`F_GETFD`) and
+        // with no other command: reading its status flags (`F_GETFL`) or
+        // copying it (`F_DUPFD_CLOEXEC`) fails as a call the kernel does
+        // not have.
+        use linux_raw_sys::general as kernel;
+        let fcntl: SystemCall = "fcntl".parse().expect("known");
+        let filter = [
+            Instruction::load_system_call(),
+            Instruction::jump_if_equal(fcntl.number(), 0, 3),
+            Instruction::load_second_argument_low(),
+            Instruction::jump_if_equal(kernel::F_GETFD, 1, 0),
+            Instruction::give(Action::Unsupported),
+            Instruction::give(Action::Allow),
+        ];
+        let (descriptor, _writer) = std::io::pipe().expect("a pipe");
+        let answers = std::thread::spawn(move || {
+            crate::thread::set_no_new_privs(true).expect("set");
+            seccomp_set_mode_filter(&filter).expect("installed");
+            let flags = crate::io::fcntl_getfd(&descriptor).map(drop);
+            let status = crate::fs::fcntl_getfl(&descriptor).map(drop);
+            let copy = crate::io::dup(&descriptor).map(drop);
+            (flags, status, copy)
+        })
+        .join()
+        .expect("the thread ended");
+        assert_eq!(answers, (Ok(()), Err(Errno::NOSYS), Err(Errno::NOSYS)));
     }
 
     #[test]
