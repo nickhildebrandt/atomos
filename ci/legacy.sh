@@ -1664,6 +1664,10 @@ check_dependency_direction() {
         # Option 119's names read and written by DNS's one codec (decision
         # 0271).
         "atomos-dhcp: atomos-dns atomos-error"
+        # CBOR, read and written once (decision 0322): what authenticators,
+        # WebAuthn's attestation objects, COSE's keys and atomos's own
+        # evidence are written in. It does no input or output: a leaf.
+        "atomos-cbor:"
         # DNS's wire format, read and written once (decision 0271): names
         # and their compression, the header, questions, records and a
         # transaction signature's framing, for every crate that speaks DNS.
@@ -11082,6 +11086,17 @@ CORE_PATHS=(
     "crates/atomos-pppoe/src/ppp/chap.rs"
     "crates/atomos-pppoe/src/negotiation.rs"
     "crates/atomos-network-pppoe/src/authentication.rs"
+    # A reader of what comes from outside (M0.17): CBOR, which every crate
+    # that reads an authenticator's message, a WebAuthn attestation object
+    # or a COSE key reads with (decision 0322), and the one writer of
+    # atomos's evidence in the deterministic form.
+    "crates/atomos-cbor/src/lib.rs"
+    "crates/atomos-cbor/src/float.rs"
+    "crates/atomos-cbor/src/form.rs"
+    "crates/atomos-cbor/src/map.rs"
+    "crates/atomos-cbor/src/read.rs"
+    "crates/atomos-cbor/src/value.rs"
+    "crates/atomos-cbor/src/write.rs"
     # A reader of what comes from outside (M0.17): DNS's wire format, which
     # every crate that speaks DNS reads with (decision 0271) -- a resolver's,
     # a zone's primary's and a responder's on the link.
