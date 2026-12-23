@@ -365,6 +365,21 @@ mod tests {
                  in the index",
                 "  FAIL  the rule of \u{a7}5d.48 read no file: none of crates/ is in the index",
                 "  FAIL  the rule of \u{a7}5d.49 read no file: none of crates/ is in the index",
+                "  FAIL  the rule of \u{a7}7a.1 read no file: none of CONTRIBUTING.md, ci/, \
+                 crates/, docs/QUESTIONS.md, docs/decisions/, docs/desktop/rules.md, \
+                 docs/escapes.md, docs/measurements/, docs/planning/decided.md, \
+                 docs/planning/roadmap.md, docs/specification/, fuzz/Cargo.lock, fuzz/Cargo.toml, \
+                 fuzz/README.md, fuzz/corpus/, fuzz/dict/, fuzz/targets/ is in the index",
+                "  FAIL  the rule of \u{a7}7a.2 read no file: none of CONTRIBUTING.md, ci/, \
+                 crates/, docs/QUESTIONS.md, docs/decisions/, docs/desktop/rules.md, \
+                 docs/escapes.md, docs/measurements/, docs/planning/decided.md, \
+                 docs/planning/roadmap.md, docs/specification/, fuzz/Cargo.lock, fuzz/Cargo.toml, \
+                 fuzz/README.md, fuzz/corpus/, fuzz/dict/, fuzz/targets/ is in the index",
+                "  FAIL  the rule of \u{a7}7a.10 read no file: none of CONTRIBUTING.md, ci/, \
+                 crates/, docs/QUESTIONS.md, docs/decisions/, docs/desktop/rules.md, \
+                 docs/escapes.md, docs/measurements/, docs/planning/decided.md, \
+                 docs/planning/roadmap.md, docs/specification/, fuzz/Cargo.lock, fuzz/Cargo.toml, \
+                 fuzz/README.md, fuzz/corpus/, fuzz/dict/, fuzz/targets/ is in the index",
                 "  FAIL  the rule of \u{a7}13 read no file: none of \
                  crates/atomos-config/data/program-controls.tab, \
                  crates/atomos-config/data/program-behaviour.py, \
@@ -431,7 +446,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("16 rule(s) over 10 file(s) of the index: 0 finding(s)"),
+            said.contains("19 rule(s) over 10 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");
