@@ -75,7 +75,7 @@ pub(crate) const DATABASES: [&str; 4] = [PASSWD, GROUP, SHADOW, GSHADOW];
 /// What a locked account's password field holds.
 ///
 /// Not a hash nobody knows — a single `!`, which no hash can produce, so that
-/// `passwd -S` says `L` and every tool that reads the file agrees.
+/// every tool that reads the file calls the account locked.
 const LOCKED: &str = "!";
 
 /// The shell an account that is not for a person gets.

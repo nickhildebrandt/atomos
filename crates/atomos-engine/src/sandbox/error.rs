@@ -59,18 +59,18 @@ pub enum Error {
         status: String,
     },
 
-    /// A file a recipe's programs made is set-user-ID or set-group-ID, and
-    /// its recipe does not declare it: an owner and a set-ID bit enter a
-    /// result only as the recipe's data (roadmap M24.6).
+    /// A recipe declares a file set-user-ID or set-group-ID, which no file
+    /// of an image is (decision 0325): a recipe's declaration is an owner
+    /// and a mode, and a privilege is given otherwise.
     #[error(
-        "the recipe's programs made /{path} {what}, which its recipe does not declare: an owner \
-         or a set-ID bit enters a result only as the recipe's own data (roadmap M24.6). Declare \
-         the path's owner and mode, or build with the project's own switch that leaves the bit off"
+        "the recipe declares /{path} {what}, and no file of an image raises a privilege \
+         (decision 0325): declare its mode without the bit, and give what needs the privilege a \
+         service of its own whose manifest grants the capability it needs"
     )]
-    Undeclared {
-        /// The path, in the result.
+    DeclaredSetId {
+        /// The path declared.
         path: String,
-        /// Which bit it has.
+        /// Which bits the declaration has.
         what: &'static str,
     },
 

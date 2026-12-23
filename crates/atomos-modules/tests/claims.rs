@@ -76,6 +76,17 @@ fn holds(image: &Rootfs, check: &Check) -> Option<bool> {
         Check::FileGroup { path, group } => {
             named(image, not_a_link(path)?.owner.gid, "/etc/group", group)
         }
+        // As the daemon reads it: the account's password field begins with
+        // `!` or `*`. An account no module wrote -- root, base-passwd's --
+        // is the booted machine's to answer.
+        Check::PasswordLocked { account } => text("/etc/shadow")?.lines().find_map(|line| {
+            let mut fields = line.split(':');
+            (fields.next() == Some(account.as_str())).then(|| {
+                fields
+                    .next()
+                    .is_some_and(|field| field.starts_with(['!', '*']))
+            })
+        }),
         _ => None,
     }
 }
@@ -119,6 +130,7 @@ fn kind(check: &Check) -> &'static str {
         Check::SymlinkTargetEndsWith { .. } => "link",
         Check::FileMode { .. } => "mode",
         Check::FileOwner { .. } | Check::FileGroup { .. } => "owner",
+        Check::PasswordLocked { .. } => "password",
         _ => "other",
     }
 }
@@ -158,11 +170,50 @@ fn every_file_claim_holds_for_the_files_the_modules_write() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    for kind in ["contents", "path", "link", "owner"] {
+    for kind in ["contents", "path", "link", "owner", "password"] {
         assert!(kinds.contains(kind), "no {kind} claim was asked: {kinds:?}");
     }
     assert!(
         asked >= 20,
         "only {asked} file claims were asked: the examples stopped reaching the modules"
     );
+}
+
+/// Verifies: REQ-SEC-3. Technique: partition over the examples, and a
+/// planted file the rule must name. Oracle: the audit's own rule
+/// (`audit::no_file_raises_a_privilege`).
+#[test]
+fn no_file_of_an_example_image_raises_a_privilege() {
+    // Every example machine that builds in process: no file the modules
+    // write is set-user-ID or set-group-ID or carries capabilities (decision
+    // 0325). The laptop's account joins a group a package makes, and the
+    // studio's site backup needs keys `atomos build` makes in the vault; the
+    // image's audit asks the same of every file of every image, once its
+    // packages are in.
+    let mut last = None;
+    for example in [
+        "ci/runner.atomos.yaml",
+        "lobby/kiosk01.atomos.yaml",
+        "office/files.atomos.yaml",
+        "office/gw01.atomos.yaml",
+        "studio/desk.atomos.yaml",
+    ] {
+        let (_, image) = common::example(example);
+        assert!(image.len() > 100, "{example}: the modules wrote the image");
+        if let Err(raising) = atomos_engine::audit::no_file_raises_a_privilege(&image) {
+            panic!("{example}: {}", atomos_error::said(&raising));
+        }
+        last = Some(image);
+    }
+    // A module that wrote one would be named: the check can fail.
+    let mut image = last.expect("an example");
+    image
+        .write("/usr/local/bin/elevates", b"\x7fELF", 0o4755)
+        .expect("written");
+    let Err(atomos_engine::audit::Carries::RaisesPrivilege { path, .. }) =
+        atomos_engine::audit::no_file_raises_a_privilege(&image)
+    else {
+        panic!("a set-user-ID file a module wrote");
+    };
+    assert_eq!(path, "/usr/local/bin/elevates");
 }

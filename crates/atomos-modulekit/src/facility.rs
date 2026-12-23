@@ -63,8 +63,11 @@ pub const BUILD_DIRECTORY: &str = "/build";
 pub const OUTPUT_DIRECTORY: &str = "/out";
 
 /// Who owns a path of a recipe's output, and its mode, as the recipe says
-/// it: the one way an owner other than root, a set-user-ID or set-group-ID
-/// bit, enters a result (roadmap M24.6).
+/// it: the one way an owner other than root enters a result (roadmap M24.6).
+/// No file is declared set-user-ID or set-group-ID: no file of an image
+/// raises a privilege (decision 0325). A directory may be declared
+/// set-group-ID, which hands its group on to what is made in it and raises
+/// nothing.
 ///
 /// A recipe's programs cannot give a file away themselves: the user
 /// namespace they run in maps the person building, as root, and no other id,
