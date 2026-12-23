@@ -72,6 +72,7 @@ mod provider;
 mod radios;
 mod read_cost;
 mod scanners;
+mod service_manager;
 mod settling;
 mod signer;
 mod systemd;
@@ -300,6 +301,12 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         Some("confinement") => exited("confinement", confinement::asked(rest)),
+        // systemd's manager asked through atomos's one client of it, its
+        // answers as `systemctl show` writes them (D-20261223-0653).
+        Some("service-manager") => exited(
+            "service-manager",
+            service_manager::asked(atomos_dbus::address::SYSTEM_BUS, rest),
+        ),
         // The world's time servers' requests, handed on to them once the
         // world's clock was set (decision 0132).
         Some("serve-time") => probe::clock::serve_time(rest),

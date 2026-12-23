@@ -38,6 +38,9 @@ atomos-namespace = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# systemd's manager asked whether the machine is virtual, through the one
+# client of it.
+atomos-systemd-client = { workspace = true }
 # The power service's state, asked over its Varlink socket (decision 0136).
 atomos-varlink = { workspace = true }
 # The version `--version` prints (decision 0068).

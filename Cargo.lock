@@ -682,12 +682,12 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-testkit",
  "atomos-version",
  "atomos-wayland",
  "atomos-wayland-protocols",
  "gtk4",
- "hex",
  "input",
  "libadwaita",
  "proptest",
@@ -808,10 +808,10 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-namespace",
- "atomos-peer",
  "atomos-shell-interface",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-testkit",
  "atomos-version",
  "gio",
@@ -836,6 +836,7 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-testkit",
  "atomos-version",
  "hex",
@@ -849,7 +850,7 @@ name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
  "atomos-namespace",
- "atomos-peer",
+ "atomos-systemd-client",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -1363,7 +1364,6 @@ name = "atomos-greeter"
 version = "0.1.0"
 dependencies = [
  "atomos-compositor",
- "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
@@ -1378,6 +1378,7 @@ dependencies = [
  "atomos-shell-model",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -1628,6 +1629,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-testkit",
  "atomos-vault",
  "atomos-version",
@@ -1708,6 +1710,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -2202,6 +2205,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-peer",
+ "atomos-systemd-client",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -2392,6 +2396,7 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -2884,6 +2889,7 @@ dependencies = [
  "atomos-power",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -3124,6 +3130,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-systemd-client"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
@@ -3151,6 +3172,7 @@ dependencies = [
  "atomos-config",
  "atomos-confinement",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-dhcp",
  "atomos-dns",
  "atomos-dyndns",
@@ -3173,6 +3195,7 @@ dependencies = [
  "atomos-signer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-time",

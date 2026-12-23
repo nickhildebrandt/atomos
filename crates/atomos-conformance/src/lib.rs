@@ -95,6 +95,7 @@ pub mod target_gates;
 mod temporary_code;
 mod test_code;
 mod testing;
+mod transient;
 mod unsafety;
 mod window_waits;
 mod workspace;
@@ -366,6 +367,7 @@ pub const RULES: &[Rule] = &[
     order::IMPORTS,
     owners::RULE,
     starters::RULE,
+    transient::RULE,
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
@@ -592,6 +594,7 @@ mod tests {
         "C-FORM-4",
         "C-OWNERS-1",
         "C-PROCESS-2",
+        "C-PROCESS-3",
         "C-YAML-1",
         "C-SECRET-1",
         "C-MOTION-1",

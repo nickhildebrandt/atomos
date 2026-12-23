@@ -32,6 +32,8 @@ atomos-confinement = { workspace = true }
 # program alone enables it, which the `deps` stage's rule C-CRYPTO-2
 # holds (decision 0074).
 atomos-cryptography = { features = ["audit"], workspace = true }
+# The system bus, which systemd's manager is asked on (`service-manager`).
+atomos-dbus = { workspace = true }
 # DHCP's messages, read and written by the one codec the machine's client
 # speaks (decision 0137): the server a breaker and the prober run, and the
 # flood's discoveries and the offers they are answered with.
@@ -101,6 +103,10 @@ atomos-signer = { workspace = true }
 # (`clock_settime(2)`) and marked synchronised (`clock_adjtime(2)`).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# systemd's manager asked through atomos's one client of it
+# (`service-manager`), whose answers a QEMU test holds to systemd's own
+# tools (D-20261223-0653).
+atomos-systemd-client = { workspace = true }
 # The world file the prober is handed and the line the claims are written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the build that writes them; and the slice the test's own

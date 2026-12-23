@@ -283,6 +283,7 @@ crates/atomos-dbus/src/peer_to_peer.rs	Duration::from_millis(50)	the deadline an
 crates/atomos-dbus/tests/bus.rs	Duration::from_millis(200)	the deadline a call is given, which the client is to end the call at, and the error to name
 crates/atomos-dbus/tests/refusals.rs	Duration::from_millis(200)	the deadline an opening or a send is given, which the client is to end it at, and the error to name
 crates/atomos-dbus/tests/refusals.rs	Duration::from_secs(2)	a deadline the error says, which its text is held to
+crates/atomos-systemd-client/tests/transports.rs	Duration::from_millis(50)	the deadline a call, or the wait for a job's end, is given, which the client is to end it at, and the error to name
 crates/atomos-replication/src/clock.rs	Duration::from_secs(15)	a span a moment is moved by and measured back
 crates/atomos-replication/src/clock.rs	Duration::from_secs(90)	a moment on the boot clock, ninety seconds after boot
 crates/atomos-replication/src/interval.rs	Duration::from_mins(15)	the interval expected of a copy at another site

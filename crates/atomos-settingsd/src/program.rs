@@ -75,6 +75,7 @@ use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
 use atomos_syscall_process::Errno;
+use atomos_systemd_client::manager;
 use atomos_varlink::connection::{self as varlink, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message as VarlinkMessage};
 
@@ -1088,14 +1089,8 @@ fn conditions(
     };
     let active = session_property(system, "Active").map_err(system_bus)?;
     let locked = session_property(system, "LockedHint").map_err(system_bus)?;
-    let virtual_machine = system
-        .property(
-            logind::SYSTEMD,
-            logind::SYSTEMD_PATH,
-            logind::SYSTEMD_MANAGER,
-            "Virtualization",
-            ANSWER,
-        )
+    let virtual_machine = manager::virtualisation()
+        .and_then(|call| call.on(system, ANSWER))
         .map_or_else(
             |error| {
                 say(
@@ -1108,7 +1103,7 @@ fn conditions(
                 );
                 false
             },
-            |value| value.string().is_some_and(logind::virtual_machine),
+            |virtualisation| logind::virtual_machine(&virtualisation),
         );
     Ok(Conditions {
         active,

@@ -61,6 +61,9 @@ atomos-programs = { workspace = true }
 # test, SIGTERM sent to the program it started and a descriptor polled.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The person's service manager asked what a caller's unit is, and to end
+# the graphical session, through the one client of systemd's manager.
+atomos-systemd-client = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
@@ -69,9 +72,6 @@ atomos-wayland = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { features = ["server"], workspace = true }
-# A byte of a unit's name escaped in its object's path, as systemd writes
-# it: the one place bytes are written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }

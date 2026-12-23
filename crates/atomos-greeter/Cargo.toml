@@ -62,9 +62,6 @@ gtk = { workspace = true }
 # of the test's: the window told it is suspended and back, as greeter mode
 # serves it.
 atomos-compositor = { workspace = true }
-# The error a session's start fails with, which the real daemon's tests
-# play.
-atomos-dbus = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the window tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
@@ -80,6 +77,9 @@ atomos-login = { workspace = true }
 atomos-password-policy = { workspace = true }
 # The descriptor a test hands the built program, as the compositor does.
 atomos-syscall = { workspace = true }
+# The error a session's start fails with, which the real daemon's tests
+# play: the one client's of systemd's manager.
+atomos-systemd-client = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35), and whether the run
 # compares with its golden files or blesses them, the one reading of
 # `ATOMOS_BLESS` (§5d rule 32).

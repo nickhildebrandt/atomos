@@ -23,8 +23,8 @@
 //! (`ControlGroup`), which must be the group the caller's names -- a group
 //! of the unit's name the caller made elsewhere in the person's tree is
 //! refused --, and describes it by its name ([`manager::unit`],
-//! [`manager::described`]): whether it is transient, its file and its
-//! drop-ins, which only the manager knows.
+//! [`atomos_systemd_client::unit::described`]): whether it is transient,
+//! its file and its drop-ins, which only the manager knows.
 
 use std::os::fd::OwnedFd;
 use std::path::Path;
@@ -33,7 +33,8 @@ use atomos_console_model::unit;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
-use atomos_peer::unit::Unit;
+use atomos_systemd_client::service;
+use atomos_systemd_client::unit::Unit;
 
 use crate::manager;
 
@@ -116,11 +117,13 @@ pub fn identify(
     // The manager's own word on where it runs that unit: the caller's group
     // is that unit's -- the manager's slices and the unit -- never a group
     // of the same name the caller made elsewhere in the person's tree.
-    let group = manager::property(connection, &object, manager::SERVICE, "ControlGroup")?;
-    if group.string() != Some(in_the_manager(user, &placed).as_str()) {
+    let group = manager::property(connection, &object, &service::CONTROL_GROUP)?;
+    if group != in_the_manager(user, &placed) {
         return Err(Refusal::Elsewhere { unit: placed.unit });
     }
-    let unit = manager::described(connection, &object)?;
+    let unit = atomos_systemd_client::unit::described(&object)
+        .and_then(|call| call.on(connection, manager::PATIENCE))
+        .map_err(manager::Error::from)?;
     unit::console(&unit, &atomos_peer::unit::app_unit(unit::CONSOLE_ID))?;
     // R22.35: the process placed is still there after the check.
     if atomos_syscall::process::pidfd_ended(&process) != Ok(false) {

@@ -846,10 +846,14 @@ mod tests {
     /// than a person's.
     #[test]
     fn an_app_told_by_a_transient_unit_is_kept_in_no_table() {
-        let scope = atomos_peer::unit::Unit {
+        let scope = atomos_systemd_client::unit::Unit {
             id: "app-org.example.Kiosk-1.scope".to_owned(),
+            load_state: atomos_systemd_client::unit::LoadState::Loaded,
+            active_state: atomos_systemd_client::unit::ActiveState::Active,
+            sub_state: "running".to_owned(),
             transient: true,
-            ..atomos_peer::unit::Unit::default()
+            fragment: String::new(),
+            drop_ins: Vec::new(),
         };
         let key = Key::new(Subject::app(&scope).unwrap(), Resource::Location, None).unwrap();
         for origin in [Origin::Person, Origin::Project(Machine::WithoutPerson)] {

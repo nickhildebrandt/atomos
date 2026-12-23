@@ -60,14 +60,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{
-    self, BUS, BUS_PATH, Connection, NAME_HAS_NO_OWNER, NO_REPLY, REPLY_TIMEOUT, SERVICE_UNKNOWN,
+    self, Connection, NAME_HAS_NO_OWNER, NO_REPLY, REPLY_TIMEOUT, SERVICE_UNKNOWN,
 };
-use atomos_dbus::matching::{self, MatchRule};
-use atomos_dbus::message::{self, Kind, Message};
 use atomos_journal::Priority;
+use atomos_systemd_client::Call;
+use atomos_systemd_client::manager::{self, Job, Mode};
 
-use crate::ending::{MANAGER_INTERFACE, MANAGER_PATH};
-use crate::interfaces::callers::MANAGER;
 use crate::session::{Screen, Session};
 
 /// The longest the start waits for the person's service manager to come
@@ -84,15 +82,12 @@ pub const NESTED: &str = "not the session's display server, nested in it: the pe
 /// Why the session's start could not be asked.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The bus failed, or the manager refused.
+    /// The bus failed.
     #[error("the session's bus failed")]
     Bus(#[from] connection::Error),
-    /// The call could not be made.
-    #[error("the call could not be made")]
-    Message(#[from] message::Error),
-    /// The rule that follows the manager's name could not be made.
-    #[error("the rule that follows the manager's name could not be made")]
-    Rule(#[from] matching::Error),
+    /// The manager refused, or could not be asked.
+    #[error("the person's service manager refused it")]
+    Manager(#[from] atomos_systemd_client::Error),
     /// The manager did not come onto the bus within `bound`, the wait's.
     #[error(
         "the person's service manager did not come onto the session's bus within {} s",
@@ -151,50 +146,18 @@ impl Interlock {
 ///
 /// # Errors
 ///
-/// [`message::Error`] where the call cannot be made, `target` breaking a
-/// string's rules.
-pub fn start_call(target: &str) -> Result<Message, message::Error> {
-    Message::method_call(MANAGER_PATH, "StartUnit")?
-        .with_interface(MANAGER_INTERFACE)?
-        .with_destination(MANAGER)?
-        .with_body(vec![target.into(), "replace".into()])
-}
-
-/// The bus's word that the manager's name changed owner.
-///
-/// # Errors
-///
-/// [`matching::Error`] where a name breaks its grammar, which none here
-/// does.
-fn coming() -> Result<MatchRule, matching::Error> {
-    MatchRule::new()
-        .kind(Kind::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
-        .member("NameOwnerChanged")?
-        .path(BUS_PATH)?
-        .argument(0, MANAGER)
-}
-
-/// Whether `message` is the bus's word that somebody holds the manager's
-/// name now.
-fn came(message: &Message) -> bool {
-    message.kind() == Kind::Signal
-        && message.sender().map(ToString::to_string).as_deref() == Some(BUS)
-        && message.member().map(ToString::to_string).as_deref() == Some("NameOwnerChanged")
-        && matches!(
-            message.body(),
-            Ok([name, _, owner]) if name.string() == Some(MANAGER)
-                && owner.string().is_some_and(|owner| !owner.is_empty())
-        )
+/// [`atomos_systemd_client::Error::Message`] where the call cannot be made,
+/// `target` breaking a string's rules.
+pub fn start_call(target: &str) -> Result<Call<Job>, atomos_systemd_client::Error> {
+    manager::start_unit(target, Mode::Replace)
 }
 
 /// Whether `error` is the bus's word that nobody holds the manager's name,
 /// or that its holder left with the call in flight.
-fn unheld(error: &connection::Error) -> bool {
+fn unheld(error: &atomos_systemd_client::Error) -> bool {
     matches!(
         error,
-        connection::Error::Refused { name, .. }
+        atomos_systemd_client::Error::Refused { name, .. }
             if name == SERVICE_UNKNOWN || name == NAME_HAS_NO_OWNER || name == NO_REPLY
     )
 }
@@ -245,12 +208,17 @@ fn started(
     say: &mut impl FnMut(Priority, &str),
 ) -> Result<Started, Error> {
     let mut connection = Connection::open(address, REPLY_TIMEOUT)?;
-    connection.add_match(&coming()?, REPLY_TIMEOUT)?;
-    let call = start_call(target)?;
+    connection.add_match(&manager::owner_changed()?, REPLY_TIMEOUT)?;
     let mut waiting: Option<Instant> = None;
     loop {
-        if connection.name_owner(MANAGER, REPLY_TIMEOUT)?.is_some() {
-            match interlock.unless_closed(|| connection.call(&call, REPLY_TIMEOUT)) {
+        let held = match manager::owner()?.on(&mut connection, REPLY_TIMEOUT) {
+            Ok(_owner) => true,
+            Err(error) if unheld(&error) => false,
+            Err(error) => return Err(error.into()),
+        };
+        if held {
+            let call = start_call(target)?;
+            match interlock.unless_closed(|| call.on(&mut connection, REPLY_TIMEOUT)) {
                 None => return Ok(Started::Closed),
                 Some(Ok(_job)) => return Ok(Started::Asked),
                 // Gone between the question and the answer: waited for again.
@@ -276,7 +244,10 @@ fn started(
             if left.is_zero() {
                 return Err(Error::NoManager { bound });
             }
-            if connection.receive(left)?.is_some_and(|said| came(&said)) {
+            if connection
+                .receive(left)?
+                .is_some_and(|said| manager::came(&said))
+            {
                 break;
             }
         }
@@ -311,13 +282,13 @@ pub fn begin<S: Screen>(
 #[cfg(test)]
 mod tests {
     use atomos_dbus::connection;
-    use atomos_dbus::message::Message;
 
-    use super::{Interlock, MANAGER, came, coming, start_call, unheld};
+    use super::{Interlock, start_call, unheld};
 
     #[test]
     fn the_call_starts_the_session_s_target_in_the_person_s_manager() {
         let call = start_call("atomos-desktop.target").expect("a call");
+        let call = call.message();
         assert_eq!(
             call.path().map(ToString::to_string).as_deref(),
             Some("/org/freedesktop/systemd1")
@@ -332,7 +303,7 @@ mod tests {
         );
         assert_eq!(
             call.destination().map(ToString::to_string).as_deref(),
-            Some(MANAGER)
+            Some("org.freedesktop.systemd1")
         );
         assert_eq!(
             call.body().expect("its body"),
@@ -340,41 +311,14 @@ mod tests {
         );
     }
 
-    /// The bus's `NameOwnerChanged` of `name`, from `sender`, to `owner`.
-    fn owner_changed(sender: &str, name: &str, owner: &str) -> Message {
-        Message::signal(
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "NameOwnerChanged",
-        )
-        .and_then(|signal| signal.with_sender(sender))
-        .and_then(|signal| signal.with_body(vec![name.into(), "".into(), owner.into()]))
-        .expect("a signal")
-    }
-
-    #[test]
-    fn the_manager_came_where_the_bus_says_its_name_is_held() {
-        let rule = coming().expect("a rule");
-        let held = owner_changed("org.freedesktop.DBus", MANAGER, ":1.7");
-        assert!(came(&held));
-        assert!(rule.matches(&held));
-        // Its release, another name, or a sender that is not the bus: not
-        // its coming.
-        assert!(!came(&owner_changed("org.freedesktop.DBus", MANAGER, "")));
-        assert!(!came(&owner_changed(
-            "org.freedesktop.DBus",
-            "org.example.Other",
-            ":1.7"
-        )));
-        assert!(!came(&owner_changed(":1.9", MANAGER, ":1.7")));
-        assert!(!came(&start_call("a.target").expect("a call")));
-    }
-
     #[test]
     fn nobody_holds_the_name_where_the_bus_refuses_it_so() {
-        let refused = |name: &str| connection::Error::Refused {
-            name: name.to_owned(),
-            text: String::from("nobody"),
+        // As the client reads the bus's refusal: the one way.
+        let refused = |name: &str| {
+            atomos_systemd_client::Error::from(connection::Error::Refused {
+                name: name.to_owned(),
+                text: String::from("nobody"),
+            })
         };
         assert!(unheld(&refused(
             "org.freedesktop.DBus.Error.ServiceUnknown"
@@ -384,7 +328,9 @@ mod tests {
             "org.freedesktop.DBus.Error.NameHasNoOwner"
         )));
         assert!(!unheld(&refused("org.freedesktop.systemd1.NoSuchUnit")));
-        assert!(!unheld(&connection::Error::Closed));
+        assert!(!unheld(&atomos_systemd_client::Error::from(
+            connection::Error::Closed
+        )));
     }
 
     #[test]

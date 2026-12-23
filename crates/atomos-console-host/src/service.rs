@@ -37,6 +37,8 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::value::Value;
 use atomos_journal::Priority;
+use atomos_systemd_client::service::{self, MainEnded};
+use atomos_systemd_client::unit::UnitPath;
 
 use crate::caller;
 use crate::inspect::{self, Kernel};
@@ -84,7 +86,7 @@ pub struct Settings {
 
 /// The shells the service started whose main process runs: each unit's
 /// name by its object, which the manager's signals name.
-type Shells = BTreeMap<String, String>;
+type Shells = BTreeMap<UnitPath, String>;
 
 /// Serves on `connection` until no call came for `settings.idle` and no
 /// shell it started runs, or the bus closed the connection, as it does
@@ -98,10 +100,8 @@ pub fn run(connection: &mut Connection, settings: &Settings) -> Result<(), Error
     match serve(connection, settings) {
         // The session ended: the bus closed the connection, at whichever
         // step the service was.
-        Err(
-            Error::Bus(connection::Error::Closed)
-            | Error::Manager(manager::Error::Call(connection::Error::Closed)),
-        ) => Ok(()),
+        Err(Error::Bus(connection::Error::Closed)) => Ok(()),
+        Err(Error::Manager(error)) if error.closed() => Ok(()),
         served => served,
     }
 }
@@ -117,7 +117,7 @@ fn serve(connection: &mut Connection, settings: &Settings) -> Result<(), Error> 
     // ends are said by this one.
     let mut shells = Shells::new();
     for unit in manager::shells(connection)? {
-        let object = manager::object_of(&unit);
+        let object = UnitPath::of(&unit);
         manager::watch(connection, &object)?;
         shells.insert(object, unit);
     }
@@ -155,11 +155,11 @@ fn serve(connection: &mut Connection, settings: &Settings) -> Result<(), Error> 
                 }
             }
             Kind::Signal => {
-                if let Some((object, code, status)) = manager::main_ended(&message, &systemd)
-                    && let Some(unit) = shells.remove(&object)
+                if let Some(ended) = MainEnded::read(&message, &systemd)
+                    && let Some(unit) = shells.remove(&ended.unit)
                 {
-                    manager::unwatch(connection, &object)?;
-                    exited(connection, &unit, code, status)?;
+                    manager::unwatch(connection, &ended.unit)?;
+                    exited(connection, &unit, ended.code, ended.status)?;
                 }
             }
             _ => {}
@@ -217,12 +217,11 @@ fn state_of(connection: &mut Connection, unit: &str) -> Result<Shell, Error> {
     let Some(path) = manager::unit(connection, unit)? else {
         return Ok(Shell::Gone);
     };
-    let mut read = |name: &str| manager::property(connection, &path, manager::SERVICE, name);
-    let main = read("MainPID")?.uint32();
-    let code = read("ExecMainCode")?.int32();
-    let status = read("ExecMainStatus")?.int32();
-    Ok(match (main, code, status) {
-        (Some(0), Some(code @ 1..), Some(status)) => Shell::Ended(code, status),
+    let main = manager::property(connection, &path, &service::MAIN_PID)?;
+    let code = manager::property(connection, &path, &service::EXEC_MAIN_CODE)?;
+    let status = manager::property(connection, &path, &service::EXEC_MAIN_STATUS)?;
+    Ok(match (main, code) {
+        (0, code @ 1..) => Shell::Ended(code, status),
         _ => Shell::Runs,
     })
 }
@@ -305,13 +304,14 @@ fn open(
     let mut random = [0; 16];
     atomos_syscall_process::random::fill(&mut random).map_err(|error| failed(&error))?;
     let unit = shell::unit_name(random);
-    let object = manager::object_of(&unit);
+    let object = UnitPath::of(&unit);
     // Watched before it starts, so that no end comes unseen; the signals
     // that came while the start was waited for are on `deferred`, read
     // once it is among the shells.
     manager::watch(connection, &object).map_err(|error| failed(&error))?;
     let started = shell::start_unit(&request, &unit, &terminal.path(), &settings.shell)
-        .and_then(|start| manager::start(connection, &start, deferred, systemd));
+        .map_err(manager::Error::from)
+        .and_then(|start| manager::start(connection, start, deferred, systemd));
     if let Err(error) = started {
         let _ = manager::unwatch(connection, &object);
         return Err(failed(&error));

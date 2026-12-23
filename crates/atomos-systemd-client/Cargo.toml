@@ -1,0 +1,39 @@
+[package]
+name = "atomos-systemd-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "systemd's service manager as atomos asks it over D-Bus: each method of org.freedesktop.systemd1 atomos calls, as a message and the typed reading of its answer for any transport, its units' properties and signals typed, a unit's object path escaped once, and its refusals as errors"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[dependencies]
+# The messages, their values and match rules, and the two synchronous
+# transports a call is made over: the bus and the manager's private
+# socket (decision 0150).
+atomos-dbus = { workspace = true }
+# An escaped byte of a unit's object path, in the lower-case hexadecimal
+# systemd writes it in (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The name the tests' manager takes on their bus, a standard's, as a bus
+# is asked for one (decision 0319).
+atomos-namespace = { workspace = true }
+# A pidfd of a process the tests start.
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# A bus of the test's own, and the timeouts a test waits by (§5d rules 31
+# and 35).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true
