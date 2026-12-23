@@ -1,9 +1,18 @@
 == /etc/dbus-1/system.d/atomos-wpa-supplicant.conf  file, 0644, 0:0
 <?xml version="1.0"?>
-<!-- Written by atomos: wpa_supplicant runs as a user of its own (decision 0243). -->
+<!-- Written by atomos: who holds and who calls wpa_supplicant on the system bus (decision 0243, point 9). -->
 <busconfig>
+  <policy context="default">
+    <deny own="fi.w1.wpa_supplicant1"/>
+    <deny send_destination="fi.w1.wpa_supplicant1"/>
+    <deny receive_sender="fi.w1.wpa_supplicant1" receive_type="signal"/>
+  </policy>
   <policy user="atomos-wpa-supplicant">
     <allow own="fi.w1.wpa_supplicant1"/>
+  </policy>
+  <policy user="root">
+    <allow send_destination="fi.w1.wpa_supplicant1"/>
+    <allow receive_sender="fi.w1.wpa_supplicant1" receive_type="signal"/>
   </policy>
 </busconfig>
 == /etc/group  file, 0644, 0:0

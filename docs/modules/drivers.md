@@ -143,11 +143,28 @@ What it holds to:
   written through the [unit module](systemd-unit.md)'s `run_as`, that names
   the user and hands it the two capabilities the hardening keeps
   (`AmbientCapabilities=`), its group staying Debian's `netdev`, in which its
-  control sockets are made; and a bus policy,
-  `/etc/dbus-1/system.d/atomos-wpa-supplicant.conf`, that lets that user
-  hold `fi.w1.wpa_supplicant1` and ask the bus for nothing else. Who may
-  call it stays Debian's policy's -- root, which NetworkManager runs as, and
-  `netdev` -- until the atomos Network Manager takes NetworkManager's place.
+  control sockets are made.
+- **And called by what drives the radio alone** (decision 0243, point 9,
+  amended 2026-12-23): the bus's policy for `fi.w1.wpa_supplicant1` is
+  atomos's, whole, in one file,
+  `/etc/dbus-1/system.d/atomos-wpa-supplicant.conf`, written by one
+  function from the list of what drives the radio in the image. Nobody but
+  those it names may hold the name, call it or hear its signals -- which
+  tell the networks in range, and so where the machine is; the supplicant's
+  user holds the name and asks the bus for nothing else; and NetworkManager,
+  which runs as root (Q-120), calls it and hears its signals. Debian's
+  policy for the name (`/usr/share/dbus-1/system.d/wpa_supplicant.conf`)
+  is never unpacked -- dpkg's filters keep it out, as [apt](apt.md#what-dpkg-leaves-out)
+  writes them -- since the bus merges every policy file into one set of
+  rules and applies a group's or a user's after the default context's:
+  Debian's lets root hold the name and every member of `netdev` call it, a
+  group no account of an atomos machine is in, and so a grant nobody
+  declared, which would override atomos's denial. On an image without
+  `wifi`, where NetworkManager may bring `wpasupplicant` all the same, no
+  policy names the supplicant, so nobody may hold or call its name: the
+  supplicant runs only where a radio is named. The atomos Network Manager's engine joins the list behind
+  `network-manager-preview` (M21.12), and takes NetworkManager's place at
+  the switch (M21.27).
 
 ## Cut to atomos
 
@@ -170,10 +187,15 @@ radios, through an access point the test stands for — and what that costs,
 nothing, is [measurement 0064](../measurements/0064-a-radio-of-its-own.md).
 
 Taken since (2026-12-21, decision 0243): running it as an account of its
-own. Debian's bus policy lets only root own its name, so a policy of
-atomos's own, beside Debian's, lets the account own it too; Debian's file
-is left as it is (§12a), and NetworkManager reaches the supplicant as
-before.
+own, with a policy of atomos's own that lets the account own its name.
+
+Taken since (2026-12-23, decision 0243 point 9 amended): who may call it.
+Debian's bus policy (`2:2.10-24+deb13u2`, read from the package) lets root
+own the name, and root and the group `netdev` call it and hear its signals
+-- by `send_destination` and by `send_interface` alone, the second a grant to
+any destination. atomos's policy says the whole of it, for what drives the
+radio alone, and Debian's is left out by dpkg's filters, which [§12a](../../CONTRIBUTING.md#neutralise-never-delete)
+counts as no removal; NetworkManager reaches the supplicant as before. **Checked:** 2026-12-23
 
 ## Tests
 
@@ -190,6 +212,8 @@ records what it is asked:
 | `the_same_categories_in_a_different_order_are_the_same_step` | L1 | Order does not change the key; a different set does |
 | `a_wireless_card_is_told_the_country_the_configuration_implies`, `nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card`, `the_country_reaches_the_key_only_where_it_decides_something`, `a_step_that_lost_its_country_falls_back_to_the_world_domain` | L1 | `Europe/Berlin` becomes `DE`; no file without `wifi`; `00` when nothing said |
 | `a_step_that_names_something_that_is_not_a_category_is_refused`, `a_step_with_nothing_in_it_says_so`, `a_tree_that_will_not_take_the_packages_says_so` | L1 | The refusals, each naming what was wrong |
+| `the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities` | L1 | Its account has no way in, its unit names the user and the two capabilities its hardening keeps, and its bus policy is held to its golden copy, `tests/golden/drivers/supplicant-policy.txt` (read against dbus-daemon(1)'s grammar and decision 0243): nobody but those named holds, calls or hears it, its user holds the name, NetworkManager as root calls it; nothing of it without a radio |
+| `tests/apt.rs`, "the one bus policy that names the supplicant is atomos's" | L2 | Over the network, by real dpkg: the wifi image's whole package set -- every package a step of the laptop example's plan installs, NetworkManager and `wpasupplicant` among them -- installed on a root laid from Debian's packages, and its drivers' step run, leave exactly one file among the bus's policies that names `fi.w1.wpa_supplicant1`, atomos's, and the supplicant with its bus activation file arrived. Run by the `mechanism` stage |
 | `every_package_a_category_names_is_a_package_debian_has` | oracle | Every name has a `Version:` record in a real package index (`apt-cache show`), and none of them depends, recursively, on `xserver-xorg-core` — Debian's own dependency graph asked, so a Mesa package that started depending on the X server is found rather than shipped. Run by the `mechanism` stage |
 | `what_a_project_without_consent_takes_is_free_by_debian_s_own_sections` | oracle | Nothing a category takes under `proprietary: false` is of a `non-free` section, what the firmware adds is all `non-free-firmware`, and what the codecs add is each refused without consent by its source or its own name (but `vainfo` and `vdpauinfo`): Debian's own records asked |
 
@@ -199,6 +223,7 @@ The claims, derived from the block and answered on the booted machine:
 | --- | --- | --- |
 | `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `firmware-intel-graphics`, `firmware-nvidia-graphics`, `alsa-ucm-conf`, `wpasupplicant` -- and, under `proprietary: false`, `libgl1-mesa-dri` for each graphics category |
 | `hardware:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
+| `hardware:wifi/supplicant_callers` | L3 | A process of nobody's in the group `netdev` that calls the supplicant for its interfaces (`busctl`, under `setpriv`) is refused by the bus: `Call failed: Access denied`, on its standard error (the claim kind `command-refused`). The bus judges a caller's groups as the kernel gives them (`SO_PEERGROUPS`), so the policy for the group is what is asked. Broken by Debian's grant to `netdev` written back beside atomos's policy and the bus reloaded, where the call is answered; mended by its removal |
 
 **Deliberately not claimed: that any hardware works.** A configuration names
 categories, not cards, and a claim that a card of an unknown chipset works is
@@ -212,7 +237,9 @@ machine on a wire that joins a WLAN too, with `wifi` and `audio`, as
 simulated ones, bound as the image ships; the access point the test stands
 for is another, bridged to the prober's wire, letting in with the passphrase
 the vault holds. Every claim holds — the radio's country, the supplicant
-confined and running, the network up on its radio with the vault's secret —
+confined and running, a member of `netdev` refused by the bus when it calls
+the supplicant, the network up on its radio with the vault's secret and
+joined by SAE, as NetworkManager asks the supplicant over the bus —
 and is broken and mended, and asked again after the machine's world was
 disturbed: a cable pulled on the WLAN's wire is the access point's uplink
 gone, and **the fault injection** is the access point itself off the air for

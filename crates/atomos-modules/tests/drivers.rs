@@ -517,15 +517,16 @@ fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
         hardening.contains("\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\n"),
         "{hardening}"
     );
-    let policy = text(SUPPLICANT_POLICY);
-    assert!(policy.starts_with("<?xml version=\"1.0\"?>\n"), "{policy}");
-    assert!(
-        policy.contains(
-            "<policy user=\"atomos-wpa-supplicant\">\n    <allow own=\"fi.w1.wpa_supplicant1\"/>\n  </policy>"
-        ),
-        "{policy}"
+    // Who may hold its name and who may call it is atomos's policy, whole:
+    // nobody but those it names; the supplicant's user holds the name and
+    // asks the bus for nothing else; and what drives the radio --
+    // NetworkManager, as root -- calls it and hears its signals. Held to its
+    // golden copy, read against dbus-daemon(1)'s grammar and decision 0243.
+    common::golden_text(
+        "the supplicant's bus policy",
+        "drivers/supplicant-policy",
+        &text(SUPPLICANT_POLICY),
     );
-    assert!(!policy.contains("send_"), "it asks nothing else: {policy}");
     // A machine without a wireless card has none of it.
     let (image, _) = build_asking_on(&sited_in("Europe/Berlin"), "hardware: [audio]\n");
     assert!(!image.exists(SUPPLICANT_USER) && !image.exists(SUPPLICANT_POLICY));

@@ -725,6 +725,7 @@ fn check(check: &Check) -> Vec<String> {
             listed("command-excludes", Some(needle), argv)
         }
         Check::CommandSucceeds { argv } => listed("command-succeeds", None, argv),
+        Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
         Check::PortReachableFrom { network, on, port } => {
             three("port-open", network, &port.written(), on)
         }
@@ -1265,6 +1266,16 @@ mod tests {
         assert_eq!(
             written,
             "area:facet\t2\thostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
+        );
+        // A refusal the same way: the words it is refused with, then the
+        // vector.
+        let written = write(&[claim(Check::CommandRefused {
+            argv: vec!["busctl".to_owned(), "call".to_owned()],
+            needle: "Access denied".to_owned(),
+        })]);
+        assert_eq!(
+            written,
+            "area:facet\t2\thostname:17\tcommand-refused\tAccess denied\tbusctl\tcall\n"
         );
     }
 
@@ -2364,6 +2375,23 @@ mod tests {
                     kind: PathKind::Anything,
                 }),
             },
+            Check::PathIs {
+                path: String::new(),
+                kind: PathKind::Anything,
+            },
+            Check::TimeZoneIs {
+                zone: String::new(),
+            },
+            Check::ConsoleKeymapIs {
+                layout: String::new(),
+            },
+        ]
+    }
+
+    /// One of every kind that is a command the machine runs, and what it
+    /// said or how it ended.
+    fn asked_of_a_command() -> Vec<Check> {
+        vec![
             Check::CommandOutputContains {
                 argv: Vec::new(),
                 needle: String::new(),
@@ -2372,16 +2400,10 @@ mod tests {
                 argv: Vec::new(),
                 needle: String::new(),
             },
-            Check::PathIs {
-                path: String::new(),
-                kind: PathKind::Anything,
-            },
             Check::CommandSucceeds { argv: Vec::new() },
-            Check::TimeZoneIs {
-                zone: String::new(),
-            },
-            Check::ConsoleKeymapIs {
-                layout: String::new(),
+            Check::CommandRefused {
+                argv: Vec::new(),
+                needle: String::new(),
             },
         ]
     }
@@ -2662,6 +2684,7 @@ mod tests {
         // the daemon read one claim as another.
         let kinds: Vec<Check> = of_the_machine()
             .into_iter()
+            .chain(asked_of_a_command())
             .chain(of_the_desktop())
             .chain(around_it())
             .chain(met_from_outside())
