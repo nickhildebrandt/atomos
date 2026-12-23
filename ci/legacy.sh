@@ -8944,41 +8944,12 @@ stage_docs() {
     check_api_standard
     check_database_standards
 
-    # §8: every module has a page of its own, docs/modules/<id>.md, with the
-    # nine sections the index names, and the index links to it. Every YAML block
-    # in those pages goes through the check step in the test suite
-    # (crates/atomos-config/tests/documented.rs), so an example cannot go stale.
-    local module_src="$REPO_ROOT/crates/atomos-modules/src"
-    local index="$REPO_ROOT/docs/modules/README.md"
-    local sections=(Summary Parameters Prerequisites "Declared ports" Hardening Tests Pitfalls Example "See also")
-
-    if [ -d "$module_src" ] && [ -f "$index" ]; then
-        local paged=0
-        while IFS= read -r module; do
-            [ -z "$module" ] && continue
-            local id; id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$module" | head -1)"
-            [ -z "$id" ] && continue
-            local page="$REPO_ROOT/docs/modules/$id.md"
-            if [ ! -f "$page" ]; then
-                fail "module \"$id\" has no page at docs/modules/$id.md (§8)"
-                action "what it does, its fields, what it needs, its ports, its hardening, its tests, its pitfalls, an example"
-                continue
-            fi
-            paged=$((paged + 1))
-            grep -q "($id.md)" "$index" || {
-                fail "docs/modules/README.md does not link to $id.md (§8)"
-                action "link the module's name in its row to its page"
-            }
-            local section
-            for section in "${sections[@]}"; do
-                grep -qx "## $section" "$page" && continue
-                fail "docs/modules/$id.md has no \"## $section\" section (§8)"
-                action "the nine sections are listed in docs/modules/README.md"
-            done
-        done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
-        note "$paged module(s), each with a page of its own"
-    fi
-
+    # §8: every module its page, every page a module's, each linked from the
+    # index and whole -- atomos-modules' tests/pages.rs, against the
+    # registry itself (STD-DOC-02). Every YAML block in those pages goes
+    # through the check step in the test suite
+    # (crates/atomos-config/tests/documented.rs), so an example cannot go
+    # stale.
     check_cut_to_atomos
     check_links
     check_manual_style
