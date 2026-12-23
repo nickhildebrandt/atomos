@@ -5,6 +5,7 @@
 //! given over a day -- or across every restart of the service -- comes no
 //! closer than a single answer does.
 
+use atomos_cryptography::random::Seeded;
 use atomos_location::coarsening::{CITY_GRID, COUNTRY_GRID, DEVIATION_PER_GRID, Offset, coarsened};
 use atomos_location::position::{LARGEST_RADIUS, Position};
 use atomos_testkit::floats;
@@ -75,32 +76,13 @@ fn covered(truth: Position, coarse: Position, grid: f64, offset: &Offset) -> Res
     }
 }
 
-/// `SplitMix64`: a reproducible stream of entropy for the simulations, so a
-/// failure is the same failure on every run.
-struct Stream(u64);
-
-impl Stream {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        mixed ^ (mixed >> 31)
-    }
-
-    fn entropy(&mut self) -> [u8; 16] {
-        let mut bytes = [0; 16];
-        bytes[..8].copy_from_slice(&self.next().to_le_bytes());
-        bytes[8..].copy_from_slice(&self.next().to_le_bytes());
-        bytes
-    }
-
-    /// A number in [0, 1).
-    fn unit(&mut self) -> f64 {
-        #[expect(clippy::cast_precision_loss, reason = "53 bits are exact")]
-        let value = (self.next() >> 11) as f64;
-        value / 9_007_199_254_740_992.0
-    }
+/// Sixteen bytes of entropy for an offset, from the simulations' seeded
+/// stream -- reproducible, so a failure is the same failure on every run.
+fn entropy(stream: &mut Seeded) -> [u8; 16] {
+    let mut bytes = [0; 16];
+    bytes[..8].copy_from_slice(&stream.draw().to_le_bytes());
+    bytes[8..].copy_from_slice(&stream.draw().to_le_bytes());
+    bytes
 }
 
 /// A grid among the levels' and any other from a metre to the Earth's
@@ -282,19 +264,19 @@ fn a_place_moved_onto_a_pole_is_given_the_pole_itself() {
 /// The mean distance, over many places, between the truth and the average
 /// of the answers an application collects in a day, asking every minute,
 /// with the service restarting -- and its offset read back -- every hour.
-fn averaged_error(grid: f64, stream: &mut Stream) -> f64 {
+fn averaged_error(grid: f64, stream: &mut Seeded) -> f64 {
     let places = 200;
     let mut total = 0.0;
     for _ in 0..places {
         let truth = Position::new(48.0 + stream.unit() * 6.0, 6.0 + stream.unit() * 9.0, 10.0)
             .expect("a place");
-        let mut offset = Offset::drawn(0, stream.entropy());
+        let mut offset = Offset::drawn(0, entropy(stream));
         let (mut latitude, mut longitude) = (0.0, 0.0);
         for minute in 0..1_440_u64 {
             if minute % 60 == 0 {
                 offset = Offset::read(&offset.written())
                     .expect("kept")
-                    .at(minute / 60, stream.entropy());
+                    .at(minute / 60, entropy(stream));
             }
             let answer = coarsened(truth, grid, &offset);
             latitude += answer.latitude();
@@ -309,7 +291,7 @@ fn averaged_error(grid: f64, stream: &mut Stream) -> f64 {
 
 #[test]
 fn a_day_of_answers_averaged_is_no_closer_than_a_quarter_grid() {
-    let mut stream = Stream(0x5eed);
+    let mut stream = Seeded::new(0x5eed);
     let distance = averaged_error(CITY_GRID, &mut stream);
     // A single answer is about half a grid off; a day's average of 1440
     // answers with fresh noise each would be some 15 m off. The slow offset

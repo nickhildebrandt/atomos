@@ -1791,13 +1791,16 @@ inherited from the workspace, each by the crate it is:
   client tells it over.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, `atomos-dns`, which
-  reads and writes option 119's names, and `atomos-publicsuffix`, whose
-  suffixes a lease refuses as search domains. It decides and does
+  reads and writes option 119's names, `atomos-publicsuffix`, whose
+  suffixes a lease refuses as search domains, and `atomos-cryptography`,
+  whose seeded stream link-local's candidates and a foreign network's
+  order of options are drawn from (rule 28 of §5d). It decides and does
   nothing -- no socket, no clock, no randomness of its own (decision 0137)
   --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
   and the installer's probe speak one codec and whoever runs it inherits
-  nothing through it; `atomos-testd` depends on it for the server a
-  breaker or the prober stands for and the frames the prober floods with.
+  through it nothing it does not reach already; `atomos-testd` depends on
+  it for the server a breaker or the prober stands for and the frames the
+  prober floods with.
 - `atomos-accounts` depends on nothing of this project ([decision
   0290](docs/decisions/0290-one-reader-of-the-account-databases.md)): it
   reads a line of passwd(5) or group(5) as text and opens no file, so

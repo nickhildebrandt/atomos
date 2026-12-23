@@ -23,6 +23,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
+use atomos_cryptography::random::Seeded;
 use atomos_jsonpath::iregexp::{LARGEST_PROGRAM, Regexp};
 use atomos_jsonpath::{MOST_DEPTH, Query};
 use proptest::prelude::*;
@@ -367,21 +368,14 @@ fn sample_category(character: char) -> &'static str {
 
 // The generator ---------------------------------------------------------------
 
-/// `SplitMix64` (Steele, Lea and Flood, 2014): the generator's choices, from
-/// a seed proptest draws.
-struct Random(u64);
+/// The generator's choices, from a seed proptest draws: the workspace's
+/// seeded stream (CONTRIBUTING.md §5d rule 28).
+struct Random(Seeded);
 
 impl Random {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
     fn below(&mut self, bound: usize) -> usize {
-        usize::try_from(self.next() % u64::try_from(bound).unwrap_or(1)).unwrap_or(0)
+        let most = u64::try_from(bound.saturating_sub(1)).unwrap_or(u64::MAX);
+        usize::try_from(self.0.up_to(most)).unwrap_or(0)
     }
 }
 
@@ -1092,7 +1086,7 @@ proptest! {
         let mut generator = Generator {
             grammar: &grammar,
             heights: heights(&grammar),
-            random: Random(seed),
+            random: Random(Seeded::new(seed)),
         };
         let text = generator.text("i-regexp", 12);
         prop_assert!(
@@ -1116,7 +1110,7 @@ proptest! {
         let mut generator = Generator {
             grammar: &grammar,
             heights: heights(&grammar),
-            random: Random(seed),
+            random: Random(Seeded::new(seed)),
         };
         let mut text: Vec<char> = generator.text("i-regexp", 12).chars().collect();
         for (kind, place, character) in edits {
@@ -1150,7 +1144,7 @@ proptest! {
         let mut generator = Generator {
             grammar: &grammar,
             heights: heights(&grammar),
-            random: Random(seed),
+            random: Random(Seeded::new(seed)),
         };
         let text = generator.text("i-regexp", 12);
         let held = held_to_the_grammar(&grammar, &text);
