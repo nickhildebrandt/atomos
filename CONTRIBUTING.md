@@ -949,7 +949,13 @@ which made every evidence path of atomos -- the brake's decisions, the
 journal's checkpoints, the project's acts, backups' provenance, the
 transparency log -- a log of one engine, `atomos-ledger`, with one store,
 one signature and one verifier, where each executor had begun a chain of
-its own.
+its own;
+and [decision 0321](docs/decisions/0321-the-eu-trusted-list-as-trust-anchors.md),
+which made the trust anchors of signatures -- the EU's trusted lists,
+verified at build by their XAdES signatures on `atomos-xml`'s exclusive
+canonicalisation and OpenSSL's primitives, and the organisation's own
+authorities -- one leaf, `atomos-trusted-list`, whose typed file an image
+ships and the validator reads with no XML.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1030,7 +1036,7 @@ can test.
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
-| `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
+| `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs, TLS and X.509 certificates -- its own issued, and someone else's read with the signatures verified by their keys (decision 0321) -- every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
@@ -1104,8 +1110,9 @@ can test.
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
-| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; and the escaping it is written with |
+| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; the document as written, and its Exclusive XML Canonicalization 1.0 (decision 0321); and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, as text, without input or output |
+| `atomos-trusted-list` | The trust anchors of signatures (decision 0321): the EU's trusted lists of ETSI TS 119 612 read at build and believed once their XAdES signatures verify against the signers the Official Journal and the list of the lists name and while they are current, shipped with their qualifications and the territories missing as a typed file with the organisation's own authorities, read back with no XML, and an issuer judged by the status its service had at an instant |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source |
@@ -1480,6 +1487,12 @@ inherited from the workspace, each by the crate it is:
   A language as well, read on both sides: the configuration refuses at its
   line a query the prober could not ask, and the prober asks it of a page's
   answer, by one reader (decision 0288).
+- `atomos-trusted-list` depends on `atomos-xml`, the one XML reader a list
+  is read and canonicalised by, and on `atomos-cryptography`, whose
+  certificates, digests and base64 a signature is verified with; on nothing
+  else of this project. It reads no file, socket or clock: the build hands
+  it the lists' bytes and lays down the file it writes, and the validator
+  hands it the file and the instant to judge at (decision 0321).
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
   over, whose uninterrupted socket its TCP step connects with and whose
   base64 a proxy's credentials are sent in, on `ureq`, on `ureq-proto`,
@@ -2414,7 +2427,8 @@ lint level a root sets but §3's.
     only what `lib.rs` defines: accounts, archive, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, modulekit, modules, oci, peer,
-    permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
+    permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit,
+    trusted-list. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, cache's `arriving`, `collection`, `lease`, `roots` and

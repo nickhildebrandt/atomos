@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; and the escaping it is written with"
+description = "The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; the document as written, and its Exclusive XML Canonicalization 1.0 (decision 0321); and the escaping it is written with"
 
 [dependencies]
 # The tokeniser and the namespace resolver under the reader: no DTD

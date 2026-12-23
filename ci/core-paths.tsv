@@ -145,6 +145,13 @@ crates/atomos-dns/src/lib.rs	DNS's wire format, read and written once (decision 
 crates/atomos-dns/src/name.rs	A domain name (RFC 1035 section 3.1) -- read from outside (M0.17)
 crates/atomos-dns/src/message.rs	A DNS message (RFC 1035 section 4.1) -- read from outside (M0.17)
 crates/atomos-dns/src/tsig.rs	A transaction signature's framing (RFC 8945) -- read from outside (M0.17)
+crates/atomos-trusted-list/src/list.rs	A trusted list of ETSI TS 119 612 a build fetches -- read from outside (M0.17), critical (decision 0259, section 6): what a signature is trusted by (decision 0321)
+crates/atomos-trusted-list/src/signature.rs	The profile of a trusted list's enveloped XAdES signature -- read from outside (M0.17), critical (decision 0259, section 6): what a signature is trusted by (decision 0321)
+crates/atomos-trusted-list/src/instant.rs	The instants of a trusted list's history -- read from outside (M0.17), critical (decision 0259, section 6): what a signature is trusted by (decision 0321)
+crates/atomos-trusted-list/src/anchors.rs	The trust anchors an image ships, and their judgment -- read from outside (M0.17), critical (decision 0259, section 6): what a signature is trusted by (decision 0321)
+crates/atomos-xml/src/document.rs	An XML document as written, which a signature is computed over -- read from outside (M0.17), critical (decision 0259, section 6): what a signature is trusted by (decision 0321)
+crates/atomos-xml/src/canonical.rs	Exclusive XML Canonicalization 1.0, which a signature is computed over -- read from outside (M0.17), critical (decision 0259, section 6): what a signature is trusted by (decision 0321)
+crates/atomos-cryptography/src/certificate.rs	An X.509 certificate someone else issued, which a signature is verified by -- read from outside (M0.17), critical (decision 0259, section 6): what a signature is trusted by (decision 0321)
 crates/atomos-reflect/src/mdns.rs	Multicast DNS reflected between a client network's responders and the networks the table lets reach them (RFC 6762, decision 0284) -- read from outside (M0.17)
 crates/atomos-reflect/src/ssdp.rs	An SSDP message the reflector reads -- an announcement, a search and its answer (UPnP Device Architecture 2.0, decision 0284) -- read from outside (M0.17)
 

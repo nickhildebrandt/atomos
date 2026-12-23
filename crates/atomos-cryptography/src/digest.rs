@@ -2,7 +2,9 @@
 
 //! Digests: SHA-256, where a format fixes it -- dm-verity, OCI, Debian's
 //! archive, the TPM's bank, UEFI, a GPT's GUIDs -- and for identifiers that
-//! are no security boundary (the standard's EX-9 and section 3.1).
+//! are no security boundary (the standard's EX-9 and section 3.1); and the
+//! digest of the standard's a format names ([`of`]), as an XML signature's
+//! reference does.
 //! OpenSSL's, whose SHA-NI path is two and a half times SHA-512's on the
 //! machines atomos targets.
 //!
@@ -25,6 +27,16 @@ pub const SHA256: usize = 32;
 #[must_use]
 pub fn sha256(bytes: &[u8]) -> [u8; SHA256] {
     atomos_openssl::sha::sha256(bytes)
+}
+
+/// The digest `digest` of `bytes`, at once: for a format that names its
+/// digest, as an XML signature's reference does.
+///
+/// # Errors
+///
+/// [`Refused`](crate::Refused), where OpenSSL could not compute it.
+pub fn of(digest: crate::policy::Digest, bytes: &[u8]) -> Result<Vec<u8>, crate::Refused> {
+    Ok(openssl::hash::hash(digest.message_digest(), bytes)?.to_vec())
 }
 
 /// A SHA-256 fed piece by piece, for what is not in memory at once: a file

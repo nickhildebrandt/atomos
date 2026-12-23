@@ -1,0 +1,17 @@
+# name	input	apex	omitted	inclusive prefixes
+w3c-section-2-2	w3c-section-2-2	1	none	
+w3c-section-2-2-second	w3c-section-2-2-second	1	none	
+whole-document	whole-document	document	none	
+attribute-order	attribute-order	document	none	
+default-undeclared	default-undeclared	document	none	
+default-undeclared-apex	default-undeclared-apex	1	none	
+apex-unused-prefixes	apex-unused-prefixes	1	none	
+redeclared	redeclared	document	none	
+enveloped	enveloped	document	2	
+inclusive-prefix	inclusive-prefix	1	none	q
+xml-attributes-not-inherited	xml-attributes-not-inherited	1	none	
+unicode	unicode	document	none	
+nested-apex	nested-apex	2	none	
+w3c-merlin-object	w3c-merlin-exc-c14n-one	35	none	
+w3c-merlin-object-listed	w3c-merlin-exc-c14n-one	35	none	bar #default
+w3c-merlin-signedinfo	w3c-merlin-exc-c14n-one	2	none	

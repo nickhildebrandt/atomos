@@ -232,6 +232,64 @@ fn an_attribute_given_twice_under_one_expanded_name_is_refused() {
     ));
     let apart = root("<a xmlns:p=\"urn:one\" xmlns:q=\"urn:two\" p:v=\"1\" q:v=\"2\"/>");
     assert_eq!(apart.attributes.len(), 2);
+    let respelled =
+        refused(b"<a xmlns:p=\"urn:one\" xmlns:q=\"urn:&#111;ne\" p:v=\"1\" q:v=\"2\"/>");
+    assert!(
+        matches!(&respelled, Error::Repeated(name) if name == "v"),
+        "one namespace however spelled: {respelled:?}"
+    );
+}
+
+/// Verifies: REQ-SIGN-157. Technique: equivalence partitioning of a
+/// namespace's spellings -- literal, by a character reference, by a
+/// predefined entity -- against one oracle: the URI they resolve to, which
+/// is what canonicalisation renders. A reader that took the declaration as
+/// written would put a respelled default namespace's elements out of the
+/// document's namespace, where a signature over the canonical form would
+/// not see the difference.
+#[test]
+fn a_namespace_is_its_uri_however_its_declaration_spells_it() {
+    let read = root(
+        "<a xmlns=\"urn:one\"><b xmlns=\"urn:&#111;ne\"/><c xmlns:p=\"urn:o&#x6e;e\"><p:d/></c></a>",
+    );
+    assert!(read.is(Space::One, "a"));
+    assert!(read.children[0].is(Space::One, "b"), "{read:?}");
+    assert!(read.children[1].children[0].is(Space::One, "d"), "{read:?}");
+    let amp = root("<a xmlns=\"urn:x?a&amp;b\"/>");
+    assert_eq!(amp.space, Space::Other);
+    let undeclared = root("<a xmlns=\"urn:one\"><b xmlns=\"\"/></a>");
+    assert!(undeclared.children[0].is(Space::None, "b"));
+    assert!(matches!(
+        refused(b"<a xmlns:p=\"urn:one\"><b xmlns:p=\"\"><p:c/></b></a>"),
+        Error::Unbound(prefix) if prefix == "p"
+    ));
+    assert!(matches!(
+        refused(b"<a xmlns:p=\"&x;\"/>"),
+        Error::Entity(name) if name == "x"
+    ));
+}
+
+/// Verifies: REQ-SIGN-157. Technique: boundary-value analysis of the bound
+/// of nodes: processing instructions count against it as elements do, so
+/// a document of many short instructions holds no more than its bound.
+#[test]
+fn processing_instructions_count_against_the_bound_of_elements() {
+    let seven = format!("<a>{}</a>", "<?p?>".repeat(7));
+    assert_eq!(root(&seven).name, "a");
+    let eight = format!("<a>{}</a>", "<?p?>".repeat(8));
+    assert!(matches!(
+        refused(eight.as_bytes()),
+        Error::Crowded { limit: 8 }
+    ));
+    let outside = format!("{}<a/>", "<?p?>".repeat(8));
+    assert!(matches!(
+        refused(outside.as_bytes()),
+        Error::Crowded { limit: 8 }
+    ));
+    assert!(matches!(
+        refused(b"<a><?p \xff?></a>"),
+        Error::Character { .. }
+    ));
 }
 
 #[test]

@@ -334,6 +334,11 @@ atomos-openraster = { path = "../crates/atomos-openraster" }
 # atomos's one XML reader, under every document a scanner or a project file
 # holds (`read_xml`).
 atomos-xml = { path = "../crates/atomos-xml" }
+# The trust anchors of signatures (decision 0321): a trusted list of ETSI
+# TS 119 612 read and its XAdES signature verified (`read_trusted_list`),
+# and the anchors an image ships (`read_trust_anchors`); with atomos-xml's
+# exclusive canonicalisation (`canonicalise_xml`).
+atomos-trusted-list = { path = "../crates/atomos-trusted-list" }
 # The decode helper's messages and requests (`read_picture_message`), and
 # a picture worked as the helper works it, JPEG and PNG
 # (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
@@ -1543,6 +1548,18 @@ path = "targets/read_openraster_svg.rs"
 [[bin]]
 name = "read_xml"
 path = "targets/read_xml.rs"
+
+[[bin]]
+name = "canonicalise_xml"
+path = "targets/canonicalise_xml.rs"
+
+[[bin]]
+name = "read_trusted_list"
+path = "targets/read_trusted_list.rs"
+
+[[bin]]
+name = "read_trust_anchors"
+path = "targets/read_trust_anchors.rs"
 
 [[bin]]
 name = "drive_compositor"

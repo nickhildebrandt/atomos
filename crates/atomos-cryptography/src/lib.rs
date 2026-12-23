@@ -13,7 +13,9 @@
 //! response a PPPoE line's concentrator dictates ([`chap`]), the Secret
 //! Service API's encrypted transfer of a secret ([`secret_service`]), the
 //! composite [`signature`] every signature of atomos's is, the key that
-//! signs SSH's certificates ([`ssh`]), a [`tls`]
+//! signs SSH's certificates ([`ssh`]), an X.509 [`certificate`] -- atomos's
+//! own issued, or someone else's read and a signature verified by its key
+//! -- a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is

@@ -893,6 +893,11 @@ fn reached_by_nobody(host: &str) -> bool {
             // the Secret Service writes into every introspection as D-Bus's
             // own does; a name, never fetched (decision 0242).
             "www.freedesktop.org",
+            // ETSI's URIs of trusted lists and XAdES -- the namespaces
+            // `http://uri.etsi.org/02231/v2#` and `http://uri.etsi.org/01903/
+            // v1.3.2#`, a service's status, type and usage -- names a list
+            // is read by, compared as text, never fetched (decision 0321).
+            "uri.etsi.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == Some(host))
