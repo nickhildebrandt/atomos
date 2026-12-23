@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	01c3672cb3a1e6e4
+inputs	472beac9422c1112
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -38,6 +38,7 @@ workspace	atomos-camera-model 0.1.0	-
 workspace	atomos-cargo 0.1.0	-
 workspace	atomos-cargo-configuration 0.1.0	-
 workspace	atomos-catalogue 0.1.0	-
+workspace	atomos-cbor 0.1.0	-
 workspace	atomos-ci 0.1.0	-
 workspace	atomos-cli 0.1.0	-
 workspace	atomos-clocks 0.1.0	-
@@ -512,6 +513,7 @@ workspace-tests	atomos-camera-model 0.1.0	-
 workspace-tests	atomos-cargo 0.1.0	-
 workspace-tests	atomos-cargo-configuration 0.1.0	-
 workspace-tests	atomos-catalogue 0.1.0	-
+workspace-tests	atomos-cbor 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
 workspace-tests	atomos-clocks 0.1.0	-
@@ -697,6 +699,9 @@ workspace-tests	cc 1.4.7	parallel
 workspace-tests	cfg-expr 0.20.11	default,target-lexicon,targets
 workspace-tests	cfg-if 1.0.5	-
 workspace-tests	chacha20 0.10.2	rng
+workspace-tests	ciborium 0.2.2	default,std
+workspace-tests	ciborium-io 0.2.2	alloc,std
+workspace-tests	ciborium-ll 0.2.2	-
 workspace-tests	clap 4.6.7	color,default,derive,error-context,help,std,suggestions,usage
 workspace-tests	clap_builder 4.6.7	color,error-context,help,std,suggestions,usage
 workspace-tests	clap_complete 4.6.11	default
@@ -771,6 +776,7 @@ workspace-tests	gstreamer-video-sys 0.25.4	v1_16,v1_18,v1_20,v1_22,v1_24,v1_26
 workspace-tests	gtk4 0.11.5	gio_v2_80,gnome_46,gnome_47,gnome_48,v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 workspace-tests	gtk4-macros 0.11.5	default
 workspace-tests	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
+workspace-tests	half 2.7.1	-
 workspace-tests	handlebars 6.4.4	default
 workspace-tests	hashbrown 0.17.2	default-hasher,equivalent
 workspace-tests	heck 0.5.0	-
@@ -874,7 +880,7 @@ workspace-tests	roff 1.1.1	-
 workspace-tests	rustix 1.1.7	alloc,default,event,fs,net,process,std
 workspace-tests	rustversion 1.0.23	-
 workspace-tests	scopeguard 1.2.0	-
-workspace-tests	serde 1.0.228	default,derive,serde_derive,std
+workspace-tests	serde 1.0.228	alloc,default,derive,serde_derive,std
 workspace-tests	serde_core 1.0.228	alloc,result,std
 workspace-tests	serde_derive 1.0.228	default
 workspace-tests	serde_json 1.0.157	default,float_roundtrip,std
@@ -946,7 +952,7 @@ workspace-tests	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 workspace-tests	xcursor 0.3.12	-
 workspace-tests	xkbcommon 0.9.0	-
 workspace-tests	xkeysym 0.2.1	-
-workspace-tests	zerocopy 0.8.66	derive,zerocopy-derive
+workspace-tests	zerocopy 0.8.66	derive,simd,zerocopy-derive
 workspace-tests	zerocopy-derive 0.8.66	-
 workspace-tests	zeroize 1.9.2	alloc,default
 workspace-tests	zmij 1.0.23	-
