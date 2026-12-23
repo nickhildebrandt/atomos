@@ -1770,6 +1770,27 @@ mod end {
         );
     }
 
+    #[test]
+    fn an_option_that_would_ignore_an_unexpected_end_is_never_set() {
+        // The bit OpenSSL ignores an unexpected end by, carried in options
+        // made of raw bits: never set, and a cut stream still truncated.
+        let mut context = trusting();
+        let carried = SslOptions::from_bits_retain(ffi::SSL_OP_IGNORE_UNEXPECTED_EOF);
+        let set = context.set_options(carried | SslOptions::NO_TICKET);
+        assert_eq!(set.bits() & ffi::SSL_OP_IGNORE_UNEXPECTED_EOF, 0, "{set:?}");
+        assert!(set.contains(SslOptions::NO_TICKET), "the rest is set");
+        let (socket, server) = served(None, false);
+        let mut stream = Ssl::new(&context.build())
+            .expect("a client's session")
+            .connect(socket)
+            .expect("the client's handshake");
+        let mut read = Vec::new();
+        let ended = stream.read_to_end(&mut read);
+        assert_eq!(read, GREETING);
+        assert!(truncated(&ended), "{ended:?}");
+        assert_eq!(server.join().expect("the server"), RECORD);
+    }
+
     /// The client's socket, whose end reads as a reset.
     #[derive(Debug)]
     struct Resetting(UnixStream);
