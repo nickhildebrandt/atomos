@@ -18,13 +18,13 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "nss";
+pub const ID: ModuleId = ModuleId::new("nss");
 
 /// systemd's module of the name service switch.
 const PACKAGE: &str = "libnss-systemd";
@@ -34,11 +34,11 @@ const PACKAGE: &str = "libnss-systemd";
 pub struct Nss;
 
 impl Module for Nss {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[apt::ID]
     }
 

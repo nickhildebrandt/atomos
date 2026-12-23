@@ -49,7 +49,8 @@ None of its own. It reads:
 ## Prerequisites
 
 [`apt`](apt.md) installs the packages, after the [`memory`](memory.md)
-module: WirePlumber, `pipewire-pulse` and GStreamer's plugins depend on
+module, which media needs on its machine ([`atomos module show
+media`](../cli.md#atomos-module-verb)): WirePlumber, `pipewire-pulse` and GStreamer's plugins depend on
 `libpam-systemd`, whose script must find the memory module's login profile
 there. The module lays the drop-ins of
 PipeWire's user units itself, with the unit module's writer for a person's

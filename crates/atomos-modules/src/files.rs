@@ -34,7 +34,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 use atomos_modulekit::sources::{self, Kind, Need, Source};
 use atomos_modulekit::step::Step;
@@ -43,14 +43,14 @@ use atomos_modulekit::written::Written;
 use crate::account;
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "files";
+pub const ID: ModuleId = ModuleId::new("files");
 
 /// The module.
 #[derive(Debug)]
 pub struct Files;
 
 impl Module for Files {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 

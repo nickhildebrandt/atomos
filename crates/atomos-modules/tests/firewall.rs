@@ -259,7 +259,11 @@ fn the_step_is_there_whatever_the_configuration_says() {
         let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        assert_eq!(plan::steps_of(&plan, "firewall").len(), 1, "{source}");
+        assert_eq!(
+            plan::steps_of(&plan, atomos_modules::firewall::ID).len(),
+            1,
+            "{source}"
+        );
     }
 }
 
@@ -269,7 +273,10 @@ fn the_step_says_what_the_ruleset_lets_in() {
     let said = |config: &Config| {
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, "firewall")[0].step.summary.clone()
+        plan::steps_of(&plan, atomos_modules::firewall::ID)[0]
+            .step
+            .summary
+            .clone()
     };
     assert_eq!(
         said(&common::alone("")),
@@ -384,7 +391,7 @@ fn closing() -> atomos_modulekit::step::Step {
     // good does.
     atomos_modules::systemd::Failed::Said
         .carry(atomos_modulekit::step::Step::new(
-            "firewall",
+            atomos_modules::firewall::ID,
             "close everything",
             atomos_modulekit::limit::Limit::minutes(1),
         ))
@@ -426,7 +433,7 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
     let sandbox = Recording::default();
     let Err(error) = atomos_modules::firewall::Firewall.run(
         &Step::new(
-            "firewall",
+            atomos_modules::firewall::ID,
             "close everything",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -1248,7 +1255,12 @@ fn the_step_says_how_many_of_each_it_wrote() {
     ] {
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        assert_eq!(plan::steps_of(&plan, "firewall")[0].step.summary, summary);
+        assert_eq!(
+            plan::steps_of(&plan, atomos_modules::firewall::ID)[0]
+                .step
+                .summary,
+            summary
+        );
     }
 }
 
@@ -1462,7 +1474,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
     let Err(error) = atomos_modules::firewall::Firewall.run(
         &Step::new(
-            "firewall",
+            atomos_modules::firewall::ID,
             "close everything",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
