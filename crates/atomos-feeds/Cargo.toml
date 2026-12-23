@@ -8,10 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets"
 
+[package.metadata.atomos]
+domain = "network"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 role = "service"
 
 [dependencies]
