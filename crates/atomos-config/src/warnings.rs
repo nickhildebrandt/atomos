@@ -151,6 +151,30 @@ impl Warning {
         )))
     }
 
+    /// The item of an `acknowledge:` list that answers it, for the reason
+    /// `because`, one field a line: its identifier opening the item (`- `),
+    /// then its subject where it has one, the digest of its facts where it
+    /// has them ([`Warning::digest`]) and the reason, each indented beneath
+    /// it. The hardware's finding has no facts: the installer's record keeps
+    /// its reason alone, and a digest there is refused. The one text an acknowledgement of a finding is written as: what
+    /// the refusal of it says to copy ([`Stopped`]), and what every test that
+    /// acknowledges a finding it raised writes -- so that a change of its
+    /// facts changes the acknowledgement with them.
+    #[must_use]
+    pub fn acknowledgement_item(&self, because: &str) -> String {
+        let subject = self
+            .subject
+            .as_ref()
+            .map(|subject| format!("  subject: {subject}\n"));
+        let digest = self.digest().map(|digest| format!("  digest: {digest}\n"));
+        format!(
+            "- warning: {}\n{}{}  because: {because}\n",
+            self.id(),
+            subject.unwrap_or_default(),
+            digest.unwrap_or_default()
+        )
+    }
+
     /// Whether it is information, said as a note rather than a warning.
     #[must_use]
     pub fn is_information(&self) -> bool {
@@ -822,17 +846,14 @@ impl fmt::Display for Stopped {
              it is right anyway:"
         );
         writeln!(formatter, "{mend}")?;
-        writeln!(formatter, "       acknowledge:")?;
-        writeln!(formatter, "         - warning: {id}")?;
-        if let Some(subject) = &warning.subject {
-            writeln!(formatter, "           subject: {subject}")?;
+        write!(formatter, "       acknowledge:")?;
+        for line in warning
+            .acknowledgement_item("<why it is right anyway>")
+            .lines()
+        {
+            write!(formatter, "\n         {line}")?;
         }
-        // The hardware's finding is acknowledged for no facts: the installer's
-        // record keeps the reason alone, and a digest there is refused.
-        if let Some(digest) = warning.digest() {
-            writeln!(formatter, "           digest: {digest}")?;
-        }
-        write!(formatter, "           because: <why it is right anyway>")
+        Ok(())
     }
 }
 

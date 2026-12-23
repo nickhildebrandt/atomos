@@ -12,11 +12,12 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_testkit::qemu::workspace;
 
-use crate::common::fixtures::bounded_updated_by_stick;
+use crate::common::administrator::acknowledging;
+use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
 use crate::{
     Machine, PASSPHRASE, Timeout, acceptance, admitted, atomos_typed, booted_from, built_answering,
     card, changed_in_its_project, claim_held, described, enrolled_firmware, host_keys_at,
@@ -27,21 +28,30 @@ use crate::{
 /// What `ssh -v` says once it took a host by its certificate.
 const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
 
-#[test]
-fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_or_revoked() {
-    let at = workspace();
+/// The bounded machine updated by stick ([`bounded_updated_by_stick`]) in
+/// `at`, in a project of its own name, with the tests' administrator and
+/// its vault, which the build makes the authority in -- its versions by
+/// stick alone acknowledged once the administrator is admitted
+/// ([`BY_STICK`]). Answers the machine's file.
+fn certified_in_its_project(at: &Path) -> PathBuf {
     let configuration =
-        changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
+        changed_in_its_project(at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
             bounded_updated_by_stick(&fixture)
         });
-    // A project of its own name, with the tests' administrator and its
-    // vault, which the build makes the authority in.
     let project = at.join(atomos_config::project::FILE);
     let renamed = std::fs::read_to_string(&project)
         .expect("the project")
         .replacen("name: bounded\n", "name: certified\n", 1);
     std::fs::write(&project, renamed).expect("renamed");
     admitted(at.as_os_str());
+    acknowledging(at, "bounded.atomos.yaml", BY_STICK);
+    configuration
+}
+
+#[test]
+fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_or_revoked() {
+    let at = workspace();
+    let configuration = certified_in_its_project(&at);
     signing_keys(&at.join("keys"));
     let build = || {
         built_answering(

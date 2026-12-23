@@ -474,6 +474,14 @@ fn version_built_braked(
             admitting(at, braking);
         }
     }
+    if fitted.sealed {
+        let named = project.file_name().and_then(|name| name.to_str());
+        crate::common::administrator::acknowledging(
+            at,
+            named.expect("the machine's file's name"),
+            fixtures::SEALED_ACKNOWLEDGES,
+        );
+    }
     built_as(at, &project.display().to_string(), version);
     let fitting = if fitted.pushed {
         atomos_engine::deliver::tested_pushed_to

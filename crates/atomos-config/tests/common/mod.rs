@@ -41,9 +41,19 @@ pub(crate) fn acknowledging(
         .into_iter()
         .find(|warning| warning.id() == id && warning.subject.as_deref() == subject)
         .unwrap_or_else(|| panic!("{id} of {subject:?} raised"));
-    let digest = raised.digest().expect("a held finding's");
-    let subject = subject.map_or_else(String::new, |subject| format!("    subject: {subject}\n"));
-    format!("  - warning: {id}\n{subject}    digest: {digest}\n    because: {because}\n")
+    assert!(raised.digest().is_some(), "{id}: a held finding's facts");
+    listed(&raised.acknowledgement_item(because))
+}
+
+/// `item`, an item of a list ([`atomos_config::warnings::Warning::acknowledgement_item`]),
+/// indented as an item of a file's top-level `acknowledge:` list.
+pub(crate) fn listed(item: &str) -> String {
+    item.lines().fold(String::new(), |mut listed, line| {
+        listed.push_str("  ");
+        listed.push_str(line);
+        listed.push('\n');
+        listed
+    })
 }
 
 /// The digest of `threat-feed-left-out` of a project whose `threats` block

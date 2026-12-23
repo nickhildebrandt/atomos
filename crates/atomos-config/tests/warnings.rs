@@ -674,9 +674,15 @@ fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
         let (at, location) = stopped.warning.at.clone().expect("at its line");
         assert_eq!((at.as_str(), location.line), (field, line), "{id}");
         assert_eq!(stopped.warning.subject.as_deref(), subject, "{id}");
+        // Acknowledged as the refusal says it to copy: its own item, the
+        // digest of the facts it was refused for among it.
         let acknowledged = format!(
             "{source}acknowledge:\n{}",
-            common::acknowledging(&config, id, subject, "this machine is right anyway")
+            common::listed(
+                &stopped
+                    .warning
+                    .acknowledgement_item("this machine is right anyway")
+            )
         );
         let config = on(blocks, &acknowledged).expect("acknowledged");
         let said = warnings::said(&config, warnings::of_the_configuration(&config), None);

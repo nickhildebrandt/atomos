@@ -385,17 +385,7 @@ fn copied_tree(from: &Path, to: &Path) {
 /// facts as an administrator's acknowledgement does.
 fn acknowledged(machine: &Path, warning: &atomos_config::warnings::Warning, because: &str) {
     let text = std::fs::read_to_string(machine).expect("the machine's file");
-    let subject = warning
-        .subject
-        .as_ref()
-        .map_or_else(String::new, |subject| format!("    subject: {subject}\n"));
-    let digest = warning
-        .digest()
-        .map_or_else(String::new, |digest| format!("    digest: {digest}\n"));
-    let entry = format!(
-        "  - warning: {}\n{subject}{digest}    because: {because}\n",
-        warning.id()
-    );
+    let entry = common::listed(&warning.acknowledgement_item(because));
     let written = match text.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
         None => format!("{text}acknowledge:\n{entry}"),

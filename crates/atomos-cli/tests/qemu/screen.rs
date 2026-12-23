@@ -9,8 +9,8 @@ use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::atomos_test::{atomos_test_told, held_when_first_told};
 use crate::acceptance::building::the_desktop;
-use crate::acceptance::kiosk::KIOSK_CONFIGURATION;
 use crate::acceptance::vm::changed_in_its_project;
+use crate::common::fixtures::KIOSK_CONFIGURATION;
 
 /// The claims of the kiosk that need a screen to hold: its compositor runs
 /// on the machine's display, its browser shows the page there, and what it
