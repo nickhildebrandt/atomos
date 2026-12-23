@@ -249,9 +249,12 @@ Upstream has no tests of its own. The port's:
   order; property tests that every parser ends on any bytes and that a
   `comm` holding `)` and spaces reads back whole; a `/proc` laid out under
   a `TempDir` that the reader reads as the kernel's, a process vanishing
-  between its listing and its files among the cases; the signal path
-  against a child the test starts -- ended, stopped, continued -- and a
-  reused pid refused by its start time.
+  between its listing and its files among the cases; in a unit test of
+  the reading of links, a descriptor closed between the listing of a
+  process's `fd` and the reading of its link -- each case laid on
+  purpose, none left to what the live `/proc` does while a test runs;
+  the signal path against a child the test starts -- ended, stopped,
+  continued -- and a reused pid refused by its start time.
 - **Fuzz**: `read_proc`, every parser of `proc` and the accounts, a
   descriptor's link and a control group's name, the first byte choosing.
 - **Window**: every template constructed; the pages driven by a source of
