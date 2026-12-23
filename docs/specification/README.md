@@ -1847,7 +1847,6 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/systemd.rs | major | Q-230 | resets systemd's start counts before a breaking |
 | crates/atomos-testd/src/tls.rs | major | Q-249; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): holds a server's TLS to atomos's narrow idea of safe, so an error passes a server that offers a weak suite |
 | crates/atomos-testd/src/tracked.rs | major | Q-144 | how full the connection table is, said beside a flood's claim |
-| crates/atomos-testd/src/tunnels.rs | major | Q-251 | the test's own devices in the machine's tunnels |
 | crates/atomos-testd/src/way.rs | major | Q-272; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers which way out the machine reaches the world by, so an error passes a multi-WAN failover that does not hold |
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |

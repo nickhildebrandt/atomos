@@ -312,9 +312,13 @@ pub fn breakers(expectations: &[Expectation]) -> String {
 /// in -- never the password -- which a test stands in front of the network
 /// (Q-157); a line for each time server it keeps its clock from, where it has
 /// a way to one, `clock` and its name or address, which the prober stands
-/// for (Q-150); a line for each network of its own `WireGuard` makes, `tunnel`, its name and the
-/// machine's address on it, which the world joins through the tunnel and
-/// the prober stands on as a device does (Q-159); for a domain kept by
+/// for (Q-150); a line for each network of its own `WireGuard` makes, `tunnel`, its name, the
+/// machine's address on it, the port it listens on, the address set aside
+/// there for a device of the test's own or `-`, and -- where one is set
+/// aside -- the tunnel's profile as the build bound the machine with it, or
+/// `-`, which the world joins through
+/// the tunnel and the prober stands on as a device does (Q-159), and which a
+/// test image lets the test's own device in by (Q-251); for a domain kept by
 /// `dyndns`, `dyndns`, the protocol, the server, the domain, the account or
 /// the key's name, the vault entry the secret is in, and `address_from` or
 /// `-`, which the prober stands for the provider of (Q-135) -- where the
@@ -377,7 +381,12 @@ pub fn world(config: &Config) -> String {
                 crate::schema::wireguard::WireGuard::port_or_default,
             )
             .to_string();
-        let aside = access.and_then(|access| super::wireguard::set_aside(config, access));
+        // The test's own device, as its claim has it: the world is a
+        // section of every image, shipped ones too, so a shipped image
+        // carries the profile here as well -- its peers' public keys and
+        // addresses, which its claims carry already, and no key (decision
+        // 0032).
+        let device = access.and_then(|access| super::wireguard::the_tests_device(config, access));
         world_line(
             &mut out,
             Kind::Tunnel,
@@ -385,7 +394,11 @@ pub fn world(config: &Config) -> String {
                 &network.name.value,
                 &network.address.value.to_string(),
                 &port,
-                aside.as_deref().unwrap_or("-"),
+                device.as_ref().map_or("-", |device| device.aside.as_str()),
+                device
+                    .as_ref()
+                    .and_then(|device| device.profile)
+                    .unwrap_or("-"),
             ],
         );
     }
@@ -1460,13 +1473,14 @@ mod tests {
             )
             .expect("parses")
         };
-        let config = tunnelled("10.99.0.0/24");
+        let mut config = tunnelled("10.99.0.0/24");
         let world = super::world(&config);
         // With its port and the address set aside for a device of the
         // test's own (Q-251): the highest nobody holds, the lowest being the
-        // one the claims ask nobody answers for.
+        // one the claims ask nobody answers for. No profile: the build bound
+        // no machine, and its installer writes it.
         assert!(
-            world.contains("\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n"),
+            world.contains("\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\t-\n"),
             "{world}"
         );
         assert_eq!(
@@ -1476,17 +1490,66 @@ mod tests {
                 address: "10.99.0.1/24".to_owned(),
                 port: 51820,
                 aside: Some("10.99.0.254".to_owned()),
+                profile: None,
             }])
         );
-        // A network with room for nobody but the machine and its peer sets
-        // nothing aside.
-        let full = tunnelled("10.99.0.0/30");
+        // Bound, the machine's profile of the tunnel goes with it, its
+        // keyfile's text whole -- escaped on the line and read back as it is
+        // -- and none of another network's.
+        let keyfile = "[connection]\nid=vpn\ntype=wireguard\n\n[wireguard-peer.AAEC]\nallowed-ips=10.99.0.2/32;\n";
+        let profile = |path: &str, contents: &str| crate::machine::Profile {
+            path: path.to_owned(),
+            mode: 0o600,
+            contents: contents.to_owned(),
+        };
+        config
+            .bind(crate::machine::Machine {
+                hostname: config.host_name().to_owned(),
+                profiles: vec![
+                    profile(
+                        "etc/NetworkManager/system-connections/uplink.nmconnection",
+                        "[connection]\nid=uplink\n",
+                    ),
+                    profile(
+                        "etc/NetworkManager/system-connections/vpn.nmconnection",
+                        keyfile,
+                    ),
+                ],
+                bound: vec!["uplink".to_owned(), "vpn".to_owned()],
+                tagged: Vec::new(),
+                bonds: Vec::new(),
+                sockets: Vec::new(),
+            })
+            .expect("one name");
+        let bound = super::world(&config);
         assert!(
-            super::world(&full).contains("\ntunnel\tvpn\t10.99.0.1/30\t51820\t-\n"),
+            bound.contains(&format!(
+                "\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\t{}\n",
+                super::escape(keyfile)
+            )),
+            "{bound}"
+        );
+        assert_eq!(
+            super::world_read(&bound).map(|read| read
+                .tunnels
+                .into_iter()
+                .map(|tunnel| tunnel.profile)
+                .collect::<Vec<_>>()),
+            Ok(vec![Some(keyfile.to_owned())])
+        );
+        // A network with room for nobody but the machine and its peer sets
+        // nothing aside, and carries no profile, bound or not: no test's own
+        // device is let in by it.
+        let mut full = tunnelled("10.99.0.0/30");
+        let unbound = super::world(&full);
+        full.machine.clone_from(&config.machine);
+        assert_eq!(super::world(&full), unbound);
+        assert!(
+            super::world(&full).contains("\ntunnel\tvpn\t10.99.0.1/30\t51820\t-\t-\n"),
             "{}",
             super::world(&full)
         );
-        assert!(super::world_read("tunnel\tvpn\t10.99.0.1/24\tport\t-").is_err());
+        assert!(super::world_read("tunnel\tvpn\t10.99.0.1/24\tport\t-\t-").is_err());
     }
 
     #[test]

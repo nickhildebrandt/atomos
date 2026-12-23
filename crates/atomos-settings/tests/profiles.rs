@@ -7,7 +7,7 @@ mod common;
 
 use atomos_network_plan::Authentication;
 use atomos_settings::{
-    Address, Declared, File, Place, Settings, Unbound, port_of, profiles, vlan_of,
+    Address, Declared, File, Peer, Place, Settings, Unbound, port_of, profiles, vlan_of, with_peer,
 };
 
 use common::machines::{
@@ -17,6 +17,10 @@ use common::machines::{
 
 /// Where the profiles go.
 const KEYFILES: &str = "etc/NetworkManager/system-connections";
+
+/// The public half of a device let in after a profile was written: a test's
+/// own (Q-251).
+const TESTS: &str = "BAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiM=";
 
 fn file<'a>(files: &'a [atomos_settings::File], path: &str) -> &'a atomos_settings::File {
     files
@@ -654,6 +658,80 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
     assert_eq!(
         profiles(&tunnelled(), &wired),
         Err(Unbound::TunnelBound("vpn".to_owned()))
+    );
+}
+
+/// A keyfile's groups, each by its header with its lines: what
+/// NetworkManager reads of it, whatever order the groups come in (the
+/// keyfile format is GLib's key file, whose groups are named, not placed).
+fn groups(keyfile: &str) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut current: Option<String> = None;
+    for line in keyfile.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') {
+            current = Some(line.to_owned());
+            out.entry(line.to_owned()).or_insert_with(Vec::new);
+        } else if let Some(group) = &current {
+            out.entry(group.clone())
+                .or_insert_with(Vec::new)
+                .push(line.to_owned());
+        }
+    }
+    out
+}
+
+#[test]
+fn a_tunnel_s_profile_with_a_peer_more_is_the_profile_written_with_it() {
+    // Q-251, by metamorphic relation: the profile as the build wrote it, a
+    // device let in after it (`with_peer`), holds the same groups, each with
+    // the same lines, as the profile the writer makes where the tunnel names
+    // that device among its peers -- and is the written profile byte for byte
+    // up to the device's group, at the same place and mode.
+    let written = file(
+        &profiles(&tunnelled(), &settings("gw01")).expect("bound"),
+        &format!("{KEYFILES}/vpn.nmconnection"),
+    )
+    .clone();
+    let device = Peer::device(TESTS, "10.99.0.254");
+    let laid = with_peer("vpn", &written.contents, &device);
+    assert_eq!(
+        (laid.path.as_str(), laid.mode),
+        (written.path.as_str(), 0o600)
+    );
+    assert_eq!(
+        laid.contents.strip_prefix(written.contents.as_str()),
+        Some(format!("\n[wireguard-peer.{TESTS}]\nallowed-ips=10.99.0.254/32;\n").as_str())
+    );
+    let mut naming = tunnelled();
+    if let Some(Declared {
+        address: Address::Tunnel(tunnel),
+        ..
+    }) = naming.iter_mut().find(|network| network.name == "vpn")
+    {
+        tunnel.peers.push(device.clone());
+    }
+    let named = file(
+        &profiles(&naming, &settings("gw01")).expect("bound"),
+        &format!("{KEYFILES}/vpn.nmconnection"),
+    )
+    .clone();
+    assert_eq!(groups(&laid.contents), groups(&named.contents));
+    // And a peer of a link, reached and kept open, keeps both in its group.
+    let reached = Peer {
+        public: TESTS.to_owned(),
+        allowed: vec!["10.20.0.0/24".to_owned(), "10.21.0.0/24".to_owned()],
+        endpoint: Some("198.51.100.7:51820".to_owned()),
+        keepalive: true,
+    };
+    assert_eq!(
+        with_peer("vpn", "", &reached).contents,
+        format!(
+            "\n[wireguard-peer.{TESTS}]\nallowed-ips=10.20.0.0/24;10.21.0.0/24;\n\
+             endpoint=198.51.100.7:51820\npersistent-keepalive=25\n"
+        )
     );
 }
 

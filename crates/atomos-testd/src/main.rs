@@ -78,7 +78,6 @@ mod systemd;
 mod threads;
 mod tls;
 mod tracked;
-mod tunnels;
 mod way;
 
 use std::process::ExitCode;
@@ -159,11 +158,8 @@ fn main() -> ExitCode {
         &std::fs::read_to_string(LEFT_OUT).unwrap_or_default(),
     );
     // What a prober was handed, read -- and its DHCP client's scripts
-    // written -- before the thread below forks (§5d rule 36).
+    // written -- before a thread of the round below forks (§5d rule 36).
     let handed = probe::handed();
-    // The test's own devices in the machine's tunnels, before anything is
-    // asked through them (Q-251).
-    tunnels::keep();
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
     // Each operator's test asked with the files it places in place, placed
     // just before and removed after (roadmap M3.151).

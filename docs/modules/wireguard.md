@@ -296,6 +296,7 @@ interface — the network's, or `<network>-wg` beside a wire:
 | `wireguard:keyed/<network>` | L3 | The interface holds a key — which only the keyring can have handed NetworkManager |
 | `wireguard:peer/<network>/<name>` | L2 | `wg show <tunnel> allowed-ips` lets the peer's key in from exactly its address, as one whole line |
 | `wireguard:routed/<network>/<name>` | L2 | `ip route get <address>` leaves through the tunnel |
+| `wireguard:test_peer/<network>` | L2 | A network of its own with room for a device of the test's own (Q-251): `wg show <tunnel> allowed-ips` lets a peer in from the address set aside for it. Broken by taking the profile down; mended by starting it again, which sets the tunnel's peers from the profile, so that it holds again only where the profile itself names the device |
 | `networks:up/<network>` | L3 | A network of its own: the tunnel came up, as every network's profile is asked |
 | `wireguard:up/<network>` | L3 | Beside a wire: the tunnel has a carrier and the machine's address on the network as a `/32` |
 | `wireguard:proxied/<network>` | L2 | Beside a wire: `/proc/sys/net/ipv4/conf/<network>/proxy_arp` is 1 |
@@ -332,9 +333,13 @@ beside its private network's wire, and the prober asks the two L4 claims there.
 on by the prober as a device of the test's own (Q-251): the build sets the
 highest address nobody holds on the network aside for it -- the lowest is the
 one the claims ask nobody answers for -- and a test image lets the device in,
-its key made from the network's name, the same at every run; the test daemon
-keeps it in the tunnel while it runs, as NetworkManager, bringing the profile
-up again, sets the peers the profile names and no others. The machine's
+its key made from the network's name, the same at every run. It does so in
+the tunnel's profile: the build carries the profile it bound the machine with
+in the image's world (its `tunnel` line), and the test's layer lays it over
+the image's, byte for byte, with the device's peer group after it.
+NetworkManager sets a tunnel's peers from its profile at every start of it,
+so a breaker that starts the profile again keeps the device as it keeps every
+peer the configuration names (`wireguard:test_peer/<network>`). The machine's
 public key comes from the keys directory, where the build that made the key
 wrote it. The image that ships has no such device. In the acceptance test,
 the vaulted machine's lab, whose camera's key is its own, is asked from as it.

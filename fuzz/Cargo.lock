@@ -591,6 +591,7 @@ dependencies = [
  "atomos-recipe",
  "atomos-secret",
  "atomos-security-documents",
+ "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",

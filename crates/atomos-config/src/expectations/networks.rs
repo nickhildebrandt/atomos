@@ -1202,7 +1202,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
 }
 
 /// Where NetworkManager keeps a profile: a keyfile of its name.
-fn keyfile(profile: &str) -> String {
+pub(super) fn keyfile(profile: &str) -> String {
     format!("/etc/NetworkManager/system-connections/{profile}.nmconnection")
 }
 

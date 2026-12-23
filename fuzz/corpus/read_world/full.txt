@@ -5,3 +5,4 @@ pool	data	2	536870912
 vault	hypervisor
 partition	data	1073741824
 fixture	tests:imported	/srv/import/readings.csv	0640	readings
+tunnel	lab	10.98.0.1/24	51822	10.98.0.254	[connection]\nid=lab\ntype=wireguard\n\n[wireguard-peer.AwQF]\nallowed-ips=10.98.0.2/32;\n

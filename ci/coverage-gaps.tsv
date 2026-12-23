@@ -125,7 +125,6 @@ crates/atomos-testd/src/probe/world.rs	190
 crates/atomos-testd/src/provider.rs	10
 crates/atomos-testd/src/radios.rs	134
 crates/atomos-testd/src/tls.rs	12
-crates/atomos-testd/src/tunnels.rs	22
 crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu/mod.rs	66
 crates/atomos-testkit/src/screen.rs	1

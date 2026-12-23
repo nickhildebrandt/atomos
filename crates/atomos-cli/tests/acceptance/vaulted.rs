@@ -243,6 +243,11 @@ pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     "wireguard:peer/vpn/sensor-hall",
     "wireguard:routed/vpn/sensor-hall",
     "firewall:reverse_path/vpn",
+    // And the test's own device on each network of its own with room for
+    // one, let in by the profile the test's layer laid over the image's
+    // (Q-251).
+    "wireguard:test_peer/vpn",
+    "wireguard:test_peer/lab",
     // And beside the office's wire: the tunnel up with the machine's
     // address there alone, the laptop routed through it, and the wire
     // answering for the laptop's address.
@@ -344,8 +349,12 @@ pub(crate) fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configurati
     // from the internet with its own file. And the domain, kept at the
     // provider the prober stands for with the key the vault holds: the
     // address the PPPoE session brought (Q-135). And the lab, whose camera's
-    // key is its own, asked from as the test's own device there (Q-251).
+    // key is its own, asked from as the test's own device there (Q-251) --
+    // which the lab's profile lets in: broken by taking the profile down and
+    // mended by starting it again, the device is in the tunnel again once
+    // the profile is, with nothing to put it back.
     for claim in [
+        "wireguard:test_peer/lab",
         "time:nts/office",
         "time:nts_audited/office",
         "wireguard:joined/vpn/sensor-hall",
