@@ -152,7 +152,7 @@ use acceptance::building::{
 use acceptance::desktop::{
     a_desktop_built, a_desktop_machine, a_desktop_started, an_alarm_opens_the_clocks, dmabuf_line,
     every_app_draws, her_settings_for_the_pictures, hostile_clients_end_alone, its_hardware,
-    served, spread,
+    served, spread, timed_by_fences,
 };
 use acceptance::help::the_manual_and_its_browser_answered;
 use acceptance::kept::{
@@ -445,6 +445,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
             && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
         "{dmabuf}"
     );
+    // Its frames are timed by their buffers' fences (M22.241): read at each
+    // flip, the end of each frame's drawing is the frame clock's.
+    timed_by_fences(&said);
     it_handed_over(&said);
     // A machine with a session for people never carries the kiosk's login
     // (M22.15): its unit is no unit systemd knows, held by the machine itself.
