@@ -3604,8 +3604,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `O_CLOEXEC` closes the copy only at the exec, and a rename moves the
     name, not the file the copy holds; the testkit's module says why each
     falls short. A program a test needs from the system is read and written
-    the same way, not copied. Outside the tests, a process writes a file it
-    starts before it has a thread that forks, and a comment says so.
+    the same way, not copied. A file a test has another process hold open
+    for writing is opened by that process itself, never handed it as a
+    descriptor of the test process: every fork made while the test held
+    that descriptor holds the file too, and it stays busy past the holder's
+    end ([measurement 0242](docs/measurements/0242-the-testkit-s-busy-file-flake.md)).
+    Outside the tests, a process writes a file it starts before it has a
+    thread that forks, and a comment says so.
 37. **A server a test starts listens on a port proven its own.** A port
     found free -- bound to port 0, read, and given up -- is free only while
     it is read: the kernel may hand it to another test's server before this
