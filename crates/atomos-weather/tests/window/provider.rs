@@ -21,7 +21,7 @@ use gio::prelude::DBusMethodCall;
 use serde_json::json;
 
 use crate::service::{Answer, fake};
-use crate::{OSLO, in_oslo, registered, said, settled, test, until};
+use crate::{OSLO, in_oslo, registered, said, settled, test, until_only};
 
 /// The tests of the search provider.
 pub(crate) fn provider_tests() -> Vec<Test> {
@@ -85,7 +85,7 @@ fn called(
             kept.replace(Some(result));
         },
     );
-    until(&format!("the answer to {method}"), || {
+    until_only(&format!("the answer to {method}"), || {
         answer.borrow().is_some()
     });
     answer.take().unwrap_or_else(|| panic!("no answer"))
@@ -105,20 +105,16 @@ fn strings(answer: &glib::Variant) -> Vec<String> {
 /// off, done -- and then forgets what it was asked, so that what follows
 /// is the search's alone.
 fn quiet() {
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-    let mut seen = fake().seen().len();
-    let mut still = std::time::Instant::now();
-    while still.elapsed() < std::time::Duration::from_millis(200) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the date menu kept asking"
-        );
+    let within =
+        atomos_testkit::own_time::Within::new(atomos_testkit::timeout::Timeout::Answer.duration());
+    loop {
+        let seen = fake().seen().len();
+        atomos_desktop_testkit::main_loop::passed(std::time::Duration::from_millis(200));
         settled();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        let now = fake().seen().len();
-        if now != seen {
-            (seen, still) = (now, std::time::Instant::now());
+        if fake().seen().len() == seen {
+            break;
         }
+        assert!(!within.passed(), "the date menu kept asking");
     }
     fake().answer(Answer::CURRENT, Answer::CURRENT);
 }
@@ -252,7 +248,7 @@ fn activated() {
         .into_iter()
         .find_map(|window| window.downcast::<Window>().ok())
         .unwrap_or_else(|| panic!("no window"));
-    until("Bergen's forecast", || {
+    until_only("Bergen's forecast", || {
         window.shown() == Shown::Place("NO/Bergen".to_owned()) && !window.busy()
     });
     let _ = asked(
@@ -261,7 +257,7 @@ fn activated() {
         &(vec!["tromso"], 0_u32).to_variant(),
     );
     let popover = window.popover();
-    until("the search", || popover.is_visible());
+    until_only("the search", || popover.is_visible());
     assert_eq!(popover.entry().text(), "tromso");
     popover.popdown();
     // The current location, not known, is named but not described.
@@ -282,7 +278,7 @@ fn activated() {
         latitude: 59.95,
         longitude: 10.8,
     }));
-    until("the current location's forecast", || !window.busy());
+    until_only("the current location's forecast", || !window.busy());
     assert!(matches!(window.location(), Location::Located(..)));
     quiet();
     assert_eq!(meta(&shell).as_deref(), Some("Oslo"));
@@ -301,7 +297,7 @@ fn activated() {
         "ActivateResult",
         &("current", vec!["weather"], 0_u32).to_variant(),
     );
-    until("the current location", || window.shown() == Shown::Current);
+    until_only("the current location", || window.shown() == Shown::Current);
     application.activate_action("show-place", Some(&"rubbish".to_variant()));
     settled();
     assert_eq!(window.shown(), Shown::Current);

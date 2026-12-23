@@ -9,7 +9,6 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_clocks::alarm_face::AlarmFace;
@@ -42,7 +41,7 @@ use atomos_desktop_testkit::{motion, picture};
 
 use crate::{
     MINUTE, SECOND, START, act, advance, clock, dialog, engine, fresh_settings, looks, narrowest,
-    of_type, part, registered, said, serve, settled, test, toasted, until, window_with,
+    of_type, part, registered, said, serve, settled, test, toasted, until_only, window_with,
 };
 
 /// The tests of the alarms.
@@ -998,12 +997,7 @@ fn bell_failing() {
     assert!(!bell.is_ringing());
     bell.ring("no-such-sound.oga", false);
     assert!(bell.is_ringing());
-    let deadline = Instant::now() + SECOND * 2;
-    let context = glib::MainContext::default();
-    while Instant::now() < deadline {
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    atomos_desktop_testkit::main_loop::passed(SECOND * 2);
     bell.stop();
     assert!(!bell.is_ringing());
     bell.ring("complete.oga", true);
@@ -1149,12 +1143,12 @@ fn unserved() {
     alarms.attach(&clock, &nobody);
     let timers: TimerFace = glib::Object::new();
     timers.attach(&clock, &nobody);
-    until("the failed reading", || nobody.failure().is_some());
+    until_only("the failed reading", || nobody.failure().is_some());
     assert_eq!(refused.get(), 0, "a reading is no change a person asked");
     assert!(!alarms.is_read() && !timers.is_read());
     alarms.add(set(&clock, 10, 0, ""));
     timers.start(&Timer::new(5, String::new()));
-    until("the changes refused", || refused.get() == 3);
+    until_only("the changes refused", || refused.get() == 3);
     assert!(alarms.alarms().is_empty() && timers.timers().is_empty());
     let failure = nobody.failure().unwrap_or_default();
     assert!(failure.contains("StartTimer"), "{failure}");
@@ -1166,13 +1160,13 @@ fn unserved() {
     assert!(switched.active());
     switched.switch(false);
     assert!(!switched.active(), "shown at once");
-    until("the switch shown as held again", || switched.active());
+    until_only("the switch shown as held again", || switched.active());
     // An item gone before the service's word is shown no more.
     let before = refused.get();
     let gone = AlarmItem::new(set(&clock, 11, 0, ""), &clock, Some(&nobody));
     gone.switch(false);
     drop(gone);
-    until("the switch of an item gone refused", || {
+    until_only("the switch of an item gone refused", || {
         refused.get() == before + 1
     });
     // No bus at all.

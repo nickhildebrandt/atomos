@@ -22,7 +22,7 @@ use atomos_archive_manager_model::register::{Partial, SUFFIX};
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
-use atomos_testkit::timeout::Timeout;
+use atomos_desktop_testkit::main_loop::until_only;
 
 use super::{
     alert, dialog, dialog_compared, dismissed, fresh_settings, laid_out, linked_reader, made,
@@ -92,14 +92,7 @@ fn closed_all(application: &adw::Application) {
     for shown in application.windows() {
         shown.close();
     }
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !application.windows().is_empty() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the windows did not close"
-        );
-        glib::MainContext::default().iteration(true);
-    }
+    until_only("the windows closed", || application.windows().is_empty());
 }
 
 /// Before the command line is read, an activation opens no window, and

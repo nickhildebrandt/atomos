@@ -36,7 +36,8 @@ use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::layout as widths;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, layout, picture};
-use atomos_testkit::timeout::Timeout;
+
+pub(crate) use atomos_desktop_testkit::main_loop::until_only;
 
 #[path = "window/alarms.rs"]
 mod alarms;
@@ -72,6 +73,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     tests.extend(faces::last_tests());
     Harness::new(tests)
+        .language(atomos_clocks::application::translate_from)
         .schemas(fixture("settings"))
         // The app's icons, which the about dialog shows.
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
@@ -239,7 +241,7 @@ pub(crate) fn window_with(clock: &Clock, settings: &gio::Settings) -> Window {
     let window = Window::new(&application, settings, clock, None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let world = window.world();
-    until("the world clocks' zones", || world.is_ready());
+    until_only("the world clocks' zones", || world.is_ready());
     settled();
     window
 }
@@ -278,7 +280,7 @@ pub(crate) fn settled() {
             move |_| answered.set(true)
         ),
     );
-    until("the bus's answer", || answered.get());
+    until_only("the bus's answer", || answered.get());
     while context.iteration(false) {}
 }
 
@@ -504,23 +506,9 @@ pub(crate) fn undo(window: &Window) {
     settled();
 }
 
-/// Runs the main context until `done`, an answer's bound at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{what} did not happen in time"
-        );
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
 /// Runs the main context until a toast of the window says `words`.
 pub(crate) fn toasted(window: &Window, words: &str) {
-    until(&format!("a toast saying {words:?}"), || {
+    until_only(&format!("a toast saying {words:?}"), || {
         descendants(window.upcast_ref())
             .into_iter()
             .filter(|widget| widget.ancestor(adw::ToastOverlay::static_type()).is_some())

@@ -21,7 +21,7 @@ use std::os::unix::fs::FileExt as _;
 
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::Session;
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::Monotonic;
 use atomos_journal::Priority;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
@@ -162,7 +162,7 @@ fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
             height: HEIGHT,
         },
         60_000,
-        now_us().expect("the clock"),
+        Monotonic,
     )
     .expect("a headless screen");
     let mut session = Session::new(screen, us(), None).expect("a session");

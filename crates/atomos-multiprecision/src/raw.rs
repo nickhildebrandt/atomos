@@ -1551,6 +1551,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::thread;
 
+    use atomos_testkit::floats;
     use proptest::prelude::{
         ProptestConfig, any, prop_assert, prop_assert_eq, prop_oneof, proptest,
     };
@@ -1671,7 +1672,7 @@ mod tests {
     fn double() -> impl Strategy<Value = f64> {
         prop_oneof![
             any::<f64>(),
-            -1.0e6..1.0e6f64,
+            floats::within(-1.0e6..1.0e6f64),
             Just(0.0),
             Just(-0.0),
             Just(f64::INFINITY),

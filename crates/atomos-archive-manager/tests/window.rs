@@ -23,7 +23,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime;
 
 use adw::prelude::*;
 use atomos_archive_manager::application;
@@ -46,9 +46,9 @@ use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::{until, until_telling};
 use atomos_desktop_testkit::session::Services;
 use atomos_desktop_testkit::{accessibility, picture, translations};
-use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
 
 #[path = "window/application.rs"]
@@ -111,6 +111,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     tests.extend(interaction::interaction_tests());
     Harness::new(tests)
+        .language(atomos_archive_manager::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -274,19 +275,6 @@ fn settled() {
     while context.iteration(false) {}
 }
 
-/// Runs the main context until `done`, an answer's timeout at most.
-#[track_caller]
-fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    settled();
-}
-
 /// Every widget under `root`, depth first.
 fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
     let mut found = Vec::new();
@@ -331,20 +319,54 @@ fn toasted(window: &Window, words: &str) {
         .into_iter()
         .find_map(|widget| widget.downcast::<adw::ToastOverlay>().ok())
         .unwrap_or_else(|| panic!("no toast overlay"));
-    until(&format!("a toast saying {words:?}"), || {
-        descendants(overlay.upcast_ref())
-            .into_iter()
-            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-            .any(|label| label.label().contains(words))
-    });
+    until_telling(
+        &format!("a toast saying {words:?}"),
+        || {
+            descendants(overlay.upcast_ref())
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+                .any(|label| label.label().contains(words))
+        },
+        || state(window),
+    );
+}
+
+/// How `window` stands, as a wait that ran out says it: whether its work
+/// runs, the dialog it shows, and the words of the toasts it shows.
+fn state(window: &Window) -> String {
+    let work = if window.session().busy() {
+        "its work runs"
+    } else {
+        "its work has ended"
+    };
+    let dialog = window.visible_dialog().map_or_else(
+        || String::from("no dialog"),
+        |dialog| {
+            let heading = dialog
+                .downcast_ref::<adw::AlertDialog>()
+                .and_then(adw::AlertDialog::heading)
+                .map_or_default(|heading| format!(" {heading:?}"));
+            format!("the dialog {}{heading}", dialog.type_().name())
+        },
+    );
+    let toasts: Vec<String> = descendants(window.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.type_().name() == "AdwToastWidget")
+        .flat_map(|toast| descendants(&toast))
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .map(|label| label.label().to_string())
+        .collect();
+    format!("the window: {work}, {dialog}, toasts {toasts:?}")
 }
 
 /// The dialog `window` shows now, of type `T`, once it shows one.
 #[track_caller]
 fn dialog<T: IsA<adw::Dialog>>(window: &Window) -> T {
-    until("a dialog", || {
-        window.visible_dialog().and_downcast::<T>().is_some()
-    });
+    until_telling(
+        &format!("a dialog {}", T::static_type().name()),
+        || window.visible_dialog().and_downcast::<T>().is_some(),
+        || state(window),
+    );
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window
         .visible_dialog()

@@ -6,6 +6,7 @@
 use atomos_sound_recorder_model::peaks::{
     self, Cache, Error, LONGEST, MAGIC, Origin, VERSION, amplitude,
 };
+use atomos_testkit::floats;
 use proptest::prelude::*;
 
 /// A cache of three peaks from a file of 1000 bytes.
@@ -123,7 +124,7 @@ proptest! {
     fn any_cache_reads_back_as_written(
         size in any::<u64>(),
         modified in any::<i64>(),
-        peaks in proptest::collection::vec(0.0_f32..=1.0, 0..200),
+        peaks in proptest::collection::vec(floats::within(0.0_f32..=1.0), 0..200),
     ) {
         let cache = Cache::new(Origin { size, modified }, &peaks)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

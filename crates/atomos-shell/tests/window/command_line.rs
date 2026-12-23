@@ -8,7 +8,7 @@ use std::ffi::{CStr, CString};
 use std::io::Read as _;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_desktop_testkit::harness::Test;
 use atomos_shell::connection;
@@ -126,16 +126,16 @@ pub(crate) fn started_as_a_component(
 /// How the process of `pidfd` ended, waited for `within` at most: killed
 /// and the test failed where it still runs then.
 pub(crate) fn ended_within(pidfd: &OwnedFd, within: Timeout) -> ChildStatus {
-    let deadline = Instant::now() + within.duration();
+    let within = atomos_testkit::own_time::Within::new(within.duration());
     loop {
         let waited = waitid_pidfd(pidfd, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         if let Some(status) = waited {
             return status;
         }
-        if Instant::now() > deadline {
+        if within.passed() {
             let _ = pidfd_send_signal(pidfd, Signal::KILL);
-            panic!("the component did not end within {:?}", within.duration());
+            panic!("the component did not end within {:?}", within.bound());
         }
         std::thread::sleep(Duration::from_millis(10));
     }

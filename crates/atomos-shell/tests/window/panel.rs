@@ -20,7 +20,7 @@ use atomos_shell_model::{Date, Weekday};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-use crate::{looks, registered, settled, state, test, told, until};
+use crate::{looks, registered, settled, state, test, told, until_only};
 
 pub(crate) fn panel_tests() -> Vec<Test> {
     vec![
@@ -147,7 +147,7 @@ fn the_top_bar() {
             active: 3,
         }],
     );
-    until("the dots moved", || {
+    until_only("the dots moved", || {
         (panel.dots().position() - 3.0).abs() < f64::EPSILON
     });
     // The day changes: the calendar follows, and made again only then.
@@ -258,7 +258,7 @@ fn the_system_clock_runs() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_ne!(clock.text(), "");
     let today = clock.date();
-    until("the zone read", || {
+    until_only("the zone read", || {
         clock.zone() == TimeZone::try_system().unwrap_or(TimeZone::UTC)
     });
     assert!(clock.date() >= today);
@@ -267,7 +267,7 @@ fn the_system_clock_runs() {
         ..Format::default()
     });
     let before = clock.text();
-    until("a second passed", || clock.text() != before);
+    until_only("a second passed", || clock.text() != before);
     // A system clock is not set by a test.
     clock.set_time(Timestamp::UNIX_EPOCH);
     assert_ne!(clock.timestamp(), Timestamp::UNIX_EPOCH);
@@ -292,9 +292,9 @@ fn started() {
     interface
         .set_boolean("clock-show-seconds", true)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until("the seconds shown", || shown[0].clock().format().seconds);
+    until_only("the seconds shown", || shown[0].clock().format().seconds);
     interface.reset("clock-show-seconds");
-    until("the seconds hidden", || !shown[0].clock().format().seconds);
+    until_only("the seconds hidden", || !shown[0].clock().format().seconds);
     for window in shown {
         window.destroy();
     }

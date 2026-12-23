@@ -12,7 +12,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
@@ -21,7 +20,8 @@ use atomos_system_monitor::application;
 use atomos_system_monitor::settings;
 use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::sample::Source;
-use atomos_testkit::timeout::Timeout;
+
+pub(crate) use atomos_desktop_testkit::main_loop::until;
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -60,6 +60,7 @@ fn main() -> ExitCode {
     tests.extend(preferences::preferences_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
+        .language(atomos_system_monitor::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -155,18 +156,6 @@ pub(crate) fn read(window: &Window) {
 pub(crate) fn settled() {
     let context = glib::MainContext::default();
     while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, within an answer's bound.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    settled();
 }
 
 /// Presses `key` with `modifiers` in `window` as GTK 4.18 delivers a key

@@ -36,14 +36,15 @@ mod top_bar;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_greeter::window::Window;
 use atomos_testkit::bus::Configuration;
-use atomos_testkit::timeout::Timeout;
+
+pub(crate) use atomos_desktop_testkit::main_loop::until;
 
 fn main() -> ExitCode {
     let mut tests = Vec::new();
@@ -54,6 +55,7 @@ fn main() -> ExitCode {
     tests.extend(screens::screen_tests());
     tests.extend(top_bar::top_bar_tests());
     Harness::new(tests)
+        .language(atomos_greeter::program::translate_from)
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .system_bus(Configuration::system().owning(atomos_greeter::power::LOGIND))
         .run()
@@ -74,27 +76,9 @@ pub(crate) fn settled() {
     while context.iteration(false) {}
 }
 
-/// Runs the main context until `done`, an answer's timeout at most.
-#[track_caller]
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    settled();
-}
-
 /// Runs the main context for `time`.
 pub(crate) fn for_a_while(time: Duration) {
-    let deadline = Instant::now() + time;
-    let context = glib::MainContext::default();
-    while Instant::now() < deadline {
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(2));
-    }
+    atomos_desktop_testkit::main_loop::passed(time);
     settled();
 }
 

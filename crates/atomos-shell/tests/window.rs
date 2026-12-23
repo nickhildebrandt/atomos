@@ -17,7 +17,6 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
-use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -26,7 +25,8 @@ use atomos_shell::application;
 use atomos_shell::connection::Request;
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Area, Client, Event};
-use atomos_testkit::timeout::Timeout;
+
+pub(crate) use atomos_desktop_testkit::main_loop::until_only;
 
 #[path = "window/command_line.rs"]
 mod command_line;
@@ -59,6 +59,7 @@ fn main() -> ExitCode {
     tests.extend(launching::launching_tests());
     tests.extend(providers::providers_tests());
     Harness::new(tests)
+        .language(atomos_shell::application::translate_from)
         .schemas(fixture("settings"))
         .data(fixture("data"))
         .run()
@@ -184,20 +185,6 @@ pub(crate) fn told(state: &State, client: &mut Client, events: Vec<Event>) {
 pub(crate) fn settled() {
     let context = glib::MainContext::default();
     while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's bound at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{what} did not happen in time"
-        );
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 /// Compares a widget's picture and accessibility tree with the goldens of

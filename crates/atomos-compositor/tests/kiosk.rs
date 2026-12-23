@@ -19,7 +19,7 @@ use atomos_compositor::desktop::Desktop;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Monotonic, now_us};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
@@ -58,7 +58,7 @@ fn screen_of_the_tests_size() -> Headless {
             height: HEIGHT,
         },
         60_000,
-        now_us().expect("the clock"),
+        Monotonic,
     )
     .expect("a headless screen")
 }
@@ -345,6 +345,10 @@ struct Stubborn {
 }
 
 impl Screen for Stubborn {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.inner.now_us()
+    }
+
     fn heads(&self) -> Vec<Head> {
         self.inner.heads()
     }

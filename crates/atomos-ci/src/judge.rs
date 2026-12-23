@@ -343,6 +343,7 @@ pub fn replay(history: &[Row], tier: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::floats;
     use proptest::prelude::*;
 
     use super::{FEWEST, Malformed, judge, judged, median, pooled, replay};
@@ -530,8 +531,8 @@ mod tests {
     proptest! {
         #[test]
         fn a_run_is_never_failed_for_being_quicker_than_its_level(
-            times in proptest::collection::vec(1.0f64..10_000.0, FEWEST..30),
-            quicker in 0.01f64..1.0,
+            times in proptest::collection::vec(floats::within(1.0f64..10_000.0), FEWEST..30),
+            quicker in floats::within(0.01f64..1.0),
         ) {
             let runs: Vec<(f64, &str)> = times.iter().map(|seconds| (*seconds, "ok")).collect();
             let lowest = times.iter().copied().fold(f64::INFINITY, f64::min);

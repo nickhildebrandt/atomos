@@ -22,7 +22,7 @@ use atomos_shell::overview::Overview;
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Client, Event};
 
-use crate::{registered, said, settled, state, test, told, until};
+use crate::{registered, said, settled, state, test, told, until_only};
 
 pub(crate) fn launching_tests() -> Vec<Test> {
     vec![
@@ -193,7 +193,7 @@ fn a_refusal_is_said_and_the_overview_stays() {
     overview.set_default_size(1024, 640);
     let mut client = Client::new();
     told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
-    until("the overview shown", || overview.is_visible());
+    until_only("the overview shown", || overview.is_visible());
     asked.borrow_mut().clear();
     let position = state
         .dock()
@@ -202,7 +202,7 @@ fn a_refusal_is_said_and_the_overview_stays() {
         .and_then(|position| u32::try_from(position).ok())
         .unwrap_or_else(|| panic!("no Music in the dock"));
     overview.dock().emit_by_name::<()>("activate", &[&position]);
-    until("the app asked", || !app.activated().is_empty());
+    until_only("the app asked", || !app.activated().is_empty());
     settled();
     assert!(overview.is_visible());
     assert!(
@@ -211,9 +211,11 @@ fn a_refusal_is_said_and_the_overview_stays() {
         asked.borrow()
     );
     // And to the person, in gnome-shell's words; the reason is the
-    // journal's.
+    // journal's. Said once the app's refusal has come back, which is after
+    // its request: waited for itself, never assumed by the time the request
+    // has (2026-12-23: "failure.is_visible()" on a busy machine).
     let failure = overview.launch_failure();
-    assert!(failure.is_visible());
+    until_only("the refusal said", || failure.is_visible());
     assert_eq!(failure.text(), "Failed to launch “Music”");
     overview.destroy();
 }
@@ -258,7 +260,7 @@ fn overview_shown(state: &State, client: &mut Client) -> Overview {
     let overview = Overview::new(&registered(), state);
     overview.set_default_size(1024, 640);
     told(state, client, vec![Event::Overview { shown: 1 }]);
-    until("the overview shown", || overview.is_visible());
+    until_only("the overview shown", || overview.is_visible());
     overview
 }
 
@@ -285,7 +287,7 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
         .and_then(|position| u32::try_from(position).ok())
         .unwrap_or_else(|| panic!("no Music in the dock"));
     overview.dock().emit_by_name::<()>("activate", &[&position]);
-    until("the failure said", || {
+    until_only("the failure said", || {
         overview.launch_failure().is_visible()
     });
     assert_eq!(overview.launch_failure().text(), "Failed to launch “Music”");
@@ -298,9 +300,9 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
     );
     // Left and opened again: what was said is gone.
     told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    until("the overview left", || !overview.is_visible());
+    until_only("the overview left", || !overview.is_visible());
     told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
-    until("the overview shown again", || overview.is_visible());
+    until_only("the overview shown again", || overview.is_visible());
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }

@@ -48,6 +48,12 @@
 //!   libadwaita's animations or easings or a curve of its own, and no
 //!   stylesheet but the kit's sets a transition or an animation
 //!   ([`motion`](self));
+//! - **§5d rule 34**, a float drawn in a property test the one way: no
+//!   range of floats is a proptest strategy, whose sampler fails now and
+//!   then; `atomos_testkit::floats::within` draws it ([`float_ranges`](self));
+//! - **§5d rule 44**, a window test's wait bounded on the test's own time:
+//!   no deadline on the clock in a window test target
+//!   ([`window_waits`](self));
 //! - **§8 records**, the records are level: no two rows of the questions, the
 //!   decisions' and the measurements' indices or the roadmap's milestones
 //!   begin with one id; one number a rule of each of the rulebook's
@@ -122,6 +128,7 @@ pub mod commits;
 mod day;
 pub mod documents;
 mod errors;
+mod float_ranges;
 mod form;
 mod gtk;
 pub mod licences;
@@ -137,6 +144,7 @@ pub mod secret_scan;
 mod secrets;
 pub mod syntax;
 mod unsafety;
+mod window_waits;
 mod yaml_corpus;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -337,8 +345,10 @@ pub struct Rule {
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential,
-    /// no secret printed, the desktop's one motion, no conflict's marker,
-    /// an index's id naming one row, and the bench's accepted slowdowns.
+    /// no secret printed, the desktop's one motion, a float drawn in a
+    /// property test the one way, a window test's wait on its own time, no
+    /// conflict's marker, an index's id naming one row, and the bench's
+    /// accepted slowdowns.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -359,6 +369,8 @@ pub const RULES: &[Rule] = &[
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
+    float_ranges::RULE,
+    window_waits::RULE,
     markers::RULE,
     records::RULE,
     catalogue::RULE,
@@ -486,6 +498,8 @@ mod tests {
                 "\u{a7}5d.32",
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
+                "\u{a7}5d rule 34",
+                "\u{a7}5d rule 44",
                 "\u{a7}9",
                 "\u{a7}8 records",
                 "\u{a7}13",

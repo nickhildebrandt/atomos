@@ -17,10 +17,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
+use atomos_desktop_testkit::main_loop::until;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_files::application::Machine;
 use atomos_files::history::History;
@@ -29,7 +30,6 @@ use atomos_files::settings;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 use atomos_files_model::trash::Trash;
-use atomos_testkit::timeout::Timeout;
 
 #[path = "window/application.rs"]
 mod application;
@@ -61,6 +61,7 @@ fn main() -> ExitCode {
     // provider opens is made with.
     tests.extend(provider::provider_tests());
     Harness::new(tests)
+        .language(atomos_files::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -198,19 +199,6 @@ fn window_in(folder: &Path) -> Window {
 fn settled() {
     let context = glib::MainContext::default();
     while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-#[track_caller]
-fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    settled();
 }
 
 /// Runs the main context until the window's place is read.

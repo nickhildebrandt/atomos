@@ -9,12 +9,11 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::until_only;
 use atomos_desktop_testkit::{accessibility, layout};
-use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::application;
 use atomos_text_editor::messages::filled;
 use atomos_text_editor::page::Page;
@@ -479,19 +478,6 @@ fn ended_closes() {
     leave_test(&window, &page);
 }
 
-/// Runs the main context one source at a time until `done`, within an
-/// answer's bound, without running what is pending after.
-fn stepped_until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen");
-        if !context.iteration(false) {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-}
-
 /// State transition from laying out to ended: a preview closed before its
 /// pages are laid out -- a long document, closed as soon as the dialog
 /// shows -- ends once they are, and the run returns. The oracle is the
@@ -499,7 +485,7 @@ fn stepped_until(what: &str, done: impl Fn() -> bool) {
 fn closed_early() {
     let (window, page) = printing(&lines(6000));
     let running = PrintRun::started(&window, &page, gtk::PrintOperationAction::Preview);
-    stepped_until("the preview", || {
+    until_only("the preview", || {
         window.visible_dialog().and_downcast::<Preview>().is_some()
     });
     let preview = window
@@ -512,7 +498,7 @@ fn closed_early() {
         move |preview| ready_when_closed.set(Some(preview.is_ready()))
     });
     preview.close();
-    stepped_until("the dialog closed", || ready_when_closed.get().is_some());
+    until_only("the dialog closed", || ready_when_closed.get().is_some());
     assert_eq!(
         ready_when_closed.get(),
         Some(false),
@@ -544,7 +530,7 @@ fn selected_pages() {
     forget_settings();
     keep_ranges(&[gtk::PageRange::new(90, 99)]);
     let running = PrintRun::started(&window, &page, gtk::PrintOperationAction::Preview);
-    stepped_until("the preview", || {
+    until_only("the preview", || {
         window.visible_dialog().and_downcast::<Preview>().is_some()
     });
     let kept = application::data_directory().join("print-settings");

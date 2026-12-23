@@ -13,13 +13,12 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::{until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
-use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::application::{self, Windows};
 use atomos_text_editor::document::Document;
 use atomos_text_editor::keys::{self, Scope};
@@ -109,6 +108,7 @@ fn main() -> ExitCode {
     tests.extend(shell::shell_tests());
     tests.extend(views::view_tests());
     Harness::new(tests)
+        .language(atomos_text_editor::application::translate_from)
         .schemas(fixture("settings"))
         .data(Path::new(env!("CARGO_MANIFEST_DIR")).join("data"))
         .run()
@@ -167,11 +167,7 @@ fn start() -> Running {
     // The session starts at the first activation: its window is closed
     // again, each test making its own.
     windows.activate();
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while windows.list().is_empty() {
-        assert!(Instant::now() < deadline, "the session did not start");
-        glib::MainContext::default().iteration(false);
-    }
+    until("the session's start", || !windows.list().is_empty());
     for window in windows.list() {
         window.destroy();
     }
@@ -275,32 +271,6 @@ fn page(window: &Window) -> Page {
 fn settled() {
     let context = glib::MainContext::default();
     while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, within an answer's bound.
-fn until(what: &str, done: impl Fn() -> bool) {
-    until_within(what, Timeout::Answer, done);
-}
-
-/// Runs the main context until `done`, within `bound`: a start's for what
-/// a program the test started does once it is up (§5d rule 35) -- an
-/// answer's half a minute ran out before the editor a test launched showed
-/// its window, six test binaries at once on four processors (the flake
-/// hunt, 2026-12-21).
-fn until_within(what: &str, bound: Timeout, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + bound.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(
-            Instant::now() < deadline,
-            "{what} did not happen within {:?}, {bound:?}'s bound",
-            bound.duration()
-        );
-        if !context.iteration(false) {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-    settled();
 }
 
 /// The widget's picture and accessibility tree held to the goldens of

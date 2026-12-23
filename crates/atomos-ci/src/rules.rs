@@ -365,6 +365,9 @@ mod tests {
                  in the index",
                 "  FAIL  the rule of \u{a7}5d.48 read no file: none of crates/ is in the index",
                 "  FAIL  the rule of \u{a7}5d.49 read no file: none of crates/ is in the index",
+                "  FAIL  the rule of \u{a7}5d rule 34 read no file: none of crates/, fuzz/targets/ \
+                 is in the index",
+                "  FAIL  the rule of \u{a7}5d rule 44 read no file: none of crates/ is in the index",
                 "  FAIL  the rule of \u{a7}13 read no file: none of \
                  crates/atomos-config/data/program-controls.tab, \
                  crates/atomos-config/data/program-behaviour.py, \
@@ -419,7 +422,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("13 rule(s) over 9 file(s) of the index: 0 finding(s)"),
+            said.contains("15 rule(s) over 9 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");

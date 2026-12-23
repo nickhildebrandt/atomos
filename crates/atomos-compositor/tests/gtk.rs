@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Monotonic, now_us};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::role::ShellRole;
 use gtk::prelude::{
@@ -86,7 +86,7 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
             height: 240,
         },
         60_000,
-        now_us().expect("the clock"),
+        Monotonic,
     )
     .expect("a headless screen");
     Session::new(screen, keyboard, None).expect("a session")
@@ -566,12 +566,8 @@ fn ended(mut child: Child) -> String {
 fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     let (runtime, listener) = listening();
     let (width, height) = SCENE_SIZE;
-    let screen = Headless::new(
-        atomos_graphics::Size { width, height },
-        60_000,
-        now_us().expect("the clock"),
-    )
-    .expect("a headless screen");
+    let screen = Headless::new(atomos_graphics::Size { width, height }, 60_000, Monotonic)
+        .expect("a headless screen");
     let mut session = Session::new(screen, us(), None).expect("a session");
     let (child, heard) = scene_started(&runtime, &runtime.path().join("wayland-0"), backdrop);
     let start = Instant::now();

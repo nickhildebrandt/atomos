@@ -2551,7 +2551,11 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     workspace (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
-    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
+    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`, and only from
+    what the code settles in: a picture that differs as the machine is
+    quick or slow is a fault to find before any blessing (the Document
+    Scanner's turned page was blessed in the cell of the page upright, as
+    its view was never told of the turn; 2026-12-23). A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for
     a program of its own to read is made by the writer the product uses,
     never written by hand: a build's record is begun with
@@ -2603,7 +2607,23 @@ again to write it (`atomos_syscall_process::fs::openat2`,
 34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
     through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
     256); a test sets its own only with `ProptestConfig::with_cases` and a
-    comment on the line above saying why.
+    comment on the line above saying why. A float is drawn from a range by
+    `atomos_testkit::floats::within`, an integer scaled onto the range,
+    never by the range itself: proptest 1.12.0's sampler of a range of
+    floats fails its own debug assertion now and then, before the test's
+    body runs (the Image Viewer's model, 2026-12-23).
+
+    **Enforcement:** the lint stage's repository rule (`atomos-conformance`,
+    decision 0200), §5d rule 34. It reads every Rust file of the crates and
+    the fuzz targets but the tests' fixtures and goldens, and fails a range
+    with a float bound -- a float literal, a path through `f32` or `f64`, a
+    cast to either, a float constant of the file -- where proptest takes it
+    for a strategy: a binding of `proptest!` or `prop_compose!`, an argument
+    of `prop_oneof!` or of a call of proptest's, a strategy method's receiver
+    or flat-mapped closure, what a function that returns a strategy returns.
+    Beyond the reading, and held by review: a bound whose type only the
+    compiler knows, and a range handed to a function of the test's own that
+    makes a strategy of it.
 35. **A timeout is a category**, one of the testkit's named durations, never
     a literal; a test without one gets the strictest (§7). A category's value
     is never shorter than a bound a test of it had: a test that passes is
@@ -2887,10 +2907,44 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     itself, made so that the terminal's echo of the typed line cannot show
     them (the shell's own arithmetic, `end-$((N))`), never by where a prompt
     falls: a prompt comes before or after a line's echo as the shell is
-    quick or slow (measurement 0170). The `flakes` stage of stage 3 runs the
-    tests under varied threads, zones, umasks and networks, beside each
-    other (§10; the flake hunt,
+    quick or slow (measurement 0170). A window test waits by
+    `atomos_desktop_testkit::main_loop` -- `until`, `until_within`,
+    `until_only`, and `until_telling`, whose failure says how the window
+    stood -- the main loop run until the event comes and the bound counted
+    on the process's own time -- the clock less what any of its threads
+    waited for a processor (`atomos_testkit::own_time::Within`) -- never by
+    a copy of its own that sleeps between looks on the clock: fourteen apps'
+    copies ended there while the app was kept from a processor (2026-12-23).
+    These waits run on, once the event has come, until nothing is pending; a
+    window whose loop never idles while it works -- a spinner turning, a
+    clock ticking -- is waited for by `until_only`, which stops at the
+    event: running on there runs the work to its end (the Weather's window
+    closed while its forecast is fetched, whose fetch ran on to its own
+    deadline). A window that never stands still -- a viewfinder drawing each
+    frame of its camera -- is waited for by the event the test needs, a
+    dialog opened, a frame recorded, never by two equal frames. Time a test
+    lets pass as its subject -- a pause the app keeps, a recording run on --
+    passes by `main_loop::passed`, on a timer of the main loop's, and a wait
+    off the main loop -- a fake service's thread, a process's end -- is
+    bounded by `Within`. The compositor's tests drive the clock the session
+    judges by (`Screen::now_us`), stepped by the test, so that a frame's
+    lateness is the code's and never the machine's. A window test binary
+    records each test's start and end beside its run, so that a crash names
+    the test it ended and the run prints `FAILED:` with its name. The
+    `flakes` stage of stage 3 runs the tests under varied threads, zones,
+    umasks and networks, beside each other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
+
+    **Enforcement:** the lint stage's repository rule (`atomos-conformance`,
+    decision 0200), §5d rule 44. It reads every Rust file of a test target
+    the desktop's harness runs -- a crate's `tests/<target>.rs` that names
+    `atomos_desktop_testkit::harness`, what lies beneath its
+    `tests/<target>/`, and the crate's `tests/common/` -- and fails a
+    deadline made on the clock: `Instant::now()`, by any path that ends in
+    it, added to or given to `checked_add`, in code or in a macro's
+    arguments where they are expressions. A measurement on the clock
+    (`elapsed()` read) is no deadline. Beyond the reading, and held by
+    review: a deadline made from an `Instant` kept first.
 45. **A performance budget in a gate is counted in what the code
     controls, never on the wall clock alone.** A gate shares its machine
     with other gates, and the wall clock counts every wait in their run

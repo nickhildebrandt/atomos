@@ -609,10 +609,16 @@ impl FrameClock {
         };
         // The last presentation may lie several refreshes back (an idle
         // screen, or missed deadlines): the next one is the first boundary
-        // after half a refresh before the smooth one, and not in the past.
+        // after half a refresh before the smooth one, and after now. A
+        // blank at this very microsecond is passing as the frame is asked
+        // for, and nothing dispatched now reaches it: aimed at it, a frame
+        // that changed nothing was presented at once and asked for the
+        // same blank again, without end, on a clock that stood at a blank
+        // (a test's clock moved to the session's deadlines, 2026-12-23;
+        // one microsecond in 16,667 of a monitor's).
         let mut presentation_time_us = extrapolate_next_interval_boundary(
             last_us,
-            (next_smooth_us - interval_us / 2).max(now_us),
+            (next_smooth_us - interval_us / 2).max(now_us + 1),
             interval_us,
         );
         if !throttle && self.should_update_now(presented, presentation_time_us, next_smooth_us) {
@@ -993,6 +999,28 @@ mod tests {
         clock.notify_presented(&flip(last + 6 * INTERVAL), last + 6 * INTERVAL);
         clock.schedule_update_throttled(last + 6 * INTERVAL + 10);
         assert!(clock.ready_time().unwrap() > last + 6 * INTERVAL + 10);
+    }
+
+    #[test]
+    fn a_frame_asked_for_at_a_blank_aims_at_the_next() {
+        let mut clock = FrameClock::new(SIXTY, 0);
+        clock.schedule_update(0);
+        let mut last = 0;
+        for _ in 0..10 {
+            last = run_frame(&mut clock, 0, 1000).1;
+            clock.schedule_update(last + 10);
+        }
+        clock.dispatch(clock.ready_time().unwrap()).unwrap();
+        clock.record_flip_time(last + INTERVAL);
+        last += INTERVAL;
+        clock.notify_presented(&flip(last), last);
+        // Asked for at the very microsecond of a blank five refreshes on,
+        // the frame is for the blank after it: the one passing now is out
+        // of reach.
+        let now = last + 5 * INTERVAL;
+        clock.schedule_update(now);
+        let target = clock.dispatch(clock.ready_time().unwrap()).unwrap();
+        assert_eq!(target.presentation_time_us, Some(now + INTERVAL));
     }
 
     #[test]

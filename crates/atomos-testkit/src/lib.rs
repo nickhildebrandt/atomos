@@ -47,6 +47,9 @@
 //! world's resolvers stood in for on it: [`network_namespace`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`].
+//! And the one way a property test draws a float from a range, an integer
+//! scaled onto it, never proptest's own sampler, which fails now and then:
+//! [`floats`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -59,6 +62,7 @@ pub mod contention;
 pub mod credentials;
 pub mod escl;
 pub mod executable;
+pub mod floats;
 pub mod heard;
 pub mod held;
 pub mod hosted;
