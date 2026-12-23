@@ -331,22 +331,21 @@ impl Patience for Watching<'_> {
     }
 }
 
-/// Why a page's pipe stopped taking bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stopped {
-    /// The app went, or closed the page.
-    Cancelled,
-    /// The app read nothing for [`READER_PATIENCE`].
-    Stalled,
-}
-
 /// A scan's pages as the scanner sends them: each into a pipe of its own,
 /// its reading end handed to the app with the page's first byte.
+///
+/// A page the app closed and a write that failed reach the eSCL client as
+/// [`client::Error::Sink`], which ends the scan as `Cancelled`
+/// ([`Service::refusal`]) -- one way, whichever of the poll and the write
+/// saw it first. An app gone is seen by the watch on its connection as
+/// well, which most often stops the job first (`job.stopped` in
+/// `streamed`): `Cancelled` too. Only a reader that took nothing for the
+/// service's patience is told apart (`stalled`): `ReaderStalled`.
 struct Pages<'a, A: Answering> {
     answering: &'a mut A,
     page: u64,
     open: Option<std::io::PipeWriter>,
-    stopped: Option<Stopped>,
+    stalled: bool,
     patience: Duration,
 }
 
@@ -361,10 +360,7 @@ impl<A: Answering> Pages<'_, A> {
         let reply = continuing(Reply::new(object(
             json!({ "page": self.page, "descriptor": 0 }),
         )));
-        if let Err(error) = self.answering.send(&reply, vec![OwnedFd::from(reader)]) {
-            self.stopped = Some(Stopped::Cancelled);
-            return Err(error);
-        }
+        self.answering.send(&reply, vec![OwnedFd::from(reader)])?;
         self.open = Some(writer);
         Ok(())
     }
@@ -382,14 +378,14 @@ impl<A: Answering> Pages<'_, A> {
         let ready = polled(&mut waited, self.patience)?;
         let gone = PollFlags::HUP | PollFlags::ERROR;
         if waited[1].revents().intersects(gone) || waited[0].revents().intersects(gone) {
-            self.stopped = Some(Stopped::Cancelled);
             return Err(std::io::ErrorKind::BrokenPipe.into());
         }
         if ready == 0 {
-            self.stopped = Some(Stopped::Stalled);
+            self.stalled = true;
             return Err(std::io::ErrorKind::TimedOut.into());
         }
-        // A failed write ends the scan as the app's doing (Sink).
+        // A write that fails here -- the page closed after the poll (EPIPE),
+        // or shrunk (EAGAIN) -- is the same end.
         writer.write_all(piece)
     }
 }
@@ -847,11 +843,11 @@ impl<D: Discovery> Service<D> {
                 answering: &mut *answering,
                 page,
                 open: None,
-                stopped: None,
+                stalled: false,
                 patience: self.patience,
             };
             let next = job.device.next(job.posted, &mut pages, watching);
-            let (stopped, open) = (pages.stopped, pages.open.is_some());
+            let (stalled, open) = (pages.stalled, pages.open.is_some());
             let refusal = match next {
                 Ok(Some(done)) => {
                     // A page of no bytes: its pipe, empty, all the same.
@@ -874,11 +870,8 @@ impl<D: Discovery> Service<D> {
                     }))));
                 }
                 Err(_) if job.stopped.load(Ordering::Acquire) => Refusal::Cancelled,
-                Err(error) => match stopped {
-                    Some(Stopped::Stalled) => Refusal::ReaderStalled,
-                    Some(Stopped::Cancelled) => Refusal::Cancelled,
-                    None => self.refusal(job.scanner, &error),
-                },
+                Err(_) if stalled => Refusal::ReaderStalled,
+                Err(error) => self.refusal(job.scanner, &error),
             };
             self.stop(job);
             return Err(refusal);
@@ -977,7 +970,7 @@ mod tests {
     use atomos_varlink::message::Reply;
     use serde_json::json;
 
-    use super::{Answering, Pages, Refusal, Stopped, Watching, hung_up};
+    use super::{Answering, Pages, Refusal, Watching, hung_up};
 
     /// An app's connection, its replies kept, and the app's end of it.
     struct Kept {
@@ -1023,7 +1016,7 @@ mod tests {
             answering: &mut kept,
             page: 3,
             open: None,
-            stopped: None,
+            stalled: false,
             patience: SHORT,
         };
         assert_eq!(pages.write(&[]).expect("nothing"), 0);
@@ -1066,20 +1059,25 @@ mod tests {
             answering: &mut kept,
             page: 1,
             open: None,
-            stopped: None,
+            stalled: false,
             patience: SHORT,
         };
         pages.write_all(b"first").expect("begun");
         drop(pages.answering.replies.remove(0));
-        assert!(pages.write(b"more").is_err());
-        assert_eq!(pages.stopped, Some(Stopped::Cancelled));
+        // The poll sees it (POLLERR), as the write would (EPIPE): the same
+        // error, which the client hands on as the sink's -- `Cancelled`.
+        assert_eq!(
+            pages.write(b"more").expect_err("closed").kind(),
+            std::io::ErrorKind::BrokenPipe
+        );
+        assert!(!pages.stalled);
         // Stalled: its reading end kept, nothing read.
         let (mut kept, _app) = connected();
         let mut pages = Pages {
             answering: &mut kept,
             page: 1,
             open: None,
-            stopped: None,
+            stalled: false,
             patience: SHORT,
         };
         let full = vec![0_u8; super::PIECE];
@@ -1089,7 +1087,7 @@ mod tests {
             }
         };
         assert_eq!(failed.kind(), std::io::ErrorKind::TimedOut);
-        assert_eq!(pages.stopped, Some(Stopped::Stalled));
+        assert!(pages.stalled);
     }
 
     #[test]
@@ -1099,7 +1097,7 @@ mod tests {
             answering: &mut kept,
             page: 1,
             open: None,
-            stopped: None,
+            stalled: false,
             patience: SHORT,
         };
         pages.write_all(b"first").expect("begun");
@@ -1108,18 +1106,22 @@ mod tests {
             pages.write(b"more").expect_err("gone").kind(),
             std::io::ErrorKind::BrokenPipe
         );
-        assert_eq!(pages.stopped, Some(Stopped::Cancelled));
+        assert!(!pages.stalled);
         let (mut kept, _app) = connected();
         kept.refuse = true;
         let mut pages = Pages {
             answering: &mut kept,
             page: 1,
             open: None,
-            stopped: None,
+            stalled: false,
             patience: SHORT,
         };
-        assert!(pages.write(b"first").is_err());
-        assert_eq!(pages.stopped, Some(Stopped::Cancelled));
+        assert_eq!(
+            pages.write(b"first").expect_err("refused").kind(),
+            std::io::ErrorKind::BrokenPipe
+        );
+        assert!(pages.open.is_none(), "no page begun");
+        assert!(!pages.stalled);
         assert!(pages.put(b"nothing open").is_err());
     }
 
