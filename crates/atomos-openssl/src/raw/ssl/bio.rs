@@ -16,6 +16,14 @@
 //! cause. A count the stream reports beyond the buffer OpenSSL gave is
 //! refused the same way, since OpenSSL would read or send bytes past what
 //! was moved (OS-6).
+//!
+//! The BIO says whether its stream ended (`BIO_CTRL_EOF`): OpenSSL asks
+//! where a read brought nothing and is not to be retried, and only from
+//! the answer tells a stream that ended without the peer's `close_notify`
+//! -- a truncation, which RFC 8446 section 6.1 makes every peer announce
+//! against -- from one that failed (`SSL_R_UNEXPECTED_EOF_WHILE_READING`,
+//! `SSL_get_error(3)`). A BIO that does not answer would leave every end of
+//! its stream reading as a failure with no cause.
 
 use std::any::Any;
 use std::io::{self, Read, Write};
@@ -39,6 +47,9 @@ struct State<S> {
     error: Option<io::Error>,
     /// The panic a call of the stream raised, until the session resumes it.
     panic: Option<Box<dyn Any + Send>>,
+    /// Whether the stream's last read answered its end: nothing read into
+    /// a buffer of at least one byte. What the BIO answers `BIO_CTRL_EOF`.
+    ended: bool,
 }
 
 foreign_type_and_impl_send_sync! {
@@ -89,6 +100,7 @@ pub(super) fn new<S: Read + Write>(stream: S) -> Result<(*mut ffi::BIO, BioMetho
         stream,
         error: None,
         panic: None,
+        ended: false,
     });
     // SAFETY: OS-3: `method` is live, and outlives the BIO as the caller
     // keeps it; `BIO_new` allocates the BIO zeroed, its data null and not
@@ -263,6 +275,7 @@ unsafe extern "C" fn read<S: Read>(bio: *mut ffi::BIO, bytes: *mut c_char, lengt
         )
     };
     let outcome = catch_unwind(AssertUnwindSafe(|| state.stream.read(bytes)));
+    state.ended = length > 0 && matches!(outcome, Ok(Ok(0)));
     // SAFETY: OS-3: `bio` is live for the call.
     answer(state, outcome, length, || unsafe {
         ffi::BIO_set_retry_read(bio);
@@ -270,8 +283,10 @@ unsafe extern "C" fn read<S: Read>(bio: *mut ffi::BIO, bytes: *mut c_char, lengt
 }
 
 /// The BIO's control: a flush (`BIO_CTRL_FLUSH`) is the stream's `flush`,
-/// answered 1 for done and 0 for failed; every other command is answered
-/// 0, "not supported", as a BIO without it would be.
+/// answered 1 for done and 0 for failed; the question of the end
+/// (`BIO_CTRL_EOF`) is answered 1 where the stream's last read answered
+/// its end, else 0; every other command is answered 0, "not supported", as
+/// a BIO without it would be.
 ///
 /// # Safety
 ///
@@ -285,11 +300,18 @@ unsafe extern "C" fn control<S: Write>(
     _number: c_long,
     _pointer: *mut c_void,
 ) -> c_long {
-    if command != ffi::BIO_CTRL_FLUSH {
-        return 0;
-    }
     // SAFETY: OS-3: `bio` is live and ours.
     let state = unsafe { state::<S>(bio) };
+    match command {
+        ffi::BIO_CTRL_EOF => c_long::from(state.ended),
+        ffi::BIO_CTRL_FLUSH => flushed(state),
+        _ => 0,
+    }
+}
+
+/// The stream's `flush`, as the control answers it: 1 for done, 0 for
+/// failed, the error or panic kept in `state`.
+fn flushed<S: Write>(state: &mut State<S>) -> c_long {
     match catch_unwind(AssertUnwindSafe(|| state.stream.flush())) {
         Ok(Ok(())) => 1,
         Ok(Err(error)) => {
@@ -341,6 +363,7 @@ mod tests {
             stream: (),
             error: None,
             panic: None,
+            ended: false,
         }
     }
 
