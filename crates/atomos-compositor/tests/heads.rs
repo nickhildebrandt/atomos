@@ -28,7 +28,7 @@ use atomos_compositor::desktop::{Desktop, Drawn, Mode, RETIRED_FOR, Side, Snap};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
-use atomos_compositor::session::{Error, Flip, Head, Rendered, Screen, Session};
+use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, Session};
 use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
@@ -187,6 +187,7 @@ impl Screen for Pair {
         let flip = Flip {
             time_us: now_us()?,
             sequence: 1,
+            drawing: Drawing::Unknown,
         };
         let mut flips = vec![(7, flip)];
         flips.extend(self.released.drain(..).map(|head| (head, flip)));

@@ -69,6 +69,7 @@ mod raw;
 pub mod seccomp;
 pub mod signal;
 pub mod spawn;
+pub mod sync_file;
 pub mod system;
 pub mod thread;
 pub mod time;

@@ -5,7 +5,11 @@
 //! than the vertical blank the frame clock aimed them at, how many were
 //! checked against them drawn whole and differed ([`crate::compose`]), how
 //! much of the outputs they were drawn on their damage covered and how many
-//! pixels they drew, and how long a frame took to draw, as percentiles of a histogram -- counted in place,
+//! pixels they drew, how many were shown with the time their buffer's
+//! fences said their drawing ended and how many of those had ended by
+//! their commit -- so that frames timed by their commits alone, where a
+//! GPU's buffers carry no fence of its drawing, are seen -- and how long a
+//! frame took to draw, as percentiles of a histogram -- counted in place,
 //! so that a frame allocates nothing for them. The histogram's buckets are
 //! log-linear, as `HdrHistogram`'s are: each power of two of microseconds
 //! is cut into 32 buckets of equal width, so that a percentile is said to
@@ -69,6 +73,8 @@ pub struct Statistics {
     output_pixels: u64,
     damaged_pixels: u64,
     drawn_pixels: u64,
+    fenced: u64,
+    fenced_by_commit: u64,
     times: Box<[u64; BUCKETS]>,
     longest_us: i64,
 }
@@ -87,6 +93,8 @@ impl Statistics {
             output_pixels: 0,
             damaged_pixels: 0,
             drawn_pixels: 0,
+            fenced: 0,
+            fenced_by_commit: 0,
             times: Box::new([0; BUCKETS]),
             longest_us: 0,
         }
@@ -114,6 +122,17 @@ impl Statistics {
     pub fn record_presented(&mut self, late: bool) {
         self.presented += 1;
         self.late += u64::from(late);
+    }
+
+    /// A drawn frame shown with the time its buffer's fences said its
+    /// drawing ended ([`crate::session::Drawing::Finished`]): `by_commit`
+    /// where that was no later than its commit, so that the commit's time,
+    /// not the drawing's, timed it -- every frame the processor drew, whose
+    /// buffer carries the kernel's signalled stub fence, and a GPU's frame
+    /// only where its buffer carries no fence of the GPU's work.
+    pub fn record_fenced(&mut self, by_commit: bool) {
+        self.fenced += 1;
+        self.fenced_by_commit += u64::from(by_commit);
     }
 
     /// A drawn frame checked against it drawn whole ([`crate::compose`]):
@@ -145,6 +164,19 @@ impl Statistics {
     #[must_use]
     pub const fn unchanged(&self) -> u64 {
         self.unchanged
+    }
+
+    /// The drawn frames shown with the time their drawing ended.
+    #[must_use]
+    pub const fn fenced(&self) -> u64 {
+        self.fenced
+    }
+
+    /// Of [`Statistics::fenced`], those whose drawing had ended by their
+    /// commit.
+    #[must_use]
+    pub const fn fenced_by_commit(&self) -> u64 {
+        self.fenced_by_commit
     }
 
     /// The drawn frames shown.
@@ -215,7 +247,8 @@ impl Statistics {
         format!(
             "frames: {} drawn, {} unchanged and not drawn, {} shown, {} late; \
              {} checked against them drawn whole, {} differing; \
-             drawing p50 {}, p99 {}; damage {:.2} % of the output, {:.2} % drawn",
+             drawing p50 {}, p99 {}; damage {:.2} % of the output, {:.2} % drawn; \
+             {} timed by their buffers' fences, {} of them drawn by their commit",
             self.drawn,
             self.unchanged,
             self.presented,
@@ -226,6 +259,8 @@ impl Statistics {
             percentile(990),
             ratio(self.damaged_pixels, output),
             ratio(self.drawn_pixels, output),
+            self.fenced,
+            self.fenced_by_commit,
         )
     }
 }
@@ -269,7 +304,8 @@ mod tests {
             statistics.said(),
             "frames: 0 drawn, 0 unchanged and not drawn, 0 shown, 0 late; \
              0 checked against them drawn whole, 0 differing; \
-             drawing p50 none, p99 none; damage 0.00 % of the output, 0.00 % drawn"
+             drawing p50 none, p99 none; damage 0.00 % of the output, 0.00 % drawn; \
+             0 timed by their buffers' fences, 0 of them drawn by their commit"
         );
     }
 
@@ -283,6 +319,12 @@ mod tests {
         statistics.record_presented(true);
         statistics.record_checked(false);
         statistics.record_checked(true);
+        // Of two frames timed by their fences, one had been drawn by its
+        // commit.
+        statistics.record_fenced(true);
+        statistics.record_fenced(false);
+        assert_eq!(statistics.fenced(), 2);
+        assert_eq!(statistics.fenced_by_commit(), 1);
         assert_eq!(statistics.checked(), 2);
         assert_eq!(statistics.differing(), 1);
         assert_eq!(statistics.drawn(), 2);
@@ -299,7 +341,8 @@ mod tests {
             statistics.said(),
             "frames: 2 drawn, 1 unchanged and not drawn, 2 shown, 1 late; \
              2 checked against them drawn whole, 1 differing; \
-             drawing p50 0.13 ms, p99 5.12 ms; damage 50.50 % of the output, 51.25 % drawn"
+             drawing p50 0.13 ms, p99 5.12 ms; damage 50.50 % of the output, 51.25 % drawn; \
+             2 timed by their buffers' fences, 1 of them drawn by their commit"
         );
     }
 
@@ -312,7 +355,7 @@ mod tests {
         assert!(
             statistics
                 .said()
-                .ends_with("damage 50.00 % of the output, 75.00 % drawn"),
+                .contains("damage 50.00 % of the output, 75.00 % drawn;"),
             "{}",
             statistics.said()
         );

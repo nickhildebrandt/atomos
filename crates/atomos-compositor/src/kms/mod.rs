@@ -23,6 +23,12 @@
 //! is each head's own [`Composer`]'s to find: only what changed since the
 //! frame its back buffer holds, by the buffer's age as EGL says it, and a
 //! frame that changed nothing on the head is neither drawn nor committed.
+//! The commit is made as soon as the frame is drawn, while the GPU may
+//! still draw it: the kernel latches the buffer only once its writers'
+//! fences signalled. Those fences are taken with the commit, as a sync
+//! file, and read once its flip completed: when they signalled is when the
+//! frame's drawing finished, which the head's frame clock counts
+//! ([`session::Drawing`], porting record D-7).
 //!
 //! udev's word of the card's hot plug arms a timer of [`COALESCING`]; when it
 //! fires, the device is read again, and only where the plan changed are
@@ -72,6 +78,7 @@ use atomos_syscall::drm::{
     self, AtomicRequest, BlobId, Buffer, ClientCapability, Commit, ConnectorId, CrtcId, Flip,
     FramebufferId, Mode, PlaneId, PropertyId,
 };
+use atomos_syscall::{dmabuf, sync_file};
 use atomos_syscall_process::Errno;
 use atomos_wayland::geometry::{Logical, Rectangle};
 
@@ -167,6 +174,33 @@ fn all_or_none<I, T, E>(
 struct Scanout {
     _buffer: ScanoutBuffer,
     framebuffer: FramebufferId,
+    /// The fences its drawing left on the buffer, as a sync file, where
+    /// the buffer could be asked for them: read once its flip completed,
+    /// they say when the GPU finished drawing it.
+    fences: Option<OwnedFd>,
+}
+
+impl Scanout {
+    /// What its fences say of its drawing, once its flip completed: they
+    /// are read once and let go.
+    fn drawing(&mut self) -> session::Drawing {
+        self.fences
+            .take()
+            .map_or(session::Drawing::Unknown, |fences| {
+                session::Drawing::of_fences(sync_file::state(&fences))
+            })
+    }
+}
+
+/// The fences of the writers of `buffer` -- the GPU drawing the frame --
+/// as a sync file, taken as the frame is committed (`dmabuf`'s
+/// `export_write_fences`): none where the buffer cannot be shared, and the
+/// frame clock then counts the commit's time alone.
+fn write_fences(buffer: &ScanoutBuffer) -> Option<OwnedFd> {
+    buffer
+        .share()
+        .ok()
+        .and_then(|shared| dmabuf::export_write_fences(shared).ok())
 }
 
 /// One head as the device shows it.
@@ -751,6 +785,7 @@ impl Kms {
         Ok(Scanout {
             _buffer: buffer,
             framebuffer,
+            fences: None,
         })
     }
 
@@ -827,6 +862,7 @@ impl Screen for Kms {
         }
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
+        let fences = write_fences(&buffer);
         self.numbered += 1;
         let number = self.numbered;
         self.heads[head].flipping = Some((
@@ -834,6 +870,7 @@ impl Screen for Kms {
             Scanout {
                 _buffer: buffer,
                 framebuffer,
+                fences,
             },
         ));
         let primary = self.heads[head].plan.primary;
@@ -943,17 +980,22 @@ impl Screen for Kms {
             let Some(index) = plan::flipped(&waiting, flip.number()) else {
                 continue;
             };
+            let mut done = self.heads[index]
+                .flipping
+                .take()
+                .map(|(_, scanout)| scanout);
+            // The kernel waited for the buffer's fences before it latched
+            // it: they say when its drawing finished.
             flips.push((
                 index,
                 session::Flip {
                     time_us: flip.time_us(),
                     sequence: u64::from(flip.sequence()),
+                    drawing: done
+                        .as_mut()
+                        .map_or(session::Drawing::Unknown, Scanout::drawing),
                 },
             ));
-            let done = self.heads[index]
-                .flipping
-                .take()
-                .map(|(_, scanout)| scanout);
             self.retire(index, done);
         }
         Ok(flips)

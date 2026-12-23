@@ -37,7 +37,9 @@
 //!   kernel's layout for one made through `syscall(2)` or for an `ioctl`
 //!   whose structure glibc does not declare (DRM's, declared in `raw::drm`
 //!   field for field and held to the kernel's header by `drm`'s tests;
-//!   udmabuf's, in `raw::dmabuf`, held by `dmabuf`'s) --
+//!   udmabuf's and the DMA-BUF's sync file's, in `raw::dmabuf`, held by
+//!   `dmabuf`'s; a sync file's, in `raw::sync_file`, held by
+//!   `sync_file`'s) --
 //!   borrowed for the call; one the kernel only writes starts all zero,
 //!   which is a valid value of every such type here (integers and arrays of
 //!   them), and is read only after the call succeeded.
@@ -146,6 +148,7 @@ pub(crate) mod random;
 pub(crate) mod seccomp;
 pub(crate) mod signal;
 pub(crate) mod spawn;
+pub(crate) mod sync_file;
 pub(crate) mod system;
 pub(crate) mod thread;
 pub(crate) mod time;

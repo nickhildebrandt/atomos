@@ -192,6 +192,29 @@ pub(crate) fn dmabuf_line(said: &str) -> String {
     line
 }
 
+/// What the compositor says at the first frame shown on the machine's
+/// screen where it reads the fences of the frames' buffers (roadmap
+/// M22.241): the time a frame's drawing ended, which its frame clock counts.
+const TIMED_BY_FENCES: &str = "the frames of Virtual-1 are timed by the fences of their buffers";
+
+/// Holds that the compositor said its frames on the machine's screen are
+/// timed by the fences of their buffers, as the console `said` shows: each
+/// frame's buffer handed over its writers' fences at its commit, and its
+/// flip read when they signalled -- on bochs-drm, whose buffers the
+/// processor draws, the kernel's stub fence, signalled before the commit.
+pub(crate) fn timed_by_fences(said: &str) {
+    let line = said
+        .lines()
+        .find(|line| line.contains(TIMED_BY_FENCES))
+        .unwrap_or_else(|| {
+            panic!(
+                "the compositor did not say its frames are timed by their buffers' fences\n{}",
+                tail(said)
+            )
+        });
+    println!("{line}");
+}
+
 /// Waits until the compositor says it serves on the machine's screen, and
 /// answers when it said so, by the kernel's clock: the time from the
 /// kernel's start to the desktop's, as the journal stamps the line on the

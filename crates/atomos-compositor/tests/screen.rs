@@ -21,7 +21,9 @@ use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::logind::Logind;
 use atomos_compositor::monitor::Scale;
-use atomos_compositor::session::{Error, Flip, Head, Rendered, Screen, Seat, Session};
+use atomos_compositor::session::{
+    Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Seat, Session,
+};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
@@ -37,6 +39,7 @@ use wayland_client::protocol::wl_callback;
 use common::devices::{FakeDevices, Played, Queued};
 use common::keyboard::us;
 use common::logind::{FakeLogind, Keeping, Say, said_by_logind, seat, seat_with, system_bus};
+use common::screen::headless;
 use common::world::{Feedback, World, background, near};
 
 /// A headless screen whose frames are shown when the test flips them:
@@ -210,18 +213,6 @@ impl Screen for Mastered {
     }
 }
 
-fn headless() -> Headless {
-    Headless::new(
-        atomos_graphics::Size {
-            width: 64,
-            height: 48,
-        },
-        60_000,
-        now_us().expect("the clock"),
-    )
-    .expect("a headless screen")
-}
-
 #[test]
 fn a_frame_is_presented_when_its_page_flip_is_read() {
     let screen = Flipping {
@@ -236,16 +227,22 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
     session.advance(start).expect("the first frame drawn");
     assert!(session.screen().is_busy(0), "the frame waits for its flip");
     assert_eq!(session.clock().state(), State::DispatchedOne);
-    assert_eq!(
-        session.deadline(),
-        None,
-        "nothing is due before the flip: no time is known, no frame may start"
+    // Nothing is due before the flip but the bound past which it is said
+    // overdue, a second after its commit: no time is known, no frame may
+    // start.
+    let bound = session.deadline().expect("the bound");
+    let committed = now_us().expect("the clock");
+    assert!(
+        (start + FLIP_OVERDUE_US..=committed + FLIP_OVERDUE_US).contains(&bound),
+        "the bound {} us after the dispatch",
+        bound - start
     );
     // The flip: the frame drawn is shown.
     let later = now_us().expect("the clock");
     session.screen().flips.push(Flip {
         time_us: later,
         sequence: 7,
+        drawing: Drawing::Unknown,
     });
     session.flipped(later).expect("the flip read");
     assert!(!session.screen().is_busy(0));
@@ -258,6 +255,7 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
     session.screen().flips.push(Flip {
         time_us: now_us().expect("the clock"),
         sequence: 8,
+        drawing: Drawing::Unknown,
     });
     session
         .flipped(now_us().expect("the clock"))
@@ -281,6 +279,7 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
     world.session.screen().flips.push(Flip {
         time_us: shown,
         sequence: 1,
+        drawing: Drawing::Unknown,
     });
     world.session.flipped(shown).expect("the flip read");
     // Each frame drawn waits for its flip; `delay` is how long after the
@@ -309,6 +308,7 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
         world.session.screen().flips.push(Flip {
             time_us: shown,
             sequence: 1,
+            drawing: Drawing::Unknown,
         });
         world.session.flipped(shown).expect("the flip read");
     };
@@ -660,6 +660,7 @@ fn a_capture_on_a_screen_that_flips_flashes_in_the_frames_after_it() {
     session.screen().flips.push(Flip {
         time_us: start + 1_000,
         sequence: 1,
+        drawing: Drawing::Unknown,
     });
     session.flipped(start + 1_000).expect("the flip read");
     assert_eq!(session.clock().state(), State::Idle);
@@ -686,6 +687,7 @@ fn a_capture_on_a_screen_that_flips_flashes_in_the_frames_after_it() {
             session.screen().flips.push(Flip {
                 time_us: now,
                 sequence,
+                drawing: Drawing::Unknown,
             });
             session.flipped(now).expect("the flip read");
         }
@@ -720,11 +722,11 @@ fn until_drawn(world: &mut World<Flipping>) {
 /// time of the flip.
 fn flip(world: &mut World<Flipping>, sequence: u64) -> i64 {
     let time_us = now_us().expect("the clock");
-    world
-        .session
-        .screen()
-        .flips
-        .push(Flip { time_us, sequence });
+    world.session.screen().flips.push(Flip {
+        time_us,
+        sequence,
+        drawing: Drawing::Unknown,
+    });
     world.session.flipped(time_us).expect("the flip read");
     time_us
 }

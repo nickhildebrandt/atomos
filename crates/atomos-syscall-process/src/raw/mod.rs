@@ -240,6 +240,12 @@ mod tests {
             // the hardware harness's input capture reads (decision 0263,
             // its capture of 2026-12-22).
             "EVIOCGABS",
+            // a scanned-out buffer's writers' fences as a sync file, and what
+            // a sync file's fences say: when the GPU finished a frame, which
+            // the compositor's frame clock counts (roadmap M22.241, decision
+            // 0157's atomic KMS).
+            "export_sync_file",
+            "file_info",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).
