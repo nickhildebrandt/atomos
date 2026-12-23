@@ -1125,6 +1125,45 @@ mod tests {
     }
 
     #[test]
+    fn a_recipe_is_held_by_a_cache_that_serves_and_one_that_cannot_hold_it_says_so() {
+        // Technique: equivalence partitions of the cache -- one that serves,
+        // a fresh one, none, and one whose recipe store has no room for a
+        // lock. Oracle: `recipe_making`'s documentation: none held where
+        // the cache serves nothing, and an unholdable key said, with why,
+        // and not held -- which only costs a build twice.
+        atomos_testkit::heard::listen();
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-making-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let cache = Cache::at(root).expect("a cache");
+        let key = [7u8; 32];
+        let held = cache.recipe_making(&key).expect("held");
+        assert!(held.held(), "its name still names it");
+        drop(held);
+        assert!(cache.clone().fresh().recipe_making(&key).is_none(), "fresh");
+        assert!(Cache::none().recipe_making(&key).is_none(), "no store");
+        let staging = root.join(super::RECIPES).join("staging");
+        std::fs::remove_dir_all(&staging).expect("its staging folder");
+        std::fs::write(&staging, b"").expect("a file in its place");
+        assert!(cache.recipe_making(&key).is_none(), "no lock in a file");
+        let said = format!(
+            "the recipe {}: not held, so another build may make it too: ",
+            hex::encode(key)
+        );
+        let heard = atomos_testkit::heard::heard();
+        assert!(
+            heard
+                .iter()
+                .any(|(level, line)| *level == tracing::Level::INFO
+                    && line.starts_with(&said)
+                    && line.contains("Not a directory")),
+            "{said:?} in {heard:?}"
+        );
+    }
+
+    #[test]
     fn a_cache_holds_a_lease_while_it_lives_and_notes_what_it_serves_and_keeps() {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-noted-")

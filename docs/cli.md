@@ -1266,10 +1266,6 @@ $ atomos build examples/office/gw01.atomos.yaml --recipes-only
 │ the XDP ingress program [..] the cache [..] │
 └[..]
 ...
-$ atomos build examples/office/gw01.atomos.yaml --recipes-only --output gw.efi
-? failed
-error: the argument '--recipes-only' cannot be used with '--output <OUTPUT>'
-...
 ```
 
 | Development option | |

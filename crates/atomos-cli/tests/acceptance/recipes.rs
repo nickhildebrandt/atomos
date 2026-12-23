@@ -3,7 +3,7 @@
 //! `atomos build --recipes-only`, as docs/cli.md shows it: a configuration's
 //! recipes -- what its steps build from source -- said of a cache that holds
 //! them, as the effect stage's recipes job leaves the store every test
-//! shares, and refused with an option of an image.
+//! shares.
 
 use std::path::Path;
 
@@ -35,7 +35,7 @@ pub(crate) fn said_as_the_page_shows(at: &Path) {
     shared_with_every_test(&home.join(".cache/atomos"));
     copied(Path::new(EXAMPLES), &at.join("examples"));
     let commands = shown(&transcript.text);
-    assert_eq!(commands.len(), 2, "{}", transcript.text);
+    assert_eq!(commands.len(), 1, "{}", transcript.text);
     let run = |words: &[String]| {
         reader(crate::common::released::alone(), at, &home)
             .args(&words[1..])

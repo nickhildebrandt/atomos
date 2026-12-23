@@ -292,7 +292,7 @@ fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
     let row = Row {
         when: when.to_string(),
         tier: tier.to_owned(),
-        commit: commit(),
+        commit: commit(std::env::current_dir().ok()),
         seconds,
         result: "ok".to_owned(),
         name: NAME.to_owned(),
@@ -300,17 +300,15 @@ fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
     history::append(history, &row).map_err(Error::Unkept)
 }
 
-/// The commit the run is on, short, as the stages keep it: `-` outside a
-/// repository.
-fn commit() -> String {
-    std::env::current_dir()
-        .ok()
-        .and_then(|here| {
-            crate::repository::asked(&here, &["rev-parse", "--short", "HEAD"], None).ok()
-        })
-        .map(|said| String::from_utf8_lossy(&said).trim().to_owned())
-        .filter(|said| !said.is_empty())
-        .unwrap_or_else(|| "-".to_owned())
+/// The commit the repository `here` is in is on, short, as the stages keep
+/// it: `-` outside one, or where there is no `here`.
+fn commit(here: Option<PathBuf>) -> String {
+    here.and_then(|here| {
+        crate::repository::asked(&here, &["rev-parse", "--short", "HEAD"], None).ok()
+    })
+    .map(|said| String::from_utf8_lossy(&said).trim().to_owned())
+    .filter(|said| !said.is_empty())
+    .unwrap_or_else(|| "-".to_owned())
 }
 
 /// The store in `shared` held to the entries [`warm`] wrote down: one more,
@@ -406,8 +404,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Error, differences, entries, held, laid, listed, main, panicked, projects, read, unmade,
-        unread, warm,
+        Error, commit, differences, entries, held, laid, listed, main, panicked, projects, read,
+        unmade, unread, warm,
     };
 
     fn scratch() -> tempfile::TempDir {
@@ -546,6 +544,18 @@ mod tests {
         held(&shared, &output).expect("as it was left");
         let named = shared.display().to_string();
         assert_eq!(main(&words(&["held", &named])), ExitCode::SUCCESS);
+        // And as the effect stage asks for both, through the driver's task.
+        let task = |words: &[&str]| {
+            let words = ["xtask", "recipes"].iter().chain(words);
+            crate::task::main(words.map(Into::into).collect())
+        };
+        let (examples, history_named) = (examples.display().to_string(), history.display());
+        let history_named = history_named.to_string();
+        let warming = ["warm", "true", &examples, &named, &history_named, "feature"];
+        assert_eq!(task(&warming), ExitCode::SUCCESS);
+        assert_eq!(task(&["held", &named]), ExitCode::SUCCESS);
+        let rows = crate::history::read_file(&history).expect("kept");
+        assert_eq!(rows.len(), 2, "a second run kept: {rows:?}");
         // A recipe a test built itself.
         let store = shared.join("acceptance-recipes/ab");
         std::fs::create_dir_all(&store).expect("made");
@@ -638,6 +648,36 @@ mod tests {
 
     fn words(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_store_whose_entries_cannot_be_read_is_named() {
+        // Technique: error guessing -- a key's directory this account may
+        // not read. Oracle: `entries`' documentation, the store named.
+        use std::os::unix::fs::PermissionsExt as _;
+        let shared = scratch();
+        let store = shared.path().join("acceptance-recipes");
+        let head = store.join("ab");
+        std::fs::create_dir_all(&head).expect("made");
+        std::fs::set_permissions(&head, std::fs::Permissions::from_mode(0o000)).expect("closed");
+        let unread = entries(&store).map_err(|error| atomos_error::said(&error));
+        std::fs::set_permissions(&head, std::fs::Permissions::from_mode(0o700)).expect("opened");
+        assert_eq!(
+            unread,
+            Err(format!(
+                "{} could not be read: Permission denied (os error 13)",
+                store.display()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_run_outside_a_repository_is_kept_on_no_commit() {
+        // Technique: partition -- no directory, and one outside any
+        // repository. Oracle: the history's rows, which say `-` there.
+        assert_eq!(commit(None), "-");
+        let outside = scratch();
+        assert_eq!(commit(Some(outside.path().to_owned())), "-");
     }
 
     #[test]

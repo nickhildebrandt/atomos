@@ -802,6 +802,32 @@ mod tests {
     }
 
     #[test]
+    fn a_key_whose_making_cannot_be_held_is_unusable_naming_the_cache_and_nobody_waits() {
+        // Technique: error guessing -- the staging folder the lock is made
+        // in is a file, so no lock can be opened there. Oracle: `making`'s
+        // documentation, an unusable cache named; and a bad key refused
+        // before anything is opened.
+        let directory = tempfile::tempdir().expect("a directory");
+        let store = Store::open(directory.path()).expect("a store");
+        let staging = directory.path().join("staging");
+        std::fs::remove_dir_all(&staging).expect("its staging folder");
+        std::fs::write(&staging, b"").expect("a file in its place");
+        let error = store
+            .making("abcd0123", || panic!("waited for a lock nobody holds"))
+            .expect_err("no lock in a file");
+        let said = atomos_error::said(&error);
+        assert!(
+            matches!(&error, Error::Unusable { path, .. } if Path::new(path) == directory.path()),
+            "{said}"
+        );
+        assert!(said.contains("Not a directory"), "{said}");
+        assert!(matches!(
+            store.making("../x", || panic!("waited for a bad key")),
+            Err(Error::BadKey { .. })
+        ));
+    }
+
+    #[test]
     fn a_cache_that_cannot_be_looked_at_is_unusable() {
         let error = suited(Path::new("/nowhere/atomos/cache")).expect_err("not there");
         assert!(

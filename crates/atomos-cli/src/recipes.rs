@@ -17,12 +17,14 @@
 //! at once build it once: the second waits for the first's result
 //! ([`atomos_engine::store::Cache::recipe_making`]).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_engine::build::Prebuilt;
 use atomos_modulekit::facility::Made;
-use atomos_output::{Output, Summary};
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::sandbox::Sandbox;
+use atomos_output::{Output, Route, Summary};
 
 use crate::reading::{self, Place, Reading};
 
@@ -54,9 +56,37 @@ pub(crate) fn built(
     (cache, fresh): (Option<&PathBuf>, bool),
     output: &Output,
 ) -> Result<(), Error> {
+    let registry = atomos_modules::registry().context("building the module registry")?;
     let route = output.route(format!("Recipes of {}", place.file().display()));
-    let reading = Reading::on(&route);
-    let (display, mut read) = reading::checked(place, &route, &reading)?;
+    let (display, prebuilt) = made(place, (cache, fresh), (&registry, &opened), &route)?;
+    let mut summary = Summary::new("Recipes");
+    for row in said(&display, &prebuilt) {
+        summary.row(row);
+    }
+    output.summary(&summary);
+    Ok(())
+}
+
+/// What opens the build sandbox in a cache: its root, and whether the build
+/// is fresh.
+type Opening<'a> = &'a dyn Fn(&Path, bool) -> Result<Box<dyn Sandbox>, Error>;
+
+/// The build sandbox in the cache at `root`, as a build opens it.
+fn opened(root: &Path, fresh: bool) -> Result<Box<dyn Sandbox>, Error> {
+    Ok(Box::new(crate::build::sandbox_for(root, fresh)?))
+}
+
+/// [`built`], by the modules of `registry` in the sandbox `opening` opens,
+/// its steps said on `route`: the configuration as it is said, and what
+/// was found of its recipes.
+fn made(
+    place: &Place,
+    (cache, fresh): (Option<&PathBuf>, bool),
+    (registry, opening): (&Registry, Opening<'_>),
+    route: &Route,
+) -> Result<(String, Prebuilt), Error> {
+    let reading = Reading::on(route);
+    let (display, mut read) = reading::checked(place, route, &reading)?;
     // Bound as a build binds it, from beside the project; a public half the
     // project has not made yet bound as one made for the run, which no
     // recipe reads and nothing ships.
@@ -67,13 +97,12 @@ pub(crate) fn built(
     reading::backing_up(&display, &mut read.config, &[&given], absent)?;
     crate::ssh_hosts::bound(&mut read.config, &[&given], &place.keys())?;
     let config = &read.config;
-    let registry = atomos_modules::registry().context("building the module registry")?;
     let sources = crate::program::sources_beside(place.file());
     let root = crate::program::cache_root(cache)?;
     let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
         let store = atomos_engine::store::Cache::at(&root).context("opening the cache")?;
         let store = if fresh { store.fresh() } else { store };
-        Ok::<_, anyhow::Error>((store, crate::build::sandbox_for(&root, fresh)?))
+        Ok::<_, anyhow::Error>((store, opening(&root, fresh)?))
     })?;
     let prepared = route.step("Derive build plan", || {
         let wanted = atomos_engine::material::Material::wanted(config);
@@ -82,7 +111,7 @@ pub(crate) fn built(
             &atomos_engine::material::Given::new(),
         )
         .context("making the material the plan is keyed with")?;
-        atomos_engine::build::prepare(config, &registry, &sources, material)
+        atomos_engine::build::prepare(config, registry, &sources, material)
             .with_context(|| format!("{display}: working out what to build"))
             .map_err(|error| read.lines.of(error))
     })?;
@@ -94,8 +123,8 @@ pub(crate) fn built(
     })?;
     let prebuilt = route.step("Build the recipes", || {
         atomos_engine::build::recipes(
-            (config, &registry, &sources),
-            (&sandbox, &signer),
+            (config, registry, &sources),
+            (sandbox.as_ref(), &signer),
             &store,
             prepared,
             &atomos_engine::progress::Silent,
@@ -103,12 +132,7 @@ pub(crate) fn built(
         .with_context(|| format!("{display}: building its recipes"))
         .map_err(|error| read.lines.of(error))
     })?;
-    let mut summary = Summary::new("Recipes");
-    for row in said(&display, &prebuilt) {
-        summary.row(row);
-    }
-    output.summary(&summary);
-    Ok(())
+    Ok((display, prebuilt))
 }
 
 /// What `prebuilt` found of the recipes of the configuration `display`
@@ -146,9 +170,215 @@ fn said(display: &str, prebuilt: &Prebuilt) -> Vec<Vec<String>> {
 mod tests {
     use atomos_engine::build::Prebuilt;
     use atomos_engine::facility::Asked;
+    use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::Made;
+    use atomos_modulekit::module::{Error as ModuleError, Module};
+    use atomos_modulekit::rootfs::Rootfs;
+    use atomos_modulekit::sandbox::Refusal;
+    use atomos_modulekit::step::Step;
 
-    use super::said;
+    use super::{made, said};
+    use crate::reading::Place;
+
+    /// A step that writes into the image, and builds nothing from source.
+    struct Marking;
+
+    impl Module for Marking {
+        fn id(&self) -> &'static str {
+            "marking"
+        }
+        fn cache_epoch(&self) -> u64 {
+            1
+        }
+        fn installs_packages(&self) -> bool {
+            false
+        }
+        fn steps(
+            &self,
+            _: &atomos_config::schema::Config,
+            _: &atomos_modulekit::material::Generated,
+        ) -> Result<Vec<Step>, ModuleError> {
+            Ok(vec![
+                Step::new(
+                    "marking",
+                    "Mark the image",
+                    atomos_modulekit::limit::Limit::minutes(1),
+                )
+                .reads_nothing()
+                .writes(atomos_modulekit::effects::Place::path("/etc/marked")),
+            ])
+        }
+        fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
+            (build.image.write("/etc/marked", b"yes", 0o644))
+                .map_err(|source| ModuleError::tree("marking", "marking", source))
+        }
+    }
+
+    /// A step that builds one recipe from source in the facility -- or
+    /// fails to.
+    struct Compiling {
+        fails: bool,
+    }
+
+    impl Compiling {
+        /// Its recipe's key: one of its own for the build that fails.
+        const fn key(&self) -> u8 {
+            if self.fails { 8 } else { 9 }
+        }
+    }
+
+    impl Module for Compiling {
+        fn id(&self) -> &'static str {
+            "recipe"
+        }
+        fn cache_epoch(&self) -> u64 {
+            1
+        }
+        fn installs_packages(&self) -> bool {
+            false
+        }
+        fn signs_kernel_modules(&self) -> bool {
+            true
+        }
+        fn steps(
+            &self,
+            _: &atomos_config::schema::Config,
+            _: &atomos_modulekit::material::Generated,
+        ) -> Result<Vec<Step>, ModuleError> {
+            Ok(vec![
+                Step::new(
+                    "recipe",
+                    "Build from source",
+                    atomos_modulekit::limit::Limit::minutes(1),
+                )
+                .reads_nothing()
+                .writes(atomos_modulekit::effects::Place::path("/usr/lib/built"))
+                .with("fails", if self.fails { "yes" } else { "no" }),
+            ])
+        }
+        fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
+            let refused = |doing: &str, why: &str| {
+                ModuleError::sandboxed("recipe", doing, Refusal(why.to_owned()))
+            };
+            let facility = (build.sandbox.facility()).ok_or_else(|| refused("building", "none"))?;
+            let (result, _) =
+                facility.recipe(("the test's recipe", &[self.key(); 32]), &mut || {
+                    if self.fails {
+                        return Err(refused("compiling", "make: *** [all] Error 2"));
+                    }
+                    let mut result = Rootfs::new();
+                    result
+                        .write("/usr/lib/built", b"built", 0o644)
+                        .expect("written");
+                    Ok(result)
+                })?;
+            let laid = result.read("/usr/lib/built").unwrap_or_default().to_vec();
+            (build.image.write("/usr/lib/built", &laid, 0o644))
+                .map_err(|source| ModuleError::tree("recipe", "laying", source))
+        }
+    }
+
+    /// The steps of a recipe's build: a mark, then the recipe, which fails
+    /// where `fails`.
+    fn compiling(fails: bool) -> Vec<Box<dyn Module>> {
+        vec![Box::new(Marking), Box::new(Compiling { fails })]
+    }
+
+    /// A module that cannot make its steps.
+    struct Unplanned;
+
+    impl Module for Unplanned {
+        fn id(&self) -> &'static str {
+            "unplanned"
+        }
+        fn cache_epoch(&self) -> u64 {
+            1
+        }
+        fn installs_packages(&self) -> bool {
+            false
+        }
+        fn steps(
+            &self,
+            _: &atomos_config::schema::Config,
+            _: &atomos_modulekit::material::Generated,
+        ) -> Result<Vec<Step>, ModuleError> {
+            Err(ModuleError::sandboxed(
+                "unplanned",
+                "planning",
+                Refusal("no plan".to_owned()),
+            ))
+        }
+        fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
+            panic!("a module without steps ran")
+        }
+    }
+
+    /// A project of one machine, `gw`, in a directory of the test's own:
+    /// its file, every choice written as recommended.
+    fn project() -> (tempfile::TempDir, std::path::PathBuf) {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-recipes-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = directory.path().join("gw.atomos.yaml");
+        std::fs::write(&file, "target: vm\n").expect("a configuration");
+        atomos_config::recommended::write(&file).expect("its choices written");
+        (directory, file)
+    }
+
+    #[test]
+    fn a_configuration_s_recipe_is_built_then_found_built_again_fresh_and_a_failed_one_said() {
+        // Technique: state transitions of the cache -- empty, holding the
+        // recipe, told to be fresh -- and a recipe whose build fails, through
+        // the whole of `--recipes-only` but the modules and the sandbox.
+        // Oracle: docs/cli.md's `--recipes-only` and `said`'s rows.
+        let (directory, file) = project();
+        let cache = directory.path().join("cache");
+        let place = Place::File(file);
+        let ran = |modules: Vec<Box<dyn Module>>, fresh| {
+            let registry = atomos_modulekit::registry::Registry::new(modules).expect("registers");
+            let opening = |_: &std::path::Path,
+                           _: bool|
+             -> Result<
+                Box<dyn atomos_modulekit::sandbox::Sandbox>,
+                anyhow::Error,
+            > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
+            let route = atomos_output::Output::new(false).route("Recipes of gw");
+            made(&place, (Some(&cache), fresh), (&registry, &opening), &route)
+                .map(|(display, prebuilt)| said(&display, &prebuilt))
+                .map_err(|error| atomos_error::said(error.as_ref()))
+        };
+        let rows = |made: &str| -> Vec<Vec<String>> {
+            [
+                ["Steps run", "2"].as_slice(),
+                &["the test's recipe", made, "090909090909"],
+            ]
+            .iter()
+            .map(|row| row.iter().map(|cell| (*cell).to_owned()).collect())
+            .collect()
+        };
+        let built = ran(compiling(false), false).expect("built");
+        assert_eq!(built[1..], rows("built, and kept in the cache"));
+        assert_eq!(built[0][0], "File");
+        // Every run's db key its own: the step runs again, and its recipe,
+        // keyed by its inputs alone, is found.
+        let found = ran(compiling(false), false).expect("found");
+        assert_eq!(found[1..], rows("in the cache"));
+        let fresh = ran(compiling(false), true).expect("built again");
+        assert_eq!(fresh[1..], rows("built, and kept in the cache"));
+        let why = ran(compiling(true), false).expect_err("failed");
+        assert!(
+            why.contains(": building its recipes")
+                && why.contains("compiling: make: *** [all] Error 2"),
+            "{why}"
+        );
+        // A plan its modules cannot make: said, and nothing run.
+        let why = ran(vec![Box::new(Unplanned)], false).expect_err("no plan");
+        assert!(
+            why.contains(": working out what to build") && why.contains("planning: no plan"),
+            "{why}"
+        );
+    }
 
     #[test]
     fn a_recipe_is_said_in_the_cache_or_built_with_its_key_and_a_kept_step_by_its_summary() {

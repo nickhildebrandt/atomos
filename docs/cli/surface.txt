@@ -97,6 +97,7 @@ atomos build
     --from-record <RECORD>
     --locked
     --new-pcr-policy-key
+    --recipes-only
 
 atomos cache
 

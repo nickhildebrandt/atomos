@@ -1208,6 +1208,60 @@ mod tests {
     }
 
     #[test]
+    fn the_recipes_alone_of_a_configuration_that_builds_none_write_nothing_beside_it() {
+        // Technique: partition -- a configuration none of whose steps builds
+        // from source, through the whole of `atomos build --recipes-only`;
+        // and an option of an image beside it, refused. Oracle: docs/cli.md:
+        // no image, no record and no key is written, and the transcript's
+        // refusal of `--output`.
+        use clap::Parser as _;
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-recipes-only-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = directory.path().join("project");
+        std::fs::create_dir(&project).expect("made");
+        std::fs::write(
+            project.join(atomos_config::project::FILE),
+            atomos_config::project::alone_s("gw"),
+        )
+        .expect("a project");
+        let file = project.join("gw.atomos.yaml");
+        std::fs::write(&file, "target: vm\n").expect("a configuration");
+        atomos_config::recommended::write(&file).expect("its choices written");
+        let listed = || {
+            let mut names: Vec<_> = std::fs::read_dir(&project)
+                .expect("listed")
+                .map(|entry| entry.expect("an entry").file_name())
+                .collect();
+            names.sort();
+            names
+        };
+        let before = (listed(), std::fs::read(&file).expect("read"));
+        let cache = directory.path().join("cache");
+        let words = |more: &[&str]| {
+            let named = [file.as_os_str(), "--cache".as_ref(), cache.as_os_str()];
+            let given = ["atomos".as_ref(), "build".as_ref()]
+                .into_iter()
+                .chain(named);
+            crate::command_line::arguments::Cli::try_parse_from(
+                given.chain(more.iter().map(std::ffi::OsStr::new)),
+            )
+        };
+        // Fresh or not: the sandbox opened with the shared packages or
+        // without them.
+        for asked in [&["--recipes-only"][..], &["--recipes-only", "--fresh"]] {
+            let asked = words(asked).expect("parsed");
+            built(&asked.command, true, &atomos_output::Output::new(false))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            assert_eq!((listed(), std::fs::read(&file).expect("read")), before);
+        }
+        assert!(cache.join("steps").is_dir(), "the cache opened");
+        let refused = words(&["--recipes-only", "--output", "gw.efi"]).expect_err("refused");
+        assert_eq!(refused.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
     fn a_cache_named_from_here_is_named_from_anywhere() {
         let named = std::path::PathBuf::from("target/cache");
         let root = cache_root(Some(&named)).expect("found");

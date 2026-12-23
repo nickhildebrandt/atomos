@@ -1200,3 +1200,257 @@ fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
     assert_eq!(said(), Vec::<String>::new(), "no recipe ran");
     assert_eq!(recipe(&second), 1, "and its result reached: {second:?}");
 }
+
+/// What a step writes into an image, the first of a build of the recipes
+/// alone: it runs, and builds nothing from source.
+struct Marking;
+
+impl atomos_modulekit::module::Module for Marking {
+    fn id(&self) -> &'static str {
+        "marking"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(vec![
+            atomos_modulekit::step::Step::new(
+                "marking",
+                "Mark the image",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(atomos_modulekit::effects::Place::path("/etc/marked")),
+        ])
+    }
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        build: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        build
+            .image
+            .write("/etc/marked", b"yes", 0o644)
+            .map_err(|source| atomos_modulekit::module::Error::tree("marking", "marking", source))
+    }
+}
+
+/// The download the step that builds from source wants, pinned by the lock
+/// list alone: nothing is fetched for it.
+const COUNTRIES: atomos_modulekit::download::Wanted = atomos_modulekit::download::Wanted {
+    name: "countries",
+    template: "https://example.org/countries.csv.gz",
+    most: 1 << 20,
+};
+
+/// A step that builds from source: one recipe, asked of the facility, its
+/// result laid into the image -- or a build of it that fails.
+struct Compiling {
+    fails: bool,
+}
+
+impl atomos_modulekit::module::Module for Compiling {
+    fn id(&self) -> &'static str {
+        "recipe"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn signs_kernel_modules(&self) -> bool {
+        true
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(vec![
+            atomos_modulekit::step::Step::new(
+                "recipe",
+                "Build from source",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(atomos_modulekit::effects::Place::path("/usr/lib/built"))
+            .with("fails", if self.fails { "yes" } else { "no" })
+            .downloading(COUNTRIES),
+        ])
+    }
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        build: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        let facility = build.sandbox.facility().ok_or_else(|| {
+            atomos_modulekit::module::Error::sandboxed(
+                "recipe",
+                "building",
+                atomos_modulekit::sandbox::Refusal("no facility".to_owned()),
+            )
+        })?;
+        let (result, _) = facility.recipe(("the test's recipe", &[9; 32]), &mut || {
+            if self.fails {
+                return Err(atomos_modulekit::module::Error::sandboxed(
+                    "recipe",
+                    "compiling",
+                    atomos_modulekit::sandbox::Refusal("make: *** [all] Error 2".to_owned()),
+                ));
+            }
+            let mut result = Rootfs::new();
+            result
+                .write("/usr/lib/built", b"built", 0o644)
+                .expect("written");
+            Ok(result)
+        })?;
+        let laid = result.read("/usr/lib/built").unwrap_or_default().to_vec();
+        build
+            .image
+            .write("/usr/lib/built", &laid, 0o644)
+            .map_err(|source| atomos_modulekit::module::Error::tree("recipe", "laying", source))
+    }
+}
+
+/// A step after the last that builds from source, which a build of the
+/// recipes alone never runs.
+struct Sealing;
+
+impl atomos_modulekit::module::Module for Sealing {
+    fn id(&self) -> &'static str {
+        "sealing"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(vec![
+            atomos_modulekit::step::Step::new(
+                "sealing",
+                "Seal the image",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(atomos_modulekit::effects::Place::path("/etc/sealed")),
+        ])
+    }
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        _: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        panic!("a step after the last that builds from source ran")
+    }
+}
+
+/// The recipes of `gw` built alone by `modules` in `cache`, signed by
+/// `signer`, its download pinned by the lock list it is held to -- or what
+/// failed, said with its causes.
+fn recipes_alone(
+    modules: Vec<Box<dyn atomos_modulekit::module::Module>>,
+    cache: &Cache,
+    signer: &atomos_engine::secure_boot::Signer,
+) -> Result<atomos_engine::build::Prebuilt, String> {
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let registry = atomos_modulekit::registry::Registry::new(modules).expect("registers");
+    let sources = atomos_modulekit::sources::Sources::new("/nonexistent");
+    let material = atomos_engine::material::Material::produced(
+        &atomos_engine::material::Material::wanted(&config),
+        &atomos_engine::material::Given::new(),
+    )
+    .expect("material");
+    let pin = atomos_modulekit::download::Pin {
+        url: COUNTRIES.template.to_owned(),
+        sha256: hex::encode(atomos_cryptography::digest::sha256(b"DE,1.0.0.0")),
+        size: 10,
+    };
+    let lock =
+        atomos_engine::lock::Lock::default().downloading(vec![atomos_engine::lock::Download {
+            name: COUNTRIES.name.to_owned(),
+            pin,
+            images: std::collections::BTreeSet::from(["gw".to_owned()]),
+        }]);
+    let prepared = atomos_engine::build::prepare(&config, &registry, &sources, material)
+        .expect("prepared")
+        .locked(Some(atomos_engine::lock::Locking {
+            lock,
+            image: "gw".to_owned(),
+            mode: atomos_engine::lock::Mode::Held,
+        }));
+    atomos_engine::build::recipes(
+        (&config, &registry, &sources),
+        (&atomos_modulekit::sandbox::Refusing, signer),
+        cache,
+        prepared,
+        &atomos_engine::progress::Silent,
+    )
+    .map_err(|error| atomos_error::said(&error))
+}
+
+#[test]
+fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_say_each() {
+    // Technique: state transitions of the cache -- empty, holding the step
+    // signed with this key, holding the recipe alone -- and a recipe that
+    // fails, and a plan with no step that builds from source. Oracle:
+    // `build::recipes`' documentation and docs/cli.md's `--recipes-only`.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let cache = Cache::at(directory.path()).expect("a store");
+    let (key, certificate) = db_key();
+    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let modules = |fails| -> Vec<Box<dyn atomos_modulekit::module::Module>> {
+        vec![
+            Box::new(Marking),
+            Box::new(Compiling { fails }),
+            Box::new(Sealing),
+        ]
+    };
+    let said = |prebuilt: &atomos_engine::build::Prebuilt| {
+        let asked: Vec<(String, [u8; 32], Made)> = (prebuilt.asked.iter())
+            .map(|asked| (asked.what.clone(), asked.digest, asked.made))
+            .collect();
+        (prebuilt.steps, asked, prebuilt.kept.clone())
+    };
+    let recipe = |made| vec![("the test's recipe".to_owned(), [9; 32], made)];
+    let built =
+        recipes_alone(modules(false), &cache, &signer).unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(said(&built), (2, recipe(Made::Built), vec![]));
+    // Its step's whole result in the cache, signed with this key: the
+    // recipe is not asked again, and the step is said.
+    let kept = recipes_alone(modules(false), &cache, &signer).expect("kept");
+    let step = vec![("recipe".to_owned(), "Build from source".to_owned())];
+    assert_eq!(said(&kept), (2, vec![], step));
+    // Another key: the step runs again and finds the recipe kept.
+    let (other_key, other_certificate) = db_key();
+    let other =
+        atomos_engine::secure_boot::Signer::new(&other_key, &other_certificate).expect("a signer");
+    let found = recipes_alone(modules(false), &cache, &other).expect("found");
+    assert_eq!(said(&found), (2, recipe(Made::Kept), vec![]));
+    // A recipe whose build fails fails the build, saying why.
+    let fresh = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let why = recipes_alone(
+        modules(true),
+        &Cache::at(fresh.path()).expect("a store"),
+        &signer,
+    )
+    .expect_err("failed");
+    assert!(why.contains("compiling: make: *** [all] Error 2"), "{why}");
+    // No step that builds from source: nothing runs.
+    let none = recipes_alone(vec![Box::new(Marking), Box::new(Sealing)], &cache, &signer)
+        .expect("nothing to build");
+    assert_eq!(said(&none), (0, vec![], vec![]));
+}

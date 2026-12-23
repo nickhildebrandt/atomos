@@ -1398,6 +1398,38 @@ mod tests {
         assert_eq!(handed, [41, 42]);
     }
 
+    #[test]
+    fn a_step_of_a_build_that_gives_nothing_to_build_from_source_with_is_refused_its_recipe() {
+        // Technique: error guessing -- the facility's recipe asked of a
+        // build that gives none, which `facility` never hands a step: the
+        // refusal names the recipe, and nothing is built for it. Oracle:
+        // `Watched::recipes`, its one refusal.
+        use atomos_modulekit::facility::Facility as _;
+        let answering = Answering::default();
+        let watched = Watched {
+            supplied: Supplied {
+                sandbox: &answering,
+                supplies: None,
+            },
+            used: AtomicBool::new(false),
+            environment: None,
+            downloads: &[],
+        };
+        assert!(
+            atomos_modulekit::sandbox::Sandbox::facility(&watched).is_none(),
+            "no facility handed out"
+        );
+        let refused = watched
+            .recipe(("the test's recipe", &[1; 32]), &mut || {
+                panic!("built for a build that gives nothing to build with")
+            })
+            .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "build: the test's recipe: this build gives no step anything to build from source with"
+        );
+    }
+
     /// A sandbox that runs nothing and keeps its packages in a directory,
     /// its archives beside its pool.
     struct Keeping(std::path::PathBuf);

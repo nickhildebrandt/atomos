@@ -690,4 +690,71 @@ mod tests {
             .expect("its own again, to be removed");
         }
     }
+
+    #[test]
+    fn a_recipe_is_said_built_in_its_time_then_in_the_cache_and_a_failed_one_holds_nobody() {
+        // Technique: state transitions of one key -- absent, built, kept --
+        // and a build that fails. Oracle: `recipe`'s documentation and the
+        // lines docs/build/cache.md shows a build saying of its recipes.
+        use atomos_modulekit::facility::Made;
+        atomos_testkit::heard::listen();
+        let directory = tempfile::TempDir::new().expect("a directory");
+        let cache = Cache::at(directory.path()).expect("a store");
+        let result = || {
+            let mut result = atomos_modulekit::rootfs::Rootfs::new();
+            result.write("/out", b"built", 0o644).expect("written");
+            result
+        };
+        let what = "the test's recipe";
+        let (built, made) =
+            super::recipe(&cache, (what, &[5; 32]), &mut || Ok(result())).expect("built");
+        assert_eq!((built.entries(), made), (result().entries(), Made::Built));
+        let (found, made) = super::recipe(&cache, (what, &[5; 32]), &mut || {
+            panic!("built again under a kept key")
+        })
+        .expect("found");
+        assert_eq!((found.entries(), made), (result().entries(), Made::Kept));
+        // A build that fails keeps nothing and lets go of its key: the next
+        // build of it, in this process, takes it and builds.
+        let failed = super::recipe(&cache, (what, &[6; 32]), &mut || {
+            Err(atomos_modulekit::module::Error::sandboxed(
+                "zfs",
+                "building OpenZFS",
+                Refusal("make: *** [all] Error 2".to_owned()),
+            ))
+        })
+        .expect_err("failed");
+        assert!(
+            atomos_error::said(&failed).contains("make: *** [all] Error 2"),
+            "{}",
+            atomos_error::said(&failed)
+        );
+        let (_, made) =
+            super::recipe(&cache, (what, &[6; 32]), &mut || Ok(result())).expect("built");
+        assert_eq!(made, Made::Built);
+        let heard: Vec<String> = atomos_testkit::heard::heard()
+            .into_iter()
+            .map(|(_, line)| line)
+            .collect();
+        let named = |key: u8| format!("the recipe {what} ({}): ", hex::encode([key; 32]));
+        let built_in = |line: &String, key| {
+            line.strip_prefix(&named(key))
+                .and_then(|rest| rest.strip_prefix("built in "))
+                .and_then(|rest| rest.strip_suffix(" s"))
+                .is_some_and(|seconds| seconds.parse::<f64>().is_ok())
+        };
+        for key in [5, 6] {
+            assert_eq!(
+                heard.iter().filter(|line| built_in(line, key)).count(),
+                1,
+                "built once, said with its time: {heard:?}"
+            );
+        }
+        let kept = format!("{}in the cache", named(5));
+        assert_eq!(
+            heard.iter().filter(|line| **line == kept).count(),
+            1,
+            "{heard:?}"
+        );
+    }
 }
