@@ -11,11 +11,27 @@ pub(crate) mod released;
 pub(crate) mod summary;
 pub(crate) mod transcript;
 pub(crate) mod variants;
+pub(crate) mod vault;
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
+use atomos_testkit::network_namespace::Resolver;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+
+/// The resolvers of the network of a target's own whose program asks the
+/// resolvers its configuration names (CONTRIBUTING §5d rule 33,
+/// `atomos_testkit::network_namespace`): those the documentation's and the
+/// examples' configurations name, and the tests' own, Quad9's two, each
+/// answering; and one that never answers, at an address of the
+/// documentation's range (RFC 5737), for the test of the note a silence is
+/// said as.
+pub(crate) const RESOLVERS: [Resolver; 3] = [
+    Resolver::Answering(IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9))),
+    Resolver::Answering(IpAddr::V4(Ipv4Addr::new(149, 112, 112, 112))),
+    Resolver::Silent(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53))),
+];
 
 /// A directory of one test's own, gone when the test is.
 ///

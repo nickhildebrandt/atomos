@@ -4,7 +4,16 @@
 //!
 //! These run the built binary rather than calling the library, because the
 //! thing being tested is what a person sees: the exit code and the text.
+//!
+//! Its network is one of its own (`atomos_testkit::network_namespace`,
+//! CONTRIBUTING §5d rule 33), entered by `main` before any thread is made:
+//! the resolvers the fixtures and the examples name, which `validate` asks,
+//! are stand-ins of the target's own there (`common::RESOLVERS`), and
+//! nothing past the loopback is reached.
 
+use std::process::ExitCode;
+
+use atomos_testkit::network_namespace::Test;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -64,7 +73,6 @@ fn runner() -> atomos_config::schema::Config {
     .2
 }
 
-#[test]
 fn the_worked_example_validates() {
     let out = atomos()
         .args(["validate", "../../examples/office"])
@@ -80,7 +88,6 @@ fn the_worked_example_validates() {
     assert!(stdout.contains("\u{2502} Expectations  369"), "{stdout}");
 }
 
-#[test]
 fn the_studio_validates_each_machine_told_of_the_others() {
     // The example of machines referring to each other (M3.8): four machines
     // read together, the router told of the servers by the addresses their
@@ -112,7 +119,6 @@ fn the_studio_validates_each_machine_told_of_the_others() {
     }
 }
 
-#[test]
 fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
     // Q-454: the pool that `holds: backups` makes its machine the site's
     // hub, which pulls every other machine of the site with a pool, and
@@ -252,7 +258,6 @@ fn machines_of(project: &std::path::Path) -> Vec<String> {
     machines
 }
 
-#[test]
 fn every_acceptance_fixture_validates_as_its_tests_build_it() {
     // A fixture a stage-3 test builds is checked here, in seconds: with an
     // administrator admitted -- as most of those tests admit one, and as
@@ -352,7 +357,6 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
     assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
 
-#[test]
 fn a_missing_file_says_which_file() {
     let out = atomos()
         .args(["validate", "nowhere/absent.yaml"])
@@ -364,7 +368,6 @@ fn a_missing_file_says_which_file() {
     assert!(stderr.contains("cannot read"), "{stderr}");
 }
 
-#[test]
 fn expectations_can_be_listed() {
     let out = atomos()
         .args([
@@ -384,7 +387,6 @@ fn expectations_can_be_listed() {
     );
 }
 
-#[test]
 fn validate_checks_the_inputs_too() {
     // The third level: `validate` answers "would this build run through here
     // and now", not "is this text well formed". There is no switch to skip it.
@@ -404,7 +406,6 @@ fn validate_checks_the_inputs_too() {
     assert!(stderr.contains("the source is not there"), "{stderr}");
 }
 
-#[test]
 fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
     // A socket is there to look at and not there to copy. The look the third
     // level takes passes it; the build's own reading refuses it -- and that
@@ -439,7 +440,6 @@ fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
     );
 }
 
-#[test]
 fn a_line_after_rendering_says_it_is_not_the_files_own() {
     // Not only the parser's: the third level reads the rendered text as well,
     // and its line numbers are that text's.
@@ -468,7 +468,6 @@ fn a_line_after_rendering_says_it_is_not_the_files_own() {
     );
 }
 
-#[test]
 fn the_plan_shows_the_beginning_of_each_key() {
     // The beginning, because that is what finds the whole key in the
     // manifest; a slice from the middle matches nothing there.
@@ -516,7 +515,6 @@ fn the_plan_shows_the_beginning_of_each_key() {
     }
 }
 
-#[test]
 fn a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unknown_too() {
     // --leave-out says what a test leaves out: a build that is not tested
     // has nothing to leave out, and a word that is no disturbance is a typo
@@ -558,7 +556,6 @@ fn a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unkno
     }
 }
 
-#[test]
 fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
     // --testd without --test used to be ignored: an image without the daemon,
     // built for somebody who named one.
@@ -576,7 +573,6 @@ fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
     assert!(stderr.contains("--test"), "{stderr}");
 }
 
-#[test]
 fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     // `atomos validate gw.yaml`, as the pages show it: the configuration's
     // directory was the empty path, and a command asked to run there did not
@@ -619,7 +615,6 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     );
 }
 
-#[test]
 fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     // One secret two fields refer to is one secret; and what is said about it
     // comes after the line saying which file this is, not before it.
@@ -663,7 +658,6 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     assert!(vault.contains("typed at the console"), "{said}");
 }
 
-#[test]
 fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
     // Q-120, Q-123: by name, and the memory, so that a very small virtual
     // machine is not built unawares.
@@ -696,7 +690,6 @@ vault:
     assert!(said.contains("128 MiB"), "{said}");
 }
 
-#[test]
 fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {
     // Q-271: every machine is one of a project. Nothing named, in a
     // directory that is no project's, is said with what makes one; a file
@@ -805,7 +798,6 @@ fn office_project(test: &str) -> tempfile::TempDir {
     temporary
 }
 
-#[test]
 fn a_project_validates_machine_by_machine_or_one_by_its_name() {
     let temporary = office_project("named");
     let at = temporary.path();
@@ -875,7 +867,6 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
     );
 }
 
-#[test]
 fn a_machine_s_file_is_read_as_its_project_reads_it() {
     // Alone, a machine's file has neither a name nor the networks it is on:
     // named, it is the machine of the project beside it that it describes.
@@ -910,7 +901,6 @@ fn a_machine_s_file_is_read_as_its_project_reads_it() {
     );
 }
 
-#[test]
 fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
     // Never an error: a zone newer than the copy is real, and the build
     // decides against the image's own zoneinfo. Said, with where it is set.
@@ -948,7 +938,6 @@ fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
     );
 }
 
-#[test]
 fn every_machine_of_a_project_held_by_its_findings_is_said_in_one_run() {
     // Decision 0154: the router keeps its threat feeds in memory and the
     // file server keeps data nothing backs up, neither acknowledged -- both
@@ -989,7 +978,6 @@ fn every_machine_of_a_project_held_by_its_findings_is_said_in_one_run() {
     }
 }
 
-#[test]
 fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it() {
     // Requirement: one finding per root cause (Q-617), said once per run
     // (the review's finding 1): a large project of one owner -- 300 people
@@ -1076,7 +1064,6 @@ fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it(
     }
 }
 
-#[test]
 fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
     // The router, read first, is held by its state in memory; the file
     // server after it is refused for a source it does not have. Both are
@@ -1115,7 +1102,6 @@ fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
     assert!(said.contains("absent"), "{said}");
 }
 
-#[test]
 fn validate_refuses_an_acknowledgement_nothing_answers_as_build_does() {
     // Decision 0154, one path: root over SSH, which nothing of this file
     // raises, is refused here as the build refuses it; an account's id the
@@ -1159,7 +1145,6 @@ fn validate_refuses_an_acknowledgement_nothing_answers_as_build_does() {
     assert!(valid, "{said}");
 }
 
-#[test]
 fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_is_said() {
     // `lan` lets its clients reach each other, which the router raises at
     // the project's line and the project acknowledges; its DNSSEC is the
@@ -1227,7 +1212,6 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     assert!(!one.contains("acknowledged-but-not-raised"), "{one}");
 }
 
-#[test]
 fn a_router_pair_is_refused_until_something_holds_its_addresses() {
     // Decision 0128: a pair's members are read and assembled, and refused
     // where they would be built -- the VRRP engine that holds the pair's
@@ -1283,3 +1267,111 @@ fn a_router_pair_is_refused_until_something_holds_its_addresses() {
         );
     }
 }
+
+fn main() -> ExitCode {
+    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
+}
+
+/// This target's tests, each named as its function is.
+const TESTS: &[Test] = &[
+    Test {
+        name: "the_worked_example_validates",
+        body: the_worked_example_validates,
+    },
+    Test {
+        name: "the_studio_validates_each_machine_told_of_the_others",
+        body: the_studio_validates_each_machine_told_of_the_others,
+    },
+    Test {
+        name: "a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it",
+        body: a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it,
+    },
+    Test {
+        name: "every_acceptance_fixture_validates_as_its_tests_build_it",
+        body: every_acceptance_fixture_validates_as_its_tests_build_it,
+    },
+    Test {
+        name: "a_missing_file_says_which_file",
+        body: a_missing_file_says_which_file,
+    },
+    Test {
+        name: "expectations_can_be_listed",
+        body: expectations_can_be_listed,
+    },
+    Test {
+        name: "validate_checks_the_inputs_too",
+        body: validate_checks_the_inputs_too,
+    },
+    Test {
+        name: "a_source_the_build_cannot_read_is_found_before_anything_says_valid",
+        body: a_source_the_build_cannot_read_is_found_before_anything_says_valid,
+    },
+    Test {
+        name: "a_line_after_rendering_says_it_is_not_the_files_own",
+        body: a_line_after_rendering_says_it_is_not_the_files_own,
+    },
+    Test {
+        name: "the_plan_shows_the_beginning_of_each_key",
+        body: the_plan_shows_the_beginning_of_each_key,
+    },
+    Test {
+        name: "a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unknown_too",
+        body: a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unknown_too,
+    },
+    Test {
+        name: "a_daemon_named_for_an_image_that_carries_none_is_refused",
+        body: a_daemon_named_for_an_image_that_carries_none_is_refused,
+    },
+    Test {
+        name: "a_configuration_named_without_a_directory_runs_its_commands_where_it_is",
+        body: a_configuration_named_without_a_directory_runs_its_commands_where_it_is,
+    },
+    Test {
+        name: "the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in",
+        body: the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in,
+    },
+    Test {
+        name: "a_vault_a_hypervisor_opens_says_so_and_what_it_costs",
+        body: a_vault_a_hypervisor_opens_says_so_and_what_it_costs,
+    },
+    Test {
+        name: "a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one",
+        body: a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one,
+    },
+    Test {
+        name: "a_project_validates_machine_by_machine_or_one_by_its_name",
+        body: a_project_validates_machine_by_machine_or_one_by_its_name,
+    },
+    Test {
+        name: "a_machine_s_file_is_read_as_its_project_reads_it",
+        body: a_machine_s_file_is_read_as_its_project_reads_it,
+    },
+    Test {
+        name: "a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused",
+        body: a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused,
+    },
+    Test {
+        name: "every_machine_of_a_project_held_by_its_findings_is_said_in_one_run",
+        body: every_machine_of_a_project_held_by_its_findings_is_said_in_one_run,
+    },
+    Test {
+        name: "a_machine_held_is_said_although_a_later_one_is_refused_otherwise",
+        body: a_machine_held_is_said_although_a_later_one_is_refused_otherwise,
+    },
+    Test {
+        name: "validate_refuses_an_acknowledgement_nothing_answers_as_build_does",
+        body: validate_refuses_an_acknowledgement_nothing_answers_as_build_does,
+    },
+    Test {
+        name: "the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_is_said",
+        body: the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_is_said,
+    },
+    Test {
+        name: "a_router_pair_is_refused_until_something_holds_its_addresses",
+        body: a_router_pair_is_refused_until_something_holds_its_addresses,
+    },
+    Test {
+        name: "a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it",
+        body: a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it,
+    },
+];

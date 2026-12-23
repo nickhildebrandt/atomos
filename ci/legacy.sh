@@ -478,6 +478,8 @@ BREAKERS=(
     "check_test_steps|breaker_test_steps_silence_passes|-|a step the runner said nothing of passed"
     "check_test_steps|breaker_test_steps_interrupt_unpassed|-|an interrupt of the steps' run left a test program running"
     "check_test_steps|breaker_test_steps_nested|-|a batch of test steps begun inside an open one was not refused"
+    "check_test_steps|breaker_test_steps_network_shared|-|did not run in a network of its own"
+    "check_test_steps|breaker_test_steps_network_left_out|-|a step recorded on the machine's network ran elsewhere"
     "check_side_by_side|breaker_side_by_side_apart|-|said a check's failure apart from the notes around it"
     "check_side_by_side|breaker_side_by_side_clobbered|-|the planted checks were counted as counted 3 1 1, not 2 findings and 2 skips"
     "check_side_by_side|breaker_side_by_side_left_running|-|an interrupt of the stage left a check's process running"
@@ -5229,12 +5231,19 @@ toml_strings() {
 # (test_step_again): the groups of a crate that name their tests, which run
 # the same targets with the same features and environment, are so asked of
 # cargo once, its general group, which runs every target, once more.
+# Each program of the step runs in a network of its own (ci/test-programs.py,
+# §5d rule 33); with --machine-network first, every one on the machine's --
+# for the tests behind the `network` feature alone, which reach past the
+# machine by design.
 test_step_record() {
+    local network=own
+    if [ "$1" = --machine-network ]; then network=machine; shift; fi
     local nothing_fails="$1" what="$2" nothing="$3"; shift 3
     local step="${#TEST_STEP_NAMES[@]}" started=() handed=() word prefix why=""
     TEST_STEP_NAMES+=("$what")
     TEST_STEP_NOTHING_FAILS+=("$nothing_fails")
     TEST_STEP_NOTHINGS+=("$nothing")
+    printf '%s\n' "$network" >"$TEST_STEPS/$step.network"
     printf '0\n' >"$TEST_STEPS/$step.status"
     if ! have_workspace; then printf 'no workspace yet\n' >"$TEST_STEPS/$step.skipped"; return; fi
     if ! command -v cargo >/dev/null 2>&1; then
@@ -5373,8 +5382,9 @@ programs_unrecorded() {
 # programs' arguments is recorded from it, not asked of cargo again; a step
 # whose binary another step's build replaced runs first, built again as it
 # was recorded; a count of programs at once that is no count fails its
-# steps, saying so; and the programs' times of two trees are kept in one
-# history, the machine's.
+# steps, saying so; the programs' times of two trees are kept in one
+# history, the machine's; and a step's programs run each in a network of its
+# own, those of a step recorded on the machine's network there.
 check_test_steps() {
     ask_breakers check_test_steps || return
     have_python "the test steps" || return
@@ -5399,10 +5409,12 @@ planted_test_steps() {
         >"$root/program"
     cp -- "$root/program" "$root/other"
     printf '#!/bin/sh\nprintf "test result: FAILED. 0 passed; 1 failed\\n"\nexit 101\n' >"$root/failing"
+    printf '#!/bin/sh\nprintf "planted: %%s\\n" "$(readlink /proc/self/ns/net)"\nprintf "test result: ok. 1 passed; 0 failed\\n"\n' \
+        >"$root/network"
     printf '#!/bin/sh\nprintf "test planted::hangs ... "\necho $$ >"%s/hanging.pid"\nexec sleep 60\n' "$root" \
         >"$root/hanging"
     printf 'raise SystemExit(1)\n' >"$root/crashing.py"
-    chmod +x "$root/bin/cargo" "$root/program" "$root/other" "$root/failing" "$root/hanging"
+    chmod +x "$root/bin/cargo" "$root/program" "$root/other" "$root/failing" "$root/hanging" "$root/network"
     printf 'the first build\n' >"$root/binary"
     PATH="$root/bin:$PATH"
     REPO_ROOT="$root/one"
@@ -5535,6 +5547,29 @@ planted_test_steps() {
             printf 'FAIL\tan interrupt of the steps'"'"' run left a test program running\n'
             wrong=1
             [ -s "$root/hanging.pid" ] && kill -KILL "$(cat -- "$root/hanging.pid")" 2>/dev/null
+        fi
+        test_steps_end
+    fi
+
+    # A step's programs each in a network of its own; those of a step
+    # recorded with --machine-network on the machine's.
+    if planted_case network; then
+        local machine
+        machine="$(readlink /proc/self/ns/net)"
+        test_steps_begin
+        test_step_record 0 "in networks of their own" - cargo test plain "$root/network"
+        test_step_record --machine-network 0 "on the machine's network" - cargo test plain "$root/network"
+        test_steps_run
+        if [ "$(cat -- "$TEST_STEPS/0.status")" -ne 0 ] || ! grep -q '^planted: net:' "$TEST_STEPS/0.log" \
+            || grep -qxF "planted: $machine" "$TEST_STEPS/0.log"; then
+            printf 'FAIL\ta step'"'"'s program did not run in a network of its own: %s\n' \
+                "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
+            wrong=1
+        fi
+        if [ "$(cat -- "$TEST_STEPS/1.status")" -ne 0 ] || ! grep -qxF "planted: $machine" "$TEST_STEPS/1.log"; then
+            printf 'FAIL\ta step recorded on the machine'"'"'s network ran elsewhere: %s\n' \
+                "$(tr '\n' ' ' <"$TEST_STEPS/1.log")"
+            wrong=1
         fi
         test_steps_end
     fi
@@ -5689,6 +5724,16 @@ breaker_test_steps_interrupt_unpassed() {
     interrupts_end_group() { :; }
     check_test_steps
 }
+breaker_test_steps_network_shared() {
+    TEST_STEPS_CASES=network
+    test_step_network() { printf 'machine\n'; }
+    check_test_steps
+}
+breaker_test_steps_network_left_out() {
+    TEST_STEPS_CASES=network
+    test_step_network() { printf 'own\n'; }
+    check_test_steps
+}
 breaker_test_steps_nested() {
     TEST_STEPS_CASES=nested
     test_steps_begin() {
@@ -5699,6 +5744,12 @@ breaker_test_steps_nested() {
         TEST_STEP_PREFIXES=()
     }
     check_test_steps
+}
+
+# The network the programs of the step `step` run in, as test_step_record
+# noted it: `own`, a network of each program's own, or `machine`.
+test_step_network() {
+    cat -- "$TEST_STEPS/$1.network"
 }
 
 # The steps recorded before `step` and not run yet, a number a line.
@@ -5782,7 +5833,8 @@ test_steps_run() {
     step=0
     while IFS=$'\t' read -r deadline name; do
         if [ -n "${waiting[$step]:-}" ]; then
-            printf '%s\t%s\t%s\n' "$step" "$deadline" "$TEST_STEPS/$step.recorded" >>"$listed"
+            printf '%s\t%s\t%s\t%s\n' "$step" "$deadline" "$TEST_STEPS/$step.recorded" \
+                "$(test_step_network "$step")" >>"$listed"
             running+=("$step")
             backstop=$((backstop + deadline))
         fi
@@ -5870,11 +5922,14 @@ interrupts_end_group() {
 
 # The one step `what` -- its cargo test command the rest, as test_step_record
 # takes it -- recorded, built and run, all it says appended to `log`. Its
-# status is the step's (test_steps_run).
+# status is the step's (test_steps_run). With --machine-network first, on
+# the machine's network, as test_step_record's.
 bounded_test_run() {
+    local network=()
+    if [ "$1" = --machine-network ]; then network=(--machine-network); shift; fi
     local what="$1" log="$2" status; shift 2
     test_steps_begin || return 1
-    test_step_record 0 "$what" "" "$@"
+    test_step_record "${network[@]}" 0 "$what" "" "$@"
     if [ -f "$TEST_STEPS/0.skipped" ]; then
         # Its caller asks for this run, and fails where it could not be had,
         # as the command failed when it ran here whole.
@@ -5984,12 +6039,17 @@ oracle_tests() {
     #
     # Each group is a step recorded among the caller's steps run together
     # (test_step_record), which runs and says them.
+    #
+    # A group whose tests reach the internet runs on the machine's network;
+    # every other, as every test, in a network of each program's own.
     oracle_groups
-    local group
+    local group network
     for group in "${ORACLE_GROUPS[@]}"; do
         [ $# -eq 0 ] || in_list "${group%%:*}" "$@" || continue
         oracle_group_resolved "$group" || continue
-        test_step_record "$ORACLE_NAMED" "$ORACLE_LABEL" "$ORACLE_NONE" \
+        network=()
+        [ "$ORACLE_NETWORK" -eq 0 ] || network=(--machine-network)
+        test_step_record "${network[@]}" "$ORACLE_NAMED" "$ORACLE_LABEL" "$ORACLE_NONE" \
             "${ORACLE_RUN_ENVIRONMENT[@]}" cargo test "${ORACLE_CARGO[@]}" -- "${ORACLE_ARGUMENTS[@]}"
     done
 }
@@ -6594,7 +6654,7 @@ registry_tests() {
 network_test_suite() {
     local crate="$1" target="$2"
     local log; log="$(mktemp)"
-    if bounded_test_run "$crate/$target over the network" "$log" \
+    if bounded_test_run --machine-network "$crate/$target over the network" "$log" \
         cargo test -p "$crate" --features network --test "$target"; then
         local total reason
         total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
