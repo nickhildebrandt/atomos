@@ -8,9 +8,11 @@
 //! (`EVP_CIPHER_fetch`): an owned [`Cipher`], borrowed as a [`CipherRef`]
 //! by a cipher context.
 //!
-//! One cipher is fetched, AES-256-GCM-SIV, by a function of its own name.
-//! A cipher of a name the caller chooses is not: ECB or a bare CBC, which
-//! authenticate nothing, would be one argument away (decision 0261).
+//! Three ciphers are fetched, each by a function of its own name:
+//! AES-256-GCM-SIV, and AES-SIV's two sizes, the AEADs of Network Time
+//! Security (RFC 8915). A cipher of a name the caller chooses is not: ECB or
+//! a bare CBC, which authenticate nothing, would be one argument away
+//! (decision 0261).
 //!
 //! ```compile_fail,E0624
 //! let ecb = atomos_openssl::cipher::Cipher::fetch(c"AES-256-ECB");
@@ -47,6 +49,31 @@ impl Cipher {
     /// Where no provider has the cipher: OpenSSL before 3.2.
     pub fn aes_256_gcm_siv() -> Result<Self, ErrorStack> {
         Self::fetch(c"AES-256-GCM-SIV")
+    }
+
+    /// AES-SIV (RFC 5297) with a key of 256 bits -- two AES-128 keys, one
+    /// for S2V's CMAC and one for CTR -- `AEAD_AES_SIV_CMAC_256` (RFC
+    /// 5297 section 6.1), the AEAD every NTS implementation speaks (RFC
+    /// 8915 section 5.1), from the providers of OpenSSL's default library
+    /// context (`EVP_CIPHER_fetch` of `AES-128-SIV`).
+    ///
+    /// # Errors
+    ///
+    /// Where no provider has the cipher.
+    pub fn aes_128_siv() -> Result<Self, ErrorStack> {
+        Self::fetch(c"AES-128-SIV")
+    }
+
+    /// AES-SIV with a key of 512 bits, two AES-256 keys --
+    /// `AEAD_AES_SIV_CMAC_512` (RFC 5297 section 6.3), NTS's other AEAD --
+    /// as [`Self::aes_128_siv`] fetches its smaller size
+    /// (`EVP_CIPHER_fetch` of `AES-256-SIV`).
+    ///
+    /// # Errors
+    ///
+    /// Where no provider has the cipher.
+    pub fn aes_256_siv() -> Result<Self, ErrorStack> {
+        Self::fetch(c"AES-256-SIV")
     }
 
     /// The cipher of the name `algorithm`, as [`Self::aes_256_gcm_siv`]
@@ -123,6 +150,18 @@ mod tests {
             format!("{cipher:?}"),
             "CipherRef { key_length: 32, iv_length: 12 }"
         );
+    }
+
+    #[test]
+    fn aes_siv_s_two_sizes_have_the_keys_of_two_aes_keys_and_no_nonce_of_their_own() {
+        // RFC 5297: the key is two AES keys, S2V's and CTR's; the IV is the
+        // synthetic one the cipher makes, so it is handed none.
+        for (cipher, key) in [
+            (Cipher::aes_128_siv().expect("AES-128-SIV"), 32),
+            (Cipher::aes_256_siv().expect("AES-256-SIV"), 64),
+        ] {
+            assert_eq!((cipher.key_length(), cipher.iv_length()), (key, 0));
+        }
     }
 
     #[test]

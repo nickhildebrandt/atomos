@@ -29,16 +29,16 @@ use std::ptr;
 use std::sync::{Arc, OnceLock};
 
 use bitflags::bitflags;
-use libc::{c_char, c_int, c_long, c_void};
+use libc::{c_char, c_int, c_long, c_uint, c_void};
 
-use self::callbacks::{Verifier, VerifyCallback};
+use self::callbacks::{Selection, Selector, Verifier, VerifyCallback};
 use crate::error::ErrorStack;
 use crate::ex_data::Index;
 use crate::pkey::{HasPrivate, PKeyRef};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, Opaque, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
 use crate::stack::StackRef;
-use crate::util::{ForeignTypeExt, ForeignTypeRefExt};
+use crate::util::{self, ForeignTypeExt, ForeignTypeRefExt};
 use crate::x509::store::{X509Store, X509StoreRef};
 use crate::x509::verify::X509VerifyParamRef;
 use crate::x509::{X509, X509Ref, X509StoreContextRef, X509VerifyResult};
@@ -188,6 +188,18 @@ impl SslVersion {
     pub const TLS1_3: SslVersion = SslVersion(ffi::TLS1_3_VERSION);
 }
 
+/// Why a server's choice among the protocols a client offered by ALPN
+/// (RFC 7301) chose none: the handshake ends with the fatal alert
+/// `no_application_protocol`, as RFC 7301 section 3.2 asks of a server that
+/// supports none of them -- never by going on with no protocol agreed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unagreed(c_int);
+
+impl Unagreed {
+    /// The handshake ended with the fatal alert.
+    pub const ALERT_FATAL: Unagreed = Unagreed(ffi::SSL_TLSEXT_ERR_ALERT_FATAL);
+}
+
 /// The index of the slot a session keeps its verification callback in,
 /// made once for the program.
 static VERIFY_CALLBACK: OnceLock<Index<Ssl, VerifyCallback>> = OnceLock::new();
@@ -207,6 +219,41 @@ fn verify_callback_index() -> Result<Index<Ssl, VerifyCallback>, ErrorStack> {
     Ok(*VERIFY_CALLBACK.get_or_init(|| made))
 }
 
+/// The index of the slot a context keeps its choice of a protocol by ALPN
+/// in, made once for the program.
+static ALPN_SELECTOR: OnceLock<Index<SslContext, Selector>> = OnceLock::new();
+
+/// The index of the slot a session keeps the panic of its context's choice
+/// of a protocol in, until its handshake resumes it, made once for the
+/// program.
+static ALPN_PANIC: OnceLock<Index<Ssl, Selection>> = OnceLock::new();
+
+/// The index of the slot a context keeps its choice of a protocol in.
+///
+/// # Errors
+///
+/// OpenSSL's, where it cannot make the index (out of memory).
+fn alpn_selector_index() -> Result<Index<SslContext, Selector>, ErrorStack> {
+    if let Some(index) = ALPN_SELECTOR.get() {
+        return Ok(*index);
+    }
+    let made = new_index::<SslContext, Selector>(ffi::CRYPTO_EX_INDEX_SSL_CTX)?;
+    Ok(*ALPN_SELECTOR.get_or_init(|| made))
+}
+
+/// The index of the slot a session keeps its choice's panic in.
+///
+/// # Errors
+///
+/// OpenSSL's, where it cannot make the index (out of memory).
+fn alpn_panic_index() -> Result<Index<Ssl, Selection>, ErrorStack> {
+    if let Some(index) = ALPN_PANIC.get() {
+        return Ok(*index);
+    }
+    let made = new_ex_index::<Selection>()?;
+    Ok(*ALPN_PANIC.get_or_init(|| made))
+}
+
 /// A new slot of every session's extra data, for a `T`, whose value OpenSSL
 /// frees with its session (`CRYPTO_get_ex_new_index`).
 ///
@@ -214,34 +261,40 @@ fn verify_callback_index() -> Result<Index<Ssl, VerifyCallback>, ErrorStack> {
 ///
 /// OpenSSL's, where it cannot make the index (out of memory).
 fn new_ex_index<T: Send + Sync + 'static>() -> Result<Index<Ssl, T>, ErrorStack> {
+    new_index::<Ssl, T>(ffi::CRYPTO_EX_INDEX_SSL)
+}
+
+/// A new slot of the extra data of every object of OpenSSL's class
+/// `class` -- `CRYPTO_EX_INDEX_SSL` for a session, `_SSL_CTX` for a
+/// context, `O` the type that owns one -- for a `T`, whose value OpenSSL
+/// frees with its object (`CRYPTO_get_ex_new_index`).
+///
+/// # Errors
+///
+/// OpenSSL's, where it cannot make the index (out of memory).
+fn new_index<O, T: Send + Sync + 'static>(class: c_int) -> Result<Index<O, T>, ErrorStack> {
     init();
     // SAFETY: OS-2, OS-8: OpenSSL is initialised; `free_slot::<T>` is the
     // free function of the type crypto.h declares, and the null pointer and
     // missing functions are what an index without them is given.
     let index = cvt_n(unsafe {
-        ffi::CRYPTO_get_ex_new_index(
-            ffi::CRYPTO_EX_INDEX_SSL,
-            0,
-            ptr::null_mut(),
-            None,
-            None,
-            Some(free_slot::<T>),
-        )
+        ffi::CRYPTO_get_ex_new_index(class, 0, ptr::null_mut(), None, None, Some(free_slot::<T>))
     })?;
-    // SAFETY: OS-1: the index is one OpenSSL made for sessions, and its
-    // slot is written only by `SslRef::set_ex_data` with this `T`'s type.
+    // SAFETY: OS-1: the index is one OpenSSL made for the class `O` owns,
+    // and its slot is written only by `SslRef::set_ex_data` or
+    // `SslContextBuilder::set_ex_data` with this `T`'s type.
     Ok(unsafe { Index::from_raw(index) })
 }
 
-/// Frees a session's value of a slot made by [`new_ex_index`] for `T`,
-/// when OpenSSL frees the session.
+/// Frees an object's value of a slot made by [`new_index`] for `T`, when
+/// OpenSSL frees the session or the context.
 ///
 /// # Safety
 ///
-/// OpenSSL calls it once per session that has the slot, with `slot` the
+/// OpenSSL calls it once per object that has the slot, with `slot` the
 /// slot's value: null, or a `Box<T>` made into a pointer.
 // SAFETY: OS-5, OS-8: the function crypto.h declares for an index's free;
-// OpenSSL calls it once per session, so a value is freed once.
+// OpenSSL calls it once per object, so a value is freed once.
 unsafe extern "C" fn free_slot<T>(
     _parent: *mut c_void,
     slot: *mut c_void,
@@ -569,6 +622,99 @@ impl SslContextBuilder {
         cvt(unsafe { ffi::SSL_CTX_set_num_tickets(self.as_ptr(), num_tickets) }).map(drop)
     }
 
+    /// The protocols a client offers by ALPN (RFC 7301), in the wire's
+    /// form -- each a length byte and its name, `\x07ntske/1`
+    /// (`SSL_CTX_set_alpn_protos`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where the list is not of that form: empty, or a length
+    /// of 0 or beyond what is left.
+    pub fn set_alpn_protos(&mut self, protocols: &[u8]) -> Result<(), ErrorStack> {
+        // A list longer than a `c_uint` counts is handed as its first part,
+        // which OpenSSL refuses as cut short.
+        let length = c_uint::try_from(protocols.len()).unwrap_or(c_uint::MAX);
+        let context = self.as_ptr();
+        // SAFETY: OS-3, OS-6: the context is live and ours; the list is a
+        // slice of at least that length, which OpenSSL copies.
+        let answer = unsafe { ffi::SSL_CTX_set_alpn_protos(context, protocols.as_ptr(), length) };
+        // The call answers 0 for success, unlike OpenSSL's others.
+        if answer == 0 {
+            Ok(())
+        } else {
+            Err(ErrorStack::get())
+        }
+    }
+
+    /// The choice a server makes among the protocols a client offered by
+    /// ALPN (`SSL_CTX_set_alpn_select_cb`): `select` is handed the
+    /// session and the offered list in the wire's form, borrowed for the
+    /// call alone, and answers one of them, or [`Unagreed`].
+    ///
+    /// A client that offers no list is never asked of, and agrees none. A
+    /// protocol that is not one the client offered, an [`Unagreed`], and
+    /// a panic of `select` end the handshake with the fatal alert RFC 7301
+    /// section 3.2 asks for; the panic is resumed once the handshake has
+    /// returned. Should OpenSSL fail to keep `select` (out of memory),
+    /// every list is refused so.
+    pub fn set_alpn_select_callback<F>(&mut self, select: F)
+    where
+        F: for<'a> Fn(&mut SslRef, &'a [u8]) -> Result<&'a [u8], Unagreed> + 'static + Sync + Send,
+    {
+        let argument = alpn_selector_index()
+            .and_then(|index| self.set_ex_data(index, Selector::new(select)))
+            .map_or(ptr::null_mut(), |selector| {
+                ptr::from_ref(selector).cast_mut()
+            });
+        // SAFETY: OS-3, OS-8: the context is live and ours; the callback is
+        // the `extern "C"` function of the type ssl.h declares, and its
+        // argument the selector the context's extra data keeps as long as
+        // the context lives -- replaced only here, with the argument -- or
+        // null, which the callback refuses.
+        unsafe {
+            ffi::SSL_CTX_set_alpn_select_cb(
+                self.as_ptr(),
+                Some(callbacks::select_alpn),
+                argument.cast::<c_void>(),
+            );
+        }
+    }
+
+    /// Puts `data` in the slot `index` of the context's extra data, which
+    /// keeps it until it is replaced or the context is freed: the value as
+    /// kept, borrowed with the builder.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where it cannot keep the value (out of memory); the value
+    /// is then dropped.
+    fn set_ex_data<T>(&mut self, index: Index<SslContext, T>, data: T) -> Result<&T, ErrorStack> {
+        let data = Box::into_raw(Box::new(data));
+        // SAFETY: OS-3: the context is live and borrowed mutably; the slot is
+        // null or the `Box<T>` of this index's `T`, taken back below.
+        let existing = unsafe { ffi::SSL_CTX_get_ex_data(self.as_ptr(), index.as_raw()) };
+        // SAFETY: OS-3, OS-5: the context is live; on success the slot owns
+        // the box, which `free_slot` frees with the context.
+        let set = unsafe { ffi::SSL_CTX_set_ex_data(self.as_ptr(), index.as_raw(), data.cast()) };
+        match cvt(set) {
+            Ok(_) => {
+                if !existing.is_null() {
+                    // SAFETY: OS-5: the slot held this box until the line
+                    // above replaced it; nothing else frees it.
+                    drop(unsafe { Box::from_raw(existing.cast::<T>()) });
+                }
+                // SAFETY: OS-3: the box the slot now owns, live until it is
+                // replaced, which takes `&mut self`.
+                Ok(unsafe { &*data })
+            }
+            Err(stack) => {
+                // SAFETY: OS-5: the slot did not take the box, which is ours.
+                drop(unsafe { Box::from_raw(data) });
+                Err(stack)
+            }
+        }
+    }
+
     /// The context's security level, from 0 (anything goes) to 5
     /// (`SSL_CTX_set_security_level`): the bits of security a key, a group
     /// or a digest must give; level 0 is for a test of what a peer still
@@ -820,11 +966,68 @@ impl SslRef {
         unsafe { ffi::SSL_session_reused(self.as_ptr()) != 0 }
     }
 
-    /// The session's parameters of verification (`SSL_get0_param`).
-    pub(crate) fn param_mut(&mut self) -> &mut X509VerifyParamRef {
+    /// The session's parameters of verification (`SSL_get0_param`): its
+    /// name, its address and the moment its peer's certificates are
+    /// verified at.
+    pub fn param_mut(&mut self) -> &mut X509VerifyParamRef {
         // SAFETY: OS-3, OS-4: the session is live and borrowed mutably; its
         // parameters, made with it, are never null and are borrowed with it.
         unsafe { X509VerifyParamRef::from_ptr_mut(ffi::SSL_get0_param(self.as_ptr())) }
+    }
+
+    /// The protocol the handshake agreed by ALPN (RFC 7301), where it
+    /// agreed one (`SSL_get0_alpn_selected`).
+    #[must_use]
+    pub fn selected_alpn_protocol(&self) -> Option<&[u8]> {
+        let mut data = ptr::null();
+        let mut length: c_uint = 0;
+        // SAFETY: OS-3, OS-6: the session is live; the two places are ours
+        // for OpenSSL to write, the protocol's bytes and their count, which
+        // the session keeps as long as it lives.
+        unsafe { ffi::SSL_get0_alpn_selected(self.as_ptr(), &raw mut data, &raw mut length) };
+        if data.is_null() {
+            return None;
+        }
+        // SAFETY: OS-4, OS-6: not null, the session's own bytes of that
+        // count, borrowed with the session.
+        Some(unsafe { util::from_raw_parts(data, usize::try_from(length).unwrap_or(0)) })
+    }
+
+    /// Fills `out` with keys from the connection's exporter, under `label`
+    /// and, where one is given, `context` (`SSL_export_keying_material`;
+    /// RFC 8446 section 7.5, RFC 5705): the same bytes at both ends of the
+    /// connection and nowhere else.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where it exports none: the handshake is not complete.
+    pub fn export_keying_material(
+        &self,
+        out: &mut [u8],
+        label: &str,
+        context: Option<&[u8]>,
+    ) -> Result<(), ErrorStack> {
+        let (context, context_length, use_context) = context
+            .map_or((ptr::null(), 0, 0), |context| {
+                (context.as_ptr(), context.len(), 1)
+            });
+        // SAFETY: OS-3, OS-6: the session is live; `out` is written to its
+        // length; the label and the context are read to theirs -- the call
+        // takes the label's length and needs no NUL -- and a null context
+        // of no length is what "none" is.
+        cvt(unsafe {
+            ffi::SSL_export_keying_material(
+                self.as_ptr(),
+                out.as_mut_ptr(),
+                out.len(),
+                label.as_ptr().cast::<c_char>(),
+                label.len(),
+                context,
+                context_length,
+                use_context,
+            )
+        })
+        .map(drop)
     }
 
     /// The verdict of the verification of the peer's certificate
