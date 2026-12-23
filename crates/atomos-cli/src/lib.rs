@@ -14,6 +14,7 @@
 #![forbid(unsafe_code)]
 
 pub mod command_line;
+pub mod examples;
 pub mod man;
 pub mod program;
 

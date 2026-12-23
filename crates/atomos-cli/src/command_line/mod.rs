@@ -15,10 +15,11 @@ mod tree;
 use clap::Command;
 
 /// The whole command line as clap describes it: every command, its
-/// arguments and options, and the help each one gives.
+/// arguments and options, and the help each one gives, its examples after
+/// its options ([`crate::examples`]).
 #[must_use]
 pub fn command() -> Command {
-    <arguments::Cli as clap::CommandFactory>::command()
+    crate::examples::attached(<arguments::Cli as clap::CommandFactory>::command())
 }
 
 /// Every command people run, the top one first, each with its words from
