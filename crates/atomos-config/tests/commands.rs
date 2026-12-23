@@ -40,17 +40,16 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("man", "man-db"),
     ("nft", "nftables"),
     ("nmcli", "network-manager"),
-    ("passwd", "passwd"),
     ("ping", "iputils-ping"),
     // A terminal for agetty, which shows the console's login only on one
     // (`identity:issue`, M24.56): Debian's essential `bsdutils`.
     ("script", "bsdutils"),
     // A command run as another, to be refused as that other is.
     ("setpriv", "util-linux"),
+    ("runuser", "util-linux"),
     ("sh", "dash"),
     // A binary held to the release it was built from (decision 0148).
     ("sha256sum", "coreutils"),
-    ("su", "util-linux"),
     ("sysctl", "procps"),
     ("systemctl", "systemd"),
     ("systemd-analyze", "systemd"),

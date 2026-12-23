@@ -160,7 +160,7 @@ fn a_service_user_is_the_same_six_things_every_time() {
 #[test]
 fn nothing_can_log_in_with_a_password_because_there_is_none_to_have() {
     // The one claim that matters more than the others. `!` is not a hash any
-    // password produces, so `passwd -S` says L and every tool agrees.
+    // password produces, so every tool that reads the file calls it locked.
     let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
 

@@ -15,8 +15,8 @@
 //! **No system account runs the sound stack**: the drop-ins hold the
 //! sound services and their socket units to the people's accounts, a
 //! negated `ConditionUser=` for each kind of account that is no person's
-//! ([`NO_PERSON`]). Asked of an account of each kind, in a session `su`
-//! opens for it as the memory module's login claims open theirs: the
+//! ([`NO_PERSON`]). Asked of an account of each kind, in a session
+//! `runuser -l` opens for it as the memory module's login claims open theirs: the
 //! account's own service manager reaches the state `running` -- no unit of
 //! it failed -- with each of the sound stack's units inactive.
 //!
@@ -156,14 +156,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: origin.clone(),
         check: Check::CommandSucceeds {
-            argv: vec![
-                "su".to_owned(),
-                "-s".to_owned(),
-                "/bin/sh".to_owned(),
-                "-c".to_owned(),
-                for_people_only(),
-                (*account).to_owned(),
-            ],
+            argv: super::memory::in_a_login(account, for_people_only()),
         },
     }));
     // The free plugins at the desktop session's line; the consented ones at

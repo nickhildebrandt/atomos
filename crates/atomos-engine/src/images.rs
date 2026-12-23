@@ -239,14 +239,26 @@ pub(crate) fn kept(
     }
 }
 
-/// One folded path as an entry of a tree: the attributes a sandbox step
-/// would hand back -- none on a link, and only those an image carries -- so
-/// whether a package step ran does not decide them.
+/// One folded path as an entry of a tree: the mode and the attributes a
+/// sandbox step would hand back -- a file's without a set-ID bit (decision
+/// 0325), none on a link, and only those an image carries, each it does not
+/// said as a step's is -- so whether a package step ran does not decide
+/// them.
 #[must_use]
 pub fn entry_of(present: Present) -> Entry {
-    let xattrs = match present.kind {
-        Kind::Symlink(_) => BTreeMap::new(),
-        _ => crate::sandbox::tree::kept(&present.xattrs),
+    let (mode, xattrs) = if let Kind::Symlink(_) = present.kind {
+        (
+            crate::unprivileged::laid(present.mode, false),
+            BTreeMap::new(),
+        )
+    } else {
+        let directory = matches!(present.kind, Kind::Directory);
+        let (mode, xattrs, said) =
+            crate::sandbox::tree::held(present.mode, directory, &present.xattrs, &present.path);
+        for said in said {
+            crate::sandbox::notice(&said);
+        }
+        (mode, xattrs)
     };
     Entry {
         content: match present.kind {
@@ -255,7 +267,7 @@ pub fn entry_of(present: Present) -> Entry {
             Kind::Symlink(target) => Content::Symlink(target),
             Kind::HardLink(target) => Content::HardLink(target),
         },
-        mode: present.mode,
+        mode,
         owner: Owner::user(present.uid, present.gid),
         xattrs,
     }

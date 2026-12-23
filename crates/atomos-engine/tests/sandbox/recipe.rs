@@ -229,33 +229,65 @@ pub(super) fn only_the_output_comes_back(work: &Path) {
 }
 
 /// Owners and modes are the recipe's data (requirement M24.6, owners and
-/// modes as data from the recipe; technique: decision table
-/// -- declared or not, privileged or not, made or not;
-/// oracle: the declarations): a declared path takes the owner and mode
-/// declared; a set-user-ID bit nobody declared, or a declaration of a path
-/// the programs did not make, refuses the build.
+/// modes as data from the recipe; technique: decision table -- declared or
+/// not, set-ID or not, a file or a directory, made or not; oracle: the
+/// declarations and decision 0325): a declared path takes the owner and mode
+/// declared, a directory its set-group-ID bit among them; a set-user-ID bit
+/// a program set comes back without it; a file declared set-ID, or a
+/// declaration of a path the programs did not make, refuses the build.
 pub(super) fn owners_and_modes_are_declared(work: &Path) {
     let script = "set -e
-                  mkdir -p /out/usr/bin
+                  mkdir -p /out/usr/bin /out/var/mail
                   echo program > /out/usr/bin/tool
                   chmod 4755 /out/usr/bin/tool";
-    let declared = BTreeMap::from([(
-        "/usr/bin/tool".to_owned(),
-        Declared {
-            owner: Owner::user(0, 42),
-            mode: 0o4750,
-        },
-    )]);
+    let declared = BTreeMap::from([
+        (
+            "/usr/bin/tool".to_owned(),
+            Declared {
+                owner: Owner::user(0, 42),
+                mode: 0o750,
+            },
+        ),
+        (
+            "/var/mail".to_owned(),
+            Declared {
+                owner: Owner::user(0, 8),
+                mode: 0o2775,
+            },
+        ),
+    ]);
     let declaring = recipe_built(work, script, &declared)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let tool = declaring.entry("/usr/bin/tool").expect("there");
-    assert_eq!((tool.owner, tool.mode), (Owner::user(0, 42), 0o4750));
+    assert_eq!((tool.owner, tool.mode), (Owner::user(0, 42), 0o750));
+    let mail = declaring.entry("/var/mail").expect("there");
+    assert_eq!((mail.owner, mail.mode), (Owner::user(0, 8), 0o2775));
 
-    let undeclared = built_in_a_fresh(work, script).expect_err("a set-user-ID bit undeclared");
+    let undeclared = built_in_a_fresh(work, script)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        undeclared.entry("/usr/bin/tool").expect("there").mode,
+        0o755,
+        "the bit a program set is not in the result"
+    );
+
+    let fresh = tempfile::tempdir_in(work).expect("a directory");
+    let set_id = recipe_built(
+        fresh.path(),
+        script,
+        &BTreeMap::from([(
+            "/usr/bin/tool".to_owned(),
+            Declared {
+                owner: Owner::ROOT,
+                mode: 0o4750,
+            },
+        )]),
+    )
+    .expect_err("declared set-user-ID");
     assert!(
-        matches!(&undeclared, sandbox::Error::Undeclared { path, what }
+        matches!(&set_id, sandbox::Error::DeclaredSetId { path, what }
             if path == "usr/bin/tool" && *what == "set-user-ID"),
-        "{undeclared:?}"
+        "{set_id:?}"
     );
     let fresh = tempfile::tempdir_in(work).expect("a directory");
     let unmade = recipe_built(

@@ -17,7 +17,8 @@ roadmap M24.6) ·
 **Paragraphs:** §3, §12a, §13, §14 ("The build sandbox"), §15's fourth and
 fifth exceptions · **Superseded by:** [0300](0300-the-exit-from-debian.md)
 (2026-12-23: no package from Debian; the base built from official releases
-and laid as data, effective at stage B5)
+and laid as data, effective at stage B5) · **Amended by:**
+[0325](0325-no-file-of-an-image-raises-a-privilege.md)
 
 > **Superseded 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06, 02:29, 02:37, 04:09), effective at stage B5
@@ -35,6 +36,15 @@ and laid as data, effective at stage B5)
 > [0050](0050-owners-as-data.md) -- owners as data, no setuid
 > `newuidmap` -- returns for the facility's builds (M24.6). Until B5 the
 > package path below builds the images that still come from Debian.
+
+**Amended 2026-12-23** ([decision
+0325](0325-no-file-of-an-image-raises-a-privilege.md), block setidclear):
+the kernel keeps every owner and mode dpkg and the maintainer scripts set,
+and the image takes them, but for a file's set-user-ID and set-group-ID
+bits and its capabilities, which the sandbox does not read back; the
+integrity check holds a package's file to its `.deb`'s mode, or a
+statoverride's, less those bits. The set-ID programs no caller has are not
+unpacked (`path-exclude`).
 
 ## Context
 

@@ -233,12 +233,13 @@ programs see the image (Q-305).
 
 The owners are checked against what Debian says, not against what an
 earlier build happened to make. The networked apt test installs packages that
-each set an owner a different way and checks the result: `dbus`'s launch
-helper is `root:messagebus 4754` (a script's `dpkg-statoverride`, set-user-ID
-after the owner), `ssl-cert`'s key is `root:ssl-cert 0640` (a group a
-script made), every directory of `man-db`'s cache is `man:man` (written by
-a process that became `man`), and `fping` holds `cap_net_raw+ep` (a file
-capability, as a namespace's own root reads it). The sandbox's own tests make
+each set an owner a different way and checks the result: `ssl-cert`'s key
+is `root:ssl-cert 0640` (a group a script made), every directory of
+`man-db`'s cache is `man:man` (written by a process that became `man`),
+`dbus` installs without its launch helper, which its script's
+`dpkg-statoverride` names, and `fping` is `0755` without the capability its
+script set with `setcap` ([no privilege raised](#no-privilege-raised)). The
+sandbox's own tests make
 an account the way a `postinst` does, give it a directory and write there as
 it, and find each owner in the image and, under the range, on the build
 machine.
@@ -410,22 +411,37 @@ empty one.
 
 ## The mode goes on after the ownership
 
-`chown(2)` clears the set-user-ID and set-group-ID bits of every file it
-touches. The kernel asks for that unconditionally for anything that is not a
-directory, whatever privilege the caller has — and the sandbox gives **every**
+The builder writes the tree without modes -- a directory the image keeps
+read-only would refuse what goes into it -- and the sandbox gives **every**
 file away, because a tree written by an unprivileged builder has to become
-root's somewhere.
+root's somewhere. The manifest therefore carries the mode as well as the
+owner, and the inside applies it after the `chown`, and then the extended
+attributes of the `user.` namespace, the only ones an image carries.
 
-So a tree that went in with `su`, `mount` and `passwd` setuid came back with all
-three at 0755, on every build that installed a package, and nothing said so.
-The manifest therefore carries the mode as well as the owner, and the inside
-applies it again after the `chown` — and then the extended attributes, so a
-binary's capabilities are set last.
+## No privilege raised
 
-Two tests say so: one in the sandbox itself, where a fixture file goes in setuid
-and has to come back setuid, and one over a real package install, where every
-setuid and setgid file Debian's root ships — `su`, `mount`, `passwd` and the
-rest — has to still be what its package says.
+No file of an image raises the privilege of whoever runs it ([decision
+0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)): what the
+programs leave is read back without a file's set-user-ID and set-group-ID
+bits and without its capabilities (`security.capability`), and folded into
+the kept tree so, for the next run's programs to see the image. dpkg unpacks
+`mount` `4755` as its package says and pam's `unix_chkpwd` `2755`; a
+maintainer script runs `setcap` or `chmod u+s`; whatever they set, the image
+is given the file without it, and the build says so, path by path. A
+directory keeps its set-group-ID bit, which hands its group to what is made
+in it and raises nothing. Layer zero, laid as data before dpkg first runs,
+is laid by the same rule, and the integrity check holds every package's file
+to its `.deb`'s mode without the bits. The programs nothing calls are not
+unpacked at all ([what dpkg leaves out](../modules/apt.md#what-dpkg-leaves-out)),
+and the finished image's audit refuses a file that carries either, whoever
+put it there ([what the finished image may not
+carry](modules.md#what-the-finished-image-may-not-carry)).
+
+Three tests say so: one in the sandbox itself, where a program makes a copy
+of a binary set-ID and the image is given it without, one of the read-back
+and the fold, and one over a real package install, where no file of the root
+or of what was installed raises a privilege and the programs that have a
+caller -- `mount`, `umount`, `unix_chkpwd` -- are there.
 
 ## It takes its tree away again, killed or not
 
