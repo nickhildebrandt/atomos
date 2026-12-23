@@ -4,11 +4,10 @@
 //! suites and the oldest version -- the policy's client profile
 //! ([`crate::policy::TLS_CLIENT`], decision 0066) -- and the one [`Client`]
 //! every HTTPS request of atomos's is made over: the machine's own trust
-//! store, as [`trust`] finds it, and the host name checked. And the
-//! server's hello, read for the group a handshake agreed ([`hello`]), which
-//! the test daemon's TLS checker asks. And a [`Server`] as the policy's
-//! server profile says one speaks ([`crate::policy::TLS_SERVER`]), which a
-//! test stands up for those clients to ask. And the socket a connection is
+//! store, as [`trust`] finds it, and the host name checked. And a
+//! [`Server`] as the policy's server profile says one speaks
+//! ([`crate::policy::TLS_SERVER`]), which a test stands up for those
+//! clients to ask. And the socket a connection is
 //! made over, read within a bound that no signal ends sooner,
 //! [`Uninterrupted`] -- which OpenSSL, taking an interrupted read for a
 //! failed one, needs under it (CONTRIBUTING.md §5d rule 38). And the mutual
@@ -40,7 +39,6 @@ pub mod admission;
 pub mod audit;
 mod certified;
 mod device;
-pub mod hello;
 mod mutual;
 mod nts;
 mod server;
