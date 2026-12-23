@@ -10,7 +10,9 @@
 //! What another process sends is untrusted (the rulebook, R18.2): every
 //! text is bounded, a list holds at most [`ITEMS`] items, an item whose
 //! key has the wrong type, whose text is too long, whose identifier is
-//! repeated or which says more than one time refuses its list whole. A key
+//! repeated, which says more than one time or a colour that is no word of
+//! the desktop's label colours (`atomos-label-colour`) refuses its list
+//! whole. A key
 //! this reader does not know is passed over, as every reader of an `a{sv}`
 //! passes one over.
 //!
@@ -19,6 +21,8 @@
 //! the text that comes back.
 
 use std::collections::BTreeSet;
+
+use atomos_label_colour::Colour;
 
 /// The search interface, GNOME's.
 pub const SEARCH: &str = "org.gnome.Shell.SearchProvider2";
@@ -143,6 +147,9 @@ pub enum Malformed {
     /// More than one of the keys of time.
     #[error("an item says more than one time")]
     Times,
+    /// A colour that is no word of the desktop's label colours.
+    #[error("the key \"colour\" names no colour of the desktop's palette")]
+    Colour,
     /// A time is before the clock's start or past the calendar's range,
     /// or a zone no name.
     #[error("the key {key:?} holds no time")]
@@ -265,6 +272,10 @@ pub struct Item {
     pub icon: Option<String>,
     /// Its time, where it has one.
     pub time: Option<Time>,
+    /// The label colour a person gave it, where they gave one (decision
+    /// 0267): it marks the item, as its own app shows it, and never says
+    /// anything the title does not.
+    pub colour: Option<Colour>,
     /// Whether it asks for attention.
     pub urgent: bool,
     /// What a click on it runs, where anything.
@@ -281,8 +292,9 @@ impl Item {
     /// [`Malformed`] where a key has the wrong type, a text is longer than
     /// its bound, the identifier is missing, more than one time is said, a
     /// moment is before the clock's start (a count up's excepted) or a
-    /// zone no name, an action no detailed name of an
-    /// application's action, or there are more than [`BUTTONS`] buttons.
+    /// zone no name, a colour no word of the palette, an action no detailed
+    /// name of an application's action, or there are more than [`BUTTONS`]
+    /// buttons.
     pub fn read(entries: &[(String, Value)]) -> Result<Self, Malformed> {
         let mut item = Self::default();
         for (key, value) in entries {
@@ -310,6 +322,9 @@ impl Item {
                 }
                 ("zone", Value::Text(zone)) => item.timed(Time::Zone(zone_named(zone)?))?,
                 ("at", Value::Integer(at)) => item.timed(Time::At(wall_moment(*at)?))?,
+                ("colour", Value::Text(word)) => {
+                    item.colour = Some(Colour::of_word(word).ok_or(Malformed::Colour)?);
+                }
                 ("urgent", Value::Boolean(urgent)) => item.urgent = *urgent,
                 ("action", Value::Text(action)) => item.action = Some(Action::read(action)?),
                 ("buttons", Value::Pairs(buttons)) => item.buttons = read_buttons(buttons)?,
@@ -378,7 +393,7 @@ impl Item {
 const SECOND: i64 = 1_000_000_000;
 
 /// Every key of an item.
-const KEYS: [&str; 12] = [
+const KEYS: [&str; 13] = [
     "id",
     "title",
     "subtitle",
@@ -388,6 +403,7 @@ const KEYS: [&str; 12] = [
     "stands-at",
     "zone",
     "at",
+    "colour",
     "urgent",
     "action",
     "buttons",
@@ -665,6 +681,8 @@ mod tests {
     }
 
     mod items {
+        use atomos_label_colour::Colour;
+
         use crate::provided::{
             Action, BUTTONS, Button, ITEMS, Item, Malformed, NAME_BYTES, TEXT_BYTES, Time, Value,
             read,
@@ -703,6 +721,7 @@ mod tests {
                     subtitle: Some("Kitchen".to_owned()),
                     icon: Some("timer-symbolic".to_owned()),
                     time: Some(Time::CountsDownTo(60)),
+                    colour: Some(Colour::Red),
                     urgent: true,
                     action: Some(Action {
                         name: "show-timer".to_owned(),
@@ -769,10 +788,35 @@ mod tests {
                 ("title", Value::Boolean(true)),
                 ("counts-down-to", Value::Text("1".to_owned())),
                 ("urgent", Value::Other),
+                ("colour", Value::Integer(5)),
                 ("buttons", Value::Text("Pause".to_owned())),
             ] {
                 let read = Item::read(&[text("id", "a"), (key.to_owned(), value)]);
                 assert_eq!(read, Err(Malformed::Type { key }), "{key}");
+            }
+        }
+
+        #[test]
+        fn every_colour_of_the_palette_is_read_by_its_word_and_an_item_without_one_has_none() {
+            for colour in Colour::ALL {
+                let item = Item::read(&[text("id", "a"), text("colour", colour.word())]);
+                assert_eq!(item.map(|item| item.colour), Ok(Some(colour)));
+            }
+            assert_eq!(
+                Item::read(&[text("id", "a")]).map(|item| item.colour),
+                Ok(None)
+            );
+        }
+
+        #[test]
+        fn a_colour_that_is_no_word_of_the_palette_refuses_the_item() {
+            let long = "r".repeat(TEXT_BYTES);
+            for word in ["", "Red", "magenta", "#ff0000", "accent", long.as_str()] {
+                assert_eq!(
+                    Item::read(&[text("id", "a"), text("colour", word)]),
+                    Err(Malformed::Colour),
+                    "{word:?}"
+                );
             }
         }
 

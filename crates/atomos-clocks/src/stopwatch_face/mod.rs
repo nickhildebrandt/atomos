@@ -32,12 +32,12 @@ use std::time::Duration;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_clocks_interface::files;
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record;
 use atomos_clocks_model::stopwatch::{LIMIT, Named};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_label_colour::Colour;
 
 use crate::clock::Clock;
 use crate::selection::Selection;

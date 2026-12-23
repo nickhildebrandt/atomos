@@ -90,9 +90,7 @@ crates/atomos-picture-loader/src/decode/png.rs:color	png's Info::color_type and 
 crates/atomos-picture-loader/tests/confined.rs:color	moxcms's ColorProfile, which writes the reference work's profiles
 crates/atomos-picture-loader/tests/pictures.rs:color	moxcms's ColorProfile, which writes the profiles the tests embed
 crates/atomos-picture-loader/tests/pictures.rs:gray	moxcms's ColorProfile::new_gray_with_gamma, as that crate names it
-crates/atomos-desktop-kit/src/colour.rs:color	libadwaita's adw::AccentColor, the palette of the label colours
-crates/atomos-desktop-kit/tests/patterns.rs:color	libadwaita's adw::AccentColor and its to_standalone_rgba, and GTK's Widget::color, which the tests read the drawn colours by
-crates/atomos-clocks/src/colour.rs:color	libadwaita's adw::AccentColor, the palette a label colour is drawn from (decision 0267)
+crates/atomos-desktop-testkit/src/colour.rs:color	libadwaita's adw::AccentColor and its to_standalone_rgba, and GDK's RGBA, which a test measures a label colour by (decision 0267)
 crates/atomos-password-policy/src/normalisation.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 normalized	RFC 9535, section 2.7, which names a node's one path its Normalized Path
 crates/atomos-openssl/src/raw/ffi.rs:ERR	OpenSSL's err.h, whose functions and constants begin ERR_ (bindgen's translation of the headers, decision 0261)

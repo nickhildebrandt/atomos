@@ -17,12 +17,14 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::colour::{self, PALETTE};
+use atomos_desktop_kit::colour;
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_error::said;
+use atomos_label_colour::Colour;
 
 use app::{drained, eventually, in_window, unwarned};
 use pictures::golden;
@@ -52,13 +54,6 @@ static PROGRAM: Program = Program {
     keys: &[],
     keyboard: Keyboard::Application,
 };
-
-/// The contrast WCAG 2.2 asks of text of normal size (1.4.3, AA).
-const TEXT_CONTRAST: f64 = 4.5;
-
-/// The contrast WCAG 2.2 asks of a graphical object such as the swatch
-/// (1.4.11, AA).
-const MARK_CONTRAST: f64 = 3.0;
 
 /// libadwaita 1.7's backgrounds a row or a title sits on in the light
 /// style, as its `defaults-light.css` defines them (`window_bg_color` and
@@ -232,35 +227,6 @@ fn empty_state_drawn() {
     unwarned();
 }
 
-/// A colour's channels of 255, as a screen shows them: GTK's CSS keeps a
-/// colour that Oklab put beyond sRGB's gamut as it is (a channel below 0
-/// or above 1), which is drawn clipped to the gamut, as libadwaita clips
-/// its own.
-fn channels(colour: &gtk::gdk::RGBA) -> [f64; 3] {
-    [colour.red(), colour.green(), colour.blue()]
-        .map(|channel| f64::from(channel.clamp(0.0, 1.0)) * 255.0)
-}
-
-/// The relative luminance of a colour given in channels of 255 (WCAG 2.2,
-/// "relative luminance").
-fn luminance(colour: [f64; 3]) -> f64 {
-    let [red, green, blue] = colour.map(|channel| {
-        let channel = channel / 255.0;
-        if channel <= 0.040_45 {
-            channel / 12.92
-        } else {
-            ((channel + 0.055) / 1.055).powf(2.4)
-        }
-    });
-    0.2126 * red + 0.7152 * green + 0.0722 * blue
-}
-
-/// The contrast ratio of two colours (WCAG 2.2, "contrast ratio").
-fn contrast(one: [f64; 3], other: [f64; 3]) -> f64 {
-    let (one, other) = (luminance(one), luminance(other));
-    (one.max(other) + 0.05) / (one.min(other) + 0.05)
-}
-
 /// The backgrounds of a style a coloured title is written on, each in
 /// channels of 255: the opaque ones, and in the dark style the card laid
 /// over the window. A card inside a dialog has no coloured title: there
@@ -314,11 +280,11 @@ fn drawn_in(scheme: adw::ColorScheme, dark: bool) {
     row.append(&swatch);
     row.append(&title);
     let window = in_window(&PROGRAM, &row, 360, 294);
-    for colour in PALETTE {
+    for colour in Colour::ALL {
         colour::apply(&row, Some(colour));
         picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-        let expected = channels(&colour.to_standalone_rgba(dark));
-        let written = channels(&title.color());
+        let expected = measured::standalone(colour, dark);
+        let written = measured::channels(&title.color());
         for (drawn, wanted) in written.iter().zip(expected) {
             assert!(
                 (drawn - wanted).abs() <= 1.0,
@@ -326,34 +292,28 @@ fn drawn_in(scheme: adw::ColorScheme, dark: bool) {
             );
         }
         for background in text_backgrounds(dark) {
-            let ratio = contrast(written, background);
+            let ratio = measured::contrast(written, background);
             assert!(
-                ratio >= TEXT_CONTRAST,
+                ratio >= measured::TEXT_CONTRAST,
                 "{colour:?}, dark {dark}: the title {ratio:.2}:1 on {background:?}"
             );
         }
         for background in mark_backgrounds(dark) {
-            let ratio = contrast(written, background);
+            let ratio = measured::contrast(written, background);
             assert!(
-                ratio >= MARK_CONTRAST,
+                ratio >= measured::MARK_CONTRAST,
                 "{colour:?}, dark {dark}: the swatch {ratio:.2}:1 on {background:?}"
             );
         }
         // The swatch is a round mark of 12 pixels, filled in the colour.
         assert!(swatch.width() >= 12 && swatch.height() >= 12);
-        let filled = picture::rendered(&swatch).unwrap_or_else(|error| panic!("{}", said(&error)));
-        let mut downloader = gtk::gdk::TextureDownloader::new(&filled);
-        downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
-        let (bytes, stride) = downloader.download_bytes();
-        let centre = usize::try_from(filled.height() / 2).unwrap_or_default() * stride
-            + usize::try_from(filled.width() / 2).unwrap_or_default() * 4;
-        let [red, green, blue, alpha] = [0, 1, 2, 3].map(|channel| bytes[centre + channel]);
+        let (filled, alpha) =
+            measured::centre(&swatch).unwrap_or_else(|error| panic!("{}", said(&error)));
         assert_eq!(alpha, 255, "{colour:?}: the swatch's centre is filled");
-        for (drawn, wanted) in [red, green, blue].into_iter().zip(expected) {
+        for (drawn, wanted) in filled.into_iter().zip(expected) {
             assert!(
-                (f64::from(drawn) - wanted).abs() <= 1.0,
-                "{colour:?}, dark {dark}: the swatch is {:?}",
-                [red, green, blue]
+                (drawn - wanted).abs() <= 1.0,
+                "{colour:?}, dark {dark}: the swatch is {filled:?}"
             );
         }
     }
@@ -383,16 +343,13 @@ fn colours_applied() {
         .css_classes(["title"])
         .build()
         .upcast();
-    colour::apply(&widget, Some(adw::AccentColor::Teal));
+    colour::apply(&widget, Some(Colour::Teal));
     assert_eq!(colour_classes(&widget), ["colour-teal"]);
-    colour::apply(&widget, Some(adw::AccentColor::Slate));
+    colour::apply(&widget, Some(Colour::Slate));
     assert_eq!(colour_classes(&widget), ["colour-slate"]);
     colour::apply(&widget, None);
     assert_eq!(colour_classes(&widget), Vec::<String>::new());
-    // A colour of a later libadwaita, which the palette lacks, marks
-    // nothing; the widget's own classes are left alone throughout.
-    colour::apply(&widget, Some(adw::AccentColor::__Unknown(99)));
-    assert_eq!(colour_classes(&widget), Vec::<String>::new());
+    // The widget's own classes are left alone throughout.
     assert!(widget.has_css_class("title"));
     unwarned();
 }
