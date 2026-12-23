@@ -34,7 +34,8 @@
 //!    held to its hash and its project's signature, and kept with the
 //!    downloads.
 //! 4. **The build**, one sandbox run of fixed commands, no shell: unpack,
-//!    `configure`, `make`, `make install-strip` for the programs, then
+//!    `configure` -- its run-state directory `zed`'s runtime directory
+//!    ([`ZED_RUNTIME`]) -- `make`, `make install-strip` for the programs, then
 //!    `strip --strip-debug` of `zfs.ko` and `spl.ko`, taken from the build
 //!    tree -- never through `modules_install`, whose signing with a key that
 //!    is not there fails and goes on. The tree is taken away before the
@@ -71,6 +72,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 
 use atomos_config::schema::Config;
+use atomos_config::schema::storage::ZED_RUNTIME;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
@@ -524,6 +526,7 @@ fn commands(common: &str, object: &str) -> Vec<Vec<String>> {
         "--prefix=/usr",
         "--sysconfdir=/etc",
         "--localstatedir=/var",
+        &format!("--runstatedir=/run/{ZED_RUNTIME}"),
         "--bindir=/usr/bin",
         "--sbindir=/usr/sbin",
         "--libdir=/usr/lib/x86_64-linux-gnu",
@@ -1928,6 +1931,10 @@ mod tests {
         assert!(run[1].contains(&"--with-linux=/common".to_owned()));
         assert!(run[1].contains(&"--with-linux-obj=/object".to_owned()));
         assert!(run[1].contains(&"--disable-pyzfs".to_owned()));
+        // `zed`'s run state where its unit makes a directory for it: the
+        // switch OpenZFS 2.4.5's `configure --help` names
+        // `--runstatedir=DIR`, "modifiable per-process data".
+        assert!(run[1].contains(&"--runstatedir=/run/zfs-zed".to_owned()));
         assert!(run[3].contains(&"install-strip".to_owned()));
         assert_eq!(
             run[4][..2],
