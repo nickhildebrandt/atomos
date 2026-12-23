@@ -108,9 +108,11 @@ pub struct Built {
     /// last, each with the reason the configuration acknowledged it with
     /// where it did, and written into the record (§6a, decision 0042).
     pub warnings: Vec<Said>,
-    /// The Debian release the image says it is: the one this atomos builds
-    /// on, [`atomos_config::debian::RELEASE`], as a build of any other is
-    /// refused (round 15's 3.5, decision 0044).
+    /// The Debian release the image's packages are, by its codename:
+    /// [`atomos_config::debian::RELEASE`], trixie, the release whose number
+    /// `/etc/debian_version` says (the file `base-files` writes) -- the one
+    /// this atomos builds on, as a build of any other is refused (round 15's
+    /// 3.5, decision 0044).
     pub release: String,
     /// How many paths the finished root filesystem holds.
     pub entries: usize,
@@ -176,12 +178,14 @@ pub enum Error {
     )]
     Unknown(Vec<crate::index::Unknown>),
 
-    /// The image is another Debian than the one this atomos builds on, or
-    /// says none (round 15's 3.5, decision 0044).
+    /// The image's packages are another Debian than the one this atomos
+    /// builds on, or say none (round 15's 3.5, decision 0044): what
+    /// `base-files` wrote into [`atomos_config::debian::VERSION_FILE`].
     #[error(
-        "the image is {}, and this atomos builds on Debian {} alone (decision 0044): a new Debian \
-         is a port, and the atomos that builds on it the one to build with",
-        if .0.is_empty() { "no Debian release its os-release names".to_owned() } else { format!("Debian {}", .0) },
+        "the image is {}, and this atomos builds on Debian {} ({}) alone (decision 0044): a new \
+         Debian is a port, and the atomos that builds on it the one to build with",
+        if .0.is_empty() { format!("no Debian release {} names", atomos_config::debian::VERSION_FILE) } else { format!("Debian {}", .0) },
+        atomos_config::debian::NUMBER,
         atomos_config::debian::RELEASE
     )]
     Debian(String),
@@ -1287,14 +1291,19 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
     told
 }
 
-/// The Debian the image is, out of its own `os-release`: the one this
-/// atomos builds on, or refused (round 15's 3.5, decision 0044).
+/// The Debian the image's packages are, out of what `base-files` says in
+/// [`atomos_config::debian::VERSION_FILE`]: the one this atomos builds on,
+/// by its codename, or refused, naming what the file says (round 15's 3.5,
+/// decision 0044). Not out of `os-release`, which the identity module makes
+/// atomos's statement of what the system is (M24.56).
 fn debian(rootfs: &Rootfs) -> Result<String, Error> {
-    let release = codename(rootfs);
-    if release == atomos_config::debian::RELEASE {
-        Ok(release)
+    let said = rootfs
+        .read(atomos_config::debian::VERSION_FILE)
+        .map_or_default(String::from_utf8_lossy);
+    if atomos_config::debian::is_this_release(&said) {
+        Ok(atomos_config::debian::RELEASE.to_owned())
     } else {
-        Err(Error::Debian(release))
+        Err(Error::Debian(said.trim().to_owned()))
     }
 }
 
@@ -1304,19 +1313,6 @@ fn seconds_now() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
         .and_then(|since| i64::try_from(since.as_secs()).ok())
-        .unwrap_or_default()
-}
-
-/// The codename the image says it is, out of its own `os-release`.
-fn codename(rootfs: &Rootfs) -> String {
-    rootfs
-        .read("/usr/lib/os-release")
-        .map(String::from_utf8_lossy)
-        .and_then(|text| {
-            text.lines()
-                .find_map(|line| line.strip_prefix("VERSION_CODENAME="))
-                .map(|codename| codename.trim().trim_matches('"').to_owned())
-        })
         .unwrap_or_default()
 }
 
@@ -2358,38 +2354,57 @@ mod tests {
 
         #[test]
         fn an_image_of_another_debian_is_refused_naming_both() {
-            let refused = crate::build::Error::Debian("forky".to_owned()).to_string();
+            let refused = crate::build::Error::Debian("14.1".to_owned()).to_string();
             assert!(
-                refused.contains("Debian forky") && refused.contains("Debian trixie"),
+                refused.contains("Debian 14.1") && refused.contains("Debian 13 (trixie)"),
                 "{refused}"
             );
             let none = crate::build::Error::Debian(String::new()).to_string();
-            assert!(none.contains("no Debian release"), "{none}");
+            assert!(
+                none.contains("no Debian release /etc/debian_version names"),
+                "{none}"
+            );
         }
 
+        /// Requirement: decision 0044 (one Debian), read where base-files
+        /// says it, since the system's own os-release names atomos (M24.56).
+        /// Technique: equivalence classes of the file -- this release, a
+        /// point release, another release, testing's codename, none. Oracle:
+        /// Debian's `debian_version` form.
         #[test]
-        fn the_debian_an_image_is_is_read_from_its_own_os_release() {
+        fn the_debian_an_image_is_is_what_base_files_says_and_not_its_os_release() {
             use atomos_modulekit::rootfs::Rootfs;
-            let image = |text: Option<&str>| {
+            let image = |said: Option<&str>| {
                 let mut rootfs = Rootfs::new();
-                if let Some(text) = text {
+                // What the system says it is, which is not what the
+                // packages are.
+                rootfs
+                    .write(
+                        "/usr/lib/os-release",
+                        b"NAME=\"atomos\"\nID=atomos\n",
+                        0o644,
+                    )
+                    .expect("written");
+                if let Some(said) = said {
                     rootfs
-                        .write("/usr/lib/os-release", text.as_bytes(), 0o644)
+                        .write("/etc/debian_version", said.as_bytes(), 0o644)
                         .expect("written");
                 }
                 rootfs
             };
-            let trixie = image(Some(
-                "PRETTY_NAME=\"Debian GNU/Linux 13\"\nVERSION_CODENAME=trixie\n",
-            ));
-            assert_eq!(
-                crate::build::debian(&trixie).expect("this atomos's"),
-                "trixie"
-            );
-            let forky = image(Some("VERSION_CODENAME=\"forky\"\n"));
-            assert!(
-                matches!(crate::build::debian(&forky), Err(crate::build::Error::Debian(release)) if release == "forky")
-            );
+            for this in ["13.8\n", "13.0\n", "13\n"] {
+                assert_eq!(
+                    crate::build::debian(&image(Some(this))).expect("this atomos's"),
+                    "trixie",
+                    "{this:?}"
+                );
+            }
+            for (another, named) in [("14.1\n", "14.1"), ("forky/sid\n", "forky/sid")] {
+                assert!(
+                    matches!(crate::build::debian(&image(Some(another))), Err(crate::build::Error::Debian(release)) if release == named),
+                    "{another:?}"
+                );
+            }
             assert!(
                 matches!(crate::build::debian(&image(None)), Err(crate::build::Error::Debian(release)) if release.is_empty())
             );

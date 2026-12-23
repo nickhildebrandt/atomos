@@ -9,8 +9,8 @@
 //!   `LoaderEntrySelected`, is the version the machine runs -- never in the
 //!   image's bytes, which stay the same for the same inputs, and never in
 //!   the slot's partition, which keeps its name whatever it holds. It goes
-//!   into `/etc/os-release` as `IMAGE_VERSION=`, beside `IMAGE_ID=atomos`,
-//!   where `os-release(5)` says it, `hostnamectl` shows it, and an update
+//!   into `/etc/os-release` as `IMAGE_VERSION=`, beside the image's own
+//!   `IMAGE_ID`, where `os-release(5)` says it and an update
 //!   compares a newer version with it (decision 0067). Taken only from an
 //!   entry named exactly as a version's UKI is ([`version`]). A name nothing
 //!   signs: what holds a version to the TPM's minimum, raises it or takes
@@ -151,9 +151,6 @@ pub fn stops_the_machine(text: &str) -> bool {
             })
         })
 }
-
-/// What the image is, beside its version, in its `os-release`.
-const IMAGE_ID: &str = "atomos";
 
 /// The text an EFI variable of systemd-boot's holds, `variable` as
 /// efivarfs gives it: four bytes of attributes, then UTF-16, ended by a
@@ -301,17 +298,18 @@ pub fn counted_file(variable: &[u8]) -> Option<CountedFile> {
     })
 }
 
-/// The `os-release` of the running machine: the image's own, `image`, with
-/// what it said of an image's identity and version replaced by the slot's
-/// `version`.
+/// The `os-release` of the running machine: the image's own, `image` --
+/// atomos, the release of it and the image's name, as the identity module
+/// wrote it (M24.56) -- with the slot's `version` as `IMAGE_VERSION`, in
+/// place of any the image said.
 #[must_use]
 pub fn os_release(image: &str, version: &str) -> String {
     let kept: String = image
         .lines()
-        .filter(|line| !line.starts_with("IMAGE_ID=") && !line.starts_with("IMAGE_VERSION="))
+        .filter(|line| !line.starts_with("IMAGE_VERSION="))
         .flat_map(|line| [line, "\n"])
         .collect();
-    format!("{kept}IMAGE_ID={IMAGE_ID}\nIMAGE_VERSION={version}\n")
+    format!("{kept}IMAGE_VERSION={version}\n")
 }
 
 /// What `/run/systemd/volatile-root` points at for the partition whose
@@ -525,14 +523,18 @@ mod tests {
         );
     }
 
+    /// Requirement: decision 0061 and Q-325 (the version the slot's name),
+    /// M24.56 (the system's statement the image's). Technique: example of
+    /// the identity module's file with a stale version. Oracle:
+    /// os-release(5), one `IMAGE_VERSION`.
     #[test]
     fn the_running_os_release_says_the_image_and_its_version_once() {
-        let image = "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\n\
-                     IMAGE_VERSION=stale\nIMAGE_ID=other\n";
+        let image = "NAME=\"atomos\"\nID=atomos\nVERSION_ID=0.1.0\n\
+                     PRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_VERSION=stale\nIMAGE_ID=gw01\n";
         assert_eq!(
             os_release(image, "20261209T0130Z"),
-            "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\nIMAGE_ID=atomos\n\
-             IMAGE_VERSION=20261209T0130Z\n"
+            "NAME=\"atomos\"\nID=atomos\nVERSION_ID=0.1.0\nPRETTY_NAME=\"atomos 0.1.0\"\n\
+             IMAGE_ID=gw01\nIMAGE_VERSION=20261209T0130Z\n"
         );
     }
 

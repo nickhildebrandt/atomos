@@ -1895,32 +1895,111 @@ fn machine_id(config: &Config) -> Expectation {
     }
 }
 
-/// `name` and `description` reach `os-release`, which is how an image that
-/// nobody has the configuration for can still say what it is.
+/// What breaks the system's statement on a running machine: an
+/// `os-release` naming Debian bound over its own -- where every reader looks
+/// first -- and `systemd-hostnamed`, which keeps what it read, stopped, so
+/// that the next question starts it again on the file bound.
+const UNNAMED: &str = "printf 'NAME=\"Debian GNU/Linux\"\\nID=debian\\nVERSION_ID=\"13\"\\n\
+                       PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\\n' \
+                       > /run/atomos-broken-os-release \
+                       && mount --bind /run/atomos-broken-os-release /etc/os-release \
+                       && systemctl stop systemd-hostnamed.service";
+
+/// What mends [`UNNAMED`].
+const NAMED_AGAIN: &str = "umount /etc/os-release && rm -f /run/atomos-broken-os-release \
+                           && systemctl stop systemd-hostnamed.service";
+
+/// The system's statement as a shell reads it, `os-release(5)`'s own way
+/// for one: sourced in a shell of its own, which fails on a line it cannot
+/// read, and its three fields said.
+const STATED: &str = ". /etc/os-release && printf 'NAME=%s ID=%s VERSION_ID=%s\\n' \
+                      \"$NAME\" \"$ID\" \"$VERSION_ID\"";
+
+/// `name` and `description` reach the machine, and the system names itself
+/// atomos with the release of atomos that built it (M24.56): in
+/// `os-release`, which every tool reads, in `hostnamectl`, and above a
+/// console's login.
 fn derive_identity(config: &Config) -> Vec<Expectation> {
-    let mut out = vec![Expectation {
-        breaker: Breaker::OfItsKind,
-        id: "identity:image_id".to_owned(),
-        // The file the module wrote, read back: nothing on the machine reports
-        // it any other way without a bus to ask.
-        level: Level::One,
-        origin: Origin::declared("name", config.name.defined.line()),
-        check: Check::FileContains {
-            path: "/usr/lib/os-release".to_owned(),
-            needle: format!("IMAGE_ID={}", config.name.value),
+    let pretty = crate::os_release::pretty_name(crate::os_release::VERSION);
+    let name = Origin::declared("name", config.name.defined.line());
+    let unnamed = || Breaker::Commands {
+        breaks: UNNAMED.to_owned(),
+        mends: NAMED_AGAIN.to_owned(),
+    };
+    let mut out = vec![
+        Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "identity:image_id".to_owned(),
+            // The file the module wrote, read back: the image's own name,
+            // which only this file says.
+            level: Level::One,
+            origin: name.clone(),
+            check: Check::FileContains {
+                path: "/usr/lib/os-release".to_owned(),
+                needle: format!("IMAGE_ID={}", config.name.value),
+            },
         },
-    }];
+        // What the running machine says it is, read as a shell reads it:
+        // the file atomos-init wrote from the image's, with its version.
+        Expectation {
+            breaker: unnamed(),
+            id: "identity:named".to_owned(),
+            level: Level::Two,
+            origin: name.clone(),
+            check: Check::CommandOutputContains {
+                argv: ["sh", "-c", STATED].map(str::to_owned).to_vec(),
+                needle: format!(
+                    "NAME={0} ID={0} VERSION_ID={1}",
+                    crate::os_release::NAME,
+                    crate::os_release::VERSION
+                ),
+            },
+        },
+        // What systemd says the operating system is, asked over the bus as
+        // every tool that shows it asks: `PRETTY_NAME`, as hostnamed read it.
+        Expectation {
+            breaker: unnamed(),
+            id: "identity:hostnamectl".to_owned(),
+            level: Level::Three,
+            origin: name.clone(),
+            check: Check::CommandOutputContains {
+                argv: vec!["hostnamectl".to_owned()],
+                needle: format!("Operating System: {pretty}"),
+            },
+        },
+    ];
+
+    // Above a console's login, as agetty shows it -- on a terminal, which
+    // it asks for, of `script`'s -- where no copy replaces the file.
+    let replaced = config
+        .files
+        .iter()
+        .any(|file| file.to.value == "/etc/issue" && file.replaces_atomos());
+    if !replaced {
+        out.push(Expectation {
+            breaker: unnamed(),
+            id: "identity:issue".to_owned(),
+            level: Level::Two,
+            origin: name,
+            check: Check::CommandOutputContains {
+                argv: ["script", "-qec", "agetty --show-issue", "/dev/null"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: pretty,
+            },
+        });
+    }
 
     if let Some(description) = &config.description {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: "identity:pretty_name".to_owned(),
+            id: "identity:pretty_hostname".to_owned(),
             level: Level::One,
             origin: Origin::declared("description", description.defined.line()),
             check: Check::FileContains {
-                path: "/usr/lib/os-release".to_owned(),
+                path: "/etc/machine-info".to_owned(),
                 needle: format!(
-                    "PRETTY_NAME={}",
+                    "PRETTY_HOSTNAME={}",
                     crate::schema::os_release_quoted(&description.value)
                 ),
             },
