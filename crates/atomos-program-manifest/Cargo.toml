@@ -1,0 +1,28 @@
+[package]
+name = "atomos-program-manifest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table, nothing of it on the machine"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[dependencies]
+# The one table of atomos's own programs: a manifest names one of them by
+# its entry, which alone says where it lies -- a leaf, which links nothing.
+atomos-programs = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Every narrowing of a manifest held to a unit no wider, over any
+# manifest (§7, §5d rule 41).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

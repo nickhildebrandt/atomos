@@ -102,11 +102,11 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
-
-use crate::systemd::{
-    self, Capability, Changed, Daemon, Device, First, Kind, Mount, Restart, Root, Service, Timer,
-    User,
+use atomos_program_manifest::{
+    AddressFamily, Capability, Device, Failing, Kind, ProgramManifest, Restart, Root, User,
 };
+
+use crate::systemd::{self, Changed, Daemon, First, Mount, Service, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -1023,26 +1023,27 @@ fn loaded(image: &mut Rootfs, share: u8) -> Result<(), Error> {
 /// failure fails no import: the ARC keeps OpenZFS's own most, said, and the
 /// claim `storage:arc` finds it.
 fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> {
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         ARC_UNIT.trim_end_matches(".service"),
         "Hold ZFS's ARC to its share of the machine's memory",
     )
-    .running(&[CHECKER, "arc"])
-    .in_layer(Layer::Storage)
-    .wanted_by("local-fs.target");
-    service.kind = Kind::Standing;
-    service.restart = Restart::Never;
-    service.early = true;
-    service.user = User::Root(Root::Sizing);
+    .running(&[CHECKER, "arc"]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::Sizing);
     // `-`: where ZFS did not load, the program runs and says so, rather
     // than the unit failing before it as it sets up what it may write.
-    service.writable = vec![format!("-{ARC_PARAMETER}")];
+    program.writable = vec![format!("-{ARC_PARAMETER}")];
+    program.limits.time = Some(ARC_LIMIT.to_owned());
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Storage)
+        .wanted_by("local-fs.target");
+    service.early = true;
     service.after = vec!["systemd-modules-load.service".to_owned()];
     service.before = pools
         .iter()
         .flat_map(|declared| [create_unit(declared.name), import_unit(declared.name)])
         .collect();
-    service.limits.time = Some(ARC_LIMIT.to_owned());
     systemd::install(image, ID, &service)
 }
 
@@ -1079,22 +1080,24 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
 fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
     let pool = declared.name;
     let script = create(declared);
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         create_unit(pool).trim_end_matches(".service"),
         format!("Create the pool {pool} at the machine's first start"),
     )
-    .in_layer(Layer::Storage)
-    .running(&["/bin/sh", "-c", &script])
-    .wanted_by("local-fs.target");
-    service.kind = Kind::Standing;
-    service.restart = Restart::Never;
-    service.early = true;
-    service.user = User::Root(Root::Storage);
-    service.capabilities = vec![Capability::Administer];
-    service.devices = vec![Device::Zfs, Device::Disks];
+    .running(&["/bin/sh", "-c", &script]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::Storage);
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs, Device::Disks];
     // Where `atomos-init` mounted the ESP; `-`: a machine without it starts
     // the unit, and `atomos-pools` says why it creates nothing.
-    service.writable = vec![format!("-{}", recorded_in())];
+    program.writable = vec![format!("-{}", recorded_in())];
+    program.limits.time = Some(CREATE_LIMIT.to_owned());
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Storage)
+        .wanted_by("local-fs.target");
+    service.early = true;
     // And unmounted only once the unit has ended, at a shutdown that comes
     // while it runs: the GUID it keeps is written whole or not at all.
     service.mounts = vec![recorded_in().to_owned()];
@@ -1102,7 +1105,6 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
         "systemd-modules-load.service".to_owned(),
         "systemd-udev-trigger.service".to_owned(),
     ];
-    service.limits.time = Some(CREATE_LIMIT.to_owned());
     systemd::install(image, ID, &service)
 }
 
@@ -1186,19 +1188,21 @@ fn imported(
     plain: &[String],
 ) -> Result<(), Error> {
     let script = import((pool, external), plain);
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         import_unit(pool).trim_end_matches(".service"),
         format!("Import the pool {pool}"),
     )
-    .in_layer(Layer::Storage)
-    .running(&["/bin/sh", "-c", &script])
-    .wanted_by("local-fs.target");
-    service.kind = Kind::Standing;
-    service.restart = Restart::Never;
+    .running(&["/bin/sh", "-c", &script]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::Storage);
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs, Device::Disks];
+    program.limits.time = Some(IMPORT_LIMIT.to_owned());
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Storage)
+        .wanted_by("local-fs.target");
     service.early = true;
-    service.user = User::Root(Root::Storage);
-    service.capabilities = vec![Capability::Administer];
-    service.devices = vec![Device::Zfs, Device::Disks];
     let create = create_unit(pool);
     service.requires = vec![create.clone()];
     // The GUID it imports by is read off the ESP.
@@ -1208,7 +1212,6 @@ fn imported(
         "systemd-udev-trigger.service".to_owned(),
         create,
     ];
-    service.limits.time = Some(IMPORT_LIMIT.to_owned());
     systemd::install(image, ID, &service)
 }
 
@@ -1304,19 +1307,21 @@ fn reserving(
     early: bool,
 ) -> Result<(), Error> {
     let script = reserve(pool, room);
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         reserve_unit(pool).trim_end_matches(".service"),
         format!("Keep room on the pool {pool} for what atomos keeps on it"),
     )
-    .in_layer(Layer::Storage)
-    .running(&["/bin/sh", "-c", &script])
-    .wanted_by("local-fs.target");
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
+    .running(&["/bin/sh", "-c", &script]);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs];
+    program.leaves_nothing = Some("it sets the room datasets keep, and makes nothing".to_owned());
+    program.limits.time = Some(RESERVE_LIMIT.to_owned());
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Storage)
+        .wanted_by("local-fs.target");
     service.early = true;
-    service.capabilities = vec![Capability::Administer];
-    service.devices = vec![Device::Zfs];
-    service.leaves_nothing = Some("it sets the room datasets keep, and makes nothing".to_owned());
     let import = import_unit(pool);
     service.requires = vec![import.clone()];
     service.after = vec![import];
@@ -1324,7 +1329,6 @@ fn reserving(
         service.requires.push(EARLY_KEY_UNIT.to_owned());
         service.after.push(EARLY_KEY_UNIT.to_owned());
     }
-    service.limits.time = Some(RESERVE_LIMIT.to_owned());
     systemd::install(image, ID, &service)
 }
 
@@ -1406,34 +1410,34 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     let script = load(loading);
     let import = import_unit(loading.pool);
     let (giver, socket) = loading.from;
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         loading.unit.trim_end_matches(".service"),
         loading.what.clone(),
     )
-    .in_layer(Layer::Storage)
     .running(&["/bin/sh", "-c", &script]);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
     // It makes a dataset where one is not there yet, whose root is root's.
-    service.user = User::Root(Root::Storage);
-    service.capabilities = vec![Capability::Administer];
-    service.devices = vec![Device::Zfs];
-    service.credentials = vec![(KEY.to_owned(), socket.to_owned())];
+    program.user = User::Root(Root::Storage);
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs];
+    program.credentials = vec![(KEY.to_owned(), socket.to_owned())];
     if loading.early {
-        service
+        program
             .credentials
             .push((SEALED.to_owned(), socket.to_owned()));
     }
-    service.requires = vec![import.clone(), giver.to_owned()];
-    service.after = vec![import, giver.to_owned()];
-    service.early = loading.early;
     // A key that does not open stops the machine, the reason on its console,
     // as the keyring does (decision 0031); interim, until the image runs
     // without secrets instead (Q-499, roadmap M7.34).
     if loading.early {
-        service.failing = systemd::Failing::Halts;
+        program.failing = Failing::Halts;
     }
-    service.limits.time = Some(KEY_LIMIT.to_owned());
+    program.limits.time = Some(KEY_LIMIT.to_owned());
+    let mut service = Service::declared(program).in_layer(Layer::Storage);
+    service.requires = vec![import.clone(), giver.to_owned()];
+    service.after = vec![import, giver.to_owned()];
+    service.early = loading.early;
     systemd::install(image, ID, &service)
 }
 
@@ -1566,17 +1570,16 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
     ] {
         let name = format!("atomos-{what}-{pool}");
         let argv: Vec<&str> = start.iter().map(String::as_str).collect();
-        let mut service = Service::new(&name, description.clone())
-            .in_layer(Layer::Storage)
-            .running(&argv);
-        service.kind = Kind::Oneshot;
-        service.restart = Restart::Never;
+        let mut program = ProgramManifest::new(&name, description.clone()).running(&argv);
+        program.kind = Kind::Oneshot;
+        program.restart = Restart::Never;
         if administers {
-            service.capabilities = vec![Capability::Administer];
+            program.capabilities = vec![Capability::Administer];
         }
-        service.devices = vec![Device::Zfs];
-        service.leaves_nothing =
+        program.devices = vec![Device::Zfs];
+        program.leaves_nothing =
             Some("it scrubs, trims or reads the state of a pool, and makes nothing".to_owned());
+        let mut service = Service::declared(program).in_layer(Layer::Storage);
         service.after = vec![import_unit(pool)];
         systemd::timer(
             image,
@@ -1637,7 +1640,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
                 "it opens /dev/zfs and the disks, which a script that replaces one acts on,",
                 "and listens on netlink to udev for a disk that comes or goes.",
             ],
-            families: &["AF_UNIX", "AF_NETLINK"],
+            families: &[AddressFamily::Unix, AddressFamily::Netlink],
             capabilities: &[Capability::Administer],
             writes: &[],
             runtime: Some(ZED_RUNTIME),

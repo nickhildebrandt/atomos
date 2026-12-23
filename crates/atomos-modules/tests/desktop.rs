@@ -159,10 +159,16 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
     ] {
         assert!(broker.contains(line), "{line:?} in {broker}");
     }
-    // The same service without the capability keeps it.
-    let kept = common::units::unit_of(&atomos_modules::systemd::Service {
+    // The same service without the capability keeps it: its program
+    // declared again without it, its unit's own facts as they were.
+    let broker = atomos_modules::desktop::broker();
+    let without = atomos_program_manifest::ProgramManifest {
         capabilities: Vec::new(),
-        ..atomos_modules::desktop::broker()
+        ..atomos_program_manifest::ProgramManifest::clone(&broker.program)
+    };
+    let kept = common::units::unit_of(&atomos_modules::systemd::Service {
+        program: atomos_modules::systemd::Service::declared(without).program,
+        ..broker
     });
     assert!(kept.contains("ProtectClock=yes\n"), "{kept}");
     let socket = text(&image, "/etc/systemd/system/atomos-wake.socket");
@@ -921,7 +927,7 @@ fn the_scan_service_is_where_the_configuration_claims_it() {
         format!("{}.service", atomos_modules::desktop::SCAN_SERVICE)
     );
     let service = atomos_modules::desktop::scan_service();
-    assert_eq!(service.start, [atomos_programs::SCAND.path]);
+    assert_eq!(service.program.argv(), [atomos_programs::SCAND.path]);
     // The state model's place is the keys' file's directory, which the
     // unit names as its own (decision 0094, roadmap M22.261).
     let place = atomos_config::state::SCANNER_KEYS;
@@ -929,7 +935,7 @@ fn the_scan_service_is_where_the_configuration_claims_it() {
         std::path::Path::new(atomos_scand::keys::FILE).parent(),
         Some(std::path::Path::new(place.path))
     );
-    assert_eq!(service.directories.state, [place.directory()]);
+    assert_eq!(service.program.directories.state, [place.directory()]);
     assert_eq!(place.unit, Some(SCAND_UNIT));
     assert_eq!(
         service.listening.map(|listening| listening.path),
@@ -1016,7 +1022,7 @@ fn a_desktop_session_carries_the_person_s_search_and_the_feed_of_their_home() {
 
     assert_eq!(SEARCH_FEED_SOCKET, atomos_search_feed::SOCKET);
     assert_eq!(search_unit().file(), "atomos-search.service");
-    assert_eq!(search_feed().name, "atomos-search-feed");
+    assert_eq!(search_feed().program.name, "atomos-search-feed");
     let image = build(&desktop(""), &Recording::default());
     for (path, written) in [
         ("/usr/lib/systemd/user/atomos-search.service", SEARCH_UNIT),

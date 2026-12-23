@@ -63,9 +63,10 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{AddressFamily, Capability, Kind, ProgramManifest, Restart};
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Capability, Daemon, First, Kind, Restart, Service, Timer};
+use crate::systemd::{self, Daemon, First, Service, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -227,7 +228,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
                 "and writes nothing, and opens only the local sockets the journal and systemd",
                 "are told over.",
             ],
-            families: &["AF_UNIX"],
+            families: &[AddressFamily::Unix],
             capabilities: &[Capability::ReachHardware, Capability::Administer],
             writes: &[],
             runtime: None,
@@ -263,12 +264,14 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
 /// The temperatures and fans watched against their limits, by a service under
 /// the baseline that reads what anybody may and is granted nothing.
 fn sensors_watched(build: &mut Build<'_>) -> Result<(), Error> {
-    let service = Service::new(
-        SENSORS,
-        "Watch the temperatures and fans against their limits",
+    let service = Service::declared(
+        ProgramManifest::new(
+            SENSORS,
+            "Watch the temperatures and fans against their limits",
+        )
+        .running(&["/bin/sh", "-c", SENSORS_WATCHED]),
     )
     .in_layer(Layer::Agent)
-    .running(&["/bin/sh", "-c", SENSORS_WATCHED])
     .wanted_by("multi-user.target");
     systemd::install(build.image, ID, &service)
 }
@@ -276,19 +279,18 @@ fn sensors_watched(build: &mut Build<'_>) -> Result<(), Error> {
 /// The memory controllers' error counters checked every day, by a oneshot
 /// under the baseline that reads what anybody may and is granted nothing.
 fn memory_errors_counted(build: &mut Build<'_>) -> Result<(), Error> {
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         MEMORY_ERRORS,
         "Check the memory controllers' error counters",
     )
-    .in_layer(Layer::Agent)
     .running(&["/bin/sh", "-c", COUNTED]);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
     systemd::timer(
         build.image,
         ID,
         &Timer {
-            service: &service,
+            service: &Service::declared(program).in_layer(Layer::Agent),
             description: "Check the memory controllers' error counters every day",
             calendar: "daily",
             spread: "1h",

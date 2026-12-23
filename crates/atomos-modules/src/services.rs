@@ -48,11 +48,12 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    Capability, Directories, Kind, Network, ProgramManifest, Restart, User,
+};
 
 use crate::apt::{self, Request};
-use crate::systemd::{
-    self, Capability, DIRECTORY, Directories, Kind, Network, PACKAGED, Restart, Service, User,
-};
+use crate::systemd::{self, DIRECTORY, PACKAGED, Service};
 use crate::systemfile;
 
 /// The name the configuration and the build log use.
@@ -199,7 +200,7 @@ fn state_of(name: &str) -> String {
 
 /// The unit a service runs under, each grant beyond the baseline with why.
 fn unit(name: &str, command: Vec<String>, privileged: bool, reads: Vec<String>) -> Service {
-    Service {
+    let mut service = Service::declared(ProgramManifest {
         start: command,
         // Up once the program has been started: one that is not there, or
         // cannot be run, is a unit that failed and says so.
@@ -236,14 +237,14 @@ fn unit(name: &str, command: Vec<String>, privileged: bool, reads: Vec<String>) 
         },
         // What it reads beyond the system's files: there, or it does not
         // start; and waited for, where a mount brings it.
-        mounts: reads.clone(),
-        readable: reads,
-        ..Service::new(
+        readable: reads.clone(),
+        ..ProgramManifest::new(
             name,
             format!("The service {name}, which the configuration declares"),
         )
-    }
-    .wanted_by(TARGET)
+    });
+    service.mounts = reads;
+    service.wanted_by(TARGET)
 }
 
 /// A service's unit and its state directory are its own: refused where a

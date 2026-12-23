@@ -76,7 +76,7 @@ const UNPRIVILEGED_BASELINE: &[(&str, &str)] = &[
 /// What a service of the session's infrastructure cannot live with of the
 /// unprivileged baseline: a closed list of cases, each said by what the
 /// service is, never by directive -- as a system unit's
-/// ([`super::Exception`], §5a) -- and written into its unit with its
+/// ([`atomos_program_manifest::Exception`], §5a) -- and written into its unit with its
 /// reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exception {

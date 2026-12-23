@@ -382,6 +382,83 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
 }
 
 #[test]
+fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_layers() {
+    // Initstudy F-I1, decision 0323: each layer laid by a helper of a user
+    // of its own in a transient unit of the very walls the manifest
+    // compiler writes for a program whose helpers confine themselves --
+    // `@sandbox` allowed after the baseline's set and before what is
+    // refused -- and broken by a drop-in that refuses it `@sandbox` again,
+    // which leaves the helper the baseline's set alone.
+    let expectations = claims("");
+    for layer in ["landlock", "seccomp"] {
+        let id = format!("hardening:confined_helpers/{layer}");
+        let claim = expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("every image claims {id}"));
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a command's answer: {:?}", claim.check);
+        };
+        let unit = format!("atomos-helpers-{layer}");
+        assert_eq!(
+            argv[..7],
+            [
+                "systemd-run".to_owned(),
+                "--quiet".to_owned(),
+                "--wait".to_owned(),
+                "--pipe".to_owned(),
+                "--collect".to_owned(),
+                format!("--unit={unit}.service"),
+                "--property=DynamicUser=yes".to_owned(),
+            ]
+        );
+        assert_eq!(
+            argv[argv.len() - 3..],
+            [
+                "/usr/lib/atomos/atomos-testd".to_owned(),
+                "confinement".to_owned(),
+                layer.to_owned(),
+            ]
+        );
+        // Between them the walls, each a line of the unit's as said.
+        let filters: Vec<&str> = argv
+            .iter()
+            .filter_map(|word| word.strip_prefix("--property=SystemCallFilter="))
+            .collect();
+        assert!(
+            !argv
+                .iter()
+                .any(|word| word.starts_with("--property=PrivateTmp=")),
+            "{argv:?}"
+        );
+        assert_eq!(
+            filters,
+            ["@system-service", "@sandbox", "~@privileged", "~@resources"]
+        );
+        for wall in [
+            "--property=NoNewPrivileges=yes",
+            "--property=RestrictAddressFamilies=AF_UNIX",
+            // systemd-run takes `disconnected` by the setting's D-Bus name
+            // alone.
+            "--property=PrivateTmpEx=disconnected",
+            "--property=SystemCallErrorNumber=EPERM",
+        ] {
+            assert!(argv.iter().any(|word| word == wall), "{wall}: {argv:?}");
+        }
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("broken by a drop-in: {:?}", claim.breaker);
+        };
+        let file = format!("'/run/systemd/system/{unit}.service.d/atomos-broken.conf'");
+        assert!(breaks.contains(&file), "{breaks}");
+        assert!(
+            breaks.contains("[Service]\nSystemCallFilter=~@sandbox\n"),
+            "{breaks}"
+        );
+        assert_eq!(mends, &format!("rm {file} && systemctl daemon-reload"));
+    }
+}
+
+#[test]
 fn the_command_line_claim_asks_for_every_word_that_hardens_the_kernel() {
     let expectations = claims("");
     let claim = expectations

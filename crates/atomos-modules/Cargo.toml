@@ -130,6 +130,10 @@ atomos-node = { workspace = true }
 # An app's unit's name, written by the one function every service that
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
+# One manifest per program (decision 0323): the vocabulary a unit is
+# described in, the baseline and the compiler of its walls, which the unit
+# writer puts in the unit.
+atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

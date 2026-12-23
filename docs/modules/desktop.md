@@ -695,7 +695,7 @@ as a session that was never locked always did
 S3).
 
 **Its devices come from logind alone**
-(`atomos_modules::systemd::Screen::NodesFromLogind`): its `/dev` holds the
+(`atomos_program_manifest::Screen::NodesFromLogind`): its `/dev` holds the
 pseudo devices and the GPUs' render nodes and nothing else of the seat's --
 no card, no `/dev/input`, nothing but its console -- so the one descriptor it holds of
 the graphics card or a keyboard is the one logind's `TakeDevice` hands over

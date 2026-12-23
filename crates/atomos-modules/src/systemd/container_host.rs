@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 /// What the container host's unit says in place of the baseline
-/// ([`super::Exception::ContainerHost`]): why `NoNewPrivileges` is lifted
+/// ([`atomos_program_manifest::Exception::ContainerHost`]): why `NoNewPrivileges` is lifted
 /// with the rest, its control groups k3s's own, what it started left
 /// running when it stops, and how many processes it may start -- as k3s's
 /// own unit says them. How long its start may take and how many files it

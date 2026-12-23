@@ -28,6 +28,8 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
+use atomos_program_manifest::AddressFamily;
+
 /// The variable that names the laid-out environment to a test.
 pub const ENVIRONMENT: &str = "ATOMOS_ORACLES";
 
@@ -116,19 +118,6 @@ fn sayable(what: &str, path: &str) {
     );
 }
 
-/// The address families the kernel knows by the names a unit's
-/// `RestrictAddressFamilies=` gives them, those atomos's units name
-/// (`<sys/socket.h>`).
-const FAMILIES: [(&str, u32); 7] = [
-    ("AF_UNIX", 1),
-    ("AF_INET", 2),
-    ("AF_INET6", 10),
-    ("AF_NETLINK", 16),
-    ("AF_PACKET", 17),
-    ("AF_PPPOX", 24),
-    ("AF_ALG", 38),
-];
-
 /// The audit architecture of x86-64 (`AUDIT_ARCH_X86_64`), the one the
 /// images are built for.
 const X86_64: u32 = 0xC000_003E;
@@ -176,8 +165,8 @@ const FIRST_ARGUMENT: u32 = 16;
 ///
 /// # Panics
 ///
-/// Where a family is not one atomos's units name: `AF_UNIX`, `AF_INET`,
-/// `AF_INET6`, `AF_NETLINK`, `AF_PACKET`, `AF_PPPOX` or `AF_ALG`.
+/// Where a family is not one atomos's units name
+/// ([`AddressFamily::ALL`]).
 #[must_use]
 pub fn address_families(families: &[&str]) -> Vec<u8> {
     let mut program = vec![
@@ -194,11 +183,11 @@ pub fn address_families(families: &[&str]) -> Vec<u8> {
     ];
     // Each family the unit names allowed, by the return after its test.
     for family in families {
-        let (_, number) = FAMILIES
-            .iter()
-            .find(|(name, _)| name == family)
-            .unwrap_or_else(|| panic!("{family} is not an address family this filter knows"));
-        program.extend([(JUMP_EQUAL, 0, 1, *number), (RETURN, 0, 0, ALLOW)]);
+        // By the one list the unit writer names them from (decision 0323).
+        let number = AddressFamily::named(family)
+            .unwrap_or_else(|| panic!("{family} is not an address family this filter knows"))
+            .number();
+        program.extend([(JUMP_EQUAL, 0, 1, number), (RETURN, 0, 0, ALLOW)]);
     }
     program.push((RETURN, 0, 0, ERRNO | EAFNOSUPPORT));
     program
@@ -242,7 +231,9 @@ mod tests {
     use std::ffi::OsStr;
     use std::path::Path;
 
-    use super::{ENVIRONMENT, address_families, confined, laid_over, laid_over_with, script};
+    use super::{
+        AddressFamily, ENVIRONMENT, address_families, confined, laid_over, laid_over_with, script,
+    };
 
     /// An environment laid out, as far as [`script`] looks: its `usr`.
     fn environment() -> tempfile::TempDir {
@@ -408,17 +399,18 @@ mod tests {
         // And a unit that names none opens no socket at all.
         assert_eq!(ran(&address_families(&[]), x86_64, socket, 1), refused);
         // Every family atomos's units name is one the filter knows.
-        let every = super::FAMILIES.map(|(name, _)| name);
+        let every = AddressFamily::ALL.map(AddressFamily::word);
         let all = address_families(&every);
-        for (_, number) in super::FAMILIES {
-            assert_eq!(ran(&all, x86_64, socket, number), allowed, "{number}");
+        for family in AddressFamily::ALL {
+            let number = family.number();
+            assert_eq!(ran(&all, x86_64, socket, number), allowed, "{family:?}");
         }
     }
 
     #[test]
-    #[should_panic(expected = "AF_BLUETOOTH is not an address family this filter knows")]
+    #[should_panic(expected = "AF_APPLETALK is not an address family this filter knows")]
     fn a_family_the_filter_does_not_know_is_refused() {
-        let _ = address_families(&["AF_UNIX", "AF_BLUETOOTH"]);
+        let _ = address_families(&["AF_UNIX", "AF_APPLETALK"]);
     }
 
     #[test]

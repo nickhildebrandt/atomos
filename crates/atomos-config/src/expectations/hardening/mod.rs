@@ -23,6 +23,7 @@
 //! fault whoever put it there, and a machine that has to look for it is worth
 //! more than a rule that says nobody should.
 
+mod helpers;
 mod media;
 
 use super::{
@@ -33,6 +34,7 @@ use crate::accounts::MACHINE_PIDS;
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
 use crate::schema::networks::Role;
+use helpers::{confined_helpers, helper_layers};
 
 pub use media::{
     GRAPHICS_DEVICE_RULES, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS, graphics_device_rules,
@@ -684,60 +686,6 @@ fn no_snakeoil() -> Expectation {
             ],
         },
     }
-}
-
-/// The two layers of a helper's confinement that only the kernel lays
-/// (decision 0139), asked of the running kernel by a process as a helper is
-/// one: of a user of its own that holds no capability, under
-/// `no_new_privs`, in a transient unit of a name of its own for each run --
-/// `atomos-testd confinement`. That
-/// the kernel speaks Landlock ABI 6 or later, which a kernel built or
-/// started without Landlock does not answer at all; and that such a
-/// process installs a seccomp filter. Every image, desktop or not: the
-/// kernel is the same, and per-app confinement (roadmap M22.3) stands on
-/// the same two.
-///
-/// Neither can be taken from a running kernel -- Landlock is started with
-/// it, seccomp built into it -- so the breaker takes the call from the
-/// process the claim runs: a drop-in over the claim's units, by their
-/// prefix, that answers it `EPERM`, as a kernel without the layer would leave a helper without it,
-/// and taken away again.
-fn helper_layers() -> Vec<Expectation> {
-    [
-        ("landlock", "landlock_create_ruleset"),
-        ("seccomp", "seccomp"),
-    ]
-    .into_iter()
-    .map(|(layer, call)| {
-        // A unit of a name of its own for each run, the shell's process
-        // ID after the layer's prefix, so that no run waits on the unit of
-        // the one before; the breaker's drop-in is the prefix's, which
-        // systemd lays over every unit whose name begins with it.
-        let prefix = format!("atomos-confinement-{layer}-");
-        Expectation {
-            breaker: dropped_in(
-                &format!("{prefix}.service"),
-                Section::Service,
-                &format!("SystemCallFilter=~{call}\nSystemCallErrorNumber=EPERM\n"),
-            ),
-            id: format!("hardening:confinement/{layer}"),
-            level: Level::Three,
-            origin: Origin::defaulted("hardening"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "exec systemd-run --quiet --wait --pipe --collect \
-                         --unit={prefix}$$.service --property=DynamicUser=yes \
-                         {testd} confinement {layer}",
-                        testd = super::reading::TESTD,
-                    ),
-                ],
-            },
-        }
-    })
-    .collect()
 }
 
 /// Where ssl-cert's snakeoil certificate would be, which the breaker of
@@ -1984,8 +1932,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(no_snakeoil());
 
     // The kernel's: which modules load, what its command line made of it,
-    // and the layers a helper confines itself with.
-    out.extend([modules(), command_line(), helper_layers()].concat());
+    // and the layers a helper confines itself with -- under a unit's walls
+    // that let it, as well.
+    out.extend(
+        [
+            modules(),
+            command_line(),
+            helper_layers(),
+            confined_helpers(),
+        ]
+        .concat(),
+    );
 
     out.extend(confinement(config));
     out.extend(resolver_s_own_unit(config));

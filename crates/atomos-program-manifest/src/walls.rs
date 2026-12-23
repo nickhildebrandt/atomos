@@ -1,0 +1,591 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a program may reach: the network, capabilities, devices and system
+//! calls, each a positive grant of a closed list, and the cases excepted from
+//! the baseline.
+
+use crate::addresses::{Group, Prefix};
+use crate::facts::SLOT_LINKS;
+
+/// An address family a program may open a socket in, as the kernel numbers
+/// it (`socket(2)`, `linux/socket.h`): the one list the unit's
+/// `RestrictAddressFamilies=` and every seccomp filter that holds a socket
+/// to it are written from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AddressFamily {
+    /// `AF_UNIX`: a local socket, bound to a path.
+    Unix,
+    /// `AF_INET`: IPv4.
+    Inet,
+    /// `AF_INET6`: IPv6.
+    Inet6,
+    /// `AF_NETLINK`: the kernel's own sockets -- addresses, routes and
+    /// udev's announcements.
+    Netlink,
+    /// `AF_PACKET`: an interface's frames.
+    Packet,
+    /// `AF_PPPOX`: a PPP session over Ethernet, what a dial-up link is.
+    Pppox,
+    /// `AF_BLUETOOTH`: a Bluetooth controller's management channel and
+    /// its protocols.
+    Bluetooth,
+    /// `AF_ALG`: the kernel's ciphers, asked over a socket.
+    Alg,
+}
+
+impl AddressFamily {
+    /// Every family atomos names, in the kernel's order.
+    pub const ALL: [Self; 8] = [
+        Self::Unix,
+        Self::Inet,
+        Self::Inet6,
+        Self::Netlink,
+        Self::Packet,
+        Self::Pppox,
+        Self::Bluetooth,
+        Self::Alg,
+    ];
+
+    /// Its word, as systemd and the kernel's headers write it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Unix => "AF_UNIX",
+            Self::Inet => "AF_INET",
+            Self::Inet6 => "AF_INET6",
+            Self::Netlink => "AF_NETLINK",
+            Self::Packet => "AF_PACKET",
+            Self::Pppox => "AF_PPPOX",
+            Self::Bluetooth => "AF_BLUETOOTH",
+            Self::Alg => "AF_ALG",
+        }
+    }
+
+    /// Its number, the first argument of `socket(2)`.
+    #[must_use]
+    pub const fn number(self) -> u32 {
+        match self {
+            Self::Unix => 1,
+            Self::Inet => 2,
+            Self::Inet6 => 10,
+            Self::Netlink => 16,
+            Self::Packet => 17,
+            Self::Pppox => 24,
+            Self::Bluetooth => 31,
+            Self::Alg => 38,
+        }
+    }
+
+    /// The family `name` names, as [`Self::word`] writes it; `None` for
+    /// one atomos does not name.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|family| family.word() == name)
+    }
+}
+
+/// What a service may reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Network {
+    /// Nothing. A network namespace of its own with nothing in it.
+    None,
+    /// Local sockets only: a network namespace of its own, and the sockets
+    /// bound to paths, which are reached across it.
+    Unix,
+    /// The network.
+    Internet,
+    /// The machine's interfaces and no socket at all: the machine's own
+    /// network namespace, whose interfaces a program is attached to, and
+    /// no address family -- what loading a packet filter is (decision
+    /// 0086). A link that attaches it is made by the `bpf` call; netlink's
+    /// way, which outlives the process, is closed.
+    Interfaces,
+    /// The kernel's own view of the network, and nothing of the network
+    /// itself: the machine's network namespace, and netlink alone -- what
+    /// changing the firewall's sets is, with no socket a packet leaves by.
+    Kernel,
+    /// The machine's interfaces down to their frames, over IPv4: the
+    /// machine's network namespace, local sockets, IPv4's, and packet
+    /// sockets -- what a DHCP server is, which answers a client that has no
+    /// address yet on the interface it asked on. No IPv6.
+    Link,
+    /// The network over IPv4 alone: the machine's network namespace, local
+    /// sockets and IPv4's -- what a service of the networks atomos serves
+    /// reaches, which are IPv4 alone (Q-570), and what a resolver is, which
+    /// asks and answers over IPv4. No IPv6, and no packet socket.
+    Ipv4,
+    /// The local networks alone, over IPv4 and IPv6: the machine's network
+    /// namespace, local sockets and IP's, every address held by the kernel
+    /// to `networks` and `groups` (`IPAddressDeny=any`, `IPAddressAllow=`
+    /// both, systemd.resource-control(5)) -- what a client of the devices
+    /// on the machine's own networks is, which a browse by multicast finds:
+    /// the scan service (decision 0224). Never the internet, and never
+    /// this machine's own loopback.
+    Local {
+        /// The local networks it may reach, each a prefix, which the type
+        /// holds to one systemd reads as it is written: `192.168.0.0/16`.
+        networks: &'static [Prefix],
+        /// The multicast groups it sends to: those a browse asks at,
+        /// `224.0.0.251`.
+        groups: &'static [Group],
+    },
+}
+
+/// A capability a service was granted.
+///
+/// A closed list, because a capability nobody thought about is a capability
+/// nobody reviewed. Each is the smallest thing that does the job it is there
+/// for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Capability {
+    /// Bind a port below 1024 without being root.
+    BindPrivilegedPort,
+    /// Configure interfaces, addresses and routes.
+    ManageNetwork,
+    /// Open a raw socket, which is what a DHCP client needs.
+    RawSocket,
+    /// Change the owner of a file.
+    ChangeOwner,
+    /// Become another user and group: what a daemon that starts as root needs
+    /// to drop to its own account.
+    SwitchUser,
+    /// Set the clock: what keeping it is. Its unit is written without
+    /// `ProtectClock=`, which would take it away again, and with the calls
+    /// that set the clock (`@clock`), which `@system-service` leaves out;
+    /// the real-time clock's device stays closed to it.
+    SetClock,
+    /// Read and write files whatever their permissions say, as root does.
+    OverridePermissions,
+    /// Send a signal to a process it did not start: what stopping the helpers
+    /// it starts as somebody else needs.
+    SignalOthers,
+    /// Write to the audit log: what a daemon that logs a session in does.
+    WriteAudit,
+    /// Administer the system: what granting ZFS's powers, making a pool's
+    /// datasets and asking a solid-state disk for its health take (Q-218).
+    Administer,
+    /// Speak to a device's hardware in its own commands: what asking a disk
+    /// for its health through SCSI and ATA pass-through is (V5).
+    ReachHardware,
+    /// Read every file and search every directory, whatever their
+    /// permissions say, and write nothing more: what backing up is (M19.6).
+    ReadEverything,
+    /// Load a BPF program and make its maps: what a packet filter before the
+    /// network stack is loaded with (decision 0086), beside
+    /// [`Capability::ManageNetwork`], which attaches it.
+    LoadPrograms,
+    /// Set any thread's scheduling, a realtime policy among it, whoever's
+    /// it is: what the grant of realtime scheduling holds, and nothing else
+    /// (decision 0253).
+    RaisePriority,
+    /// Set a timer that wakes the machine from suspend
+    /// (`CLOCK_BOOTTIME_ALARM`): what the broker of a person's alarm holds,
+    /// and nothing else (decision 0138). Its unit is written without
+    /// `ProtectClock=`, which would take it away again; the clock stays
+    /// closed to it by the system calls and devices it is given.
+    WakeAlarm,
+}
+
+/// A device a service may reach.
+///
+/// A **positive grant**, like a capability, and for the same reason (§12): a
+/// service says what it needs, that appears in its unit, and a reviewer can
+/// see at a glance which services touch hardware at all. The alternative —
+/// taking every device away and handing some back — is a blanket the caller
+/// then fights, and the fight ends with somebody turning the blanket off.
+///
+/// A closed list, because a device nobody thought about is a device nobody
+/// reviewed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Device {
+    /// `/dev/net/tun`: what a VPN sends its packets through.
+    Tunnel,
+    /// `/dev/kvm`: what a virtual machine runs on.
+    Virtualisation,
+    /// `/dev/tpmrm0`: the resource manager in front of the TPM, which is what
+    /// a program should talk to rather than the chip itself.
+    Tpm,
+    /// `/dev/dri/renderD128`: a graphics card, for something that computes on
+    /// one rather than draws with it.
+    GraphicsCompute,
+    /// `/dev/zfs`: what ZFS's programs ask its module through (decision
+    /// 0054).
+    Zfs,
+    /// The machine's disks, to read and to write: SCSI and SATA disks,
+    /// virtio's, and `NVMe`'s with every partition past a disk's fifteenth
+    /// (`blkext`) -- what a pool is looked for on, and what ZFS opens to
+    /// write as it imports one, which the kernel holds to the device policy
+    /// of the process that asks.
+    Disks,
+    /// The PTP hardware clocks, to read: on a virtual machine whose
+    /// hypervisor is KVM, the host's clock, `/dev/ptp_kvm` -- granted by
+    /// its class, as udev names the device only once its driver loaded,
+    /// after systemd read a path it would have been granted by.
+    PtpClocks,
+    /// One update slot of the disk the machine started from, by the name
+    /// udev links it under ([`SLOT_LINKS`]):
+    /// its root's partition and its verity's, and nothing else of the disk
+    /// -- not the other slot, nor the disk's table, which no update writes
+    /// (decision 0098).
+    Slot(&'static str),
+    /// `/dev/ttyS0`: the first serial line, which a passphrase is asked on
+    /// beside the console.
+    SerialLine,
+    /// `/dev/fb0`, to write: the first framebuffer, which the virtual
+    /// consoles are put back on (decision 0269) -- the one call asked of
+    /// it, `FBIOPUT_CON2FBMAP`, needs no more of it.
+    Framebuffer,
+}
+
+impl Device {
+    /// What the unit says, path and access: a line of `DeviceAllow=` each.
+    #[must_use]
+    pub fn directives(self) -> Vec<String> {
+        let fixed: &[&str] = match self {
+            Self::Tunnel => &["/dev/net/tun rw"],
+            Self::Virtualisation => &["/dev/kvm rw"],
+            Self::Tpm => &["/dev/tpmrm0 rw"],
+            Self::GraphicsCompute => &["/dev/dri/renderD128 rw"],
+            Self::Zfs => &["/dev/zfs rw"],
+            Self::Disks => &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
+            Self::PtpClocks => &["char-ptp r"],
+            Self::SerialLine => &["/dev/ttyS0 rw"],
+            Self::Framebuffer => &["/dev/fb0 w"],
+            Self::Slot(slot) => {
+                let links = SLOT_LINKS;
+                return vec![
+                    format!("{links}/{slot} rw"),
+                    format!("{links}/{slot}-verity rw"),
+                ];
+            }
+        };
+        fixed.iter().map(|line| (*line).to_owned()).collect()
+    }
+}
+
+/// What a program may do with the kernel's discipline of the clock --
+/// whether the clock is synchronised, its maximum error, its frequency
+/// correction -- short of setting it, which is [`Capability::SetClock`]'s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClockAccess {
+    /// Nothing: the baseline's `ProtectClock=yes`, which refuses every call
+    /// of `@clock`, a reading among them.
+    Closed,
+    /// Read it: `adjtimex(2)` asked to change nothing, a call of `@clock`,
+    /// which `@system-service` leaves out and `ProtectClock=` refuses
+    /// whatever it asks. Its unit allows the calls and is written without
+    /// `ProtectClock=`; with no `CAP_SYS_TIME` in its bounding set the
+    /// kernel refuses every change it could ask. A positive act, as a
+    /// capability is.
+    Read,
+}
+
+/// A group of system calls a service is refused by name.
+///
+/// The baseline's `@system-service` is a list of what a service may make;
+/// refusing a group by name says so in the unit -- one beyond the list, as
+/// `@mount` is, beyond doubt, and one in it taken out -- a line a drop-in
+/// that grants it has to come after. A closed list, as devices are (§12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SystemCalls {
+    /// `@mount`: mounting a filesystem and taking it away again. Refused to
+    /// the backup's units that reach the network, though a receive takes
+    /// ZFS's delegated power to mount (Q-454).
+    Mount,
+    /// `@privileged`: what needs a capability -- changing users or groups,
+    /// the clock, the swap, loading a module, `bpf` -- refused to a service
+    /// that was granted none: the keyring's, a service of root's that holds
+    /// keys, and the reflector of multicast DNS and SSDP, which parses what
+    /// every client of a network sends (network-isolation research section
+    /// 5.2), so that no such call is even made.
+    Privileged,
+    /// `@resources`: changing what the kernel grants a process -- its
+    /// limits, its priority, its memory's placement -- refused likewise.
+    Resources,
+}
+
+impl SystemCalls {
+    /// The group, as systemd names it.
+    #[must_use]
+    pub fn group(self) -> &'static str {
+        match self {
+            Self::Mount => "@mount",
+            Self::Privileged => "@privileged",
+            Self::Resources => "@resources",
+        }
+    }
+}
+
+/// Whether a program mounts a filesystem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mounting {
+    /// It mounts nothing.
+    Never,
+    /// In a mount namespace of its own (`PrivateMounts=yes`), so that nothing
+    /// it mounts is the machine's, with `@mount` added to the calls the
+    /// baseline allows: for a check that reads a snapshot whole (Q-454),
+    /// root's alone: a service of any other account that mounts is refused
+    /// as it is installed.
+    OwnNamespace,
+}
+
+/// A unit that cannot run under the baseline, named one by one.
+///
+/// [§12] says hardening is not switchable and [§5a] says a shared standard is
+/// not a parameter. Both are kept by this being a **closed list of cases**
+/// rather than a list of directives: a caller cannot ask for
+/// `ProtectKernelTunables` to be lifted, it can only be one of the things this
+/// project has decided cannot work without it. Adding a case is a diff in this
+/// file — one place, reviewed once, visible to everyone — which is exactly
+/// what §5a says an exception looks like.
+///
+/// The unit file says so too: what was lifted and why is written into it, so
+/// somebody reading the image finds the exception rather than wondering why
+/// one unit is shorter than the others.
+///
+/// [§12]: ../../../CONTRIBUTING.md
+/// [§5a]: ../../../CONTRIBUTING.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exception {
+    /// A web browser (Q-109). It compiles the pages' scripts while it runs,
+    /// which `MemoryDenyWriteExecute` exists to stop, reads what processor and
+    /// memory the
+    /// machine has from `/proc`, and confines every page it shows in
+    /// namespaces of its own, behind a root of nothing: so
+    /// `MemoryDenyWriteExecute` and `ProcSubset` are lifted, `RestrictNamespaces`
+    /// is narrowed to the three its sandbox is made of rather than lifted, and
+    /// `chroot` is the one system call it makes beyond the baseline's set.
+    /// Each was measured: Chromium does not start without any of them, nor
+    /// with fewer namespaces.
+    Browser,
+    /// What loads a packet filter into the kernel and attaches it to the
+    /// machine's interfaces (decision 0086): `bpf` is the one call that does
+    /// both, and it is in systemd's `@privileged`, never in
+    /// `@system-service`. Nothing of the baseline is lifted.
+    PacketFilter,
+    /// What tells a loaded packet filter, through the one table of it the
+    /// file system hands its group, what it is to know -- the clients that
+    /// hold a lease (decision 0086): with no capability at all, by the same
+    /// `bpf` call, which opens a pinned table and writes it as the table's
+    /// file mode allows and nothing else. Nothing of the baseline is lifted.
+    PacketFilterTable,
+    /// The grant of realtime scheduling to another user's thread (decision
+    /// 0253): `RestrictRealtime=` refuses a realtime policy in every
+    /// `sched_setscheduler(2)` of the unit's, whoever's thread it names, and
+    /// setting one is the service's work; and the caller's
+    /// `/proc/<pid>/limits` and `/proc/<pid>/task`, which say that it
+    /// bounded its realtime time and that the thread is its own, are
+    /// hidden by `ProtectProc=invisible`, as every other user's process is.
+    /// Both are lifted, `ProcSubset=pid` kept; nothing else.
+    RealtimeGrant,
+    /// k3s, the container host of a member of a site's cluster (decision
+    /// 0148, Q-550). It makes every container's namespaces, mounts, control
+    /// groups, interfaces and rules, loads the kernel's modules for them
+    /// and sets what the kubelet asks of the kernel, and runs what each
+    /// container is: no directive of the baseline is one a container's
+    /// runtime lives under, so every one is lifted -- the confinement is the
+    /// containers' own, each in namespaces, a control group and a system
+    /// call filter of the runtime's, and held to Kubernetes's restricted
+    /// standard but where a namespace is labelled otherwise. `NoNewPrivileges`
+    /// too: every process the unit starts inherits it, and `KubeVirt`'s
+    /// components need what it takes away -- a privileged handler, a
+    /// launcher's file capabilities (decision 0148, granted under Q-550).
+    /// And systemd is told that the unit's control groups are
+    /// k3s's to divide (`Delegate=yes`), that what it started outlives a
+    /// restart of it (`KillMode=process`), that its start waits as long as
+    /// its cluster takes to answer (`TimeoutStartSec=infinity`), and how
+    /// much it may open and start. The case k3s's own unit is written for,
+    /// as k3s ships it.
+    ContainerHost,
+    /// What feeds a person's search service the changes of their home
+    /// (decision 0205 point 6): it marks the home's whole file system for
+    /// them, by `fanotify_init` and `fanotify_mark`, which systemd's
+    /// `@privileged` holds and `@system-service` leaves out; it opens
+    /// each mount point the mount table names beneath `/home`, so
+    /// `ProtectHome` is narrowed to `read-only` rather than lifted -- every
+    /// home there, and nothing of it writable; and it opens them with
+    /// `openat2(2)`, beneath a directory and following no link, which
+    /// `RestrictSUIDSGID=` answers `ENOSYS` as a whole -- its seccomp rule
+    /// cannot read the flags `openat2` holds in a struct (systemd.exec(5))
+    /// -- so that one is lifted. Harmless where the unit writes nowhere:
+    /// `ProtectSystem=strict`, no writable path and no directory of its
+    /// own, so no file it could make set-user-ID, and `NoNewPrivileges=`
+    /// keeps whatever it runs from gaining by one -- which its unit's test
+    /// holds.
+    ChangeFeed,
+}
+
+impl Exception {
+    /// Whether one baseline directive is lifted for this case.
+    #[must_use]
+    pub fn lifts(self, directive: &str) -> bool {
+        match self {
+            // It compiles while it runs, and it reads what processor and how
+            // much memory the machine has, which /proc says beside the
+            // processes.
+            Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
+            // The realtime policies it sets, and the other users' processes
+            // it reads of.
+            Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
+            // The filter that answers openat2(2) ENOSYS whole.
+            Self::ChangeFeed => directive == "RestrictSUIDSGID",
+            Self::PacketFilter | Self::PacketFilterTable => false,
+            // Every one, `NoNewPrivileges` with them: each container is
+            // held to it by its own admission (`allowPrivilegeEscalation:
+            // false` under the restricted standard), not by its host.
+            Self::ContainerHost => true,
+        }
+    }
+
+    /// System calls beyond the baseline's set this case makes.
+    #[must_use]
+    pub fn calls(self) -> &'static [&'static str] {
+        match self {
+            // Its sandbox shuts each page's process out of the file system by
+            // changing its root to an empty directory.
+            Self::Browser => &["chroot"],
+            Self::RealtimeGrant | Self::ContainerHost => &[],
+            // A program loaded, its maps made and written, and the program
+            // attached; or a pinned table opened, read and written: each is
+            // a command of the one call.
+            Self::PacketFilter | Self::PacketFilterTable => &["bpf"],
+            // A notification group made, and a home's file system marked in
+            // it whole.
+            Self::ChangeFeed => &["fanotify_init", "fanotify_mark"],
+        }
+    }
+
+    /// What a baseline directive says instead for this case, if it is
+    /// narrowed rather than kept or lifted.
+    #[must_use]
+    pub fn narrows(self, directive: &str) -> Option<&'static str> {
+        match (self, directive) {
+            // A user namespace to drop its rights in, and a process and a
+            // network namespace of a page's own: what Chromium's sandbox is
+            // made of. The others stay closed.
+            (Self::Browser, "RestrictNamespaces") => Some("user pid net"),
+            // The homes' mount points there to be opened, none written.
+            (Self::ChangeFeed, "ProtectHome") => Some("read-only"),
+            _ => None,
+        }
+    }
+
+    /// What is lifted, in the unit, for whoever reads it there.
+    #[must_use]
+    pub fn because(self) -> String {
+        match self {
+            Self::Browser => "runs a web browser and therefore has MemoryDenyWriteExecute \
+                              lifted, because it compiles the scripts of the pages it shows; \
+                              ProcSubset lifted, because it reads the processor and the memory \
+                              the machine has from /proc; RestrictNamespaces narrowed to user, \
+                              pid and net, which its sandbox confines each page in; and chroot \
+                              allowed, which it shuts each page out of the file system with"
+                .to_owned(),
+            Self::PacketFilter => "loads the XDP program that drops what the ruleset drops anyway \
+                                   before the network stack, and attaches it to the machine's \
+                                   interfaces (decision 0086), and therefore makes the bpf \
+                                   system call, which @system-service leaves out"
+                .to_owned(),
+            Self::PacketFilterTable => "tells the XDP program the clients that hold a lease, \
+                                        through the one table of it the file system hands its \
+                                        group (decision 0086), with no capability, and therefore \
+                                        makes the bpf system call, which @system-service leaves \
+                                        out"
+            .to_owned(),
+            Self::RealtimeGrant => "grants realtime scheduling to a thread of the compositor's or \
+                                    the sound server's of the person at the screen (decision \
+                                    0253), and therefore has RestrictRealtime lifted, because \
+                                    setting another user's thread's realtime policy is what it \
+                                    does; and ProtectProc lifted, because it reads the caller's \
+                                    /proc/<pid>/limits and /proc/<pid>/task, which another \
+                                    user's process hides; ProcSubset=pid stays"
+                .to_owned(),
+            Self::ContainerHost => "is k3s, the container host of a member of the site's \
+                                    cluster (decision 0148), under the exception granted under \
+                                    Q-550 (CONTRIBUTING §15.17), and therefore has every \
+                                    directive of the baseline lifted, `NoNewPrivileges` too: it \
+                                    makes each container's namespaces, mounts, control groups, \
+                                    interfaces and rules and runs what the container is, which \
+                                    is confined by its own namespaces, control group and system \
+                                    call filter and held to Kubernetes's restricted standard \
+                                    where its namespace is not labelled otherwise"
+                .to_owned(),
+            Self::ChangeFeed => "feeds a person's search service the changes of their home's \
+                                 file system (decision 0205), and therefore makes the \
+                                 fanotify_init and fanotify_mark system calls, which \
+                                 @system-service leaves out; has ProtectHome narrowed to \
+                                 read-only, as it opens each home's mount point where the mount \
+                                 table names it; and has RestrictSUIDSGID lifted, because its \
+                                 seccomp rule answers openat2(2), which it opens them with \
+                                 beneath a directory and following no link, ENOSYS as a whole; \
+                                 harmless, as it writes nowhere -- ProtectSystem=strict, no \
+                                 writable path -- and NoNewPrivileges=yes"
+                .to_owned(),
+        }
+    }
+}
+
+impl Capability {
+    /// The name the kernel and systemd use.
+    #[must_use]
+    pub fn directive(self) -> &'static str {
+        match self {
+            Self::BindPrivilegedPort => "CAP_NET_BIND_SERVICE",
+            Self::ManageNetwork => "CAP_NET_ADMIN",
+            Self::RawSocket => "CAP_NET_RAW",
+            Self::ChangeOwner => "CAP_CHOWN",
+            Self::SwitchUser => "CAP_SETUID CAP_SETGID",
+            Self::SetClock => "CAP_SYS_TIME",
+            Self::OverridePermissions => "CAP_DAC_OVERRIDE",
+            Self::SignalOthers => "CAP_KILL",
+            Self::WriteAudit => "CAP_AUDIT_WRITE",
+            Self::Administer => "CAP_SYS_ADMIN",
+            Self::ReachHardware => "CAP_SYS_RAWIO",
+            Self::ReadEverything => "CAP_DAC_READ_SEARCH",
+            Self::LoadPrograms => "CAP_BPF",
+            Self::WakeAlarm => "CAP_WAKE_ALARM",
+            Self::RaisePriority => "CAP_SYS_NICE",
+        }
+    }
+}
+
+impl Network {
+    /// Whether it reaches anything over IP.
+    #[must_use]
+    pub fn reaches_ip(self) -> bool {
+        matches!(
+            self,
+            Self::Internet | Self::Link | Self::Ipv4 | Self::Local { .. }
+        )
+    }
+
+    /// The address families a service may open a socket in: none at all
+    /// for one that reaches no network or only the machine's interfaces.
+    #[must_use]
+    pub fn families(self) -> &'static [AddressFamily] {
+        match self {
+            Self::None | Self::Interfaces => &[],
+            Self::Unix => &[AddressFamily::Unix],
+            Self::Internet | Self::Local { .. } => &[
+                AddressFamily::Unix,
+                AddressFamily::Inet,
+                AddressFamily::Inet6,
+            ],
+            Self::Kernel => &[AddressFamily::Netlink],
+            Self::Link => &[
+                AddressFamily::Unix,
+                AddressFamily::Inet,
+                AddressFamily::Packet,
+            ],
+            Self::Ipv4 => &[AddressFamily::Unix, AddressFamily::Inet],
+        }
+    }
+
+    /// Whether it runs in a network namespace of its own, with nothing in
+    /// it: one that reaches no network, or local sockets alone, which are
+    /// reached across it.
+    #[must_use]
+    pub fn namespaced(self) -> bool {
+        matches!(self, Self::None | Self::Unix)
+    }
+}

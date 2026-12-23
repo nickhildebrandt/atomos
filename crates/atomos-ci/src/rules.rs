@@ -667,6 +667,7 @@ mod tests {
              | atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
+             | atomos-program-manifest | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ), // The places of the rules of single files: the processor's level,
@@ -695,9 +696,10 @@ mod tests {
     /// its `//!` (\u{a7}5d rule 5) above one function.
     const PLAN: &str = "// SPDX-License-Identifier: Apache-2.0\n\n//! A plan.\n\nfn f() {}\n";
 
-    /// The unit module, writing a baseline of one directive (\u{a7}12).
-    const UNITS: &str =
-        "//! The units.\n\nconst BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n";
+    /// The program manifest's baseline of one directive, which the unit
+    /// module writes (\u{a7}12, decision 0323).
+    const UNITS: &str = "//! The baseline.\n\n/// The directives every unit gets.\npub const BASELINE: \
+                         &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n";
 
     /// What each excepted unit writer writes: a unit's section (\u{a7}12).
     const WRITER: &str = "const UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n";
@@ -779,7 +781,10 @@ mod tests {
                 "//! Saying.\n".to_owned(),
             ),
             ("crates/atomos-login/src/say.rs", "//! Saying.\n".to_owned()),
-            ("crates/atomos-modules/src/systemd/mod.rs", UNITS.to_owned()),
+            (
+                "crates/atomos-program-manifest/src/baseline.rs",
+                UNITS.to_owned(),
+            ),
             ("docs/modules/systemd-unit.md", BASELINE.to_owned()),
             (
                 "crates/atomos-config/src/expectations/unit_files.rs",

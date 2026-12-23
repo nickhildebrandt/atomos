@@ -50,8 +50,9 @@ pub const HOLDS: &str = "the makeshifts' list and the unit builder's `+` only sh
 /// The list, as the repository holds it.
 pub const LIST: &str = "crates/atomos-config/src/makeshift.rs";
 
-/// The unit builder's commands, whose `Outside` is the `+`.
-pub const OUTSIDE: &str = "crates/atomos-modules/src/systemd/commands.rs";
+/// How a program starts and ends, as its manifest says it (decision 0323),
+/// whose `Outside` is the unit builder's `+`.
+pub const OUTSIDE: &str = "crates/atomos-program-manifest/src/lifecycle.rs";
 
 /// The places the rule reads, in the base and in the change: the list,
 /// `Outside`, the roadmap whose rows the carriers name, and the owner's

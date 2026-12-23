@@ -9,6 +9,7 @@ mod common;
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modules::systemd::{self, First, Service, Timer, Watch};
+use atomos_program_manifest::ProgramManifest;
 
 use common::units::{BUILDER, directives, monthly, timed, unit_of};
 
@@ -187,10 +188,10 @@ fn a_timed_service_a_target_waits_for_is_refused_with_nothing_written() {
 #[test]
 fn a_timer_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
     let service = timed();
-    let unnamed = Service {
+    let unnamed = Service::declared(ProgramManifest {
         name: String::new(),
-        ..timed()
-    };
+        ..ProgramManifest::clone(&timed().program)
+    });
     for timer in [
         Timer {
             calendar: "",

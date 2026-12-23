@@ -118,6 +118,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{Kind, ProgramManifest, Restart, Root, User};
 use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
@@ -518,7 +519,7 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
 /// it, and the SYN proxy's thresholds of it to the file the ruleset includes
 /// ([`filtering::HANDSHAKE_LIMITS`]) before the ruleset loads -- each a file
 /// the build writes for the least table, which the machine keeps where the
-/// unit fails. Root's ([`systemd::Root::Sizing`]): both files are root's,
+/// unit fails. Root's ([`atomos_program_manifest::Root::Sizing`]): both files are root's,
 /// written in place, the two paths it may write, and it asks no capability
 /// and no network. The kernel's tables are `systemd-sysctl`'s to set, as
 /// every other of the image's settings are, and never a program's that sees
@@ -539,25 +540,26 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
                 .to_owned(),
         },
     )?;
-    let mut service = systemd::Service::new(
+    let mut program = ProgramManifest::new(
         TABLE_UNIT.trim_end_matches(".service"),
         "Size the connection table for the machine's memory",
     )
-    .running(&[TABLE_PROGRAM])
-    .in_layer(Layer::Network)
-    .wanted_by("sysinit.target");
-    service.kind = systemd::Kind::Standing;
-    service.restart = systemd::Restart::Never;
-    service.early = true;
-    service.user = systemd::User::Root(systemd::Root::Sizing);
+    .running(&[TABLE_PROGRAM]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::Sizing);
     // The thresholds where the image proxies a port: `-`, as one that
     // proxies none carries none.
-    service.writable = vec![
+    program.writable = vec![
         TABLE_SIZED.to_owned(),
         format!("-{}", filtering::HANDSHAKE_LIMITS),
     ];
+    program.limits.time = Some(TABLE_LIMIT.to_owned());
+    let mut service = systemd::Service::declared(program)
+        .in_layer(Layer::Network)
+        .wanted_by("sysinit.target");
+    service.early = true;
     service.before = vec!["systemd-sysctl.service".to_owned(), UNIT.to_owned()];
-    service.limits.time = Some(TABLE_LIMIT.to_owned());
     systemd::install(build.image, ID, &service)
 }
 
