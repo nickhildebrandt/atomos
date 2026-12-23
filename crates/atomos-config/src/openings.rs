@@ -798,6 +798,15 @@ pub fn pushed_from(config: &Config) -> Vec<&str> {
     config.pushed_from()
 }
 
+/// Why a service's opening is there: the service, the protocol it speaks
+/// there ([`crate::protocols::Spoken::protocol_name`]), and this file's asking.
+fn asked_for(service: &str, spoken: &crate::protocols::Spoken) -> String {
+    format!(
+        "service {service} ({}), which this file asked for",
+        spoken.protocol_name()
+    )
+}
+
 /// Everything the configuration asks to be reachable on this machine, and
 /// nothing else -- sorted, so that two configurations asking for the same
 /// thing open it the same way and are cached alike (§13).
@@ -832,13 +841,13 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     // network it names (M3.22) -- the one the internet reaches into among
     // them, where the configuration names it (Q-336).
     for service in &config.services {
-        for (port, _) in service.ports() {
+        for (port, spoken) in service.ports() {
             for network in &service.reachable_from {
                 out.push(Opening::new(
                     network.value.clone(),
                     port.protocol,
                     port.number,
-                    format!("service {}, which this file asked for", service.name.value),
+                    asked_for(&service.name.value, &spoken.value),
                     Of::Service(service.name.value.clone()),
                 ));
             }

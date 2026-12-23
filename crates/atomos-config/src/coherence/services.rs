@@ -8,6 +8,7 @@ use super::Anchor;
 use crate::accounts;
 use crate::error::{Contradiction, Error};
 use crate::openings::{Of, Opening};
+use crate::protocols::Spoken;
 use crate::schema::firewall::Port;
 use crate::schema::services::Service;
 use crate::schema::{Config, at as location};
@@ -137,7 +138,7 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
     path: &str,
     config: &Config,
     service: &Service,
-    (port, written): (Port, &atomos_yaml::Spanned<String>),
+    (port, written): (Port, &atomos_yaml::Spanned<Spoken>),
     openings: &[Opening],
 ) -> Result<(), Error> {
     let Some(first) = service.countries.first() else {
@@ -167,13 +168,14 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
         },
         related: [Anchor {
             location: location(written),
-            field: "services.ports".to_owned(),
-            note: format!("{name} answers on it"),
+            field: "services.speaks".to_owned(),
+            note: format!("{name} answers on {} in it", port.written()),
         }]
         .into_iter()
         .chain(whose(config, sender))
         .collect(),
-        remedy: "give the service a port of its own, which nothing of the machine's sends from"
+        remedy: "give the service a port of its own, written after its protocol, which nothing \
+                 of the machine's sends from"
             .to_owned(),
     }
     .at())
@@ -187,7 +189,7 @@ fn a_port_is_one_thing_s(
     path: &str,
     config: &Config,
     (index, service): (usize, &Service),
-    (port, written): (Port, &atomos_yaml::Spanned<String>),
+    (port, written): (Port, &atomos_yaml::Spanned<Spoken>),
     openings: &[Opening],
 ) -> Result<(), Error> {
     let name = &service.name.value;
@@ -202,8 +204,8 @@ fn a_port_is_one_thing_s(
             format!("the service {}", other.name.value),
             Some(Anchor {
                 location: location(at),
-                field: "services.ports".to_owned(),
-                note: format!("{} answers on it", other.name.value),
+                field: "services.speaks".to_owned(),
+                note: format!("{} answers on {} in it", other.name.value, port.written()),
             }),
         )
     } else if let Some(opening) = openings.iter().find(|opening| {
@@ -223,13 +225,13 @@ fn a_port_is_one_thing_s(
         ),
         primary: Anchor {
             location: location(written),
-            field: "services.ports".to_owned(),
-            note: format!("{name} answers on it"),
+            field: "services.speaks".to_owned(),
+            note: format!("{name} answers on {} in it", port.written()),
         },
         related: related.into_iter().collect(),
-        remedy: "give the service a port of its own: one program binds a port on every address \
-                 the machine has, whichever network it is opened on, and the second would not \
-                 start"
+        remedy: "give the service a port of its own, written after its protocol: one program \
+                 binds a port on every address the machine has, whichever network it is opened \
+                 on, and the second would not start"
             .to_owned(),
     }
     .at())

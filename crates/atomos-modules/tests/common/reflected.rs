@@ -67,7 +67,7 @@ pub(crate) const ISOLATED_MACHINES: [&str; 2] = [
     "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
     "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\nservices:\n  - \
      name: echo\n    command: [/usr/bin/socat, \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    \
-     ports: [tcp/7000]\n    reachable_from: [lan]\n",
+     speaks: [tcp/7000]\n    reachable_from: [lan]\n",
 ];
 
 /// [`ISOLATED_PROJECT`]'s router, assembled with `files`.
