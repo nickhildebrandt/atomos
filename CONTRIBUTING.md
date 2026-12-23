@@ -2524,8 +2524,9 @@ inherited from the workspace, each by the crate it is:
   0225](docs/decisions/0225-the-fluidity-harness.md)).
 - `atomos-hardware-harness` depends on `atomos-syscall`, whose uinput
   requests its injected input is made through -- and its captures' kernel
-  SHA-256 and event devices' axes --, on `atomos-archive`, whose tar
-  writer writes a capture's archive (decision 0135), on `atomos-frametrace`,
+  SHA-256, event devices' axes and DRM devices' planes and properties --,
+  on `atomos-archive`, whose tar writer writes a capture's archive
+  (decision 0135), on `atomos-frametrace`,
   whose recorder and judgement its latency claims take on hardware, on
   `atomos-dbus`, whose synchronous client its `wifi` claim asks
   `wpa_supplicant` over the system bus with, on `atomos-mounts`, whose table

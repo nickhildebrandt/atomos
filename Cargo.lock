@@ -1466,6 +1466,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
+ "atomos-yaml",
  "hex",
  "memchr",
  "proptest",

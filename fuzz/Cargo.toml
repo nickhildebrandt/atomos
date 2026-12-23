@@ -319,11 +319,12 @@ atomos-settings = { path = "../crates/atomos-settings" }
 # (`read_settings_daemon_inputs`, decision 0215).
 atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # A directory's entries as getdents64(2) writes them, a socket's address as
-# the kernel writes it, the events a read of a DRM device returns, and
-# fanotify(7)'s events (`read_directory_entries`, `read_socket_address`,
-# `read_drm_events`, `read_fanotify_events`); the kernel's announcements
-# of its devices (`read_kernel_uevent`); and the memory files and sends of
-# the client `drive_compositor` drives.
+# the kernel writes it, the events a read of a DRM device returns, a
+# plane's formats with their modifiers, and fanotify(7)'s events
+# (`read_directory_entries`, `read_socket_address`, `read_drm_events`,
+# `read_format_modifiers`, `read_fanotify_events`); the kernel's
+# announcements of its devices (`read_kernel_uevent`); and the memory files
+# and sends of the client `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
@@ -1381,6 +1382,10 @@ path = "targets/read_socket_address.rs"
 [[bin]]
 name = "read_drm_events"
 path = "targets/read_drm_events.rs"
+
+[[bin]]
+name = "read_format_modifiers"
+path = "targets/read_format_modifiers.rs"
 
 [[bin]]
 name = "read_edid"

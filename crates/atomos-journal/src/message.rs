@@ -103,8 +103,32 @@ pub static HARDWARE_CLAIM: Message = Message {
              where it was unmet, give the claim what it needs.",
 };
 
+/// The hardware test harness began or ended a step of a run -- a
+/// recording of the machine's displays, sleep or gestures -- and said so as
+/// it happened (decision 0263).
+pub static HARDWARE_STEP: Message = Message {
+    id: 0x4544_2b84_5293_4b0b_a8f9_1088_937d_b3d3,
+    name: "hardware-step",
+    subject: "A step of a hardware measurement on this machine",
+    explanation: "The hardware test harness began or ended one step of a \
+                  run on this machine -- a recording of its displays, its \
+                  sleep or its gestures -- and said so as it happened, so \
+                  that the entries of the machine's services between a \
+                  step's start and its end are read beside it. The record \
+                  of the claim the step measured follows as a hardware-claim \
+                  entry.",
+    remedy: "Nothing: the entry marks a step. Where a step began and no end \
+             follows, the harness stopped within it; read its controller's \
+             output.",
+};
+
 /// Every message of the catalogue, in the order of their names.
-pub static MESSAGES: &[&Message] = &[&ACCESS_DECISION, &ENTRIES_LEFT_OUT, &HARDWARE_CLAIM];
+pub static MESSAGES: &[&Message] = &[
+    &ACCESS_DECISION,
+    &ENTRIES_LEFT_OUT,
+    &HARDWARE_CLAIM,
+    &HARDWARE_STEP,
+];
 
 /// The catalogue as systemd's message catalogue writes it: for each
 /// message, `-- ` and its identifier, its headers, an empty line and its
