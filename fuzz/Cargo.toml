@@ -211,6 +211,9 @@ atomos-pooler = { path = "../crates/atomos-pooler" }
 atomos-portal = { path = "../crates/atomos-portal" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
+# A recipe of the base line, read, planned and keyed (`read_recipe`,
+# roadmap M24.2).
+atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
 # (`read_replication_generation`).
 atomos-replication = { path = "../crates/atomos-replication" }
@@ -1284,6 +1287,10 @@ path = "targets/read_resolved_features.rs"
 [[bin]]
 name = "read_rust_reach"
 path = "targets/read_rust_reach.rs"
+
+[[bin]]
+name = "read_recipe"
+path = "targets/read_recipe.rs"
 
 [[bin]]
 name = "read_location_call"

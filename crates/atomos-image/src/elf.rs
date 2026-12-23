@@ -18,6 +18,16 @@
 //! no section header: the loader uses none, and a library out of a package
 //! is read as the loader reads it.
 //!
+//! And, asked of a program or a library the base line builds
+//! ([`hardening`]), how it was linked to be hard to exploit: its writable
+//! relocations read-only once loaded (RELRO), every symbol bound before it
+//! runs (`BIND_NOW`), position independence, a stack that is not
+//! executable, and the x86 control-flow protection it was built for (CET's
+//! indirect branch tracking and shadow stack), as its program headers,
+//! dynamic section and property note say them to the loader. What the
+//! recipe's build profile asks of the compiler and the linker (decision
+//! 0300), read back from what they made.
+//!
 //! A parser of somebody's bytes -- a library out of a package -- and so a pure
 //! function that refuses every way of running out of them.
 
@@ -96,18 +106,79 @@ pub enum Error {
     /// Section headers of another size than ELF64's ([`measured`]).
     #[error("its section headers are not 64 bytes each")]
     SectionHeaderSize,
+    /// The property note points past the file ([`hardening`]).
+    #[error("its property note is outside the file")]
+    PropertiesOutside,
+    /// The property note says a length past its own end ([`hardening`]).
+    #[error("its property note stops in the middle")]
+    PropertiesCut,
+}
+
+/// How a program or a library was linked to be hard to exploit, as the
+/// loader reads it ([`hardening`]); each field true where the protection is
+/// there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "six protections, each there or not: a set of flags is what readelf shows too"
+)]
+pub struct Hardening {
+    /// Position-independent (`ET_DYN`): loaded at an address chosen at
+    /// random. A shared library always is; a program is where it was linked
+    /// with `-pie`.
+    pub position_independent: bool,
+    /// A `PT_GNU_RELRO` segment: what the loader relocates is made read-only
+    /// before the program runs (`-z relro`).
+    pub relro: bool,
+    /// Every symbol bound before the program runs, so that the RELRO
+    /// segment covers the global offset table whole (`-z now`): the tag
+    /// `DT_BIND_NOW`, `DF_BIND_NOW` in `DT_FLAGS`, or `DF_1_NOW` in
+    /// `DT_FLAGS_1`.
+    pub bind_now: bool,
+    /// A `PT_GNU_STACK` segment that is not executable (`-z noexecstack`),
+    /// the last where there are more; without one, the loader makes the
+    /// stack executable.
+    pub stack_not_executable: bool,
+    /// Built for indirect branch tracking (`-fcf-protection=branch`): the
+    /// `GNU_PROPERTY_X86_FEATURE_1_IBT` bit of the property note, which the
+    /// linker sets only where every object linked in has it.
+    pub indirect_branch_tracking: bool,
+    /// Built for the shadow stack (`-fcf-protection=return`): the
+    /// `GNU_PROPERTY_X86_FEATURE_1_SHSTK` bit, set the same way.
+    pub shadow_stack: bool,
 }
 
 /// Program header types.
 const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;
 const PT_INTERP: u32 = 3;
+const PT_GNU_STACK: u32 = 0x6474_e551;
+const PT_GNU_RELRO: u32 = 0x6474_e552;
+const PT_GNU_PROPERTY: u32 = 0x6474_e553;
+
+/// The program header flag of an executable segment.
+const PF_X: u32 = 1;
 
 /// Dynamic section tags.
 const DT_NULL: u64 = 0;
 const DT_NEEDED: u64 = 1;
 const DT_STRTAB: u64 = 5;
 const DT_STRSZ: u64 = 10;
+const DT_BIND_NOW: u64 = 24;
+const DT_FLAGS: u64 = 30;
+const DT_FLAGS_1: u64 = 0x6fff_fffb;
+
+/// `DT_FLAGS`' and `DT_FLAGS_1`'s bits of binding every symbol at once.
+const DF_BIND_NOW: u64 = 0x8;
+const DF_1_NOW: u64 = 0x1;
+
+/// The note type of GNU's program properties, the property of x86's
+/// control-flow features, and its two bits (the x86-64 psABI, "Program
+/// Property").
+const NT_GNU_PROPERTY_TYPE_0: u32 = 5;
+const GNU_PROPERTY_X86_FEATURE_1_AND: u32 = 0xc000_0002;
+const GNU_PROPERTY_X86_FEATURE_1_IBT: u32 = 0x1;
+const GNU_PROPERTY_X86_FEATURE_1_SHSTK: u32 = 0x2;
 
 /// What a program needs, or why `binary` is not a program for this machine
 /// that this can read.
@@ -160,14 +231,10 @@ pub fn read(binary: &[u8]) -> Result<Program, Error> {
             needed: Vec::new(),
         });
     };
-    let section = slice(binary, dynamic.offset, dynamic.size).ok_or(Error::DynamicOutside)?;
     let mut needed = Vec::new();
     let (mut table, mut table_size) = (None, None);
-    for entry in section.as_chunks::<16>().0 {
-        let tag = u64_at(entry, 0).ok_or(Error::DynamicCut)?;
-        let value = u64_at(entry, 8).ok_or(Error::DynamicCut)?;
+    for (tag, value) in dynamic_entries(binary, dynamic)? {
         match tag {
-            DT_NULL => break,
             DT_NEEDED => needed.push(value),
             DT_STRTAB => table = Some(value),
             DT_STRSZ => table_size = Some(value),
@@ -231,6 +298,131 @@ pub fn measured(binary: &[u8]) -> Result<bool, Error> {
     Ok(sections(binary)?
         .iter()
         .any(|name| name.as_slice() == COUNTERS.as_bytes()))
+}
+
+/// How `binary`, a program or a library [`read`] reads, was linked to be
+/// hard to exploit: what its program headers, its dynamic section and its
+/// property note (`PT_GNU_PROPERTY`, which the loader reads) say.
+///
+/// # Errors
+///
+/// As [`read`] for what is no program for this machine; and
+/// [`Error::PropertiesOutside`] or [`Error::PropertiesCut`] for a property
+/// note that cannot be read.
+pub fn hardening(binary: &[u8]) -> Result<Hardening, Error> {
+    read(binary)?;
+    let headers = program_headers(binary)?;
+    let mut flags = 0;
+    let mut flags_1 = 0;
+    let mut bind_now = false;
+    if let Some(dynamic) = headers.iter().find(|header| header.kind == PT_DYNAMIC) {
+        for (tag, value) in dynamic_entries(binary, dynamic)? {
+            match tag {
+                DT_BIND_NOW => bind_now = true,
+                DT_FLAGS => flags |= value,
+                DT_FLAGS_1 => flags_1 |= value,
+                _ => {}
+            }
+        }
+    }
+    let features = headers
+        .iter()
+        .find(|header| header.kind == PT_GNU_PROPERTY)
+        .map(|header| x86_features(binary, header))
+        .transpose()?
+        .unwrap_or(0);
+    Ok(Hardening {
+        position_independent: u16_at(binary, 0x10) == Some(3),
+        relro: headers.iter().any(|header| header.kind == PT_GNU_RELRO),
+        bind_now: bind_now || flags & DF_BIND_NOW != 0 || flags_1 & DF_1_NOW != 0,
+        // The last stack header, as the kernel's loader and glibc's each
+        // take it.
+        stack_not_executable: headers
+            .iter()
+            .rfind(|header| header.kind == PT_GNU_STACK)
+            .is_some_and(|header| header.flags & PF_X == 0),
+        indirect_branch_tracking: features & GNU_PROPERTY_X86_FEATURE_1_IBT != 0,
+        shadow_stack: features & GNU_PROPERTY_X86_FEATURE_1_SHSTK != 0,
+    })
+}
+
+/// The tags and values of the dynamic section `dynamic` says, up to its
+/// `DT_NULL`.
+///
+/// # Errors
+///
+/// [`Error::DynamicOutside`] for a section past the file.
+fn dynamic_entries(binary: &[u8], dynamic: &Header) -> Result<Vec<(u64, u64)>, Error> {
+    let section = slice(binary, dynamic.offset, dynamic.size).ok_or(Error::DynamicOutside)?;
+    let mut entries = Vec::new();
+    for entry in section.as_chunks::<16>().0 {
+        let tag = u64_at(entry, 0).ok_or(Error::DynamicCut)?;
+        let value = u64_at(entry, 8).ok_or(Error::DynamicCut)?;
+        if tag == DT_NULL {
+            break;
+        }
+        entries.push((tag, value));
+    }
+    Ok(entries)
+}
+
+/// The x86 control-flow features the property note `segment` says: the
+/// value of its `GNU_PROPERTY_X86_FEATURE_1_AND`, none where it names none.
+/// Each note is its header -- the lengths of its name and its description,
+/// and its type -- the name, and the description, each padded to eight
+/// bytes; a description of program properties is a run of properties, each
+/// its type, the length of its value, and the value, padded the same way
+/// (the x86-64 psABI and the Linux gABI extension).
+///
+/// # Errors
+///
+/// [`Error::PropertiesOutside`] for a segment past the file, and
+/// [`Error::PropertiesCut`] for a length past the end of the segment.
+fn x86_features(binary: &[u8], segment: &Header) -> Result<u32, Error> {
+    let notes = slice(binary, segment.offset, segment.size).ok_or(Error::PropertiesOutside)?;
+    let cut = Error::PropertiesCut;
+    let mut features = 0;
+    let mut at = 0usize;
+    while at < notes.len() {
+        let name_size = u32_at(notes, at).ok_or(cut)?;
+        let description_size = u32_at(notes, at + 4).ok_or(cut)?;
+        let kind = u32_at(notes, at + 8).ok_or(cut)?;
+        let start = padded(at + 12, name_size).ok_or(cut)?;
+        let end = usize::try_from(description_size)
+            .ok()
+            .and_then(|size| start.checked_add(size))
+            .filter(|end| *end <= notes.len())
+            .ok_or(cut)?;
+        let name = notes.get(at + 12..start).ok_or(cut)?;
+        if kind == NT_GNU_PROPERTY_TYPE_0 && name_size == 4 && name.starts_with(b"GNU\0") {
+            let mut property = start;
+            while property < end {
+                let property_kind = u32_at(notes, property).ok_or(cut)?;
+                let value_size = u32_at(notes, property + 4).ok_or(cut)?;
+                let from = property + 8;
+                let next = padded(from, value_size)
+                    .filter(|next| *next <= end)
+                    .ok_or(cut)?;
+                let value = usize::try_from(value_size)
+                    .ok()
+                    .and_then(|size| notes.get(from..from + size))
+                    .ok_or(cut)?;
+                if property_kind == GNU_PROPERTY_X86_FEATURE_1_AND {
+                    features |= u32_at(value, 0).ok_or(cut)?;
+                }
+                property = next;
+            }
+        }
+        at = padded(end, 0).ok_or(cut)?;
+    }
+    Ok(features)
+}
+
+/// Where what begins at `at` and is `size` bytes long ends, rounded up to
+/// eight bytes: the next note's or property's start.
+fn padded(at: usize, size: u32) -> Option<usize> {
+    at.checked_add(usize::try_from(size).ok()?)?
+        .checked_next_multiple_of(8)
 }
 
 /// The name of every section, as the table of section names says it: none
@@ -341,6 +533,7 @@ fn section_header(
 /// much of it the file holds.
 struct Header {
     kind: u32,
+    flags: u32,
     offset: u64,
     address: u64,
     size: u64,
@@ -364,6 +557,7 @@ fn program_headers(binary: &[u8]) -> Result<Vec<Header>, Error> {
                 .ok_or(outside)?;
             Ok(Header {
                 kind: u32_at(header, 0).ok_or(outside)?,
+                flags: u32_at(header, 4).ok_or(outside)?,
                 offset: u64_at(header, 8).ok_or(outside)?,
                 address: u64_at(header, 16).ok_or(outside)?,
                 size: u64_at(header, 32).ok_or(outside)?,
@@ -392,7 +586,7 @@ fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{COUNTERS, Error, Program, measured, read};
+    use super::{COUNTERS, Error, Hardening, Program, hardening, measured, read};
 
     /// A minimal ELF program: the header, the program headers given, and
     /// then `tail` at offset 0x200.
@@ -582,6 +776,182 @@ mod tests {
         // of a program (the review of M0.101).
         for broken in [&past, &more, &unnamed, &long, &sizeless] {
             assert_eq!(read(broken), read(&program()));
+        }
+    }
+
+    /// A property note of GNU's, its properties each a type and a value.
+    fn note(properties: &[(u32, &[u8])]) -> Vec<u8> {
+        let mut description = Vec::new();
+        for (kind, value) in properties {
+            description.extend_from_slice(&kind.to_le_bytes());
+            description.extend_from_slice(&u32::try_from(value.len()).unwrap_or(0).to_le_bytes());
+            description.extend_from_slice(value);
+            description.resize(description.len().next_multiple_of(8), 0);
+        }
+        let mut out = Vec::new();
+        out.extend_from_slice(&4u32.to_le_bytes());
+        out.extend_from_slice(&u32::try_from(description.len()).unwrap_or(0).to_le_bytes());
+        out.extend_from_slice(&5u32.to_le_bytes());
+        out.extend_from_slice(b"GNU\0");
+        out.extend_from_slice(&description);
+        out
+    }
+
+    /// The program headers' types this builds a hardened library of.
+    const RELRO: u32 = 0x6474_e552;
+    const STACK: u32 = 0x6474_e551;
+    const PROPERTY: u32 = 0x6474_e553;
+
+    /// A library as the base line's profile links one: its dynamic section
+    /// (`flags`, `flags_1`) at 0x200, its property note (`features`) at
+    /// 0x240, and every program header given in `kinds`.
+    fn library(
+        kinds: &[u32],
+        (flags, flags_1): (u64, u64),
+        properties: &[(u32, &[u8])],
+    ) -> Vec<u8> {
+        let mut tail = vec![0u8; 0x40];
+        let section = dynamic(&[(30, flags), (0x6fff_fffb, flags_1), (0, 0)]);
+        tail[..section.len()].copy_from_slice(&section);
+        let notes = note(properties);
+        tail.extend_from_slice(&notes);
+        let headers: Vec<(u32, u64, u64, u64)> = kinds
+            .iter()
+            .map(|kind| match *kind {
+                2 => (2, 0x200, 0x200, section.len() as u64),
+                PROPERTY => (PROPERTY, 0x240, 0x240, notes.len() as u64),
+                other => (other, 0, 0, 0),
+            })
+            .collect();
+        elf(&headers, &tail)
+    }
+
+    const ALL: [u32; 4] = [2, RELRO, STACK, PROPERTY];
+    const BOTH: &[u8] = &3u32.to_le_bytes();
+
+    /// Requirement: what the build profile asks of the linker -- RELRO,
+    /// `BIND_NOW`, position independence, a stack that is not executable, and
+    /// CET's two features -- is read back from what it made (decision 0300,
+    /// M24.2). Technique: equivalence partitioning, one protection taken
+    /// away at a time. Oracle: the System V gABI's and the x86-64 psABI's
+    /// definitions of each.
+    #[test]
+    fn a_hardened_library_says_every_protection_and_each_taken_away_is_missed() {
+        let x86 = 0xc000_0002;
+        let whole = hardening(&library(&ALL, (0x8, 0), &[(x86, BOTH)]));
+        assert_eq!(
+            whole,
+            Ok(Hardening {
+                position_independent: true,
+                relro: true,
+                bind_now: true,
+                stack_not_executable: true,
+                indirect_branch_tracking: true,
+                shadow_stack: true,
+            })
+        );
+        let without = |kinds: &[u32], flags, properties: &[(u32, &[u8])]| {
+            hardening(&library(kinds, flags, properties)).expect("read")
+        };
+        // No RELRO segment.
+        assert!(!without(&[2, STACK, PROPERTY], (0x8, 0), &[(x86, BOTH)]).relro);
+        // Binding: either flag says it, and neither leaves it lazy.
+        assert!(without(&ALL, (0, 0x1), &[(x86, BOTH)]).bind_now);
+        assert!(!without(&ALL, (0x2, 0x8), &[(x86, BOTH)]).bind_now);
+        // The tag of its own says it as well.
+        let mut tagged = library(&ALL, (0, 0), &[(x86, BOTH)]);
+        tagged[0x200..0x208].copy_from_slice(&24u64.to_le_bytes());
+        assert!(hardening(&tagged).expect("read").bind_now);
+        // No dynamic section: nothing bound at all, nothing said.
+        assert!(!without(&[RELRO, STACK, PROPERTY], (0x8, 0), &[(x86, BOTH)]).bind_now);
+        // No stack header: the loader makes the stack executable.
+        assert!(!without(&[2, RELRO, PROPERTY], (0x8, 0), &[(x86, BOTH)]).stack_not_executable);
+        // A stack header that says executable.
+        let mut executable = library(&ALL, (0x8, 0), &[(x86, BOTH)]);
+        executable[0x40 + 2 * 56 + 4] = 7;
+        assert!(!hardening(&executable).expect("read").stack_not_executable);
+        // Two stack headers: the last one says it.
+        let mut twice = library(
+            &[2, RELRO, STACK, PROPERTY, STACK],
+            (0x8, 0),
+            &[(x86, BOTH)],
+        );
+        twice[0x40 + 4 * 56 + 4] = 7;
+        assert!(!hardening(&twice).expect("read").stack_not_executable);
+        twice[0x40 + 4 * 56 + 4] = 6;
+        twice[0x40 + 2 * 56 + 4] = 7;
+        assert!(hardening(&twice).expect("read").stack_not_executable);
+        // A program linked without -pie.
+        let mut fixed = library(&ALL, (0x8, 0), &[(x86, BOTH)]);
+        fixed[0x10] = 2;
+        assert!(!hardening(&fixed).expect("read").position_independent);
+        // Each CET feature apart, another property before it, and a note
+        // with none of them.
+        let ibt = without(
+            &ALL,
+            (0x8, 0),
+            &[(0xc000_8002, &[1, 0, 0, 0]), (x86, &[1, 0, 0, 0])],
+        );
+        assert!(ibt.indirect_branch_tracking && !ibt.shadow_stack);
+        let shstk = without(&ALL, (0x8, 0), &[(x86, &[2, 0, 0, 0])]);
+        assert!(!shstk.indirect_branch_tracking && shstk.shadow_stack);
+        let none = without(&ALL, (0x8, 0), &[(0xc000_8002, &[1, 0, 0, 0])]);
+        assert!(!none.indirect_branch_tracking && !none.shadow_stack);
+        let unnoted = without(&[2, RELRO, STACK], (0x8, 0), &[]);
+        assert!(!unnoted.indirect_branch_tracking && !unnoted.shadow_stack);
+    }
+
+    /// Requirement: a note of another owner or type says nothing of x86's
+    /// features (the gABI: a note is its owner's and its type's). Technique:
+    /// equivalence partitioning. Oracle: the gABI's note format.
+    #[test]
+    fn only_gnu_s_property_note_says_the_control_flow_features() {
+        let mut library = library(&ALL, (0x8, 0), &[(0xc000_0002, BOTH)]);
+        // The owner's name: "GNU" becomes "GNV".
+        let name = 0x200 + 0x40 + 14;
+        library[name] = b'V';
+        let read = hardening(&library).expect("read");
+        assert!(!read.indirect_branch_tracking && !read.shadow_stack);
+        library[name] = b'U';
+        // The note's type: 5 becomes 1, a version note.
+        library[0x200 + 0x40 + 8] = 1;
+        let read = hardening(&library).expect("read");
+        assert!(!read.indirect_branch_tracking && !read.shadow_stack);
+    }
+
+    /// Requirement: a note that points or says a length past its end is
+    /// refused, and no input ends in a panic (CONTRIBUTING section 7: every
+    /// parser boundary). Technique: boundary values and every truncation.
+    /// Oracle: the error each names.
+    #[test]
+    fn a_property_note_past_its_end_is_refused_never_read() {
+        let whole = library(&ALL, (0x8, 0), &[(0xc000_0002, BOTH)]);
+        let at = 0x200 + 0x40;
+        // The segment moved past the end of the file.
+        let mut outside = whole.clone();
+        let header = 0x40 + 3 * 56;
+        outside[header + 8..header + 16].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert_eq!(hardening(&outside), Err(Error::PropertiesOutside));
+        // A description longer than the segment.
+        let mut long = whole.clone();
+        long[at + 4..at + 8].copy_from_slice(&0x100u32.to_le_bytes());
+        assert_eq!(hardening(&long), Err(Error::PropertiesCut));
+        // A property's value longer than its description.
+        let mut value = whole.clone();
+        value[at + 20..at + 24].copy_from_slice(&0x40u32.to_le_bytes());
+        assert_eq!(hardening(&value), Err(Error::PropertiesCut));
+        // The x86 property with a value too short to hold its bits.
+        let short = library(&ALL, (0x8, 0), &[(0xc000_0002, &[3, 0])]);
+        assert_eq!(hardening(&short), Err(Error::PropertiesCut));
+        // A note header cut short by the segment's end.
+        let mut cut = whole.clone();
+        cut[header + 32..header + 40].copy_from_slice(&6u64.to_le_bytes());
+        assert_eq!(hardening(&cut), Err(Error::PropertiesCut));
+        // And what is no program is said as read says it.
+        assert_eq!(hardening(b"MZ").map(|_| ()), read(b"MZ").map(|_| ()));
+        // Every truncation is an answer, never a panic.
+        for length in 0..whole.len() {
+            let _ = hardening(&whole[..length]);
         }
     }
 
