@@ -3539,6 +3539,31 @@ where a `vault:` reference belongs — under a misspelled key, in a flow mapping
 as a block scalar — and an error goes to terminals and CI logs; the file, line
 and column are where to look.
 
+A server the internet reaches is judged by what it speaks, never by a port
+(Q-336; [the catalogue](schema/protocols.md)): its pages over HTTP, HTTPS
+and HTTP/3 are an ordinary public service and are said nowhere, while its
+web console, an administration interface on 9090, holds the build
+until it is acknowledged
+([docs/listings/refused/public](listings/refused/public/web.atomos.yaml)):
+
+```
+$ atomos validate docs/listings/refused/public/web.atomos.yaml
+? failed
+Validate docs/listings/refused/public/web.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables                                             [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[finding-not-acknowledged]: docs/listings/refused/public/web.atomos.yaml: warning[reached-from-the-internet] holds the build until it is acknowledged
+                                   --> docs/listings/refused/public/web.atomos.yaml, line 21, services.speaks
+                                    = the service "console" speaks to the internet what has no business there (services.speaks) -- administration/9090 on tcp/9090 (line 21): an administration interface, the first thing every scanner tries -- a WireGuard access keeps it off the internet altogether
+                                    = severity: high -- what is at stake on the machine, against its project's scale
+                                    = mend it -- docs/warnings/reached-from-the-internet.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+                                        acknowledge:
+                                          - warning: reached-from-the-internet
+                                            subject: service console
+                                            digest: 359151ade0142cf68cb33729245e29753610f0297aba0bf6357a2f58499758aa
+                                            because: <why it is right anyway>
+```
+
 ## Not yet implemented
 
 The installer's screens and the version management commands are named in

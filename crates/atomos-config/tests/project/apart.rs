@@ -30,7 +30,7 @@ services:
   - name: files
     package: samba
     command: [/usr/sbin/smbd, --foreground]
-    ports: [tcp/445]
+    speaks: [smb]
     reachable_from: [lan]
 ";
 
@@ -58,7 +58,7 @@ fn the_provider_lets_a_client_through_to_what_a_machine_opens_and_to_nothing_els
             protocol: Protocol::Tcp,
             port: 445,
             source: None,
-            because: "service files, which this file asked for".to_owned(),
+            because: "service files (smb), which this file asked for".to_owned(),
         }]
     );
     // Only the provider lets anybody through: the server itself lets
@@ -346,7 +346,7 @@ fn a_network_s_ceilings_hold_what_its_clients_start_to_a_machine_of_the_project(
     assert!(named(&held, "gw").networks[0].connections.is_some());
     let silent = NAS.replace(
         "services:\n  - name: files\n    package: samba\n    command: [/usr/sbin/smbd, \
-         --foreground]\n    ports: [tcp/445]\n    reachable_from: [lan]\n",
+         --foreground]\n    speaks: [smb]\n    reachable_from: [lan]\n",
         "",
     );
     let Err(atomos_config::error::Error::Contradiction(refused)) =
