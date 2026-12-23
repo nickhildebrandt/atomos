@@ -8,8 +8,9 @@
 //!
 //! It is made whole, from every module at once, and refused whole: two
 //! modules under one name, an `after` list that names a module that is not
-//! there, and lists that go round in a circle are each an error of making
-//! it. A registry that exists is one that has an order, so asking for the
+//! there, lists that go round in a circle, and migrations the modules
+//! declare that do not hold together ([`crate::migration::check`]) are each
+//! an error of making it. A registry that exists is one that has an order, so asking for the
 //! order cannot fail -- and nothing that asks for it has a failure to pass
 //! over (decision 0159).
 //!
@@ -26,6 +27,7 @@ use std::collections::BTreeMap;
 use atomos_config::schema::Config;
 use atomos_graph::{Builder, Relation};
 
+use crate::migration::check::{self, Finding};
 use crate::module::{Module, Runs};
 
 /// The modules available to a build, in the order their steps run.
@@ -84,6 +86,20 @@ pub enum Error {
         paths(.0)
     )]
     Cycles(Vec<Cycle>),
+
+    /// The modules' migrations do not hold together: each finding with its
+    /// rule and the line that declares it.
+    #[error("the modules' migrations do not hold together:\n{}", said(.0))]
+    Migrations(Vec<Finding>),
+}
+
+/// Each finding on a line of its own.
+fn said(findings: &[Finding]) -> String {
+    findings
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Each cycle's path, in words, back to where it started.
@@ -113,6 +129,7 @@ impl Registry {
     /// [`Error::Unregistered`] if a module's `after` list names one that is
     /// not among them, and [`Error::Cycles`] if the lists go round, each
     /// naming what is involved rather than reporting that sorting failed.
+    /// [`Error::Migrations`] if their migrations do not hold together.
     pub fn new(modules: Vec<Box<dyn Module>>) -> Result<Self, Error> {
         let mut by_name: BTreeMap<&'static str, Box<dyn Module>> = BTreeMap::new();
         for module in modules {
@@ -127,6 +144,15 @@ impl Registry {
             for &predecessor in module.after() {
                 builder.edge(id, Relation::OrderedAfter, predecessor, "");
             }
+        }
+        let findings = check::findings(
+            &by_name
+                .iter()
+                .map(|(&id, module)| (id, module.migrations()))
+                .collect(),
+        );
+        if !findings.is_empty() {
+            return Err(Error::Migrations(findings));
         }
         let graph = builder.build().map_err(Error::Unregistered)?;
         let order = graph.order(Relation::orders).map_err(|error| {
