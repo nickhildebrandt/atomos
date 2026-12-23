@@ -296,28 +296,57 @@ fn beneath(link: &str, place: &str) -> bool {
     })
 }
 
-/// The regular files of the tree `revision` names, or of the index where
-/// it names none: each file's object and path, in the order of their paths.
+/// The regular files and the symbolic links of the tree `revision` names,
+/// or of the index where it names none: each one's object and path, in
+/// the order of their paths -- a link's object the path it points at, so
+/// that a fold which changes only where a link points is compared as a
+/// change of its text.
 ///
 /// # Errors
 ///
 /// Git could not be asked, refused, or answered out of its form.
 pub fn files(root: &Path, revision: Option<&str>) -> Result<Vec<(String, String)>, Error> {
     let arguments = arguments(revision, &[""]);
-    listing(&asked(root, &arguments, None)?, &arguments)
+    listing(
+        &asked(root, &arguments, None)?,
+        &arguments,
+        &[REGULAR, EXECUTABLE, LINK],
+    )
 }
 
+/// The mode Git records a regular file with.
+const REGULAR: &str = "100644";
+
+/// The mode Git records an executable file with.
+const EXECUTABLE: &str = "100755";
+
+/// The mode Git records a symbolic link with.
+const LINK: &str = "120000";
+
 /// `listed`, Git's answer to `arguments` in the form of `ls-files --stage
-/// -z`, read: each regular file's object and path.
+/// -z`, read: the object and path of each entry of one of the modes
+/// `kept`.
 ///
 /// # Errors
 ///
 /// An answer out of that form.
-fn listing(listed: &[u8], arguments: &[&str]) -> Result<Vec<(String, String)>, Error> {
-    staged(listed).map_err(|source| Error::Malformed {
-        asked: format!("git {}", arguments.join(" ")),
-        source,
-    })
+fn listing(
+    listed: &[u8],
+    arguments: &[&str],
+    kept: &[&str],
+) -> Result<Vec<(String, String)>, Error> {
+    entries(listed)
+        .map(|entries| {
+            entries
+                .into_iter()
+                .filter(|(mode, _, _)| kept.contains(&mode.as_str()))
+                .map(|(_, object, path)| (object, path))
+                .collect()
+        })
+        .map_err(|source| Error::Malformed {
+            asked: format!("git {}", arguments.join(" ")),
+            source,
+        })
 }
 
 /// `listed`, Git's answer to `arguments` in the form of `ls-files --stage
@@ -413,7 +442,7 @@ pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::T
     use std::os::unix::fs::DirBuilderExt as _;
     let staged = listed(root, None, places)?;
     unhidden(root, None, places, &staged, true)?;
-    let listed: Vec<u8> = listing(&staged, &arguments(None, places))?
+    let listed: Vec<u8> = listing(&staged, &arguments(None, places), &[REGULAR, EXECUTABLE])?
         .into_iter()
         .flat_map(|(_, path)| path.into_bytes().into_iter().chain([0]))
         .collect();
@@ -554,7 +583,7 @@ pub enum Malformed {
 pub fn staged(listed: &[u8]) -> Result<Vec<(String, String)>, Malformed> {
     Ok(entries(listed)?
         .into_iter()
-        .filter(|(mode, _, _)| matches!(mode.as_str(), "100644" | "100755"))
+        .filter(|(mode, _, _)| [REGULAR, EXECUTABLE].contains(&mode.as_str()))
         .map(|(_, object, path)| (object, path))
         .collect())
 }
@@ -569,7 +598,7 @@ pub fn staged(listed: &[u8]) -> Result<Vec<(String, String)>, Malformed> {
 pub fn linked(listed: &[u8]) -> Result<Vec<String>, Malformed> {
     Ok(entries(listed)?
         .into_iter()
-        .filter(|(mode, _, _)| mode == "120000")
+        .filter(|(mode, _, _)| mode == LINK)
         .map(|(_, _, path)| path)
         .collect())
 }
@@ -906,10 +935,15 @@ mod tests {
 
     #[test]
     fn a_listing_or_a_batch_out_of_its_form_is_refused_with_what_was_asked() {
-        let listed = super::listing(b"100644 aaaa 0\tx\0", &["ls-files"]).expect("read");
+        let listed = super::listing(
+            b"100644 aaaa 0\tx\x00120000 bbbb 0\ty\0",
+            &["ls-files"],
+            &[super::REGULAR],
+        )
+        .expect("read");
         assert_eq!(listed, [("aaaa".to_owned(), "x".to_owned())]);
         let refused =
-            super::listing(b"garbage\0", &["ls-tree", "-r", "HEAD"]).expect_err("refused");
+            super::listing(b"garbage\0", &["ls-tree", "-r", "HEAD"], &[]).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             "Git's answer to git ls-tree -r HEAD is not in its form"
@@ -972,6 +1006,23 @@ mod tests {
             super::objects(root, &asked).expect("read"),
             [b"staged".to_vec(), b"elsewhere".to_vec()]
         );
+        // A link is listed with them, its object the path it points at: a
+        // fold that changes only that is a change of its text.
+        std::os::unix::fs::symlink("crates/x/src/lib.rs", root.join("pointer")).expect("linked");
+        git(&["add", "pointer"]);
+        let files = super::files(root, None).expect("listed");
+        let (object, _) = files
+            .iter()
+            .find(|(_, path)| path == "pointer")
+            .expect("the link listed");
+        assert_eq!(
+            super::objects(root, std::slice::from_ref(object)).expect("read"),
+            [b"crates/x/src/lib.rs".to_vec()]
+        );
+        assert!(matches!(
+            super::files(&root.join("nowhere"), None),
+            Err(Error::Asked(_) | Error::Refused { .. })
+        ));
         assert_eq!(
             super::objects(root, &[]).expect("none"),
             Vec::<Vec<u8>>::new()

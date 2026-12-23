@@ -51,7 +51,7 @@ const PARAGRAPH: &str = "\u{a7}3";
 
 /// Where the repository's Rust is: the workspace's crates, and the fuzz
 /// project's targets, every file its manifest builds.
-const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
+const PLACES: &[&str] = crate::RUST_SOURCES;
 
 /// Where `unsafe` may be written, the granted exceptions (§3, §15.1): a
 /// file, or every file under a directory -- an entry ending in `/`.
@@ -603,12 +603,21 @@ pub(crate) fn unread(tree: &Tree, rule: &'static str) -> Option<Finding> {
     })
 }
 
-/// Every symbolic link under `places`, found for `rule`: the compiler
-/// follows a link to a Rust file, one to a directory -- a module beneath it
-/// -- and one to any file a `#[path]` names alike, and no rule reads what it
+/// Every symbolic link under `places`, or that is one of them or stands
+/// above one, found for `rule`: the compiler follows a link to a Rust file,
+/// one to a directory -- a module beneath it, or every crate beneath it --
+/// and one to any file a `#[path]` names alike, and no rule reads what it
 /// points at.
 pub(crate) fn links(tree: &Tree, places: &[&str], rule: &'static str) -> Vec<Finding> {
-    tree.links_under(places)
+    tree.links_under(&[""])
+        .filter(|link| {
+            places.iter().any(|place| {
+                link.starts_with(place)
+                    || place
+                        .strip_prefix(*link)
+                        .is_some_and(|below| below.starts_with('/'))
+            })
+        })
         .map(|link| Finding {
             path: link.to_owned(),
             line: 0,
@@ -619,10 +628,17 @@ pub(crate) fn links(tree: &Tree, places: &[&str], rule: &'static str) -> Vec<Fin
         .collect()
 }
 
+/// Every symbolic link among the repository's Rust, as the rule finds it:
+/// below the crates' and the fuzz targets' sources, or one of those places
+/// itself or above it.
+pub(crate) fn linked(tree: &Tree) -> Vec<Finding> {
+    links(tree, PLACES, PARAGRAPH)
+}
+
 /// Every place in `tree` that breaks the rule: each file by itself, and the
 /// tree's uses against its lifts.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let mut findings = links(tree, PLACES, PARAGRAPH);
+    let mut findings = linked(tree);
     findings.extend(unread(tree, PARAGRAPH));
     // The first use and the first lift of the tree, by path and place.
     let mut first_use = None;
@@ -665,8 +681,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ALLOWLIST, DENY_ROOTS, LIFTED_ELSEWHERE, LINKED, OUTSIDE, RULE, UNDENIED, UNFORBIDDEN,
-        UNJUSTIFIED, UNLIFTED, UNUSED, check, counted, is_allow_site, is_allowlisted,
+        ALLOWLIST, DENY_ROOTS, LIFTED_ELSEWHERE, LINKED, OUTSIDE, PARAGRAPH, RULE, UNDENIED,
+        UNFORBIDDEN, UNJUSTIFIED, UNLIFTED, UNUSED, check, counted, is_allow_site, is_allowlisted,
         is_crate_root, is_justified, lexed,
     };
     use crate::Tree;
@@ -702,6 +718,36 @@ mod tests {
             counted.forbids,
             counted.denies,
         )
+    }
+
+    /// Verifies: REQ-CI-28. Technique: equivalence partitioning over where
+    /// a link stands to the crates' and the fuzz targets' sources --
+    /// beneath them, one of them, above one, beside them with a name they
+    /// begin with, elsewhere. Oracle: specification -- the compiler and
+    /// rustfmt follow the first three, each a finding of the rule's.
+    #[test]
+    fn a_link_beneath_at_or_above_the_sources_is_found_and_none_beside() {
+        let mut tree = Tree::new();
+        for link in [
+            "crates",
+            "crates/atomos-a/src/sys",
+            "fuzz",
+            "fuzz/targets",
+            "fuzzy",
+            "crates-old",
+            "docs/linked",
+        ] {
+            tree.insert_link(link);
+        }
+        let found: Vec<(String, &str)> = crate::linked_sources(&tree)
+            .into_iter()
+            .map(|finding| (finding.path, finding.rule))
+            .collect();
+        assert_eq!(
+            found,
+            ["crates", "crates/atomos-a/src/sys", "fuzz", "fuzz/targets"]
+                .map(|link| (link.to_owned(), PARAGRAPH))
+        );
     }
 
     // Partition by the kind of finding (§3's five requirements, the stage's

@@ -70,6 +70,11 @@ pub trait Directory: sealed::Sealed {
     /// is.
     #[doc(hidden)]
     fn raw_directory(self) -> RawFd;
+
+    /// `call` made with the directory as `atomos-syscall-process` takes
+    /// one: borrowed, or none for the working directory.
+    #[doc(hidden)]
+    fn with_borrowed<T>(self, call: impl FnOnce(Option<BorrowedFd<'_>>) -> T) -> T;
 }
 
 mod sealed {
@@ -83,6 +88,10 @@ impl<T: AsFd + ?Sized> Directory for &T {
     fn raw_directory(self) -> RawFd {
         self.as_fd().as_raw_fd()
     }
+
+    fn with_borrowed<U>(self, call: impl FnOnce(Option<BorrowedFd<'_>>) -> U) -> U {
+        call(Some(self.as_fd()))
+    }
 }
 
 impl sealed::Sealed for BorrowedFd<'_> {}
@@ -91,6 +100,10 @@ impl Directory for BorrowedFd<'_> {
     fn raw_directory(self) -> RawFd {
         self.as_raw_fd()
     }
+
+    fn with_borrowed<T>(self, call: impl FnOnce(Option<BorrowedFd<'_>>) -> T) -> T {
+        call(Some(self))
+    }
 }
 
 impl sealed::Sealed for CurrentDirectory {}
@@ -98,6 +111,10 @@ impl sealed::Sealed for CurrentDirectory {}
 impl Directory for CurrentDirectory {
     fn raw_directory(self) -> RawFd {
         libc::AT_FDCWD
+    }
+
+    fn with_borrowed<T>(self, call: impl FnOnce(Option<BorrowedFd<'_>>) -> T) -> T {
+        call(None)
     }
 }
 
@@ -136,7 +153,9 @@ pub fn openat(
     })
 }
 
-/// `openat2(2)`: [`openat`], walking the path as `resolve` says.
+/// `openat2(2)`: [`openat`], walking the path as `resolve` says -- the
+/// call `atomos-syscall-process` makes, beneath this crate, where the CI's
+/// driver makes it too (decision 0200).
 ///
 /// # Errors
 ///
@@ -148,13 +167,15 @@ pub fn openat2(
     mode: Mode,
     resolve: ResolveFlags,
 ) -> Result<OwnedFd, Errno> {
-    // `struct open_how`: the flags, the mode, how to resolve.
-    let how = [
-        u64::from(flags.bits()),
-        u64::from(mode.bits()),
-        resolve.bits(),
-    ];
-    path.with_c_str(|path| raw::fs::openat2(directory.raw_directory(), path, &how))
+    let how = atomos_syscall_process::fs::OpenHow {
+        flags: flags.bits(),
+        mode: mode.bits(),
+        resolve: resolve.bits(),
+    };
+    path.with_c_str(|path| {
+        directory
+            .with_borrowed(|directory| atomos_syscall_process::fs::openat2(directory, path, how))
+    })
 }
 
 /// `mkdirat(2)`: a directory made.
@@ -584,6 +605,24 @@ mod tests {
             .map(drop),
             Err(Errno::LOOP)
         );
+        // Each directory a call takes: a borrowed descriptor, and the
+        // working directory, from which an absolute path is walked.
+        super::openat2(
+            root.as_fd(),
+            "inner",
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+            ResolveFlags::BENEATH,
+        )
+        .expect("beneath a borrowed descriptor");
+        super::openat2(
+            super::CWD,
+            directory.path().join("inner").as_path(),
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+            ResolveFlags::empty(),
+        )
+        .expect("from the working directory");
         // In its root, "/" is the directory itself.
         let inside = super::openat2(
             &root,
@@ -650,22 +689,6 @@ mod tests {
                 AtFlags::empty()
             ),
             Err(Errno::NOENT)
-        );
-    }
-
-    #[test]
-    fn openat2_s_how_is_the_kernel_s_open_how() {
-        use std::mem::{offset_of, size_of};
-
-        use linux_raw_sys::general::open_how;
-        assert_eq!(size_of::<open_how>(), size_of::<[u64; 3]>());
-        assert_eq!(
-            [
-                offset_of!(open_how, flags),
-                offset_of!(open_how, mode),
-                offset_of!(open_how, resolve)
-            ],
-            [0, 8, 16]
         );
     }
 

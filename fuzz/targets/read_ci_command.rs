@@ -33,7 +33,7 @@ use atomos_ci::hardware::capture::{FRAMES, TOPICS};
 use atomos_ci::hardware::{self, CLAIMS};
 use atomos_ci::model::Stage;
 use atomos_ci::schedule;
-use atomos_ci::snapshot::adopted::{self, Given};
+use atomos_ci::snapshot::adopted::Given;
 use atomos_ci::task::{Command, read_command, read_setup};
 use atomos_ci::tools::scope;
 use atomos_frametrace::marker::Marker;
@@ -191,7 +191,10 @@ fn exercise(data: &[u8]) {
                     &schedule::ADVISORY_SNAPSHOT,
                     "only the advisories take one"
                 );
-                assert!(adopted::is_release(&release), "a release is three numbers");
+                assert!(
+                    atomos_toolchain_file::is_release(&release),
+                    "a release is three numbers"
+                );
             }
         }
     }

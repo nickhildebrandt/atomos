@@ -11,8 +11,17 @@
 //! ([`crate::repository::scratch`]), and hands them that: a manifest, a
 //! lock or `deny.toml` changed and not staged, a file not tracked, or a
 //! configuration of Cargo's in the working tree -- or one another user
-//! wrote above the shared `/tmp` -- reaches no job, and what is staged is judged although the working tree no longer
-//! says it.
+//! wrote above the shared `/tmp` -- reaches no job, and what is staged is
+//! judged although the working tree no longer says it. What chooses the
+//! programs a job runs is read before any is started: every configuration
+//! of Cargo's, by the one reader of Cargo's configuration, and the
+//! toolchain's pin, `rust-toolchain.toml`, by the one reader of the pin
+//! (`atomos_toolchain_file`), beside which the index may hold no other
+//! toolchain file rustup obeys. One refused, and no job starts a program;
+//! else each runs cargo under the release the pin names
+//! ([`Program::under_release`]), over the toolchain rustup handed the
+//! driver. What chose the driver's own toolchain, when rustup started it
+//! by the working tree's pin, no job can ask: it ran before any.
 //!
 //! - **the rules** of `atomos-conformance`'s set [`Set::Deps`](atomos_conformance::Set::Deps)
 //!   over the manifests, the locks and `deny.toml` ([`crate::rules`]);
@@ -70,6 +79,8 @@ const GRAPH_PLACES: &[&str] = &[
     ":(glob)crates/*/ATTRIBUTION.md",
     ":(glob)**/.cargo/config",
     ":(glob)**/.cargo/config.toml",
+    ":(glob)**/rust-toolchain",
+    ":(glob)**/rust-toolchain.toml",
 ];
 
 /// A job of the deps stage's own, beside its rules: each started by the
@@ -138,7 +149,7 @@ pub fn run(
         Job::Deny { fuzz } => deny(root, cargo, log, fuzz, advisories.is_ok()),
         Job::Audit => audit(root, cargo, log, advisories),
         Job::Machete => machete(root, cargo, log),
-        Job::Features => features(root, log),
+        Job::Features => features(root, cargo, log),
     }
 }
 
@@ -154,13 +165,29 @@ pub const EXPORTED: &[&str] = &[
     ":(glob)**/*.rs",
     "deny.toml",
     DENY_SHIPPED,
-    "rust-toolchain.toml",
+    PIN,
     atomos_cargo::resolved::PATH,
 ];
 
-/// The places of the index Cargo's configuration is read from: wherever
-/// it stands, since any cargo run below it would take it.
-const CONFIGURATIONS: &[&str] = &[":(glob)**/.cargo/config", ":(glob)**/.cargo/config.toml"];
+/// The toolchain's pin, which names the release every job runs cargo, the
+/// compiler and the tools of.
+const PIN: &str = "rust-toolchain.toml";
+
+/// The names of the files rustup takes a toolchain from: the nearest
+/// above the directory a program starts in, and of two in one directory
+/// the one without an extension.
+const TOOLCHAIN_FILES: [&str; 2] = ["rust-toolchain", "rust-toolchain.toml"];
+
+/// The places of the index read before any job starts a program: Cargo's
+/// configuration, wherever it stands, since any cargo run below it would
+/// take it, and every toolchain file, wherever it stands, since any
+/// program rustup starts below it would run its toolchain.
+const HELD: &[&str] = &[
+    ":(glob)**/.cargo/config",
+    ":(glob)**/.cargo/config.toml",
+    ":(glob)**/rust-toolchain",
+    ":(glob)**/rust-toolchain.toml",
+];
 
 /// Why a job's files could not be handed to Cargo and the tools.
 #[derive(Debug, thiserror::Error)]
@@ -175,6 +202,13 @@ enum Unexported {
         .0.join(", ")
     )]
     Configured(Vec<String>),
+    /// The toolchain's pin the index holds is refused, or there is none,
+    /// or another toolchain file stands beside it.
+    #[error(
+        "no program is run under a toolchain the pin does not name as a release: {}",
+        .0.join("; ")
+    )]
+    Unpinned(Vec<String>),
 }
 
 /// Each configuration of Cargo's `tree` holds that the one reader of
@@ -207,44 +241,111 @@ fn configured(tree: &Tree) -> Vec<(&str, String)> {
         .collect()
 }
 
+/// The release of Rust's the toolchain's pin `tree` holds names, read by
+/// the one reader of the pin; or each finding why it names none, or why
+/// the tree is held to no one toolchain: the pin refused, not there, no
+/// UTF-8 or a symbolic link, and each other toolchain file it holds.
+/// rustup's proxies -- `cargo` and every tool run as its subcommand -- run
+/// the toolchain of the nearest toolchain file above where they start: a
+/// `path` would run a directory's programs as Cargo, unread and unsigned,
+/// a name other than a release a toolchain the machine links anywhere, and
+/// a second file the toolchain it names wherever it stands (§2). Without a
+/// pin, rustup runs whatever the machine takes by default, which is not
+/// the toolchain the tree is held to.
+fn pinned(tree: &Tree) -> Result<String, Vec<String>> {
+    let read = match tree.file(PIN).map(std::str::from_utf8) {
+        Some(Ok(text)) => atomos_toolchain_file::read(text).map_err(|why| atomos_error::said(&why)),
+        Some(Err(_)) => {
+            Err("is no UTF-8, the one encoding rustup reads a toolchain file in".to_owned())
+        }
+        None if tree.links_under(&[PIN]).next().is_some() => {
+            Err("is a symbolic link, which rustup follows and no rule reads".to_owned())
+        }
+        None => Err(
+            "is not in the index, and rustup would run whichever toolchain the machine \
+             takes by default"
+                .to_owned(),
+        ),
+    };
+    let mut found: Vec<String> = read
+        .as_ref()
+        .err()
+        .map(|why| format!("{PIN}, {why} (§2)"))
+        .into_iter()
+        .collect();
+    let others: BTreeSet<&str> = tree
+        .under(&[""])
+        .map(|(path, _)| path)
+        .chain(tree.links_under(&[""]))
+        .filter(|path| *path != PIN)
+        .filter(|path| TOOLCHAIN_FILES.contains(&path.rsplit('/').next().unwrap_or(path)))
+        .collect();
+    found.extend(others.into_iter().map(|path| {
+        format!(
+            "{path}, a toolchain file beside {PIN}, the one pin: rustup runs the toolchain it \
+             names for every program started at or below its directory, before the pin, and no \
+             rule reads it (§2)"
+        )
+    }));
+    match read {
+        Ok(release) if found.is_empty() => Ok(release),
+        _ => Err(found),
+    }
+}
+
+/// What a job is handed: the index's files, and the cargo to run over
+/// them.
+struct Exported {
+    /// The index's files Cargo and the tools read, written out.
+    files: tempfile::TempDir,
+    /// The job's cargo, run under the release the pin names alone.
+    cargo: Program,
+}
+
 /// The index's files Cargo and the tools read, written out of the
 /// repository at `root` for a job ([`crate::repository::export`]), in the
-/// person's own cache ([`crate::repository::scratch`]) -- unless a
-/// configuration of Cargo's among them is refused, under which Cargo and
-/// the tools would run.
-fn exported(root: &Path) -> Result<tempfile::TempDir, Unexported> {
-    let refused: Vec<String> = configured(&crate::repository::index(root, CONFIGURATIONS)?)
+/// person's own cache ([`crate::repository::scratch`]), and `cargo` held to
+/// the release the toolchain's pin names -- unless a configuration of
+/// Cargo's among them is refused, under which Cargo and the tools would
+/// run, or the toolchain's pin, which names their release ([`pinned`]).
+fn exported(root: &Path, cargo: &Program) -> Result<Exported, Unexported> {
+    let held = crate::repository::index(root, HELD)?;
+    let refused: Vec<String> = configured(&held)
         .into_iter()
         .map(|(path, _)| path.to_owned())
         .collect();
     if !refused.is_empty() {
         return Err(Unexported::Configured(refused));
     }
+    let release = pinned(&held).map_err(Unexported::Unpinned)?;
     let within = crate::repository::scratch(&|name| std::env::var_os(name))
         .ok_or(crate::repository::Error::Placeless)?;
-    Ok(crate::repository::export(root, EXPORTED, &within)?)
+    Ok(Exported {
+        files: crate::repository::export(root, EXPORTED, &within)?,
+        cargo: cargo.clone().under_release(&release),
+    })
 }
 
 /// The graph job's reading of the repository at `root`: the index under
-/// its places, and its files written out for Cargo -- none where a
-/// configuration of Cargo's it holds is refused: Cargo answers under every
-/// configuration of its own above where it runs, so that what it resolves
-/// would be that configuration's doing, and the configuration is the one
-/// cause to name.
-fn graphed(root: &Path) -> Result<(Tree, Option<tempfile::TempDir>), Unexported> {
+/// its places, and what a job is handed -- nothing where a configuration of
+/// Cargo's it holds is refused, or the toolchain's pin: Cargo answers under
+/// every configuration of its own above where it runs, and is the cargo of
+/// the release the pin names, so that what it resolves would be their
+/// doing, and they are the one cause to name.
+fn graphed(root: &Path, cargo: &Program) -> Result<(Tree, Option<Exported>), Unexported> {
     let tree = crate::repository::index(root, GRAPH_PLACES)?;
-    let files = if configured(&tree).is_empty() {
-        Some(exported(root)?)
+    let files = if configured(&tree).is_empty() && pinned(&tree).is_ok() {
+        Some(exported(root, cargo)?)
     } else {
         None
     };
     Ok((tree, files))
 }
 
-/// The index read under `places`, and its files for Cargo written out.
-fn read(root: &Path, places: &[&str]) -> Result<(Tree, tempfile::TempDir), Unexported> {
+/// The index read under `places`, and what a job is handed.
+fn read(root: &Path, places: &[&str], cargo: &Program) -> Result<(Tree, Exported), Unexported> {
     let tree = crate::repository::index(root, places)?;
-    exported(root).map(|files| (tree, files))
+    exported(root, cargo).map(|files| (tree, files))
 }
 
 /// A tool's job that could not begin: the index could not be written out
@@ -301,7 +402,7 @@ impl Said {
 #[must_use]
 pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     let mut said = Said::default();
-    let (tree, files) = match graphed(root) {
+    let (tree, files) = match graphed(root, cargo) {
         Ok(read) => read,
         Err(error) => {
             said.fail(atomos_error::said(&error));
@@ -311,22 +412,30 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     for (_, finding) in configured(&tree) {
         said.fail(finding);
     }
+    for finding in pinned(&tree).err().unwrap_or_default() {
+        said.fail(finding);
+    }
     if files.is_none() {
         said.note(
-            "what Cargo resolves is not asked while a configuration of its own is refused: it would answer under it",
+            "what Cargo resolves is not asked while a configuration of its own or the toolchain's pin is refused: it would answer under them",
         );
     }
     let root = files.as_ref().map_or_else(
         || root.to_owned(),
-        |files| std::fs::canonicalize(files.path()).unwrap_or_else(|_| files.path().to_owned()),
+        |Exported { files, .. }| {
+            std::fs::canonicalize(files.path()).unwrap_or_else(|_| files.path().to_owned())
+        },
     );
-    let asked = if files.is_some() {
-        vec![("workspace", root.clone()), ("fuzz", root.join("fuzz"))]
-    } else {
-        Vec::new()
-    };
+    let asked = files
+        .as_ref()
+        .map_or_else(Vec::new, |Exported { cargo, .. }| {
+            vec![
+                ("workspace", root.clone(), cargo),
+                ("fuzz", root.join("fuzz"), cargo),
+            ]
+        });
     let mut graphs: Vec<(&str, Metadata)> = Vec::new();
-    for (name, directory) in asked {
+    for (name, directory, cargo) in asked {
         match metadata::asked(&directory, name, cargo) {
             Ok(mut metadata) => {
                 for package in &mut metadata.packages {
@@ -518,7 +627,7 @@ fn debian(tree: &Tree, workspace: &Metadata, said: &mut Said) {
 #[must_use]
 pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
     let mut said = Said::default();
-    let (tree, files) = match read(root, SHIPPED_PLACES) {
+    let (tree, Exported { files, cargo }) = match read(root, SHIPPED_PLACES, cargo) {
         Ok(read) => read,
         Err(error) => {
             said.fail(atomos_error::said(&error));
@@ -653,7 +762,7 @@ fn tool(program: &Program, mut log: File, what: &str) -> Outcome {
 /// are not.
 #[must_use]
 pub fn deny(root: &Path, cargo: &Program, log: File, fuzz: bool, advisories: bool) -> Outcome {
-    let files = match exported(root) {
+    let Exported { files, cargo } = match exported(root, cargo) {
         Ok(files) => files,
         Err(error) => return unexported(log, &error),
     };
@@ -700,7 +809,7 @@ pub fn audit(
 ) -> Outcome {
     match snapshot {
         Ok(current) => {
-            let files = match exported(root) {
+            let Exported { files, cargo } = match exported(root, cargo) {
                 Ok(files) => files,
                 Err(error) => return unexported(log, &error),
             };
@@ -733,7 +842,7 @@ pub fn audit(
 /// dependency is named by its key, as every member names it.
 #[must_use]
 pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
-    let files = match exported(root) {
+    let Exported { files, cargo } = match exported(root, cargo) {
         Ok(files) => files,
         Err(error) => return unexported(log, &error),
     };
@@ -751,17 +860,17 @@ pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
 }
 
 /// The resolved features' job, over the repository at `root`: what Cargo
-/// resolves in each build root of the index's files written out, held byte
-/// for byte to the file the cache epochs read there ([`crate::features`];
-/// decision 0159's amendment of 2026-12-22, §13).
+/// resolves in each build root of the index's files written out, `cargo`
+/// asked, held byte for byte to the file the cache epochs read there
+/// ([`crate::features`]; decision 0159's amendment of 2026-12-22, §13).
 #[must_use]
-pub fn features(root: &Path, log: File) -> Outcome {
-    let files = match exported(root) {
+pub fn features(root: &Path, cargo: &Program, log: File) -> Outcome {
+    let Exported { files, cargo } = match exported(root, cargo) {
         Ok(files) => files,
         Err(error) => return unexported(log, &error),
     };
     let mut said = Said::default();
-    match crate::features::check(files.path()) {
+    match crate::features::check(files.path(), &cargo) {
         Ok(held) => said.note(held),
         Err(error) => said.fail(atomos_error::said(&error)),
     }

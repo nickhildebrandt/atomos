@@ -51,8 +51,8 @@ const PARAGRAPH: &str = "R6.5";
 /// The allow-list, from the repository's root.
 const LIST: &str = "ci/gtk-macros.tsv";
 
-/// Where the Rust files held to the list are.
-const SOURCES: &[&str] = &["crates/", "fuzz/targets/"];
+/// Where the Rust files held to the list are: all of the repository's.
+const SOURCES: &[&str] = crate::RUST_SOURCES;
 
 /// What the rule reads: the sources and the list.
 const PLACES: &[&str] = &["crates/", "fuzz/targets/", LIST];

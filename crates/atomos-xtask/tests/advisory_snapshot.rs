@@ -33,8 +33,8 @@ mkdir -p "$db/advisory-db-0123456789abcdef/crates"
 
 /// `cargo audit`'s stand-in: the index entry of every crate of the lock
 /// `--file` names, where cargo keeps it under `CARGO_HOME`, and the Rust
-/// release it was run with -- or, told so, none, and a failure, as a run
-/// without the network ends.
+/// release it was run with and whether rustup may install one -- or, told
+/// so, none, and a failure, as a run without the network ends.
 const AUDIT: &str = r#"#!/bin/sh
 while [ $# -gt 0 ]; do
     [ "$1" = --file ] && lock=$2
@@ -44,7 +44,7 @@ if [ -n "$STAND_IN_OFFLINE" ]; then
     echo "error: couldn't fetch the index" >&2
     exit 1
 fi
-echo "$RUSTUP_TOOLCHAIN" >"$CARGO_HOME/release"
+echo "$RUSTUP_TOOLCHAIN $RUSTUP_AUTO_INSTALL" >"$CARGO_HOME/release"
 cache="$CARGO_HOME/registry/index/index.crates.io-1949cf8c6b5b557f/.cache"
 sed -n 's/^name = "\(.*\)"$/\1/p' "$lock" | while read -r name; do
     mkdir -p "$cache/st/an" && echo "$name" >"$cache/st/an/$name"
@@ -231,7 +231,7 @@ fn the_refresh_keeps_the_index_entries_the_yanked_check_reads() {
     assert_eq!(entry(&place, calloop), "calloop\n");
     assert_eq!(
         entry(&place, "release"),
-        "1.100.1\n",
+        "1.100.1 0\n",
         "fetched with the release pinned"
     );
     assert_eq!(kept(&place), std::slice::from_ref(&first));
@@ -246,7 +246,7 @@ fn the_refresh_keeps_the_index_entries_the_yanked_check_reads() {
     assert_eq!(status, 0, "{said}");
     let second = linked(&place);
     assert_ne!(second, first);
-    assert_eq!(entry(&place, "release"), "1.100.1\n");
+    assert_eq!(entry(&place, "release"), "1.100.1 0\n");
     let mut both = vec![first.clone(), second.clone()];
     both.sort();
     assert_eq!(kept(&place), both, "the entries before are kept");
@@ -268,7 +268,7 @@ fn the_refresh_keeps_the_index_entries_the_yanked_check_reads() {
             && recorded.contains("name = \"rug\"\nversion = \"1.29.0\""),
         "{recorded}"
     );
-    assert_eq!(entry(&place, "release"), "1.101.0\n");
+    assert_eq!(entry(&place, "release"), "1.101.0 0\n");
     let third = linked(&place);
     let mut last = vec![second.clone(), third.clone()];
     last.sort();
