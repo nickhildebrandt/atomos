@@ -19,6 +19,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The settings daemon's backlight, the oracle of the brightness slider's
+# property: a percent shown is asked back without a drift.
+atomos-settingsd = { workspace = true }
 proptest = { workspace = true }
 
 [lints]
