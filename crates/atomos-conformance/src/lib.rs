@@ -82,6 +82,10 @@
 //!   one but `atomos_ci::process`, the exception's one module; and their
 //!   tests make a program's command only through `atomos_testkit::run`
 //!   (§7, as Clippy holds the workspace) ([`programs`](self)).
+//! - **§3**, one file starts a transient unit: the Console's host
+//!   service's `shell.rs` alone names the client of systemd's manager's
+//!   `start_transient_unit`, and that client alone writes the method's
+//!   name, `StartTransientUnit` ([`transient`](self)).
 //! - **§8**, every internal link, anchor, reference and reference definition
 //!   of every page resolves ([`documents`]).
 //! - **§6a**, every entry of the warnings' catalogue has its page, listed in
@@ -136,6 +140,7 @@ mod records;
 pub mod secret_scan;
 mod secrets;
 pub mod syntax;
+mod transient;
 mod unsafety;
 mod yaml_corpus;
 
@@ -356,6 +361,7 @@ pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
     programs::RULE,
+    transient::RULE,
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
@@ -483,6 +489,7 @@ mod tests {
                 "\u{a7}5d rule 24",
                 "\u{a7}5d rule 25",
                 "\u{a7}15.15",
+                "\u{a7}3 transient units",
                 "\u{a7}5d.32",
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",

@@ -31,6 +31,9 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The person's service manager asked, through the one client of systemd's
+# manager.
+atomos-systemd-client = { workspace = true }
 # A shell's unit named by random bytes written as hexadecimal (decision
 # 0053).
 hex = { workspace = true }

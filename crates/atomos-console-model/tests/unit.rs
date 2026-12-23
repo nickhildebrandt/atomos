@@ -3,12 +3,16 @@
 //! The units the Console and its host service hold each other to (R22.35):
 //! the one named, not transient, its file and every drop-in the image's.
 
-use atomos_console_model::unit::{self, Refusal, Unit};
+use atomos_console_model::unit::{self, Refusal};
+use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
 
 /// The unit `id` as the image installs it, read from `fragment`.
 fn installed(id: &str, fragment: &str) -> Unit {
     Unit {
         id: id.to_owned(),
+        load_state: LoadState::Loaded,
+        active_state: ActiveState::Active,
+        sub_state: "running".to_owned(),
         transient: false,
         fragment: fragment.to_owned(),
         drop_ins: vec!["/usr/lib/systemd/user/service.d/10-timeout-abort.conf".to_owned()],
@@ -100,7 +104,7 @@ fn a_unit_the_person_could_have_made_or_changed_is_refused() {
         "the unit \"atomos-console-host.service\" is not the one the image installed"
     );
     assert_eq!(
-        unit::console(&Unit::default()).map_err(|refusal| refusal.to_string()),
+        unit::console(&installed("", "")).map_err(|refusal| refusal.to_string()),
         Err("the unit \"\" is not the Console's app unit".to_owned())
     );
 }

@@ -439,9 +439,6 @@ BREAKERS=(
     "check_no_external_commands|breaker_commands_in_a_body|-|crates/atomos-alpha/src/lib.rs:2 invokes an external command"
     "check_no_external_commands|breaker_commands_libc_renamed|-|crates/atomos-alpha/src/lib.rs:1 invokes an external command"
     "check_no_external_commands|breaker_commands_attribute_in_a_string|-|crates/atomos-alpha/src/lib.rs:3 invokes an external command"
-    "check_no_external_commands|breaker_commands_transient_unit|-|crates/atomos-alpha/src/lib.rs:2 asks the service manager to start a program"
-    "check_no_external_commands|breaker_commands_transient_unit_in_files|-|crates/atomos-files/src/launcher.rs:3 asks the service manager to start a program"
-    "check_no_external_commands|breaker_commands_transient_unit_in_shell|-|crates/atomos-shell/src/launch.rs:3 asks the service manager to start a program"
     "check_test_levels|breaker_test_levels_moved|-|crates/atomos-modules/src is not there"
     "check_schema_words|breaker_schema_words_moved|-|crates/atomos-config/src/schema is not there"
     "check_field_kinds|breaker_field_kinds_moved|-|crates/atomos-config/src/schema is not there"
@@ -1547,8 +1544,9 @@ check_dependency_direction() {
         # And the machine's /etc/passwd and /etc/group, read by the one
         # reader of the account databases (decision 0290): an owner named.
         # And RFC 9535's JSONPath, the query of an answer the prober asks
-        # (decision 0288).
-        "atomos-testd: atomos-accounts atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-jsonpath"
+        # (decision 0288). And systemd's manager, asked on the system bus
+        # through atomos's one client of it (D-20261223-0653).
+        "atomos-testd: atomos-accounts atomos-cryptography atomos-dbus atomos-systemd-client atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-jsonpath"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -1556,7 +1554,7 @@ check_dependency_direction() {
         # nothing from the build side; and NetworkManager and systemd asked
         # over D-Bus through atomos's own client (decision 0150); and which
         # system unit asks it, by the asker's pidfd (decision 0216).
-        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-secret atomos-peer"
+        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-systemd-client atomos-error atomos-secret atomos-peer"
         # The dynamic DNS client (decision 0038): its update and its
         # signature's framing by DNS's one codec (decision 0271).
         "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret"
@@ -1566,7 +1564,7 @@ check_dependency_direction() {
         # throttle (decision 0270); nothing from the build side.
         # And the persons' lines of /etc/passwd, read by the one reader of
         # the account databases (decision 0290).
-        "atomos-login: atomos-accounts atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-password-policy atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret"
+        "atomos-login: atomos-accounts atomos-cryptography atomos-dbus atomos-systemd-client atomos-error atomos-journal atomos-password-policy atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret"
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side. A zone's answer read by
@@ -1598,7 +1596,7 @@ check_dependency_direction() {
         # buses it serves and calls over, the power service's Varlink, what
         # it says, its version, the poll(2) and timer it waits on, and
         # ext-idle-notify-v1's generated client; nothing from the build side.
-        "atomos-settingsd: atomos-dbus atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-wayland-protocols"
+        "atomos-settingsd: atomos-dbus atomos-systemd-client atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-wayland-protocols"
         # The one permission model (decision 0274): a vocabulary, a table's
         # format and a decision, which the build and every mediator share;
         # the one reader of an app's unit, which a person's unit is not.
@@ -1658,7 +1656,7 @@ check_dependency_direction() {
         # (decision 0216), systemd's manager asked over D-Bus to power the
         # machine off at an empty battery (roadmap M22.73), and its version;
         # nothing from the build side.
-        "atomos-power: atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-peer atomos-dbus"
+        "atomos-power: atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-systemd-client"
         # DHCPv4 and the IPv4 address a link learns (decision 0137): the
         # codec, the client, the option policy, conflict detection and
         # link-local, shared by the Network Manager's engines, the test
@@ -1803,6 +1801,12 @@ check_dependency_direction() {
         # nothing else, so that every program that links no GLib -- the
         # keyring, a broker -- may reach it.
         "atomos-dbus: atomos-syscall atomos-syscall-process"
+        # systemd's service manager as atomos asks it (D-20261223-0653):
+        # its calls, typed answers and unit paths over atomos-dbus alone,
+        # the one crate that names org.freedesktop.systemd1, so that every
+        # program asking the manager -- a service, the compositor, the
+        # Console -- asks it through the one client.
+        "atomos-systemd-client: atomos-dbus"
         # The weather forecasts of a desktop machine (decision 0206): MET
         # Norway's over atomos's HTTPS, served over Varlink, its caller named
         # by atomos-peer (decision 0216). And its persons' lines of
@@ -2071,7 +2075,7 @@ check_dependency_direction() {
         "atomos-graphics: atomos-syscall"
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
         "atomos-wayland: atomos-cryptography atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
-        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-palette atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer atomos-kiosk-options"
+        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-palette atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-systemd-client atomos-error atomos-syscall-process atomos-peer atomos-kiosk-options"
         # The Wayland protocols' code, checked in (roadmap M22.74): the
         # generator adopted from wayland-scanner, its pins read as every
         # YAML file of the project is and their XML held to its SHA-256;
@@ -2159,18 +2163,20 @@ check_dependency_direction() {
         "atomos-files-model: atomos-confinement atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
         "atomos-files-thumbnailer: atomos-confinement atomos-files-model"
         "atomos-files: atomos-activation atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
-        # The Console (roadmap M22.24): the model on nothing of this
-        # project; the host's service, which starts the person's shell
-        # outside the app's sandbox, on the model, the D-Bus client of the
-        # programs without GLib (decision 0150), the journal and the
+        # The Console (roadmap M22.24): the model on the systemd client
+        # alone, whose unit a tab's process runs in it reads; the host's
+        # service, which starts the person's shell outside the app's
+        # sandbox, on the model, the D-Bus client of the programs without
+        # GLib (decision 0150) and the systemd client, the journal and the
         # kernel's interface, which opens the pseudo-terminal, and the name
         # of a shell's unit, defined in atomos-peer beside the reader the
         # portal tells a terminal's shell by (decision 0227); and the
-        # program on the model and the kit -- never on the service, which
-        # it reaches over the session bus.
-        "atomos-console-model:"
-        "atomos-console-host: atomos-console-model atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process"
-        "atomos-console: atomos-console-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-syscall atomos-version"
+        # program on the model and the kit, and on the systemd client's
+        # calls, which it sends over GDBus as their messages' bytes -- never
+        # on the service, which it reaches over the session bus.
+        "atomos-console-model: atomos-systemd-client"
+        "atomos-console-host: atomos-console-model atomos-dbus atomos-systemd-client atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process"
+        "atomos-console: atomos-console-model atomos-dbus atomos-systemd-client atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-syscall atomos-version"
         # The Camera: the model on the desktop's message type alone, the
         # program GPL as it ports GNOME Camera, on the desktop kit; its
         # gallery opens a capture by the one launcher (decision 0239).
@@ -3308,17 +3314,6 @@ check_no_external_commands() {
     local testing_path="crates/atomos-cli/src/testing/qemu.rs"
     local testing_programs='Command::new\((QEMU|SWTPM|SWTPM_SETUP)\)'
 
-    # The Console's host-spawn service (§3's clause for it, the rulebook's
-    # R22.34): the person's service manager starts a shell -- the person's
-    # login shell, or the command the Console was asked to run -- as a
-    # transient unit of the person's own, for a caller R22.35 admits. No
-    # program starts it: the service asks the manager over the bus, in one
-    # file, by the method's one constant there. Any other source of a
-    # build that names the method -- the call, or its name to call it by --
-    # is refused, as a way to start a program that §3's pattern cannot see.
-    local host_spawn_path="crates/atomos-console-host/src/shell.rs"
-    local host_spawn_pattern='StartTransientUnit|start_transient_unit'
-
     ask_breakers check_no_external_commands || return
     local build_paths=0
     while IFS= read -r file; do
@@ -3345,14 +3340,6 @@ check_no_external_commands() {
         if ! code="$(production_code "$file")"; then
             fail "$relpath could not be read as the build compiles it (§3)"
             continue
-        fi
-        if [ "$relpath" != "$host_spawn_path" ]; then
-            while IFS=: read -r line text; do
-                [ -z "$line" ] && continue
-                fail "$relpath:$line asks the service manager to start a program (§3)"
-                note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
-                action "a transient unit is started in $host_spawn_path alone, for a caller R22.35 admits"
-            done < <(grep -nE "$host_spawn_pattern" <<<"$code")
         fi
         # What a use declaration brings in that starts a program, under its
         # name or another, and the C library under another name, whose
@@ -3483,30 +3470,6 @@ rust_imports() {
 # raw string holds a brace, which once held the module open to the end; and
 # the review's three of 2026-12-21: a use in a function's body, the C library
 # under another name, and a string saying #[cfg(test)] before a module.
-# The host-spawn service's method named outside its one file: a program
-# started by the service manager, which no pattern of a command sees.
-breaker_commands_transient_unit() {
-    mkdir -p "$1/crates/atomos-alpha/src"
-    printf '/// The manager starts it.\npub const START: &str = "StartTransientUnit";\n' \
-        >"$1/crates/atomos-alpha/src/lib.rs"
-    check_no_external_commands
-}
-# Files opens a file in an app by D-Bus activation (decision 0238), never
-# by a unit of its own making: the method named in its launcher is seen.
-breaker_commands_transient_unit_in_files() {
-    mkdir -p "$1/crates/atomos-files/src"
-    printf '//! A launcher.\n/// The manager starts it.\npub const START: &str = "StartTransientUnit";\n' \
-        >"$1/crates/atomos-files/src/launcher.rs"
-    check_no_external_commands
-}
-# The shell's dock and search launch by D-Bus activation too (decision
-# 0238): the method named in the shell's launch module is seen.
-breaker_commands_transient_unit_in_shell() {
-    mkdir -p "$1/crates/atomos-shell/src"
-    printf '//! A launch.\n/// The manager starts it.\npub const START: &str = "StartTransientUnit";\n' \
-        >"$1/crates/atomos-shell/src/launch.rs"
-    check_no_external_commands
-}
 breaker_commands_alias() {
     mkdir -p "$1/crates/atomos-alpha/src"
     printf 'use std::process::{Command as Run, Stdio};\npub fn f() {\n    let _ = Run::new("sh").stdin(Stdio::null());\n}\n' \

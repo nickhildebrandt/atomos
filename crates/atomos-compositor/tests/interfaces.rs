@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use atomos_compositor::capture;
 use atomos_compositor::headless::Headless;
-use atomos_compositor::interfaces::callers::{Callers, MANAGER, unit_path};
+use atomos_compositor::interfaces::callers::Callers;
 use atomos_compositor::interfaces::screenshot::{AREA, INTERFACE, SCREEN};
 use atomos_compositor::interfaces::{
     self, INTROSPECTION, Interfaces, JUDGED_WITHIN, JUDGING, NAME, PATH,
@@ -36,6 +36,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_peer::{Roots, UserUnit, group_of};
+use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 
@@ -88,7 +89,7 @@ const SHADOWED: Unit = Unit {
 };
 
 /// The person's service manager of the test's own: it holds
-/// [`MANAGER`] and, while it answers, says every unit is `unit`.
+/// systemd's name and, while it answers, says every unit is `unit`.
 struct Manager {
     connection: Connection,
     unit: Unit,
@@ -103,7 +104,7 @@ impl Manager {
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("a manager");
         // `DO_NOT_QUEUE`, and the name taken.
         let taken = connection
-            .request_name(MANAGER, 4, PATIENCE)
+            .request_name("org.freedesktop.systemd1", 4, PATIENCE)
             .expect("asked for the name");
         assert_eq!(taken, 1, "the manager's name taken");
         Self {
@@ -148,6 +149,8 @@ fn told(question: &Message, unit: &Unit) -> Message {
     .expect("as");
     let entries = [
         ("Id", Value::from("atomos-asking.service")),
+        ("LoadState", Value::from("loaded")),
+        ("SubState", Value::from("running")),
         ("Transient", Value::Boolean(unit.transient)),
         ("FragmentPath", Value::from(unit.fragment)),
         ("DropInPaths", drop_ins.into()),
@@ -967,7 +970,7 @@ fn a_caller_in_a_unit_made_at_run_time_or_read_from_outside_usr_is_denied() {
         let asked = place.manager().asked.pop().expect("the manager asked");
         assert_eq!(
             asked.path().map(ToString::to_string),
-            Some(unit_path("atomos-asking.service"))
+            Some(UnitPath::of("atomos-asking.service").to_string())
         );
         assert_eq!(place.interfaces.judging(), 0);
     }
@@ -981,7 +984,7 @@ fn with_no_manager_on_the_bus_every_privileged_call_is_denied() {
     assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
     assert!(
         text.starts_with(&format!(
-            "the bus named no manager of {sender}'s unit atomos-asking.service: org.freedesktop.DBus.Error.NameHasNoOwner: "
+            "the bus named no manager of {sender}'s unit atomos-asking.service: the call was refused as org.freedesktop.DBus.Error.NameHasNoOwner: "
         )),
         "{text}"
     );

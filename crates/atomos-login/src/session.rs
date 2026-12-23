@@ -17,19 +17,11 @@
 
 use std::time::Duration;
 
-use atomos_dbus::connection::{Connection, Error, REPLY_TIMEOUT};
-use atomos_dbus::message::Message;
+use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
+use atomos_systemd_client::Error;
+use atomos_systemd_client::manager::{self, Mode};
 
 use crate::caller::session_unit;
-
-/// systemd's name on the bus.
-const SYSTEMD: &str = "org.freedesktop.systemd1";
-
-/// Its object.
-const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
-
-/// Its manager's interface.
-const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 
 /// How long systemd is waited on: it answers with the job at once, before
 /// the unit has started. Every D-Bus library's patience by default,
@@ -56,11 +48,8 @@ pub struct Systemd {
 impl Sessions for Systemd {
     fn start(&self, account: &str) -> Result<(), Error> {
         let mut connection = Connection::open(&self.address, PATIENCE)?;
-        let call = Message::method_call(SYSTEMD_PATH, "StartUnit")?
-            .with_interface(MANAGER)?
-            .with_destination(SYSTEMD)?
-            .with_body(vec![session_unit(account).into(), "replace".into()])?;
-        connection.call(&call, PATIENCE)?;
+        manager::start_unit(&session_unit(account), Mode::Replace)?
+            .on(&mut connection, PATIENCE)?;
         Ok(())
     }
 }

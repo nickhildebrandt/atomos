@@ -403,14 +403,15 @@ plan](docs/desktop/ports/console.md)). The Console is confined like every
 app of the atomos Desktop, and a shell started inside its confinement would
 be confined with it, so the person's shell is started outside, as a unit of
 the person's own service manager: `atomos-console-host` asks systemd over
-the bus to start a transient unit (`StartTransientUnit`), and systemd starts
-it as it starts every unit. Nothing on the machine is hoped for: the program
-is the person's shell as their session names it (`$SHELL` in their service
+the bus to start a transient unit (`StartTransientUnit`, the typed
+`start_transient_unit` of the one client of systemd's manager,
+`atomos-systemd-client`), and systemd starts it as it starts every unit.
+Nothing on the machine is hoped for: the program is the person's shell as their session names it (`$SHELL` in their service
 manager's environment, `/bin/sh` where it names none), or the command the
 Console was asked to run, and the service starts neither itself. The clause
 is as narrow as the call: one file asks for it, the service's `shell.rs`,
-by the method's one constant there; the service asks only for a caller the
-person's service manager places in the Console's app unit,
+by the client's function, which the client alone makes the method of; the
+service asks only for a caller the person's service manager places in the Console's app unit,
 `app-de.ts13.atomos.Console.service` (decision 0239), which the image installed -- not transient, its unit file and every drop-in
 under `/usr` (R22.35) -- and the Console hands its terminal only to the
 service the manager places in the service's own unit, installed alike. It
@@ -433,14 +434,18 @@ rule rather than an aspiration: libc's `system` and `popen` among them;
 `posix_spawn` and `pidfd_spawn` too, but in the two files of `atomos-syscall`
 that make the call, the one launcher of `atomos-confinement` and the
 compositor's shell supervisor (§15.16) that ask it;
-the service manager's `StartTransientUnit`, but in the host-spawn service's
-`shell.rs`;
 and each under whatever name a `use` declaration brings it in by -- a group
 spanning lines, a glob of its module, a declaration in a function's body,
 the C library itself under another name, an `extern crate` included. Test code is a crate's
 `tests/` and `benches/` and a `#[cfg(test)]` module, read as the compiler
 reads comments and literals, not a directory named `tests` anywhere else;
 its breakers hold each way around it the research of 2026-12-20 found (§10).
+The `lint` stage holds the host-spawn clause as a positive set
+(`atomos-conformance`'s rule `§3 transient units`): the files of the
+crates' code that name the client's `start_transient_unit` -- a call, a
+path, an import under any name, a macro's tokens -- are exactly the
+service's `shell.rs`, and the files that write the method's name,
+`StartTransientUnit`, are exactly the client's `src/manager.rs`.
 The `unsafe` stage verifies that
 `#![forbid(unsafe_code)]` is present in every crate root except the six
 exceptions' seven crates; that each of them carries `#![deny(unsafe_code)]`;
@@ -1005,6 +1010,7 @@ can test.
 | `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
+| `atomos-systemd-client` | systemd's service manager as atomos asks it over D-Bus: each method of org.freedesktop.systemd1 atomos calls, as a message and the typed reading of its answer for any transport, its units' properties and signals typed, a unit's object path escaped once, and its refusals as errors |
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
@@ -1146,6 +1152,16 @@ inherited from the workspace, each by the crate it is:
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
+- `atomos-systemd-client` depends on `atomos-dbus`, whose messages,
+  values and connections its calls are made of and its answers read
+  from, and on nothing else of this project. It holds the one copy of
+  `org.freedesktop.systemd1`'s names, private to it, its calls carried
+  by whichever connection a caller holds -- the system bus and the
+  manager's private socket; and the person's bus only until the person's
+  units move to the system manager (D-20261223-0822, the block
+  12-appunits), after which no call of it is made there -- so that no
+  program names systemd's interface again (decision 0150;
+  D-20261223-0653).
 - `atomos-bus` depends on `atomos-dbus`, whose codec reads and writes every
   message it routes, on `atomos-syscall` and `atomos-syscall-process`,
   whose sockets, credentials and wait it runs on and whose error number
@@ -1198,7 +1214,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-wayland`, whose protocol it serves, `atomos-event-loop`,
   `atomos-error`, `atomos-journal`, `atomos-syscall` and
   `atomos-syscall-process`; on `atomos-dbus`, which it speaks to logind
-  and to the session's bus through; on `atomos-peer`, by which it
+  and to the session's bus through; on `atomos-systemd-client`, by whose
+  calls it asks the person's service manager which unit a caller runs in
+  and to stop the graphical session at its end -- the person's manager
+  until the person's units move to the system manager (D-20261223-0822,
+  the block 12-appunits); on `atomos-peer`, by which it
   judges every caller of its privileged interfaces by the pidfd the bus
   hands over (decision 0219); on `atomos-motion`, whose duration and
   curves its overview and a capture's flash move by, as the apps do
@@ -1357,8 +1377,10 @@ inherited from the workspace, each by the crate it is:
   the error number they fail with, on
   `atomos-varlink`, over which it serves `org.atomos.Power`, on
   `atomos-peer`, by which it names who connected (decision 0216), on
-  `atomos-dbus`, over which it asks systemd's manager on its private
-  socket to power the machine off at an empty battery (roadmap M22.73),
+  `atomos-dbus`, whose connection reaches systemd's manager on its
+  private socket, and on `atomos-systemd-client`, by whose call it asks
+  that manager to power the machine off at an empty battery (roadmap
+  M22.73),
   and on `atomos-version` (decision 0202). It runs on the target, the one
   writer of the knobs its profiles set, and nothing from the build side
   reaches it.
@@ -1808,9 +1830,13 @@ inherited from the workspace, each by the crate it is:
   too, whose numbers it counts with, the Archive Manager's on
   `atomos-archive`, the formats it reads and writes (decision 0135), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
-  places they both show (decision 0206), and the System Monitor's and the
+  places they both show (decision 0206), the System Monitor's and the
   polkit agent's on `atomos-accounts`, the one reader of the account
-  databases' lines, by which they name a user (decision 0290) --
+  databases' lines, by which they name a user (decision 0290), and the
+  Console's on `atomos-systemd-client`, whose one `Unit` -- what systemd's
+  manager says of a unit -- it judges the host service's unit and a
+  caller's by, one type and not a second of the model's own
+  (D-20261223-0653) --
   what the app knows without a screen, tested to every line and fuzzed --
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
@@ -1819,7 +1845,11 @@ inherited from the workspace, each by the crate it is:
   about dialog shows, on `atomos-journal`, whose priorities its lines
   carry, and on `atomos-error`, whose one form it says an error in (§5d
   rule 39); where it launches an app, on `atomos-activation`, the one
-  launcher of D-Bus activation, on GLib and GIO alone (decision 0239); an
+  launcher of D-Bus activation, on GLib and GIO alone (decision 0239);
+  where it asks systemd's manager -- the Console, which asks the person's
+  manager which unit its host service runs in -- on `atomos-systemd-client`
+  and `atomos-dbus`, the one client of the manager writing and reading the
+  message GDBus carries (decision 0150, amended 2026-12-23); an
   app whose data a system service of the lower layer holds, on
   `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
@@ -1847,7 +1877,9 @@ inherited from the workspace, each by the crate it is:
   library (§5d rule 4).
   The settings daemon of a person's session, `atomos-settingsd`, a program
   without GLib (decision 0215), depends on `atomos-dbus`, the buses it
-  serves and calls over, on `atomos-varlink`, the power service's socket,
+  serves and calls over, on `atomos-systemd-client`, by which it asks
+  systemd's manager whether the machine is virtual, on `atomos-varlink`,
+  the power service's socket,
   on `atomos-syscall`, whose `poll(2)` and timer it waits on, on
   `atomos-syscall-process` and `atomos-error`, the error numbers and the
   failures it says, on `atomos-wayland-protocols`, ext-idle-notify-v1's
@@ -5137,7 +5169,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15), the one file that starts a transient unit (§3) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
