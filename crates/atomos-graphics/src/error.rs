@@ -99,6 +99,11 @@ pub enum Error {
         /// `eglGetError`'s code.
         code: i32,
     },
+    /// The file a GBM display was to be made on is no DRM node: GBM makes
+    /// a device of any descriptor, and one of another file fails at its
+    /// first surface (GR-16).
+    #[error("the file a GBM device was to be made on is no DRM node")]
+    NoDrmNode,
     /// The GBM device could not be made on the DRM node.
     #[error("no GBM device could be made on the DRM node")]
     Device(#[source] std::io::Error),
@@ -283,6 +288,7 @@ mod tests {
             Error::NoConfig,
             Error::Context { code: 0x3006 },
             Error::Current { code: 0x3009 },
+            Error::NoDrmNode,
             Error::Device(std::io::Error::from_raw_os_error(19)),
             Error::GbmSurface {
                 size,
@@ -332,6 +338,7 @@ mod tests {
                 "no config of the display draws into a GBM surface of XRGB8888",
                 "the GLES context could not be made (EGL error 0x3006)",
                 "the GLES context could not be made current (EGL error 0x3009)",
+                "the file a GBM device was to be made on is no DRM node",
                 "no GBM device could be made on the DRM node",
                 "a GBM surface of 2x3 could not be made",
                 "the EGL surface on the GBM surface could not be made (EGL error 0x300b)",

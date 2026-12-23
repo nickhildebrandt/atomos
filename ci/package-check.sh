@@ -377,8 +377,17 @@ mkdir -p "$WORK/machine-in"
 cp "$package" "$REPO_ROOT/ci/package-machine.sh" "$WORK/machine-in/"
 cp -R "$REPO_ROOT/examples/ci" "$WORK/machine-in/ci"
 status=0
+# mmdebstrap runs with no descriptor inherited past standard error. apt
+# hands its hooks a pipe by number, which dash's `cat >&N` refuses past 9
+# ("Bad fd number", mmdebstrap's status 25), and every descriptor this
+# script inherits -- the CI driver's jobserver among them -- pushes that
+# pipe's number up: under `cargo xtask ci` it was 10 (2026-12-22; with
+# seven descriptors held open, 15, and failed so; with none, it passed).
 # shellcheck disable=SC2016 # expanded by the shell that runs each hook
-(cd "$WORK" && timeout "$MACHINE_WITHIN" mmdebstrap --mode=unshare --variant=apt --format=null \
+(cd "$WORK" && for descriptor in /proc/self/fd/*; do
+    descriptor=${descriptor##*/}
+    if [ "$descriptor" -gt 2 ]; then exec {descriptor}>&-; fi
+done && exec timeout "$MACHINE_WITHIN" mmdebstrap --mode=unshare --variant=apt --format=null \
     --customize-hook='copy-in machine-in /tmp' \
     --customize-hook='mv "$1/tmp/machine-in" "$1/tmp/package"' \
     --customize-hook='chroot "$1" sh /tmp/package/package-machine.sh install' \

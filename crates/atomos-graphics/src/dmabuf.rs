@@ -179,7 +179,7 @@ impl Importer {
     #[must_use]
     pub fn device(&self) -> Option<u64> {
         let display = self.context.display();
-        display.device.as_ref().and_then(|device| device.number)
+        display.device.as_ref().map(|device| device.number)
     }
 
     /// `dmabuf` as a texture of the renderer's, sampled where it lies.
