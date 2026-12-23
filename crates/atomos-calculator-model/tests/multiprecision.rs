@@ -45,11 +45,6 @@ fn golden() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/multiprecision/results.tsv")
 }
 
-/// Whether the run writes the golden instead of comparing with it.
-fn blessing() -> bool {
-    std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1")
-}
-
 /// A table's lines but its comments.
 fn uncommented(table: &str) -> impl Iterator<Item = &str> {
     table.lines().filter(|line| !line.starts_with('#'))
@@ -153,7 +148,7 @@ fn every_sampled_expression_gives_the_golden_result_to_the_bit() {
         .map(|row| (row, result_of(row, &units, &functions)))
         .collect();
     let path = golden();
-    if blessing() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         let mut text = HEADER.to_owned();
         for (row, result) in &made {
             for part in [row, "\t", result, "\n"] {

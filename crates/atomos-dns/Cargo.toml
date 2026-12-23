@@ -12,6 +12,9 @@ description = "DNS's wire format, read and written once (decision 0271): names w
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Whether the run compares with its golden files or blesses them: the one
+# reading of `ATOMOS_BLESS` (§5d rule 32).
+atomos-testkit = { workspace = true }
 # Messages and names written and read back, and any bytes read without a
 # panic (§7).
 proptest = { workspace = true }

@@ -927,7 +927,7 @@ pub(crate) fn golden_text(what: &str, case: &str, written: &str) {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden")
         .join(format!("{case}.txt"));
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("the golden directory");
         std::fs::write(&path, written).expect("the golden copy");
         return;

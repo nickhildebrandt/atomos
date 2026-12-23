@@ -202,7 +202,9 @@ atomos-oci = { workspace = true }
 atomos-pools = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
-# obligations); and a server an oracle starts, on a port proven its own.
+# obligations); a server an oracle starts, on a port proven its own; and
+# whether the run compares with its golden files or blesses them, the one
+# reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
 # The program the updates module writes for, whose own readers read the
 # settings and the administrators the module writes, and whose socket and

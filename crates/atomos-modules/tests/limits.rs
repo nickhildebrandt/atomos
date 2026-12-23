@@ -107,7 +107,7 @@ fn the_manual_s_table_of_limits_is_the_table_the_firewall_writes_from() {
         .find("\n\n")
         .map_or(said.len(), |blank| start + blank + 1);
     let generated = table_markdown();
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         let blessed = format!("{}{generated}{}", &said[..start], &said[end..]);
         std::fs::write(&page, blessed).expect("the manual's page written");
         return;

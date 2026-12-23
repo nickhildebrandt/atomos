@@ -39,7 +39,7 @@ fn kept(target: &str, seeds: &[(&str, Vec<u8>)]) {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fuzz/corpus")
         .join(target);
-    let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
+    let blessing = atomos_testkit::golden::Mode::asked().blesses();
     for (file, bytes) in seeds {
         let path = directory.join(file);
         if blessing {
