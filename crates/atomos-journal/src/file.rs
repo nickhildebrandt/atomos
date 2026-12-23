@@ -183,7 +183,7 @@ fn broken<T>(at: u64, why: impl Into<String>) -> Result<T, Broken> {
 /// nought beyond its end, and every other read is of a field whose object
 /// was checked to hold it.
 #[must_use]
-fn number<const N: usize>(bytes: &[u8], at: usize) -> u64 {
+pub(crate) fn number<const N: usize>(bytes: &[u8], at: usize) -> u64 {
     let mut field = [0u8; 8];
     if let Some(read) = at.checked_add(N).and_then(|end| bytes.get(at..end)) {
         field[..N].copy_from_slice(read);
@@ -214,7 +214,7 @@ fn valid_realtime(time: u64) -> bool {
 /// Whether `time` is a monotonic time a journal holds (`VALID_MONOTONIC`),
 /// and an epoch one of its tags does (`VALID_EPOCH`).
 #[must_use]
-fn valid_count(count: u64) -> bool {
+pub(crate) fn valid_count(count: u64) -> bool {
     count < 1 << 55
 }
 
@@ -578,7 +578,7 @@ impl Header {
     /// Where a data object's payload starts: after the tail entry array's
     /// offset and count in a compact file.
     #[must_use]
-    fn data_payload_offset(&self) -> u64 {
+    pub(crate) fn data_payload_offset(&self) -> u64 {
         if self.compact() { 72 } else { 64 }
     }
 
@@ -940,6 +940,8 @@ impl<'a> Object<'a> {
 
 /// The offsets of a data object's fields (`DataObject`).
 pub mod data {
+    /// `hash`.
+    pub const HASH: usize = 16;
     /// `next_hash_offset`.
     pub const NEXT_HASH_OFFSET: usize = 24;
     /// `next_field_offset`.

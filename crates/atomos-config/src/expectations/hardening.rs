@@ -312,6 +312,19 @@ pub const TIME_WAITER_EXPOSURE: u32 = 13;
 /// moving a weight needs, as the other ceilings do.
 pub const TIME_SERVER_EXPOSURE: u32 = 10;
 
+/// The ceiling for the journal's retention, `atomos-time-retain-journal.service`
+/// (decision 0295), on every machine: root, as journald's directories are
+/// root's, with no capability and no network, those directories all it
+/// writes, scoring 1.2 (systemd 257, `systemd-analyze security --offline`,
+/// 2026-12-23); 1.5 leaves the room a systemd update moving a weight needs,
+/// as the other ceilings do.
+pub const TIME_RETENTION_EXPOSURE: u32 = 15;
+
+/// The unit of the journal's retention (decision 0295).
+fn retention_unit() -> String {
+    format!("{}.service", crate::schema::journal::RETENTION)
+}
+
 /// The ceiling for the radio's supplicant, `wpa_supplicant`, in tenths: Debian's
 /// unit scores 9.6, root with everything root has; the drop-in brings it to
 /// 2.5 -- root still then, with the two network capabilities driving a radio
@@ -1077,6 +1090,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-time.service"),
     unprofiled("atomos-time-steer.service"),
     unprofiled("atomos-time-wait.service"),
+    unprofiled("atomos-time-retain-journal.service"),
     unprofiled(REALTIME_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled("smartmontools.service"),
@@ -1399,31 +1413,42 @@ const ONCE: [&str; 3] = [
 
 /// Whether `unit` runs once and ends: one of [`ONCE`], or a unit of the
 /// XDP ingress program's that loads or attaches it and is done (decision
-/// 0086), which `ingress:privilege_unheld` holds to having no process left.
+/// 0086), which `ingress:privilege_unheld` holds to having no process left;
+/// or the journal's retention, which its timer starts every hour.
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
+        || unit == retention_unit()
         || unit == atomos_ingress::program::UNIT
         || unit.starts_with("atomos-ingress@")
 }
 
-/// The daemons of Debian's this image runs under a drop-in of atomos's, and
-/// the ceiling each is held under (Q-091): the clock on every machine --
-/// the time service's units (decision 0207) -- its wait where anything can
-/// set the clock, its server where the machine serves time --, the network
-/// backend where there are networks, the resolver where one is served.
-fn confined(config: &Config) -> Vec<(String, u32)> {
+/// The time service's units on a machine of `config` and their ceilings
+/// (decision 0207): its steerer and synchronising process, and the journal's
+/// retention by the clock it set (decision 0295), everywhere; its wait where
+/// anything can set the clock, no unit elsewhere; its server where the
+/// machine serves time.
+fn timekeeping(config: &Config) -> Vec<(String, u32)> {
     use crate::schema::time::{SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT};
-    let mut daemons = vec![
+    let mut units = vec![
         (STEERER_UNIT.to_owned(), TIME_STEERER_EXPOSURE),
         (SYNCHRONISER_UNIT.to_owned(), TIME_SYNCHRONISER_EXPOSURE),
+        (retention_unit(), TIME_RETENTION_EXPOSURE),
     ];
-    // The wait, where anything can set the clock: no unit elsewhere.
     if crate::schema::time::settable(config) {
-        daemons.push((WAITER_UNIT.to_owned(), TIME_WAITER_EXPOSURE));
+        units.push((WAITER_UNIT.to_owned(), TIME_WAITER_EXPOSURE));
     }
     if crate::schema::time::serves(config) {
-        daemons.push((SERVER_UNIT.to_owned(), TIME_SERVER_EXPOSURE));
+        units.push((SERVER_UNIT.to_owned(), TIME_SERVER_EXPOSURE));
     }
+    units
+}
+
+/// The daemons of Debian's this image runs under a drop-in of atomos's, and
+/// the ceiling each is held under (Q-091): the clock on every machine --
+/// the time service's units ([`timekeeping`]) --, the network
+/// backend where there are networks, the resolver where one is served.
+fn confined(config: &Config) -> Vec<(String, u32)> {
+    let mut daemons = timekeeping(config);
     daemons.push((super::health::UNIT.to_owned(), SMART_EXPOSURE));
     // The keyring runs where there is a vault, which it opens at boot.
     if config.vault.is_some() {
@@ -1465,8 +1490,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             INGRESS_CLIENTS_EXPOSURE,
         ));
     }
-    // And the reflector's two instances, where anything is reflected
-    // (roadmap M5.68).
+    // And the reflector's two instances, where anything is reflected (roadmap M5.68).
     if !crate::reflection::pairs(config).is_empty() {
         daemons.push((
             crate::reflection::MDNS_UNIT.to_owned(),
