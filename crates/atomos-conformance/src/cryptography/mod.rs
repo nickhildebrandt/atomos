@@ -1428,9 +1428,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        Audit, BOUNDARY, CRATES, DEPENDENTS, Declaration, Dependency, EXCEPTIONS, Graph, Kind,
-        Node, POLICY, Package, Said, Unread, audit_paths, cryptographic, edges, exceptions, items,
-        quoted, unended,
+        AUDITOR, Audit, BOUNDARY, CRATES, DEPENDENTS, Declaration, Dependency, EXCEPTIONS, Graph,
+        Kind, Node, POLICY, Package, Said, Unread, audit_paths, cryptographic, edges, exceptions,
+        items, quoted, unended,
     };
     use crate::Tree;
 
@@ -2041,6 +2041,35 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification
+    /// (decisions 0074 and 0261).
+    /// The auditor, atomos-testd, may name the TLS checker's handshake, and
+    /// nothing is said of it; what else it names of cryptography is judged
+    /// as any member's naming.
+    #[test]
+    fn the_auditor_names_the_checker_s_handshake_and_is_judged_for_the_rest() {
+        let auditor = naming(
+            &[(
+                "crates/atomos-x/src/lib.rs",
+                "use atomos_cryptography::tls::audit::Met;\nfn f() { openssl::x(); }\n",
+            )],
+            &[],
+        );
+        let said = audited_shaped(&auditor, |package| AUDITOR.clone_into(&mut package.name))
+            .expect("read");
+        assert!(
+            !said
+                .iter()
+                .any(|line| line.contains("names atomos-cryptography's tls::audit")),
+            "{said:?}"
+        );
+        assert!(
+            said.iter()
+                .any(|line| line.starts_with("crates/atomos-x/src/lib.rs:2")),
+            "{said:?}"
+        );
+    }
+
+    /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification
     /// (`ci/cryptography.py`'s own cases, ported).
     /// `audit` is found under `tls` by a path, in a group, and every way
     /// `tls` could be named past this reading -- renamed or by a glob --
@@ -2066,6 +2095,14 @@ mod tests {
             ("use atomos_cryptography::tls::*;", true),
             ("use atomos_cryptography::tls::{Client, *};", true),
             ("use atomos_cryptography::tls::{self, Client};", false),
+            (
+                "use atomos_cryptography::tls::{client::{Client, Server}, audit};",
+                true,
+            ),
+            (
+                "use atomos_cryptography::tls::{client::{Client, Server}, Server};",
+                false,
+            ),
             ("fn f() { let tls = 1; }", false),
             ("fn f() { let audit = tls::Client::machine(); }", false),
             ("const W: &str = \"tls::audit\";", false),
