@@ -12,10 +12,12 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::mpsc;
+use std::time::Instant;
 
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::process::{PidfdFlags, Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
+use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
 
 #[test]
@@ -98,13 +100,9 @@ fn the_program_serves_its_socket_until_it_cannot_wait_on_it() {
     });
     // The first line the program says that `matches`, skipping others: a
     // run of failures is said at its 1st, 2nd, 4th... failure.
-    let seen = |matches: &dyn Fn(&str) -> bool| loop {
-        let line = said
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("a line in time");
-        if matches(&line) {
-            return line;
-        }
+    let seen = |matches: &dyn Fn(&str) -> bool| {
+        let until = Instant::now() + Timeout::Answer.duration();
+        said_lines::first_matching(&said, matches, until).expect("a matching line in time")
     };
 
     // This test is nobody's alarm service: refused, by what the machine

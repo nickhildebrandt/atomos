@@ -6822,7 +6822,9 @@ run together, the slowest first by the median of its last five passing times
 in the tier on the machine, one never timed before all of them, and as many
 at once as the machine has cores for, as the effect stage admits its tests
 by their memory: each program needs the most cores it kept busy in those
-runs -- its processes' CPU time over its wall time -- and the whole machine
+runs -- its processes' CPU time over its wall time -- and its share of the
+machine (the cores over the most programs at once, started once the one
+never measured before it has settled; decision 0144, amended 2026-12-23)
 where it never passed there, in any tree: a program is known by what it
 runs, not by the tree it was built in, so a tree's first gate runs side by
 side as its second does. The next that fits starts where the next in order

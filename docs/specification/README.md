@@ -1769,6 +1769,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/qemu/ | minor | CONTRIBUTING §7 | boots a machine and keeps what it said; it asserts nothing |
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
 | crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
+| crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
 | crates/atomos-testkit/src/served.rs | minor | Q-113 | a directory served to a machine |
 | crates/atomos-testkit/src/shallow.rs | minor | CONTRIBUTING §5d | a short directory of a test's own |
