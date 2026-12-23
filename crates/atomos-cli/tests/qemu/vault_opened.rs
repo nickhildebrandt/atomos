@@ -95,6 +95,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         !seen.iter().any(|saw| saw.starts_with("PAP ")),
         "the machine sent its password in the clear: {seen:?}"
     );
+    built_without_an_ordering_cycle(&said);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
@@ -139,6 +140,24 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     drop(machine);
 
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+}
+
+/// What the vaulted machine `said` as it booted holds no ordering cycle:
+/// systemd built the boot's transaction over the image's own units -- the
+/// keyring after the system bus and before `network-pre.target` among them
+/// -- without deleting a job to break one, which it says on the console
+/// (`systemd.journald.forward_to_console=1`) as "Found ordering cycle". That
+/// the directive is in force on the machine is the claim
+/// `vault:ordered_after_the_bus`, read back from its systemd; that it is
+/// written is the keyring module's goldens'. The order the units then started
+/// or stopped in is not asserted: the socket starts the bus long before the
+/// keyring is ready, so chance would give it too.
+fn built_without_an_ordering_cycle(said: &str) {
+    let cycles: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("ordering cycle"))
+        .collect();
+    assert_eq!(cycles, Vec::<&str>::new(), "{}", tail(said));
 }
 
 #[test]
