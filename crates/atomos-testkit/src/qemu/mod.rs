@@ -475,24 +475,50 @@ impl Machine {
     /// Where it was not started to be asked again ([`asked`]), or no
     /// round ended within `patience`.
     pub fn ask_again(&mut self, patience: Duration) -> String {
+        self.told("ask", round_in, patience)
+    }
+
+    /// Each place it writes to filled until a write is refused, held full --
+    /// a pool's room watch asked while it is -- and emptied, by its daemon
+    /// (docs/boot/testd.md, "Asked on its line"; Q-265): what it said of
+    /// each place, `TESTD full <place> <bytes>` or why after a tab, to its
+    /// `TESTD full done`.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`]), or the
+    /// daemon did not say it was done within `patience`.
+    pub fn filled(&mut self, patience: Duration) -> String {
+        self.told("full", filled_in, patience)
+    }
+
+    /// `line` told the daemon on its line, and what the machine said from
+    /// then that `answered` finds the whole answer in -- once it does,
+    /// within `patience`.
+    fn told(
+        &mut self,
+        line: &str,
+        answered: fn(&str) -> Option<&str>,
+        patience: Duration,
+    ) -> String {
         let from = self.said().len();
         std::io::Write::write_all(
             self.asked
                 .as_mut()
                 .expect("a machine started to be asked again: its ports hold qemu::asked"),
-            b"ask\n",
+            format!("{line}\n").as_bytes(),
         )
         .expect("the line to the daemon");
         let deadline = Instant::now() + patience;
         loop {
             let said = self.said();
-            if let Some(round) = said.get(from..).and_then(round_in) {
-                return round.to_owned();
+            if let Some(answer) = said.get(from..).and_then(answered) {
+                return answer.to_owned();
             }
             assert!(
                 Instant::now() < deadline,
                 "{}",
-                crate::timed::unanswered(patience, said.get(from..).unwrap_or_default())
+                crate::timed::unanswered(line, patience, said.get(from..).unwrap_or_default())
             );
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -1407,6 +1433,15 @@ fn connected(
             Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
         }
     }
+}
+
+/// What the daemon said of the places it filled in `said`: from its first
+/// `TESTD full ` line to its `TESTD full done` line, once that has ended.
+fn filled_in(said: &str) -> Option<&str> {
+    let from = said.find("TESTD full ")?;
+    let done = from + said[from..].find("TESTD full done")?;
+    let to = done + said[done..].find('\n')? + 1;
+    Some(&said[from..to])
 }
 
 /// The first round of answers in `said` that has ended: from the line that
@@ -2599,6 +2634,69 @@ mod tests {
                 ))
             );
             assert_eq!(failing(&[]), None);
+        }
+    }
+
+    mod told {
+        use std::io::{BufRead as _, Write as _};
+        use std::time::Duration;
+
+        use crate::qemu::filled_in;
+
+        #[test]
+        fn what_the_daemon_said_of_the_places_it_filled_is_read_to_its_done_s_line_end() {
+            let said = "[ 9.0] boot\nTESTD full upper 1048576\n[ 9.4] atomos-testd[1]: TESTD full \
+                        pool data at /srv\tnot full\nTESTD full done";
+            assert_eq!(filled_in(said), None, "its done line has not ended");
+            let ended = format!("{said}\n[ 9.5] after\n");
+            assert_eq!(
+                filled_in(&ended),
+                Some(
+                    "TESTD full upper 1048576\n[ 9.4] atomos-testd[1]: TESTD full pool data at \
+                     /srv\tnot full\nTESTD full done\n"
+                )
+            );
+            assert_eq!(filled_in("TESTD full done\n"), Some("TESTD full done\n"));
+            assert_eq!(filled_in("TESTD round 1\n"), None, "nothing filled");
+        }
+
+        #[test]
+        fn a_line_told_the_daemon_is_on_its_line_and_its_answer_read_from_after_it() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let mut machine = super::ended_before_its_line(temporary.path(), "TESTD full old\n");
+            let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
+            machine.asked = Some(ours);
+            let serial = machine.serial.clone();
+            // The daemon: reads what it is told, then says its answer on the
+            // console after what was said before.
+            let answering = std::thread::spawn(move || {
+                let mut heard = String::new();
+                std::io::BufReader::new(daemon)
+                    .read_line(&mut heard)
+                    .expect("a line told");
+                let mut console = std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&serial)
+                    .expect("the console");
+                console
+                    .write_all(b"TESTD full upper 7\nTESTD full done\n")
+                    .expect("said");
+                heard
+            });
+            let answer = machine.filled(crate::timeout::Timeout::Answer.duration());
+            assert_eq!(answering.join().expect("it answered"), "full\n");
+            // What was said before the line is no answer to it.
+            assert_eq!(answer, "TESTD full upper 7\nTESTD full done\n");
+        }
+
+        #[test]
+        #[should_panic(expected = "no answer to \"ask\" within")]
+        fn a_line_the_daemon_never_answers_ends_in_a_panic_that_says_which() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let mut machine = super::ended_before_its_line(temporary.path(), "");
+            let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
+            machine.asked = Some(ours);
+            let _ = machine.ask_again(Duration::ZERO);
         }
     }
 

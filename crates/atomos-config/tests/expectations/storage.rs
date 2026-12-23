@@ -165,7 +165,12 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
         let claim = claim(&expectations, id);
         assert_eq!(claim.origin.field, "pools.name", "{id}");
         match (id, &claim.breaker) {
-            ("storage:device_errors/data" | "storage:room/data", Breaker::Unbreakable(..)) => {}
+            // Shown failing on a machine of their own: a mirror started
+            // with a member absent, and a pool filled until its watch warns.
+            (
+                "storage:device_errors/data" | "storage:room/data",
+                Breaker::Unbreakable(atomos_config::expectations::Why::Elsewhere, why),
+            ) => assert!(why.contains("shown failing"), "{id}: {why}"),
             ("storage:scrubs/data" | "storage:trims/data", Breaker::Commands { breaks, .. }) => {
                 assert!(breaks.contains("ExecStart=/bin/false"), "{breaks}");
             }
