@@ -730,7 +730,14 @@ fn a_confined_helper_does_its_work_with_the_calls_its_list_allows() -> Result<()
             .wrapping_add(u64::from(request[at % REQUEST]));
     }
     if said != Some(format!("ok {expected}")) {
-        return Err(format!("the work said {said:?}").into());
+        // A helper that said nothing ended without a word: how it ended --
+        // a signal of its limits or its filter, or an exit of the probe's
+        // own -- is the cause, said with it rather than guessed later.
+        return Err(format!(
+            "the work said {said:?}, and the helper ended as {:?}",
+            probe.ended()
+        )
+        .into());
     }
     // It waits for its end, and is ended by the test, not by its filter.
     let ended = probe

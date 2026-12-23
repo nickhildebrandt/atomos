@@ -332,6 +332,22 @@ pub struct Pipeline {
     turn: Arc<Mutex<()>>,
 }
 
+/// A pipeline let go of stops: `GStreamer` expects elements in the `NULL`
+/// state before their last reference goes, and one freed while it plays is
+/// freed under its own streaming threads.
+impl Drop for Pipeline {
+    /// Stops as every stop does (`stop`, through `halt`): the state set to
+    /// `NULL` on `GStreamer`'s thread after a start under way, a start not
+    /// yet begun not begun, and the pipeline held by that change until it
+    /// is done. This is the floor, not the way to give a camera up: a video
+    /// recorded still is cut off unfinished here, which
+    /// [`Pipeline::retire`] finishes first -- the window retires its camera
+    /// as it goes, closed or destroyed.
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 impl std::fmt::Debug for Pipeline {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -339,14 +355,6 @@ impl std::fmt::Debug for Pipeline {
             .field("graph", &self.graph)
             .field("recording", &self.recording)
             .finish_non_exhaustive()
-    }
-}
-
-/// A pipeline let go stops: an element dropped while it plays would leave
-/// its streaming threads running on what is freed.
-impl Drop for Pipeline {
-    fn drop(&mut self) {
-        self.halt();
     }
 }
 
