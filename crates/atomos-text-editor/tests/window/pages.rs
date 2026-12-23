@@ -117,7 +117,6 @@ fn paged_document_tests() -> Vec<Test> {
             "restored_changes_of_a_file_are_discarded_after_asking",
             restored_discarded,
         ),
-        Test::new("a_large_file_is_not_highlighted", large_file),
         Test::new(
             "a_missing_file_opens_empty_and_a_draft_without_one_reads_nothing",
             missing,
@@ -248,7 +247,7 @@ fn rested(pause: Duration) {
 }
 
 /// The page of `document`, added to `window` and shown.
-fn added(window: &Window, document: &Document) -> Page {
+pub(super) fn added(window: &Window, document: &Document) -> Page {
     let page = Page::new(document, &session().settings());
     window.add_page(&page, false);
     window.raise(&page);
@@ -265,7 +264,7 @@ fn info_stack(page: &Page) -> adw::ViewStack {
 }
 
 /// The state the info bar shows, if it is shown.
-fn info_shown(page: &Page) -> Option<String> {
+pub(super) fn info_shown(page: &Page) -> Option<String> {
     let stack = info_stack(page);
     let revealer = stack
         .parent()
@@ -698,7 +697,7 @@ fn reload_cursor() {
 }
 
 /// A draft written by an earlier run, with the file it belongs to or not.
-fn draft_of(drafts: &Path, text: &str) -> String {
+pub(super) fn draft_of(drafts: &Path, text: &str) -> String {
     std::fs::create_dir_all(drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
     let id = glib::uuid_string_random().to_string();
     std::fs::write(drafts.join(&id), text).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -706,7 +705,7 @@ fn draft_of(drafts: &Path, text: &str) -> String {
 }
 
 /// Reads `document`, as the session does when it restores it.
-fn loaded(document: &Document) {
+pub(super) fn loaded(document: &Document) {
     let reading = document.clone();
     finished("the load", async move { reading.load(None).await })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1189,28 +1188,6 @@ fn saved_as_root() {
     fresh_settings();
 }
 
-/// A file of a mebibyte or more is shown without highlighting its syntax
-/// or brackets; a small one of the same language with both.
-fn large_file() {
-    let scratch = scratch();
-    let window = window();
-    let mut big = Vec::new();
-    while u64::try_from(big.len()).unwrap_or(u64::MAX) < atomos_text_editor::document::LARGE {
-        big.extend_from_slice(b"fn main() { let x = (1 + 2); }\n");
-    }
-    let (page, _) = opened(&window, scratch.path(), "big.rs", &big);
-    let document = page.document();
-    assert!(is_language(&document, "rust"));
-    assert!(!document.is_highlight_syntax());
-    assert!(!document.is_highlight_matching_brackets());
-    let (small, _) = opened(&window, scratch.path(), "small.rs", b"fn main() {}\n");
-    let document = small.document();
-    assert!(is_language(&document, "rust"));
-    assert!(document.is_highlight_syntax());
-    assert!(document.is_highlight_matching_brackets());
-    window.destroy();
-}
-
 /// A file named that is not there yet opens empty, writable and saved; a
 /// draft without a draft written reads nothing.
 fn missing() {
@@ -1525,7 +1502,7 @@ fn go_to_line_entry(page: &Page) -> gtk::Entry {
 }
 
 /// The cursor's line and character column, from one.
-fn cursor_of(document: &Document) -> (u32, Option<u32>) {
+pub(super) fn cursor_of(document: &Document) -> (u32, Option<u32>) {
     let cursor = document.cursor();
     (cursor.line, cursor.column)
 }

@@ -10,6 +10,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use crate::application::Windows;
+use crate::folder_pane::FolderPane;
 use crate::open_popover::OpenPopover;
 use crate::page::Page;
 use crate::statusbar::Statusbar;
@@ -23,6 +24,9 @@ pub struct Window {
     /// with them in a bottom sheet.
     #[template_child]
     pub(super) multi_layout: TemplateChild<adw::MultiLayoutView>,
+    /// The folder the window opened, as a tree.
+    #[template_child]
+    pub(super) folder_pane: TemplateChild<FolderPane>,
     /// Where the properties panel goes.
     #[template_child]
     pub(super) properties_box: TemplateChild<gtk::Box>,
@@ -53,6 +57,9 @@ pub struct Window {
     /// Where the visible document's file lies.
     #[template_child]
     pub(super) subtitle: TemplateChild<gtk::Label>,
+    /// The button that shows the folder pane, while there is a folder.
+    #[template_child]
+    pub(super) folder_button: TemplateChild<gtk::ToggleButton>,
     /// The button of the open popover.
     #[template_child]
     pub(super) open_button: TemplateChild<gtk::MenuButton>,
@@ -72,6 +79,12 @@ pub struct Window {
     /// The button that shows the properties.
     #[template_child]
     pub(super) properties_button: TemplateChild<gtk::ToggleButton>,
+    /// The wide layout's split of the folder pane and the rest.
+    #[template_child]
+    pub(super) folder_split: TemplateChild<adw::OverlaySplitView>,
+    /// The narrow layout's folder pane, over the text.
+    #[template_child]
+    pub(super) narrow_folder_split: TemplateChild<adw::OverlaySplitView>,
     /// The wide layout's split of text and properties.
     #[template_child]
     pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
@@ -98,6 +111,9 @@ pub struct Window {
     /// Whether the properties are shown.
     #[property(get, set = Self::set_show_properties, name = "show-properties")]
     pub(super) show_properties: Cell<bool>,
+    /// Whether the folder pane is shown.
+    #[property(get, set = Self::set_show_folder, name = "show-folder")]
+    pub(super) show_folder: Cell<bool>,
     /// The bindings and handlers on the visible page.
     pub(super) page_bindings: RefCell<Vec<glib::Binding>>,
     /// The handlers on the visible page and its document, which live as
@@ -127,6 +143,7 @@ impl ObjectSubclass for Window {
     type ParentType = adw::ApplicationWindow;
 
     fn class_init(class: &mut Self::Class) {
+        FolderPane::ensure_type();
         class.bind_template();
         super::actions::install(class);
     }
@@ -211,6 +228,17 @@ impl Window {
             self.split_view.set_show_sidebar(show);
             self.bottom_sheet.set_open(show);
             self.obj().notify_show_properties();
+        }
+    }
+
+    /// Shows or hides the folder pane, beside the text or over it as the
+    /// layout has it; shown only while the window has a folder.
+    fn set_show_folder(&self, show: bool) {
+        let show = show && self.folder_pane.folder().is_some();
+        if self.show_folder.replace(show) != show {
+            self.folder_split.set_show_sidebar(show);
+            self.narrow_folder_split.set_show_sidebar(show);
+            self.obj().notify_show_folder();
         }
     }
 }

@@ -11,6 +11,7 @@
 //! again are the page's, for they ask the person through dialogs.
 
 mod actions;
+mod autosave;
 mod imp;
 
 use adw::prelude::*;
@@ -19,7 +20,7 @@ use atomos_text_editor_model::{path, position};
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
-use crate::document::Document;
+use crate::document::{Document, LargeFileMode};
 use crate::messages::{self, filled, translated};
 use crate::page_settings::PageSettings;
 use crate::position_label::PositionLabel;
@@ -59,6 +60,19 @@ impl Page {
             .view
             .get_or_init(|| glib::Object::new::<SourceView>())
             .clone()
+    }
+
+    /// The overview map beside the text.
+    fn map(&self) -> &SourceMap {
+        let imp = self.imp();
+        imp.map.get_or_init(|| {
+            let map: SourceMap = glib::Object::builder()
+                .property("view", self.view())
+                .build();
+            map.set_hexpand(false);
+            imp.view_box.append(&map);
+            map
+        })
     }
 
     /// The position shown a moment after a jump, over the text's end.
@@ -122,10 +136,7 @@ impl Page {
         view.set_input_hints(gtk::InputHints::WORD_COMPLETION);
         imp.scroller.set_child(Some(&view));
 
-        let map: SourceMap = glib::Object::builder().property("view", &view).build();
-        map.set_hexpand(false);
-        imp.view_box.append(&map);
-        let _ = imp.map.set(map.clone());
+        let map = self.map().clone();
 
         self.position_label().set_visible(false);
         self.search_bar().attach(&view);
@@ -142,6 +153,7 @@ impl Page {
         self.update_title();
         self.update_position();
         self.update_info_bar();
+        self.update_large_file_mode();
     }
 
     /// Binds the page's settings onto the view, `map` and the document.
@@ -192,6 +204,7 @@ impl Page {
             "highlight-matching-brackets",
             "implicit-trailing-newline",
             "tab-width",
+            "trim-trailing-whitespace",
         ] {
             bindings.push(
                 settings
@@ -273,6 +286,11 @@ impl Page {
             self,
             move |_| page.update_position()
         )));
+        handlers.push(document.connect_changed(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.queue_autosave()
+        )));
         handlers.push(document.connect_cursor_jumped(glib::clone!(
             #[weak(rename_to = page)]
             self,
@@ -306,6 +324,7 @@ impl Page {
                 self.update_info_bar();
             }
             "language" => self.notify("language-name"),
+            "large-file" => self.update_large_file_mode(),
             _ => {}
         }
     }
@@ -331,6 +350,42 @@ impl Page {
             ));
         }
         banner.set_revealed(failure.is_some());
+    }
+
+    /// Shows the document's large-file mode as it changes: in
+    /// it, the matching brackets not highlighted and the map hidden, and a
+    /// banner over the text saying why, whose button leaves the mode (R13.2:
+    /// a banner for a state that lasts); outside it, both as the page's
+    /// settings say. The banner is made the first time it is needed.
+    fn update_large_file_mode(&self) {
+        let imp = self.imp();
+        let document = self.document();
+        let mode = document.large_file_mode();
+        if imp.large_file_mode.replace(mode) == mode {
+            return;
+        }
+        let settings = self.page_settings().settings();
+        document.set_highlight_matching_brackets(
+            mode.is_none() && settings.highlight_matching_brackets,
+        );
+        self.map().set_visible(mode.is_none() && settings.show_map);
+        let banner = imp.large_file_banner.get_or_init(|| {
+            let banner = adw::Banner::new("");
+            banner.set_button_label(Some(&translated(messages::HIGHLIGHT_ANYWAY)));
+            banner.connect_button_clicked(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |_| page.document().leave_large_file_mode()
+            ));
+            imp.column
+                .insert_child_after(&banner, Some(&*imp.info_revealer));
+            banner
+        });
+        banner.set_title(&translated(match mode {
+            Some(LargeFileMode::LongLine) => messages::LONG_LINES,
+            _ => messages::LARGE_DOCUMENT,
+        }));
+        banner.set_revealed(mode.is_some());
     }
 
     /// The title and subtitle from the document.
@@ -655,6 +710,7 @@ impl Page {
                 if document.language().is_none() {
                     document.guess_language_again();
                 }
+                self.resume_autosave();
                 true
             }
             Err(error) => {
@@ -679,13 +735,16 @@ impl Page {
     /// is never offered (`actions::enabled`, as upstream).
     pub async fn discard_changes(&self) {
         let document = self.document();
-        if document.is_modified() && !self.confirm_discard().await {
-            return;
+        // The document saves itself not while the person is asked, nor
+        // before the text is read again.
+        self.hold_autosave();
+        if !document.is_modified() || self.confirm_discard().await {
+            // A read or save begun while the person was asked ends first,
+            // and the reading again follows it at once, unrefused.
+            document.until_idle().await;
+            self.reload().await;
         }
-        // A read or save begun while the person was asked ends first, and
-        // the reading again follows it at once, unrefused.
-        document.until_idle().await;
-        self.reload().await;
+        self.release_autosave();
     }
 
     /// Asks whether the changes are to be discarded.

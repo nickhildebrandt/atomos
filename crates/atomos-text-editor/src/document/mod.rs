@@ -24,16 +24,64 @@ use atomos_text_editor_model::position::Position;
 use atomos_text_editor_model::session::{
     Language as SessionLanguage, Position as SessionPosition, Selection,
 };
-use atomos_text_editor_model::{arguments::Target, title};
+use atomos_text_editor_model::{arguments::Target, editing, title};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
 use crate::messages::{self, translated};
 
-/// A file of this size or more is large: its syntax and brackets are not
-/// highlighted, for the program stays fluid (upstream's `IS_LARGE_FILE`).
-pub const LARGE: u64 = 1024 * 1024;
+/// A document of this many characters or more is large, and shown in the
+/// large-file mode ([`LargeFileMode::Large`]): 10 MiB of text, counted in
+/// characters rather than the file's bytes, so that a draft and standard
+/// input are weighed as a file is. Measurement 0202: the largest size whose
+/// highlighted frames stay within R20.2's 8 ms -- a jump to the end of 10
+/// MiB of C draws in 4.8 ms, of 32 MiB in 10.5 ms --, the highlighting
+/// costing 240 MiB there once the whole text is seen.
+pub const LARGE: u64 = 10 * 1024 * 1024;
+
+/// A document with a line of more characters than this is shown in the
+/// large-file mode ([`LargeFileMode::LongLine`]). Measurement 0202: the
+/// longest line whose highlighted keystroke stays within R20.2's 8 ms of
+/// frame and is answered within 100 ms -- 6.4 ms and 58 ms at 5,000
+/// characters of C, 15.6 ms and 189 ms at 10,000 --; in the mode a line of
+/// 10,000 answers in 6.7 ms.
+pub const LONG_LINE: i32 = 5_000;
+
+/// A file of more bytes than this is refused before it is read, with an
+/// error naming its size ([`refusal`]): 400 MB, as GLib writes sizes.
+/// Measurement 0202: read in under a minute (125 to 156 ms a mebibyte) and
+/// held in under 4 GiB in either shape measured, lines of 80 characters
+/// (3.7 bytes resident a byte read) and of 28 (8.6).
+pub const LARGEST: u64 = 400_000_000;
+
+/// Why a document is shown in the large-file mode: its syntax and its
+/// matching brackets not highlighted, and its page saying why, until a
+/// person asks for the highlighting anyway (upstream's `IS_LARGE_FILE`,
+/// which knew only a file's size).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LargeFileMode {
+    /// The text has [`LARGE`] characters or more.
+    Large,
+    /// A line of the text has more than [`LONG_LINE`] characters.
+    LongLine,
+}
+
+/// The error a file of `size` bytes is refused with before it is read,
+/// where it is larger than [`LARGEST`]: GtkSourceView's own "too big",
+/// naming the file's size and the largest.
+#[must_use]
+pub fn refusal(size: u64) -> Option<glib::Error> {
+    (size > LARGEST).then(|| {
+        glib::Error::new(
+            sourceview5::FileLoaderError::TooBig,
+            &messages::filled(
+                messages::FILE_TOO_LARGE,
+                &[&glib::format_size(size), &glib::format_size(LARGEST)],
+            ),
+        )
+    })
+}
 
 /// The scheme of the location through which `GVfs` writes as the
 /// administrator.
@@ -41,6 +89,9 @@ pub const ADMINISTRATOR: &str = "admin";
 
 /// Where a stream read into a document comes from: standard input.
 const STANDARD_INPUT: &str = "/dev/stdin";
+
+/// The byte order mark, as a character of the text.
+const BYTE_ORDER_MARK: char = '\u{feff}';
 
 /// The attributes read of a file before it is loaded.
 const QUERIED: &str = "standard::size,standard::content-type,filesystem::readonly,etag::value";
@@ -53,6 +104,21 @@ glib::wrapper! {
     /// One document: a GtkSourceView buffer with its file and draft.
     pub struct Document(ObjectSubclass<imp::Document>)
         @extends sourceview5::Buffer, gtk::TextBuffer;
+}
+
+/// Who asked for a save, which decides what the save may do beyond
+/// writing the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Saving {
+    /// A person: the text is made as the page's settings say -- its blanks
+    /// trimmed, its byte order mark put or taken -- and written over a file
+    /// another program changed, which the info bar told them of.
+    ByHand,
+    /// The document itself, a moment after an edit: its blanks trimmed as
+    /// the settings say but on the lines the cursor and the selection
+    /// occupy, its byte order mark as it stands, and never written over a
+    /// file another program changed.
+    Automatically,
 }
 
 /// What a load found of the file it read.
@@ -148,7 +214,7 @@ impl Document {
     /// `_editor_document_suggest_filename`).
     #[must_use]
     pub fn suggested_name(&self) -> String {
-        let (name, suffix) = self.language().map_or((None, None), |language| {
+        let (name, suffix) = self.kept_language().map_or((None, None), |language| {
             (
                 language.metadata("suggested-name"),
                 language.metadata("suggested-suffix"),
@@ -355,7 +421,7 @@ impl Document {
             self.set_newline_type(loader.newline_type());
             self.set_charset(loader.encoding().charset().to_string());
             self.guess_language(None);
-            self.set_highlight_syntax(self.language().is_some());
+            self.weigh();
         }
         self.set_modified(self.char_count() > 0);
         // The text read is held nowhere else: it is due its draft.
@@ -366,20 +432,102 @@ impl Document {
     }
 
     /// Sets the document's language as a person chose it: `None` is plain
-    /// text, a choice of its own that no guess overrides.
+    /// text, a choice of its own that no guess overrides. A document in the
+    /// large-file mode leaves it: the person asks for the language and what
+    /// it costs, as the banner's button asks.
     pub fn choose_language(&self, language: Option<&sourceview5::Language>) {
         self.imp().language_chosen.set(true);
+        self.set_large_file_mode(None);
+        self.imp().withheld_language.take();
         self.set_language(language);
-        self.set_highlight_syntax(language.is_some());
+        self.highlight_as_due();
     }
 
     /// Guesses the language again from the file's name and the text, where
-    /// no person chose one.
+    /// no person chose one and the large-file mode sets none aside.
     pub fn guess_language_again(&self) {
-        if !self.imp().language_chosen.get() {
+        if !self.imp().language_chosen.get() && !self.is_large() {
             self.guess_language(None);
-            self.set_highlight_syntax(self.language().is_some());
+            self.highlight_as_due();
         }
+    }
+
+    /// Why the document is shown in the large-file mode, where it is.
+    #[must_use]
+    pub fn large_file_mode(&self) -> Option<LargeFileMode> {
+        self.imp().large_file_mode.get()
+    }
+
+    /// Sets why the document is shown in the large-file mode, told where it
+    /// changed.
+    fn set_large_file_mode(&self, mode: Option<LargeFileMode>) {
+        if self.imp().large_file_mode.replace(mode) != mode {
+            self.notify_large_file();
+        }
+    }
+
+    /// Whether the document is shown in the large-file mode.
+    fn is_large(&self) -> bool {
+        self.large_file_mode().is_some()
+    }
+
+    /// The document's language, or the one the large-file mode set aside:
+    /// the language the session remembers and a save suggests a name by.
+    fn kept_language(&self) -> Option<sourceview5::Language> {
+        self.imp()
+            .withheld_language
+            .borrow()
+            .clone()
+            .or_else(|| self.language())
+    }
+
+    /// Leaves the large-file mode, as a person asks who wants the document
+    /// highlighted anyway: the language set aside is set again, and the
+    /// syntax highlighted where there is one. The matching brackets are the
+    /// page's to highlight, as its settings say. The next read weighs the
+    /// text again.
+    pub fn leave_large_file_mode(&self) {
+        self.set_large_file_mode(None);
+        let language = self.imp().withheld_language.take();
+        self.set_language(language.or_else(|| self.language()).as_ref());
+        self.highlight_as_due();
+    }
+
+    /// Weighs the text just read (measurement 0202): in the large-file mode
+    /// where it has [`LARGE`] characters or more, or a line of more than
+    /// [`LONG_LINE`] -- found by one walk over its lines, which costs
+    /// `GtkTextBuffer`'s B-tree a step per line. In the mode its language is
+    /// set aside, for GtkSourceView's context engine analyses the text of a
+    /// buffer with a language whether its syntax is highlighted or not --
+    /// the 0202's long lines cost as much with the highlighting off --, and
+    /// its matching brackets are not highlighted; out of it, a language set
+    /// aside by an earlier read is set again.
+    fn weigh(&self) {
+        let large = u64::try_from(self.char_count()).unwrap_or(u64::MAX) >= LARGE;
+        let mode = if large {
+            Some(LargeFileMode::Large)
+        } else if longest_line(self) > LONG_LINE {
+            Some(LargeFileMode::LongLine)
+        } else {
+            None
+        };
+        let imp = self.imp();
+        let language = imp.withheld_language.take().or_else(|| self.language());
+        if mode.is_some() {
+            imp.withheld_language.replace(language);
+            self.set_language(None::<&sourceview5::Language>);
+            self.set_highlight_matching_brackets(false);
+        } else {
+            self.set_language(language.as_ref());
+        }
+        self.set_large_file_mode(mode);
+        self.highlight_as_due();
+    }
+
+    /// Highlights the syntax where the document has a language and is not
+    /// in the large-file mode.
+    fn highlight_as_due(&self) {
+        self.set_highlight_syntax(self.language().is_some() && !self.is_large());
     }
 
     /// The language a person chose, for the session to remember: plain text
@@ -389,7 +537,7 @@ impl Document {
         if !self.imp().language_chosen.get() {
             return None;
         }
-        Some(match self.language() {
+        Some(match self.kept_language() {
             Some(language) => match language.id().parse() {
                 Ok(id) => SessionLanguage::Id(id),
                 Err(_) => return None,
@@ -529,6 +677,7 @@ impl Document {
                 self.set_was_restored(false);
                 self.restore_cursor(line, offset);
                 self.discard_draft();
+                self.weigh();
             }
             Err(error) => self.track(error),
         }
@@ -579,6 +728,8 @@ impl Document {
             self.set_modified(self.is_draft() && self.char_count() > 0);
         }
         let manager = sourceview5::LanguageManager::default();
+        // The language is decided anew: none an earlier read set aside.
+        self.imp().withheld_language.take();
         match syntax {
             Some(SessionLanguage::Plain) => {
                 self.imp().language_chosen.set(true);
@@ -590,9 +741,7 @@ impl Document {
             }
             _ => self.guess_language(loaded.content_type.as_deref()),
         }
-        let large = loaded.size >= LARGE;
-        self.set_highlight_syntax(!large && self.language().is_some());
-        self.set_highlight_matching_brackets(!large);
+        self.weigh();
         Ok(loaded)
     }
 
@@ -631,6 +780,14 @@ impl Document {
                 Err(error) => return Err(error),
             }
         };
+        // Refused before a byte is read: its size is all that is known of
+        // what reading and holding it would cost (measurement 0202).
+        let size = info.as_ref().map_or(0, |info| {
+            info.attribute_uint64(gio::FILE_ATTRIBUTE_STANDARD_SIZE)
+        });
+        if let Some(error) = refusal(size) {
+            return Err(error);
+        }
         if let Some(charset) = charset {
             self.read_converted(file, charset).await?;
         } else {
@@ -725,13 +882,71 @@ impl Document {
     /// [`Self::is_partial`]) is not written over its own file (#862).
     /// Text changed while the file is written leaves the document modified
     /// and its draft due (upstream lost it, the saver marking the text
-    /// unchanged at its end).
+    /// unchanged at its end). Where the page's settings say so (see
+    /// [`Self::trim_trailing_whitespace`]), the blanks every line ends in
+    /// are trimmed first, as a step the person may undo.
     ///
     /// # Errors
     ///
     /// The error of writing; a partial input error where the document was
     /// read in part and `target` is its own file.
     pub async fn save(&self, target: Option<&gio::File>) -> Result<(), glib::Error> {
+        self.saved_as(target, Saving::ByHand).await
+    }
+
+    /// Saves the document to its file as [`Self::save`] does, as a save
+    /// made by itself while the person may be typing: where the settings
+    /// trim, every line is trimmed but those the cursor and the selection
+    /// occupy, as one step to undo that moves no cursor; the byte order mark
+    /// is written as it stands; a file the person may not write is not
+    /// written again as the administrator, which would ask for a password
+    /// unasked; and a file another program changed since it was read or
+    /// written is not written over: the document is marked externally
+    /// modified, for the info bar to ask the person.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::save`]'s; [`sourceview5::FileSaverError::ExternallyModified`]
+    /// where the file was changed by another program.
+    pub async fn save_automatically(&self) -> Result<(), glib::Error> {
+        self.saved_as(None, Saving::Automatically).await
+    }
+
+    /// Says whether the document is written with a byte order mark, as its
+    /// `.editorconfig`'s `charset` says (`utf-8-bom`, or a character set
+    /// that is written without one), or `None`, where the text's own mark,
+    /// where it has one, is written as it is.
+    pub fn set_byte_order_mark(&self, marked: Option<bool>) {
+        self.imp().byte_order_mark.set(marked);
+    }
+
+    /// Puts a byte order mark, U+FEFF, at the start of the text where
+    /// `marked` and there is none, and takes it away where not and there
+    /// is one, as one step to undo. GtkSourceView 5.16's loader keeps a
+    /// UTF-8 file's mark as the text's first character and its saver writes
+    /// it as any other, so that the mark a file is written with is the
+    /// text's own (measured on a build machine, 2026-12-22).
+    fn mark_byte_order(&self, marked: bool) {
+        let mut start = self.start_iter();
+        let mut end = start;
+        let has = end.char() == BYTE_ORDER_MARK;
+        end.forward_char();
+        self.begin_user_action();
+        match (marked, has) {
+            (true, false) => self.insert(&mut start, &BYTE_ORDER_MARK.to_string()),
+            (false, true) => self.delete(&mut start, &mut end),
+            _ => {}
+        }
+        self.end_user_action();
+    }
+
+    /// The one way a document is saved: [`Self::save`], made by hand or by
+    /// itself as `saving` says.
+    async fn saved_as(
+        &self,
+        target: Option<&gio::File>,
+        saving: Saving,
+    ) -> Result<(), glib::Error> {
         let Some(target) = target.cloned().or_else(|| self.file()) else {
             return Err(glib::Error::new(
                 gio::IOErrorEnum::InvalidFilename,
@@ -745,21 +960,54 @@ impl Document {
             ));
         }
         self.idle()?;
+        // A text read in part is written as it was read: its edits are
+        // locked (`Self::is_locked`). A save by hand trims every line and
+        // puts or takes the byte order mark the settings ask for.
+        if saving == Saving::ByHand && !self.is_partial() {
+            if self.trim_trailing_whitespace() {
+                trim_trailing_whitespace(self, None);
+            }
+            if let Some(marked) = self.imp().byte_order_mark.get() {
+                self.mark_byte_order(marked);
+            }
+        }
         self.emit_by_name::<()>("save", &[]);
         self.mark_busy();
-        let changes = self.imp().changes.get();
         // Saved elsewhere while read in part, the text written is the part
         // read: the draft, which may hold all of it, is kept, and the text
         // stays locked, its next draft not written over that one (#862).
         let partial = self.is_partial();
-        let written = match self.write_to(&target).await {
-            Err(error)
-                if error.matches(gio::IOErrorEnum::PermissionDenied)
-                    && target.has_uri_scheme("file") =>
-            {
-                self.write_to(&administrator(&target)).await
+        let refused = saving == Saving::Automatically && self.changed_elsewhere(&target).await;
+        // A save by itself that writes trims but the lines the cursor and
+        // the selection occupy, which a person may be typing on, once the
+        // file is known to be the one it read: a save refused edits nothing.
+        if saving == Saving::Automatically
+            && !refused
+            && !partial
+            && self.trim_trailing_whitespace()
+        {
+            trim_trailing_whitespace(self, Some(self.occupied_lines()));
+        }
+        let changes = self.imp().changes.get();
+        let written = if refused {
+            // The info bar asks the person, whose answer a save by itself
+            // does not take for them.
+            self.set_externally_modified(true);
+            Err(glib::Error::new(
+                sourceview5::FileSaverError::ExternallyModified,
+                "the file was changed by another program",
+            ))
+        } else {
+            match self.write_to(&target).await {
+                Err(error)
+                    if error.matches(gio::IOErrorEnum::PermissionDenied)
+                        && target.has_uri_scheme("file")
+                        && saving == Saving::ByHand =>
+                {
+                    self.write_to(&administrator(&target)).await
+                }
+                written => written,
             }
-            written => written,
         };
         if let Ok(file) = &written {
             self.set_was_restored(false);
@@ -789,6 +1037,39 @@ impl Document {
         written.map(|_| ())
     }
 
+    /// The lines the cursor and the selection occupy
+    /// ([`editing::occupied`]).
+    fn occupied_lines(&self) -> editing::Lines {
+        let place = |iter: gtk::TextIter| editing::Place {
+            line: usize::try_from(iter.line()).unwrap_or(0),
+            column: usize::try_from(iter.line_offset()).unwrap_or(0),
+        };
+        editing::occupied(
+            place(self.iter_at_mark(&self.get_insert())),
+            place(self.iter_at_mark(&self.selection_bound())),
+        )
+    }
+
+    /// Whether `target`, the document's file, was changed by another program
+    /// since the document last read or wrote it: its entity tag is no longer
+    /// the one kept then (see [`Self::watch`]), as the watch compares it,
+    /// asked now rather than when the watch's answer arrives. GtkSourceView's
+    /// saver compares a modification time its loader alone keeps, which a
+    /// file read in an encoding a person chose has not (`read_converted`):
+    /// the tag is kept by every read and save.
+    async fn changed_elsewhere(&self, target: &gio::File) -> bool {
+        let etag = target
+            .query_info_future(
+                "etag::value",
+                gio::FileQueryInfoFlags::NONE,
+                glib::Priority::DEFAULT,
+            )
+            .await
+            .ok()
+            .and_then(|info| etag_of(&info));
+        etag != *self.imp().etag.borrow()
+    }
+
     /// Writes the text to `target` with GtkSourceView's saver, which marks
     /// the text unchanged and the document's file `target` on success:
     /// `target`, once it is written.
@@ -796,8 +1077,9 @@ impl Document {
         let saver = sourceview5::FileSaver::with_target(self, &self.imp().source, target);
         saver.set_encoding(Some(&self.encoding()));
         saver.set_newline_type(self.newline_type());
-        // A file changed elsewhere is told to the person before the save
-        // (the info bar), so the saver does not refuse it again; characters
+        // A file changed elsewhere is told to the person before a save by
+        // hand (the info bar), so the saver does not refuse it again, and a
+        // save by itself asked first (`Self::changed_elsewhere`); characters
         // the encoding cannot hold are written as escapes rather than lost
         // (both as upstream).
         saver.set_flags(
@@ -1159,9 +1441,9 @@ impl Document {
     /// Guesses the language of a document without one from its first line,
     /// once that line is ended (a `#!` line, an XML declaration).
     fn guess_language_from_content(&self) {
-        if self.language().is_none() && !self.imp().language_chosen.get() {
+        if self.language().is_none() && !self.imp().language_chosen.get() && !self.is_large() {
             self.guess_language(None);
-            self.set_highlight_syntax(self.language().is_some());
+            self.highlight_as_due();
         }
     }
 
@@ -1217,6 +1499,27 @@ impl NewlineText for sourceview5::NewlineType {
     }
 }
 
+/// The length in characters of `buffer`'s longest line, its end not
+/// counted: one step of the buffer's B-tree a line, each line's characters
+/// with its end read off its segments, and the end walked to only where
+/// the line may be the longest yet.
+fn longest_line(buffer: &impl IsA<gtk::TextBuffer>) -> i32 {
+    let mut iter = buffer.start_iter();
+    let mut longest = 0;
+    loop {
+        if iter.chars_in_line() > longest {
+            // An empty line's end is walked on to the next line's, whose
+            // length the longest takes in any case.
+            let mut end = iter;
+            end.forward_to_line_end();
+            longest = longest.max(end.line_offset());
+        }
+        if !iter.forward_line() {
+            return longest;
+        }
+    }
+}
+
 /// The line end `text` ends its first line with, else the line feed.
 fn newline_of(text: &str) -> sourceview5::NewlineType {
     match text.find(['\r', '\n']) {
@@ -1245,6 +1548,38 @@ fn separator(character: char) -> bool {
 fn etag_of(info: &gio::FileInfo) -> Option<String> {
     info.attribute_string(gio::FILE_ATTRIBUTE_ETAG_VALUE)
         .map(|etag| etag.to_string())
+}
+
+/// Trims the spaces and tabs every line of `buffer` ends in (the model's
+/// [`editing::trailing_blanks`]), but the lines of `spared`, as one step to
+/// undo, the last line first, so that each line keeps its place while
+/// those above it are trimmed. A cursor among the blanks of its line is
+/// left at the line's new end; one on a line spared stays where it is.
+pub fn trim_trailing_whitespace(
+    buffer: &impl IsA<gtk::TextBuffer>,
+    spared: Option<editing::Lines>,
+) {
+    let buffer = buffer.as_ref();
+    buffer.begin_user_action();
+    let lines = (0..buffer.line_count())
+        .rev()
+        .filter(|line| {
+            spared.is_none_or(|spared| !spared.contains(usize::try_from(*line).unwrap_or(0)))
+        })
+        .filter_map(|line| buffer.iter_at_line(line));
+    for start in lines {
+        let mut end = start;
+        if !end.ends_line() {
+            end.forward_to_line_end();
+        }
+        let text = buffer.text(&start, &end, true);
+        if let Some(blanks) = editing::trailing_blanks(&text) {
+            let mut from = start;
+            from.set_line_offset(i32::try_from(blanks.start).unwrap_or(0));
+            buffer.delete(&mut from, &mut end);
+        }
+    }
+    buffer.end_user_action();
 }
 
 /// The name of `file` as it is shown.

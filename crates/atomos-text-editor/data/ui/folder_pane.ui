@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The folder pane, new in the port (the owner, 2026-12-20; roadmap
+     M12.22): a utility pane at the start of the window, below its header
+     bar, which shows the folder the window opened as a tree. Its own bar
+     names the folder and holds its menu: the two toggles that show what
+     the tree hides, the folder opened in Files, and the folder closed.
+     The tree's rows are made in code (src/folder_pane/mod.rs). -->
+<interface domain="atomos-text-editor">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
+  <template class="AtomosTextEditorFolderPane" parent="GtkWidget">
+    <property name="layout-manager">
+      <object class="GtkBinLayout"/>
+    </property>
+    <property name="width-request">220</property>
+    <child>
+      <object class="AdwToolbarView" id="toolbar">
+        <child type="top">
+          <object class="GtkBox">
+            <property name="spacing">6</property>
+            <property name="margin-start">12</property>
+            <property name="margin-end">6</property>
+            <property name="margin-top">6</property>
+            <property name="margin-bottom">6</property>
+            <child>
+              <object class="GtkLabel" id="name">
+                <property name="hexpand">true</property>
+                <property name="xalign">0</property>
+                <property name="ellipsize">middle</property>
+                <style>
+                  <class name="heading"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuButton" id="menu_button">
+                <property name="icon-name">view-more-symbolic</property>
+                <property name="menu-model">folder_menu</property>
+                <property name="tooltip-text" translatable="yes">Folder Menu</property>
+                <style>
+                  <class name="flat"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwViewStack" id="stack">
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">tree</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="hscrollbar-policy">never</property>
+                    <property name="vexpand">true</property>
+                    <property name="child">
+                      <object class="GtkListView" id="list_view">
+                        <property name="single-click-activate">true</property>
+                        <style>
+                          <class name="navigation-sidebar"/>
+                        </style>
+                        <accessibility>
+                          <property name="label" translatable="yes">Folder Contents</property>
+                        </accessibility>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">failed</property>
+                <property name="child">
+                  <object class="AdwStatusPage" id="failure">
+                    <property name="icon-name">folder-symbolic</property>
+                    <property name="title" translatable="yes">Folder Could Not Be Read</property>
+                    <style>
+                      <class name="compact"/>
+                    </style>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </child>
+  </template>
+  <menu id="folder_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Show _Hidden Files</attribute>
+        <attribute name="action">folder.show-hidden</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Show _Ignored Files</attribute>
+        <attribute name="action">folder.show-ignored</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Open in Files</attribute>
+        <attribute name="action">folder.open-in-files</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Close Folder</attribute>
+        <attribute name="action">folder.close</attribute>
+      </item>
+    </section>
+  </menu>
+</interface>

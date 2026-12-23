@@ -485,3 +485,6 @@ crates/atomos-compositor/tests/windows.rs	Duration::from_secs(2)	how long the ov
 crates/atomos-cli/tests/acceptance/kiosk_session.rs	Duration::from_secs(10)	the units' backoff's last step, RECOVERY.last of the kiosk module, the longest systemd waits before it starts the compositor and its program again: the claim a restart is held to
 crates/atomos-compositor/tests/program.rs	Duration::from_millis(500)	a quarter of the watchdog's time handed to the loop, earlier than which two signs of life are too close: half of it is the interval the loop is to keep
 crates/atomos-compositor/tests/program.rs	Duration::from_secs(2)	the watchdog's time handed to the loop, WATCHDOG_USEC=2000000: two signs of life are never as far apart
+crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(100)	the measured time of the slowest file answered for a name, which the measurement holds the matcher to (gitignore::MAXIMUM_FILE_LENGTH)
+crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(200)	the measured time of the slowest file answered for a path 512 directories deep, which the measurement holds the matcher to
+crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(1)	the measured time of the most literal patterns answered for an entry, which the measurement holds the matcher to (gitignore::MAXIMUM_PATTERNS)

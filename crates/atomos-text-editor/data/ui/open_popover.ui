@@ -40,6 +40,18 @@
                 </accessibility>
               </object>
             </child>
+            <child>
+              <!-- New in the port (roadmap M12.22): the folder the window
+                   shows in its folder pane. -->
+              <object class="GtkButton">
+                <property name="tooltip-text" translatable="yes">Open Folder</property>
+                <property name="icon-name">folder-open-symbolic</property>
+                <property name="action-name">win.open-folder</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Open Folder</property>
+                </accessibility>
+              </object>
+            </child>
           </object>
         </child>
         <child>

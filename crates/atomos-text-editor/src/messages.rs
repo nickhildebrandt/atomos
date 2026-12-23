@@ -146,6 +146,35 @@ pub const PRINT_FAILED: Message = Message::new("The document could not be printe
 /// A file that could not be opened (new in the port: upstream kept it to its
 /// log), `%s` its name.
 pub const OPEN_FAILED: Message = Message::new("Could Not Open File");
+/// The text view's context menu item that trims the blanks every line ends
+/// in (new in the port).
+pub const TRIM_TRAILING_WHITESPACE: Message = Message::new("_Trim Trailing Whitespace");
+/// A save made by itself that failed, said in a banner over the page while
+/// the document is saved by hand alone (new in the port): `%s` the
+/// document's title, then why.
+pub const AUTOSAVE_FAILED: Message = Message::new(
+    "\u{201c}%s\u{201d} could not be saved automatically, and is saved automatically again once it is saved by hand: %s",
+);
+/// The title of the dialog that chooses the folder a window opens (new in
+/// the port).
+pub const OPEN_FOLDER: Message = Message::new("Open Folder");
+/// The toast of a folder the file manager could not be asked to show (new
+/// in the port).
+pub const FOLDER_NOT_SHOWN: Message = Message::new("The folder could not be opened in Files");
+/// The banner of a document in the large-file mode for its size (new in
+/// the port: upstream turned the highlighting off without a word).
+pub const LARGE_DOCUMENT: Message = Message::new("Highlighting is off for this large document");
+/// The banner of a document in the large-file mode for a very long line
+/// (new in the port).
+pub const LONG_LINES: Message =
+    Message::new("Highlighting is off for this document\u{2019}s very long lines");
+/// The button of the large-file mode's banner that highlights the document
+/// anyway (new in the port).
+pub const HIGHLIGHT_ANYWAY: Message = Message::new("Highlight Anyway");
+/// A file refused before it is read for its size (new in the port:
+/// upstream read any file whole), `%s` its size and then the largest.
+pub const FILE_TOO_LARGE: Message =
+    Message::new("The file is %s, larger than the %s the Text Editor opens");
 
 /// The headings and titles of the shortcuts dialog, in upstream's context
 /// `shortcut window`, and those the port adds there.
@@ -190,6 +219,10 @@ pub mod shortcuts {
     pub const NEW_DOCUMENT: Message = Message::in_context(CONTEXT, "New document");
     /// The file dialog.
     pub const BROWSE: Message = Message::in_context(CONTEXT, "Browse to open document");
+    /// The folder dialog (new in the port).
+    pub const BROWSE_FOLDER: Message = Message::in_context(CONTEXT, "Browse to open folder");
+    /// The folder pane (new in the port).
+    pub const FOLDER_PANE: Message = Message::in_context(CONTEXT, "Toggle folder pane");
     /// The open popover's search.
     pub const FIND_DOCUMENT: Message = Message::in_context(CONTEXT, "Find document by name");
     /// Saving.
@@ -215,8 +248,10 @@ pub mod shortcuts {
     pub const PASTE: Message = Message::in_context(CONTEXT, "Paste text from clipboard");
     /// Copying everything.
     pub const COPY_ALL: Message = Message::in_context(CONTEXT, "Copy all to clipboard");
-    /// Duplicating a line.
-    pub const DUPLICATE_LINE: Message = Message::in_context(CONTEXT, "Copy current line down");
+    /// Duplicating the cursor's line or the selected lines (new in the
+    /// port: upstream's "Copy current line down" copied the selected text).
+    pub const DUPLICATE_LINES: Message =
+        Message::in_context(CONTEXT, "Duplicate current or selected lines");
     /// The section of undo and redo.
     pub const UNDO_REDO: Message = Message::in_context(CONTEXT, "Undo and Redo");
     /// Undoing.
@@ -327,6 +362,8 @@ pub mod shortcuts {
             DOCUMENTS,
             NEW_DOCUMENT,
             BROWSE,
+            BROWSE_FOLDER,
+            FOLDER_PANE,
             FIND_DOCUMENT,
             SAVE,
             SAVE_AS,
@@ -339,7 +376,7 @@ pub mod shortcuts {
             CUT,
             PASTE,
             COPY_ALL,
-            DUPLICATE_LINE,
+            DUPLICATE_LINES,
             UNDO_REDO,
             UNDO,
             REDO,
@@ -439,6 +476,14 @@ pub fn all() -> Vec<Message> {
         DRAFTS_FULL,
         PRINT_FAILED,
         OPEN_FAILED,
+        TRIM_TRAILING_WHITESPACE,
+        AUTOSAVE_FAILED,
+        OPEN_FOLDER,
+        FOLDER_NOT_SHOWN,
+        LARGE_DOCUMENT,
+        LONG_LINES,
+        HIGHLIGHT_ANYWAY,
+        FILE_TOO_LARGE,
     ];
     all.extend(shortcuts::all());
     all.extend(crate::language_dialog::messages());
@@ -505,6 +550,12 @@ pub fn note(message: Message) -> Option<&'static str> {
         ),
         DRAFTS_FULL => Some(
             "translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document",
+        ),
+        AUTOSAVE_FAILED => Some(
+            "translators: the first %s is replaced with the document title, the second %s with why it could not be saved",
+        ),
+        FILE_TOO_LARGE => Some(
+            "translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as \u{201c}1.1 GB\u{201d}",
         ),
         _ => crate::print::note(message).or_else(|| crate::search_bar::note(message)),
     }

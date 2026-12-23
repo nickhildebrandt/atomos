@@ -79,7 +79,7 @@ const fn row(
 }
 
 /// How many keys the table holds.
-const ROWS: usize = 58;
+const ROWS: usize = 60;
 
 /// Every key of the Text Editor, in the order of the shortcuts dialog.
 pub const TABLE: [Shortcut; ROWS] = [
@@ -176,6 +176,20 @@ pub const TABLE: [Shortcut; ROWS] = [
     ),
     row(
         title::DOCUMENTS,
+        title::BROWSE_FOLDER,
+        Application,
+        Some("win.open-folder"),
+        &["<Shift><Control>o"],
+    ),
+    row(
+        title::DOCUMENTS,
+        title::FOLDER_PANE,
+        Application,
+        Some("win.toggle-folder"),
+        &["F9"],
+    ),
+    row(
+        title::DOCUMENTS,
         title::FIND_DOCUMENT,
         Application,
         Some("win.focus-search"),
@@ -221,7 +235,7 @@ pub const TABLE: [Shortcut; ROWS] = [
         title::PROPERTIES,
         Application,
         Some("win.toggle-properties"),
-        &["F9"],
+        &["<Alt>Return"],
     ),
     row(title::CLIPBOARD, title::COPY, Built, None, &["<Control>c"]),
     row(title::CLIPBOARD, title::CUT, Built, None, &["<Control>x"]),
@@ -235,10 +249,10 @@ pub const TABLE: [Shortcut; ROWS] = [
     ),
     row(
         title::CLIPBOARD,
-        title::DUPLICATE_LINE,
+        title::DUPLICATE_LINES,
         View,
         Some("buffer.duplicate-line"),
-        &["<Control><Alt>d"],
+        &["<Shift><Control>d", "<Control><Alt>d"],
     ),
     row(title::UNDO_REDO, title::UNDO, Built, None, &["<Control>z"]),
     row(

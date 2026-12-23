@@ -39,6 +39,14 @@
 //! value upstream starts every page with. A page whose language defaults
 //! or `.editorconfig` set it, and on which `discover-settings` is then
 //! turned off, takes `true` again rather than keeping the discovered value.
+//!
+//! `trim_trailing_whitespace` is the port's own (roadmap M12.22): whether
+//! the blanks lines end in are trimmed when the document is saved. The
+//! preference, GSettings' `trim-trailing-whitespace`, is off, for
+//! Markdown's hard line break is two trailing spaces; an `.editorconfig`'s
+//! `trim_trailing_whitespace` answers it for its files (Q13), and what the
+//! person chose for the page answers it before that, as for every setting.
+//! A modeline and a language's defaults do not answer it.
 
 /// A number of columns from 1 to 32: the range of GtkSourceView's
 /// `tab-width` and of GSettings' `tab-width` key.
@@ -191,6 +199,9 @@ pub struct Layer {
     /// Whether the document's last newline is kept out of sight and written
     /// when the document is saved.
     pub implicit_trailing_newline: Option<bool>,
+    /// Whether the blanks lines end in are trimmed when the document is
+    /// saved.
+    pub trim_trailing_whitespace: Option<bool>,
 }
 
 /// Every setting of a page with its value: the person's preferences, and
@@ -230,12 +241,15 @@ pub struct Settings {
     /// Whether the document's last newline is kept out of sight and written
     /// when the document is saved.
     pub implicit_trailing_newline: bool,
+    /// Whether the blanks lines end in are trimmed when the document is
+    /// saved.
+    pub trim_trailing_whitespace: bool,
 }
 
 impl Default for Settings {
     /// The preferences as data/org.gnome.TextEditor.gschema.xml installs
-    /// them, and `implicit-trailing-newline` as `EditorPageSettings` starts
-    /// it.
+    /// them, `implicit-trailing-newline` as `EditorPageSettings` starts it,
+    /// and the port's `trim-trailing-whitespace` off.
     fn default() -> Self {
         Self {
             custom_font: Font::System,
@@ -252,6 +266,7 @@ impl Default for Settings {
             indent_width: IndentWidth::TabWidth,
             highlight_matching_brackets: true,
             implicit_trailing_newline: true,
+            trim_trailing_whitespace: false,
         }
     }
 }
@@ -316,6 +331,8 @@ pub struct Sources {
     pub highlight_matching_brackets: Source,
     /// Who answered whether the last newline is implicit.
     pub implicit_trailing_newline: Source,
+    /// Who answered whether trailing blanks are trimmed on saving.
+    pub trim_trailing_whitespace: Source,
 }
 
 /// The layers above the preferences, in upstream's order of precedence.
@@ -412,6 +429,9 @@ fn answers(asked: &[(Source, &Layer)], preferences: &Settings) -> Settings {
         implicit_trailing_newline: first(asked, &preferences.implicit_trailing_newline, |layer| {
             layer.implicit_trailing_newline.as_ref()
         }),
+        trim_trailing_whitespace: first(asked, &preferences.trim_trailing_whitespace, |layer| {
+            layer.trim_trailing_whitespace.as_ref()
+        }),
     }
 }
 
@@ -436,6 +456,7 @@ fn sources(asked: &[(Source, &Layer)]) -> Sources {
             layer.highlight_matching_brackets.is_some()
         }),
         implicit_trailing_newline: source(asked, |layer| layer.implicit_trailing_newline.is_some()),
+        trim_trailing_whitespace: source(asked, |layer| layer.trim_trailing_whitespace.is_some()),
     }
 }
 

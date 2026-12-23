@@ -126,3 +126,10 @@ row.location.property .subtitle {
 popover button.pill.flat {
   padding: 0;
 }
+
+/* The print preview's page (src/print/preview.rs): white in every style, as
+   paper is, raised from the view by libadwaita's card shadow. */
+.print-preview-page {
+  background-color: white;
+  box-shadow: 0 0 0 1px rgb(0 0 6 / 3%), 0 1px 3px 1px rgb(0 0 6 / 7%), 0 2px 6px 2px rgb(0 0 6 / 3%);
+}

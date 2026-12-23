@@ -38,6 +38,7 @@ mod imp;
 
 use std::fmt::Write as _;
 
+use atomos_text_editor_model::editing;
 use gtk::glib::translate::IntoGlib as _;
 use gtk::pango;
 use gtk::prelude::*;
@@ -253,27 +254,64 @@ impl SourceView {
         self.primary_clipboard().set_text(&text);
     }
 
-    /// Inserts a copy of the selection before it, or of the cursor's line
-    /// above it (`buffer.duplicate-line`, `Ctrl+Alt+D`).
+    /// Duplicates the cursor's line, or every line the selection touches,
+    /// below them, and moves the selection onto the copy, as one step to
+    /// undo (`buffer.duplicate-line`, `Shift+Ctrl+D`); the model's
+    /// [`editing::touched`] and [`editing::duplicated`] say which lines and
+    /// where everything goes (upstream copied the selected text before it).
     fn duplicate_line(&self) {
         let buffer = self.buffer();
-        buffer.begin_user_action();
-        if let Some((mut begin, end)) = buffer.selection_bounds() {
-            let text = buffer.text(&begin, &end, true);
-            buffer.insert(&mut begin, &text);
-        } else {
-            let mut begin = buffer.iter_at_mark(&buffer.get_insert());
-            let mut end = begin;
-            begin.set_line_offset(0);
-            // Within the line: `forward_to_line_end` passes to the next
-            // line only from a line's end, which is left alone.
-            if !end.ends_line() {
-                end.forward_to_line_end();
-            }
-            let line = format!("{}\n", buffer.text(&begin, &end, true));
-            buffer.insert(&mut begin, &line);
+        let place = |iter: &gtk::TextIter| editing::Place {
+            line: usize::try_from(iter.line()).unwrap_or(0),
+            column: usize::try_from(iter.line_offset()).unwrap_or(0),
+        };
+        let insert = place(&buffer.iter_at_mark(&buffer.get_insert()));
+        let bound = place(&buffer.iter_at_mark(&buffer.selection_bound()));
+        let lines = editing::touched(insert, bound);
+        // Every line asked for is the buffer's: the model's lines touched
+        // and their copy, once inserted.
+        let line = |index: usize| {
+            let mut iter = buffer.start_iter();
+            iter.set_line(i32::try_from(index).unwrap_or(i32::MAX));
+            iter
+        };
+        let start = line(lines.first);
+        let mut end = line(lines.last);
+        if !end.ends_line() {
+            end.forward_to_line_end();
         }
+        let duplication =
+            editing::duplicated(&buffer.text(&start, &end, true), lines, insert, bound);
+        buffer.begin_user_action();
+        buffer.insert(&mut end, &duplication.inserted);
+        let at = |place: editing::Place| {
+            let mut iter = line(place.line);
+            iter.set_line_offset(i32::try_from(place.column).unwrap_or(0));
+            iter
+        };
+        buffer.select_range(&at(duplication.insert), &at(duplication.bound));
         buffer.end_user_action();
+    }
+
+    /// Trims the spaces and tabs every line ends in, as one step to undo;
+    /// the cursor stays where it was, or at its line's new end where it
+    /// stood among them (`buffer.trim-trailing-whitespace`, the context
+    /// menu's "Trim Trailing Whitespace").
+    fn trim_trailing_whitespace(&self) {
+        crate::document::trim_trailing_whitespace(&self.buffer(), None);
+    }
+
+    /// Adds the editor's own items to `GtkTextView`'s context menu, below
+    /// its own: "Trim Trailing Whitespace" (new in the port, M12.22).
+    fn add_context_menu_items(&self) {
+        let menu = gio::Menu::new();
+        menu.append(
+            Some(&crate::messages::translated(
+                crate::messages::TRIM_TRAILING_WHITESPACE,
+            )),
+            Some("buffer.trim-trailing-whitespace"),
+        );
+        self.set_extra_menu(Some(&menu));
     }
 
     /// The word around `location`, from the characters of its line within
