@@ -27,14 +27,17 @@ const PLACES: [Place; 3] = [
     Place {
         name: "steps",
         layout: Layout::Store,
+        retained: false,
     },
     Place {
         name: "packages/pool",
         layout: Layout::Files { ending: ".deb" },
+        retained: false,
     },
     Place {
         name: "tests",
         layout: Layout::Files { ending: ".efi" },
+        retained: false,
     },
 ];
 
@@ -1379,4 +1382,50 @@ fn an_entry_a_cap_cannot_take_is_kept_and_the_next_taken_in_its_place() {
     assert!(oldest.exists() && !older.exists() && newest.exists());
     assert_eq!(collected.over_cap.entries, 1);
     assert_eq!(collected.kept.bytes, 2 * each);
+}
+
+/// Requirement: a retained place is kept whole -- whatever reaches it, under
+/// any cap -- and emptied only deliberately (Q-307; roadmap M24.2, the
+/// recipes' sources). Technique: decision table over the three policies.
+/// Oracle: the entry still there, or gone.
+#[test]
+fn a_retained_place_goes_only_when_the_cache_is_emptied() {
+    let cache = Cache::new("retained");
+    let places = [
+        Place {
+            name: "steps",
+            layout: Layout::Store,
+            retained: false,
+        },
+        Place {
+            name: "sources",
+            layout: Layout::Store,
+            retained: true,
+        },
+    ];
+    let domain = Domain::new(cache.path(), &places);
+    let (source, step) = (key(1), key(2));
+    Store::open(cache.path().join("sources"))
+        .expect("a store")
+        .put(&source, b"a release")
+        .expect("kept");
+    let source_path = cache
+        .path()
+        .join("sources")
+        .join(&source[..2])
+        .join(&source[2..]);
+    aged(&source_path, long_ago(0));
+    let step_path = cache.step(&step, 100, long_ago(0));
+    for policy in [Policy::reached(None), Policy::reached(Some(0))] {
+        let collected = domain.collect(&policy).expect("collected");
+        assert!(source_path.exists(), "{policy:?} keeps what is retained");
+        // Outside the cap: counted apart, and nothing taken over it.
+        assert_eq!(collected.retained.entries, 1, "{collected:?}");
+        assert_eq!(collected.kept, Amount::default(), "{collected:?}");
+        assert_eq!(collected.over_cap, Amount::default(), "{collected:?}");
+    }
+    assert!(!step_path.exists(), "what nothing reaches goes");
+    let emptied = domain.collect(&Policy::emptied()).expect("emptied");
+    assert!(!source_path.exists(), "emptied deliberately");
+    assert_eq!(emptied.unreached.entries, 1);
 }

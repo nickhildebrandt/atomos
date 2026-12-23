@@ -51,7 +51,8 @@ use crate::layer;
 /// things. And a third, for what recipes built ([`crate::facility`]): kept
 /// under the hash of everything it depends on and nothing of the machine's,
 /// so that one directory can serve any build that asks for the same -- the
-/// acceptance tests' one, for every test.
+/// acceptance tests' one, for every test. And a fourth, retained rather than
+/// cached: the pinned sources of recipes ([`SOURCES`]).
 #[derive(Debug, Clone)]
 pub struct Cache {
     /// What steps produced. Absent means a build that neither reads nor
@@ -63,6 +64,8 @@ pub struct Cache {
     blobs: Option<Store>,
     /// What recipes built, by the recipe's own key.
     recipes: Option<Store>,
+    /// The pinned sources of recipes, by their SHA-256: kept for good.
+    sources: Option<Store>,
     /// What the results of the steps from the first one that installs packages
     /// are kept under besides their key — see [`Cache::beyond`].
     beyond: Beyond,
@@ -152,6 +155,7 @@ impl Cache {
             steps: None,
             blobs: None,
             recipes: None,
+            sources: None,
             beyond: Beyond::Nothing,
             serves: false,
             usage: Usage::new(),
@@ -199,6 +203,7 @@ impl Cache {
             steps: Some(store(STEPS)?),
             blobs: Some(store(BLOBS)?),
             recipes: Some(store(RECIPES)?),
+            sources: Some(store(SOURCES)?),
             beyond: Beyond::Nothing,
             serves: true,
             usage: usage.clone(),
@@ -590,12 +595,45 @@ impl Cache {
     }
 
     /// Where a file of `digest` -- a pinned download, a recipe's source --
-    /// arrives while it is fetched, to be kept in the blob store once it is
+    /// arrives while it is fetched, to be kept as `kept` says once it is
     /// whole ([`atomos_cache::Store::arriving`]): none for a build that
     /// keeps no cache.
     #[must_use]
-    pub fn arriving(&self, digest: &Digest) -> Option<std::path::PathBuf> {
-        self.blobs.as_ref()?.arriving(&hex(digest)).ok()
+    pub fn arriving(&self, kept: Retention, digest: &Digest) -> Option<std::path::PathBuf> {
+        self.kept(kept)?.arriving(&hex(digest)).ok()
+    }
+
+    /// A recipe's pinned source of `digest`, if the source store has it:
+    /// held to its digest as a blob is, and handed out to no build told to
+    /// be fresh.
+    #[must_use]
+    pub fn source(&self, digest: &Digest) -> Option<Vec<u8>> {
+        if !self.serves {
+            return None;
+        }
+        let bytes = self.sources.as_ref()?.get(&hex(digest)).ok()??;
+        digest::verified(digest, bytes).ok()
+    }
+
+    /// Keep a file of a known hash as `kept` says: a pinned download in the
+    /// blob store, a recipe's source in the source store.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave, for the build report.
+    pub fn keep_file(&self, kept: Retention, digest: &Digest, bytes: &[u8]) -> Result<(), Error> {
+        let Some(store) = self.kept(kept) else {
+            return Ok(());
+        };
+        kept_in(store, &hex(digest), bytes)
+    }
+
+    /// The store `kept` names, if the build keeps a cache.
+    fn kept(&self, kept: Retention) -> Option<&Store> {
+        match kept {
+            Retention::Collected => self.blobs.as_ref(),
+            Retention::Retained => self.sources.as_ref(),
+        }
     }
 
     /// Keep what the registry served, so the next build need not ask for it.
@@ -604,10 +642,7 @@ impl Cache {
     ///
     /// The message the cache gave, for the build report.
     pub fn keep_blob(&self, digest: &Digest, bytes: &[u8]) -> Result<(), Error> {
-        let Some(store) = &self.blobs else {
-            return Ok(());
-        };
-        kept_in(store, &hex(digest), bytes)
+        self.keep_file(Retention::Collected, digest, bytes)
     }
 }
 
@@ -827,6 +862,25 @@ pub const BLOBS: &str = "blobs";
 /// Where under a cache what recipes built is kept ([`crate::facility`]).
 pub const RECIPES: &str = "recipes";
 
+/// Where under a cache the pinned sources of the recipes are kept, by their
+/// SHA-256 (roadmap M24.2): retained, not cached. A collection keeps it
+/// whole, whatever reaches it and under any cap, and only `atomos cache
+/// clean` empties it, deliberately (Q-307): a build needs no project's
+/// server again for a source once it is here. It is what a release's
+/// corresponding source is published from, and what a build rebuilds from
+/// when the project has taken the release down
+/// (`docs/build/recipes.md`, "The source store").
+pub const SOURCES: &str = "sources";
+
+/// How long a file of a known hash is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Retention {
+    /// In the blob store, until no root reaches it: a pinned download.
+    Collected,
+    /// In the source store, for good: a recipe's pinned source.
+    Retained,
+}
+
 /// Where under a build machine's cache the vulnerability scan keeps its
 /// feeds (`atomos scan`, decision 0075): beside the build's results,
 /// collected with them.
@@ -844,35 +898,47 @@ pub const TESTS_ENDING: &str = ".efi";
 
 /// Every place of a cache a collection keeps in bounds: the steps' results,
 /// the blobs, the recipes, the scan's feeds, Debian's packages and the test
-/// images -- whichever command wrote them.
-pub const PLACES: [Place; 6] = [
+/// images -- whichever command wrote them -- and the recipes' sources, which
+/// it keeps whole ([`SOURCES`]).
+pub const PLACES: [Place; 7] = [
     Place {
         name: STEPS,
         layout: Layout::Store,
+        retained: false,
     },
     Place {
         name: BLOBS,
         layout: Layout::Store,
+        retained: false,
     },
     Place {
         name: RECIPES,
         layout: Layout::Store,
+        retained: false,
     },
     Place {
         name: SCAN,
         layout: Layout::Store,
+        retained: false,
     },
     Place {
         name: POOL,
         layout: Layout::Files {
             ending: crate::pool::ENDING,
         },
+        retained: false,
     },
     Place {
         name: TESTS,
         layout: Layout::Files {
             ending: TESTS_ENDING,
         },
+        retained: false,
+    },
+    Place {
+        name: SOURCES,
+        layout: Layout::Store,
+        retained: true,
     },
 ];
 

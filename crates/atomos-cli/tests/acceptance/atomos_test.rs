@@ -110,6 +110,7 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
     let recipes = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-recipes");
     for (kept, shared) in [
         ("blobs", downloads.join("blobs")),
+        ("sources", downloads.join("sources")),
         ("packages", downloads.join("packages")),
         ("recipes", recipes),
     ] {
