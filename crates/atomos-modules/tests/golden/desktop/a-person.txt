@@ -78,6 +78,61 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/atomos-desktop.service.wants/atomos-session-manager.service  link to ../atomos-session-manager.service, 0777, 0:0
+== /etc/systemd/system/atomos-session-manager.service  file, 0644, 0:0
+# Written by atomos: the atomos-session-manager service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=ada's session manager: the apps' inhibitions held, the session's end asked
+BindsTo=user-runtime-dir@36398.service
+Wants=user@36398.service
+After=user-runtime-dir@36398.service user@36398.service
+Before=atomos-desktop.service
+
+[Service]
+Type=notify
+Slice=user-36398.slice
+ExecStart=/usr/lib/atomos/atomos-session-manager
+Restart=on-failure
+WatchdogSec=120s
+User=ada
+Group=ada
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-session-manager/bus
+RuntimeDirectory=atomos-session-manager
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+BindReadOnlyPaths=-/run/user/36398/bus:/run/atomos-session-manager/bus
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=atomos-desktop.service
 == /etc/systemd/system/atomos-wake.service  file, 0644, 0:0
 # Written by atomos: the atomos-wake service.
 # Changes here are replaced on the next build; change the configuration instead.

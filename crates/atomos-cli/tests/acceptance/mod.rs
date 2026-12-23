@@ -14,6 +14,7 @@ pub(crate) mod desktop;
 pub(crate) mod desktop_memory;
 pub(crate) mod frames;
 pub(crate) mod help;
+pub(crate) mod inhibitions;
 pub(crate) mod kept;
 pub(crate) mod kiosk;
 pub(crate) mod kiosk_session;

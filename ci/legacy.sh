@@ -1645,6 +1645,11 @@ check_dependency_direction() {
         # judged and named by its pidfd through atomos-peer, an error said
         # whole; atomos-keyring's family, and nothing of the machine's vault.
         "atomos-secret-service: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-version atomos-secret"
+        # The session manager (decision 0209): the session bus it serves on
+        # and logind on the system bus through atomos-dbus, the kernel's
+        # poll for its loop, the journal and systemd told, its version, and
+        # an error said whole -- nothing from the build side, no GLib.
+        "atomos-session-manager: atomos-dbus atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version"
         # The one entry to the workspace's own tasks, `cargo xtask`
         # (decision 0200): the CI's driver and nothing else. Nothing
         # depends on it.
@@ -6884,6 +6889,9 @@ check_one_way_of_speaking() {
     # The notification daemon is one as well, linking no kit: its journal
     # lines are written in its main.rs alone.
     exempt="$exempt|^crates/atomos-notifications/src/main\\.rs\$"
+    # And the session manager (decision 0209), linking no kit: its journal
+    # lines go to the stream its unit reads, opened in its main.rs alone.
+    exempt="$exempt|^crates/atomos-session-manager/src/main\\.rs\$"
     # The hardware test harness's program (decision 0263) answers the unit
     # and the controller that started it on a machine under test -- a JSON
     # line on its standard output, a word to standard error -- as the test
