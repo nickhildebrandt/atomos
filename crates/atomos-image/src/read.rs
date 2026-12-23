@@ -33,7 +33,7 @@
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use crate::gpt::{Guid, Kind};
+use crate::gpt::{self, Guid, Kind};
 use crate::load_option::{HardDrive, LoadOption};
 use crate::sector;
 
@@ -168,9 +168,31 @@ pub enum Unreadable {
         /// How large each.
         size: u32,
     },
-    /// An EFI System Partition that ends before it starts.
-    #[error("an EFI System Partition that ends before it starts")]
-    EspReversed,
+    /// An entry of the partition table that is no partition a disk can
+    /// hold, by the one check of a table's partitions (`gpt::checked`):
+    /// outside the header's usable sectors, ending before it begins, or on
+    /// another's sectors.
+    #[error("the partition table's entry {number} is no partition a disk can hold: {error}")]
+    GptPartition {
+        /// Its number, as the kernel numbers a partition.
+        number: u32,
+        /// What is wrong with it.
+        error: crate::gpt::Error,
+    },
+    /// An EFI System Partition that ends past the disk's last sector, in a
+    /// table whose usable sectors say the disk is larger than it is.
+    #[error(
+        "an EFI System Partition from sector {first} to {last}, and the disk's last sector is \
+         {disk_last}"
+    )]
+    EspPastEnd {
+        /// Its first sector, as its entry says.
+        first: u64,
+        /// Its last.
+        last: u64,
+        /// The disk's last.
+        disk_last: u64,
+    },
     /// A disk without an EFI System Partition.
     #[error("no EFI System Partition on the disk")]
     NoEsp,
@@ -926,9 +948,9 @@ struct Partition<'a> {
 impl Partition<'_> {
     fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), Unreadable> {
         within(at, into.len(), self.size, "the EFI System Partition")?;
-        // Where the partition says it starts is the file's to say: a start
-        // past any disk is a read past this one, which the disk refuses.
-        self.disk.read_at(self.at.saturating_add(at), into)
+        // Inside the partition, which is inside the disk ([`esp_of`]): a
+        // byte of the disk.
+        self.disk.read_at(self.at + at, into)
     }
 }
 
@@ -949,8 +971,7 @@ fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreada
     }
     let esp = Kind::EfiSystem.guid().bytes();
     let mut entry = vec![0u8; size as usize];
-    let mut found = None;
-    let mut partitions = Vec::new();
+    let mut used: Vec<Used> = Vec::new();
     for (index, number) in (0..u64::from(count)).zip(1..) {
         disk.read_at(
             entries_at.saturating_add(index * u64::from(size)),
@@ -959,29 +980,82 @@ fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreada
         if entry[..16] == [0; 16] {
             continue;
         }
-        partitions.push(field(&entry, 16));
-        if found.is_none() && entry[..16] == esp {
-            let first = u64::from_le_bytes(field(&entry, 32));
-            let last = u64::from_le_bytes(field(&entry, 40));
-            if last < first {
-                return Err(Unreadable::EspReversed);
-            }
-            found = Some((first, last, (number, field(&entry, 16))));
-        }
+        let units: Vec<u16> = entry[56..128]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|unit| u16::from_le_bytes(*unit))
+            .take_while(|unit| *unit != 0)
+            .collect();
+        used.push(Used {
+            number,
+            kind: field(&entry, 0),
+            guid: field(&entry, 16),
+            first: u64::from_le_bytes(field(&entry, 32)),
+            last: u64::from_le_bytes(field(&entry, 40)),
+            name: String::from_utf16_lossy(&units),
+        });
     }
-    let (first, last, named) = found.ok_or(Unreadable::NoEsp)?;
+    // The one check of a table's partitions, inside the header's first and
+    // last usable sector (the UEFI Specification 2.10, 5.3.2 and 5.3.3).
+    let usable = (
+        u64::from_le_bytes(field(&header, 40)),
+        u64::from_le_bytes(field(&header, 48)),
+    );
+    let extents = gpt::checked(
+        used.iter()
+            .map(|one| gpt::Claim::stored(&one.name, one.first, one.last)),
+        usable,
+    )
+    .map_err(|(index, error)| Unreadable::GptPartition {
+        number: used[index].number,
+        error,
+    })?;
+    let partitions = used.iter().map(|one| one.guid).collect();
+    let (extent, named) = used
+        .iter()
+        .zip(&extents)
+        .find(|(one, _)| one.kind == esp)
+        .map(|(one, extent)| (*extent, (one.number, one.guid)))
+        .ok_or(Unreadable::NoEsp)?;
+    // On the disk, every sector of it, whatever the header says of the
+    // disk's size: so that where it lies and how large it is are bytes of
+    // the disk, never a number past it.
+    let sectors = disk.size() / sector.bytes();
+    if extent.last() >= sectors {
+        return Err(Unreadable::EspPastEnd {
+            first: extent.first(),
+            last: extent.last(),
+            // A disk of a header has a sector at least ([`header_of`]).
+            disk_last: sectors - 1,
+        });
+    }
     Ok((
         Partition {
             disk,
             sector,
-            at: first.saturating_mul(sector.bytes()),
-            size: (last - first)
-                .saturating_add(1)
-                .saturating_mul(sector.bytes()),
+            at: extent.first() * sector.bytes(),
+            size: extent.sectors() * sector.bytes(),
             named,
         },
         partitions,
     ))
+}
+
+/// An entry of a partition table in use, as it says itself.
+struct Used {
+    /// Its number, as the kernel numbers a partition.
+    number: u32,
+    /// Its type.
+    kind: [u8; 16],
+    /// Its unique GUID.
+    guid: [u8; 16],
+    /// Its first sector.
+    first: u64,
+    /// Its last.
+    last: u64,
+    /// Its name.
+    name: String,
 }
 
 /// The disk's partition table's header, and the sector it was found in --

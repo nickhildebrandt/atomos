@@ -4875,6 +4875,24 @@ Two rules govern them, and the second is the one that gets forgotten:
   having something inspect coverage between runs does not substitute: the
   feedback loop is per-execution and runs millions of times an hour. Nothing
   reproduces it from the outside.
+- **A checksum is sealed by the harness, so that what lies behind it is
+  fuzzed.** Coverage feedback does not forge a CRC32 or a SHA-256: a
+  mutated table whose checksums no longer hold is refused at them, and
+  the reading behind them is never reached (archreview-r28 R28-8: an
+  entry of a GPT ending on the largest sector number aborted the
+  installer and the updater, and no AFL run ever reached the line). So a
+  target of a format that carries a checksum reads its input as it is,
+  which keeps the check of the checksum itself fuzzed, and with its
+  checksums taken anew over the input, in the target and never in the
+  product, as the format's specification computes them -- every input,
+  or, where sealing costs far more than the reading (a ZFS label's
+  SHA-256 over a quarter of a mebibyte), every input that begins with a
+  byte the target names. `read_partition_table` reseals a GPT's two
+  CRC32s, `repair_esp` a FAT long name's checksum, and `read_esp` lays
+  an input beginning with `Z` into ZFS labels sealed with their SHA-256.
+  The targets of PNG's chunk CRC32 (`read_png`, `decode_picture_png`,
+  `read_picture_metadata`, `read_openraster_png`) do not yet (roadmap
+  M0.226).
 - **Every line is covered, 100 %** (the owner's decision of 2026-12-05,
   replacing 80 % for the workspace and 100 % for the core): every line of a
   crate's own source, an item marked `#[cfg(test)]` aside, run by fixed tests --
