@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Entry, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::written::Written;
 use atomos_modules::apt::{self, Request};
 
@@ -29,12 +29,7 @@ impl Sandbox for Overwriting {
         Some(&common::sandboxes::Chooses)
     }
 
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        _: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         let mut entries = image.entries().clone();
         entries.insert(self.path.to_owned(), self.with.clone());
         image
@@ -327,12 +322,7 @@ impl Sandbox for Leaving {
         Some(&common::sandboxes::Chooses)
     }
 
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        _: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         (self.0)(image);
         Ok(())
     }
