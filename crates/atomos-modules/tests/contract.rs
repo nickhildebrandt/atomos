@@ -460,8 +460,7 @@ const ROWS: &[Row] = &[
         scenario: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
         // Its power lost with the pool mounted -- the reset button -- and
         // every claim of the pool's asked again; and a mirror started with a
-        // member absent, then with it back, and filled until its room watch
-        // warns.
+        // member absent, then with it back, and filled.
         faults: Tests(&[
             "atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s",
             "a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back",

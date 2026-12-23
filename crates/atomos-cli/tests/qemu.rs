@@ -2085,8 +2085,7 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
                 "{said}"
             );
             // Each filled -- the pool through the dataset its configuration
-            // declares, its room watch failing with its warning while it
-            // was full (Q-296).
+            // declares.
             assert!(
                 said.contains("filled: upper, pool data at /srv/home;"),
                 "{said}"

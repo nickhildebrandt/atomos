@@ -16,8 +16,10 @@ ZFS's own reserve, 128 MiB here, and the 162 MiB of atomos's reservations
 dataset counts every reservation whole and leaves only the reserve out:
 its `used` was the pool's size less 128 MiB, to within 29 KiB. A watch
 reading `capacity` never reaches nine tenths on this pool, however full;
-the room watch reads the root dataset (`crates/atomos-modules/src/storage.rs`,
-`room`). 15.5 MiB of the root dataset's `used` is neither written blocks
+the room watch (`crates/atomos-modules/src/storage.rs`, `room`) reads it
+still, as its text is shipped shell, which grows no further (Nick,
+2026-12-23 07:45). Reading the root dataset is the storage library's, in
+Rust. 15.5 MiB of the root dataset's `used` is neither written blocks
 nor an unwritten reservation; this measurement does not say what it is.
 
 ---
@@ -94,8 +96,9 @@ MEASURED 0203 data/atomos-keyring	refreservation	0
   15.5 MiB is the difference between the root's `used` and the written
   blocks with the unwritten reservations (905999155 - 720011264 -
   169673523 = 16314368 bytes). What ZFS counts there is not measured here.
-- The room watch's share, `used * 100 / (used + available)`, was 100 on the
-  full pool; `zpool list`'s `capacity` was 69. Its reserve and the
-  reservations are fixed sizes, so the smaller the pool the further
+- The root dataset's share, `used * 100 / (used + available)`, was 100 on the
+  full pool; `zpool list`'s `capacity`, which the room watch reads, was
+  69. Its reserve and the reservations are fixed sizes, so the smaller the
+  pool the further
   `capacity` stays from nine tenths when it is full: on this pool it can
   never reach it.

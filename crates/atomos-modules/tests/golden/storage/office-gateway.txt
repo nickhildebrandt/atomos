@@ -244,7 +244,7 @@ After=atomos-pool-import-system.service
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c "said=$$(/usr/sbin/zfs get -H -p -o value used,available system 2>&1) || { printf \'%%s\\n\' \"$$said\" | sed \'s/^/<3>/\'; exit 1; }; set -- $$said; [ $$# = 2 ] && [ $$(($$1 + $$2)) -gt 0 ] || { echo \"<3>the room of the pool system is said as $$*\"; exit 1; }; used=$$(( $$1 * 100 / ($$1 + $$2) )); if [ \"$$used\" -ge 90 ]; then echo \"<4>the pool system is $$used %% full\"; exit 1; fi; echo \"the pool system is $$used %% full\""
+ExecStart=/bin/sh -c "used=$$(/usr/sbin/zpool list -H -p -o capacity system) || exit 1; if [ \"$$used\" -ge 90 ]; then echo \"<4>the pool system is $$used %% full\"; exit 1; fi; echo \"the pool system is $$used %% full\""
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
@@ -361,7 +361,7 @@ After=atomos-pool-import-system.service
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c "listed=$$(/usr/sbin/zpool list -H -v -P -o name,health system 2>&1) || { printf \'%%s\\n\' \"$$listed\" | sed \'s/^/<3>/\'; exit 1; }; tab=$$(printf \'\\t\'); named=$$(printf \'%%s\\n\' \"$$listed\" | { gone=; there=; while IFS=\"$$tab\" read -r name health; do case \"$$name\" in /dev/*|[0-9]*) case \"$$health\" in ONLINE|DEGRADED) there=\"$$there $$name\" ;; OFFLINE|UNAVAIL|FAULTED|REMOVED) gone=1 ;; esac ;; esac; done; [ -z \"$$gone\" ] || echo $$there; }); said=$$(/usr/sbin/zpool trim -w system $$named 2>&1) && exit 0; case \"$$said\" in *\'support trim operations\'*) echo \"no disk of the pool system takes a discard\"; exit 0 ;; esac; if [ -n \"$$said\" ] && [ -z \"$$(printf \'%%s\\n\' \"$$said\" | grep -v \'not supported by this device\')\" ]; then printf \'%%s\\n\' \"$$said\"; /usr/sbin/zpool wait -t trim system; exit; fi; [ -n \"$$said\" ] || said=\"zpool trim of the pool system failed, and said nothing\"; printf \'%%s\\n\' \"$$said\" | sed \'s/^/<3>/\'; exit 1"
+ExecStart=/bin/sh -c "said=$$(/usr/sbin/zpool trim -w system 2>&1) && exit 0; case \"$$said\" in *\'support trim operations\'*) echo \"no disk of the pool system takes a discard\" ;; *) printf \'<3>%%s\\n\' \"$$said\"; exit 1 ;; esac"
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing

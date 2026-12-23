@@ -611,8 +611,7 @@ fn judged(
 }
 
 /// Each place the machine writes to filled and emptied by its daemon
-/// (Q-265), a pool's room watch asked while it was full (Q-296) -- what it
-/// said since `from` of each, as the summary says it ([`each_filled`]), of
+/// (Q-265) -- what it said since `from` of each, as the summary says it ([`each_filled`]), of
 /// every pool whose room claim held before.
 fn filled(image: &mut Running, from: usize, held: &BTreeMap<String, String>) -> Result<String> {
     let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
@@ -938,15 +937,15 @@ mod tests {
             "a pool it has was never filled, the daemon saying nothing of it: dat, more"
         );
         let why = super::each_filled(
-            "TESTD full upper 1073741824\nTESTD full pool data at /srv/home\tits room watch, \
-             atomos-pool-room-data.service, passed on the full pool\nTESTD full done\n",
+            "TESTD full upper 1073741824\nTESTD full pool data at /srv/home\tnot full after \
+             300 s, 52428800 bytes in\nTESTD full done\n",
             &["data"],
         )
         .expect_err("the pool was not seen full");
         assert_eq!(
             why.to_string(),
-            "a place it writes to was not filled, or not seen full: pool data at /srv/home: its \
-             room watch, atomos-pool-room-data.service, passed on the full pool"
+            "a place it writes to was not filled, or not seen full: pool data at /srv/home: not \
+             full after 300 s, 52428800 bytes in"
         );
     }
 

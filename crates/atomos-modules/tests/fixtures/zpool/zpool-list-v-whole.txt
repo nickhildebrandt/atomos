@@ -1,4 +1,0 @@
-data	ONLINE
-	mirror-0	ONLINE
-	/dev/vdb1	ONLINE
-	/dev/vdc1	ONLINE

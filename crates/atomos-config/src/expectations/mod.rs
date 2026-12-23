@@ -1165,10 +1165,9 @@ pub enum Why {
     /// A claim that something is not so, which nothing here can make so
     /// without doing it itself.
     TurnedRound,
-    /// Shown able to fail by tests of its own -- on the host, on a machine
-    /// started into the state it claims is not so, or by a disturbance that
-    /// puts a running machine there and takes it back (the disk's full
-    /// pool) -- never by a breaker of the claim's own.
+    /// Shown able to fail by tests of its own -- on the host, or on a
+    /// machine started into the state it claims is not so -- never by a
+    /// breaker of the claim's own.
     Elsewhere,
 }
 
