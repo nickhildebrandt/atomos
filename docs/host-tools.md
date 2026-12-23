@@ -92,6 +92,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `bind9-utils` | Debian 13's | tests | dig and delv, the resolver's oracles |
 | `wireguard-tools` | Debian 13's | tests | wg, the WireGuard oracles' peer |
 | `python3-virt-firmware` | Debian 13's | tests | the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47) |
+| `python3-mpmath` | Debian 13's | mechanism | mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs) |
 | `protobuf-compiler` | Debian 13's | tests | protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122) |
 | `ovmf` | Debian 13's | tests, effect, measurements, readme, bench | the firmware built for Secure Boot every machine a test starts boots on (decision 0063) |
 | `chromium` | Debian 13's | tests, docbuild | the kiosk's browser, the kiosk module's oracle (Q-109), and the browser the manual's width, colours and diagrams are checked in (Q-503) |

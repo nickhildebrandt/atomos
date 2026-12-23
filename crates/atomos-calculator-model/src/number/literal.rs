@@ -120,13 +120,42 @@ pub fn is_fraction(character: char) -> bool {
         .any(|(fraction, _, _)| *fraction == character)
 }
 
-/// The integer of decimal digit values, read by GMP at once; empty is
-/// zero.
-fn decimal_integer(digits: impl Iterator<Item = u32>) -> Integer {
-    let written: String = digits
-        .filter_map(|digit| char::from_digit(digit, 10))
-        .collect();
-    Integer::read(&written, 10).unwrap_or_default()
+/// The most digits of a base up to 16 a `u64` holds whole: `16^15`.
+const DIGITS_IN_A_WORD: usize = 15;
+
+/// The integer of digit values, each below `base` (at most 16), the most
+/// significant first; none is zero. The one way every literal's digits
+/// become an integer: no text between the digits and the integer that
+/// could fail to read, and divided and conquered -- the upper half times
+/// `base` to the lower half's length, plus the lower half -- so that GMP's
+/// subquadratic multiplication carries a long run of digits, as its own
+/// reading does, where one digit after another would be quadratic.
+fn integer_of_digits(digits: &[u32], base: u32) -> Integer {
+    if digits.len() <= DIGITS_IN_A_WORD {
+        let word = digits.iter().fold(0u64, |value, digit| {
+            value * u64::from(base) + u64::from(*digit)
+        });
+        return Integer::from(word);
+    }
+    let (upper, lower) = digits.split_at(digits.len() / 2);
+    integer_of_digits(upper, base) * power_of(base, lower.len()) + integer_of_digits(lower, base)
+}
+
+/// `base^exponent`, exact, by squaring.
+fn power_of(base: u32, exponent: usize) -> Integer {
+    let mut power = Integer::from(1u32);
+    let mut square = Integer::from(base);
+    let mut rest = exponent;
+    while rest > 0 {
+        if rest & 1 == 1 {
+            power = power * square.clone();
+        }
+        rest >>= 1;
+        if rest > 0 {
+            square = square.clone() * square;
+        }
+    }
+    power
 }
 
 /// The value of subscript digits (`sub_atoi`), exactly however many;
@@ -134,7 +163,7 @@ fn decimal_integer(digits: impl Iterator<Item = u32>) -> Integer {
 #[must_use]
 pub fn subscript_value(text: &str) -> Option<Integer> {
     let digits: Option<Vec<u32>> = text.chars().map(subscript_digit).collect();
-    digits.map(|digits| decimal_integer(digits.into_iter()))
+    digits.map(|digits| integer_of_digits(&digits, 10))
 }
 
 /// The value of superscript digits after an optional superscript minus
@@ -147,7 +176,7 @@ pub fn superscript_value(text: &str) -> Integer {
         None => (false, text),
     };
     let values: Option<Vec<u32>> = digits.chars().map(superscript_digit).collect();
-    let value = values.map_or_else(Integer::new, |values| decimal_integer(values.into_iter()));
+    let value = values.map_or_else(Integer::new, |values| integer_of_digits(&values, 10));
     if negative { -value } else { value }
 }
 
@@ -240,7 +269,10 @@ pub fn read(text: &str, default_base: u32, precision: u32) -> Result<Number, Mal
         let (numerator, after_fraction) = digits_of_base(&characters, index, base);
         let places = u32::try_from(after_fraction - index).map_err(|_| Malformed)?;
         index = after_fraction;
-        value += Rational::fraction(numerator, Integer::natural_power(base, places));
+        value += Rational::fraction(
+            numerator,
+            Integer::natural_power(base, places).ok_or(Malformed)?,
+        );
     }
     if index != end {
         return Err(Malformed);
@@ -248,16 +280,15 @@ pub fn read(text: &str, default_base: u32, precision: u32) -> Result<Number, Mal
     Ok(Number::of_rational(precision, signed(value, negate)).with_force_float(has_fraction))
 }
 
-/// The digits of the base from `start` on, as one integer read by GMP,
-/// and where they end.
+/// The digits of the base from `start` on, as one integer, and where they
+/// end; no digit at all is zero.
 fn digits_of_base(characters: &[char], start: usize, base: u32) -> (Integer, usize) {
-    let written: String = characters[start.min(characters.len())..]
+    let digits: Vec<u32> = characters[start.min(characters.len())..]
         .iter()
         .map_while(|character| digit_of_base(*character, base))
-        .filter_map(|digit| char::from_digit(digit, base))
         .collect();
-    let end = start + written.len();
-    (Integer::read(&written, base).unwrap_or_default(), end)
+    let end = start + digits.len();
+    (integer_of_digits(&digits, base), end)
 }
 
 /// The value, negated where a minus sign said so.
