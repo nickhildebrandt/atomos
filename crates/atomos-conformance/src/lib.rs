@@ -41,7 +41,7 @@
 //!   [`surfaces`](self), [`attributes`](self), [`binaries`](self));
 //!   **§5d rules 14 to 19**, the names ([`names`](self)); **§5d rule 46
 //!   macros** and **M22.74**, the macros on their list and generated code
-//!   in its one directory ([`macros`](self), [`generated`](self)); **§5d
+//!   in its one directory ([`macros`](self), [`generated_code`](self)); **§5d
 //!   rules 8, 27, 28 and 32** and **§7 unit verifier**, a helper written
 //!   once ([`helpers`](self)); **§13 digests**, a name made by the one
 //!   framing ([`digests`](self)); and **§12**, the hardening of the units
@@ -132,6 +132,9 @@
 //!   by links from `docs/README.md` or `manual/src/SUMMARY.md`, and one
 //!   that is not is said with the index that should link it
 //!   ([`pages`](self)).
+//! - **C-GENERATED-1**, every generated file marked and registered: the
+//!   files marked `@generated` and the rows of `ci/generated.tsv` are one
+//!   set, each row held to its source or a debt ([`generated`](self)).
 //! - **§6a**, every entry of the warnings' catalogue has its page, listed in
 //!   the index, and is raised; every page is an entry's.
 //! - **Q-355**, the API Standard's table of rules has its form; **§12g**, the
@@ -195,7 +198,8 @@ mod direction;
 pub mod documents;
 mod errors;
 mod form;
-mod generated;
+pub mod generated;
+mod generated_code;
 mod gtk;
 mod hardening;
 mod helpers;
@@ -473,7 +477,7 @@ pub const RULES: &[Rule] = &[
     lengths::RULE,
     binaries::RULE,
     macros::RULE,
-    generated::RULE,
+    generated_code::RULE,
     attributes::SUPPRESSIONS,
     attributes::EXPLICIT,
     rustdoc::MODULE_DOCS,
@@ -535,6 +539,7 @@ pub const RULES: &[Rule] = &[
     pauses::RULE,
     pauses::POLLS_RULE,
     pages::RULE,
+    generated::RULE,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -696,7 +701,8 @@ mod tests {
                 "R9.5",
                 "Q-230 contract",
                 "C-TEST-44",
-                "C-CODE-44"
+                "C-CODE-44",
+                "C-GENERATED-1"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
@@ -928,6 +934,10 @@ mod tests {
             // found is the arbitrary files' alone.
             tree.insert("docs/README.md", "# atomos\n");
             tree.insert("manual/src/SUMMARY.md", "# Summary\n");
+            tree.insert(
+                "ci/generated.tsv",
+                "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+            );
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
             tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);

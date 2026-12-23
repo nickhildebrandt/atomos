@@ -20,7 +20,7 @@ which `.vale.ini` applies through Vale, with these adaptations:
 - **The terminology is one file**, `terminology.yaml`. A term the manual
   uses is defined there once, with the words not to use for it and the way
   the code writes it; the glossary and Vale's vocabulary are generated from
-  it with `cargo xtask manual vocabulary`. A new word a page needs goes
+  it with `cargo xtask generate vocabulary`. A new word a page needs goes
   there first.
 - Lists start with a capital letter. An item that is a sentence ends with a
   full stop; a list of short items has none.

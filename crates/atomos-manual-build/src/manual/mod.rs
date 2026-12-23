@@ -127,24 +127,11 @@ pub(crate) fn build(
     Ok(())
 }
 
-/// `cargo xtask manual vocabulary`: what Vale reads of the terminology of
-/// the manual in `source`, written where its `.vale.ini` looks for it.
-pub(crate) fn vocabulary(source: &Path, output: &Output) -> Result<(), Error> {
-    let route = output.route("Write Vale's vocabulary");
-    let step = route.add("Write the vocabulary and the substitutions from the terminology");
-    route.plan();
-    let written = route.run(step, || {
-        let terms = terms(source)?;
-        let files = terminology::vale(&terms);
-        for (path, contents) in &files {
-            write(&source.join(path), contents.as_bytes())?;
-        }
-        Ok::<_, Error>(files.len())
-    })?;
-    let mut summary = Summary::new("Vocabulary written");
-    summary.row(["Files", &written.to_string()]);
-    output.summary(&summary);
-    Ok(())
+/// What Vale reads of the terminology of the manual in `source`, each file
+/// by its path in the manual, as `cargo xtask generate vocabulary` writes
+/// it where the manual's `.vale.ini` looks for it.
+pub(crate) fn vocabulary(source: &Path) -> Result<Vec<(String, String)>, Error> {
+    Ok(terminology::vale(&terms(source)?))
 }
 
 /// `cargo xtask manual check`: every rule of the manual in `source` that
@@ -164,7 +151,6 @@ pub(crate) fn check(
     let grammar = atomos_cli::command_line::command();
 
     let route = output.route("Check the manual");
-    let vocabulary = route.add("Check that Vale's vocabulary is the terminology's");
     let reference = route.add("Check that every command and option has its page and manual page");
     let built = route.add(
         "Build the pages, checking the sidebar book.toml asks for and every page's front matter \
@@ -189,20 +175,6 @@ pub(crate) fn check(
     );
     route.plan();
 
-    route.run(vocabulary, || {
-        let terms = terms(source)?;
-        let mut stale = Vec::new();
-        for (path, wanted) in terminology::vale(&terms) {
-            let at = source.join(&path);
-            if std::fs::read_to_string(&at).ok().as_deref() != Some(wanted.as_str()) {
-                stale.push(format!(
-                    "manual/{path} is not what manual/{} says: run `cargo xtask manual vocabulary`",
-                    terminology::FILE
-                ));
-            }
-        }
-        faults(stale)
-    })?;
     route.run(reference, || {
         faults(commands::missing(
             &grammar,
@@ -453,10 +425,8 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
 
-    use atomos_output::Output;
-
     use super::{
-        Error, File, check, contents, copied, differences, faults, terms, tree, vocabulary, write,
+        Error, File, contents, copied, differences, faults, terms, tree, vocabulary, write,
     };
 
     fn files(entries: &[(&str, &[u8])]) -> BTreeMap<String, File> {
@@ -580,7 +550,7 @@ mod tests {
     }
 
     #[test]
-    fn a_terminology_that_does_not_read_is_named_by_every_task_that_reads_it() {
+    fn a_terminology_that_does_not_read_is_named() {
         let source = tempfile::tempdir().expect("a directory of the test's own");
         std::fs::write(source.path().join("terminology.yaml"), "- term: machine\n")
             .expect("written");
@@ -588,43 +558,7 @@ mod tests {
             panic!("refused");
         };
         assert!(found[0].starts_with("terminology.yaml: "), "{found:?}");
-        let output = Output::new(false);
-        assert!(matches!(
-            vocabulary(source.path(), &output),
-            Err(Error::Faults(_))
-        ));
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        assert!(matches!(
-            check(source.path(), scratch.path(), scratch.path(), &output),
-            Err(Error::Faults(_))
-        ));
-    }
-
-    #[test]
-    fn a_vocabulary_that_is_not_the_terminologys_is_named_before_anything_is_built() {
-        let source = tempfile::tempdir().expect("a directory of the test's own");
-        std::fs::write(
-            source.path().join("terminology.yaml"),
-            "- term: machine\n  definition: One computer atomos builds an image for.\n",
-        )
-        .expect("written");
-        let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        let Err(Error::Faults(stale)) = check(
-            source.path(),
-            scratch.path(),
-            scratch.path(),
-            &Output::new(false),
-        ) else {
-            panic!("refused");
-        };
-        assert_eq!(stale.len(), 2, "{stale:?}");
-        assert!(
-            stale
-                .iter()
-                .all(|line| line.ends_with("run `cargo xtask manual vocabulary`")),
-            "{stale:?}"
-        );
-        assert!(!scratch.path().join("first").exists(), "nothing built");
+        assert!(matches!(vocabulary(source.path()), Err(Error::Faults(_))));
     }
 
     #[test]
