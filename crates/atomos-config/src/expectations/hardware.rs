@@ -20,7 +20,7 @@
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
-use crate::schema::hardware::Hardware;
+use crate::schema::hardware::{Hardware, SUPPLICANT_BUS_NAME};
 
 /// What a category cannot work without, and would therefore be a lie
 /// without -- its firmware where the project's consent for everything
@@ -91,14 +91,75 @@ pub(super) fn derive(
                 },
                 id: "hardware:wifi/country".to_owned(),
                 level: Level::Three,
-                origin: overridden.cloned().unwrap_or(origin),
+                origin: overridden.cloned().unwrap_or_else(|| origin.clone()),
                 check: Check::CommandOutputContains {
                     argv: vec!["iw".to_owned(), "reg".to_owned(), "get".to_owned()],
                     needle: format!("country {country}:"),
                 },
             });
+            out.push(supplicant_callers(origin));
         }
     }
 
     out
+}
+
+/// The group Debian's policy let call the supplicant, and the policy
+/// written back, to break the claim: atomos's own policy is the one the bus
+/// reads for the name (decision 0243, point 9).
+const DEBIAN_S_GROUP: &str = "netdev";
+
+/// Where the breaker writes Debian's grant to [`DEBIAN_S_GROUP`] back: read
+/// beside atomos's own, as the bus reads every file there.
+const BROKEN_POLICY: &str = "/etc/dbus-1/system.d/zz-atomos-broken.conf";
+
+/// Who may call the supplicant on the bus is atomos's policy (decision 0243,
+/// point 9): what drives the radio alone, never a member of `netdev`, as
+/// Debian's policy has it. Asked as a process of nobody's in that group --
+/// the bus judges a caller's groups as the kernel gives them
+/// (`SO_PEERGROUPS`), so its policy for the group is what is asked -- that
+/// calls the supplicant for its interfaces: the bus refuses it, which
+/// `busctl` says of any bus's refusal (`AccessDenied`) as `Access denied`,
+/// on its standard error -- where a refusal is said, and so asked
+/// ([`Check::CommandRefused`]).
+/// Broken by Debian's grant to the group written back beside atomos's
+/// policy, where the call is answered; mended by its removal.
+fn supplicant_callers(origin: Origin) -> Expectation {
+    let reloaded = "systemctl reload dbus.service";
+    let in_the_group = format!("--groups={DEBIAN_S_GROUP}");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '%s\\n' '<busconfig><policy group=\"{DEBIAN_S_GROUP}\"><allow \
+                 send_destination=\"{SUPPLICANT_BUS_NAME}\"/></policy></busconfig>' > \
+                 {BROKEN_POLICY} && {reloaded}"
+            ),
+            mends: format!("rm {BROKEN_POLICY} && {reloaded}"),
+        },
+        id: "hardware:wifi/supplicant_callers".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandRefused {
+            argv: [
+                "setpriv",
+                "--reuid=65534",
+                "--regid=65534",
+                in_the_group.as_str(),
+                "busctl",
+                "--system",
+                "--timeout=5",
+                "call",
+                SUPPLICANT_BUS_NAME,
+                "/fi/w1/wpa_supplicant1",
+                "org.freedesktop.DBus.Properties",
+                "Get",
+                "ss",
+                SUPPLICANT_BUS_NAME,
+                "Interfaces",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "Call failed: Access denied".to_owned(),
+        },
+    }
 }

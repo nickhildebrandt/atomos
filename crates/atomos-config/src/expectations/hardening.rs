@@ -475,8 +475,8 @@ pub const RESEARCHED: &[Researched] = &[
     Researched {
         unit: "wpa_supplicant.service",
         page: "docs/modules/drivers.md",
-        checked: "2026-10-23",
-        until: "2027-04-24",
+        checked: "2026-12-23",
+        until: "2027-06-24",
     },
     Researched {
         unit: "unbound.service",

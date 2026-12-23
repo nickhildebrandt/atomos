@@ -872,13 +872,17 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
         "{said}"
     );
     assert!(said.contains("Not asked  0"), "{said}");
-    // On its radio, as it ships; joined with the vault's passphrase; its
-    // supplicant confined; told its country; and asked from the WLAN as
-    // from any network.
+    // On its radio, as it ships; joined with the vault's passphrase, by SAE,
+    // as NetworkManager -- root -- asks the supplicant over the bus, where a
+    // member of `netdev` is refused (decision 0243, point 9); its supplicant
+    // confined; told its country; and asked from the WLAN as from any
+    // network.
     for claim in [
         "networks:on_port/shop",
         "networks:up/shop",
         "networks:secret_from_vault/shop",
+        "networks:wifi_sae_agreed/shop",
+        "hardware:wifi/supplicant_callers",
         "hardening:confined/wpa_supplicant.service",
         "hardware:wifi/country",
         "ssh:closed/shop",
