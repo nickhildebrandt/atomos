@@ -27,6 +27,9 @@ atomos-access = { path = "../crates/atomos-access" }
 # (`read_authority_policy`, `read_authority_script`, `read_authority_table`,
 # `read_authority_subject`, decision 0297).
 atomos-authority-model = { path = "../crates/atomos-authority-model" }
+# A firmware's event log, replayed and PCR 7 predicted from it
+# (`read_event_log`, archreview-r28 R28-3).
+atomos-attestation = { path = "../crates/atomos-attestation" }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
@@ -2180,3 +2183,7 @@ path = "targets/read_pipewire_pod.rs"
 [[bin]]
 name = "read_pipewire_message"
 path = "targets/read_pipewire_message.rs"
+
+[[bin]]
+name = "read_event_log"
+path = "targets/read_event_log.rs"

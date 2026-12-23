@@ -22,9 +22,30 @@ pub const DATABASE: &str = "db";
 /// efivarfs writes it after a variable's name.
 pub const DATABASE_VENDOR: &str = "d719b2cb-3d3a-4596-a3bc-dad00e67656f";
 
+/// `EFI_IMAGE_SECURITY_DATABASE_GUID` as a variable's data store and an
+/// event log hold it: [`DATABASE_VENDOR`]'s GUID.
+pub const IMAGE_SECURITY_DATABASE: Guid = Guid::stored([
+    0xcb, 0xb2, 0x19, 0xd7, 0x3a, 0x3d, 0x96, 0x45, 0xa3, 0xbc, 0xda, 0xd0, 0x0e, 0x67, 0x65, 0x6f,
+]);
+
+/// `EFI_GLOBAL_VARIABLE`, the vendor of `PK` and `KEK`, of `SecureBoot`
+/// and of the boot order, as a variable's data store and an event log hold
+/// it: [`crate::boot_order::VENDOR`]'s GUID.
+pub const GLOBAL_VARIABLE: Guid = Guid::stored([
+    0x61, 0xdf, 0xe4, 0x8b, 0xca, 0x93, 0xd2, 0x11, 0xaa, 0x0d, 0x00, 0xe0, 0x98, 0x03, 0x2b, 0x8c,
+]);
+
 /// `EFI_CERT_X509_GUID`: a list of certificates, each one X.509 in DER.
 pub const X509: Guid = Guid::stored([
     0xa1, 0x59, 0xc0, 0xa5, 0xe4, 0x94, 0xa7, 0x4a, 0x87, 0xb5, 0xab, 0x15, 0x5c, 0x2b, 0xf0, 0x72,
+]);
+
+/// `EFI_CERT_SHA256_GUID`: a list of SHA-256 digests, each an image's
+/// Authenticode digest -- what `dbx` revokes a single image by, and what a
+/// firmware's event log measures an image as (TCG PC Client Platform
+/// Firmware Profile 1.06, section 3.3.3.1).
+pub const SHA256: Guid = Guid::stored([
+    0x26, 0x16, 0xc4, 0xc1, 0x4c, 0x50, 0x92, 0x40, 0xac, 0xa9, 0x41, 0xf9, 0x36, 0x93, 0x43, 0x28,
 ]);
 
 /// How many bytes a list's fixed fields take: its type, and its three
@@ -165,14 +186,20 @@ pub fn certificates(lists: &[List]) -> impl Iterator<Item = &[u8]> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, List, Signature, X509, bytes, certificates, read};
+    use super::{
+        DATABASE_VENDOR, Error, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature,
+        X509, bytes, certificates, read,
+    };
+    use crate::boot_order;
     use crate::gpt::Guid;
 
-    /// A hash's list type, `EFI_CERT_SHA256_GUID`, as stored.
-    const SHA256: [u8; 16] = [
-        0x26, 0x16, 0xc4, 0xc1, 0x4c, 0x50, 0x92, 0x40, 0xac, 0xa9, 0x41, 0xf9, 0x36, 0x93, 0x43,
-        0x28,
-    ];
+    #[test]
+    fn the_vendors_are_the_guids_efivarfs_writes() {
+        // Oracle: UEFI 2.10, sections 3.3 and 32.6.1, the GUIDs as written,
+        // which efivarfs puts after a variable's name.
+        assert_eq!(IMAGE_SECURITY_DATABASE.written(), DATABASE_VENDOR);
+        assert_eq!(GLOBAL_VARIABLE.written(), boot_order::VENDOR);
+    }
 
     /// A db as firmware holds one: a certificate's list, then a list of two
     /// hashes.
@@ -183,7 +210,7 @@ mod tests {
         db.extend((16u32 + 5).to_le_bytes());
         db.extend([7; 16]);
         db.extend(b"cert!");
-        db.extend(SHA256);
+        db.extend(SHA256.bytes());
         db.extend((28u32 + 2 * 48).to_le_bytes());
         db.extend(0u32.to_le_bytes());
         db.extend(48u32.to_le_bytes());
