@@ -1,0 +1,483 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The commands atomos gives Unbound, and each written as the request
+//! Unbound reads: the protocol's magic and version, `UBCT1 `, then the
+//! command on one line (`daemon/remote.c`, `handle_req`), and for a command
+//! that carries records, a line for each and a line of the one byte 0x04,
+//! the end of the transmission, as Unbound's own client sends them
+//! (`smallapp/unbound-control.c`, `send_eof`).
+//!
+//! Unbound reads a command line of at most [`LONGEST_LINE`] bytes and a
+//! record's line of at most [`LONGEST_RECORD_LINE`], and takes them apart
+//! at spaces; a name is read by its text reader (`sldns_str2wire_dname_buf`
+//! and its reader of a record), which reads `\DDD` as the byte of that
+//! decimal value. So every byte of a name's labels that is no ASCII letter,
+//! digit, `-` or `_` is written as `\DDD` -- a dot within a label, a space,
+//! a line's end and every byte past ASCII alike -- and a line holds nothing
+//! that ends an argument, a field or the line early: one name is one
+//! argument, one record one line, whatever their labels hold.
+//!
+//! No line atomos writes is longer than Unbound reads, by construction: a
+//! name is at most 255 bytes on the wire (RFC 1035 section 2.3.4), so its
+//! labels hold at most 250 bytes among four labels, written as 1,003
+//! characters at the most, every byte escaped, and 1,004 with its final
+//! dot. `auth_zone_reload ` and such a name are 1,020 bytes, within
+//! [`LONGEST_LINE`]; the longest record, a pointer from such a name to
+//! another, `<name>. 4294967295 IN PTR <name>.`, is 2,027, within
+//! [`LONGEST_RECORD_LINE`].
+
+use std::fmt::Write as _;
+use std::net::Ipv4Addr;
+
+use atomos_dns::name::Name;
+
+use crate::reply::Reply;
+
+/// The bytes a request begins with: `UBCT`, the protocol's version, 1, and
+/// a space, which Unbound reads as six bytes before the command line.
+pub const MAGIC: &[u8; 6] = b"UBCT1 ";
+
+/// The longest command line Unbound reads, without its line's end: its
+/// buffer's 1,024 bytes (`MAX_CMD_STRLINE`), less the one its end takes.
+/// Unbound closes the connection on a longer one without an answer; no
+/// command written here is one (the module's paragraph says why).
+pub const LONGEST_LINE: usize = 1023;
+
+/// The longest line of a record Unbound reads, without its line's end: its
+/// 2,048 bytes for one (`MAX_STDIN_STRLINE`), less the one its end takes.
+pub const LONGEST_RECORD_LINE: usize = 2047;
+
+/// The line that ends the records of a command: the byte 0x04, the end of
+/// a transmission, and the line's end.
+pub const END_OF_RECORDS: &[u8; 2] = b"\x04\n";
+
+/// A command atomos gives Unbound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// `auth_zone_reload <zone>`: the authority zone read again from its
+    /// file, as the threat feeds' loader asks once the fetcher changed it
+    /// (decision 0089).
+    AuthZoneReload(Name),
+    /// `local_datas`: each record added to what Unbound answers itself, as
+    /// the names of the leases are told it (decision 0076). Unbound answers
+    /// `added <n> datas`, after a line for each record it refused.
+    LocalDatas(Vec<Record>),
+    /// `local_datas_remove`: every record of each name taken away again.
+    /// Unbound answers `removed <n> datas`, after two lines for each name
+    /// it refused: why, and the line it could not read.
+    LocalDatasRemove(Vec<Name>),
+}
+
+/// A record Unbound answers itself: its name, how long a resolver may keep
+/// it, and what it holds -- always of class IN.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Record {
+    /// Whose it is.
+    pub name: Name,
+    /// For how many seconds it may be kept.
+    pub ttl: u32,
+    /// What it says.
+    pub data: Data,
+}
+
+/// What a record says: the types atomos tells Unbound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Data {
+    /// The name's IPv4 address (type A).
+    A(Ipv4Addr),
+    /// The name an address's reverse name points to (type PTR).
+    Ptr(Name),
+}
+
+/// The command line `command` is, without its line's end: what Unbound
+/// runs.
+#[must_use]
+pub fn line(command: &Command) -> String {
+    match command {
+        Command::AuthZoneReload(zone) => format!("auth_zone_reload {}", written(zone)),
+        Command::LocalDatas(_) => "local_datas".to_owned(),
+        Command::LocalDatasRemove(_) => "local_datas_remove".to_owned(),
+    }
+}
+
+/// The lines `command` carries after its own, each without its line's
+/// end: none for a command that carries no records.
+#[must_use]
+pub fn carried(command: &Command) -> Vec<String> {
+    match command {
+        Command::AuthZoneReload(_) => Vec::new(),
+        Command::LocalDatas(records) => records.iter().map(record_line).collect(),
+        Command::LocalDatasRemove(names) => names.iter().map(absolute).collect(),
+    }
+}
+
+/// The request `command` is: [`MAGIC`], its [`line()`] and the line's end;
+/// and for a command that carries records, each line it [`carried`] and
+/// [`END_OF_RECORDS`].
+#[must_use]
+pub fn request(command: &Command) -> Vec<u8> {
+    let mut request = MAGIC.to_vec();
+    request.extend_from_slice(line(command).as_bytes());
+    request.push(b'\n');
+    if matches!(
+        command,
+        Command::LocalDatas(_) | Command::LocalDatasRemove(_)
+    ) {
+        for carried in carried(command) {
+            request.extend_from_slice(carried.as_bytes());
+            request.push(b'\n');
+        }
+        request.extend_from_slice(END_OF_RECORDS);
+    }
+    request
+}
+
+/// What `reply` says of `command`, judged by what the command asked: for a
+/// command that carries records, done only where Unbound took every one --
+/// its answer `added <n> datas` or `removed <n> datas`, `<n>` all it was
+/// given, and nothing else -- and refused with its whole answer otherwise,
+/// whichever line said why. Any other command's reply as Unbound gave it.
+#[must_use]
+pub fn judged(command: &Command, reply: Reply) -> Reply {
+    let taken = match command {
+        Command::AuthZoneReload(_) => return reply,
+        Command::LocalDatas(records) => format!("added {} datas\n", records.len()),
+        Command::LocalDatasRemove(names) => format!("removed {} datas\n", names.len()),
+    };
+    match reply {
+        Reply::Said(text) if text == taken => Reply::Done,
+        Reply::Said(text) | Reply::Refused(text) => Reply::Refused(text),
+        Reply::Done => Reply::Refused("ok\n".to_owned()),
+    }
+}
+
+/// `record` as the line Unbound reads: `<name>. <ttl> IN <type> <data>`.
+#[must_use]
+pub fn record_line(record: &Record) -> String {
+    let (kind, data) = match &record.data {
+        Data::A(address) => ("A", address.to_string()),
+        Data::Ptr(target) => ("PTR", absolute(target)),
+    };
+    format!("{} {} IN {kind} {data}", absolute(&record.name), record.ttl)
+}
+
+/// `name` written with its final dot, so that no origin is added to it: the
+/// root as `.`.
+#[must_use]
+pub fn absolute(name: &Name) -> String {
+    if name.is_root() {
+        return ".".to_owned();
+    }
+    format!("{}.", written(name))
+}
+
+/// `name` as one argument of a command line: its labels joined by dots,
+/// each byte that is no ASCII letter, digit, `-` or `_` as `\DDD`; the
+/// root as `.`.
+#[must_use]
+pub fn written(name: &Name) -> String {
+    if name.is_root() {
+        return ".".to_owned();
+    }
+    let mut text = String::new();
+    for (index, label) in name.labels().enumerate() {
+        if index > 0 {
+            text.push('.');
+        }
+        for &byte in label {
+            if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' {
+                text.push(char::from(byte));
+            } else {
+                let _ = write!(text, "\\{byte:03}");
+            }
+        }
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_dns::name::Name;
+
+    use super::{
+        Command, Data, LONGEST_LINE, LONGEST_RECORD_LINE, MAGIC, Record, carried, judged, line,
+        record_line, request, written,
+    };
+    use crate::reply::Reply;
+
+    fn named(text: &str) -> Name {
+        text.parse().expect("a name")
+    }
+
+    /// The longest name: RFC 1035's 255 bytes on the wire, four labels of
+    /// 63, 63, 63 and 61 bytes, every one a byte that is escaped.
+    fn longest() -> Name {
+        Name::from_labels([
+            vec![b' '; 63],
+            vec![b' '; 63],
+            vec![b' '; 63],
+            vec![b' '; 61],
+        ])
+        .expect("the longest name")
+    }
+
+    /// Verifies: REQ-UNBOUND-1. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_reload_is_the_magic_the_command_and_its_zone_on_one_line() {
+        assert_eq!(MAGIC, b"UBCT1 ");
+        let reload = Command::AuthZoneReload(named("urlhaus.threats.atomos.ts13.de"));
+        assert_eq!(
+            request(&reload),
+            b"UBCT1 auth_zone_reload urlhaus.threats.atomos.ts13.de\n"
+        );
+        // It carries no records, and so no end of them.
+        assert_eq!(carried(&reload), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-UNBOUND-1. Technique: partition. Oracle: specification.
+    #[test]
+    fn records_follow_their_command_a_line_each_and_end_with_the_end_of_transmission() {
+        let lease = named("laptop.lan.example");
+        let added = Command::LocalDatas(vec![
+            Record {
+                name: lease.clone(),
+                ttl: 60,
+                data: Data::A("192.168.10.23".parse().expect("an address")),
+            },
+            Record {
+                name: named("23.10.168.192.in-addr.arpa"),
+                ttl: 60,
+                data: Data::Ptr(lease.clone()),
+            },
+        ]);
+        assert_eq!(
+            request(&added),
+            b"UBCT1 local_datas\n\
+              laptop.lan.example. 60 IN A 192.168.10.23\n\
+              23.10.168.192.in-addr.arpa. 60 IN PTR laptop.lan.example.\n\
+              \x04\n"
+        );
+        assert_eq!(
+            request(&Command::LocalDatasRemove(vec![lease, Name::root()])),
+            b"UBCT1 local_datas_remove\nlaptop.lan.example.\n.\n\x04\n"
+        );
+        // None at all: the command and its end alone.
+        assert_eq!(
+            request(&Command::LocalDatas(Vec::new())),
+            b"UBCT1 local_datas\n\x04\n"
+        );
+    }
+
+    /// Verifies: REQ-UNBOUND-1. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_byte_that_could_end_an_argument_is_written_as_its_decimal_escape() {
+        // A space, a dot and a backslash within a label, a line's end, a
+        // byte past ASCII; and the characters a name's text writes as
+        // themselves.
+        let name = Name::from_labels([&b"a b"[..], b"c.d", b"e\\f", b"g\nh", b"\xc3\xa9", b"x-_9"])
+            .expect("a name");
+        assert_eq!(
+            written(&name),
+            "a\\032b.c\\046d.e\\092f.g\\010h.\\195\\169.x-_9"
+        );
+        assert_eq!(written(&Name::root()), ".");
+        // A record's fields stay apart however its names are made.
+        assert_eq!(
+            record_line(&Record {
+                name: name.clone(),
+                ttl: 0,
+                data: Data::Ptr(name),
+            }),
+            "a\\032b.c\\046d.e\\092f.g\\010h.\\195\\169.x-_9. 0 IN PTR \
+             a\\032b.c\\046d.e\\092f.g\\010h.\\195\\169.x-_9."
+        );
+    }
+
+    /// Verifies: REQ-UNBOUND-1. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_longest_names_every_byte_escaped_are_lines_unbound_reads_whole() {
+        let name = longest();
+        assert_eq!(name.wire_length(), 255);
+        let command = Command::AuthZoneReload(name.clone());
+        assert_eq!(line(&command).len(), 1020);
+        assert!(line(&command).len() <= LONGEST_LINE);
+        assert_eq!(request(&command).len(), MAGIC.len() + 1020 + 1);
+        // The longest record: a pointer from the longest name to another,
+        // kept the longest time.
+        let pointer = record_line(&Record {
+            name: name.clone(),
+            ttl: u32::MAX,
+            data: Data::Ptr(name),
+        });
+        assert_eq!(pointer.len(), 2027);
+        assert!(pointer.len() <= LONGEST_RECORD_LINE);
+        // One byte more is no name.
+        let mut labels: Vec<Vec<u8>> = longest().labels().map(<[u8]>::to_vec).collect();
+        labels.last_mut().expect("a label").push(b' ');
+        assert!(Name::from_labels(&labels).is_err());
+    }
+
+    /// Verifies: REQ-UNBOUND-2. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn records_are_done_only_where_unbound_took_every_one() {
+        let said = |text: &str| Reply::Said(text.to_owned());
+        let refused = |text: &str| Reply::Refused(text.to_owned());
+        let record = Record {
+            name: named("a.lan"),
+            ttl: 60,
+            data: Data::A("192.168.10.1".parse().expect("an address")),
+        };
+        let added = Command::LocalDatas(vec![record.clone(), record]);
+        let removed = Command::LocalDatasRemove(vec![named("a.lan")]);
+        let reload = Command::AuthZoneReload(named("a.lan"));
+        for (command, reply, wanted) in [
+            (&added, said("added 2 datas\n"), Reply::Done),
+            (&added, said("added 1 datas\n"), refused("added 1 datas\n")),
+            (
+                &added,
+                said("thread0 said\nadded 2 datas\n"),
+                refused("thread0 said\nadded 2 datas\n"),
+            ),
+            (
+                &added,
+                refused("error for line 1: x\nadded 1 datas\n"),
+                refused("error for line 1: x\nadded 1 datas\n"),
+            ),
+            (&added, Reply::Done, refused("ok\n")),
+            (&removed, said("removed 1 datas\n"), Reply::Done),
+            (
+                &removed,
+                said("added 1 datas\n"),
+                refused("added 1 datas\n"),
+            ),
+            // A reload's reply is Unbound's.
+            (&reload, Reply::Done, Reply::Done),
+            (
+                &reload,
+                said("zone a.lan has no contents\n"),
+                said("zone a.lan has no contents\n"),
+            ),
+            (
+                &reload,
+                refused("error no auth-zone a.lan\n"),
+                refused("error no auth-zone a.lan\n"),
+            ),
+        ] {
+            assert_eq!(
+                judged(command, reply.clone()),
+                wanted,
+                "{command:?} {reply:?}"
+            );
+        }
+    }
+
+    mod properties {
+        use atomos_dns::name::Name;
+        use proptest::prelude::*;
+
+        use super::super::{
+            Command, Data, LONGEST_LINE, LONGEST_RECORD_LINE, MAGIC, Record, carried, line,
+            request, written,
+        };
+
+        fn labels() -> impl Strategy<Value = Vec<Vec<u8>>> {
+            proptest::collection::vec(proptest::collection::vec(any::<u8>(), 1..=20), 0..=8)
+        }
+
+        /// Names of every length up to the longest: as many labels as fit
+        /// RFC 1035's 255 bytes, the last cut to fit.
+        fn names() -> impl Strategy<Value = Name> {
+            proptest::collection::vec(proptest::collection::vec(any::<u8>(), 1..=63), 0..=8)
+                .prop_map(|labels| {
+                    let mut wire = 1;
+                    let mut fitting: Vec<Vec<u8>> = Vec::new();
+                    for mut label in labels {
+                        let room = 255_usize.saturating_sub(wire + 1);
+                        if room == 0 {
+                            break;
+                        }
+                        label.truncate(room);
+                        wire += label.len() + 1;
+                        fitting.push(label);
+                    }
+                    Name::from_labels(&fitting).expect("a name within its bounds")
+                })
+        }
+
+        fn records() -> impl Strategy<Value = Vec<Record>> {
+            let data = prop_oneof![
+                any::<[u8; 4]>().prop_map(|octets| Data::A(octets.into())),
+                names().prop_map(Data::Ptr),
+            ];
+            proptest::collection::vec(
+                (names(), any::<u32>(), data).prop_map(|(name, ttl, data)| Record {
+                    name,
+                    ttl,
+                    data,
+                }),
+                0..=4,
+            )
+        }
+
+        proptest! {
+            /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: relation.
+            #[test]
+            fn any_name_is_one_argument_that_reads_back_as_itself(labels in labels()) {
+                let name = Name::from_labels(&labels).expect("a name of short labels");
+                let text = written(&name);
+                // Printable ASCII alone, no space: one argument.
+                prop_assert!(text.bytes().all(|byte| byte.is_ascii_graphic()), "{text:?}");
+                let read: Name = text.parse().expect("its own text");
+                let read_labels: Vec<&[u8]> = read.labels().collect();
+                let wanted: Vec<&[u8]> = name.labels().collect();
+                prop_assert_eq!(read_labels, wanted);
+            }
+
+            /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: invariant.
+            #[test]
+            fn any_reload_is_the_magic_and_one_line(labels in labels()) {
+                let name = Name::from_labels(&labels).expect("a name of short labels");
+                let request = request(&Command::AuthZoneReload(name));
+                prop_assert!(request.starts_with(MAGIC));
+                prop_assert_eq!(request.split(|&byte| byte == b'\n').count(), 2);
+                prop_assert_eq!(request.last(), Some(&b'\n'));
+                prop_assert_eq!(
+                    request.split(|&byte| byte == b' ').count(),
+                    3,
+                    "the magic's space and the one before the argument"
+                );
+            }
+
+            /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: invariant.
+            #[test]
+            fn any_record_is_one_line_of_five_fields_within_what_unbound_reads(
+                records in records(),
+            ) {
+                let command = Command::LocalDatas(records.clone());
+                let lines = carried(&command);
+                prop_assert_eq!(lines.len(), records.len());
+                for line in &lines {
+                    prop_assert!(line.len() <= LONGEST_RECORD_LINE);
+                    prop_assert!(line.bytes().all(|byte| byte == b' ' || byte.is_ascii_graphic()));
+                    prop_assert_eq!(line.split(' ').count(), 5, "{:?}", line);
+                }
+                // The request: the command, a line each, and the end, every
+                // line ended.
+                let request = request(&command);
+                prop_assert_eq!(request.split(|&byte| byte == b'\n').count(), records.len() + 3);
+                prop_assert!(request.ends_with(b"\n\x04\n"));
+            }
+
+            /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: invariant.
+            #[test]
+            fn any_name_s_line_is_within_what_unbound_reads(name in names()) {
+                let reload = Command::AuthZoneReload(name.clone());
+                prop_assert!(line(&reload).len() <= LONGEST_LINE);
+                for removed in carried(&Command::LocalDatasRemove(vec![name])) {
+                    prop_assert!(removed.len() <= LONGEST_RECORD_LINE);
+                    prop_assert!(!removed.contains(' '));
+                }
+            }
+        }
+    }
+}
