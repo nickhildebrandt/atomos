@@ -1,0 +1,2 @@
+[Service]
+ExecStart=/usr/bin/env -i A=b sh -c 'echo started'

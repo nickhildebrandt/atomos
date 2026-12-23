@@ -351,11 +351,7 @@ fn what_runs_once_it_is_up_runs_in_order_after_its_program() {
     let unit = unit_of(&Service {
         start_after: vec![
             vec!["/usr/bin/ssh-add".to_owned(), "-q".to_owned()],
-            vec![
-                "/bin/sh".to_owned(),
-                "-c".to_owned(),
-                "exec true > /run/x".to_owned(),
-            ],
+            vec!["/usr/bin/true".to_owned(), "written".to_owned()],
         ],
         ..plain()
     });
@@ -366,7 +362,7 @@ fn what_runs_once_it_is_up_runs_in_order_after_its_program() {
     let (started, added, written) = (
         at("\nExecStart=/usr/bin/thing\n"),
         at("\nExecStartPost=/usr/bin/ssh-add -q\n"),
-        at("\nExecStartPost=/bin/sh -c \"exec true > /run/x\"\n"),
+        at("\nExecStartPost=/usr/bin/true written\n"),
     );
     assert!(started < added && added < written, "{unit}");
     // And a word of one is held to what any command's word is: a NUL byte,
@@ -1853,6 +1849,32 @@ fn what_a_change_cannot_say_as_it_was_given_is_refused() {
             rootfs.entries().is_empty(),
             "nothing is written for a refusal: {said}"
         );
+    }
+}
+
+#[test]
+fn a_change_that_runs_an_interpreter_over_a_package_s_unit_is_refused() {
+    // No member of the closed list of makeshifts is a drop-in's: a shell
+    // in any of a change's commands is refused (the owner, 2026-12-23).
+    for changed in [
+        Changed {
+            start: &["/bin/sh", "-c", "true"],
+            ..keygen_changed()
+        },
+        Changed {
+            reloaded: &[&["/usr/bin/busybox", "true"]],
+            ..keygen_changed()
+        },
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::change(&mut rootfs, &changed)
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            said.contains("an interpreter, over a package's unit"),
+            "{said}"
+        );
+        assert!(rootfs.entries().is_empty(), "{said}");
     }
 }
 

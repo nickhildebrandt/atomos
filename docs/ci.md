@@ -968,6 +968,14 @@ signer compares what they made before it signs.
   ends with status 2, naming the precondition, while it records no root
   `release`. The comparison runs all the same, so that the two builders'
   agreement is known before the first signature.
+- **Nothing makeshift is released.** Nor while the closed list of
+  makeshifts is not empty (the owner's rule of 2026-12-23, [CONTRIBUTING
+  §3](../CONTRIBUTING.md#nothing-makeshift-ships)): `release request` reads
+  the commit's `crates/atomos-config/src/makeshift.rs` and ends with status
+  2, naming how many members are left and which, as it does where the list
+  cannot be read. The lint set holds the list to the base: a member, a
+  place or a kind the base did not have fails it, and so does a new
+  command the unit builder runs past a unit's sandbox.
 
 `release compare` and `release request` end with 0 where the builders
 agree (and the request was signed), 1 where they do not or a step failed,

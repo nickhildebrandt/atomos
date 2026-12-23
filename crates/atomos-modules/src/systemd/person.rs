@@ -265,6 +265,24 @@ pub fn written_by(unit: &Unit) -> Vec<Place> {
 /// Where the file or the link cannot be written in the image.
 pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Error> {
     let file = unit.file();
+    if let Unit::App { program, .. } | Unit::Infrastructure { program, .. } = unit {
+        let name = program.rsplit('/').next().unwrap_or(program);
+        // Written as it is: one word, a path, and no interpreter -- no
+        // member of the closed list of makeshifts is a person's unit.
+        if !program.starts_with('/')
+            || program.chars().any(|c| c.is_whitespace() || c.is_control())
+            || atomos_config::makeshift::an_interpreter(name)
+        {
+            return Err(Error::Unsupported {
+                module: super::ID,
+                problem: format!(
+                    "{file} would start {program:?}, which is no program by its path alone, or \
+                     an interpreter: a person's unit starts the program itself, and a makeshift \
+                     is never landed (the owner, 2026-12-23)"
+                ),
+            });
+        }
+    }
     super::write_unit(
         rootfs,
         &SystemFile {

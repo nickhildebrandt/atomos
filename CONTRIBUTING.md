@@ -470,6 +470,32 @@ that exactly seven hard-coded module paths carry `#[allow(unsafe_code)]`, one
 in each; that `unsafe` appears nowhere but under those seven modules; and that
 every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
+### Nothing makeshift ships
+
+A shell script, an `sh -c` line, an interpreter handed a script, and a unit's
+command run past its sandbox (`+`, `!`, `!!`) are makeshifts: a program
+written in a string, where no type, no test and no review reaches, or a
+privilege nobody stated. None is landed -- in a unit, a drop-in, a udev rule,
+PAM, kmod's `install` lines, a hook, a forced command, an activation file, or a file of the image's
+whose first line is `#!` (the owner, 2026-12-23). Whoever sees no proper way
+stops and asks the owner before anything is written; nobody else grants an
+exception. What the image still carries is one closed list,
+`atomos_config::makeshift`, each member naming its places, its kinds and the
+lane that removes it, and it only shrinks. It is a security invariant (class
+S): what a shell line does is whatever its string says when it runs. It is
+held in Rust (decision 0200) at four places: the unit builder refuses a
+command without its path, and an unlisted interpreter its words name --
+itself, or after `env`, `timeout` and the other programs that run a
+command (what a link makes of a name is the audit's); the build's audit reads
+the finished tree as each file's reader does and refuses what no member
+covers ([what the finished image may not
+carry](docs/build/modules.md#what-the-finished-image-may-not-carry)); the
+lint set fails a member, place or kind the base did not have; and atomos's
+own release is held while the list is not empty ([the
+CI](docs/ci.md#a-release-signed-only-where-an-independent-rebuild-agrees)).
+A service the project declares itself is the person's: what it runs is
+said as a warning, not refused.
+
 ## §4 Dependencies
 
 The criterion is: **maintained, widely used, proven → take it. Otherwise build

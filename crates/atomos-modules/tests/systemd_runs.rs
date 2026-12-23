@@ -65,6 +65,8 @@ fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
         ],
         start_before: vec![vec!["/usr/bin/pre".to_owned()]],
         start_after: vec![vec!["/usr/bin/post".to_owned()]],
+        // A unit the closed list of makeshifts still admits `+` in.
+        name: "atomos-update-raise".to_owned(),
         ..update_steps(vec![
             Command::of(&["/usr/bin/first"]),
             Command::of(&["/usr/bin/second", "a b"])

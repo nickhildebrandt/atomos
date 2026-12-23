@@ -349,7 +349,7 @@ is-enabled` reads exactly the link a module removed.
 
 Every step has run, the tree is what will ship, and nothing has been packed
 yet: that is the one moment at which "this is the image" is a true statement,
-and it is where the build looks through the whole tree. Six rules today.
+and it is where the build looks through the whole tree. Seven rules today.
 
 **No private key material.**
 
@@ -439,9 +439,36 @@ whose program came from no package is a service that fails every time it starts,
 and nothing but its boot would say so; a module writes its unit before every
 package is in, and a `files:` copy may bring the program after it, so this is
 the one place that can ask. What only the machine resolves — a specifier
-(`%h`), a variable — is not asked; nor is a line a shell runs (`|`), whose
-first word may be the shell's own, or a unit a package shipped, which is the
-package's.
+(`%h`), a variable — is not asked; nor is a unit a package shipped, which is
+the package's. A line a shell runs (`|`) is the next rule's.
+
+**Nothing makeshift.** A shell line, a script, or a program started past its
+unit's sandbox (`+`, `!`, `!!`) is a makeshift: it does what a program of
+atomos's own, or a package's switch, should do, and it does it where no type,
+no test and no review reaches -- a shell line is a program written in a string.
+The owner's rule of 2026-12-23 is that no makeshift ships
+([CONTRIBUTING §3](../../CONTRIBUTING.md#nothing-makeshift-ships)), and this is
+where the rule holds whoever wrote the file -- read once the package tooling
+and dpkg's database are out, so on the tree that ships: every service and socket and
+their drop-ins -- every command of a line, a lone `;` parting them -- udev's
+rules (`RUN`, `PROGRAM`, `IMPORT{program}`), PAM's `pam_exec`, kmod's
+`install` and `remove` lines, which it hands to a shell, sshd's
+`ForceCommand` and the `command=` of an `authorized_keys`,
+the bus's activation files, desktop and autostart entries, and the login
+shells of `/etc/passwd` -- each read as its reader reads it, through every
+link, `env` and the other programs that run a command (`timeout`, `nice`,
+`su -c` and their kind), a program judged by its name and by its first line --
+and every executable outside the command directories whose first line is
+`#!`. What the image still carries is on one closed list,
+`atomos_config::makeshift`, each member naming its places, its kinds and the
+lane that removes it; a finding no member covers **refuses** the build. The
+list only shrinks: a member of atomos's own that nothing writes fails the
+tests, and one added fails the lint set against the base. The build's
+summary says how many are left, and atomos's own release is held while any
+is. A service the project declares itself is the person's, and what it
+runs is said as a warning
+([`makeshift-in-a-declared-service`](../warnings/makeshift-in-a-declared-service.md)),
+not refused.
 
 **No credential asked for before anything answers.** A unit given a credential
 by a keyring -- `LoadCredential=` or `LoadCredentialEncrypted=` naming the

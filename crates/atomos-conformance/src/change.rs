@@ -82,7 +82,11 @@ pub struct ChangeRule {
 }
 
 /// Every rule over a change.
-pub const CHANGE_RULES: &[ChangeRule] = &[crate::lists::ROWS, crate::lists::BASE];
+pub const CHANGE_RULES: &[ChangeRule] = &[
+    crate::lists::ROWS,
+    crate::lists::BASE,
+    crate::makeshift::RULE,
+];
 
 /// Every place in `change` that breaks a rule of `rules`, in the order of
 /// their paths and places.

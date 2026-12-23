@@ -717,7 +717,16 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         .chain(changed.reloaded.iter().copied());
     for command in commands {
         match command.first() {
-            Some(program) if program.starts_with('/') => {}
+            Some(program)
+                if program.starts_with('/')
+                    && !atomos_config::makeshift::runs_an_interpreter(command) => {}
+            Some(program) if program.starts_with('/') => {
+                return Some(format!(
+                    "{command:?} runs {program}, which runs an interpreter, over a package's \
+                     unit: no member of the closed list of makeshifts is a drop-in's, and a \
+                     makeshift is never landed (the owner, 2026-12-23)"
+                ));
+            }
             _ => return Some(format!("{command:?} does not name its program by its path")),
         }
         if let Some(word) = command.iter().find(|word| word.contains('\0')) {

@@ -1573,6 +1573,10 @@ name = "read_build_record"
 path = "targets/read_build_record.rs"
 
 [[bin]]
+name = "find_makeshifts"
+path = "targets/find_makeshifts.rs"
+
+[[bin]]
 name = "read_administrator_list"
 path = "targets/read_administrator_list.rs"
 

@@ -130,6 +130,65 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     )
 }
 
+/// A command of `service`'s that is a makeshift the closed list does not
+/// admit in its unit, if any (the owner's hard rule, 2026-12-23;
+/// [`atomos_config::makeshift`]): a program given otherwise than by its
+/// path -- a first word read as a prefix (`+`, `!`, `|`, ...) or searched
+/// for -- a command an interpreter runs, or one run outside the sandbox.
+/// What the list admits is written, and nothing else: the list only
+/// shrinks, so no unit gains a shell line or a `+` it did not have.
+pub(super) fn unlisted_makeshift(service: &Service) -> Option<String> {
+    use atomos_config::makeshift::{Kind as Made, admitted, runs_an_interpreter};
+    // A service the project declares is the person's own: what it runs is
+    // said by the build's audit, never refused.
+    if service.directories.operator_service {
+        return None;
+    }
+    let file = format!("etc/systemd/system/{}.service", service.name);
+    let commands = [&service.start, &service.reload]
+        .into_iter()
+        .chain(&service.start_before)
+        .chain(&service.start_after)
+        .chain(&service.stop_after)
+        .chain(
+            service
+                .commands
+                .iter()
+                .chain(&service.run_if)
+                .map(|command| &command.argv),
+        )
+        .filter(|words| !words.is_empty());
+    for words in commands {
+        let program = &words[0];
+        if !program.starts_with('/') {
+            return Some(format!(
+                "{program:?} does not name its program by its path: a first word that is no \
+                 path is searched for, or read as a prefix (+, !, |), which only the closed \
+                 list of makeshifts admits"
+            ));
+        }
+        if runs_an_interpreter(words) && !admitted(&file, Made::Interpreted) {
+            return Some(format!(
+                "it runs {program}, which runs an interpreter, and no member of the closed list \
+                 of makeshifts admits one in /{file}: start the program itself, with its \
+                 arguments -- a makeshift is never landed (the owner, 2026-12-23)"
+            ));
+        }
+    }
+    let outside = service
+        .commands
+        .iter()
+        .chain(&service.run_if)
+        .any(|command| command.outside.is_some());
+    if outside && !admitted(&file, Made::Privileged) {
+        return Some(format!(
+            "it runs a command outside the sandbox (+), and no member of the closed list of \
+             makeshifts admits one in /{file} (the owner, 2026-12-23)"
+        ));
+    }
+    None
+}
+
 /// What in a service's commands beyond its program a unit cannot say, if
 /// anything: steps beside a program, or of a unit whose start is not its
 /// run; a command run outside the sandbox by anybody but root, whom `+`

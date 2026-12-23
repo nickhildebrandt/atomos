@@ -324,7 +324,11 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
         "/usr/sbin/notzfs create x",
         "zpool status data",
     ] {
-        let service = plain().running(&["/bin/sh", "-c", script]);
+        // In a unit the closed list of makeshifts still admits a shell in.
+        let service = Service {
+            name: "atomos-memory-errors".to_owned(),
+            ..plain().running(&["/bin/sh", "-c", script])
+        };
         systemd::install(&mut Rootfs::new(), &service)
             .unwrap_or_else(|error| panic!("{script}: {}", atomos_error::said(&error)));
     }
@@ -357,7 +361,7 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
             kind: Kind::Oneshot,
             ..plain()
         }
-        .running(&["/bin/sh", "-c", "/usr/sbin/zfs create -u data/home"]);
+        .running(&["/usr/sbin/zfs", "create", "-u", "data/home"]);
         systemd::install(&mut Rootfs::new(), &service).expect("its own");
     }
 }

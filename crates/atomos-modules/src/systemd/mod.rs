@@ -65,7 +65,7 @@ use atomos_modulekit::step::Step;
 use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
 use escaping::{command_line, listed, quoted};
-use sayable::{left_behind, unsayable};
+use sayable::{left_behind, unlisted_makeshift, unsayable};
 use session::session_confined;
 
 pub use accepting::{Accepting, Address, Answers};
@@ -2124,9 +2124,16 @@ fn link_unit(
 /// moment that would leave something behind it -- one that reaches ZFS or
 /// may write a path beside its own directories and does not say why it
 /// leaves nothing there, or runs a command that makes a pool or a dataset;
-/// and [`Error::Tree`], naming the unit.
+/// for a makeshift the closed list does not admit in its unit -- an
+/// interpreter, a command not named by its path, a command run past the
+/// unit (`atomos_config::makeshift`); and [`Error::Tree`], naming the unit.
 pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
-    if let Some(problem) = unsayable(service).or_else(|| left_behind(rootfs, service)) {
+    // What a makeshift is refused for comes last: a service refused for
+    // something of its own is told that first.
+    if let Some(problem) = unsayable(service)
+        .or_else(|| left_behind(rootfs, service))
+        .or_else(|| unlisted_makeshift(service))
+    {
         return Err(Error::Unsupported {
             module: ID,
             problem: format!("the {} service: {problem}", service.name),

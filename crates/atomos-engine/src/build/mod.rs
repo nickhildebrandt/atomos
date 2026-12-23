@@ -139,6 +139,10 @@ pub struct Built {
     /// transfer was in flight -- and, of the invocation's scheduler it
     /// shares, the most connections at once.
     pub fetched: atomos_oci::fetch::Totals,
+    /// The members of the closed list of makeshifts the image still holds
+    /// ([`atomos_config::makeshift`]): what is left to remove, said by
+    /// every build.
+    pub makeshifts: Vec<atomos_config::makeshift::Makeshift>,
 }
 
 /// What can go wrong building.
@@ -752,6 +756,7 @@ fn held(
     // tooling goes, and the list of what the image carries is written in its
     // place (Q-402).
     let tooling = without_tooling(&mut assembled, &packages, watching, at)?;
+    let makeshifts = makeshifts(&mut assembled)?;
     // Whether the indexes were read, not whether the archive answered: an
     // archive that answered and indexes that could not be fetched are already
     // a warning of their own, and every package would otherwise be said to
@@ -848,6 +853,7 @@ fn held(
         outputs: files,
         lock: assembled.lock,
         fetched: assembled.fetched,
+        makeshifts,
     })
 }
 
@@ -1181,6 +1187,31 @@ type Inventory = (
     Vec<manifest::Package>,
     Vec<manifest::Laid>,
 );
+
+/// The makeshifts the tree that ships holds, once the package tooling is
+/// out: each a member of the closed list, or the build is refused
+/// ([`audit::every_makeshift_is_listed`]). A service the project declares
+/// is the person's own: what it starts through a shell is said, never
+/// refused.
+fn makeshifts(
+    assembled: &mut Assembled,
+) -> Result<Vec<atomos_config::makeshift::Makeshift>, Error> {
+    let audited = audit::every_makeshift_is_listed(&assembled.rootfs)?;
+    assembled
+        .warnings
+        .extend(audited.declared.iter().map(|finding| {
+            Warning::new(
+                &warnings::MAKESHIFT_IN_A_DECLARED_SERVICE,
+                format!(
+                    "/{} holds {}: {}",
+                    finding.path,
+                    finding.kind.said(),
+                    finding.lines.join(" | ")
+                ),
+            )
+        }));
+    Ok(audited.members())
+}
 
 /// The package tooling taken out of the assembled tree, after the inventory
 /// ([`tooling`]), what a step installed by name kept: for the record, what

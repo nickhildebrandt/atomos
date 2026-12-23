@@ -1322,6 +1322,7 @@ fn summary(
         &format!("{} paths, {}", built.entries, sized(built.root)),
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
+    summary.row(["Makeshifts", &makeshifts_said(&built.makeshifts)]);
     // What the image needs of a machine's hardware, at its minimum and where
     // it recommends more: the profile the record carries and the manifest
     // signs (Q-289, Q-318).
@@ -1341,6 +1342,21 @@ fn summary(
         summary.row(row);
     }
     summary
+}
+
+/// The members of the closed list of makeshifts an image still holds, as
+/// the summary says them: how many are left, and which (the owner's hard
+/// rule, 2026-12-23).
+fn makeshifts_said(left: &[atomos_config::makeshift::Makeshift]) -> String {
+    if left.is_empty() {
+        return "none".to_owned();
+    }
+    let named: Vec<String> = left.iter().map(|member| format!("{member:?}")).collect();
+    format!(
+        "{} left on the closed list, each with the lane that removes it: {}",
+        left.len(),
+        named.join(", ")
+    )
 }
 
 /// The summary's rows of files: the UKI, by its size and its name; the
@@ -2023,6 +2039,7 @@ mod tests {
             upstream: Asked::Nothing,
             warnings: Vec::new(),
             release: "trixie".to_owned(),
+            makeshifts: Vec::new(),
             entries: 2,
             root: 2,
             system: atomos_engine::build::System {
@@ -2160,6 +2177,17 @@ mod tests {
         assert_eq!(
             said,
             ["not-kept: \"Write files\" was built but not kept: the disk is full"]
+        );
+    }
+
+    #[test]
+    fn the_summary_says_how_many_makeshifts_are_left_and_which() {
+        use atomos_config::makeshift::Makeshift;
+        // Partition: none left, and some.
+        assert_eq!(crate::build::makeshifts_said(&[]), "none");
+        assert_eq!(
+            crate::build::makeshifts_said(&[Makeshift::Sensors, Makeshift::Pools]),
+            "2 left on the closed list, each with the lane that removes it: Sensors, Pools"
         );
     }
 

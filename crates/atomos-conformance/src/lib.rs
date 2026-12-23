@@ -196,6 +196,7 @@ pub mod licences;
 mod listed;
 pub mod lists;
 mod macros;
+pub mod makeshift;
 pub mod manifests;
 mod markers;
 mod module_contract;
