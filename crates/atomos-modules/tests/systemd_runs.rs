@@ -61,7 +61,7 @@ fn update_steps(commands: Vec<Command>) -> Service {
 fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
     let service = Service {
         run_if: vec![
-            Command::of(&["/usr/bin/test", "-e", "/run/x"]).outside(Outside::AsksTheClock),
+            Command::of(&["/usr/bin/test", "-e", "/run/x"]).outside(Outside::ReadsTheBootLoader),
         ],
         start_before: vec![vec!["/usr/bin/pre".to_owned()]],
         start_after: vec![vec!["/usr/bin/post".to_owned()]],
