@@ -478,7 +478,7 @@ proptest! {
     // suffix, a mark at its start among them, and a word of any
     // characters but the white space a query is trimmed of and split at.
     #[test]
-    fn a_query_matches_a_name_that_holds_its_text(prefix in any::<String>(), text in "[^ \t\n\x0B\x0C\r]{1,6}", suffix in any::<String>()) {
+    fn a_query_matches_a_name_that_holds_its_text(prefix in any::<String>(), text in r"[^\s]{1,6}", suffix in any::<String>()) {
         prop_assume!(!atomos_matching::folded(&text).is_empty());
         let name = format!("{prefix}{text}{suffix}");
         let made = query(&text);
