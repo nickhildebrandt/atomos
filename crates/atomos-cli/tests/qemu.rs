@@ -115,9 +115,10 @@ use acceptance::booted::{
     nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
-    built, built_answering, created_on_its_member, enrolled_firmware, listed_on, output, shipped,
-    signed_as_built, signing_keys, started_from, wire,
+    CONFIGURATION, SIGNED_CONFIGURATION, Starting, after_staging, around, atomos_build, build_for,
+    build_from, build_the_image, built, built_answering, created_on_its_member, enrolled_firmware,
+    flagship_staged, its_vault_opens, listed_on, output, shipped, signed_as_built, signing_keys,
+    started_from, wire,
 };
 use acceptance::desktop::{
     SERVED_WITHIN, a_desktop_machine, an_alarm_opens_the_clocks, dmabuf_line, every_app_draws,
@@ -188,32 +189,39 @@ fn a_configuration_becomes_a_machine_that_starts() {
         pool_listed("system", 2).as_bytes(),
         Starting::Built(&output(&at, "efi")),
     );
+    // Its vault opened by its TPM (decision 0258): handed what the test's
+    // stand-in for atomos Setup seals at the first start, which starts the
+    // machine again.
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
         &machine::Machine {
             disks: beside_its_own(&disk, &members),
+            credentials: vec![flagship_staged(&at)],
             ..described(&at)
         },
     );
     // Long enough for firmware to read a hundred and eighty megabytes off an
-    // emulated disk and for systemd to finish; short enough that a hang is a
+    // emulated disk and for systemd to finish, twice -- the start the
+    // stand-in stages in, and the one after; short enough that a hang is a
     // failed test rather than a stopped pipeline.
     //
     // Without the terminal's own half of it: a boot is coloured, and a test
     // asserting on a sentence with escape sequences in the middle of it is a
     // test about a terminal.
-    let said = plain(&machine.until(
+    let started = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot.duration() * 2,
     ));
+    let said = after_staging(&started);
 
-    it_handed_over(&said);
-    the_system_came_up(&said);
+    it_handed_over(said);
+    the_system_came_up(said);
+    // At its first start, the one the stand-in staged in.
     assert!(
-        said.contains("creating the pool system on mirror "),
+        started.contains("creating the pool system on mirror "),
         "the pool was not created on its two disks:\n{}",
-        tail(&said)
+        tail(&started)
     );
     for claim in [
         "storage:imported/system",
@@ -227,15 +235,15 @@ fn a_configuration_becomes_a_machine_that_starts() {
         "journal:boot_kept",
     ] {
         assert!(
-            reported(&said)
+            reported(said)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(said)
         );
     }
-    every_claim_it_makes_about_itself(&said, NOT_BUILT_YET, 40);
-    nothing_failed_to_start(&said);
+    every_claim_it_makes_about_itself(said, NOT_BUILT_YET, 40);
+    nothing_failed_to_start(said);
 }
 
 // --- a desktop session --------------------------------------------------------
@@ -2134,7 +2142,11 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
                 breaking: true,
                 short: false,
                 aired: &[],
-                setup: false,
+                // Its vault opened by its TPM: the test stands in for atomos
+                // Setup (decision 0258).
+                setup: atomos_engine::deliver::stands_in_for_setup(its_vault_opens(Path::new(
+                    CONFIGURATION,
+                ))),
             },
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
@@ -2159,18 +2171,20 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
         &at,
         &machine::Machine {
             disks: beside_its_own(&disk, &members),
+            credentials: vec![flagship_staged(&at)],
             ..described(&at)
         },
     );
-    let said = plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()));
+    let started = plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()));
     // What the holding flagship fails, for the reasons it is excused there,
-    // and nothing else: its pool created, the fetcher started.
+    // and nothing else, in the start after the stand-in staged the vault's
+    // seal: its pool created at the first, the fetcher started.
     assert!(
-        said.contains("creating the pool system on mirror "),
+        started.contains("creating the pool system on mirror "),
         "the pool was not created on its two disks:\n{}",
-        tail(&said)
+        tail(&started)
     );
-    broke_as_it_should(&said, NOT_BUILT_YET);
+    broke_as_it_should(after_staging(&started), NOT_BUILT_YET);
 }
 
 // --- the pairwise variants ---------------------------------------------------

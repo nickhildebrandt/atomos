@@ -96,7 +96,7 @@ mod arguments;
 mod slots;
 
 use std::num::{NonZeroU32, NonZeroU64};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use crate::directory::Unaddressed;
@@ -753,6 +753,28 @@ pub enum Credential {
     },
 }
 
+impl Credential {
+    /// A secret handed as a credential is ([`Credential::File`]):
+    /// `io.systemd.credential:<name>=<value>` written into `file`, made new
+    /// and read by this user alone, and only its path on QEMU's command
+    /// line.
+    ///
+    /// # Errors
+    ///
+    /// The file cannot be made -- it is there already -- or written.
+    pub fn kept(file: &Path, name: &str, value: &str) -> std::io::Result<Self> {
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(file)?
+            .write_all(format!("io.systemd.credential:{name}={value}").as_bytes())?;
+        Ok(Self::File(file.to_owned()))
+    }
+}
+
 /// A virtio-serial port of a machine: `/dev/virtio-ports/<name>` inside it,
 /// a socket QEMU listens on outside.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -822,6 +844,33 @@ mod tests {
         SerialNumber, Sound, Start, TESTD_PORT, Written, bench_table,
     };
     use crate::tpm::Tpm;
+
+    #[test]
+    fn a_secret_is_kept_in_a_file_of_this_user_s_alone_and_only_its_path_handed() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("setup.credential");
+        let kept = Credential::kept(&file, "atomos.test.setup", "a secret").expect("kept");
+        assert_eq!(kept, Credential::File(file.clone()));
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            "io.systemd.credential:atomos.test.setup=a secret"
+        );
+        assert_eq!(
+            std::fs::metadata(&file)
+                .expect("its mode")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        // Made new: one there already is no file it writes over.
+        assert!(Credential::kept(&file, "atomos.test.setup", "another").is_err());
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            "io.systemd.credential:atomos.test.setup=a secret"
+        );
+    }
 
     /// A machine with nothing but what every machine has, its files in
     /// `/run/m`.

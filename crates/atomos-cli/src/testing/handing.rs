@@ -472,27 +472,13 @@ pub(super) fn vault_handed<'a>(
     passphrase: &'a SecretBox<str>,
     credential: &'a Path,
 ) -> Result<qemu::Opened<'a>> {
-    use std::os::unix::fs::OpenOptionsExt as _;
     let (name, staged) = match way {
         Unlock::Hypervisor => ("atomos.vault", false),
         Unlock::Tpm => (atomos_engine::deliver::SETUP_CREDENTIAL, true),
         Unlock::Passphrase => return Ok(qemu::Opened::Typed(passphrase)),
     };
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(credential)
-        .with_context(|| format!("creating {}", credential.display()))?;
-    std::io::Write::write_all(
-        &mut file,
-        format!(
-            "io.systemd.credential:{name}={}",
-            passphrase.expose_secret()
-        )
-        .as_bytes(),
-    )
-    .with_context(|| format!("writing {}", credential.display()))?;
+    atomos_qemu::machine::Credential::kept(credential, name, passphrase.expose_secret())
+        .with_context(|| format!("keeping the passphrase in {}", credential.display()))?;
     // The test's stand-in for atomos Setup seals it at the first start, and
     // starts the machine again (decision 0258).
     Ok(if staged {
@@ -1098,8 +1084,10 @@ mod tests {
             // Never through a file that is there already.
             let refused = vault_handed(way, &passphrase, &credential).expect_err("there");
             assert!(
-                atomos_error::said(refused.as_ref())
-                    .starts_with(&format!("creating {}", credential.display())),
+                atomos_error::said(refused.as_ref()).starts_with(&format!(
+                    "keeping the passphrase in {}",
+                    credential.display()
+                )),
                 "{refused:?}"
             );
         }

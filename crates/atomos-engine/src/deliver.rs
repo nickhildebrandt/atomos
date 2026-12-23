@@ -994,6 +994,15 @@ pub struct TestParts<'a> {
 /// of the test's copy of the vault.
 pub const SETUP_CREDENTIAL: &str = "atomos.test.setup";
 
+/// Whether a test stands in for atomos Setup ([`TestParts::setup`]) for an
+/// image whose vault opens `unlock` at boot -- `None` where it opens at none:
+/// where its TPM opens it, which Setup seals it to (decision 0258). Decided
+/// here once, for `atomos test` and the acceptance tests alike.
+#[must_use]
+pub fn stands_in_for_setup(unlock: Option<atomos_config::schema::vault::Unlock>) -> bool {
+    unlock == Some(atomos_config::schema::vault::Unlock::Tpm)
+}
+
 /// What the stand-in for atomos Setup says once the seal is on the ESP, as
 /// the machine starts again: the line after which a test lets a reboot it
 /// asks for end it again.
@@ -2264,7 +2273,7 @@ mod tests {
 
     use atomos_modulekit::rootfs::{Content, Entry};
 
-    use super::{Aired, Vaulted, followed, setup_release};
+    use super::{Aired, Vaulted, followed, setup_release, stands_in_for_setup};
 
     #[test]
     fn what_is_shown_for_debugging_says_no_secret() {
@@ -2436,6 +2445,15 @@ mod tests {
                 String::from_utf8(setup_release(release)).expect("text"),
                 said
             );
+        }
+    }
+
+    #[test]
+    fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_alone() {
+        use atomos_config::schema::vault::Unlock;
+        assert!(stands_in_for_setup(Some(Unlock::Tpm)));
+        for unlock in [Some(Unlock::Hypervisor), Some(Unlock::Passphrase), None] {
+            assert!(!stands_in_for_setup(unlock), "{unlock:?}");
         }
     }
 }

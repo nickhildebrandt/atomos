@@ -67,13 +67,16 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
         let machine = project::machine(&display, &source)?;
         machines.push((entry, display, machine));
     }
-    // What the fixture writes: not the admission's own acknowledgement of
-    // its one administrator, which the tests' bench adds whatever its
-    // machines weigh.
+    // What the project writes: not the bench's own acknowledgement of its
+    // one administrator, which an admission adds whatever its machines
+    // weigh -- read in here, or written into a copy by a test.
     let written: Vec<_> = read
         .acknowledge
         .iter()
-        .filter(|acknowledged| !(admitted && acknowledged.warning.value == "single-administrator"))
+        .filter(|acknowledged| {
+            !(acknowledged.warning.value == "single-administrator"
+                && acknowledged.because.value == common::administrators::BENCH)
+        })
         .cloned()
         .collect();
     let mut answered = std::collections::BTreeSet::new();
@@ -174,6 +177,196 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
         })
         .collect();
     assert!(refused.is_empty(), "{}", refused.join("\n\n"));
+}
+
+/// What an example raises once its project admits an administrator and
+/// the choices that apply from then on are written: each by the example,
+/// its machine's file and the finding. An acknowledgement of the journal
+/// kept unsealed, which answers nothing once an administrator is there to
+/// escrow its key to and the machine's vault seals it (Q-439): refused, and
+/// taken out as `atomos validate` says. The receiver of pushed versions,
+/// not built for a machine with no vault of its own or for a class
+/// (decision 0098): held, and acknowledged by the test.
+const ADMITTED: &[(&str, &str, &str)] = &[
+    ("office", "files.atomos.yaml", "unbuilt-receiver"),
+    ("office", "gw01.atomos.yaml", "acknowledged-but-not-raised"),
+    ("studio", "desk.atomos.yaml", "unbuilt-receiver"),
+    ("studio", "files.atomos.yaml", "acknowledged-but-not-raised"),
+    (
+        "studio",
+        "intranet.atomos.yaml",
+        "acknowledged-but-not-raised",
+    ),
+    (
+        "studio",
+        "router.atomos.yaml",
+        "acknowledged-but-not-raised",
+    ),
+];
+
+/// The finding a sealed journal leaves stale: the acknowledgement of
+/// `unbuilt-journal-sealing`, as the refusal names it.
+const UNSEALED: &str = "unbuilt-journal-sealing";
+
+/// Every example as a person takes it up. As shipped it holds (above). Once
+/// its project admits an administrator -- `atomos init` admits the person,
+/// and a vault is made by one -- what applies from the admission on is
+/// asked for and nothing else: `updates.reachable_from` on each single
+/// machine on a network (decision 0098), each with the line to write. Where
+/// nothing is recommended -- no network the project runs inside reaches the
+/// machine -- the test answers as a person may: versions by stick alone,
+/// acknowledged. With those lines written, what is left is [`ADMITTED`],
+/// each answered as its refusal says; then the project holds.
+#[test]
+fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut examples: Vec<PathBuf> = std::fs::read_dir(here.join("../../examples"))
+        .expect("the examples")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.join(atomos_config::project::FILE).is_file())
+        .collect();
+    examples.sort();
+    assert!(examples.len() >= 5, "the examples are found: {examples:?}");
+    let mut asked_in_all = 0;
+    for example in examples {
+        let name = example
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("the example's name")
+            .to_owned();
+        let at = tempfile::tempdir().expect("a directory for the copy");
+        copied(&example, at.path());
+        let file = at.path().join(atomos_config::project::FILE);
+        let source = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, common::administrators::admitted(&source)).expect("admitted");
+        let shown = format!("examples/{name}/{}", atomos_config::project::FILE);
+        let asked = match project(&file, &shown) {
+            Ok(()) => Vec::new(),
+            Err(atomos_config::error::Error::Unwritten(unwritten)) => unwritten.missing,
+            Err(other) => panic!("{shown}, admitted, refuses more than its choices: {other}"),
+        };
+        for missing in &asked {
+            assert_eq!(
+                missing.field, "updates.reachable_from",
+                "{shown}: {missing:?}"
+            );
+            assert!(
+                missing.text.starts_with("updates: { reachable_from: ["),
+                "{shown}: the line to write is given: {missing:?}"
+            );
+        }
+        asked_in_all += asked.len();
+        atomos_config::recommended::write(at.path()).expect("its choices written");
+        let machine = |path: &str| {
+            at.path()
+                .join(Path::new(path).file_name().expect("a machine's file"))
+        };
+        for missing in asked.iter().filter(|missing| missing.recommended.is_none()) {
+            acknowledged(
+                &machine(&missing.path),
+                "updates-by-stick-alone",
+                "versions reach it by its installer stick alone, the test's own answer",
+            );
+        }
+        let left = match project(&file, &shown) {
+            Ok(()) => Vec::new(),
+            Err(atomos_config::error::Error::Unacknowledged(stopped)) => stopped.findings,
+            Err(other) => panic!("{shown}, its choices written, refused: {other}"),
+        };
+        let found: Vec<(&str, String, String)> = left
+            .iter()
+            .map(|finding| {
+                let file = Path::new(&finding.path)
+                    .file_name()
+                    .and_then(|file| file.to_str())
+                    .expect("a machine's file")
+                    .to_owned();
+                (name.as_str(), file, finding.warning.id().to_owned())
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let named: Vec<(&str, String, String)> = ADMITTED
+            .iter()
+            .filter(|(example, _, _)| *example == name)
+            .map(|(example, file, id)| (*example, (*file).to_owned(), (*id).to_owned()))
+            .collect();
+        assert_eq!(found, named, "{shown}, admitted, its choices written");
+        for finding in &left {
+            if finding.warning.id() == "acknowledged-but-not-raised" {
+                assert!(
+                    finding
+                        .warning
+                        .text
+                        .starts_with(&format!("\"{UNSEALED}\" is acknowledged")),
+                    "{shown}: {}",
+                    finding.warning.text
+                );
+                unacknowledged(&machine(&finding.path), UNSEALED);
+            } else {
+                acknowledged(
+                    &machine(&finding.path),
+                    finding.warning.id(),
+                    "the test's own answer to what is not built yet",
+                );
+            }
+        }
+        project(&file, &shown)
+            .unwrap_or_else(|error| panic!("{shown}, every finding answered, refused: {error}"));
+    }
+    assert!(
+        asked_in_all > 0,
+        "an admission asks for a choice of some example"
+    );
+}
+
+/// Every file under `from` copied below `to`, its directories with it.
+fn copied(from: &Path, to: &Path) {
+    for entry in std::fs::read_dir(from).expect("a directory").flatten() {
+        let path = entry.path();
+        let into = to.join(entry.file_name());
+        if path.is_dir() {
+            std::fs::create_dir_all(&into).expect("a directory");
+            copied(&path, &into);
+        } else {
+            std::fs::copy(&path, &into).expect("a file copied");
+        }
+    }
+}
+
+/// The machine's file `machine` acknowledging `warning` for `because`: an
+/// entry first in its `acknowledge:` list, or the list begun with it.
+fn acknowledged(machine: &Path, warning: &str, because: &str) {
+    let text = std::fs::read_to_string(machine).expect("the machine's file");
+    let entry = format!("  - warning: {warning}\n    because: {because}\n");
+    let written = match text.split_once("\nacknowledge:\n") {
+        Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
+        None => format!("{text}acknowledge:\n{entry}"),
+    };
+    std::fs::write(machine, written).expect("acknowledged");
+}
+
+/// The machine's file `machine` no longer acknowledging `warning`: its
+/// entry's line taken out of its `acknowledge:` list, and the lines indented
+/// under it.
+fn unacknowledged(machine: &Path, warning: &str) {
+    let text = std::fs::read_to_string(machine).expect("the machine's file");
+    let entry = format!("  - warning: {warning}");
+    let mut kept = Vec::new();
+    let mut under = false;
+    for line in text.lines() {
+        under = line == entry || (under && line.starts_with("    "));
+        if !under {
+            kept.push(line);
+        }
+    }
+    assert!(
+        text.lines().any(|line| line == entry),
+        "{} acknowledges {warning}",
+        machine.display()
+    );
+    std::fs::write(machine, kept.join("\n") + "\n").expect("taken out");
 }
 
 /// Every Rust file of a test target that boots machines -- one built only
