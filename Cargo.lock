@@ -1380,6 +1380,8 @@ dependencies = [
 name = "atomos-multiprecision"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
+ "atomos-testkit",
  "proptest",
  "thiserror",
 ]

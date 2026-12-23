@@ -1,0 +1,28 @@
+# The functions held to the accuracy statement (ci/accuracy.tsv) that state
+# the weakest of its four forms, `Accuracy: no bound: <reason>` (CONTRIBUTING.md
+# section 7, "The accuracy statement"). Every function that states no bound is
+# a row, and every row names such a function: a row only ever leaves the list
+# -- when its function gains a bound -- and is never added back, so that a
+# function that has had a bound keeps it; a new function enters with the block
+# that writes it. Held by atomos-conformance's rule of the accuracy statement
+# (crates/atomos-conformance/src/accuracy.rs), in the lint stage.
+#
+# Each row: the crate's directory from the repository's root, a tab, then
+# `<Type>::<function>`.
+crates/atomos-calculator-model	Number::nor
+crates/atomos-calculator-model	Number::xnor
+crates/atomos-calculator-model	Number::logarithm
+crates/atomos-calculator-model	Number::power
+crates/atomos-calculator-model	Number::root
+crates/atomos-calculator-model	Number::factorial
+crates/atomos-calculator-model	Number::modulus
+crates/atomos-calculator-model	Number::combination
+crates/atomos-calculator-model	Number::permutation
+crates/atomos-calculator-model	Number::modular_exponentiation
+crates/atomos-calculator-model	Number::sum
+crates/atomos-calculator-model	Number::sum_of_squares
+crates/atomos-calculator-model	Number::average
+crates/atomos-calculator-model	Number::variance
+crates/atomos-calculator-model	Number::sine
+crates/atomos-calculator-model	Number::cosine
+crates/atomos-calculator-model	Number::tangent

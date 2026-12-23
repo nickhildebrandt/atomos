@@ -9050,6 +9050,11 @@ oracle_groups() {
         # held to on the expressions both releases answer alike (decision
         # 0106).
         "atomos-calculator-model:/usr/bin/gnome-calculator"
+        # mpmath, the arbitrary-precision library independent of MPFR and MPC
+        # that writes the table atomos-multiprecision's correct rounding is
+        # held to, run again to the bit (decision 0131's amendment of
+        # 2026-12-23): Debian's python3-mpmath, a module and no program.
+        "atomos-multiprecision:file=/usr/lib/python3/dist-packages/mpmath/__init__.py:the_independent_oracle_still_answers_as_recorded"
         # The Calculator's settings schema, compiled by GLib's compiler, held
         # to the committed fixture its window tests open settings from: a
         # test of a harness = false target, which runs whole in the crate's

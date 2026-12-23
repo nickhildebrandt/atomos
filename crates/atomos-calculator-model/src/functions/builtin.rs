@@ -218,8 +218,8 @@ pub fn evaluate(
         "var" => Number::variance(arguments, true, budget)?,
         "varp" => Number::variance(arguments, false, budget)?,
         "log" => match arguments.get(1) {
-            Some(base) => x.logarithm(base)?,
-            None => x.logarithm(&Number::integer(x.precision(), 10))?,
+            Some(base) => x.logarithm(base, budget)?,
+            None => x.logarithm(&Number::integer(x.precision(), 10), budget)?,
         },
         "ln" => x.natural_logarithm()?,
         "sqrt" => x.square_root(budget)?,

@@ -20,13 +20,8 @@ use crate::raw::{self, ComplexFunction, ComplexMeasure, ComplexOperation};
 use crate::{Complex, Float};
 
 impl Complex {
-    /// Zero, both parts of `precision` bits: positive zeros.
-    #[must_use]
-    pub fn new(precision: u32) -> Self {
-        Self::from_parts(Float::new(precision), Float::new(precision))
-    }
-
     /// `real + imaginary i`, each part to the nearest of `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part.
     #[must_use]
     pub fn with_rounded_parts(precision: u32, real: &Float, imaginary: &Float) -> Self {
         let mut complex = Self::not_a_number(precision);
@@ -37,6 +32,7 @@ impl Complex {
     /// A real number moved in whole as the real part, with a positive zero
     /// of its precision as the imaginary part: exact, and with one
     /// allocation, that of the zero.
+    /// Accuracy: exact: both parts moved or made, none rounded.
     #[must_use]
     pub fn from_real(real: Float) -> Self {
         let precision = real.precision();
@@ -58,96 +54,128 @@ impl Complex {
     }
 
     /// `-z`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn negation(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::Negation, precision)
     }
 
     /// The complex conjugate.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn conjugate(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::Conjugate, precision)
     }
 
     /// `ln z`, the principal branch: the imaginary part in `(-\u{3c0}, \u{3c0}]`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn natural_logarithm(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::NaturalLogarithm, precision)
     }
 
     /// `e^z`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn exponential(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::Exponential, precision)
     }
 
     /// `sin z`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn sine(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::Sine, precision)
     }
 
     /// `cos z`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn cosine(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::Cosine, precision)
     }
 
     /// `tan z`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn tangent(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::Tangent, precision)
     }
 
     /// The principal inverse sine.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn inverse_sine(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::InverseSine, precision)
     }
 
     /// The principal inverse cosine.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn inverse_cosine(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::InverseCosine, precision)
     }
 
     /// The principal inverse tangent.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn inverse_tangent(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::InverseTangent, precision)
     }
 
     /// `sinh z`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn hyperbolic_sine(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::HyperbolicSine, precision)
     }
 
     /// `cosh z`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn hyperbolic_cosine(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::HyperbolicCosine, precision)
     }
 
     /// `tanh z`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn hyperbolic_tangent(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::HyperbolicTangent, precision)
     }
 
     /// The principal inverse hyperbolic sine.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn inverse_hyperbolic_sine(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::InverseHyperbolicSine, precision)
     }
 
     /// The principal inverse hyperbolic cosine.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn inverse_hyperbolic_cosine(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::InverseHyperbolicCosine, precision)
     }
 
     /// The principal inverse hyperbolic tangent.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn inverse_hyperbolic_tangent(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::InverseHyperbolicTangent, precision)
@@ -161,6 +189,8 @@ impl Complex {
     }
 
     /// `|z|`, the modulus.
+    /// Accuracy: correctly rounded (nearest, ties to even), as MPC rounds the
+    /// modulus.
     #[must_use]
     pub fn absolute(&self, precision: u32) -> Float {
         self.measured(ComplexMeasure::Absolute, precision)
@@ -168,6 +198,8 @@ impl Complex {
 
     /// The argument, in `(-\u{3c0}, \u{3c0}]`; that of a zero by its parts'
     /// signs, as `atan2` gives it.
+    /// Accuracy: correctly rounded (nearest, ties to even), as MPC rounds the
+    /// argument.
     #[must_use]
     pub fn argument(&self, precision: u32) -> Float {
         self.measured(ComplexMeasure::Argument, precision)
@@ -182,24 +214,32 @@ impl Complex {
     }
 
     /// `z + w`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn sum(&self, other: &Self, precision: u32) -> Self {
         self.combined(ComplexOperation::Sum, other, precision)
     }
 
     /// `z - w`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn difference(&self, other: &Self, precision: u32) -> Self {
         self.combined(ComplexOperation::Difference, other, precision)
     }
 
     /// `z \u{d7} w`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn product(&self, other: &Self, precision: u32) -> Self {
         self.combined(ComplexOperation::Product, other, precision)
     }
 
     /// `z \u{f7} w`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn quotient(&self, other: &Self, precision: u32) -> Self {
         self.combined(ComplexOperation::Quotient, other, precision)
@@ -207,6 +247,8 @@ impl Complex {
 
     /// `1 \u{f7} z`: the quotient of one, of 64 bits and a positive zero
     /// imaginary part, as `mpc_ui_div` and `mpc_fr_div` both divide.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it: one quotient of an exact one.
     #[must_use]
     pub fn reciprocal(&self, precision: u32) -> Self {
         let one = Self::with_rounded_parts(64, &Float::from(1u32), &Float::new(1));
@@ -214,12 +256,16 @@ impl Complex {
     }
 
     /// `z^w`, the principal value.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn power(&self, exponent: &Self, precision: u32) -> Self {
         self.combined(ComplexOperation::Power, exponent, precision)
     }
 
     /// `z \u{d7} n` for an integer `n`, each part multiplied.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn product_by_integer(&self, factor: i64, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
@@ -228,6 +274,8 @@ impl Complex {
     }
 
     /// `z \u{d7} x` for a real `x`, each part multiplied.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn product_by_real(&self, factor: &Float, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
@@ -237,6 +285,8 @@ impl Complex {
 
     /// `z \u{f7} n` for a natural `n`, each part divided: for zero, an
     /// infinity or NaN in each part as its float divides.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn quotient_by_natural(&self, divisor: u32, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
@@ -245,6 +295,8 @@ impl Complex {
     }
 
     /// `z^n` for an integer `n`.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn power_by_integer(&self, exponent: i64, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
@@ -253,6 +305,8 @@ impl Complex {
     }
 
     /// `z^x` for a real `x`, the principal value.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds it.
     #[must_use]
     pub fn power_by_real(&self, exponent: &Float, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);

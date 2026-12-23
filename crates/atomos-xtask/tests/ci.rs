@@ -137,6 +137,10 @@ const CONFORMANT: &[(&str, &str)] = &[
         "# The gtk-rs macros atomos code may use.\n",
     ),
     (
+        "ci/accuracy.tsv",
+        "# The crates held to the accuracy statement.\n",
+    ),
+    (
         "ci/secrets-allowed.tsv",
         "# The findings made on purpose.\n",
     ),

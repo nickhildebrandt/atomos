@@ -347,6 +347,9 @@ mod tests {
         tree.insert("crates/atomos-ci/src/deep.rs", deepest.as_bytes());
         // The gtk-rs macros' list, which R6.5 finds absent otherwise.
         tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+        // The accuracy statement's list, which the rule finds absent
+        // otherwise: it holds no crate.
+        tree.insert("ci/accuracy.tsv", "# None.\n");
         // The rules that read Rust: the docs rules would find their own
         // places absent.
         assert_eq!(

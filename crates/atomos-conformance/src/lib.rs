@@ -47,6 +47,12 @@
 //! - **§8 index ids**, an index's id names one row: no two rows of the questions,
 //!   the decisions' and the measurements' indices or the roadmap's
 //!   milestones begin with one id ([`ids`](self));
+//! - **§7 accuracy statement**, every public function of a type
+//!   `ci/accuracy.tsv` lists that returns a number which may be rounded
+//!   states its accuracy -- exact, correctly rounded, within a bound in ulp
+//!   or no bound with its reason -- once, in the first paragraph of its
+//!   documentation, and a function of no bound is a row of the list that
+//!   only ever shrinks ([`accuracy`](self));
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
 //!   one Git or a fold leaves where it could not resolve
 //!   ([`markers`](self));
@@ -82,6 +88,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod accuracy;
 pub mod commits;
 pub mod documents;
 mod gtk;
@@ -280,7 +287,8 @@ pub struct Rule {
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, no secret printed, the desktop's one motion, no
-    /// conflict's marker and an index's id naming one row.
+    /// conflict's marker, an index's id naming one row and the accuracy
+    /// statement.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -302,6 +310,7 @@ pub const RULES: &[Rule] = &[
     motion::RULE,
     markers::RULE,
     ids::RULE,
+    accuracy::RULE,
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
@@ -405,7 +414,8 @@ mod tests {
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
                 "\u{a7}9",
-                "\u{a7}8 index ids"
+                "\u{a7}8 index ids",
+                "\u{a7}7 accuracy statement"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5"]);
@@ -610,6 +620,9 @@ mod tests {
             tree.insert("docs/modules/any.md", text.as_bytes());
             // The gtk-rs macros' list, which R6.5 finds absent otherwise.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+            // The accuracy statement's list, which its rule finds absent
+            // otherwise.
+            tree.insert("ci/accuracy.tsv", "# None.\n");
             // A finding is in a file read, or names a place of the docs or
             // the deps rules this tree does not hold (D8).
             let deps = super::places(&super::of(Set::Deps));
