@@ -5,10 +5,10 @@
 The kernel settings every image gets, the one the role decides, and the kernel
 modules no atomos machine may load. Two files, `/etc/sysctl.d/90-atomos.conf`
 and udisks's `/etc/udisks2/mount_options.conf`
-([UDF, read-only](#udf-read-only)), a link
-that masks the one generator of systemd's no machine runs
-([below](#the-generators-no-atomos-machine-runs)), and the kernel's command
-line, which the UKI carries ([below](#the-kernels-command-line)). There is no block
+([UDF, read-only](#udf-read-only)), and the kernel's command line, which the
+UKI carries ([below](#the-kernels-command-line)), systemd's ssh generator
+switched off there among the rest
+([below](#the-ssh-generator-binds-nothing)). There is no block
 for this in the configuration and there will not be one —
 [§12](../../CONTRIBUTING.md#12-the-hardening-maxim) says hardening is the
 default and not switchable — so every image gets one `hardening` step, and the
@@ -89,6 +89,7 @@ ask the running kernel about word by word. After the writable layer's share
 | `proc_mem.force_override=never` | Nothing writes through `/proc/<pid>/mem` to what a process mapped read-only — a debugger's privilege, and a way past a process's protection of its own code. Debian's kernel lets root do it | yes |
 | `kfence.sample_interval=100`, `kfence.deferrable=1` | A sample of the kernel's allocations watched for a write past their end and a use after they were freed, cheaply enough for a machine in use; taken while the processor is awake anyway, where the kernel's own timer for it woke an idle one ten times a second, the most of anything on an idle router (the long run at ea0d39c0) | both |
 | `ia32_emulation=0` | No 32-bit program runs, and no 32-bit system call is taken: a second way into the kernel that nothing an image ships uses. A container's image of 32-bit programs does not run either (Q-267) | yes |
+| `systemd.ssh_auto=no` | systemd's own switch for its ssh generator, read from the image's own line ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)): `sshd` is bound to no socket of the generator's ([below](#the-ssh-generator-binds-nothing)) | yes: systemd knows neither `sshd-vsock.socket` nor `sshd-unix-local.socket` |
 
 Five of them are Debian's defaults already, and written out as the writable
 layer's share is: a value somebody can read in the image they hold is worth
@@ -270,24 +271,26 @@ every machine; where there is no card it matches nothing.
 A copy into a directory udev reads rules from is refused (`files`), as one
 into `sysctl.d` is: a rule after atomos's would grant the card again.
 
-### The generators no atomos machine runs
+### The ssh generator binds nothing
 
-One of systemd's own generators is masked on every image, by a link to
-`/dev/null` at `/etc/systemd/system-generators/<name>`, the way
-[`systemd.generator(7)`](https://www.freedesktop.org/software/systemd/man/257/systemd.generator.html)
-disables one. The list is `atomos_modules::hardening::MASKED_GENERATORS`,
-each with its reason.
+Wherever `sshd` is installed -- by the [`ssh`](ssh.md) block or by a package
+-- systemd's `systemd-ssh-generator` binds it to sockets of its own:
+`AF_VSOCK` port 22 in a virtual machine, and `/run/ssh-unix-local/socket`
+always. Each is a way in by SSH the `ssh` block did not declare, past the
+firewall's rules for `reachable_from`; atomos uses neither, SSH is the `ssh`
+block's, on the networks it names. And in a virtual machine without vsock
+the generator failed at every boot (`Failed to query local AF_VSOCK CID:
+Cannot assign requested address`, the desktop demonstration of 2026-12-21).
 
-| Generator | Why it does not run |
-| --- | --- |
-| `systemd-ssh-generator` | Wherever `sshd` is installed -- by the [`ssh`](ssh.md) block or by a package -- it binds it to sockets of its own: `AF_VSOCK` port 22 in a virtual machine, `/run/ssh-unix-local/socket` always, and whatever `systemd.ssh_listen=` on the kernel's command line or the `ssh.listen` credential names. Each is a way in by SSH the `ssh` block did not declare, past the firewall's rules for `reachable_from`. atomos uses none of them: SSH is the `ssh` block's, on the networks it names. And in a virtual machine without vsock the generator fails at every boot (`Failed to query local AF_VSOCK CID: Cannot assign requested address`, the desktop demonstration of 2026-12-21) |
-
-Masked on every image rather than on those with `sshd`: the generator does
-nothing where there is no `sshd`, and one way on every image is one fewer
-case to reason about. A boot of every QEMU acceptance test fails where any
-generator says it failed (`no_generator_failed`, beside the check that
-nothing failed to start): what a failed generator would have made is missing
-without any unit failing, so its line is its only trace.
+So every image's command line says `systemd.ssh_auto=no`, the generator's own
+switch (systemd 256 and later), proven on systemd 257 and 263: the generator
+runs, and binds nothing by itself. What it still reads is a socket named
+explicitly -- `systemd.ssh_listen=` on the command line, which no boot entry
+replaces (decision 0102), or the `ssh.listen` credential. A boot of every
+QEMU acceptance test fails where any generator says it failed
+(`no_generator_failed`, beside the check that nothing failed to start): what
+a failed generator would have made is missing without any unit failing, so
+its line is its only trace.
 
 ## Prerequisites
 
@@ -496,8 +499,7 @@ tie the two halves together: every sysctl claim is a line the module writes, for
 a provider and for a consumer configuration; the empty configuration gets every
 setting; forwarding is `1` and `0` for the two roles and the line is never left
 out; neither `modules_disabled` nor the unit that used to apply it can come back;
-what the owner named is blocked while what the owner kept is not; and `systemd-ssh-generator` is masked
-on the empty configuration and on a router's. And
+what the owner named is blocked while what the owner kept is not. And
 `udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw` holds
 udisks's file to udisks 2.10's built-in lists and its rule of merging them:
 UDF -- found as UDF, or named `udf` on a medium found as any of libblkid's

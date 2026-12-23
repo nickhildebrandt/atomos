@@ -12,7 +12,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 
-use super::{DIRECTORY, ID, doing};
+use super::{DIRECTORY, ID};
 use crate::systemfile::SystemFile;
 
 /// A filesystem mounted at boot: a mount unit, which is how this project says
@@ -67,7 +67,7 @@ const DEVICES_TOLD: &str = "systemd-udev-trigger.service";
 /// [`Error::Unsupported`] for a path that is not absolute, something mounted
 /// that is not a device, a line that is not one, or an option a mount unit
 /// cannot list as given; [`Error::Tree`], naming the unit.
-pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
+pub fn mount(rootfs: &mut Rootfs, module: &str, mount: &Mount) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
         problem: format!("the mount at {}: {problem}", mount.path),
@@ -113,6 +113,7 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
     options.extend(mount.options.iter().map(String::as_str));
     mount_unit(
         rootfs,
+        module,
         &mount.path,
         &mount.because,
         (&mount.what, &mount.kind),
@@ -180,7 +181,7 @@ const DATASET_PATIENCE: &str = "10s";
 /// dataset of a pool, a unit it needs that is no unit's name, a line that is
 /// not one, or an option a mount unit cannot list as given; [`Error::Tree`],
 /// naming the unit.
-pub fn dataset(rootfs: &mut Rootfs, dataset: &Dataset) -> Result<(), Error> {
+pub fn dataset(rootfs: &mut Rootfs, module: &str, dataset: &Dataset) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
         problem: format!("the mount at {}: {problem}", dataset.path),
@@ -219,6 +220,7 @@ pub fn dataset(rootfs: &mut Rootfs, dataset: &Dataset) -> Result<(), Error> {
     let needs = dataset.needs.join(" ");
     mount_unit(
         rootfs,
+        module,
         &dataset.path,
         &dataset.because,
         (&dataset.name, "zfs"),
@@ -272,7 +274,7 @@ pub struct Held {
 /// neither a dataset of a pool nor a snapshot of one, a holder that is no
 /// unit's name, a line that is not one, or an option a mount unit cannot
 /// list as given; [`Error::Tree`], naming the unit.
-pub fn held(rootfs: &mut Rootfs, held: &Held) -> Result<String, Error> {
+pub fn held(rootfs: &mut Rootfs, module: &str, held: &Held) -> Result<String, Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
         problem: format!("the mount at {}: {problem}", held.path),
@@ -307,6 +309,7 @@ pub fn held(rootfs: &mut Rootfs, held: &Held) -> Result<String, Error> {
     options.extend(held.options.iter().map(String::as_str));
     mount_unit(
         rootfs,
+        module,
         &held.path,
         &held.because,
         (&held.name, "zfs"),
@@ -338,7 +341,13 @@ fn is_unit(unit: &str) -> bool {
 /// [`Error::Unsupported`] for a path that is not absolute, a reason that is
 /// not one line, or a share of memory that is none or more than all of it;
 /// [`Error::Tree`], naming the unit.
-pub fn in_memory(rootfs: &mut Rootfs, path: &str, share: u8, because: &str) -> Result<(), Error> {
+pub fn in_memory(
+    rootfs: &mut Rootfs,
+    module: &str,
+    path: &str,
+    share: u8,
+    because: &str,
+) -> Result<(), Error> {
     let problem = unmountable(path, [because]).or_else(|| {
         (!(1..=100).contains(&share))
             .then(|| format!("{share}% is not a share of memory anything can be kept in"))
@@ -352,6 +361,7 @@ pub fn in_memory(rootfs: &mut Rootfs, path: &str, share: u8, because: &str) -> R
     // `%%`: a unit reads `%` as the start of a specifier.
     mount_unit(
         rootfs,
+        module,
         path,
         because,
         ("tmpfs", "tmpfs"),
@@ -373,7 +383,13 @@ pub fn in_memory(rootfs: &mut Rootfs, path: &str, share: u8, because: &str) -> R
 ///
 /// [`Error::Unsupported`] for a path that is not absolute or a reason that is
 /// not one line; [`Error::Tree`], naming the unit.
-pub fn bpf(rootfs: &mut Rootfs, path: &str, owner: (u32, u32), because: &str) -> Result<(), Error> {
+pub fn bpf(
+    rootfs: &mut Rootfs,
+    module: &str,
+    path: &str,
+    owner: (u32, u32),
+    because: &str,
+) -> Result<(), Error> {
     if let Some(problem) = unmountable(path, [because]) {
         return Err(Error::Unsupported {
             module: ID,
@@ -383,6 +399,7 @@ pub fn bpf(rootfs: &mut Rootfs, path: &str, owner: (u32, u32), because: &str) ->
     let (uid, gid) = owner;
     mount_unit(
         rootfs,
+        module,
         path,
         because,
         ("bpf", "bpf"),
@@ -419,6 +436,7 @@ fn unmountable<'a>(path: &'a str, lines: impl IntoIterator<Item = &'a str>) -> O
 /// what needs it, enable it for the local filesystems; say its name.
 fn mount_unit(
     rootfs: &mut Rootfs,
+    module: &str,
     path: &str,
     because: &str,
     (what, kind): (&str, &str),
@@ -492,12 +510,15 @@ fn mount_unit(
         },
     )?;
     if !matches!(waits, Waits::While(_)) {
-        super::link_unit(
+        super::enable_own(
             rootfs,
-            &format!("{DIRECTORY}/local-fs.target.wants/{name}"),
-            &format!("../{name}"),
-        )
-        .map_err(doing(format!("enabling {name}")))?;
+            module,
+            (
+                &format!("{DIRECTORY}/local-fs.target.wants/{name}"),
+                &format!("../{name}"),
+            ),
+            format!("enabling {name}"),
+        )?;
     }
     Ok(name)
 }
