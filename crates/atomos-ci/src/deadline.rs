@@ -376,6 +376,13 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
         // measurements run their tests the same way, in the same tier,
         // after the same release build (644 s, their one run measured).
         Stage::Effect | Stage::Measurements => Bounds::new(hours(9), hours(10)),
+        // Two versions built as a release builds them, each project seeded
+        // for each, and every scenario's rounds in turn: measurement
+        // 0191's medians give some six hours for the scenarios and seeds
+        // on a quiet machine, a slower scenario measured again, and wall
+        // times three times as long under the other lanes' load. Never
+        // measured as a stage: twice that at the floor, a day at most.
+        Stage::Bench => Bounds::new(hours(12), hours(24)),
         // Every target built, then fuzzed side by side for the campaign:
         // 555 s at most with two minutes' campaign.
         Stage::Fuzz => Bounds::new(

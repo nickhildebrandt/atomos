@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 use crate::Output;
 use crate::board::{Board, Id, Line};
 use crate::look::{self, CHECK, Look};
+use crate::timeline::{self, Timed};
 
 /// A route, from the first step to the last.
 pub struct Route {
@@ -48,6 +49,10 @@ impl std::fmt::Debug for Route {
 pub(crate) struct Shared {
     title: String,
     state: Mutex<State>,
+    /// Its track on the command's timeline, where one is asked for.
+    track: Option<u64>,
+    /// What a step added without saying is, for the timeline.
+    timed: Timed,
 }
 
 struct State {
@@ -63,6 +68,8 @@ struct State {
 
 struct Step {
     name: String,
+    /// What it is, for the timeline.
+    timed: Timed,
     phase: Phase,
 }
 
@@ -138,10 +145,14 @@ impl Shared {
 }
 
 impl Route {
-    /// A route with nothing on it yet, under a title: `Build office-gateway`.
-    pub(crate) fn new(output: Output, title: String) -> Self {
+    /// A route with nothing on it yet, under a title: `Build office-gateway`;
+    /// a step added without saying what it is, `timed`.
+    pub(crate) fn new(output: Output, title: String, timed: Timed) -> Self {
+        let track = output.track(&title);
         let shared = Arc::new(Shared {
             title,
+            track,
+            timed,
             state: Mutex::new(State {
                 steps: Vec::new(),
                 planned: false,
@@ -160,9 +171,16 @@ impl Route {
     /// lengthens it: the count was wrong, and the places say the right one
     /// from then on rather than stopping the command over it.
     pub fn add(&self, name: impl Into<String>) -> usize {
+        self.add_timed(name, self.shared.timed)
+    }
+
+    /// [`Route::add`], saying what the step is for the command's timeline:
+    /// its phase, and the module that does it (roadmap M15.49).
+    pub fn add_timed(&self, name: impl Into<String>, timed: Timed) -> usize {
         let mut state = self.shared.state();
         state.steps.push(Step {
             name: name.into(),
+            timed,
             phase: Phase::Waiting,
         });
         state.steps.len() - 1
@@ -262,16 +280,32 @@ impl Route {
         let Some(step) = state.steps.get_mut(index) else {
             return;
         };
-        let took = match std::mem::replace(&mut step.phase, Phase::Waiting) {
+        let (since, took) = match std::mem::replace(&mut step.phase, Phase::Waiting) {
             Phase::Running { since, bar, doing } => {
                 for line in bar.iter().chain(&doing) {
                     self.output.board().remove(*line);
                 }
-                since.elapsed()
+                (Some(since), since.elapsed())
             }
-            _ => Duration::ZERO,
+            _ => (None, Duration::ZERO),
         };
         step.phase = phase(took);
+        if let (Some(track), Some(since)) = (self.shared.track, since) {
+            let outcome = match step.phase {
+                Phase::Done { cached: true, .. } => timeline::Outcome::Cached,
+                Phase::Failed { .. } => timeline::Outcome::Failed,
+                _ => timeline::Outcome::Ran,
+            };
+            let (name, timed) = (step.name.as_str(), step.timed);
+            self.output.timed(|timeline| {
+                timeline.step(
+                    (&self.shared.title, track),
+                    (name, timed),
+                    (since, took),
+                    outcome,
+                )
+            });
+        }
         let failed = matches!(step.phase, Phase::Failed { .. });
         state.running.retain(|running| *running != index);
         let (look, width) = (self.output.look(), self.output.width());
@@ -315,7 +349,22 @@ impl Route {
         name: impl Into<String>,
         step: impl FnOnce() -> Result<T, E>,
     ) -> Result<T, E> {
-        let index = self.add(name);
+        self.step_timed(name, self.shared.timed, step)
+    }
+
+    /// [`Route::step`], saying what the step is for the command's timeline
+    /// ([`Route::add_timed`]).
+    ///
+    /// # Errors
+    ///
+    /// What the step returned.
+    pub fn step_timed<T, E>(
+        &self,
+        name: impl Into<String>,
+        timed: Timed,
+        step: impl FnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
+        let index = self.add_timed(name, timed);
         self.run(index, step)
     }
 
@@ -333,6 +382,11 @@ impl Drop for Route {
     /// be said.
     fn drop(&mut self) {
         let mut state = self.shared.state();
+        if let Some(track) = self.shared.track {
+            let started = state.started;
+            self.output
+                .timed(|timeline| timeline.route((&self.shared.title, track), started));
+        }
         if !state.planned {
             let (look, width) = (self.output.look(), self.output.width());
             for held in std::mem::take(&mut state.held) {

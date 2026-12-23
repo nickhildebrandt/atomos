@@ -513,6 +513,200 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
     assert_eq!(found.read("/modules/zfs.ko"), Some(&b"third"[..]));
 }
 
+/// What a recipe was heard doing, in order: the `recipe` span entered and
+/// left, the build run, and the lines the facility said -- the wait for
+/// another build's key, the result found or built.
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<&'static str>>);
+
+impl Heard {
+    fn push(&self, what: &'static str) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(what);
+    }
+
+    fn taken(&self) -> Vec<&'static str> {
+        std::mem::take(
+            &mut *self
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    }
+
+    fn has(&self, what: &str) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&what)
+    }
+}
+
+/// Spans and lines as a command's timeline and log hear them: the `recipe`
+/// span entered and left, and each of the facility's lines on a recipe by
+/// what it says.
+struct Listening {
+    /// The spans' names, by their identifiers less one.
+    names: std::sync::Mutex<Vec<&'static str>>,
+    /// Where it says what it heard.
+    heard: std::sync::Arc<Heard>,
+}
+
+impl Listening {
+    fn recipe(&self, id: &tracing::span::Id) -> bool {
+        let names = self
+            .names
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        usize::try_from(id.into_u64() - 1)
+            .ok()
+            .and_then(|index| names.get(index))
+            .is_some_and(|name| *name == "recipe")
+    }
+}
+
+/// A line's message.
+struct Message(String);
+
+impl tracing::field::Visit for Message {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+            self.0 = format!("{value:?}");
+        }
+    }
+}
+
+impl tracing::Subscriber for Listening {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        let mut names = self
+            .names
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        names.push(span.metadata().name());
+        tracing::span::Id::from_u64(u64::try_from(names.len()).unwrap_or(u64::MAX))
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut message = Message(String::new());
+        event.record(&mut message);
+        let said = &message.0;
+        if !said.starts_with("the recipe ") {
+            return;
+        }
+        if said.contains("waiting for its result") {
+            self.heard.push("waits");
+        } else if said.ends_with(": in the cache") {
+            self.heard.push("found");
+        } else if said.contains(": built in ") {
+            self.heard.push("built");
+        }
+    }
+
+    fn enter(&self, id: &tracing::span::Id) {
+        if self.recipe(id) {
+            self.heard.push("enter recipe");
+        }
+    }
+
+    fn exit(&self, id: &tracing::span::Id) {
+        if self.recipe(id) {
+            self.heard.push("exit recipe");
+        }
+    }
+}
+
+/// Requirement: every recipe is timed whole, whatever module asks -- the
+/// look, the build and the keeping inside the `recipe` span of a command's
+/// timeline -- and a wait for another build's key is no part of it, so a
+/// wait is never counted as building (roadmap M15.49). Technique: state
+/// transitions -- nothing kept, then kept by another build that held the
+/// key -- each recipe found or built once, its spans and lines heard in
+/// order; a build that fails inside the span keeps nothing. Oracle: the
+/// order the timeline's events and the log's lines must come in.
+#[test]
+fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_not() {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let cache = Cache::at(directory.path()).expect("a store");
+    let heard = std::sync::Arc::new(Heard::default());
+    let listening = || Listening {
+        names: std::sync::Mutex::new(Vec::new()),
+        heard: std::sync::Arc::clone(&heard),
+    };
+    let result = || {
+        let mut result = Rootfs::new();
+        result
+            .write("/modules/zfs.ko", b"\x7fELF", 0o644)
+            .expect("written");
+        result
+    };
+
+    // Nothing kept: built, inside the span.
+    let built = tracing::subscriber::with_default(listening(), || {
+        facility::recipe(&cache, ("a recipe", &[5; 32]), &mut || {
+            heard.push("build");
+            Ok(result())
+        })
+    });
+    assert_eq!(built.map(|(_, made)| made).ok(), Some(Made::Built));
+    assert_eq!(
+        heard.taken(),
+        ["enter recipe", "build", "built", "exit recipe"]
+    );
+
+    // Another build holds the key: the wait comes before the span, and the
+    // result that build kept is found, inside it, and not built again.
+    let held = cache.recipe_making(&[6; 32]).expect("the key held");
+    let found = std::thread::scope(|scope| {
+        let asking = scope.spawn(|| {
+            tracing::subscriber::with_default(listening(), || {
+                facility::recipe(&cache, ("a recipe", &[6; 32]), &mut || {
+                    heard.push("build");
+                    Ok(result())
+                })
+            })
+        });
+        let by = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
+        while !heard.has("waits") {
+            assert!(std::time::Instant::now() < by, "the asking build waits");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(heard.taken(), ["waits"], "nothing timed while it waits");
+        facility::keep(&cache, &[6; 32], &result());
+        drop(held);
+        asking.join().expect("the asking build ended")
+    });
+    assert_eq!(found.map(|(_, made)| made).ok(), Some(Made::Kept));
+    assert_eq!(heard.taken(), ["enter recipe", "found", "exit recipe"]);
+
+    // A build that fails: its time inside the span all the same, nothing kept.
+    let failed = tracing::subscriber::with_default(listening(), || {
+        facility::recipe(&cache, ("a recipe", &[7; 32]), &mut || {
+            heard.push("build");
+            Err(atomos_modulekit::module::Error::sandboxed(
+                "recipe",
+                "building",
+                atomos_modulekit::sandbox::Refusal("the compiler failed".to_owned()),
+            ))
+        })
+    });
+    assert!(failed.is_err(), "the build's failure said");
+    assert_eq!(heard.taken(), ["enter recipe", "build", "exit recipe"]);
+    assert!(
+        facility::built(&cache, &[7; 32]).is_none(),
+        "a failed build keeps nothing"
+    );
+}
+
 #[test]
 fn builds_that_keep_one_key_at_once_leave_one_whole_result_and_nothing_aside() {
     // The acceptance tests share one store of recipe results: two of them

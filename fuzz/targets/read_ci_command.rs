@@ -1,26 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The command lines of `cargo xtask ci`, `setup`, `frametrace`, `fold`,
-//! `bless`, `hardware`, `schedule` and `continuous`, as the CI's driver
-//! reads them (decisions 0200, 0225, 0252 and 0263): the words a person, a
-//! hook, a script or a QEMU suite hands it, a line each. Whatever they are,
-//! `ci`'s is a run, a plan, the list or the fix -- asked by `--fix` with
-//! the lint stage at most -- its arguments the commit stage's alone, or a
-//! usage error; `setup`'s is whether to look and the stages to set up for,
-//! never none, or a usage error; a scope of `--for` names stages or is
-//! refused; `frametrace`'s is a command of the harness whose judges are
-//! given a trace at least and whose trigger has a name a mark can carry,
-//! or a usage error; `fold`'s merges some path or checks a commit onto a
-//! stack; `bless`'s names a package and a test, no option among them, or a
-//! list; `hardware`'s asks a claim the harness knows, or captures a topic
-//! it knows -- the claims' numbers given to `frames` alone, which runs
-//! claims -- of a machine SSH cannot take for an option, or reboots one for
-//! a reason that is not blank and restores runtime files under `/run/`
-//! alone, or is a usage error; `schedule`'s runs a job of the definition,
-//! the advisories' refresh alone given a checkout that is no option or a
-//! lock and a Rust release; and `continuous`'s records a campaign only for
-//! a target's name and a revision.
+//! `bless`, `hardware`, `schedule`, `continuous` and `bench`, as the CI's
+//! driver reads them (decisions 0200, 0225, 0252 and 0263, roadmap
+//! M15.49): the words a person, a hook, a script or a QEMU suite hands it,
+//! a line each. Whatever they are, `ci`'s is a run, a plan, the list or the
+//! fix -- asked by `--fix` with the lint stage at most -- its arguments the
+//! commit stage's alone, or a usage error; `setup`'s is whether to look and
+//! the stages to set up for, never none, or a usage error; a scope of
+//! `--for` names stages or is refused; `frametrace`'s is a command of the
+//! harness whose judges are given a trace at least and whose trigger has a
+//! name a mark can carry, or a usage error; `fold`'s merges some path or
+//! checks a commit onto a stack; `bless`'s names a package and a test, no
+//! option among them, or a list; `hardware`'s asks a claim the harness
+//! knows, or captures a topic it knows -- the claims' numbers given to
+//! `frames` alone, which runs claims -- of a machine SSH cannot take for an
+//! option, or reboots one for a reason that is not blank and restores
+//! runtime files under `/run/` alone, or is a usage error; `schedule`'s
+//! runs a job of the definition, the advisories' refresh alone given a
+//! checkout that is no option or a lock and a Rust release; `continuous`'s
+//! records a campaign only for a target's name and a revision; and
+//! `bench`'s is a comparison with an even count of rounds from six to
+//! fifty, none but known scenarios and a seed's room of whole gibibytes up
+//! to a tebibyte, or a usage error.
 
+use atomos_ci::bench;
 use atomos_ci::bless;
 use atomos_ci::continuous::{self, is_name, is_revision};
 use atomos_ci::fold;
@@ -63,6 +67,29 @@ fn exercise(data: &[u8]) {
         && let Ok(stages) = scope(first)
     {
         assert!(!stages.is_empty(), "a scope names a stage: {first:?}");
+    }
+    if let Ok(bench::Command::Run(asked)) = bench::read(&words) {
+        // Six to fifty, even: five are the fewest that reach 99 %, and an
+        // even count lets each version go first as often (USAGE).
+        for rounds in [asked.rounds, asked.warm_rounds] {
+            assert!(
+                (6..=50).contains(&rounds) && rounds % 2 == 0,
+                "a comparison's rounds are an even count from 6 to 50: {asked:?}"
+            );
+        }
+        assert!(
+            asked
+                .scenarios
+                .iter()
+                .all(|name| bench::scenario::named(name).is_some()),
+            "every scenario named is one: {asked:?}"
+        );
+        // Whole gibibytes, up to a tebibyte: a room no sum of seeds wraps.
+        let gibibyte = 1_u64 << 30;
+        assert!(
+            asked.seed_room % gibibyte == 0 && asked.seed_room <= 1024 * gibibyte,
+            "a seed's room is whole gibibytes up to a tebibyte: {asked:?}"
+        );
     }
     match frametrace::read(&words) {
         Ok(Asked {
