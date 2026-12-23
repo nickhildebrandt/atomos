@@ -64,8 +64,8 @@ msgstr "كەس(_T)"
 msgid "_Copy"
 msgstr "كۆچۈر(_C)"
 
-msgid "Rena_me…"
-msgstr "ئاتىنى ئۆزگەرت(_M)…"
+msgid "Rena_me"
+msgstr "ئاتىنى ئۆزگەرت(_M)"
 
 msgid "Mo_ve to Trash"
 msgstr "ئەخلەتخانىغا يۆتكە(_V)"
@@ -73,8 +73,8 @@ msgstr "ئەخلەتخانىغا يۆتكە(_V)"
 msgid "_Restore From Trash"
 msgstr "ئەخلەتخانىدىن ئەسلىگە كەلتۈر(_R)"
 
-msgid "_Delete Permanently…"
-msgstr "مەڭگۈلۈك ئۆچۈر(_D)…"
+msgid "_Delete Permanently"
+msgstr "مەڭگۈلۈك ئۆچۈر(_D)"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "يېڭى قىسقۇچ(_F)…"
+msgid "New _Folder"
+msgstr "يېڭى قىسقۇچ(_F)"
 
 msgid "_Paste"
 msgstr "چاپلا(_P)"
@@ -97,8 +97,8 @@ msgstr "چاپلا(_P)"
 msgid "Select _All"
 msgstr "ھەممىنى تاللا(_A)"
 
-msgid "Empty _Trash…"
-msgstr "ئەخلەتخانىنى تازىلا(_T)…"
+msgid "Empty _Trash"
+msgstr "ئەخلەتخانىنى تازىلا(_T)"
 
 msgid "Files"
 msgstr "ھۆججەت"
@@ -124,7 +124,7 @@ msgstr "تىزىم كۆرۈنۈش"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr "ئەخلەتخانا بوشات(_E)"
 
 msgid "_Show Current Folder"
@@ -463,9 +463,6 @@ msgstr "ئەخلەتخانىنى بوشىتامدۇ؟"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "ئەخلەتخانىدىكى ھەممە تۈر مەڭگۈلۈك ئۆچۈرۈلىدۇ"
-
-msgid "Empty _Trash"
-msgstr "ئەخلەتخانىنى تازىلا(_T)"
 
 msgid "Emptying Trash"
 msgstr "ئەخلەتخانىنى بوشىتىۋاتىدۇ"

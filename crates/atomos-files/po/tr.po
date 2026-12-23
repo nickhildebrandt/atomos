@@ -64,8 +64,8 @@ msgstr "_Kes"
 msgid "_Copy"
 msgstr "_Kopyala"
 
-msgid "Rena_me…"
-msgstr "_Yeniden Adlandır…"
+msgid "Rena_me"
+msgstr "_Yeniden Adlandır"
 
 msgid "Mo_ve to Trash"
 msgstr "Çöpe _Taşı"
@@ -73,8 +73,8 @@ msgstr "Çöpe _Taşı"
 msgid "_Restore From Trash"
 msgstr "Çöpten _Geri Yükle"
 
-msgid "_Delete Permanently…"
-msgstr "_Kalıcı Olarak Sil…"
+msgid "_Delete Permanently"
+msgstr "_Kalıcı Olarak Sil"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Yeni _Klasör…"
+msgid "New _Folder"
+msgstr "Yeni _Klasör"
 
 msgid "_Paste"
 msgstr "_Yapıştır"
@@ -97,8 +97,8 @@ msgstr "_Yapıştır"
 msgid "Select _All"
 msgstr "_Tümünü Seç"
 
-msgid "Empty _Trash…"
-msgstr "Çöpü _Boşalt…"
+msgid "Empty _Trash"
+msgstr "Çöpü _Boşalt"
 
 msgid "Files"
 msgstr "Dosyalar"
@@ -124,8 +124,8 @@ msgstr "Liste Görünümü"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Çöpü _Boşalt…"
+msgid "_Empty Trash"
+msgstr "Çöpü _Boşalt"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -463,9 +463,6 @@ msgstr "Çöp Boşaltılsın Mı?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Çöpteki tüm ögeler kalıcı olarak silinecek"
-
-msgid "Empty _Trash"
-msgstr "Çöpü _Boşalt"
 
 msgid "Emptying Trash"
 msgstr "Çöp Boşaltılıyor"

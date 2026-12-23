@@ -411,6 +411,6 @@ fn names_shown() {
     let dialog = dialog_of::<adw::AlertDialog>(&window);
     let body = dialog.body();
     assert!(body.contains("\u{201c}OfficeX\u{201d}"), "{body}");
-    super::respond(&window, &text(messages::CANCEL));
+    super::respond(&window, &text(messages::CANCEL.message()));
     window.destroy();
 }

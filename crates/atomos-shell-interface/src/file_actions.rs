@@ -435,6 +435,10 @@ pub fn labels(menu: &gio::MenuModel) -> Vec<String> {
 /// action `detailed` with the app's desktop file ID as its target; and
 /// the rest under a submenu `more`.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the actions other apps declare on a file, in those apps' own words, and the submenu's label the app hands it, its own translated command (ci/owners.tsv)"
+)]
 pub fn section(offer: &Offer<'_>, detailed: &str, more: &str) -> gio::Menu {
     let items = |declared: &[&Declared]| {
         let menu = gio::Menu::new();

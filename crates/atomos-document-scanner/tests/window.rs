@@ -458,7 +458,7 @@ pub(crate) fn respond(window: &Window, label: &str) {
 /// Closes the alert `window` shows by its Close.
 #[track_caller]
 pub(crate) fn dismissed(window: &Window) {
-    respond(window, &text(messages::CLOSE));
+    respond(window, &text(messages::CLOSE.message()));
 }
 
 /// Destroys `window`, and holds that nothing it held is left: its

@@ -225,7 +225,7 @@ const TYPED: &str = "z\"y";
 fn typing_client() {
     gtk::init().expect("GTK on the compositor's display");
     let entry = gtk::Entry::builder().vexpand(true).build();
-    let button = gtk::Button::builder().label("OK").vexpand(true).build();
+    let button = gtk::Button::builder().vexpand(true).build();
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .homogeneous(true)
@@ -386,6 +386,10 @@ const SCALED_SIZE: (u32, u32) = (720, 480);
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test client draws a button the compositor scales, as GTK lets any app (ci/owners.tsv)"
 )]
 fn scaled_client() {
     gtk::init().expect("GTK on the compositor's display");
@@ -1817,6 +1821,10 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test client builds the menu and the button the compositor's menu test reads, as GTK lets any app (ci/owners.tsv)"
 )]
 fn menu_client() {
     adw::init().expect("libadwaita on the compositor's display");

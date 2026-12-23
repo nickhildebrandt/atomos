@@ -13,6 +13,9 @@
 //!   app has (`app.quit`, `app.about`, `app.shortcuts`, `app.help`,
 //!   `app.preferences`, `window.close`) with their keys, and its main
 //!   windows' size remembered;
+//! - [`label`]: a command's label -- a button's, a menu's entry's, a
+//!   dialog's response's, a shortcut's name -- which never ends in an
+//!   ellipsis;
 //! - [`menu`]: the primary menu's standard group, added to every window,
 //!   and the one context menu, held where GTK sizes it to its content;
 //! - [`help`]: the app's page of the manual installed on the machine,
@@ -81,6 +84,7 @@ pub mod empty_state;
 pub mod help;
 pub mod inhibit;
 pub mod journal;
+pub mod label;
 pub mod layout;
 pub mod location;
 pub mod menu;

@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Number of Files"
 
-msgid "_New Archive…"
-msgstr "_New Archive…"
+msgid "_New Archive"
+msgstr "_New Archive"
 
-msgid "_Open…"
-msgstr "_Open…"
+msgid "_Open"
+msgstr "_Open"
 
-msgid "_Save As…"
-msgstr "_Save As…"
+msgid "_Save As"
+msgstr "_Save As"
 
 msgid "_Test Integrity"
 msgstr "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Open"
 
-msgid "_Open With…"
-msgstr "_Open With…"
+msgid "_Open With"
+msgstr "_Open With"
 
 msgid "Open _Item Location"
 msgstr "Open _Item Location"
 
-msgid "_Extract…"
-msgstr "_Extract…"
-
-msgid "_Rename…"
-msgstr "_Rename…"
+msgid "_Rename"
+msgstr "_Rename"
 
 msgid "Main Menu"
 msgstr "Main Menu"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extract Files"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extract…"
+msgid "_Extract"
+msgstr "_Extract"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -586,9 +583,6 @@ msgstr "_New file name:"
 
 msgid "_New folder name:"
 msgstr "_New folder name:"
-
-msgid "_Rename"
-msgstr "_Rename"
 
 msgid "Save"
 msgstr "Save"

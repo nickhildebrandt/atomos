@@ -22,6 +22,8 @@ use std::path::Path;
 use adw::prelude::*;
 use atomos_gettext::Message;
 
+use crate::label::Label;
+
 /// The title of the shortcuts dialog the kit shows for every app.
 pub const SHORTCUTS: &str = "Keyboard Shortcuts";
 
@@ -45,36 +47,36 @@ pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUT_WINDOW, "Gener
 /// The shortcuts dialog's row of `app.quit`. The common rows are worded
 /// as most of GNOME's apps the desktop ports word them, one wording per
 /// action.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUT_WINDOW, "Quit");
+pub const SHORTCUT_QUIT: Label = Label::in_context(SHORTCUT_WINDOW, "Quit");
 
 /// The row of the close action of an app whose window holds one document.
-pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUT_WINDOW, "Close Window");
+pub const SHORTCUT_CLOSE_WINDOW: Label = Label::in_context(SHORTCUT_WINDOW, "Close Window");
 
 /// The row of the close action of a tabbed app, which closes the tab and
 /// the window with its last.
-pub const SHORTCUT_CLOSE_TAB: Message = Message::in_context(SHORTCUT_WINDOW, "Close Tab");
+pub const SHORTCUT_CLOSE_TAB: Label = Label::in_context(SHORTCUT_WINDOW, "Close Tab");
 
 /// The row of `app.shortcuts`.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUT_WINDOW, "Keyboard Shortcuts");
+pub const SHORTCUT_SHORTCUTS: Label = Label::in_context(SHORTCUT_WINDOW, "Keyboard Shortcuts");
 
 /// The row of `app.help`.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUT_WINDOW, "Show Help");
+pub const SHORTCUT_HELP: Label = Label::in_context(SHORTCUT_WINDOW, "Show Help");
 
 /// The row of `app.preferences`, where the app has preferences.
-pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUT_WINDOW, "Show Preferences");
+pub const SHORTCUT_PREFERENCES: Label = Label::in_context(SHORTCUT_WINDOW, "Show Preferences");
 
 /// The row of F10, which opens the window's primary menu: GTK's key, which
 /// no action carries.
-pub const SHORTCUT_MAIN_MENU: Message = Message::in_context(SHORTCUT_WINDOW, "Main Menu");
+pub const SHORTCUT_MAIN_MENU: Label = Label::in_context(SHORTCUT_WINDOW, "Main Menu");
 
 /// The primary menu's item that shows the preferences (R23.2).
-pub const MENU_PREFERENCES: Message = Message::new("_Preferences");
+pub const MENU_PREFERENCES: Label = Label::new("_Preferences");
 
 /// The primary menu's item that shows the keyboard shortcuts.
-pub const MENU_SHORTCUTS: Message = Message::new("_Keyboard Shortcuts");
+pub const MENU_SHORTCUTS: Label = Label::new("_Keyboard Shortcuts");
 
 /// The primary menu's item that opens the app's page of the manual.
-pub const MENU_HELP: Message = Message::new("_Help");
+pub const MENU_HELP: Label = Label::new("_Help");
 
 /// What the about dialog says of every app after its summary (R23.12).
 pub const PART_OF: Message = Message::new("Part of the atomos Desktop.");
@@ -129,7 +131,7 @@ pub const MANUAL_UNOPENED: Message = Message::new("The manual could not be opene
 pub const OPERATIONS: Message = Message::new("Operations");
 
 /// The button that cancels one operation.
-pub const CANCEL: Message = Message::new("Cancel");
+pub const CANCEL: Label = Label::new("Cancel");
 
 /// What an operation that did what it was for says it ended as.
 pub const FINISHED: Message = Message::new("Finished");
@@ -159,13 +161,13 @@ pub const CLOSING_BODY: Message = Message::counted(
 );
 
 /// The question's answer that lets the work run on.
-pub const KEEP_RUNNING: Message = Message::new("_Keep Running");
+pub const KEEP_RUNNING: Label = Label::new("_Keep Running");
 
 /// The question's answer that cancels the work, and closes.
-pub const CANCEL_OPERATIONS: Message = Message::counted("_Cancel Operation", "_Cancel Operations");
+pub const CANCEL_OPERATIONS: Label = Label::counted("_Cancel Operation", "_Cancel Operations");
 
 /// The question's answer that leaves the window open.
-pub const BACK: Message = Message::new("_Back");
+pub const BACK: Label = Label::new("_Back");
 
 /// The path bar's search: its toggle and its entry (R23.4).
 pub const SEARCH: Message = Message::new("Search");
@@ -187,16 +189,16 @@ pub const MESSAGES: [Message; 41] = [
     Message::new(TRANSLATOR_CREDITS),
     OPTION_VERSION,
     SECTION_GENERAL,
-    SHORTCUT_SHORTCUTS,
-    SHORTCUT_HELP,
-    SHORTCUT_MAIN_MENU,
-    SHORTCUT_PREFERENCES,
-    SHORTCUT_CLOSE_WINDOW,
-    SHORTCUT_CLOSE_TAB,
-    SHORTCUT_QUIT,
-    MENU_PREFERENCES,
-    MENU_SHORTCUTS,
-    MENU_HELP,
+    SHORTCUT_SHORTCUTS.message(),
+    SHORTCUT_HELP.message(),
+    SHORTCUT_MAIN_MENU.message(),
+    SHORTCUT_PREFERENCES.message(),
+    SHORTCUT_CLOSE_WINDOW.message(),
+    SHORTCUT_CLOSE_TAB.message(),
+    SHORTCUT_QUIT.message(),
+    MENU_PREFERENCES.message(),
+    MENU_SHORTCUTS.message(),
+    MENU_HELP.message(),
     PART_OF,
     NO_WARRANTY,
     UPSTREAM_LICENCE,
@@ -211,19 +213,41 @@ pub const MESSAGES: [Message; 41] = [
     MANUAL_MISSING,
     MANUAL_UNOPENED,
     OPERATIONS,
-    CANCEL,
+    CANCEL.message(),
     FINISHED,
     CANCELLED,
     OPERATIONS_ENDED,
     OPERATIONS_RUNNING,
     CLOSING_HEADING,
     CLOSING_BODY,
-    KEEP_RUNNING,
-    CANCEL_OPERATIONS,
-    BACK,
+    KEEP_RUNNING.message(),
+    CANCEL_OPERATIONS.message(),
+    BACK.message(),
     SEARCH,
     LOCATION,
     VIEW_OPTIONS,
+];
+
+/// The kit's messages that are commands' labels (R23.6): the names of the
+/// shortcuts every app has, its menu's entries, its operations' Cancel and
+/// its closing question's responses.
+/// An app's template marks them, so that a catalogue's translation of one
+/// that ends in an ellipsis is found and blessing drops it.
+pub const LABELS: [Label; 14] = [
+    SHORTCUT_QUIT,
+    SHORTCUT_CLOSE_WINDOW,
+    SHORTCUT_CLOSE_TAB,
+    SHORTCUT_SHORTCUTS,
+    SHORTCUT_HELP,
+    SHORTCUT_PREFERENCES,
+    SHORTCUT_MAIN_MENU,
+    MENU_PREFERENCES,
+    MENU_SHORTCUTS,
+    MENU_HELP,
+    CANCEL,
+    KEEP_RUNNING,
+    CANCEL_OPERATIONS,
+    BACK,
 ];
 
 /// What the kit tells a translator of `message`, where its placeholders
@@ -355,4 +379,16 @@ pub fn in_app_of(widget: &impl IsA<gtk::Widget>, message: &Message) -> String {
         || message.english(None).to_owned(),
         |program| self::message(program.domain, message),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LABELS, MESSAGES};
+
+    #[test]
+    fn every_label_of_the_kit_is_one_of_its_messages() {
+        for label in LABELS {
+            assert!(MESSAGES.contains(&label.message()), "{label:?}");
+        }
+    }
 }

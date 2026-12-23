@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "_Sahifalarni qayta tartiblash…"
+msgid "_Reorder Pages"
+msgstr "_Sahifalarni qayta tartiblash"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -450,8 +450,8 @@ msgstr "Bitta sahifani skanerlang"
 msgid "Scan Multiple Pages"
 msgstr "Bir nechta sahifalarni skanerlash"
 
-msgid "Save As…"
-msgstr "Boshqacha saqlash…"
+msgid "Save As"
+msgstr "Boshqacha saqlash"
 
 msgid "_Save"
 msgstr "_Saqlash"

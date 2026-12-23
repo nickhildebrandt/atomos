@@ -1122,7 +1122,7 @@ fn dismiss_shown(window: &Window) {
 fn toasts_replaced() {
     let (window, _root, _path) = operated("project.tar.gz");
     let followed = std::rc::Rc::new(std::cell::Cell::new(false));
-    window.toast_with("Extraction completed successfully", "Show the Files", {
+    window.toast_with("Extraction completed successfully", messages::SHOW_FILES, {
         let followed = followed.clone();
         move || followed.set(true)
     });

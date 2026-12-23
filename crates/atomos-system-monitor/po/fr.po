@@ -144,23 +144,23 @@ msgstr "Car_tes de la mémoire"
 msgid "_Open Files"
 msgstr "Fichiers _ouverts"
 
-msgid "_Pause…"
-msgstr "_Mettre en pause"
+msgid "_Pause"
+msgstr "_Pause"
 
 msgid "_Resume"
 msgstr "_Reprendre"
 
-msgid "_End…"
+msgid "_End"
 msgstr "_Arrêter"
 
-msgid "_Force Stop…"
+msgid "_Force Stop"
 msgstr "_Forcer l’arrêt"
 
 msgid "Search processes and users"
 msgstr "Rechercher des processus et utilisateurs"
 
 msgctxt "interface"
-msgid "_End Process…"
+msgid "_End Process"
 msgstr "_Terminer le processus"
 
 msgid "More Actions"
@@ -283,23 +283,14 @@ msgstr[1] "Arrêter temporairement les %d processus sélectionnés ?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Forcer l’arrêt de processus peut occasionner des pertes de données, des plantages et des défaillances du système"
 
-msgid "_Force Stop"
-msgstr "_Forcer l’arrêt"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Terminer des processus peut occasionner des pertes de données, des plantages et des défaillances du système"
-
-msgid "_End"
-msgstr "_Arrêter"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Mettre des processus en pause peut occasionner des pertes de données, des plantages et des défaillances du système"
-
-msgid "_Pause"
-msgstr "_Pause"
 
 msgid "Name"
 msgstr "Nom"

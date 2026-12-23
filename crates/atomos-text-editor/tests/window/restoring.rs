@@ -21,9 +21,8 @@ use std::str::FromStr as _;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::wait::until_undrained;
 use atomos_desktop_testkit::picture;
-use atomos_desktop_testkit::wait::{completed, ran_for};
+use atomos_desktop_testkit::wait::{completed, ran_for, until_undrained};
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
@@ -687,7 +686,10 @@ fn refused() {
             panic!("{} entries are offered", offered.len());
         };
         assert_eq!(orphan.draft_id().as_deref(), Some(ORPHAN_DRAFT));
-        assert_eq!(orphan.title(), messages::translated(messages::NEW_DOCUMENT));
+        assert_eq!(
+            orphan.title(),
+            messages::translated(messages::NEW_DOCUMENT.message())
+        );
         let window = newest(&windows);
         windows.open_recent(&window, orphan);
         until("the orphan opened", || {

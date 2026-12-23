@@ -232,9 +232,9 @@ locations are (R23.1, R23.4, R23.5):
   every failure as "%s: %s" -- what failed and why.
 
 Context menus, on a secondary click, Shift+F10 or the Menu key: on a
-selection -- "_Open", "Cu_t", "_Copy", "Rena_me…", "Mo_ve to Trash",
+selection -- "_Open", "Cu_t", "_Copy", "Rena_me", "Mo_ve to Trash",
 "_Restore From Trash" (in the trash), "_Star", "Un_star", each hidden where
-it does not apply; on the background -- "New _Folder…", "_Paste",
+it does not apply; on the background -- "New _Folder", "_Paste",
 "Select _All". Upstream's other items wait for their rows (§8).
 
 Main menu: "New _Window" · "_Undo", "_Redo" · then the kit's standard
@@ -310,8 +310,9 @@ app's action has no key of Files's: Files binds only its own.
   "_Delete"): asked before Delete Permanently in the trash and before an
   undo of a copy, which deletes the copies.
 - **Empty Trash?** ("All items in the Trash will be permanently deleted",
-  "Empty _Trash"): asked by the trash's banner button, "_Empty Trash…",
-  and by the trash's background menu item, "Empty _Trash…".
+  "Empty _Trash"): asked by the trash's banner button, "_Empty Trash",
+  and by the trash's background menu item, "Empty _Trash" -- no ellipsis
+  says the question, which comes whatever the label (R23.6).
 - Everything else is a toast (§3.1); upstream's conflict dialog and its
   load failure dialog are not in this slice (D8, F18).
 

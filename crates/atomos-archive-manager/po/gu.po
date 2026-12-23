@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "નવી પેટી (_N)…"
+msgid "_New Archive"
+msgstr "નવી પેટી (_N)"
 
-msgid "_Open…"
-msgstr "ખોલો (_O)…"
+msgid "_Open"
+msgstr "ખોલો (_O)"
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "આની સાથે ખોલો (_O)..."
+msgid "_Open With"
+msgstr "આની સાથે ખોલો (_O)"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "અર્ક કાઢો (_E)..."
-
-msgid "_Rename…"
-msgstr "નામ બદલો (_R)..."
+msgid "_Rename"
+msgstr "ફરીથી નામ આપો (_R)"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -568,9 +565,6 @@ msgstr "ફાઈલનુ નવુ નામ (_N):"
 
 msgid "_New folder name:"
 msgstr "નવું ફોલ્ડર નામ (_N):"
-
-msgid "_Rename"
-msgstr "ફરીથી નામ આપો (_R)"
 
 msgid "Save"
 msgstr "સંગ્રહો"

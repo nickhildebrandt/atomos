@@ -97,7 +97,7 @@ the pages acts on the page selected:
 
 `<` and `>` move the page selected one place to the left or the right.
 
-**Reorder Pages…** in the main menu puts together a document scanned one
+**Reorder Pages** in the main menu puts together a document scanned one
 side at a time through a feeder that does not turn the sheets: scan the
 fronts, turn the stack over, scan the backs, and choose how the backs came:
 

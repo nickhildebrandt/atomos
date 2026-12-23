@@ -79,8 +79,8 @@ msgstr "Pronađen je neispravan znak"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Greška prilikom pretvaranja kodiranja, program će umetnuti zamenski znak."
 
-msgid "Change _Encoding…"
-msgstr "Promeni _kodiranje…"
+msgid "Change _Encoding"
+msgstr "Promeni _kodiranje"
 
 msgid "File Has Changed on Disk"
 msgstr "Datoteka na disku je promenjena"
@@ -97,8 +97,8 @@ msgstr "Dokument je obnovljen"
 msgid "Unsaved document has been restored."
 msgstr "Nesačuvani dokument je obnovljen."
 
-msgid "Save _As…"
-msgstr "Sačuvaj _kao…"
+msgid "Save _As"
+msgstr "Sačuvaj _kao"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Izmene nacrta su obnovljene"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Nesačuvane izmene u dokumentu su obnovljene."
 
-msgid "_Discard…"
-msgstr "O_dbaci…"
+msgid "_Discard"
+msgstr "O_dbaci"
 
-msgid "_Save…"
-msgstr "_Sačuvaj…"
+msgid "_Save"
+msgstr "_Sačuvaj"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Novi prozor"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Sačuvaj"
+msgid "_Discard Changes"
+msgstr "_Odbaci izmene"
 
-msgid "_Discard Changes…"
-msgstr "_Odbaci izmene…"
+msgid "_Find/Replace"
+msgstr "Nađi i za_meni"
 
-msgid "_Find/Replace…"
-msgstr "Nađi i za_meni…"
-
-msgid "_Print…"
-msgstr "Štam_paj…"
+msgid "_Print"
+msgstr "Štam_paj"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -712,9 +709,6 @@ msgstr "_Otkaži"
 
 msgid "_Clear All"
 msgstr "O_čisti sve"
-
-msgid "_Discard"
-msgstr "O_dbaci"
 
 msgid "_Discard All"
 msgstr "O_dbaci sve"

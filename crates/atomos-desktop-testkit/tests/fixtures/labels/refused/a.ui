@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Every place a command's label is declared, each ending in an
+     ellipsis the rulebook refuses (R23.6), and beside them text that may
+     end in one. -->
+<interface>
+  <menu id="menu">
+    <section>
+      <attribute name="label" translatable="yes">Sort By…</attribute>
+      <item>
+        <attribute name="label" translatable="yes">_Edit…</attribute>
+        <attribute name="action">win.edit</attribute>
+      </item>
+      <submenu>
+        <attribute name="label">_More...</attribute>
+        <item>
+          <attribute name="label" translatable="yes">_Export Laps⋯</attribute>
+        </item>
+      </submenu>
+    </section>
+  </menu>
+  <template class="TestkitButton" parent="GtkButton">
+    <property name="label" translatable="yes">_Save As…</property>
+  </template>
+  <object class="AdwAlertDialog">
+    <property name="heading" translatable="yes">Empty Trash…</property>
+    <responses>
+      <response id="empty" translatable="yes">_Empty Trash…</response>
+    </responses>
+  </object>
+</interface>

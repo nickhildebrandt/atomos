@@ -87,7 +87,7 @@ Window AtomosArchiveManagerWindow [named]
                                       Group AdwButtonContent
                                         Generic GtkBox
                                           Presentation GtkImage
-                                          Label GtkLabel "_Extract\u{2026}" [named]
+                                          Label GtkLabel "_Extract" [named]
                                     Button GtkMenuButton [named]
                                       ToggleButton GtkToggleButton [named]
                                         Generic GtkBox

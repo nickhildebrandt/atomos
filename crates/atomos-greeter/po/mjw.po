@@ -42,10 +42,10 @@ msgstr "Kethe amek"
 msgid "High Contrast"
 msgstr ""
 
-msgid "Power Off…"
-msgstr "Pamep…"
+msgid "Power Off"
+msgstr "Pamep"
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

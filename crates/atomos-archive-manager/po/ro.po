@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Număr de fișiere"
 
-msgid "_New Archive…"
-msgstr "Arhivă _nouă…"
+msgid "_New Archive"
+msgstr "Arhivă _nouă"
 
-msgid "_Open…"
-msgstr "D_eschide…"
+msgid "_Open"
+msgstr "D_eschide"
 
-msgid "_Save As…"
-msgstr "_Salvează ca…"
+msgid "_Save As"
+msgstr "_Salvează ca"
 
 msgid "_Test Integrity"
 msgstr "_Testează integritatea"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Deschide"
 
-msgid "_Open With…"
-msgstr "De_schide cu…"
+msgid "_Open With"
+msgstr "De_schide cu"
 
 msgid "Open _Item Location"
 msgstr "Deschide locația _elementului"
 
-msgid "_Extract…"
-msgstr "D_ezarhivează…"
-
-msgid "_Rename…"
-msgstr "_Redenumește…"
+msgid "_Rename"
+msgstr "_Redenumește"
 
 msgid "Main Menu"
 msgstr "Meniu principal"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extrage fișierele"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extrage…"
+msgid "_Extract"
+msgstr "_Extrage"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -592,9 +589,6 @@ msgstr "_Nume fișier nou:"
 
 msgid "_New folder name:"
 msgstr "_Nume dosar nou:"
-
-msgid "_Rename"
-msgstr "_Redenumește"
 
 msgid "Save"
 msgstr "Salvează"

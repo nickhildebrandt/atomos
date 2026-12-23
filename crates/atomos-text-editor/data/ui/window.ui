@@ -331,19 +331,19 @@
         <attribute name="action">page.save</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">Save _As…</attribute>
+        <attribute name="label" translatable="yes">Save _As</attribute>
         <attribute name="action">page.save-as</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Discard Changes…</attribute>
+        <attribute name="label" translatable="yes">_Discard Changes</attribute>
         <attribute name="action">page.discard-changes</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Find/Replace…</attribute>
+        <attribute name="label" translatable="yes">_Find/Replace</attribute>
         <attribute name="action">page.begin-search</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Print…</attribute>
+        <attribute name="label" translatable="yes">_Print</attribute>
         <attribute name="action">page.print</attribute>
       </item>
       <item>
