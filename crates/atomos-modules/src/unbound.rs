@@ -66,15 +66,11 @@ pub const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
 /// moment.
 pub const FRAGMENTS: &str = "/etc/unbound/atomos.d";
 
-/// The socket Unbound is driven over: root's and its group's alone.
+/// The socket Unbound is driven over: its account's and its group's alone.
 pub const CONTROL: &str = "/run/unbound/control";
 
 /// The root's keys, as Debian's `dns-root-data` ships them.
 const ROOT_KEYS: &str = "/usr/share/dns/root.key";
-
-/// What Debian's unit reads its helper's settings from, which it does not
-/// ship: this module's.
-const DEFAULTS: &str = "/etc/default/unbound";
 
 /// What a TLS connection to an upstream resolver is checked against: the
 /// machine's own trust store ([`crate::trust`]).
@@ -102,44 +98,107 @@ const CLIENT: &str = "bind9-dnsutils";
 /// All [`resolve`] installs: the resolver, its anchors and what asks it.
 pub(crate) const PACKAGES: &[&str] = &[PACKAGE, ANCHORS, CLIENT];
 
-/// Its unit.
+/// Its unit, atomos's own ([`unit`]).
 pub(crate) const UNIT: &str = "unbound.service";
 
-/// The unit Debian ships beside it, which hands the resolver to
-/// `resolvconf`: a machine that serves a network writes its own
-/// `/etc/resolv.conf` ([`crate::networks`]), and has no `resolvconf`.
-pub(crate) const RESOLVCONF: &str = "unbound-resolvconf.service";
+/// The resolver itself, which its unit starts.
+const PROGRAM: &str = "/usr/sbin/unbound";
 
-/// What Unbound can live with (Q-091): it answers strangers on every network
-/// this machine serves, starts as root, and parses what the internet sends.
-/// Debian's unit hardens nothing, so the baseline is laid over it, and what it
-/// keeps is what it does: it binds port 53, makes its control socket and
-/// gives it to its group, and becomes its own user.
-pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
-    unit: UNIT,
-    because: &[
-        "Unbound answers DNS to every client of every network this machine serves.",
-        "It binds port 53 as root, makes its control socket in /run/unbound and gives it",
-        "to its group -- the names of DHCP's leases reach it there, from a service of",
-        "their own -- and then becomes the unbound user.",
-        "It writes nothing: what it keeps across a start is read from its configuration.",
-        "It lists the machine's addresses over netlink (getifaddrs) before it binds the",
-        "ones its configuration names, and refuses to start where it cannot.",
-    ],
-    families: &["AF_UNIX", "AF_INET", "AF_NETLINK"],
-    capabilities: &[
-        systemd::Capability::BindPrivilegedPort,
-        systemd::Capability::SwitchUser,
-        systemd::Capability::ChangeOwner,
-    ],
-    writes: &[],
-    runtime: Some("unbound"),
-    state: None,
-    configuration_mode: None,
-    devices: &[],
-    system_calls: &[],
-    lifted: &[],
+/// Its control program: what its unit's reload asks it through, as the
+/// names of DHCP's leases and the threat feeds' loader reach it.
+const CONTROL_PROGRAM: &str = "/usr/sbin/unbound-control";
+
+/// The account it runs as, its package's, and the group whose members
+/// reach its control socket: the names of the leases' and the threat feeds'
+/// loader's units name it as theirs.
+pub(crate) const ACCOUNT: &str = "unbound";
+
+/// How Unbound is started again after it failed: after a second, then
+/// waits that grow to a minute, for as long as it fails -- a resolver that
+/// serves the networks, as each network's Kea is (the builder's
+/// [`systemd::Restart::Recovering`]).
+const RECOVERY: systemd::Recovery = systemd::Recovery {
+    first: "1s",
+    steps: 6,
+    last: "1min",
 };
+
+/// Unbound's unit, atomos's own (Q-091, the owner, 2026-12-23 07:20): it
+/// answers strangers on every network this machine serves and parses what
+/// the internet sends, and runs as its own account from its first
+/// instruction, with nothing beyond binding port 53 -- no root at any
+/// moment, nothing to drop to and nobody to become.
+///
+/// - **Ready when it says so** (`Type=notify`): Unbound tells systemd once
+///   its ports are bound, and what is ordered after it -- the names of the
+///   leases, the threat feeds' loader -- finds it answering.
+/// - **Started again after every failure**, a second to a minute apart, and
+///   never given up ([`systemd::Restart::Recovering`]): a passing fault
+///   must not leave the networks it serves unanswered for good, nor a
+///   version on trial fall back for it.
+/// - **Reloaded through its control program** (`unbound-control reload`, as
+///   its own account): Unbound closes the program's connection and then
+///   says it is reloading, and systemd waits for it to say it is ready
+///   again -- measured, a reload returned once the configuration had been
+///   read 30 times of 30; an order Unbound has won, not one it promises, so
+///   what is told it after its configuration is told it again after every
+///   reload (the names of the leases are). A configuration that does not
+///   parse is refused before Unbound is told, which answers on with the one
+///   it has (measurement 0225:
+///   `Type=notify-reload` is never told the reload it waits for, as Unbound
+///   says `RELOADING=1` without the time systemd matches it by; a signal
+///   returns before the configuration is read, and one Unbound cannot read
+///   stops it).
+/// - **Its control socket its group's** (`RuntimeDirectory=unbound`, mode
+///   0750): Unbound makes the socket its own and its group's to write
+///   (0660), whatever the umask, and the names of the leases and the feeds'
+///   loader reach it as members of the group. The directory goes with each
+///   run: Unbound makes the socket anew at every start and leaves nothing
+///   else in it, and a runtime directory is kept only for a oneshot whose
+///   last word is read after it ended.
+/// - **IPv4 and the local sockets, and netlink**, over which it lists the
+///   machine's addresses (`getifaddrs`) before it binds the ones its
+///   configuration names, and refuses to start where it cannot.
+/// - It writes nothing: what it keeps across a start is read from its
+///   configuration; and where it asks over TLS, `OpenSSL` reads the policy
+///   [`TLS_POLICY`] names (decision 0066, O10).
+///
+/// The one unit of Unbound's in an image: Debian's, and the helper it ran as
+/// root around every start, are not unpacked ([`apt`]'s `NOT_UNPACKED`).
+#[must_use]
+pub fn unit(upstream: &Upstream) -> systemd::Service {
+    systemd::Service {
+        kind: systemd::Kind::Notify,
+        user: systemd::User::Fixed(ACCOUNT.to_owned()),
+        capabilities: vec![systemd::Capability::BindPrivilegedPort],
+        // A /dev of its own, with the pseudo devices alone: it is granted
+        // none.
+        private_devices: true,
+        netlink: true,
+        restart: systemd::Restart::Recovering(RECOVERY),
+        reload: [CONTROL_PROGRAM, "reload"].map(str::to_owned).to_vec(),
+        directories: systemd::Directories {
+            runtime: vec![ACCOUNT.to_owned()],
+            group_access: systemd::GroupAccess::Connect,
+            ..systemd::Directories::default()
+        },
+        environment: upstream
+            .tls
+            .iter()
+            .map(|_| ("OPENSSL_CONF".to_owned(), TLS_POLICY.to_owned()))
+            .collect(),
+        after: vec!["network.target".to_owned()],
+        before: vec!["nss-lookup.target".to_owned()],
+        wants: vec!["nss-lookup.target".to_owned()],
+        ..systemd::Service::new(
+            UNIT.trim_end_matches(".service"),
+            "Answer names for this machine and the networks it serves",
+        )
+        .running(&[PROGRAM, "-d", "-p"])
+        .reaching(systemd::Network::Ipv4)
+        .wanted_by("multi-user.target")
+    }
+}
 
 /// Where this machine asks about names it does not serve.
 ///
@@ -243,30 +302,9 @@ pub fn resolve(
     // The resolver itself, which is in nobody's packages list: a machine that
     // serves a network needs one whether or not anybody wrote it down.
     apt::install(build, &Request::of(PACKAGES)?)?;
-    systemd::enable(build.image, UNIT, "multi-user.target")?;
+    systemd::install(build.image, &unit(upstream))?;
     // Every name the machine and its networks resolve (Q-383).
     systemd::boot_critical(build.image, UNIT, failed)?;
-    systemd::harden(build.image, &HARDENED)?;
-
-    // Debian's helper runs before Unbound starts: it copies the root's keys
-    // into a file Unbound would track by RFC 5011, and registers the resolver
-    // with resolvconf. This machine reads the keys where the package put them
-    // and writes its own resolv.conf, so both are told not to.
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: DEFAULTS.to_owned(),
-            contents: "\
-# The root's keys are read where dns-root-data put them, with every image.
-ROOT_TRUST_ANCHOR_UPDATE=false
-# This machine writes its own /etc/resolv.conf.
-RESOLVCONF=false
-"
-            .to_owned(),
-            because: "what Debian's helper does before Unbound starts: nothing (Q-151, Q-053)"
-                .to_owned(),
-        },
-    )?;
     if let Some(name) = &upstream.tls {
         tls(build, name)?;
     }
@@ -294,8 +332,8 @@ const SERVER: &str = "server:\n\
      \x20   ip-freebind: yes\n\
      \x20   # IPv6 is off as a stack.\n\
      \x20   do-ip6: no\n\
-     \x20   # Its own user, no chroot; logged to the journal.\n\
-     \x20   username: \"unbound\"\n\
+     \x20   # Started as its own user by its unit: nobody to become, and no chroot.\n\
+     \x20   username: \"\"\n\
      \x20   chroot: \"\"\n\
      \x20   # Who it is and which version it runs are nobody's business.\n\
      \x20   hide-identity: yes\n\
@@ -392,7 +430,7 @@ pub fn configuration(upstream: &Upstream) -> String {
         out,
         "\n\
          remote-control:\n\
-         \x20   # Driven over a socket of its own, which root and its group alone open.\n\
+         \x20   # Driven over a socket of its own, which its account and its group alone open.\n\
          \x20   control-enable: yes\n\
          \x20   control-interface: {CONTROL}"
     );
@@ -500,7 +538,8 @@ pub fn tls_policy() -> String {
 /// Unbound's TLS, said rather than left to `OpenSSL`'s defaults: TLS 1.3, its
 /// 256-bit suites and the groups every client of atomos's offers -- which
 /// Unbound has no option for, and `OpenSSL` reads from the configuration
-/// `OPENSSL_CONF` names for every context it makes.
+/// `OPENSSL_CONF` names for every context it makes, which its unit sets
+/// ([`unit`]).
 fn tls(build: &mut Build<'_>, name: &str) -> Result<(), Error> {
     systemfile::install(
         build.image,
@@ -511,30 +550,6 @@ fn tls(build: &mut Build<'_>, name: &str) -> Result<(), Error> {
                 "the TLS Unbound asks {name} with: TLS 1.3, its 256-bit suites, the hybrid \
                  group first (decision 0066)"
             ),
-        },
-    )?;
-    systemd::change(
-        build.image,
-        &systemd::Changed {
-            unit: UNIT,
-            name: "20-atomos-tls",
-            because: &[
-                "Unbound has no option for the groups its TLS offers: OpenSSL reads them",
-                "from the configuration this names, for every context Unbound makes.",
-            ],
-            description: None,
-            requires: &[],
-            after: &[],
-            start: &[],
-            then: &[],
-            credentials: &[],
-            environment: &[("OPENSSL_CONF", TLS_POLICY)],
-            groups: &[],
-            bound_to: &[],
-            wants: &[],
-            part_of: &[],
-            start_before: &[],
-            reloaded: &[],
         },
     )
 }
