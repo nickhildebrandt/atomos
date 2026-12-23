@@ -39,7 +39,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\nrenderer\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\n"
+        "suspend\npower\nthermal\ngpu\nrenderer\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
@@ -75,16 +75,24 @@ fn a_command_line_that_does_not_read_ends_with_two_and_says_why() {
 }
 
 #[test]
-fn the_program_links_the_c_library_s_own_parts_and_journald_s_decompressors() {
+fn the_program_links_the_c_library_s_own_parts_journald_s_decompressors_and_openssl() {
+    // Debian's liblzma and libzstd for the `renderer` claim's journal
+    // files, and OpenSSL for `capture kdf`'s Argon2id, through
+    // atomos-cryptography (decision 0263, amended 2026-12-23): libcrypto
+    // and the libssl the OpenSSL binding links beside it, one Debian
+    // package (`libssl3t64`); nothing else a machine under test would have
+    // to carry.
     let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     assert_eq!(
         linked.libraries,
         [
             "libc.so.6",
+            "libcrypto.so.3",
             "libgcc_s.so.1",
             "liblzma.so.5",
             "libm.so.6",
+            "libssl.so.3",
             "libzstd.so.1"
         ]
     );
