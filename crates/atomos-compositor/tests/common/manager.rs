@@ -84,12 +84,7 @@ pub(crate) fn manager(
 pub(crate) fn stop_as_the_test(bus: &Bus, unit: &str) {
     let mut connection =
         Connection::open(bus.address(), Timeout::Answer.duration()).expect("the test's own");
-    let call = Message::method_call("/org/freedesktop/systemd1", "StopUnit")
-        .and_then(|call| call.with_interface("org.freedesktop.systemd1.Manager"))
-        .and_then(|call| call.with_destination("org.freedesktop.systemd1"))
-        .and_then(|call| call.with_body(vec![unit.into(), "replace".into()]))
-        .expect("a call");
-    connection
-        .call(&call, Timeout::Answer.duration())
+    atomos_systemd_client::manager::stop_unit(unit, atomos_systemd_client::manager::Mode::Replace)
+        .and_then(|call| call.on(&mut connection, Timeout::Answer.duration()))
         .expect("the manager answered");
 }

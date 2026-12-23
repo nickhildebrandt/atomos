@@ -83,6 +83,7 @@ pub mod target_gates;
 mod temporary_code;
 mod test_code;
 mod testing;
+mod transient;
 mod unsafety;
 mod window_waits;
 mod workspace;
@@ -331,6 +332,7 @@ pub const RULES: &[Rule] = &[
     order::IMPORTS,
     owners::RULE,
     starters::RULE,
+    transient::RULE,
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
@@ -518,6 +520,7 @@ mod tests {
                 "\u{a7}5d rule 25",
                 "\u{a7}7a rule 17",
                 "\u{a7}3 starters",
+                "\u{a7}3 transient units",
                 "\u{a7}5d.32",
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
