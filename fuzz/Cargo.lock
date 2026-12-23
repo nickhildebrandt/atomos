@@ -211,6 +211,13 @@ name = "atomos-catalogue"
 version = "0.1.0"
 
 [[package]]
+name = "atomos-cbor"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
@@ -621,6 +628,7 @@ dependencies = [
  "atomos-camera-model",
  "atomos-cargo",
  "atomos-cargo-configuration",
+ "atomos-cbor",
  "atomos-ci",
  "atomos-clocks-model",
  "atomos-composition",
