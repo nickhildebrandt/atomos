@@ -396,6 +396,7 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("forwarding", "")
         .with("translation", "")
         .with("arrival", "")
+        .with("neighbours", "")
         .with("early", "")
         .with("early_output", "")
         .with("ways_out", "")
@@ -1411,8 +1412,22 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
 fn a_machine_that_serves_nothing_and_offers_nothing_opens_nothing() {
     let sandbox = Recording::default();
     let baseline = rules(&build("", &sandbox));
-    assert!(!baseline.contains("iifname"), "{baseline}");
-    assert!(!baseline.contains("accept\t#"), "{baseline}");
+    // No interface named in a rule; IPv6's boundary asks the set of links,
+    // which is empty.
+    assert!(!baseline.contains("iifname \""), "{baseline}");
+    assert!(
+        baseline.contains("\tset ipv6.links {\n\t\ttype ifname\n\t}\n"),
+        "{baseline}"
+    );
+    // No port accepted; what is accepted with a reason is ICMPv6's
+    // essentials of a host alone, for a link the set may be given.
+    assert!(
+        baseline
+            .lines()
+            .filter(|line| line.contains("accept\t#"))
+            .all(|line| line.trim_start().starts_with("icmpv6 type ")),
+        "{baseline}"
+    );
 }
 
 #[test]
@@ -1533,17 +1548,6 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
             "a ceiling one machine can exhaust: {guard}"
         );
     }
-    // And every limit by address over IPv4 has its twin over IPv6: from the
-    // internet counted by the /64 a sender has at the least, an address
-    // alone letting one sender be as many as the addresses it takes; on any
-    // other network by the address, its clients sharing one /64.
-    let port_guards = |key: &str| {
-        baseline
-            .lines()
-            .filter(|line| line.contains("dport") && line.contains(&format!("{{ {key} limit rate")))
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    };
     // And an opening is accepted only from a sender its ceiling's set holds:
     // a full set takes no new sender, and its ceiling then matches nothing,
     // so an accept of its own would let every new sender past uncounted --
@@ -1564,37 +1568,21 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
             "a full set refuses on a network of one's own and never from the internet: {accept}"
         );
     }
-    let (by_address, by_ipv6_address, by_prefix) = (
-        port_guards("ip saddr"),
-        port_guards("ip6 saddr"),
-        port_guards("ip6 saddr and ffff:ffff:ffff:ffff::"),
-    );
-    assert!(!by_address.is_empty(), "{baseline}");
-    assert_eq!(
-        by_address.len(),
-        by_ipv6_address.len() + by_prefix.len(),
-        "{baseline}"
-    );
-    assert!(
-        by_prefix
-            .iter()
-            .all(|line| line.contains("iifname \"wan\""))
-            && by_ipv6_address
-                .iter()
-                .all(|line| !line.contains("iifname \"wan\"")),
-        "{baseline}"
-    );
 }
 
 #[test]
-fn the_receiver_s_ipv6_senders_are_counted_by_their_64_on_a_network_of_the_project_s_own() {
+fn the_receiver_s_ipv6_senders_are_counted_by_their_64_where_ipv6_is_on() {
     // Decision 0098, the review of 2026-12-16 (M2): the receiver's socket
     // takes four connections from one address, and one host may take any
     // number of addresses of its /64 -- each of them would be another
-    // share. Its IPv6 senders are counted by the /64 on every network, on
-    // the router's own one too, where every other opening counts an
-    // address; over IPv4 by the address, as everywhere.
-    let mut config = router().config();
+    // share. Where IPv6 is on, on a network the machine joins (A-6), its
+    // IPv6 senders are counted by the /64, where every other opening counts
+    // an address; over IPv4 by the address, as everywhere.
+    let (project, machine) = common::RELEASE_PAGE;
+    let mut config = common::on(project, machine);
+    // A vault that opens at boot, which the receiver's key is kept in: the
+    // router's, as the file of a machine that publishes would write it.
+    config.vault = router().config().vault;
     config.published = Some(atomos_config::schema::update::Published {
         project: "home".to_owned(),
         at: atomos_config::error::Location { line: 1, column: 1 },
@@ -1604,36 +1592,26 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_on_a_network_of_the_proje
     });
     // The network versions are pushed from, as the machine's file writes it.
     config.updates = atomos_config::project::machine(
-        "router.atomos.yaml",
-        "updates: { reachable_from: [private] }\n",
+        "laptop.atomos.yaml",
+        "updates: { reachable_from: [home] }\n",
     )
     .expect("it reads")
     .updates;
-    assert_eq!(config.pushed_from(), ["private"]);
+    assert_eq!(config.pushed_from(), ["home"]);
+    assert_eq!(atomos_config::ipv6::networks(&config), ["home"]);
     let baseline = rules(&common::build_config(&config, &Recording::default()));
     for guard in [
-        "iifname \"private\" tcp dport 7443 ct state new update @receive.private { ip saddr \
-         limit rate over 30/minute burst 5 packets } drop",
-        "iifname \"private\" tcp dport 7443 ct state new update @receive.private.6 { ip6 saddr \
-         and ffff:ffff:ffff:ffff:: limit rate over 30/minute burst 5 packets } drop\t# the same \
-         over IPv6, per /64, as one host may take any number of addresses of it",
+        "iifname \"home\" tcp dport 7443 ct state new update @receive.home { ip saddr limit \
+         rate over 30/minute burst 5 packets } drop",
+        "iifname \"home\" tcp dport 7443 ct state new update @receive.home.6 { ip6 saddr and \
+         ffff:ffff:ffff:ffff:: limit rate over 30/minute burst 5 packets } drop\t# the same over \
+         IPv6, per /64, as one host may take any number of addresses of it",
+        "update @receive.home.6.seen { ip6 saddr and ffff:ffff:ffff:ffff:: }",
+        // And the page's, on the same network, by the address.
+        "update @service.releases.tcp80.home.6 { ip6 saddr limit rate over",
     ] {
         assert!(baseline.contains(guard), "{guard}:\n{baseline}");
     }
-    assert!(
-        baseline.contains("update @receive.private.6.seen { ip6 saddr and ffff:ffff:ffff:ffff:: }"),
-        "{baseline}"
-    );
-    // And the resolver's, on the same network, by the address.
-    assert!(
-        baseline.contains("update @served.dns.private.6 { ip6 saddr limit rate over"),
-        "{baseline}"
-    );
-    // Never on the uplink the internet reaches into.
-    assert!(
-        !baseline.contains("iifname \"external\" tcp dport 7443"),
-        "{baseline}"
-    );
 }
 
 #[test]

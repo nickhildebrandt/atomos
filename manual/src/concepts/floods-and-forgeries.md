@@ -10,18 +10,23 @@ record of them. This page explains why: what a flood of connection
 requests does to a machine, how a SYN proxy answers one, and how atomos
 recognises a sender that lies about its address. None of it has a setting.
 atomos derives all of it from what the configuration says, and `atomos
-validate` lists what it derived among its decisions. IPv6 is off on every
-atomos machine, so the ruleset filters IPv4 only.
+validate` lists what it derived among its decisions.
 
-atomos speaks IPv4 inside and outside: the networks it provides carry no
-IPv6, not even a link-local address on a bridge. This has one limit. An
+atomos speaks IPv4 inside and outside: the networks it provides, switches
+or routes carry no IPv6, not even a link-local address on a bridge, and
+neither does a router's line to its provider. This has one limit. An
 internet line that gives the machine no public IPv4 address -- DS-Lite,
 which carries IPv4 through the provider's own tunnel over IPv6 -- cannot
 be reached from the internet at all. A WireGuard access or a public
-service needs a line with a public IPv4 address. IPv6 on a network atomos
-joins but does not provide, such as a hotel's or a home's, is planned for
-1.0 and not built yet; once it is, the ruleset covers IPv6 as it covers
-IPv4.
+service needs a line with a public IPv4 address. Where a machine joins, as
+a client, a network atomos does not provide, such as a hotel's or a
+home's, IPv6 is to be supported in full. The ruleset covers it as it
+covers IPv4 on such a network the configuration names; one joined on the
+move, a hotel's, is to be added to it while the machine is on it. The
+switch that turns IPv6 on for such a link is not built yet, so IPv6 stays
+off everywhere until it is.
+[IPv6 on a network the machine joins](#ipv6-on-a-network-the-machine-joins)
+explains how.
 
 ## The connection table
 
@@ -256,6 +261,57 @@ The filter has two limits, both on purpose:
   whose address on that network is itself special-purpose stands in a
   private realm, such as a provider's own access network or a laboratory,
   and the other addresses there are its neighbours.
+
+## IPv6 on a network the machine joins
+
+A laptop in a hotel or at a friend's home joins a network somebody else
+runs, and many such networks hand out IPv6 addresses. atomos is to take
+part in IPv6 there, once the switch that turns it on for such a link is
+built. Its firewall is ready for it, and treats IPv6 exactly as it treats
+IPv4: nothing new comes in, an opening on that network is the same opening
+over both families, narrowed alike -- to the network's own addresses over
+IPv4 and to its link's neighbours over IPv6 -- and nothing crosses between
+networks. One rule of
+the configuration decides where this is: a network somebody else runs
+(`role: consumer`) and no other machine of the project either, which no
+route of the machine leads from or to, which the internet does not reach
+into, and which is no PPPoE session. Everywhere else the ruleset drops
+IPv6 before the connection tracker sees it, whatever an interface's own
+switch says.
+
+IPv6 needs a few messages that IPv4 does without, and RFC 4890 lists the
+ones a host must not drop. atomos accepts those a host acts on, each only
+from the link itself, which the message proves by the hop limit it
+arrives with: a router never forwards a packet with the hop limit 255 it
+was sent with.
+
+| Message | Accepted | Why |
+| --- | --- | --- |
+| Router Advertisement | From a link-local address, hop limit 255 | The network's router, its prefix and its resolvers (RFC 4861 6.1.2) |
+| Neighbor Solicitation and Advertisement | Hop limit 255 | How a neighbour's hardware address is found, and how a taken address is detected (RFC 4861 7.1) |
+| Multicast Listener Query | From a link-local address, hop limit 1 | Switches deliver the groups SLAAC needs only to hosts that report them (RFC 3810) |
+| Destination Unreachable, Packet Too Big, Time Exceeded, Parameter Problem | As part of a conversation the machine has | Path MTU discovery and error reporting; an error about no conversation is a forgery |
+| Echo Request | No | RFC 4890 recommends answering it. atomos answers no echo on a network it does not serve, over IPv4 or IPv6, so that the two families behave alike |
+| Redirect | No | A redirect is a route any neighbour could forge. No conversation begins with one, so the connection tracker already drops it as invalid |
+| Everything else | No, counted | What a host does not act on |
+
+The bogon filter has an IPv6 twin: a new conversation to the machine's
+global address from a unique-local, link-local or other address that no
+internet sender has is refused. Its list comes from IANA's IPv6
+special-purpose registry, held to a dated copy, plus all address space
+outside the global unicast block `2000::/3`.
+
+Two rules of IPv4's are not repeated, because the kernel already does what
+they do. Linux drops an IPv6 packet from the loopback address or from a
+multicast address as soon as it arrives on a network card, before any
+firewall rule sees it, and counts it as a header error.
+
+The links IPv6 is taken on are one set in the ruleset, written with the
+networks the configuration names. A hotel Wi-Fi joined on the move is to
+be added to that set while the machine is on it, by the one program that
+owns the ruleset, once atomos has learnt that the network is foreign;
+until then it works over IPv4 alone. A DHCPv6 server's answer waits for
+atomos's own DHCPv6 client, which opens for it.
 
 ## The order of the filters
 

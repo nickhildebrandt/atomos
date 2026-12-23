@@ -14,6 +14,7 @@
 
 mod common;
 
+use atomos_config::ipv6;
 use atomos_config::openings::{
     Counting, ECHO, Limit, Of, Opening, Source, kinds, openings, table_markdown,
 };
@@ -187,9 +188,10 @@ fn a_tunnel_s_handshakes_are_counted_by_the_ruleset_and_its_data_is_not() {
             .lines()
             .filter(|line| line.contains(&port) && line.contains("limit rate over"))
             .collect();
-        // Once over IPv4 and once over IPv6, and never a datagram of the
-        // tunnel's data counted.
-        assert_eq!(limited.len(), 2, "{written}");
+        // Once over IPv4, and once more over IPv6 where IPv6 may be on its
+        // network (A-6), and never a datagram of the tunnel's data counted.
+        let families = 1 + usize::from(ipv6::permitted_on(&config, tunnel.network()));
+        assert_eq!(limited.len(), families, "{written}");
         for line in limited {
             assert!(
                 line.contains(&format!("{port} @th,64,32 0x1000000 update @"))
