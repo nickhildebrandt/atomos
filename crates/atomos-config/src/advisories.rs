@@ -49,7 +49,7 @@ const PATIENCE: Duration = Duration::from_millis(1500);
 #[must_use]
 pub fn gather(config: &Config) -> Vec<Warning> {
     let mut noticed: Vec<Warning> = an_unknown_timezone(config).into_iter().collect();
-    noticed.extend(resolvers_that_do_not_answer(config));
+    noticed.extend(resolvers_that_do_not_answer(config, answers));
     noticed
 }
 
@@ -75,8 +75,12 @@ fn an_unknown_timezone(config: &Config) -> Option<Warning> {
     )
 }
 
-/// The resolvers this machine asked and heard nothing from.
-fn resolvers_that_do_not_answer(config: &Config) -> Vec<Warning> {
+/// The resolvers this machine asked and heard nothing from, each asked by
+/// `answering` -- [`answers`], over the network.
+fn resolvers_that_do_not_answer(
+    config: &Config,
+    answering: impl Fn(SocketAddr) -> bool + Sync,
+) -> Vec<Warning> {
     let Some(dns) = config.forwards_to().map(|dns| &dns.value) else {
         return Vec::new();
     };
@@ -89,11 +93,12 @@ fn resolvers_that_do_not_answer(config: &Config) -> Vec<Warning> {
             .upstream
             .iter()
             .map(|resolver| {
+                let answering = &answering;
                 scope.spawn(move || {
                     resolver
                         .value
                         .parse::<IpAddr>()
-                        .is_ok_and(|address| answers(SocketAddr::new(address, PORT)))
+                        .is_ok_and(|address| answering(SocketAddr::new(address, PORT)))
                 })
             })
             .collect();
@@ -202,9 +207,9 @@ fn query() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
-    use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 
-    use super::{QUERY_ID, answered, answers, gather, query};
+    use super::{PORT, QUERY_ID, answered, answers, gather, query, resolvers_that_do_not_answer};
 
     /// Something that listens on a port of its own and answers the way the
     /// test tells it to. A real resolver is not needed to find out whether a
@@ -387,26 +392,48 @@ mod tests {
 
     #[test]
     fn a_resolver_that_does_not_answer_is_noticed_and_not_refused() {
-        // 192.0.2.0/24 is the range set aside for documentation, so nothing
-        // answers there and nothing ever will.
+        // Each resolver asked at its port, and none over the network: the
+        // first answers, the second and third do not. The addresses are of
+        // the range set aside for documentation (RFC 5737).
         let config = crate::recommended::on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
              vlan: 10\n  - name: wan\n    internet: exposed\n",
             "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  \
-             - network: wan\ndns:\n  upstream: [192.0.2.1, 192.0.2.2]\n  tls_name: none\n",
+             - network: wan\ndns:\n  upstream: [192.0.2.1, 192.0.2.2, 192.0.2.3]\n  \
+             tls_name: none\n",
         )
         .expect("it parses");
+        let asked = std::sync::Mutex::new(Vec::new());
 
-        let noticed = gather(&config);
-        assert_eq!(noticed.len(), 2, "{noticed:?}");
-        assert_eq!(noticed[0].id(), "resolver-silent-from-here");
-        assert!(noticed[0].is_information());
+        let noticed = resolvers_that_do_not_answer(&config, |at| {
+            asked.lock().expect("not poisoned").push(at);
+            at.ip() == IpAddr::from([192, 0, 2, 1])
+        });
+        let mut asked = asked.into_inner().expect("not poisoned");
+        asked.sort();
         assert_eq!(
-            noticed[0].at.as_ref().map(|(field, _)| field.as_str()),
-            Some("dns.upstream")
+            asked,
+            [1, 2, 3].map(|last| SocketAddr::from(([192, 0, 2, last], PORT)))
+        );
+        assert_eq!(noticed.len(), 2, "{noticed:?}");
+        assert!(
+            noticed
+                .iter()
+                .all(|warning| warning.id() == "resolver-silent-from-here"
+                    && warning.is_information()
+                    && warning.at.as_ref().map(|(field, _)| field.as_str())
+                        == Some("dns.upstream"))
         );
         assert!(
-            noticed[0].text.starts_with("192.0.2.1 did not answer"),
+            noticed[0]
+                .text
+                .starts_with("192.0.2.2 did not answer from this machine"),
+            "{noticed:?}"
+        );
+        assert!(
+            noticed[1]
+                .text
+                .starts_with("192.0.2.3 did not answer from this machine"),
             "{noticed:?}"
         );
         assert!(noticed[0].text.contains("different network"), "{noticed:?}");
