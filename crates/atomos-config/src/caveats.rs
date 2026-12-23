@@ -519,50 +519,18 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
     )
 }
 
-/// The ports a service has no business answering the internet on, and
-/// why (Q-336): a public service is ordinary, and these are not.
-const NOT_FOR_THE_INTERNET: &[(u16, &str)] = &[
-    (22, "an administration port, the first every scanner tries"),
-    (23, "an administration port, in the clear"),
-    (
-        53,
-        "a resolver, which the internet uses to amplify floods at others",
-    ),
-    (67, "DHCP, which hands out a network's addresses"),
-    (68, "DHCP, which hands out a network's addresses"),
-    (
-        123,
-        "a clock, which the internet uses to amplify floods at others",
-    ),
-    (
-        161,
-        "SNMP, which tells whoever asks how the machine is built",
-    ),
-    (547, "DHCPv6, which hands out a network's addresses"),
-    (1433, "a database"),
-    (1521, "a database"),
-    (3306, "a database"),
-    (3389, "an administration port, a remote desktop"),
-    (4460, "a clock's key exchange"),
-    (5432, "a database"),
-    (5900, "an administration port, a remote desktop"),
-    (5984, "a database"),
-    (6379, "a database"),
-    (9042, "a database"),
-    (9090, "an administration port, a web console"),
-    (10000, "an administration port, a web console"),
-    (
-        11211,
-        "a cache, which the internet uses to amplify floods at others",
-    ),
-    (27017, "a database"),
-];
-
 /// What the internet reaches that has no business there (Q-336): SSH, the
-/// receiver of pushed versions, a database's client, and a service on one
-/// of `NOT_FOR_THE_INTERNET`'s ports. A public service that belongs there -- HTTPS, mail -- is said
-/// nowhere. Each with the reason, and acknowledged with one's own, by
-/// what it reaches as its subject.
+/// receiver of pushed versions, and a service that speaks a protocol the
+/// catalogue judges so -- DHCP, DNS, NTP, a database, an administration
+/// interface -- or one nobody has judged ([`crate::protocols`]). The
+/// judgement is the protocol's, wherever it listens, never a port number's.
+/// A public service that belongs there -- HTTPS, mail -- is said nowhere.
+/// Each with the reason, and acknowledged with one's own, by what it
+/// reaches as its subject: one finding for a service, its root cause,
+/// whatever number of such protocols it speaks (Q-617), each said in it --
+/// its subject the service and those protocols, so that an
+/// acknowledgement answers what it was given for, and a protocol added
+/// that has no business there holds the build again (Q-479).
 fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
     if config.exposed_network().is_none() {
         return Vec::new();
@@ -620,52 +588,63 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
             continue;
         }
         let misplaced: Vec<_> = service
-            .ports()
-            .filter_map(|(port, written)| {
-                NOT_FOR_THE_INTERNET
-                    .iter()
-                    .find(|(number, _)| *number == port.number)
-                    .map(|(_, what)| (written, *what))
-            })
+            .speaks
+            .iter()
+            .filter_map(|spoken| Some((spoken, spoken.value.no_business_on_the_internet()?)))
             .collect();
         let Some((first, _)) = misplaced.first() else {
             continue;
         };
-        // Its facts: each port it answers the internet on that has no
-        // business there, in one order -- a port added or taken away is
-        // another finding's facts, its line none.
-        let mut ports: Vec<&str> = misplaced
-            .iter()
-            .map(|(written, _)| written.value.as_str())
-            .collect();
-        ports.sort_unstable();
-        ports.dedup();
         let said: Vec<String> = misplaced
             .iter()
-            .map(|(written, what)| {
-                format!(
-                    "{} (line {}): {what}",
-                    written.value,
-                    written.defined.line()
-                )
-            })
+            .map(|(spoken, why)| misplaced_entry(spoken, why))
             .collect();
+        // Its facts: what each such entry is judged as, once each and in one
+        // order -- wherever it listens, never its line (Q-479).
+        let mut judged: Vec<String> = misplaced
+            .iter()
+            .map(|(spoken, _)| spoken.value.judged_as())
+            .collect();
+        judged.sort_unstable();
+        judged.dedup();
         out.push(
             Warning::held(
                 &warnings::REACHED_FROM_THE_INTERNET,
-                format!("ports: {}", ports.join(", ")),
+                format!("speaks: {}", judged.join(", ")),
                 format!(
-                    "the service {:?} answers the internet on what has no business there -- {} \
-                     (services.ports)",
+                    "the service {:?} speaks to the internet what has no business there \
+                     (services.speaks) -- {}",
                     service.name.value,
                     said.join("; ")
                 ),
             )
-            .at("services.ports", crate::schema::at(first))
+            .at("services.speaks", crate::schema::at(*first))
             .of(format!("service {}", service.name.value)),
         );
     }
     out
+}
+
+/// An entry of a service's that has no business on the internet, as its
+/// finding says it: the entry, the ports it opens -- software the catalogue
+/// does not describe is its port already -- its line, and `why`.
+fn misplaced_entry(spoken: &atomos_yaml::Spanned<crate::protocols::Spoken>, why: &str) -> String {
+    let on = if spoken.value.protocol().is_some() {
+        let ports: Vec<String> = spoken
+            .value
+            .ports()
+            .into_iter()
+            .map(crate::schema::firewall::Port::written)
+            .collect();
+        format!(" on {}", ports.join(" and "))
+    } else {
+        String::new()
+    };
+    format!(
+        "{}{on} (line {}): {why}",
+        spoken.value,
+        spoken.defined.line()
+    )
 }
 
 /// Each administrator the project's file says is external (decision 0096):
@@ -944,6 +923,11 @@ mod tests {
                       - name: home\n    range: 192.168.1.0/24\n    vlan: 10\n";
         let uplink = "vault:\n  unlock: passphrase\nnetworks:\n  - network: uplink\n  - network: \
                       home\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+        let no_business =
+            |name: &str| match crate::protocols::named(name).map(|protocol| protocol.internet) {
+                Some(crate::protocols::Judgement::NoBusiness(why)) => why,
+                other => panic!("{name}: {other:?}"),
+            };
         let said = |more: &str| -> Vec<String> {
             let config = crate::recommended::on(blocks, &format!("{uplink}{more}"))
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -954,23 +938,32 @@ mod tests {
                 .collect()
         };
         // HTTPS is an ordinary public service, and said nowhere.
-        let service = |ports: &str| {
+        let service = |speaks: &str| {
             format!(
-                "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
-                 [{ports}]\n    reachable_from: [uplink]\n"
+                "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    speaks: \
+                 [{speaks}]\n    reachable_from: [uplink]\n"
             )
         };
-        assert_eq!(said(&service("tcp/443")), Vec::<String>::new());
-        let resolver = said(&service("tcp/443, udp/5353, tcp/6379"));
+        assert_eq!(said(&service("https")), Vec::<String>::new());
+        // One finding for the service, each protocol that has no business
+        // there said in it with its ports.
+        let resolver = said(&service("https, dns/5353, redis"));
         assert_eq!(resolver.len(), 1, "{resolver:?}");
-        assert_eq!(
-            resolver[0],
-            "the service \"web\" answers the internet on what has no business there -- tcp/6379 \
-             (line 12): a database (services.ports)"
+        assert!(
+            resolver[0].starts_with(
+                "the service \"web\" speaks to the internet what has no business there \
+                 (services.speaks) -- dns/5353 on udp/5353 and tcp/5353 (line "
+            ),
+            "{}",
+            resolver[0]
         );
+        for why in [no_business("dns"), no_business("redis")] {
+            assert!(resolver[0].contains(why), "{why}: {}", resolver[0]);
+        }
+        assert!(!resolver[0].contains("https"), "{}", resolver[0]);
         // Not from a network of one's own.
         assert_eq!(
-            said(&service("tcp/6379").replace("[uplink]", "[home]")),
+            said(&service("redis").replace("[uplink]", "[home]")),
             Vec::<String>::new()
         );
         let ssh = said(
@@ -1009,7 +1002,7 @@ mod tests {
     /// under the service's name as its subject -- and a second such service
     /// is a finding of its own.
     #[test]
-    fn a_port_added_to_a_public_service_adds_no_finding_and_is_listed_in_its_one() {
+    fn a_protocol_added_to_a_public_service_adds_no_finding_and_is_listed_in_its_one() {
         let blocks = "domain: example.org\nnetworks:\n  - name: uplink\n    internet: exposed\n";
         let derived = |services: &str| -> Vec<crate::warnings::Warning> {
             let config = crate::recommended::on(
@@ -1022,26 +1015,39 @@ mod tests {
                 .filter(|warning| warning.id() == "reached-from-the-internet")
                 .collect()
         };
-        let service = |name: &str, ports: &str| {
+        let service = |name: &str, speaks: &str| {
             format!(
-                "  - name: {name}\n    command: [/usr/sbin/{name}]\n    ports: [{ports}]\n    \
+                "  - name: {name}\n    command: [/usr/sbin/{name}]\n    speaks: [{speaks}]\n    \
                  reachable_from: [uplink]\n"
             )
         };
-        let one = derived(&service("db", "tcp/5432"));
-        let more = derived(&service("db", "tcp/5432, tcp/6379, tcp/3306"));
+        let one = derived(&service("db", "postgresql"));
+        let more = derived(&service("db", "postgresql, redis, mysql"));
         assert_eq!((one.len(), more.len()), (1, 1), "{more:?}");
         assert_eq!(more[0].subject.as_deref(), Some("service db"));
         assert_eq!(one[0].subject, more[0].subject);
-        for port in ["tcp/5432", "tcp/6379", "tcp/3306"] {
-            assert!(more[0].text.contains(port), "{port}: {}", more[0].text);
+        for protocol in [
+            "postgresql on tcp/5432",
+            "redis on tcp/6379",
+            "mysql on tcp/3306",
+        ] {
+            assert!(
+                more[0].text.contains(protocol),
+                "{protocol}: {}",
+                more[0].text
+            );
         }
-        // Its facts changed, so an acknowledgement given for one port lapses.
+        // Its facts changed, so an acknowledgement given for one protocol
+        // lapses; the same protocols, on another port, are the same facts.
         assert_ne!(one[0].digest(), more[0].digest());
+        assert_eq!(
+            derived(&service("db", "postgresql/15432"))[0].digest(),
+            one[0].digest()
+        );
         let two = derived(&format!(
             "{}{}",
-            service("db", "tcp/5432, tcp/6379"),
-            service("cache", "tcp/11211")
+            service("db", "postgresql, redis"),
+            service("cache", "memcache")
         ));
         let subjects: Vec<_> = two
             .iter()

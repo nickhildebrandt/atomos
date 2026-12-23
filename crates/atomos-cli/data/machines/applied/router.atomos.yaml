@@ -33,7 +33,7 @@ services:
   - name: sensor
     package: nginx
     command: [/usr/sbin/nginx, -e, stderr, -c, /etc/sensor/nginx.conf, -g, "daemon off;"]
-    ports: [tcp/8080]
+    speaks: [http/8080]
     reachable_from: [lan]
 
 # Its clock's certificate is issued from the instance's CA, which the vault

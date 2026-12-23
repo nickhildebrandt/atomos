@@ -414,7 +414,7 @@ fn services_writes_its_goldens() {
     common::built_case(common::RELEASE_PAGE).golden("services", "services/release-page");
     let unprivileged = "networks:\n  - network: home\nservices:\n  - name: echo\n    command: \
                         [/usr/bin/socat, \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    \
-                        ports: [tcp/7000]\n    reachable_from: [home]\n";
+                        speaks: [tcp/7000]\n    reachable_from: [home]\n";
     built_on(common::RELEASE_PAGE.0, unprivileged).golden("services", "services/unprivileged");
 }
 
