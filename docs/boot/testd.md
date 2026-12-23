@@ -746,6 +746,11 @@ plus a second -- where the verb's own judgment must fail. It says so as
 `ask <id>` does, `TESTD probed failed tests:the-clock-lasts-a-day [...]`
 and why; of a claim with no horizon, that it is not asked so. The machine's
 own daemon ignores it.
+`atomos test` gives the image its line on every run, and ends each run,
+the breaking run's too, with `ask hardening:apparmor/nothing_denied`: a
+refusal of AppArmor that came after the claim was first asked -- of the
+prober's traffic, a disturbance, a breaker -- is its answer then
+(STD-SEC-38).
 **`ask`**, to the prober, is its round again: every claim it was handed
 asked, with the same settling as the first, after a line that numbers it
 from two, `TESTD probed round 2`, and with its summary. Each claim is

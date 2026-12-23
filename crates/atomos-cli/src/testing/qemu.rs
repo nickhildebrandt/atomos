@@ -1691,6 +1691,74 @@ mod tests {
         assert_eq!(&typed, b"abc123\rabc123\r");
     }
 
+    /// Verifies: STD-SEC-38 (a VM test with any refusal of `AppArmor`
+    /// fails). Technique: partition -- an image that makes the claim and
+    /// was refused something late, and one that does not make it.
+    /// Oracle: testd's own line protocol (docs/boot/testd.md, "Asked on its
+    /// line"): asked once more at the end, its answer is the run's last
+    /// line for the claim, which is the claim's answer.
+    #[test]
+    fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
+        use std::io::{BufRead as _, Write as _};
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-denied-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(
+            &serial,
+            "TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
+        )
+        .expect("what it said first");
+        let socket = at.join("asked.sock");
+        let directory = Directory::open(at).expect("the run's directory");
+        let listener =
+            std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
+                .expect("the line to its daemon");
+        let said = serial.clone();
+        // The daemon, asked on its line: a refusal since the first answer.
+        let daemon = std::thread::spawn(move || {
+            let (line, _) = listener.accept().expect("connected");
+            let mut asked = String::new();
+            std::io::BufReader::new(line)
+                .read_line(&mut asked)
+                .expect("asked");
+            std::fs::OpenOptions::new()
+                .append(true)
+                .open(&said)
+                .and_then(|mut file| {
+                    file.write_all(
+                        b"TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
+                          AppArmor refused, in this boot:\n",
+                    )
+                })
+                .expect("answered");
+            asked
+        });
+        let mut running = running_on_a_stand_in(at, serial);
+        running.asked = Some((socket, None));
+        let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
+        let carried = super::super::tests::wired("", claims, Vec::new());
+        let told =
+            super::super::booting::refusals(&mut running, &carried).expect("answered at the end");
+        assert_eq!(
+            daemon.join().expect("the daemon"),
+            "ask hardening:apparmor/nothing_denied\n"
+        );
+        assert!(
+            told.starts_with("TESTD failed hardening:apparmor/nothing_denied ")
+                && told.ends_with('\n'),
+            "{told}"
+        );
+        // An image that makes no such claim is not asked it.
+        let carried = super::super::tests::wired("", "", Vec::new());
+        assert_eq!(
+            super::super::booting::refusals(&mut running, &carried).expect("not asked"),
+            ""
+        );
+    }
+
     #[test]
     fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_ends_it() {
         // Partition of how a watch ends: what it said enough, the patience

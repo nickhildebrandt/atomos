@@ -278,10 +278,11 @@ part of it:
   dispatcher, which runs whatever scripts packages give it and exits; its
   privileged helper, which ships confined; the service manager logind
   starts beside a session that holds the screen — the kiosk's — which runs as
-  that account and has nothing to run. A oneshot — `nftables`, the
+  that account and has nothing to run. A package's oneshot — `nftables`, the
   keyboard and console set-up, waiting for the network — needs no entry: it
-  has finished before anything could reach it. Every other running service is
-  confined, and the running machine is asked.
+  has finished before anything could reach it. Every other running service,
+  and every unit atomos writes, is held under an exposure ceiling or is a
+  dated debt row, and the running machine is asked.
 - **`rp_filter` is off, because the firewall filters reverse paths.** Its
   `fib saddr . iif oif missing drop`, before the connection tracker, is the
   same strict check by the kernel's own route lookup, under every routing
@@ -293,6 +294,45 @@ part of it:
   firewall's: the claims `firewall:unspoofed/<network>` send the forged
   source and see it dropped, with nothing else left to drop it. What the
   kernel logged as a martian the early chain counts.
+
+## What the exposure score counts
+
+`systemd-analyze security` scores a service unit from 0.0 to 10.0: the
+weighted sum of about eighty settings that leave its process more than it
+needs -- its user, its capabilities, its namespaces, the system calls,
+address families and devices it may use, what of the file system it sees --
+as systemd 257 weighs them. It measures the confinement systemd lays around
+the process, never the program: `sshd`'s own separation of privileges and an
+AppArmor profile count for nothing in it, which is why `ssh.service` scores
+9.4 and is named in `AS_SHIPPED` rather than held to a number. A ceiling is
+the score measured for the unit as atomos writes it, and the room a systemd
+update moving a weight needs (each constant in
+`atomos_config::expectations` says its measurement).
+
+Every unit is held one of three ways, and `atomos_config::expectations::holding`
+says which, as the running machine's claim does:
+
+1. **Under its ceiling**, which the unit's own claim holds it to.
+2. **As its package ships it**, named in `AS_SHIPPED` with its reason (Q-091).
+
+3. **A debt row** of `UNHELD` (decision 0279 §5, proposed): the unit, why it
+   has no ceiling yet, what settles it, the roadmap row whose work ends it
+   (M4.116: each ceiling derived by the unit builder from the unit's grants)
+   and its last day, no more than 92 days ahead. A test of the crate's own
+   fails, in every run of its tests, once the day has passed or the row is
+   built while the debt stands; only the owner extends a day
+   ([REQ-SEC-1](../specification/security.md)).
+
+A packaged daemon's row -- each of `AS_SHIPPED`, and each unit under a
+ceiling whose program a package ships -- cites its dated research in
+`RESEARCHED`: the module page whose "Cut to atomos" section read the
+package's sources (CONTRIBUTING §12e), its **Checked:** date, and the day it
+is due again, half a year on. The crate's tests hold each row to its page's
+date and fail once the day due has passed (STD-SEC-34).
+
+A unit that is none of them fails `hardening:exposure/every_unit_held` on the
+running machine, and -- for the units atomos's modules write -- the in-process
+test over every example before any machine runs.
 
 ## Cut to atomos
 
@@ -374,10 +414,23 @@ Not taken, each with its reason:
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
 | `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for chrony on every machine, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
 | `hardening:running/<unit>` | L3 | `systemctl show --property=ActiveState <unit>` says `ActiveState=active` | It runs, confined: a measure of a unit nothing started says nothing |
-| `hardening:every_daemon_confined_or_named` | L3 | Every service `systemctl` lists as running has its unit under `/etc/systemd/system` — written by atomos, with the baseline — or atomos's hardening drop-in, or is named in `AS_SHIPPED`; the answer names every one that is none of them | A daemon a new package starts does not run unconfined unnoticed: it fails the boot until somebody confines it or writes down why not |
+| `hardening:exposure/every_unit_held` | L3 | Every service `systemctl` lists as running, and every unit atomos wrote under `/etc/systemd/system` (a file, no template) running or not, is held: under its exposure ceiling, which its own claim (`hardening:confined/<unit>`, `services:confined/<name>`) holds it to; run as its package ships it, named in `AS_SHIPPED` with its reason (Q-091); or a debt row of `UNHELD`, said with its score. Any other is named, with its score as `systemd-analyze security` gives it; a machine whose units systemd cannot list fails it. A unit of the test's own, in its slice, is not asked. Broken by a transient unit of nobody's | No unit is left without a ceiling unnoticed: a daemon a new package starts, or a unit of atomos's own written without one, fails the boot until somebody gives it its ceiling or writes down why not and until when ([below](#what-the-exposure-score-counts)) |
+| `hardening:apparmor/nothing_denied` | L3 | No line of this boot's journal -- the kernel's and the audit's alike -- says `apparmor="DENIED"`, read whole by the test daemon; a journal that cannot be read fails it. `atomos test` asks it once more at the end of every run, on the image's line to its daemon, after every claim, disturbance and breaker and all of the prober's traffic, and that answer is the claim's; a refusal while the claims were broken fails the breaking run. Not broken on a running machine: a refusal stays in the journal until the next boot | AppArmor refused nothing any test did: a profile that blocks what its program needs, or an attack it stopped, fails the test that saw it, on every image |
+| `hardening:apparmor/every_process_profiled` | L3 | On a server image -- no desktop, no kiosk -- every process of every running service, found by the unit's control group, has an AppArmor label ending ` (enforce)` (`/proc/<pid>/attr/apparmor/current`; a kernel without AppArmor reports none, which is as unconfined); a process of a unit that is a debt row of its own in `UNPROFILED` -- every unit seen running on the flagship, every daemon under a ceiling, the server units of `UNHELD`, systemd's that the claims start over the bus, each ended by roadmap M4.9 and due 2027-03-22 -- or of one of the configuration's own services passes, and is said with its program; a unit that is none of them fails, named, and the crate's tests hold every unit the exposure claim knows to a row. A running unit without a control group, a process whose program cannot be read, and a machine whose units cannot be listed fail it. Services are asked, not a login's session or PID 1's own; a kiosk runs a person's session, so its image waits with the desktop's half. Broken by a transient unit of nobody's | Every service of a server is confined by an enforcing profile, once M4.9 writes them; until then the debt is said on every boot and ends on its day |
 | `hardening:no_private_keys` | L2 | No file under `/` begins like a private key — the host keys `sshd` made for itself on the first boot excepted | Whoever put one there, it is not on every machine built from this configuration |
 | `hardening:no_snakeoil` | L2 | On every image, ssl-cert or not: neither `/etc/ssl/private/ssl-cert-snakeoil.key` nor `/etc/ssl/certs/ssl-cert-snakeoil.pem` is there -- as a file, a link or a dangling one -- and no link under `/etc/ssl/certs` names the certificate, by its name or its whole path. A directory it cannot search fails the claim. Broken by a certificate placed where ssl-cert's would be, and taken away | The snakeoil pair is not made, in the image or on the machine (the cryptography standard of 2026-12-13): a self-signed RSA-2048 certificate nothing atomos configures reads ([what a package makes for one machine](apt.md#what-a-package-makes-for-one-machine)) |
 | `hardening:confinement/landlock`, `confinement/seccomp` | L3 | `atomos-testd confinement landlock` and `confinement seccomp`, each run by `systemd-run --wait --pipe --collect` in a transient unit of a name of its own for each run (`atomos-confinement-<layer>-<shell's PID>.service`) under `DynamicUser=yes` -- a user of its own, no capability, `no_new_privs`: the kernel answers `landlock_create_ruleset(LANDLOCK_CREATE_RULESET_VERSION)` with ABI 6 or later, and the process installs a seccomp filter. A process that holds a capability is refused, as one whose install would say nothing of a helper's. Broken by a drop-in over the units by their prefix (`atomos-confinement-<layer>-.service.d`), `SystemCallFilter=~landlock_create_ruleset` or `~seccomp` with `SystemCallErrorNumber=EPERM`, and taken away | The kernel lays the two layers of a helper's confinement that only it can ([decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md)), for a process as unprivileged as a helper, on every image: a kernel built or started without Landlock, or one older than Linux 6.12, fails it. Neither layer can be taken from a running kernel, so the breaker takes the call from the claim's process -- what a kernel without the layer would leave a helper |
+
+That a unit given a credential by a keyring starts after it (STD-SEC-77) is
+not a claim of a running machine: a unit file is the same on every machine
+built from it, and a template is only ever its instances there, so the image
+audit asks it of the finished tree -- every service unit that loads a
+credential from the keyring's socket or the early unlock's says `After=` the
+unit that answers there, or the build stops ([what the finished image may not
+carry](../build/modules.md#what-the-finished-image-may-not-carry)). The firewall's half is
+`firewall:before_the_network`: nothing is reached before the networks are up,
+and they come up only after the ruleset. AppArmor's half waits for its
+profiles (roadmap M4.9).
 
 The module's own tests (`crates/atomos-modules/tests/hardening.rs`) are L1 and
 tie the two halves together: every sysctl claim is a line the module writes, for

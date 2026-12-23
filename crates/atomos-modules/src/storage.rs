@@ -737,7 +737,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                     pool,
                     what: format!("Load the pool {pool}'s key"),
                     datasets: &keyed,
-                    from: ("atomos-keyring.service", GIVE),
+                    from: (atomos_config::schema::vault::KEYRING_UNIT, GIVE),
                     early: false,
                 },
             )?;
