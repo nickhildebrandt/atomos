@@ -16,8 +16,11 @@
 //!   of refresh intervals, never `now` (desktop-quality FL-1).
 //! - A frame is dispatched at that presentation time minus an estimate of
 //!   how long an update takes: its dispatch lateness, its time to the flip
-//!   or to KMS being ready, the vertical blank, a fixed millisecond and a
-//!   margin that rises fast and decays over a minute (FL-2).
+//!   or to KMS being ready -- the later of its commit and the end of its
+//!   drawing on the GPU, which its buffer's fences say, as Mutter's
+//!   `kms_ready_time_us` is when its frame's fence signalled --, the
+//!   vertical blank, a fixed millisecond and a margin that rises fast and
+//!   decays over a minute (FL-2).
 //! - After an idle period, a frame is dispatched at once, which gives the
 //!   lowest latency for sporadic input.
 //! - While one frame waits for its flip, a second may be dispatched where
@@ -88,7 +91,10 @@ pub struct Presentation {
     /// Whether the frame was scanned out of a client's buffer directly, in
     /// which case nothing is gained from triple buffering.
     pub zero_copy: bool,
-    /// When KMS had the update ready, in microseconds; zero where unknown.
+    /// When the update was ready for KMS, in microseconds: its commit made
+    /// and its drawing finished on the GPU, as its buffer's fences said
+    /// ([`crate::session::Drawing`]); zero where unknown. A GPU's drawing
+    /// counts here alone: the commit returns while the GPU still draws.
     pub kms_ready_time_us: i64,
     /// The refresh rate the output reported with it, in millihertz; zero
     /// where it reported none.
@@ -682,7 +688,8 @@ mod tests {
     use proptest::prelude::{ProptestConfig, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        FrameClock, Presentation, State, Target, divide_rounded, extrapolate_next_interval_boundary,
+        FrameClock, MARGIN_CONSTANT_US, Presentation, State, Target, divide_rounded,
+        extrapolate_next_interval_boundary,
     };
 
     const SIXTY: u32 = 60_000;
@@ -718,6 +725,89 @@ mod tests {
             shown,
         );
         (target, shown)
+    }
+
+    /// A frame through a display that waits for the buffer's fences, as
+    /// KMS waits for its implicit ones: dispatched at the clock's time, its
+    /// commit made `cpu_us` later, its drawing finished on the GPU `gpu_us`
+    /// later, and latched at the first vertical blank of the grid from
+    /// `grid_us` whose blanking period (`vblank_us`) begins after both.
+    /// Told to the clock as the session tells it -- the commit as the flip,
+    /// the later of the two as KMS being ready --; returns the target and
+    /// the presentation time.
+    fn run_fenced_frame(
+        clock: &mut FrameClock,
+        grid_us: i64,
+        vblank_us: i64,
+        cpu_us: i64,
+        gpu_us: i64,
+    ) -> (Target, i64) {
+        let at = clock.ready_time().unwrap();
+        let target = clock.dispatch(at).unwrap();
+        clock.record_flip_time(at + cpu_us);
+        let ready = at + cpu_us.max(gpu_us);
+        let shown = extrapolate_next_interval_boundary(
+            grid_us,
+            ready + vblank_us,
+            clock.refresh_interval_us(),
+        );
+        clock.notify_presented(
+            &Presentation {
+                kms_ready_time_us: ready,
+                ..flip(shown)
+            },
+            shown,
+        );
+        (target, shown)
+    }
+
+    /// Runs `frames` frames of an animation -- each asks for the next as it
+    /// is shown -- through [`run_fenced_frame`] on a grid from 0, and
+    /// returns, for each after the first `settle`, its target, when it
+    /// was dispatched and when it was shown.
+    fn animate(
+        clock: &mut FrameClock,
+        frames: usize,
+        settle: usize,
+        (vblank_us, cpu_us, gpu_us): (i64, i64, i64),
+    ) -> Vec<(Option<i64>, i64, i64)> {
+        clock.schedule_update(0);
+        let mut runs = Vec::new();
+        for index in 0..frames {
+            let at = clock.ready_time().unwrap();
+            let (target, shown) = run_fenced_frame(clock, 0, vblank_us, cpu_us, gpu_us);
+            if index >= settle {
+                runs.push((target.presentation_time_us, at, shown));
+            }
+            clock.schedule_update(shown);
+        }
+        runs
+    }
+
+    #[test]
+    fn a_frame_the_gpu_draws_longer_than_the_cpu_commits_is_dispatched_for_its_drawing() {
+        // The test laptop's panel and the overview's frames (laptopdelivery,
+        // 2026-12-22): 60.038 Hz, a blanking period of 0.67 ms, 0.2 ms to
+        // the commit and 2.62 ms of drawing on the GPU.
+        let mut clock = FrameClock::new(60_038, 670);
+        let interval = clock.refresh_interval_us();
+        let runs = animate(&mut clock, 600, 3, (670, 200, 2620));
+        for (target, at, shown) in runs {
+            // Every frame is shown at the blank it was aimed at, one
+            // refresh after the one before: the full rate.
+            assert_eq!(target, Some(shown));
+            assert_eq!(shown % interval, 0);
+            // Dispatched before it by its drawing, the blank and the
+            // constant margin at least: Clutter's deadline arithmetic.
+            assert!(
+                shown - at >= 2620 + 670 + MARGIN_CONSTANT_US,
+                "dispatched {} us before its blank",
+                shown - at
+            );
+        }
+        // The estimate holds the GPU's time.
+        assert!(clock.max_update_time_estimate_us().unwrap() >= 2620 + 670 + MARGIN_CONSTANT_US);
+        assert_eq!(clock.max_update_duration_us, 2620);
     }
 
     #[test]
@@ -1242,6 +1332,36 @@ mod tests {
                 last_shown = shown;
                 clock.schedule_update(shown);
                 prop_assert!(clock.ready_time().is_some());
+            }
+        }
+
+        /// Whatever the GPU's drawing takes, up to what one refresh holds
+        /// beside the blank and the margin, an animation settles at the
+        /// full rate: every frame is dispatched before its blank by its
+        /// drawing, the blank and the margin, and shown at the blank it
+        /// was aimed at, one refresh after the frame before.
+        #[test]
+        fn frames_drawn_on_the_gpu_are_shown_at_every_blank(
+            rate in proptest::sample::select(vec![50_000_u32, 60_000, 60_038, 75_000, 120_000, 144_000]),
+            vblank in 0_i64..900,
+            cpu in 20_i64..1000,
+            share in 0_i64..1000,
+        ) {
+            let interval = FrameClock::new(rate, 0).refresh_interval_us();
+            // The GPU's time, from nothing to all one refresh leaves after
+            // the blank, the margin and a millisecond of the margin's rise.
+            let room = interval - vblank - 2 * MARGIN_CONSTANT_US;
+            let gpu = room * share / 1000;
+            let mut clock = FrameClock::new(rate, vblank);
+            let runs = animate(&mut clock, 120, 3, (vblank, cpu, gpu));
+            let mut last = None;
+            for (target, at, shown) in runs {
+                prop_assert_eq!(target, Some(shown));
+                prop_assert!(shown - at >= cpu.max(gpu) + vblank + MARGIN_CONSTANT_US);
+                if let Some(last) = last {
+                    prop_assert_eq!(shown, last + interval);
+                }
+                last = Some(shown);
             }
         }
 

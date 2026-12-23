@@ -68,15 +68,32 @@ pub fn udmabuf_create(
     )
 }
 
+/// The fences of `buffer`'s writers -- a GPU drawing into it -- which a
+/// reader of it waits for, a display scanning it out among them, as one
+/// sync file, close-on-exec (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE` with
+/// `DMA_BUF_SYNC_READ`, Linux 6.0): [`crate::sync_file::state`] says when
+/// they signalled. A buffer no device writes has the kernel's stub fence,
+/// signalled for good.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a descriptor that is no
+/// DMA-BUF.
+pub fn export_write_fences(buffer: impl AsFd) -> Result<OwnedFd, Errno> {
+    raw::dmabuf::export_sync_file(buffer.as_fd(), raw::dmabuf::SYNC_READ)
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs::File;
+    #[cfg(feature = "kms")]
+    use std::os::fd::OwnedFd;
     use std::os::unix::fs::FileExt as _;
 
     use atomos_syscall_process::Errno;
 
     use crate::fs::{self, AtFlags, FileType, MemfdFlags, SealFlags, SeekFrom, StatxFlags};
-    use crate::raw::dmabuf::{UDMABUF_CREATE, UdmabufCreate};
+    use crate::raw::dmabuf::{EXPORT_SYNC_FILE, ExportSyncFile, UDMABUF_CREATE, UdmabufCreate};
 
     /// A memfd of `size` bytes, sealed against shrinking: what udmabuf
     /// takes.
@@ -88,6 +105,12 @@ mod tests {
         memfd.set_len(size).expect("its size");
         fs::fcntl_add_seals(&memfd, SealFlags::SHRINK).expect("sealed");
         memfd
+    }
+
+    /// A DMA-BUF of `size` bytes of a memfd's pages: one no device writes.
+    #[cfg(feature = "kms")]
+    pub(crate) fn udmabuf(size: u64) -> OwnedFd {
+        super::udmabuf_create(device(), pages(size), 0, size).expect("a DMA-BUF")
     }
 
     /// `/dev/udmabuf`, which the build machines give the group `kvm` the
@@ -107,6 +130,33 @@ mod tests {
         assert_eq!(size_of::<UdmabufCreate>(), 24);
         assert_eq!(std::mem::offset_of!(UdmabufCreate, offset), 8);
         assert_eq!(UDMABUF_CREATE, 0x4018_7542);
+        // linux/dma-buf.h: the flags and the descriptor, and
+        // _IOWR('b', 2, ...) of their size.
+        assert_eq!(size_of::<ExportSyncFile>(), 8);
+        assert_eq!(EXPORT_SYNC_FILE, 0xc008_6202);
+    }
+
+    /// Needs a kernel with sync files (`CONFIG_SYNC_FILE`), which the build
+    /// VMs' cloud kernel lacks: the `kms` feature's machine (decision 0157).
+    #[cfg(feature = "kms")]
+    #[test]
+    fn a_dmabuf_hands_its_writers_fences_close_on_exec() {
+        let fences = super::export_write_fences(udmabuf(4096)).expect("its sync file");
+        // The kernel makes it close-on-exec.
+        assert!(
+            crate::io::fcntl_getfd(&fences)
+                .expect("its flags")
+                .contains(crate::io::FdFlags::CLOEXEC)
+        );
+    }
+
+    #[test]
+    fn a_descriptor_that_is_no_dmabuf_has_no_writers_fences() {
+        let memfd = pages(4096);
+        assert_eq!(
+            super::export_write_fences(&memfd).map(drop),
+            Err(Errno::NOTTY)
+        );
     }
 
     #[test]
