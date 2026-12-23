@@ -446,7 +446,7 @@ pub(crate) fn field<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a s
             continue;
         }
         let value = value.trim();
-        return super::basic_string(value)
+        return super::plain_string(value)
             .or_else(|| ["true", "false"].contains(&value).then_some(value));
     }
     None

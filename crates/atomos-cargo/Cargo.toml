@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, and the features cargo resolves in each build root as the CI's driver writes them down -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate and the CI's driver both read with"
+description = "Cargo's files as the workspace reads them -- a manifest, the lock and the configuration, `.cargo/config.toml`, on one small reading of TOML, and the features cargo resolves in each build root as the CI's driver writes them down -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the image programs' build and the CI's driver read with"
 
 [dependencies]
 thiserror = { workspace = true }
@@ -14,6 +14,10 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The baseline the build hands the configuration's reader (decision 0301),
+# which the tests hold it to; never a dependency, as the CI's driver links
+# this crate and nothing of the product (decision 0200).
+atomos-hardware = { workspace = true }
 # The readings of a manifest, of the lock and of the resolved features held
 # to every list and to any text (§7).
 proptest = { workspace = true }

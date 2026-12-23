@@ -874,7 +874,7 @@ can test.
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, and the features cargo resolves in each build root as the CI's driver writes them down -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate and the CI's driver both read with |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest, the lock and the configuration, `.cargo/config.toml`, on one small reading of TOML, and the features cargo resolves in each build root as the CI's driver writes them down -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the image programs' build and the CI's driver read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
@@ -973,7 +973,6 @@ can test.
 | `atomos-polkit-agent` | The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked |
 | `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
-| `atomos-cargo-configuration` | The workspace's one reader of Cargo's configuration, `.cargo/config.toml`: the keys the repository's configuration may hold, each read strictly and every other line refused, for the CI's deps stage and the image programs' build |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1480,16 +1479,6 @@ inherited from the workspace, each by the crate it is:
   and `atomos-compositor` on it: the loop waits on the kernel through
   `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
   Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
-- `atomos-cargo-configuration` depends on nothing of this project: the
-  one reader of Cargo's configuration, an allow-list of the keys the
-  repository uses, which `atomos-engine` reads the workspace's
-  `.cargo/config.toml` with for the image programs' compile, and
-  `atomos-ci`'s deps stage holds every such file of the index to
-  (decision 0149) -- a leaf, so that both may link it and the driver
-  still links nothing of the product. The processor baseline the build
-  holds the file to (decision 0301) is handed to it by `atomos-engine`,
-  never linked: `atomos-hardware` is a dev-dependency alone, which its
-  tests hold the reader to.
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), and on `atomos-error`, the form it says why it stops a
@@ -1498,14 +1487,21 @@ inherited from the workspace, each by the crate it is:
   `atomos-scan` share to work out their cache epochs (§5d rule 8), which
   take it as a build dependency.
 - `atomos-cargo` depends on nothing of this project: the workspace's one
-  reader of a manifest and of a `Cargo.lock`, the one reader and writer of
+  reading of the TOML of Cargo's files, its one reader of a manifest, of a
+  `Cargo.lock` and of Cargo's configuration, the one reader and writer of
   the resolved features, and FNV-1a (§5d rule 28) -- what the cache epochs
   read the workspace with, and what the CI's driver, shipping nothing,
   reads a fold's locks with (`cargo xtask fold locks`, [decision
-  0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
-  resolved features with (`cargo xtask features`). A leaf, so that the
-  driver reaches no crate of the product through it (the architecture
-  review's R9-4).
+  0252](docs/decisions/0252-folding-a-batch-three-way.md)), writes the
+  resolved features with (`cargo xtask features`) and holds every
+  configuration of Cargo's the index holds to (decision 0149). The
+  configuration's reader is an allow-list of the keys the repository uses,
+  which `atomos-engine` reads the workspace's `.cargo/config.toml` with for
+  the image programs' compile, held to the processor baseline (decision
+  0301) that `atomos-engine` hands it, never linked: `atomos-hardware` is
+  a dev-dependency alone, which its tests hold the reader to. A leaf, so
+  that the driver reaches no crate of the product through it (the
+  architecture review's R9-4).
 - `atomos-version` depends on nothing of this project a build links: every
   program says its version through it, PID 1 among them, so it carries
   nothing a program could not. Its build script reads the revision the
@@ -1525,8 +1521,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-output` and `atomos-error`, as every tool shows what it does
   and says its last word, on `atomos-syscall-process`, whose signals
   it notes and sends and whose children it reaps, on
-  `atomos-cargo-configuration`, by which its deps stage reads every
-  configuration of Cargo's, on `atomos-frametrace`,
+  `atomos-frametrace`,
   the desktop's fluidity harness, whose commands its `frametrace` task
   gives their grammar (decision 0225), on `atomos-cargo`, whose reader
   of a lock a fold's merge of one reads each side with and whose writer of
@@ -2083,7 +2078,7 @@ over the files the index holds). For rule 4, the `deps` stage's graph job
 (`atomos-ci`) parses both manifests and fails a `[patch]` or `[replace]`
 table there in any spelling TOML allows; holds every configuration Cargo
 reads beneath the root to the keys the repository uses, by the one reader
-of Cargo's configuration (`atomos-cargo-configuration`, an allow-list: a
+of Cargo's configuration (`atomos-cargo`'s `configuration`, an allow-list: a
 `paths` override, a `[source]` replacement, an `include` of another file
 and any key Cargo learns later are refused, and Cargo is not asked what it
 resolves under one); and fails a package of either lock built from a

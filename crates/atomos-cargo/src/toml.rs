@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The part of TOML that Cargo's manifests and lock file are written in,
-//! read into statements -- a table's header, or a key and its value -- for
-//! [`crate::manifest`] and [`crate::lock`].
+//! The part of TOML that Cargo's files are written in, read into
+//! statements -- a table's header, or a key and its value -- for
+//! [`crate::manifest`] and [`crate::lock`], and as a value's strings for
+//! [`crate::configuration`] and the image programs' build, which read
+//! their files line by line ([`plain_string`], [`plain_strings`]): the
+//! workspace's one reading of the TOML of Cargo's files.
 //!
 //! It is a reading of what those files say, not a TOML parser: it knows
 //! strings of all four kinds, comments, keys bare, quoted and dotted, and
 //! values that span lines inside their brackets, and it hands a value over
 //! as its tokens for the reader that asked to take apart. Whatever it
 //! cannot place is an [`Error`] naming the line, never a guess: a value
-//! read past would leave a crate out of an epoch (decision 0159).
+//! read past would leave a crate out of an epoch (decision 0159). An
+//! escape it does not read as cargo reads it -- `\u`, `\b`, any but `\n`,
+//! `\t`, `\"`, `\\` and a line-ending backslash -- is such a line too:
+//! read past, a string would say one thing here and another to cargo.
 
 /// A line of a Cargo file this reading cannot be sure of.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -225,6 +231,44 @@ pub(crate) fn inline(value: &[Token]) -> Option<Vec<(Vec<&str>, &[Token])>> {
     Some(pairs)
 }
 
+/// The string `value` is -- a value on one line, as a line-by-line reader
+/// takes it after its key, in the one spelling cargo writes such a value
+/// in: one basic string, `"..."`, with no escape and nothing after it -- or
+/// none for anything else. Without an escape, the string is what the file
+/// spells between its quotes, which this hands back.
+#[must_use]
+pub fn plain_string(value: &str) -> Option<&str> {
+    if value.contains(['\\', '\n']) {
+        return None;
+    }
+    let inner = value.strip_prefix('"')?.strip_suffix('"')?;
+    let tokens = tokens(value).ok()?;
+    match tokens.as_slice() {
+        [(Token::Text(text), _)] if text == inner => Some(inner),
+        _ => None,
+    }
+}
+
+/// The strings `value` is -- a value on one line, in the one spelling cargo
+/// writes such a value in: an array of basic strings, each without an
+/// escape, nothing after it, `["a", "b"]` -- or none for anything else.
+#[must_use]
+pub fn plain_strings(value: &str) -> Option<Vec<String>> {
+    if value.contains(['\\', '\n', '\'']) || !value.starts_with('[') || !value.ends_with(']') {
+        return None;
+    }
+    let tokens: Vec<Token> = tokens(value)
+        .ok()?
+        .into_iter()
+        .map(|(token, _)| token)
+        .collect();
+    let texts = strings(&tokens)?;
+    // With no literal string in it, each string is a basic one, between two
+    // of the value's double quotes.
+    (value.matches('"').count() == 2 * texts.len())
+        .then(|| texts.into_iter().map(str::to_owned).collect())
+}
+
 /// The tokens of `text`, each with its line, counting from one.
 fn tokens(text: &str) -> Result<Vec<(Token, usize)>, Error> {
     let lines: Vec<&str> = text.lines().collect();
@@ -296,9 +340,11 @@ fn tokens(text: &str) -> Result<Vec<(Token, usize)>, Error> {
                                     }
                                 }
                                 Some(escaped @ ('"' | '\\')) => read.push(escaped),
-                                Some(other) => {
-                                    read.push('\\');
-                                    read.push(other);
+                                Some(_) => {
+                                    return Err(refused(
+                                        line,
+                                        "a string with an escape this reading does not read",
+                                    ));
                                 }
                                 None => break,
                             }
@@ -393,6 +439,53 @@ mod tests {
         );
     }
 
+    /// Technique: equivalence partitioning of a value on one line -- a
+    /// basic string, a literal one, one with a comment after it, with an
+    /// escape, of a long kind, with more after it, an array of them, with a
+    /// trailing comma, and any other shape. Oracle: TOML as cargo reads and
+    /// writes it -- the string handed back where it is one basic string
+    /// without an escape, spelt as cargo writes it, and none otherwise.
+    #[test]
+    fn a_plain_value_is_read_as_its_one_string_or_strings_and_nothing_else() {
+        for (value, read) in [
+            ("\"run --quiet\"", Some("run --quiet")),
+            ("\"it's\"", Some("it's")),
+            ("'x'", None),
+            ("\"x\" # a comment", None),
+            ("\"\"", Some("")),
+            ("\"a\\\"b\"", None),
+            ("\"\"\"x\"\"\"", None),
+            ("'''x'''", None),
+            ("\"x\" \"y\"", None),
+            ("\"x\"y", None),
+            ("\"x", None),
+            ("x", None),
+            ("[\"x\"]", None),
+            ("", None),
+        ] {
+            assert_eq!(super::plain_string(value), read, "{value}");
+        }
+        for (value, read) in [
+            (
+                "[\"-C\", \"target-cpu=x\"]",
+                Some(vec!["-C", "target-cpu=x"]),
+            ),
+            ("[\"-C\", 'target-cpu=x']", None),
+            ("[\"a\"] # a comment", None),
+            ("[\"a\",]", Some(vec!["a"])),
+            ("[]", Some(vec![])),
+            ("[\"a\\\"\"]", None),
+            ("[\"a\" \"b\"]", None),
+            ("[\"a]", None),
+            ("[a]", None),
+            ("\"a\"", None),
+        ] {
+            let read: Option<Vec<String>> =
+                read.map(|texts| texts.into_iter().map(str::to_owned).collect());
+            assert_eq!(super::plain_strings(value), read, "{value}");
+        }
+    }
+
     #[test]
     fn a_value_is_taken_apart_only_in_the_shape_asked_for() {
         let value = |text: &str| -> Vec<Token> {
@@ -404,9 +497,21 @@ mod tests {
         assert_eq!(string(&value("\"x\"")), Some("x"));
         assert_eq!(string(&value("4")), None);
         assert_eq!(string(&value("\"a\\nb\\tc\"")), Some("a\nb\tc"));
-        // Any other escape is kept as written: a reading that knew no
-        // Unicode escapes would otherwise make up a character.
-        assert_eq!(string(&value("\"\\u0041 \\e\"")), Some("\\u0041 \\e"));
+        // Any other escape is refused by its line: kept as written, the
+        // string would say `\u0041` where cargo reads `A`.
+        for escaped in ["\"\\u0041\"", "\"\\e\"", "\"\\r\"", "\"\"\"\\b\"\"\""] {
+            let refused = statements(&format!("[package]\nkey = {escaped}\n")).expect_err(escaped);
+            assert_eq!(
+                (refused.line, refused.form),
+                (2, "a string with an escape this reading does not read"),
+                "{escaped}"
+            );
+        }
+        assert_eq!(
+            string(&value("'\\u0041'")),
+            Some("\\u0041"),
+            "a literal string has no escapes"
+        );
         assert_eq!(
             string(&value("\"\"\"x \\\n\n   y\"\"\"")),
             Some("x y"),

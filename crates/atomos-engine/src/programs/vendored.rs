@@ -159,7 +159,7 @@ pub fn read(text: &str) -> Result<Vec<Locked>, Malformed> {
             (None, "version") if !versioned => return Err(Malformed::Version(value.to_owned())),
             (Some(_), "dependencies") if value == "[" => begun = Some(number),
             (Some(fields), "name" | "version" | "source" | "checksum") => {
-                let quoted = super::basic_string(value).ok_or(Malformed::Line(number))?;
+                let quoted = super::plain_string(value).ok_or(Malformed::Line(number))?;
                 if fields.insert(key, quoted).is_some() {
                     return Err(Malformed::Line(number));
                 }
@@ -185,7 +185,7 @@ fn dependency(line: &str) -> bool {
     let Some(named) = line
         .strip_prefix(' ')
         .and_then(|line| line.strip_suffix(','))
-        .and_then(super::basic_string)
+        .and_then(super::plain_string)
     else {
         return false;
     };

@@ -54,12 +54,12 @@
 //! A setting the workspace needs beyond these is added here, on purpose,
 //! with what it may say -- never passed on unread.
 //!
-//! [`basic_string`] is the one reading of TOML's basic string for the
-//! workspace's Cargo files, which `atomos-engine`'s readers of the
-//! toolchain's pin, the lock and the members' manifest take too.
+//! Each line is held to the one spelling the repository writes it in; its
+//! strings are read by the crate's one reading of TOML
+//! ([`crate::toml::plain_string`], [`crate::toml::plain_strings`]), as the
+//! manifests and the lock are.
 
-#![forbid(unsafe_code)]
-#![warn(missing_docs)]
+use crate::toml::{plain_string, plain_strings};
 
 /// The table of the target's settings, as the file heads it.
 const TARGET_TABLE: &str = "[target.x86_64-unknown-linux-gnu]";
@@ -242,16 +242,16 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
                 table = Table::Alias;
                 line
             }
-            (Table::Alias, Some((XTASK, value))) if basic_string(value) == Some(XTASK_COMMAND) => {
+            (Table::Alias, Some((XTASK, value))) if plain_string(value) == Some(XTASK_COMMAND) => {
                 XTASK
             }
             (Table::Target, Some(("rustflags", value))) => {
-                settings.rustflags = strings(value).ok_or_else(unpassed)?;
+                settings.rustflags = plain_strings(value).ok_or_else(unpassed)?;
                 rustflags(&settings.rustflags, number, processor)?;
                 "rustflags"
             }
             (Table::Env, Some((CFLAGS, value))) => {
-                let flags = basic_string(value).ok_or_else(unpassed)?;
+                let flags = plain_string(value).ok_or_else(unpassed)?;
                 for flag in flags.split(' ') {
                     held(flag, &C_FLAGS, number, processor)?;
                 }
@@ -292,18 +292,6 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
         });
     }
     Ok(settings)
-}
-
-/// The string `value` is, written as TOML's basic string without an escape
-/// -- every string the workspace's Cargo files and a release's manifest are
-/// read for -- or none for anything else, an escape among it: nothing is
-/// read one way here and another by cargo.
-#[must_use]
-pub fn basic_string(value: &str) -> Option<&str> {
-    value
-        .strip_prefix('"')?
-        .strip_suffix('"')
-        .filter(|inner| !inner.contains(['"', '\\']))
 }
 
 impl Settings {
@@ -382,29 +370,6 @@ fn held(flag: &str, allowed: &[&str], line: usize, processor: Processor) -> Resu
         });
     }
     Ok(())
-}
-
-/// The strings `value` is, an array of [`basic_string`]s on one line, a comma
-/// between each two: none for anything else.
-#[must_use]
-pub fn strings(value: &str) -> Option<Vec<String>> {
-    let mut rest = value.strip_prefix('[')?.strip_suffix(']')?.trim();
-    let mut strings = Vec::new();
-    while !rest.is_empty() {
-        let inner = rest.strip_prefix('"')?;
-        let end = inner.find('"')?;
-        strings.push(basic_string(&rest[..end + 2])?.to_owned());
-        rest = inner[end + 1..].trim_start();
-        if let Some(after) = rest.strip_prefix(',') {
-            rest = after.trim_start();
-            if rest.is_empty() {
-                return None;
-            }
-        } else if !rest.is_empty() {
-            return None;
-        }
-    }
-    Some(strings)
 }
 
 #[cfg(test)]
@@ -645,10 +610,6 @@ mod tests {
             ),
             ("[target.x86_64-unknown-linux-gnu] # a comment\n", 1),
             (
-                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", ]\n",
-                2,
-            ),
-            (
                 "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\" \"a\"]\n",
                 2,
             ),
@@ -694,6 +655,12 @@ mod tests {
             ),
             (
                 "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\"]\n",
+                "-C",
+            ),
+            // A trailing comma is TOML's, read as cargo reads it: the flag
+            // alone is what is refused.
+            (
+                "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", ]\n",
                 "-C",
             ),
             (

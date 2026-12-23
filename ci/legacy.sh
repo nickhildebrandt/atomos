@@ -1445,7 +1445,7 @@ check_dependency_direction() {
         # And Debian's own formats -- the archive's index and release file,
         # relationships, versions, dpkg's status, a package's members --
         # read by the one reader of each (decision 0273).
-        "atomos-engine: atomos-cargo-configuration atomos-accounts atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init"
+        "atomos-engine: atomos-cargo atomos-accounts atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
         "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
@@ -1695,13 +1695,14 @@ check_dependency_direction() {
         # fluidity harness, whose commands its `frametrace` task gives their
         # grammar, as every tool of the project lives in the CI folder
         # (decision 0225). A fold's locks and the resolved features read
-        # and written with atomos-cargo, a leaf (R9-4). No crate of the
+        # and written, and every configuration of Cargo's held, with
+        # atomos-cargo, a leaf (R9-4). No crate of the
         # product: the commit-msg hook builds it from a tree whose product
         # may not build (decision 0059). Nothing depends on it but cargo
         # xtask. And dpkg's status, which its preflight reads the host's
         # tools from, by the one reader of it (decision 0273): a pure leaf, as
         # atomos-conformance.
-        "atomos-ci: atomos-cargo atomos-cargo-configuration atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace atomos-debian"
+        "atomos-ci: atomos-cargo atomos-conformance atomos-error atomos-output atomos-syscall-process atomos-frametrace atomos-debian"
         # The repository's rules as pure functions over a tree (decision
         # 0200): a leaf, read by the driver and by nothing shipped.
         "atomos-conformance:"
@@ -1879,13 +1880,11 @@ check_dependency_direction() {
         # closures on the one dependency model's engine (decision 0159),
         # over the workspace as atomos-cargo reads it.
         "atomos-epoch: atomos-cargo atomos-graph atomos-error"
-        # Cargo's files read -- a manifest, the lock, the resolved features
-        # -- the resolved features written, and FNV-1a (R9-4): a leaf, which
-        # the cache epochs' crate and the CI's driver both read with.
+        # Cargo's files read -- a manifest, the lock, the configuration, the
+        # resolved features -- the resolved features written, and FNV-1a
+        # (R9-4): a leaf, which the cache epochs' crate, the image programs'
+        # build and the CI's driver read with.
         "atomos-cargo:"
-        # The one reader of Cargo's configuration: a leaf, which the image
-        # programs' build and the CI's deps stage both read with.
-        "atomos-cargo-configuration:"
         # What every program says to --version (decision 0068): a leaf, so
         # that every program may say it; its build script alone reads the
         # revision the tooling states, through atomos-revision -- only ever a

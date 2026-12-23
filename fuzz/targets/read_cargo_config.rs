@@ -21,9 +21,9 @@ fn exercise(data: &[u8]) {
         return;
     };
     let baseline = atomos_hardware::level::BASELINE.word();
-    let held = atomos_cargo_configuration::Processor::Baseline(baseline);
-    let keys = atomos_cargo_configuration::read(text, atomos_cargo_configuration::Processor::Any);
-    let Ok(settings) = atomos_cargo_configuration::read(text, held) else {
+    let held = atomos_cargo::configuration::Processor::Baseline(baseline);
+    let keys = atomos_cargo::configuration::read(text, atomos_cargo::configuration::Processor::Any);
+    let Ok(settings) = atomos_cargo::configuration::read(text, held) else {
         return;
     };
     assert_eq!(
@@ -62,7 +62,7 @@ fn exercise(data: &[u8]) {
         .collect::<Vec<_>>()
         .join("\n");
     assert_eq!(
-        atomos_cargo_configuration::read(&tables, held).ok(),
+        atomos_cargo::configuration::read(&tables, held).ok(),
         Some(settings),
         "what is written for cargo reads back as another setting"
     );

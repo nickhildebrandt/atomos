@@ -1,27 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Cargo's files as the workspace reads them, and the hash read with them:
-//! a manifest ([`manifest`]), the lock ([`lock`]), both on a small reading
-//! of TOML that refuses what it cannot place; the features cargo resolves
-//! in each build root, as the CI's driver writes them down and the cache
-//! epochs read them ([`resolved`]); and FNV-1a ([`fnv`]).
+//! a manifest ([`manifest`]), the lock ([`lock`]) and Cargo's configuration,
+//! `.cargo/config.toml` ([`configuration`]), each on the one small reading
+//! of TOML ([`toml`]) that refuses what it cannot place; the features cargo
+//! resolves in each build root, as the CI's driver writes them down and the
+//! cache epochs read them ([`resolved`]); and FNV-1a ([`fnv`]).
 //!
 //! A leaf, depending on nothing of this project (the architecture review's
 //! R9-4): the cache epochs' crate, `atomos-epoch`, reads the workspace with
 //! it beneath its closures on `atomos-graph`, and the CI's driver -- a fold
-//! of two locks, the resolved features' generator -- links it and no crate
-//! of the product, as decisions 0059 and 0200 have the driver build while
-//! the product does not. One reader of each file, one writer of the
-//! resolved features and one hash, for both (§5d rule 28).
+//! of two locks, the resolved features' generator, the holder of every
+//! configuration of Cargo's the index holds -- links it and no crate of the
+//! product, as decisions 0059 and 0200 have the driver build while the
+//! product does not; the image programs' build reads the workspace's
+//! configuration with it, told the processor baseline by its caller
+//! (decision 0301), never linked to it. One reader of each file, one
+//! writer of the resolved features and one hash, for all of them (§5d
+//! rule 28).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod configuration;
 pub mod fnv;
 pub mod lock;
 pub mod manifest;
 pub mod resolved;
-mod toml;
+pub mod toml;
 
 use std::path::PathBuf;
 
