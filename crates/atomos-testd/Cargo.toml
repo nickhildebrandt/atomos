@@ -22,8 +22,8 @@ atomos-confinement = { workspace = true }
 # systemd depends on it. And, by the feature `audit`, the TLS checker's
 # handshake (`tls::audit`), offered on its own terms (Q-249) at OpenSSL's
 # security level nought, and the facts of the certificates it meets: this
-# program alone enables it, which the `contract` stage holds (decision
-# 0074).
+# program alone enables it, which the `deps` stage's rule C-CRYPTO-2
+# holds (decision 0074).
 atomos-cryptography = { features = ["audit"], workspace = true }
 # DHCP's messages, read and written by the one codec the machine's client
 # speaks (decision 0137): the server a breaker and the prober run, and the
