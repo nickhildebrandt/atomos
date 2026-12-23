@@ -64,7 +64,7 @@ msgstr "ਕੱਟੋ(_t)"
 msgid "_Copy"
 msgstr "ਕਾਪੀ ਕਰੋ(_C)"
 
-msgid "Rena_me…"
+msgid "Rena_me"
 msgstr "…ਨਾਂ ਬਦਲੋ(_m)"
 
 msgid "Mo_ve to Trash"
@@ -73,7 +73,7 @@ msgstr "ਰੱਦੀ ਵਿੱਚ ਭੇਜੋ(_v)"
 msgid "_Restore From Trash"
 msgstr "ਰੱਦੀ ਵਿੱਚੋਂ ਮੁੜ-ਸਟੋਰ ਕਰੋ(_R)"
 
-msgid "_Delete Permanently…"
+msgid "_Delete Permanently"
 msgstr "…ਪੱਕੇ ਤੌਰ ਉੱਤੇ ਹਟਾਓ(_D)"
 
 msgid "_Star"
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "ਨਵਾਂ ਫੋਲਡਰ(_F)…"
+msgid "New _Folder"
+msgstr "ਨਵਾਂ ਫੋਲਡਰ(_F)"
 
 msgid "_Paste"
 msgstr "ਚੇਪੋ(_P)"
@@ -97,8 +97,8 @@ msgstr "ਚੇਪੋ(_P)"
 msgid "Select _All"
 msgstr "ਸਭ ਚੁਣੋ(_A)"
 
-msgid "Empty _Trash…"
-msgstr "…ਰੱਦੀ ਖਾਲੀ ਕਰੋ(_T)"
+msgid "Empty _Trash"
+msgstr "ਰੱਦੀ ਖਾਲੀ ਕਰੋ(_T)"
 
 msgid "Files"
 msgstr "ਫ਼ਾਇਲਾਂ"
@@ -124,7 +124,7 @@ msgstr "ਲਿਸਟ ਝਲਕ"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr "…ਰੱਦੀ ਨੂੰ ਖਾਲੀ ਕਰੋ(_E)"
 
 msgid "_Show Current Folder"
@@ -474,9 +474,6 @@ msgstr "ਰੱਦੀ ਨੂੰ ਖਾਲੀ ਕਰਨਾ ਹੈ?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "ਰੱਦੀ 'ਚੋਂ ਸਭ ਆਈਟਮਾਂ ਨੂੰ ਪੱਕੇ ਤੌਰ ਉੱਤੇ ਹਟਾਇਆ ਜਾਵੇਗਾ"
-
-msgid "Empty _Trash"
-msgstr "ਰੱਦੀ ਖਾਲੀ ਕਰੋ(_T)"
 
 msgid "Emptying Trash"
 msgstr "ਰੱਦੀ ਖਾਲੀ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ"

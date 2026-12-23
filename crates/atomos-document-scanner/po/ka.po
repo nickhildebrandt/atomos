@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "გვერდების _გადალაგება…"
+msgid "_Reorder Pages"
+msgstr "გვერდების _გადალაგება"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -448,8 +448,8 @@ msgstr "ერთი გვერდის სკანირება"
 msgid "Scan Multiple Pages"
 msgstr "ერთზე მეტი გვერდის სკანირება"
 
-msgid "Save As…"
-msgstr "შენახვა, როგორც…"
+msgid "Save As"
+msgstr "შენახვა, როგორც"
 
 msgid "_Save"
 msgstr "_შენახვა"

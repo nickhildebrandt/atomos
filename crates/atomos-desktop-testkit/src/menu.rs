@@ -14,7 +14,8 @@
 //! - a row of controls drawn in it (a `custom` item: the zoom row) is the
 //!   view row, the first group's one item, and is no item of the count: it
 //!   has buttons, each with its own tooltip and name, not a label;
-//! - every item has an access key, and Preferences has no ellipsis;
+//! - every item has an access key (and a label as every command's is,
+//!   [`crate::label`]);
 //! - no item quits or closes, which keys and the window's controls do;
 //! - no item is a setting -- a radio item or an action with a state --
 //!   which belongs in Preferences or beside the content;
@@ -231,11 +232,6 @@ fn judged(window: &gtk::Window, groups: &[Vec<Item>]) -> Vec<String> {
         if item.targeted || stateful(window, &item.action) {
             found.push(format!(
                 "{name:?} is a setting, which belongs in Preferences or beside the content"
-            ));
-        }
-        if item.action == PREFERENCES && (name.ends_with('\u{2026}') || name.ends_with("...")) {
-            found.push(format!(
-                "{name:?} has an ellipsis, which Preferences has not"
             ));
         }
     }

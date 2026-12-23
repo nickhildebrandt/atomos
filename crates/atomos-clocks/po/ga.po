@@ -104,13 +104,13 @@ msgstr ""
 msgid "_Add Stopwatch"
 msgstr ""
 
-msgid "_Edit…"
+msgid "_Edit"
 msgstr ""
 
 msgid "_Copy Laps"
 msgstr ""
 
-msgid "_Export Laps…"
+msgid "_Export Laps"
 msgstr ""
 
 msgid "_Delete"

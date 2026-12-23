@@ -64,8 +64,8 @@ msgstr "_Iseci"
 msgid "_Copy"
 msgstr "_Kopiraj"
 
-msgid "Rena_me…"
-msgstr "Prei_menuj…"
+msgid "Rena_me"
+msgstr "Prei_menuj"
 
 msgid "Mo_ve to Trash"
 msgstr "Pre_mesti u smeće"
@@ -73,8 +73,8 @@ msgstr "Pre_mesti u smeće"
 msgid "_Restore From Trash"
 msgstr "_Vrati iz smeća"
 
-msgid "_Delete Permanently…"
-msgstr "_Trajno obriši…"
+msgid "_Delete Permanently"
+msgstr "_Trajno obriši"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Nova _fascikla…"
+msgid "New _Folder"
+msgstr "Nova _fascikla"
 
 msgid "_Paste"
 msgstr "_Ubaci"
@@ -97,8 +97,8 @@ msgstr "_Ubaci"
 msgid "Select _All"
 msgstr "Izaberi _sve"
 
-msgid "Empty _Trash…"
-msgstr "Iz_baci smeće…"
+msgid "Empty _Trash"
+msgstr "Izbaci sme_će"
 
 msgid "Files"
 msgstr "Datoteke"
@@ -124,8 +124,8 @@ msgstr "Prikaži kao spisak"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Izbaci s_meće…"
+msgid "_Empty Trash"
+msgstr "Izbaci s_meće"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -501,9 +501,6 @@ msgstr "Da izbacim smeće?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Sve stavke iz smeća će biti trajno obrisane"
-
-msgid "Empty _Trash"
-msgstr "Izbaci sme_će"
 
 msgid "Emptying Trash"
 msgstr "Praznim smeće"

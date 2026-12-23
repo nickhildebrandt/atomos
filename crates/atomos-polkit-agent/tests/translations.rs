@@ -71,6 +71,11 @@ fn a_listed_language_leaves_nothing_unlisted_untranslated() {
     assert_eq!(catalogues().incomplete_languages(), Vec::<String>::new());
 }
 
+#[test]
+fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
+    assert_eq!(catalogues().ellipsized_commands(), Vec::<String>::new());
+}
+
 /// The crate's `po/` directory, read against the template its sources make
 /// once, before any test reads it -- and under blessing written then.
 fn catalogues() -> &'static Catalogues {
@@ -86,10 +91,13 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR"));
     let data = directory.join("data");
     let mut template = Template::new(messages::DOMAIN);
-    template.interface_definitions(&data.join("ui"))?.messages(
-        "the model's messages",
-        atomos_polkit_agent_model::text::messages(),
-        atomos_polkit_agent_model::text::note,
-    )?;
+    template
+        .interface_definitions(&data.join("ui"))?
+        .messages(
+            "the model's messages",
+            atomos_polkit_agent_model::text::messages(),
+            atomos_polkit_agent_model::text::note,
+        )?
+        .labels("the agent's labels", messages::LABELS)?;
     Catalogues::load(&directory.join("po"), &template, Mode::asked())
 }

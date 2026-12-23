@@ -41,11 +41,11 @@ msgstr "Katta matn"
 msgid "High Contrast"
 msgstr "Yuqori kontrast"
 
-msgid "Power Off…"
-msgstr "O’chirish…"
+msgid "Power Off"
+msgstr "O’chirish"
 
-msgid "Restart…"
-msgstr "Qayta ishga tushirish…"
+msgid "Restart"
+msgstr "Qayta ishga tushirish"
 
 msgctxt "title"
 msgid "Power Off"

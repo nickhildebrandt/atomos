@@ -64,8 +64,8 @@ msgstr "_Leikkaa"
 msgid "_Copy"
 msgstr "_Kopioi"
 
-msgid "Rena_me…"
-msgstr "Nime_ä uudelleen…"
+msgid "Rena_me"
+msgstr "Nime_ä uudelleen"
 
 msgid "Mo_ve to Trash"
 msgstr "Siirrä _roskakoriin"
@@ -73,8 +73,8 @@ msgstr "Siirrä _roskakoriin"
 msgid "_Restore From Trash"
 msgstr "_Palauta roskakorista"
 
-msgid "_Delete Permanently…"
-msgstr "_Poista pysyvästi…"
+msgid "_Delete Permanently"
+msgstr "_Poista pysyvästi"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Uusi _kansio…"
+msgid "New _Folder"
+msgstr "Uusi _kansio"
 
 msgid "_Paste"
 msgstr "L_iitä"
@@ -97,8 +97,8 @@ msgstr "L_iitä"
 msgid "Select _All"
 msgstr "Valitse _kaikki"
 
-msgid "Empty _Trash…"
-msgstr "Tyhjennä _roskakori…"
+msgid "Empty _Trash"
+msgstr "Tyhjennä _roskakori"
 
 msgid "Files"
 msgstr "Tiedostot"
@@ -124,8 +124,8 @@ msgstr "Luettelonäkymä"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Tyhjennä _roskakori…"
+msgid "_Empty Trash"
+msgstr "Tyhjennä _roskakori"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -489,9 +489,6 @@ msgstr "Tyhjennetäänkö roskakori?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Kaikki roskakorin kohteet poistetaan pysyvästi"
-
-msgid "Empty _Trash"
-msgstr "Tyhjennä _roskakori"
 
 msgid "Emptying Trash"
 msgstr "Tyhjennetään roskakoria"

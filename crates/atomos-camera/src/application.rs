@@ -29,7 +29,7 @@ pub static PROGRAM: Program = Program {
     identifier: SCHEMA,
     name: messages::CAMERA.identifier,
     summary: messages::SUMMARY.identifier,
-    about: messages::ABOUT.identifier,
+    about: messages::ABOUT,
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,

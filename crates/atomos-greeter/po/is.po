@@ -42,11 +42,11 @@ msgstr "Stór texti"
 msgid "High Contrast"
 msgstr "Mikil birtuskil"
 
-msgid "Power Off…"
-msgstr "Slökkva..."
+msgid "Power Off"
+msgstr "Slökkva"
 
-msgid "Restart…"
-msgstr "Endurræsa…"
+msgid "Restart"
+msgstr "Endurræsa"
 
 msgctxt "title"
 msgid "Power Off"

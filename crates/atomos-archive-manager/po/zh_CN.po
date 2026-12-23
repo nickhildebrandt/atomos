@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "文件数"
 
-msgid "_New Archive…"
-msgstr "新建归档(_N)…"
+msgid "_New Archive"
+msgstr "新建归档(_N)"
 
-msgid "_Open…"
-msgstr "打开(_O)…"
+msgid "_Open"
+msgstr "打开(_O)"
 
-msgid "_Save As…"
-msgstr "另存为(_S)…"
+msgid "_Save As"
+msgstr "另存为(_S)"
 
 msgid "_Test Integrity"
 msgstr "测试完整性(_T)"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "打开"
 
-msgid "_Open With…"
-msgstr "打开方式(_O)…"
+msgid "_Open With"
+msgstr "打开方式(_O)"
 
 msgid "Open _Item Location"
 msgstr "打开项目位置(_I)"
 
-msgid "_Extract…"
-msgstr "提取(_E)…"
-
-msgid "_Rename…"
-msgstr "重命名(_R)…"
+msgid "_Rename"
+msgstr "重命名(_R)"
 
 msgid "Main Menu"
 msgstr "主菜单"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "提取文件"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "提取(_E)…"
+msgid "_Extract"
+msgstr "提取(_E)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -582,9 +579,6 @@ msgstr "新文件名(_N)："
 
 msgid "_New folder name:"
 msgstr "新文件夹名(_N)："
-
-msgid "_Rename"
-msgstr "重命名(_R)"
 
 msgid "Save"
 msgstr "保存"

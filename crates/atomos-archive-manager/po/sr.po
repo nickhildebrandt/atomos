@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Број датотека"
 
-msgid "_New Archive…"
-msgstr "_Нова архива…"
+msgid "_New Archive"
+msgstr "_Нова архива"
 
-msgid "_Open…"
-msgstr "_Отвори…"
+msgid "_Open"
+msgstr "_Отвори"
 
-msgid "_Save As…"
-msgstr "Сачувај _као…"
+msgid "_Save As"
+msgstr "Сачувај _као"
 
 msgid "_Test Integrity"
 msgstr "Про_вери целовитост"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Отвори"
 
-msgid "_Open With…"
-msgstr "Отвори _програмом…"
+msgid "_Open With"
+msgstr "Отвори _програмом"
 
 msgid "Open _Item Location"
 msgstr "Отвор_и путању ставке"
 
-msgid "_Extract…"
-msgstr "_Распакуј…"
-
-msgid "_Rename…"
-msgstr "_Преименуј…"
+msgid "_Rename"
+msgstr "_Преименуј"
 
 msgid "Main Menu"
 msgstr "Главни мени"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Распакуј датотеке"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Распакуј…"
+msgid "_Extract"
+msgstr "_Распакуј"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -593,9 +590,6 @@ msgstr "Нови назив _датотеке:"
 
 msgid "_New folder name:"
 msgstr "Нови назив _фасцикле:"
-
-msgid "_Rename"
-msgstr "_Преименуј"
 
 msgid "Save"
 msgstr "Сачувај"

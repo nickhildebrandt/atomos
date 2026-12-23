@@ -64,8 +64,8 @@ msgstr "_برش"
 msgid "_Copy"
 msgstr "_رونوشت"
 
-msgid "Rena_me…"
-msgstr "تغییر _نام…"
+msgid "Rena_me"
+msgstr "تغییر _نام"
 
 msgid "Mo_ve to Trash"
 msgstr "ا_نداختن در زباله‌دان"
@@ -73,8 +73,8 @@ msgstr "ا_نداختن در زباله‌دان"
 msgid "_Restore From Trash"
 msgstr "_بازگردانی از زباله‌دان"
 
-msgid "_Delete Permanently…"
-msgstr "_حذف همیشگی…"
+msgid "_Delete Permanently"
+msgstr "_حذف همیشگی"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_شاخهٔ جدید…"
+msgid "New _Folder"
+msgstr "_شاخهٔ جدید"
 
 msgid "_Paste"
 msgstr "_جای‌گذاری"
@@ -97,8 +97,8 @@ msgstr "_جای‌گذاری"
 msgid "Select _All"
 msgstr "گزینش _همه"
 
-msgid "Empty _Trash…"
-msgstr "تخلیهٔ _زباله‌دان…"
+msgid "Empty _Trash"
+msgstr "تخلیهٔ _زباله‌دان"
 
 msgid "Files"
 msgstr "پرونده‌ها"
@@ -124,8 +124,8 @@ msgstr "نمای سیاهه‌ای"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_خالی کردن زباله‌دان…"
+msgid "_Empty Trash"
+msgstr "_خالی کردن زباله‌دان"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -482,9 +482,6 @@ msgstr "خالی کردن زباله‌دان؟"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "همهٔ موارد داخل زباله‌دان برای همیشه حذف خواهند شد"
-
-msgid "Empty _Trash"
-msgstr "تخلیهٔ _زباله‌دان"
 
 msgid "Emptying Trash"
 msgstr "خالی کردن زباله‌دان"

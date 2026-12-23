@@ -37,6 +37,10 @@ impl DayPickerRow {
         let mut toggles = Vec::with_capacity(7);
         for day in Weekdays::ordered(words) {
             let name = &words.names[usize::from(day.to_monday_zero_offset().unsigned_abs())];
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a weekday's toggle shows the day's symbol, no command (ci/owners.tsv)"
+            )]
             let toggle =
                 gtk::ToggleButton::with_label(&messages::translated(Weekdays::symbol(day)));
             toggle.set_tooltip_text(Some(name));

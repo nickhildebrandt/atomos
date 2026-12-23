@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Número de archivos"
 
-msgid "_New Archive…"
-msgstr "_Nuevo archivador…"
+msgid "_New Archive"
+msgstr "_Nuevo archivador"
 
-msgid "_Open…"
-msgstr "_Abrir…"
+msgid "_Open"
+msgstr "_Abrir"
 
-msgid "_Save As…"
-msgstr "Guardar _como…"
+msgid "_Save As"
+msgstr "Guardar _como"
 
 msgid "_Test Integrity"
 msgstr "_Comprobar integridad"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Abrir"
 
-msgid "_Open With…"
-msgstr "Abrir c_on…"
+msgid "_Open With"
+msgstr "Abrir c_on"
 
 msgid "Open _Item Location"
 msgstr "Abrir la ub_icación del elemento"
 
-msgid "_Extract…"
-msgstr "_Extraer…"
-
-msgid "_Rename…"
-msgstr "_Renombrar…"
+msgid "_Rename"
+msgstr "_Renombrar"
 
 msgid "Main Menu"
 msgstr "Menú principal"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extraer archivos"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extraer…"
+msgid "_Extract"
+msgstr "_Extraer"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -582,9 +579,6 @@ msgstr "_Nombre del archivo nuevo:"
 
 msgid "_New folder name:"
 msgstr "_Nombre de carpeta nueva:"
-
-msgid "_Rename"
-msgstr "_Renombrar"
 
 msgid "Save"
 msgstr "Guardar"
