@@ -79,9 +79,6 @@ pub enum Outside {
     /// It asks systemd, over its private socket, which a confined `/run`
     /// and its address families keep from the unit: `systemctl reboot`.
     AsksTheManager,
-    /// It asks the kernel whether the clock is set (`atomos-time wait`):
-    /// `ProtectClock=` refuses even reading the kernel's state of the clock.
-    AsksTheClock,
     /// It reads the firmware's variables and the ESP, which
     /// `ProtectKernelTunables=` and the device policy keep from the unit:
     /// whether the version that runs is marked good, or on trial.
@@ -93,9 +90,6 @@ impl Outside {
     fn because(self) -> &'static str {
         match self {
             Self::AsksTheManager => "it asks systemd, which nothing in the sandbox reaches",
-            Self::AsksTheClock => {
-                "it asks the kernel whether the clock is set, which ProtectClock= keeps from it"
-            }
             Self::ReadsTheBootLoader => {
                 "it reads the firmware's variables and the ESP, which the sandbox keeps from it"
             }
@@ -131,11 +125,12 @@ mod tests {
                 .said("ExecStart")
                 .ends_with("\nExecStart=-+/usr/bin/true\n")
         );
-        for why in [Outside::AsksTheClock, Outside::ReadsTheBootLoader] {
-            let said = plain.clone().outside(why).said("ExecStart");
-            assert!(said.starts_with("# Outside the sandbox (+): it "), "{said}");
-            assert!(said.ends_with(".\nExecStart=+/usr/bin/true\n"), "{said}");
-        }
+        let said = plain
+            .clone()
+            .outside(Outside::ReadsTheBootLoader)
+            .said("ExecStart");
+        assert!(said.starts_with("# Outside the sandbox (+): it "), "{said}");
+        assert!(said.ends_with(".\nExecStart=+/usr/bin/true\n"), "{said}");
     }
 
     #[test]

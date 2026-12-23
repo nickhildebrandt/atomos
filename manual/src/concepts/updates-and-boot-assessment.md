@@ -210,10 +210,11 @@ one.
   ten minutes ahead, refuses it. With TLS 1.3 your side of the handshake
   ends first, so `atomos publish` learns of the refusal on its first read,
   and the machine's journal says why.
-- **Nothing is judged by a clock nobody set.** Before each push, the machine
-  asks whether its clock is set from a server that proved who it is, for
-  five minutes at most. If it is not, the push is refused: a version's
-  thirty days and the administrator's key are judged by that clock.
+- **Nothing is judged by a clock nobody set.** As each push arrives, the
+  machine asks whether its clock is set from a server that proved who it
+  is. If it is not, the push is refused: a version's thirty days and the
+  administrator's key are judged by that clock. Just after a start, a push
+  waits while the machine waits for its clock, five minutes at most.
 
 ## Related
 

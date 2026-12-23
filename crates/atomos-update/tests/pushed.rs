@@ -96,6 +96,7 @@ fn pushed_context(machine: &Machine) -> Context {
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
+        clocks: common::clocks(true),
     }
 }
 
@@ -103,13 +104,22 @@ fn pushed_context(machine: &Machine) -> Context {
 /// status, and the verdict the administrator's side read, or why it read
 /// none.
 fn pushed(machine: &Machine, slot: &str, served: Served) -> (u8, Result<Verdict, String>) {
-    let context = pushed_context(machine);
+    pushed_by(&pushed_context(machine), machine, slot, served)
+}
+
+/// The same, run in `context`.
+fn pushed_by(
+    context: &Context,
+    machine: &Machine,
+    slot: &str,
+    served: Served,
+) -> (u8, Result<Verdict, String>) {
     let (writer, administrator) = UnixStream::pair().expect("a pair");
     let answering = std::thread::spawn(move || {
         answered(&mut Conversation::new(administrator), &served)
             .map_err(|error| atomos_error::said(&error))
     });
-    let status = take(&machine.updater(), &context, slot, writer);
+    let status = take(&machine.updater(), context, slot, writer);
     (status, answering.join().expect("answered"))
 }
 
@@ -184,18 +194,19 @@ fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
 }
 
 #[test]
-fn nothing_is_judged_by_a_clock_not_set() {
-    // Decision 0098: the clock's unit found the clock not set
-    // within its five minutes -- the push is refused before anything of it
-    // is asked or judged, and nothing is written.
+fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arrives() {
+    // Decision 0098: the kernel does not say the clock is set as the push
+    // arrives -- it is refused before anything of it is asked or judged,
+    // and nothing is written. Technique: state transition, the clock unset
+    // then set on one machine. Oracle: the verdict and the slot's bytes.
     let machine = Machine::new(None);
-    std::fs::remove_file(machine.path("run/atomos-update-clock/synchronised")).expect("taken away");
+    let unset = Context {
+        clocks: common::clocks(false),
+        ..pushed_context(&machine)
+    };
     let before = machine.slot_b();
-    let (status, verdict) = pushed(
-        &machine,
-        "b",
-        served(&machine, &Update::of(NEWER, &machine.key)),
-    );
+    let update = Update::of(NEWER, &machine.key);
+    let (status, verdict) = pushed_by(&unset, &machine, "b", served(&machine, &update));
     assert_eq!(status, REFUSED);
     assert_eq!(
         verdict.expect("a verdict"),
@@ -204,6 +215,17 @@ fn nothing_is_judged_by_a_clock_not_set() {
         }
     );
     assert_eq!(machine.slot_b(), before);
+    // Set since -- hours after the boot, as the time service's first
+    // answers came late: the next push is judged by today's word, and
+    // written.
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, 0, "{verdict:?}");
+    assert_eq!(
+        verdict,
+        Ok(Verdict::Written {
+            version: NEWER.to_owned()
+        })
+    );
 }
 
 #[test]
@@ -656,12 +678,13 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     let status = child.wait().expect("its status");
     drop(client);
     assert_eq!(status.code(), Some(1));
-    // As a push's writer, its connection its standard input: on this
-    // machine, whose clock no unit of the updater's asked about,
-    // the verdict is a refusal, said on the connection.
+    // As a push's writer, its connection its standard input, asked to write
+    // into a slot there is none of -- what it judges before the clock, which
+    // it asks this machine's kernel: the verdict is a failure, said on the
+    // connection.
     let (writer, administrator) = UnixStream::pair().expect("a pair");
     let child = atomos_testkit::run::command(program)
-        .args(["take", "b"])
+        .args(["take", "c"])
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(writer)))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -679,8 +702,11 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
         .read_to_string(&mut said)
         .expect("read");
     let status = child.wait_with_output().expect("ended").status.code();
-    assert_eq!(status, Some(i32::from(REFUSED)));
-    assert!(said.starts_with("refused "), "{said}");
+    assert_eq!(status, Some(1));
+    assert!(
+        said.starts_with("failed asked to write into \"c\", which is no slot"),
+        "{said}"
+    );
 }
 
 #[test]

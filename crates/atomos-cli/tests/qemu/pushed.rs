@@ -30,6 +30,17 @@ use crate::acceptance::slots::{
     until_said, updated_breaking, writes_said,
 };
 
+/// What a machine pushed to the version asked for holds besides the
+/// updater's own claims: its slot and its mark of good, and that no process
+/// of its update units holds a capability while it waits for the clock --
+/// the raise's wait asked with the clock unset (decision 0078, block
+/// `clockwait`).
+const UPDATED: [&str; 3] = [
+    "updates:slot",
+    "updates:blessed",
+    "updates:clock_wait_unprivileged",
+];
+
 #[test]
 fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() {
     // Decision 0098, research/update-compatibility.md section 5: the
@@ -59,7 +70,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
     );
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     let booted = after_the_last(&said, &ended);
-    held_with_the_updater(booted, &["updates:slot", "updates:blessed"]);
+    held_with_the_updater(booted, &UPDATED);
     broke_as_it_should(booted, &[]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
@@ -106,7 +117,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     assert!(said.contains(&starting(&barrier)), "{}", tail(&said));
     let booted = after_the_last(&said, &ended);
-    held_with_the_updater(booted, &["updates:slot", "updates:blessed"]);
+    held_with_the_updater(booted, &UPDATED);
     broke_as_it_should(booted, &[]);
     let (published, publication) = again.ended(Timeout::Scenario);
     assert!(published, "{publication}");
