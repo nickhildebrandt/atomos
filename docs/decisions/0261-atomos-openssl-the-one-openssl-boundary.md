@@ -10,7 +10,8 @@ requirements beyond it -- "The grant" below) · **Paragraphs:** §3, §4, §5, �
 [0074](0074-the-cryptography-crate.md) (the checker's handshake, and who
 may link OpenSSL), roadmap M4.17 · **Exception:** OS (CONTRIBUTING §3,
 §15.1) · **Amended by:** the coordinator's ruling of 2026-12-23 15:51,
-D-20261223-1551: the end of a TLS stream; and archreview-r32 R32-7 and
+D-20261223-1551: the end of a TLS stream, with the ruling of 22:42 (atomos's
+own endpoints strict, the closure after a complete message); and archreview-r32 R32-7 and
 r35 R35-5: the two fences as rules of `atomos-conformance`, the group a
 key was agreed in read through OpenSSL -- see the two amendments at the
 end
@@ -382,10 +383,12 @@ reset), oracle RFC 8446 sections 5.2 and 6.1; and the same cut under such
 a configuration, which a context OpenSSL makes alone is shown to carry.
 
 **Every caller keeps the strict end**, all of them over
-`atomos_cryptography::tls::Stream`, whose `close` sends `close_notify` and
-which every writer of atomos's calls once, and only once, all it had to
-say is written -- never on an error path, where the cut is the truthful
-end:
+`atomos_cryptography::tls::Stream`, whose `close` sends `close_notify`.
+The rule of its writers (the coordinator's ruling of 2026-12-23 22:42):
+**close after a complete message, an answer or an error record**, and
+after nothing else -- a connection that failed, or a peer that left before
+its message ended, is dropped without the closure, the cut being the
+truthful end:
 
 - `atomos publish` to a machine's receiver (decision 0098): the report,
   read to its end, and the push's conversation, both sides
@@ -394,12 +397,25 @@ end:
   verdict relayed, and a receiver that fails ends the connection without
   the closure; `atomos publish` says a connection so ended was cut short,
   and takes nothing of it.
+- Network Time Security's key exchange (RFC 8915 section 4), both sides,
+  between machines of atomos's: the client (`atomos-time`
+  `key_exchange.rs`, `exchange`) closes once its keys are drawn from the
+  answer read whole; the server (`atomos-time serve`, `serve.rs`,
+  `exchanged`) closes once its answer or its Error record is written, and
+  drops a connection that failed, or a client that left before its request
+  ended, without it. The test daemon's client of it (`atomos-testd`
+  `nts.rs`) closes as `atomos-time`'s does.
+- The test daemon's own servers: its resolver over TLS (RFC 7858,
+  `atomos-testd` `dns.rs`) closes after its last reply written whole, and
+  never after a conversation that failed.
 - The test daemon's TLS checker (`tls::audit`, `Met::headers`), which reads
   a server's answer up to the end of its head.
 - The clients and servers of `atomos-cryptography`'s `tls` themselves
   (`Client`, `Pinned`, `Receiver`, `Server`, `Device`).
+- The HTTPS agents of atomos's own endpoints, below.
 
-**The one lenient reader: `atomos-https`, by RFC 9112 section 9.8.**
+**The one lenient reader: `atomos-https` to the world's and devices'
+servers, by RFC 9112 section 9.8.**
 `ureq` 3.4.2 takes an unexpected end of the file, a reset and an abort
 alike for the end of the connection, and a body without a length as
 complete at it. So `atomos-https`'s TLS transport follows each response as
@@ -412,20 +428,31 @@ terminal chunk, a trailer cut after it included. Anywhere else it is
 body without a length is complete only with `close_notify`. A caller
 tells a response cut short, by `ureq`'s framing or by an incomplete close,
 with `atomos_https::cut_short` (the eSCL client's page cut off, over TLS
-as over HTTP). This holds for every HTTPS request of atomos's,
-to the world's servers (registries, feeds, forecasts, a dynamic-DNS
-provider, a scanner) and to atomos's own (the node's shipper) alike. An
-HTTP message whose framing says where it ends is never read past that
-end; the one place an atomos server's missing closure would pass is after
-a response whole by its framing, which the authenticated records and the
-framing together prove whole. Whether atomos's own HTTPS servers are to be
-held to the closure even there -- a strict agent beside the lenient one --
-is left to the coordinator's ruling (block tlsboundary's report).
+as over HTTP). This holds for the HTTPS requests to the world's servers
+(registries, feeds, forecasts, a dynamic-DNS provider) and to devices (a
+scanner): the agents of the machine's store (`agent`, `agent_through`) and
+`agent_for_device`. An HTTP message whose framing says where it ends is
+never read past that end.
+
+**Strict where atomos speaks to its own endpoints** (the coordinator's
+ruling of 2026-12-23 22:42, answering the question this amendment first
+left open): an agent trusting only a pinned certificate or the internal
+authority (`agent_trusting_only`, `agent_trusting_only_presenting` -- the
+node's shipper, the feeds' and forecasts' worlds, the published names'
+resolution) takes no end without `close_notify`, whole by its framing or
+not, without the leniency of RFC 9112 section 9.8. The constructor decides
+by the kind of trust it is given, so no caller can choose wrong; where
+`ureq` reads past a framed response -- a trailer cut after the terminal
+chunk, a body without a length -- the end without the closure is
+`atomos_https::Incomplete`.
 Tests: a boundary table through a server of `atomos-cryptography`'s (a body exactly at its `Content-Length` and one
 byte short, chunked with and without its last chunk, the trailer cut, a
 body without a length with and without the closure, a trailer cut inside
 a line; and over one connection, a response after one read whole and
-after a `HEAD`'s), oracle RFC 9112 section 9.8.
+after a `HEAD`'s), oracle RFC 9112 section 9.8; the same cuts through an
+agent of atomos's own servers, every one `Incomplete`, oracle the ruling.
+`set_options` masks `SSL_OP_IGNORE_UNEXPECTED_EOF` out of whatever bits
+it is given, so that no caller adds it back (a test of the raw bit).
 
 ## Amendment (2026-12-23, block tlsboundary): the fences as rules, and the group through OpenSSL
 

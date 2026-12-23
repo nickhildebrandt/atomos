@@ -993,7 +993,11 @@ impl Drop for Slot {
 /// The key exchange over `stream` (RFC 8915 section 4), within
 /// [`EXCHANGED_WITHIN`]: TLS with `ntske/1`, the request read whole, and
 /// the answer -- the algorithm agreed and [`COOKIES`] cookies of the
-/// session's keys, sealed under `keys` -- or the error, written.
+/// session's keys, sealed under `keys` -- or the error, written. TLS's
+/// closure follows a message written whole, answer or Error record, and
+/// nothing else: a connection that failed, or a client that left before
+/// its request ended, is dropped without it, so that the client reads the
+/// end as cut short (decision 0261, amended 2026-12-23).
 ///
 /// # Errors
 ///
@@ -1010,8 +1014,8 @@ pub fn exchanged(
     if let Some(written) = told(&answer) {
         tls.write_all(&written)?;
         tls.flush()?;
+        tls.close();
     }
-    tls.close();
     answer.map(drop)
 }
 
