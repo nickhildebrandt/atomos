@@ -114,19 +114,20 @@ pub const TAKE_REFUSED: u8 = 3;
 pub const REBOOT: &str = "atomos-update-reboot@.service";
 
 /// The unit each push's writer wants and starts after (decision 0098):
-/// chrony asked, five minutes at most -- once, where nothing the machine
+/// the kernel asked, five minutes at most -- once, where nothing the machine
 /// reaches can set the clock ([`crate::schema::time::settable`]) -- whether
-/// it set the clock from a source that proved who it is, and the answer left
-/// where the writer reads it (`atomos_image::floor::PUSH_CLOCK`). Its own, as the writer's empty
-/// `/run` holds no socket of chrony's; asked again for every push, as it
-/// keeps nothing after it ends.
+/// the clock is set ([`crate::schema::time::waited`]), which its keeper
+/// marks only from a source that proved who it is, and the answer left
+/// where the writer reads it (`atomos_image::floor::PUSH_CLOCK`). Its own,
+/// as the writer's sandbox refuses even reading the kernel's state of the
+/// clock; asked again for every push, as it keeps nothing after it ends.
 pub const CLOCK: &str = "atomos-update-clock.service";
 
 /// How long [`CLOCK`] may take, in seconds, as its `TimeoutStartSec=`
-/// says: its five minutes asking chrony, and what is left of a minute. What
-/// a writer's start waits for at most, once the minimum is raised: on a
-/// machine whose chrony set the clock it is answered at once, and on one
-/// whose chrony did not, after those five minutes -- so what a claim that
+/// says: its five minutes waiting for the clock, and what is left of a
+/// minute. What a writer's start waits for at most, once the minimum is
+/// raised: on a machine whose clock is set it is answered at once, and on
+/// one whose clock is not, after those five minutes -- so what a claim that
 /// starts a writer waits for its start at the most.
 pub const CLOCK_TIMEOUT: u32 = 360;
 
@@ -263,9 +264,9 @@ pub const FLOOR_READ_RECORD_REFUSED: &str = "/run/atomos-update-floor/proven-fai
 
 /// What [`RAISE`] says where nothing the machine reaches can set its clock
 /// -- no time server it has a way to, and no hypervisor's clock
-/// ([`crate::schema::time::settable`]) -- and chrony, asked once, did not:
-/// the words the claims of the minimum hold such a machine to, said by the
-/// `updates` module's condition of [`RAISE`].
+/// ([`crate::schema::time::settable`]) -- and the clock, asked once, is not
+/// set: the words the claims of the minimum hold such a machine to, said by
+/// the `updates` module's condition of [`RAISE`].
 pub const CLOCK_NEVER_SET: &str = "nothing this machine reaches can set its clock -- no time \
                                    server it has a way to, and no clock of a hypervisor";
 

@@ -19,7 +19,7 @@ use atomos_dhcp::lease::{Lifetime, Link};
 use atomos_dhcp::message::{self, HardwareAddress, Kind, Message, Op};
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
-use atomos_dhcp::suffixes::SuffixList;
+use atomos_publicsuffix::SuffixList;
 use proptest::prelude::*;
 
 use common::{CARD, Constant, Counting, OFFERED, SERVER, milliseconds, reply, seconds};

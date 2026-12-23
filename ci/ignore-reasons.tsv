@@ -9,3 +9,6 @@
 # Exceptions: each row admits an ignore of neither of rule 33's forms.
 # kind: exceptions
 # columns:	path	test	why
+crates/atomos-cli/tests/qemu/clocked.rs	a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_agree	until: 2027-01-31	row: M5.155	the test world has no NTS server until the timeserver block builds atomos's own (M5.155): no chrony in any image or test (owner, 2026-12-20); the timeserver block runs it and removes this line
+crates/atomos-cli/tests/qemu/clocked.rs	a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_answers	until: 2027-01-31	row: M5.155	the test world has no NTS server until the timeserver block builds atomos's own (M5.155): no chrony in any image or test (owner, 2026-12-20); the timeserver block runs it and removes this line
+crates/atomos-cli/tests/qemu/clocked.rs	a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them	until: 2027-01-31	row: M5.155	the test world has no NTS server until the timeserver block builds atomos's own (M5.155): no chrony in any image or test (owner, 2026-12-20); the timeserver block runs it and removes this line

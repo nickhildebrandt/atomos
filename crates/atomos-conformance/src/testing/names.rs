@@ -60,7 +60,7 @@ pub(crate) const RULE: Rule = Rule {
             name: "a property test of one word",
             files: &[(
                 "crates/atomos-a/tests/laws.rs",
-                "proptest! {\n    #[test]\n    fn roundtrip(x in 0u8..) {}\n}\n",
+                "proptest! {\n    #[test]\n    fn involution(x in 0u8..) {}\n}\n",
             )],
             links: &[],
         },
@@ -176,7 +176,7 @@ mod tests {
                     "crates/atomos-a/tests/run.rs:3:14",
                     "__answers__twice"
                 )],
-                vec![short("crates/atomos-a/tests/laws.rs:3:8", "roundtrip")],
+                vec![short("crates/atomos-a/tests/laws.rs:3:8", "involution")],
                 vec![format!(
                     "crates/atomos-a/src/lib.rs:0:0: is no Rust the rule can read (line 1, \
                      column 10: cannot parse string into token stream; the compiler refuses it \

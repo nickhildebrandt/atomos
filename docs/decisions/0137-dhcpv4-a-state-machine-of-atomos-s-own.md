@@ -38,7 +38,9 @@ machine, a laptop, only with 802.1X.
    (`message`, `option`, `name`, `search`, `datagram`, `arp`), the client
    of one link as a state machine (`client`), the option policy (`lease`),
    the privacy of each network (`privacy`), conflict detection (`acd`),
-   IPv4 link-local (`link_local`) and the Public Suffix List (`suffixes`).
+   IPv4 link-local (`link_local`) and the Public Suffix List (`suffixes`;
+   since decision 0207 the leaf crate `atomos-publicsuffix`, which the
+   time service reads it with too).
    No socket, no clock, no randomness of its own: the engine hands the
    client what it heard and the time on the boot clock (`CLOCK_BOOTTIME`,
    which counts a suspended machine's time, so a lease that ran out during
