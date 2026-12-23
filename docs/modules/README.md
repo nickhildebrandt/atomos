@@ -9,6 +9,9 @@ do to their system. CI fails when a module has no page, and when a schema field
 appears in the code but nowhere in [the schema's pages](../schema/README.md)
 (CONTRIBUTING.md §8).
 
+The files the pages' examples copy -- a `from:` names a file that exists --
+are [`fixtures/`](fixtures/README.md).
+
 ## What a page contains
 
 | Section | Content |
