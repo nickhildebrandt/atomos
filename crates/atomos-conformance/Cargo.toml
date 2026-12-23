@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files, each with the breakers that show it can fail"
+description = "The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser -- each with the breakers that show it can fail"
 
 [dependencies]
 # The calendar a debt's last day is read and counted in: the workspace's
@@ -15,6 +15,11 @@ jiff = { workspace = true }
 # Where in a file a finding is: the line and the column a syntax tree's
 # place says (decision 0200).
 proc-macro2 = { workspace = true }
+# A Markdown page read as the manual is rendered, by the CommonMark parser
+# mdBook renders with and its extensions: the links of the documentation's
+# graph (C-DOCS-1), never a pattern over the text, which takes a link in a
+# code block for one and misses a reference link.
+pulldown-cmark = { workspace = true }
 # A Rust file read as the compiler reads it, once, and visited by every rule
 # that reads Rust (decision 0200), in place of the regular expressions over
 # its text that each check of the shell script wrote for itself.

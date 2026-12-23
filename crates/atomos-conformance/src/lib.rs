@@ -55,6 +55,10 @@
 //! - **C-CODE-44** (§5d rule 44), a program waits for its event: every
 //!   poll of a program's own that the code keeps as a debt has its row in
 //!   `ci/polls.tsv`, naming the work's owner, and every row its polls.
+//! - **C-DOCS-1**, every page reached: every page under `docs/` is reached
+//!   by links from `docs/README.md` or `manual/src/SUMMARY.md`, and one
+//!   that is not is said with the index that should link it
+//!   ([`pages`](self));
 //!
 //! Beside them, the rules over a change ([`ChangeRule`]), which read the
 //! tree against its base and the day of the run:
@@ -74,6 +78,7 @@ mod ids;
 pub mod lists;
 mod markers;
 mod motion;
+mod pages;
 mod pauses;
 mod preconditions;
 mod programs;
@@ -356,6 +361,7 @@ pub const RULES: &[Rule] = &[
     programs::RULE,
     pauses::RULE,
     pauses::POLLS_RULE,
+    pages::RULE,
 ];
 
 /// Every place in `tree` that breaks a rule of `rules`, in the order of
@@ -652,6 +658,12 @@ mod tests {
                 "crates/atomos-b/src/main.rs",
                 "crates/atomos-b/src/raw/mod.rs",
             ];
+            // The entries and the registry the documentation's and the
+            // generated files' rules read, so that what is found is the
+            // arbitrary files' alone.
+            tree.insert("docs/README.md", "# atomos\n");
+            tree.insert("manual/src/SUMMARY.md", "# Summary\n");
+            tree.insert("ci/generated.tsv", "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n");
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
             for path in &places[1..4] {

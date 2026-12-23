@@ -301,6 +301,14 @@ mod tests {
         let deepest = nested(DEEPEST - 2, LONGEST - 1);
         let mut tree = Tree::new();
         tree.insert("crates/atomos-ci/src/deep.rs", deepest.as_bytes());
+        // The entries and the registry the documentation's and the
+        // generated files' rules read, so that every rule reads the file.
+        tree.insert("docs/README.md", "# atomos\n");
+        tree.insert("manual/src/SUMMARY.md", "# Summary\n");
+        tree.insert(
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
         assert_eq!(check(RULES, &tree), [], "read, and nothing found in it");
         let finding = read("a.rs", nested(DEEPEST - 1, 1).as_bytes(), "§0")
             .err()

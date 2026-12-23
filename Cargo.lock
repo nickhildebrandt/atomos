@@ -523,6 +523,7 @@ dependencies = [
  "jiff",
  "proc-macro2",
  "proptest",
+ "pulldown-cmark",
  "syn 3.0.10",
  "thiserror",
  "toml",
