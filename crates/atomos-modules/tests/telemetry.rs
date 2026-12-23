@@ -12,7 +12,7 @@ use atomos_config::expectations::{self, Check};
 use atomos_config::project::Trust;
 use atomos_config::schema::telemetry::{AUTHORITY, PROGRAM, UNIT};
 use atomos_config::schema::vault::GIVE;
-use atomos_config::state::CURSOR;
+use atomos_config::state::{CLOCK, CURSOR, TIMERS};
 use atomos_modulekit::sources::Sources;
 use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
@@ -157,12 +157,14 @@ fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
 
 #[test]
 fn the_cursor_is_kept_on_the_pool_where_the_journal_is_and_in_memory_where_it_is() {
+    // Beside the clock's saved time and the timers' records, which every
+    // machine keeps (roadmap M24.61).
     let kept = common::assembled_case(KEPT);
-    assert_eq!(kept.state_places(), [&CURSOR, &atomos_config::state::CLOCK]);
+    assert_eq!(kept.state_places(), [&CURSOR, &CLOCK, &TIMERS]);
     assert!(kept.journal_pool().is_some());
     let in_memory = common::assembled_case(IN_MEMORY);
     assert!(in_memory.journal_pool().is_none());
-    assert_eq!(in_memory.state_places(), [&atomos_config::state::CLOCK]);
+    assert_eq!(in_memory.state_places(), [&CLOCK, &TIMERS]);
 }
 
 #[test]
