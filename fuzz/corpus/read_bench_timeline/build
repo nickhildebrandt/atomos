@@ -1,0 +1,6 @@
+[
+{"args":{"name":"Build gw01"},"name":"thread_name","ph":"M","pid":7,"tid":1},
+{"args":{"outcome":"ran","route":"Build gw01"},"cat":"fetch","dur":1200,"name":"Read package indexes","ph":"X","pid":7,"tid":1,"ts":500},
+{"args":{"module":"zfs","outcome":"cached","route":"Build gw01"},"cat":"step","dur":2000,"name":"Build OpenZFS","ph":"X","pid":7,"tid":1,"ts":1700},
+{"args":{"target":"atomos_engine::run"},"cat":"span","dur":250,"name":"resolve","ph":"X","pid":7,"tid":4294967296,"ts":1800},
+{"cat":"route","dur":4000,"name":"Build gw01","ph":"X","pid":7,"tid":1,"ts":0}

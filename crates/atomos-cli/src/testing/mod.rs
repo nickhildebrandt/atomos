@@ -45,7 +45,7 @@ use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
 use atomos_image::uki::{self, Section};
-use atomos_output::{Outcome, Output, Summary};
+use atomos_output::{Outcome, Output, Summary, Timed};
 use atomos_qemu::machine::{Card, Network};
 use atomos_secret::SecretBox;
 
@@ -60,6 +60,27 @@ use crate::program::{Inputs, Wanted, Where, cache_root};
 /// The kept runs of failed tests that expired, taken away at the end of a
 /// build ([`building::expired`]).
 pub(crate) use building::expired;
+
+/// The phases of a test's steps on its timeline (`ATOMOS_TIMINGS`, roadmap
+/// M15.49), what `cargo xtask bench` sums a test by: the prober started, the
+/// machine started, its claims asked from inside and from the networks, the
+/// operator's tests, the floods counted, the claims broken, the
+/// disturbances.
+const PROBER_STARTED: Timed = Timed::phase("prober");
+/// The machine under test started.
+const MACHINE_STARTED: Timed = Timed::phase("start");
+/// Its claims asked from inside.
+const ASKED_INSIDE: Timed = Timed::phase("asked-inside");
+/// Its claims asked by the prober, from every network.
+const ASKED_OUTSIDE: Timed = Timed::phase("asked-outside");
+/// The operator's tests the prober asks.
+const OPERATOR_TESTS: Timed = Timed::phase("operator-tests");
+/// Its connection table counted around each flood.
+const FLOODS: Timed = Timed::phase("floods");
+/// Each claim that held broken, asked, mended and asked again.
+const BROKEN: Timed = Timed::phase("broken");
+/// A disturbance, and every claim asked again after it.
+const DISTURBED: Timed = Timed::phase("disturbed");
 
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;

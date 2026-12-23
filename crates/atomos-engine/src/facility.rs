@@ -433,7 +433,12 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
 
 /// The result of the recipe under `key` ([`Facility::recipe`]): what an
 /// earlier build kept, or what `build` makes, kept for the next -- the key
-/// held from the look until it is kept ([`Cache::recipe_making`]).
+/// held from the look until it is kept ([`Cache::recipe_making`]). The one
+/// place every recipe passes, whatever module asks: the look, the build and
+/// the keeping are the `recipe` span of a command's timeline
+/// (`ATOMOS_TIMINGS`, roadmap M15.49), entered once the key is held, so that
+/// a wait for another build's result is no part of it; the line it says
+/// names whether the result was in the cache or built.
 ///
 /// # Errors
 ///
@@ -446,6 +451,7 @@ pub fn recipe(
     build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
 ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
     let held = cache.recipe_making(key);
+    let _recipe = tracing::info_span!("recipe").entered();
     let named = hex::encode(key);
     if let Some(result) = built(cache, key) {
         tracing::info!("the recipe {what} ({named}): in the cache");

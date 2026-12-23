@@ -103,6 +103,9 @@ pub enum Stage {
     Package,
     /// The README's way to atomos followed on a new Debian 13.
     Readme,
+    /// atomos's builds and tests measured, the release before and the
+    /// candidate in turn (roadmap M15.49).
+    Bench,
     /// What stage 3 asks for and is not built yet.
     Outstanding,
     /// The measurements that ask services outside the host (§5d rule 33),
@@ -115,7 +118,7 @@ pub enum Stage {
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -135,6 +138,7 @@ impl Stage {
         Self::Effect,
         Self::Package,
         Self::Readme,
+        Self::Bench,
         Self::Outstanding,
         Self::Measurements,
         Self::Mutation,
@@ -163,6 +167,7 @@ impl Stage {
             Self::Effect => "effect",
             Self::Package => "package",
             Self::Readme => "readme",
+            Self::Bench => "bench",
             Self::Outstanding => "outstanding",
             Self::Measurements => "measurements",
             Self::Mutation => "mutation",
@@ -191,6 +196,7 @@ impl Stage {
             | Self::Effect
             | Self::Package
             | Self::Readme
+            | Self::Bench
             | Self::Outstanding
             | Self::Measurements => &[Tier::Release],
             Self::Fuzz | Self::Mutation => &[],
@@ -307,7 +313,7 @@ mod tests {
                 "clippy", "docbuild", "replay", "affected", "coverage"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 19);
+        assert_eq!(in_tier(Tier::Release).len(), 20);
         // The corpora are replayed in stages 2 and 3, and fuzzed in none.
         assert_eq!(Stage::Replay.tiers(), [Tier::Feature, Tier::Release]);
         assert!(Stage::Flakes.runs_in(Tier::Release) && !Stage::Flakes.runs_in(Tier::Feature));
