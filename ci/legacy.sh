@@ -1378,7 +1378,7 @@ check_dependency_direction() {
         # build issues anew from the days before its end it warns of
         # (decision 0122). And the catalogue's entries a finding is said by
         # (decision 0154): a leaf.
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-catalogue"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-catalogue atomos-monotonic"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1548,7 +1548,7 @@ check_dependency_direction() {
         # reader of the account databases (decision 0290): an owner named.
         # And RFC 9535's JSONPath, the query of an answer the prober asks
         # (decision 0288).
-        "atomos-testd: atomos-accounts atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-jsonpath"
+        "atomos-testd: atomos-accounts atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-jsonpath atomos-monotonic"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -1877,6 +1877,10 @@ check_dependency_direction() {
         # from tables made at compile time. A leaf, so that a GPT's, a PNG's,
         # a ZIP's and btrfs's checksums are one code below any edge.
         "atomos-crc:"
+        # The one monotonic clock a wait is counted on (§5d rule 28): the
+        # time it reads and the pauses it takes through one seam, which a
+        # test moves by the pauses alone. A leaf, on the standard library.
+        "atomos-monotonic:"
         # The one reader of a PNG's framing (decision 0251): the signature
         # and the chunks, each held to its bounds and its CRC-32. Below every
         # reader and writer of a PNG -- the Image Viewer's metadata, the

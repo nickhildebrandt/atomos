@@ -518,7 +518,7 @@ pub(crate) fn of_the_machine(
         // Read again under the lock, and kept as it is then: another build
         // writing the project's vault meanwhile -- another machine's
         // passphrase, a root -- keeps what it wrote.
-        let _lock = locked(&vault_path, LOCK_WAIT)?;
+        let _lock = locked(&vault_path, LOCK_WAIT, &atomos_monotonic::Monotonic)?;
         theirs = opened(project, asking)?;
         if !theirs.holds(&entry) {
             let new = atomos_vault::random_passphrase().context("the machine's passphrase")?;
@@ -1071,7 +1071,7 @@ pub(crate) fn rotate(
     route.plan();
     let authority = keys.iter().any(|key| key.entry == atomos_vault::ssh::ENTRY);
     let files = route.run(making, || {
-        let _lock = locked(path, LOCK_WAIT)?;
+        let _lock = locked(path, LOCK_WAIT, &atomos_monotonic::Monotonic)?;
         if authority {
             crate::ssh_hosts::replacing(project, at_once)?;
         }
@@ -1231,7 +1231,8 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 /// two builds at once -- two machines of one project -- never write over
 /// what the other kept, and a second root is never made beside a first one
 /// every machine already trusts ([`crate::material::locked`]). Let go the
-/// moment it is dropped. Waited for, polled, for `wait` at most.
+/// moment it is dropped. Waited for, polled on `clock`, for `wait` at
+/// most.
 ///
 /// # Errors
 ///
@@ -1240,6 +1241,7 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 pub(crate) fn locked(
     path: &Path,
     wait: std::time::Duration,
+    clock: &dyn atomos_monotonic::Clock,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
     let keys = crate::material::beside(path);
     crate::material::make(&keys)?;
@@ -1247,6 +1249,7 @@ pub(crate) fn locked(
         &keys.join("vault.lock"),
         &format!("writing {} of this project", path.display()),
         wait,
+        clock,
     )
 }
 
@@ -1285,6 +1288,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_cryptography::password::Cost;
+    use atomos_monotonic::Moved;
     use atomos_secret::SecretBox;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::{Runtime, Vault, project};
@@ -1293,6 +1297,7 @@ mod tests {
         Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked, names,
         of_the_machine, opened, passphrase_of, shadow, strong, write, write_project,
     };
+    use crate::material::tests::LettingGo;
 
     /// What `strong` says of `passphrase`: `None` where it is taken.
     fn judged(passphrase: &str) -> Option<String> {
@@ -1440,10 +1445,10 @@ mod tests {
     fn a_vault_s_lock_held_by_another_is_said_by_its_file_when_the_wait_is_over() {
         let (at, project, ..) = a_project_s_vault();
         let project = beside(&project);
-        let held = locked(&project, std::time::Duration::ZERO).expect("taken");
+        let held = locked(&project, std::time::Duration::ZERO, &Moved::new()).expect("taken");
         let said = format!(
             "{:#}",
-            locked(&project, std::time::Duration::ZERO).expect_err("held")
+            locked(&project, std::time::Duration::ZERO, &Moved::new()).expect_err("held")
         );
         assert!(
             said.contains(&format!(
@@ -1453,20 +1458,20 @@ mod tests {
             "{said}"
         );
         drop(held);
-        locked(&project, std::time::Duration::ZERO).expect("let go, and taken again");
+        locked(&project, std::time::Duration::ZERO, &Moved::new())
+            .expect("let go, and taken again");
     }
 
     #[test]
     fn a_vault_s_lock_held_by_another_is_waited_for_and_taken_once_it_is_let_go() {
         let (_at, project, ..) = a_project_s_vault();
         let project = beside(&project);
-        let held = locked(&project, std::time::Duration::ZERO).expect("taken");
-        let other = std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            drop(held);
-        });
-        locked(&project, super::LOCK_WAIT).expect("waited for, and taken once let go");
-        other.join().expect("the other let it go");
+        let held = locked(&project, std::time::Duration::ZERO, &Moved::new()).expect("taken");
+        // Let go the moment the second, having found it held, pauses: the
+        // wait seen by its own event, and taken on the next try.
+        let letting_go = LettingGo::of(held);
+        locked(&project, super::LOCK_WAIT, &letting_go).expect("waited for, and taken once let go");
+        assert_eq!(letting_go.waited(), (1, crate::material::LOCK_POLL));
     }
 
     #[test]
