@@ -989,10 +989,12 @@ mod tests {
             let unit = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
             for wanted in [
                 // Before the local filesystems, once the pool is imported, and
-                // before the unit that loads the key it gives.
+                // before the unit that loads the key it gives; ended by a
+                // shutdown, as every early unit is.
                 "DefaultDependencies=no".to_owned(),
                 "Requires=atomos-pool-import-data.service".to_owned(),
-                "Before=atomos-early-key.service".to_owned(),
+                "Conflicts=shutdown.target".to_owned(),
+                "Before=atomos-early-key.service shutdown.target".to_owned(),
                 // Ready once the key is open, and a key that does not open
                 // stops the machine, the reason on its console.
                 "Type=notify".to_owned(),
