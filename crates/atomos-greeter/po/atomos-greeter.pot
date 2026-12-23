@@ -37,10 +37,10 @@ msgstr ""
 msgid "High Contrast"
 msgstr ""
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr ""
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

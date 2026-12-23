@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "П_ромени редослед страница…"
+msgid "_Reorder Pages"
+msgstr "П_ромени редослед страница"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -468,8 +468,8 @@ msgstr "Скенирај једну страницу"
 msgid "Scan Multiple Pages"
 msgstr "Скенирање више страница"
 
-msgid "Save As…"
-msgstr "Сачувај као…"
+msgid "Save As"
+msgstr "Сачувај као"
 
 msgid "_Save"
 msgstr "_Сачувај"

@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Tal på filer"
 
-msgid "_New Archive…"
-msgstr "_Nytt arkiv …"
+msgid "_New Archive"
+msgstr "_Nytt arkiv"
 
-msgid "_Open…"
-msgstr "_Opne …"
+msgid "_Open"
+msgstr "_Opne"
 
-msgid "_Save As…"
-msgstr "_Lagre som …"
+msgid "_Save As"
+msgstr "_Lagre som"
 
 msgid "_Test Integrity"
 msgstr "_Test integriteten"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Opne"
 
-msgid "_Open With…"
-msgstr "_Opne med …"
+msgid "_Open With"
+msgstr "_Opne med"
 
 msgid "Open _Item Location"
 msgstr "Opne _staden til elementet"
 
-msgid "_Extract…"
-msgstr "_Pakk ut …"
-
-msgid "_Rename…"
-msgstr "_Endre namn …"
+msgid "_Rename"
+msgstr "_Endre namn"
 
 msgid "Main Menu"
 msgstr "Hovudmeny"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Pakk ut filer"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Pakk ut …"
+msgid "_Extract"
+msgstr "_Pakk ut"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -580,9 +577,6 @@ msgstr "_Nytt filnamn:"
 
 msgid "_New folder name:"
 msgstr "_Nytt mappenamn:"
-
-msgid "_Rename"
-msgstr "_Endre namn"
 
 msgid "Save"
 msgstr "Lagre"

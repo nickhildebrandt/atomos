@@ -79,8 +79,8 @@ msgstr "Виявлено некоректні символи"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Під час спроби перетворення кодування символів сталася помилка. Через це було використано резервний символ."
 
-msgid "Change _Encoding…"
-msgstr "З_мінити кодування…"
+msgid "Change _Encoding"
+msgstr "З_мінити кодування"
 
 msgid "File Has Changed on Disk"
 msgstr "Файл змінено на диску"
@@ -97,8 +97,8 @@ msgstr "Відновлено документ"
 msgid "Unsaved document has been restored."
 msgstr "Відновлено незбережений документ."
 
-msgid "Save _As…"
-msgstr "Зберегти _як…"
+msgid "Save _As"
+msgstr "Зберегти _як"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Відновлено зміни з чернетки"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Відновлено незбережені зміни, які було внесено до документа."
 
-msgid "_Discard…"
-msgstr "_Відкинути…"
+msgid "_Discard"
+msgstr "_Відкинути"
 
-msgid "_Save…"
-msgstr "З_берегти…"
+msgid "_Save"
+msgstr "З_берегти"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "С_творити вікно"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "З_берегти"
+msgid "_Discard Changes"
+msgstr "_Відкинути зміни"
 
-msgid "_Discard Changes…"
-msgstr "_Відкинути зміни…"
+msgid "_Find/Replace"
+msgstr "Знайти і з_амінити"
 
-msgid "_Find/Replace…"
-msgstr "Знайти і з_амінити…"
-
-msgid "_Print…"
-msgstr "Над_рукувати…"
+msgid "_Print"
+msgstr "Над_рукувати"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -709,9 +706,6 @@ msgstr "_Скасувати"
 
 msgid "_Clear All"
 msgstr "_Очистити все"
-
-msgid "_Discard"
-msgstr "_Відкинути"
 
 msgid "_Discard All"
 msgstr "Від_кинути усе"

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use atomos_gettext::{Catalogue, Entry, Message};
 use atomos_testkit::golden::Mode;
 
-use super::template::Template;
+use super::template::{self, Template};
 use super::{Error, named, unreadable, unwritten};
 
 /// The first line of every file the blessing writes that takes a comment:
@@ -63,6 +63,9 @@ pub struct Catalogues {
     untranslated: Vec<Row>,
     /// The languages `LINGUAS` names.
     linguas: Vec<String>,
+    /// The context and identifier of every message that is a command's
+    /// label ([`Template::labels`]).
+    commands: Vec<(Option<String>, String)>,
 }
 
 impl Catalogues {
@@ -72,11 +75,11 @@ impl Catalogues {
     /// it first writes the template, merges every catalogue with it as
     /// `msgmerge` merges one -- a translation kept by its context and
     /// identifier, a new message added untranslated, a message no longer
-    /// in the template dropped, the header kept, and a message whose
-    /// upstream form ended in an ellipsis the port dropped given upstream's
-    /// translation without it, through `atomos_gettext`'s transform -- and
-    /// writes each in the canonical form `atomos_gettext` writes, and
-    /// writes `LINGUAS`.
+    /// in the template dropped, the header kept, a message whose upstream
+    /// form ended in an ellipsis the port dropped given upstream's
+    /// translation without it, through `atomos_gettext`'s transform, and a
+    /// translation of a command's label kept without one -- and writes each in the canonical form `atomos_gettext` writes,
+    /// and writes `LINGUAS`.
     /// `untranslated.tsv` is written by hand.
     ///
     /// Every file is read here, once, before any check: a file that cannot
@@ -108,7 +111,7 @@ impl Catalogues {
                     source,
                 })?;
             if mode == Mode::Bless {
-                catalogue = merged(&wanted, &catalogue);
+                catalogue = merged(&wanted, &catalogue, template.commands());
                 written = catalogue.po();
                 write(&path, &written)?;
             }
@@ -126,6 +129,7 @@ impl Catalogues {
             languages,
             untranslated,
             linguas: Vec::new(),
+            commands: template.commands().to_vec(),
         };
         let linguas_path = directory.join(LINGUAS);
         if mode == Mode::Bless {
@@ -297,6 +301,39 @@ impl Catalogues {
         found
     }
 
+    /// Each translation of a command's label that ends in an ellipsis: a
+    /// command's label ends in none in any language (the rulebook, R23.6),
+    /// whatever upstream's catalogue says. A fuzzy translation is held as
+    /// well, as blessing drops the ellipsis from it too.
+    #[must_use]
+    pub fn ellipsized_commands(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        for language in &self.languages {
+            for entry in &language.catalogue.entries {
+                if !template::is_command(
+                    &self.commands,
+                    entry.context.as_deref(),
+                    &entry.identifier,
+                ) {
+                    continue;
+                }
+                for translation in entry
+                    .translations
+                    .iter()
+                    .filter(|text| atomos_gettext::ends_in_ellipsis(text))
+                {
+                    found.push(format!(
+                        "{}: the command {} is translated as {translation:?}, which ends in an \
+                         ellipsis; drop it, as ATOMOS_BLESS=1 does",
+                        language.name,
+                        named(entry.context.as_deref(), &entry.identifier),
+                    ));
+                }
+            }
+        }
+        found
+    }
+
     /// Each translation of one of `messages` -- the messages a program
     /// fills with `atomos_gettext::filled` -- that holds a placeholder the
     /// filler does not read: filled with values, it has as many percent
@@ -458,8 +495,14 @@ fn differences(template: &Catalogue, catalogue: &Catalogue) -> Vec<String> {
 /// plural changed --, else upstream's translation of the message with the
 /// ellipsis the port dropped, without it
 /// ([`Catalogue::translations_without_ellipsis`]), and untranslated, in as
-/// many forms as the language has, where neither.
-fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
+/// many forms as the language has, where neither. A translation of a
+/// command's label, one of `commands`, is kept without an ellipsis
+/// ([`atomos_gettext::without_ellipsis`]).
+fn merged(
+    template: &Catalogue,
+    catalogue: &Catalogue,
+    commands: &[(Option<String>, String)],
+) -> Catalogue {
     let forms = catalogue.plural_forms().unwrap_or(2);
     let header = catalogue
         .entries
@@ -483,7 +526,7 @@ fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
                 .translations_without_ellipsis(wanted)
                 .map_or_else(untranslated, |translations| (translations, false))
         };
-        let (translations, fuzzy) = known
+        let (mut translations, fuzzy) = known
             .filter(|entry| entry.translations.iter().any(|form| !form.is_empty()))
             .map_or_else(derived, |entry| {
                 (
@@ -491,6 +534,11 @@ fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
                     entry.fuzzy || entry.plural != wanted.plural,
                 )
             });
+        if template::is_command(commands, wanted.context.as_deref(), &wanted.identifier) {
+            for form in &mut translations {
+                *form = atomos_gettext::without_ellipsis(form).into_owned();
+            }
+        }
         entries.push(Entry {
             context: wanted.context.clone(),
             identifier: wanted.identifier.clone(),
@@ -574,6 +622,7 @@ mod tests {
     use std::os::unix::ffi::OsStrExt as _;
     use std::path::Path;
 
+    use atomos_desktop_kit::label::Label;
     use atomos_gettext::{Catalogue, Entry, Message};
     use tempfile::TempDir;
 
@@ -720,6 +769,7 @@ mod tests {
         found.extend(catalogues.misplaced_rows());
         found.extend(catalogues.linguas_differences());
         found.extend(catalogues.incomplete_languages());
+        found.extend(catalogues.ellipsized_commands());
         found
     }
 
@@ -807,6 +857,78 @@ mod tests {
             .unwrap_or_else(|| panic!("no Save in {italian:?}"));
         assert_eq!(save.translations, ["Salva"]);
         assert!(!save.fuzzy, "{save:?}");
+    }
+
+    #[test]
+    fn a_command_s_translation_ends_in_no_ellipsis_and_blessing_drops_one() {
+        let directory = directory();
+        // Open and the files are commands' labels, Quit one the template
+        // did not hold yet; Save is no command, and keeps its translation.
+        let mut commanded = template();
+        let marked = commanded
+            .labels(
+                "the tests",
+                [
+                    Label::new("Open"),
+                    Label::counted("%d file", "%d files"),
+                    Label::new("_Quit"),
+                ],
+            )
+            .map(|_| ());
+        assert!(marked.is_ok(), "{marked:?}");
+        let identifiers: Vec<String> = commanded
+            .catalogue()
+            .entries
+            .iter()
+            .skip(1)
+            .map(|entry| entry.identifier.clone())
+            .collect();
+        assert_eq!(identifiers, ["Open", "Save", "%d file", "_Quit"]);
+        written(
+            directory.path(),
+            "it.po",
+            &catalogue(&[
+                ("Open", None, &["Apri \u{2026}"], false),
+                ("Save", None, &["Salva..."], true),
+                (
+                    "%d file",
+                    Some("%d files"),
+                    &["%d file\u{2026}", "%d file"],
+                    true,
+                ),
+            ]),
+        );
+        let load = |mode| {
+            Catalogues::load(directory.path(), &commanded, mode)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        assert_eq!(
+            load(Mode::Compare).ellipsized_commands(),
+            [
+                "it: the command \"Open\" is translated as \"Apri \u{2026}\", which ends in an ellipsis; drop it, as ATOMOS_BLESS=1 does",
+                "it: the command \"%d file\" is translated as \"%d file\u{2026}\", which ends in an ellipsis; drop it, as ATOMOS_BLESS=1 does",
+            ]
+        );
+        assert_eq!(
+            load(Mode::Bless).ellipsized_commands(),
+            Vec::<String>::new()
+        );
+        let italian = catalogue_in(&directory.path().join("it.po"));
+        let translations: Vec<(&str, &[String])> = italian
+            .entries
+            .iter()
+            .skip(1)
+            .map(|entry| (entry.identifier.as_str(), entry.translations.as_slice()))
+            .collect();
+        assert_eq!(
+            translations,
+            [
+                ("Open", &["Apri".to_owned()][..]),
+                ("Save", &["Salva...".to_owned()][..]),
+                ("%d file", &["%d file".to_owned(), "%d file".to_owned()][..]),
+                ("_Quit", &[String::new()][..]),
+            ]
+        );
     }
 
     #[test]

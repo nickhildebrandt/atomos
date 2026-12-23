@@ -79,8 +79,8 @@ msgstr "Byly zjištěny neplatné znaky"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Došlo k chybě převodu kódování, takže byl použit záložní znak."
 
-msgid "Change _Encoding…"
-msgstr "Změnit _kódování…"
+msgid "Change _Encoding"
+msgstr "Změnit _kódování"
 
 msgid "File Has Changed on Disk"
 msgstr "Soubor byl změněn na disku"
@@ -97,8 +97,8 @@ msgstr "Obnovený dokument"
 msgid "Unsaved document has been restored."
 msgstr "Neuložený dokument byl obnoven."
 
-msgid "Save _As…"
-msgstr "Uložit j_ako…"
+msgid "Save _As"
+msgstr "Uložit j_ako"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Obnovený koncept"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Neuložené změny v dokumentu byly obnoveny."
 
-msgid "_Discard…"
-msgstr "Zaho_dit…"
+msgid "_Discard"
+msgstr "Za_hodit"
 
-msgid "_Save…"
-msgstr "_Uložit…"
+msgid "_Save"
+msgstr "_Uložit"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Nové okno"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Uložit"
+msgid "_Discard Changes"
+msgstr "Zaho_dit změny"
 
-msgid "_Discard Changes…"
-msgstr "Zaho_dit změny…"
+msgid "_Find/Replace"
+msgstr "_Hledat/nahrazovat"
 
-msgid "_Find/Replace…"
-msgstr "_Hledat/nahrazovat…"
-
-msgid "_Print…"
-msgstr "_Tisk…"
+msgid "_Print"
+msgstr "_Tisk"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -704,9 +701,6 @@ msgstr "_Zrušit"
 
 msgid "_Clear All"
 msgstr "Vymazat _vše"
-
-msgid "_Discard"
-msgstr "Za_hodit"
 
 msgid "_Discard All"
 msgstr "Zahodit _vše"

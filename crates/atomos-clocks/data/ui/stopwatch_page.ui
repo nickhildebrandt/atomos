@@ -9,7 +9,7 @@
   <menu id="stopwatch_menu">
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Edit…</attribute>
+        <attribute name="label" translatable="yes">_Edit</attribute>
         <attribute name="action">stopwatch.edit</attribute>
       </item>
       <item>
@@ -17,7 +17,7 @@
         <attribute name="action">stopwatch.copy-laps</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Export Laps…</attribute>
+        <attribute name="label" translatable="yes">_Export Laps</attribute>
         <attribute name="action">stopwatch.export-laps</attribute>
       </item>
     </section>

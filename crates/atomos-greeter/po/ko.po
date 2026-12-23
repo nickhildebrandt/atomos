@@ -42,11 +42,11 @@ msgstr "큰 글자"
 msgid "High Contrast"
 msgstr "고대비"
 
-msgid "Power Off…"
-msgstr "컴퓨터 끄기…"
+msgid "Power Off"
+msgstr "컴퓨터 끄기"
 
-msgid "Restart…"
-msgstr "다시 시작…"
+msgid "Restart"
+msgstr "다시 시작"
 
 msgctxt "title"
 msgid "Power Off"

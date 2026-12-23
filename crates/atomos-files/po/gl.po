@@ -64,8 +64,8 @@ msgstr "Cor_tar"
 msgid "_Copy"
 msgstr "_Copiar"
 
-msgid "Rena_me…"
-msgstr "Reno_mear…"
+msgid "Rena_me"
+msgstr "Reno_mear"
 
 msgid "Mo_ve to Trash"
 msgstr "Mo_ver ao lixo"
@@ -73,8 +73,8 @@ msgstr "Mo_ver ao lixo"
 msgid "_Restore From Trash"
 msgstr "_Restaurar desde o lixo"
 
-msgid "_Delete Permanently…"
-msgstr "_Eliminar permanentemente…"
+msgid "_Delete Permanently"
+msgstr "_Eliminar permanentemente"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Novo _cartafol…"
+msgid "New _Folder"
+msgstr "Novo _cartafol"
 
 msgid "_Paste"
 msgstr "_Pegar"
@@ -97,8 +97,8 @@ msgstr "_Pegar"
 msgid "Select _All"
 msgstr "Seleccionar _todo"
 
-msgid "Empty _Trash…"
-msgstr "Baleirar _lixo…"
+msgid "Empty _Trash"
+msgstr "Baleirar o _lixo"
 
 msgid "Files"
 msgstr "Ficheiros"
@@ -124,8 +124,8 @@ msgstr "Visualización en lista"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Baleirar lixo…"
+msgid "_Empty Trash"
+msgstr "_Baleirar lixo"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -480,9 +480,6 @@ msgstr "Desexa baleirar o lixo?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Todos os elementos do lixo eliminaranse permanentemente"
-
-msgid "Empty _Trash"
-msgstr "Baleirar o _lixo"
 
 msgid "Emptying Trash"
 msgstr "Baleirando o lixo"

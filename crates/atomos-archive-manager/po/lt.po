@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Failų skaičius"
 
-msgid "_New Archive…"
-msgstr "_Naujas archyvas…"
+msgid "_New Archive"
+msgstr "_Naujas archyvas"
 
-msgid "_Open…"
-msgstr "_Atverti…"
+msgid "_Open"
+msgstr "_Atverti"
 
-msgid "_Save As…"
-msgstr "Į_rašyti kaip…"
+msgid "_Save As"
+msgstr "Į_rašyti kaip"
 
 msgid "_Test Integrity"
 msgstr "_Tikrinti vientisumą"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Atverti"
 
-msgid "_Open With…"
-msgstr "Atverti _su…"
+msgid "_Open With"
+msgstr "Atverti _su"
 
 msgid "Open _Item Location"
 msgstr "Atverti elemento _vietą"
 
-msgid "_Extract…"
-msgstr "_Išskleisti…"
-
-msgid "_Rename…"
-msgstr "Pe_rvardinti…"
+msgid "_Rename"
+msgstr "Pe_rvardinti"
 
 msgid "Main Menu"
 msgstr "Pagrindinis meniu"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Išskleisti failus"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Išskleisti…"
+msgid "_Extract"
+msgstr "_Išskleisti"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -583,9 +580,6 @@ msgstr "N_aujas failo pavadinimas:"
 
 msgid "_New folder name:"
 msgstr "_Naujas aplanko pavadinimas:"
-
-msgid "_Rename"
-msgstr "Pe_rvardinti"
 
 msgid "Save"
 msgstr "Įrašyti"

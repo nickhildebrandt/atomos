@@ -79,8 +79,8 @@ msgstr "無効な文字が検出されました"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "エンコーディング変換エラーが発生したため、フォールバック文字が使用されました。"
 
-msgid "Change _Encoding…"
-msgstr "文字エンコーディング(_E)…"
+msgid "Change _Encoding"
+msgstr "文字エンコーディング(_E)"
 
 msgid "File Has Changed on Disk"
 msgstr "ファイルが外部で更新されました"
@@ -97,8 +97,8 @@ msgstr "文書を復元しました"
 msgid "Unsaved document has been restored."
 msgstr "未保存の文書を復元しました。"
 
-msgid "Save _As…"
-msgstr "名前を付けて保存(_A)…"
+msgid "Save _As"
+msgstr "名前を付けて保存(_A)"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "下書きの変更を復元しました"
 msgid "Unsaved changes to the document have been restored."
 msgstr "未保存の文書の変更を復元しました。"
 
-msgid "_Discard…"
-msgstr "破棄(_D)…"
+msgid "_Discard"
+msgstr "破棄(_D)"
 
-msgid "_Save…"
-msgstr "保存(_S)…"
+msgid "_Save"
+msgstr "保存(_S)"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "新しいウィンドウ(_N)"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "保存(_S)"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr "変更を破棄(_D)"
 
-msgid "_Find/Replace…"
-msgstr "検索/置換(_F)…"
+msgid "_Find/Replace"
+msgstr "検索/置換(_F)"
 
-msgid "_Print…"
-msgstr "印刷…(_P)"
+msgid "_Print"
+msgstr "印刷(_P)"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -700,9 +697,6 @@ msgstr "キャンセル(_C)"
 
 msgid "_Clear All"
 msgstr "すべてクリア(_C)"
-
-msgid "_Discard"
-msgstr "破棄(_D)"
 
 msgid "_Discard All"
 msgstr "すべて破棄(_D)"

@@ -234,7 +234,7 @@ is touched.
   dragged on the page: from inside it moves, from an edge or a corner those
   edges move. `win.move-left` and `win.move-right` (`<`, `>`) move the page
   selected.
-- **The primary menu**: **New Document** and **Reorder Pages…**
+- **The primary menu**: **New Document** and **Reorder Pages**
   (`win.reorder`) in the app's group, then the kit's standard group:
   Preferences (Ctrl+,), Keyboard Shortcuts, Help, About Document Scanner.
 - **Reorder Pages** (`src/reorder-pages-dialog.vala`): an `AdwAlertDialog`
@@ -253,7 +253,7 @@ is touched.
   destructive **Discard Changes** or **Quit without Saving**, and **Save**
   the default. While the document has changes not saved, the session's end
   is held off with "The scanned document has not been saved".
-- **Save As…**: `GtkFileDialog` with upstream's filters, PDF, JPEG and PNG,
+- **Save As**: `GtkFileDialog` with upstream's filters, PDF, JPEG and PNG,
   the name "Scanned Document" with the extension of `save-format`, the
   folder of `save-directory`; "Document Saved" as a toast.
 - **Preferences** (`data/ui/preferences.ui`, `AdwPreferencesDialog`):
@@ -516,7 +516,7 @@ close before the row is done:
 | Pattern | Upstream | The port now | Departure, and why |
 |---|---|---|---|
 | Header bar (R23.1) | Stop, Scan with its options, Export, the main menu | the same | |
-| Primary menu (R23.2) | Email…, Print…, Reorder Pages…; Preferences, Keyboard Shortcuts, Help, About | New Document, Reorder Pages…; the kit's standard group | email and print with M22.142; New Document, the action bar's too, in the menu as the workflow's verb |
+| Primary menu (R23.2) | Email…, Print…, Reorder Pages…; Preferences, Keyboard Shortcuts, Help, About | New Document, Reorder Pages; the kit's standard group; no entry ends in an ellipsis (R23.6) | email and print with M22.142; New Document, the action bar's too, in the menu as the workflow's verb |
 | Keys (R7.3) | Ctrl+N, Ctrl+1, Ctrl+F, Ctrl+M, Escape, `[`, `]`, `<`, `>`, Ctrl+C, Delete, Ctrl+S, Ctrl+E, Ctrl+P, F1, Ctrl+Q, Ctrl+,, Ctrl+? | the same less Ctrl+C, Ctrl+E and Ctrl+P, plus F10 and Ctrl+W | a key that does nothing is not offered |
 | Preferences (R23.10) | toggle groups and a scale | combo rows and a scale | |
 | Breakpoints (R23.7) | none | none: the window fits 360 by 294, the pages scrolled sideways | |

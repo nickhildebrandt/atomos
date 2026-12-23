@@ -41,10 +41,10 @@ msgstr "Матни бузург"
 msgid "High Contrast"
 msgstr "Контрасти баланд"
 
-msgid "Power Off…"
+msgid "Power Off"
 msgstr ""
 
-msgid "Restart…"
+msgid "Restart"
 msgstr ""
 
 msgctxt "title"

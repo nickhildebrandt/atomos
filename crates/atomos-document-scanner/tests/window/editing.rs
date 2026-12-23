@@ -558,7 +558,7 @@ type Reordering = fn(&mut Book);
 
 /// The labels of the reordering dialog's buttons, and the model's
 /// reordering each does.
-fn reorderings() -> [(atomos_gettext::Message, Reordering); 5] {
+fn reorderings() -> [(atomos_desktop_kit::label::Label, Reordering); 5] {
     [
         (messages::COMBINE_SIDES, Book::combine_sides),
         (messages::COMBINE_SIDES_REVERSE, Book::combine_sides_reverse),
@@ -596,7 +596,7 @@ fn reordered() {
             dialog.heading().as_deref(),
             Some(text(messages::REORDER_TITLE).as_str())
         );
-        respond(&window, &text(label));
+        respond(&window, &text(label.message()));
         assert_eq!(
             window.pages(),
             reordered_as(&before, reordering),
@@ -607,7 +607,7 @@ fn reordered() {
     }
     let before = window.pages();
     act(&window, "win.reorder", None);
-    respond(&window, &text(messages::CANCEL));
+    respond(&window, &text(messages::CANCEL.message()));
     window.reorder("sideways");
     assert_eq!(window.pages(), before);
     window.reorder("reverse");

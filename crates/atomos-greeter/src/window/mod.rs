@@ -41,6 +41,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::label;
 use atomos_greeter_model::conversation::{Page, Screen};
 use atomos_greeter_model::people::Person;
 use atomos_greeter_model::text;
@@ -48,7 +49,7 @@ use atomos_journal::Priority;
 use atomos_login_client::prompt::Prompt;
 
 use crate::clock::{self, Now};
-use crate::messages::{translated, worded};
+use crate::messages::{self, translated, worded};
 use crate::power::{self, Act};
 
 glib::wrapper! {
@@ -124,7 +125,7 @@ impl Window {
         let imp = self.imp();
         self.set_title(Some(&translated(text::LOGIN_WINDOW)));
         atomos_desktop_kit::motion::content(&imp.pages);
-        imp.not_listed.set_label(&translated(text::NOT_LISTED));
+        label::set_button(&*imp.not_listed, messages::NOT_LISTED, translated);
         imp.not_listed.connect_clicked(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -202,13 +203,17 @@ impl Window {
         }
         self.insert_action_group(GROUP, Some(&actions));
         let accessibility = gio::Menu::new();
-        accessibility.append(
-            Some(&translated(text::LARGE_TEXT)),
-            Some(&format!("{GROUP}.large-text")),
+        label::append_entry(
+            &accessibility,
+            messages::LARGE_TEXT,
+            &format!("{GROUP}.large-text"),
+            translated,
         );
-        accessibility.append(
-            Some(&translated(text::HIGH_CONTRAST)),
-            Some(&format!("{GROUP}.high-contrast")),
+        label::append_entry(
+            &accessibility,
+            messages::HIGH_CONTRAST,
+            &format!("{GROUP}.high-contrast"),
+            translated,
         );
         imp.accessibility.set_menu_model(Some(&accessibility));
         let named = |button: &gtk::MenuButton, name: &str| {
@@ -219,9 +224,11 @@ impl Window {
         named(&imp.accessibility, &translated(text::ACCESSIBILITY));
         let power = gio::Menu::new();
         for act in Act::ALL {
-            power.append(
-                Some(&translated(act.item())),
-                Some(&format!("{GROUP}.{}", act.action())),
+            label::append_entry(
+                &power,
+                act.item(),
+                &format!("{GROUP}.{}", act.action()),
+                translated,
             );
         }
         imp.power.set_menu_model(Some(&power));
@@ -255,8 +262,11 @@ impl Window {
     /// `act` confirmed by the person, then asked of logind.
     fn confirm(&self, act: Act, bus: &gio::DBusConnection, journal: &Journal) {
         let dialog = adw::AlertDialog::new(Some(&translated(act.title())), None);
-        dialog.add_response("cancel", &translated(text::CANCEL));
-        dialog.add_response("confirm", &translated(act.button()));
+        label::add_responses(
+            &dialog,
+            &[("cancel", messages::CANCEL), ("confirm", act.button())],
+            translated,
+        );
         dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");

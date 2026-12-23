@@ -11,8 +11,10 @@
 //! messages of the interface definitions are in `data/ui/`, and the model's
 //! in its own listing ([`atomos_system_monitor_model::text::messages`]).
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
+use atomos_system_monitor_model::signal::{self, Action};
 use atomos_system_monitor_model::text::Text;
 
 /// The program's translation domain.
@@ -27,7 +29,7 @@ pub const SYSTEM_MONITOR: Message = Message::new("System Monitor");
 pub const SUMMARY: Message = Message::new("View current processes and monitor system state");
 /// The primary menu's item that shows the about dialog (upstream's
 /// `data/menus.ui`).
-pub const ABOUT: Message = Message::new("_About System Monitor");
+pub const ABOUT: Label = Label::new("_About System Monitor");
 /// The option `--show-processes-tab` (upstream's `src/application.cpp`).
 pub const OPTION_PROCESSES: Message = Message::new("Show the Processes tab");
 /// The option `--show-resources-tab`.
@@ -36,7 +38,7 @@ pub const OPTION_RESOURCES: Message = Message::new("Show the Resources tab");
 pub const OPTION_FILE_SYSTEMS: Message = Message::new("Show the File Systems tab");
 /// The view options' submenu of the columns a table shows (upstream's
 /// preferences' group of them, `data/preferences.ui`).
-pub const INFORMATION_FIELDS: Message = Message::new("Information Fields");
+pub const INFORMATION_FIELDS: Label = Label::new("Information Fields");
 /// A process's dialog's subtitle, `%s` its name and `%u` its ID
 /// (upstream's `src/memmaps.cpp` and `src/openfiles.cpp`).
 pub const PROCESS_AND_ID: Message = Message::new("%s (PID %u)");
@@ -108,10 +110,10 @@ pub const USED_OF: Message = Message::new("%1$s (%2$s%%) of %3$s");
 pub const PICK_A_COLOUR: Message = Message::new("Pick a Color for \u{201c}%s\u{201d}");
 
 /// The alert's one button.
-pub const CLOSE: Message = Message::new("_Close");
+pub const CLOSE: Label = Label::new("_Close");
 /// The confirmation's button that sends nothing (upstream's
 /// `src/procdialogs.cpp`).
-pub const CANCEL: Message = Message::new("_Cancel");
+pub const CANCEL: Label = Label::new("_Cancel");
 /// The toast where the system could not be read (new in the port:
 /// upstream's libgtop said nothing).
 pub const UNREADABLE: Message = Message::new("The system's state could not be read");
@@ -135,33 +137,39 @@ pub const SECTION_PROCESSES: Message = Message::in_context(SHORTCUTS, "Processes
 /// Its section of the views.
 pub const SECTION_VIEWS: Message = Message::in_context(SHORTCUTS, "Views");
 /// `win.search`.
-pub const SHORTCUT_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
+pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search");
 /// `win.refresh`.
-pub const SHORTCUT_REFRESH: Message = Message::in_context(SHORTCUTS, "Refresh");
+pub const SHORTCUT_REFRESH: Label = Label::in_context(SHORTCUTS, "Refresh");
 /// `win.send-signal::stop`.
-pub const SHORTCUT_STOP: Message = Message::in_context(SHORTCUTS, "Send Stop (Pause) Signal");
+pub const SHORTCUT_STOP: Label = Label::in_context(SHORTCUTS, "Send Stop (Pause) Signal");
 /// `win.send-signal::continue`.
-pub const SHORTCUT_CONTINUE: Message =
-    Message::in_context(SHORTCUTS, "Send Continue (Resume) Signal");
+pub const SHORTCUT_CONTINUE: Label = Label::in_context(SHORTCUTS, "Send Continue (Resume) Signal");
 /// `win.send-signal::terminate`.
-pub const SHORTCUT_TERMINATE: Message =
-    Message::in_context(SHORTCUTS, "Send Terminate (End Process) Signal");
+pub const SHORTCUT_TERMINATE: Label =
+    Label::in_context(SHORTCUTS, "Send Terminate (End Process) Signal");
 /// `win.send-signal::kill`.
-pub const SHORTCUT_KILL: Message = Message::in_context(SHORTCUTS, "Send Kill (Force Stop) Signal");
+pub const SHORTCUT_KILL: Label = Label::in_context(SHORTCUTS, "Send Kill (Force Stop) Signal");
 /// `win.show-page::resources`.
-pub const SHORTCUT_RESOURCES: Message = Message::in_context(SHORTCUTS, "Switch to Resources");
+pub const SHORTCUT_RESOURCES: Label = Label::in_context(SHORTCUTS, "Switch to Resources");
 /// `win.show-page::processes`.
-pub const SHORTCUT_PROCESSES: Message = Message::in_context(SHORTCUTS, "Switch to Processes");
+pub const SHORTCUT_PROCESSES: Label = Label::in_context(SHORTCUTS, "Switch to Processes");
 /// `win.show-page::disks`.
-pub const SHORTCUT_FILE_SYSTEMS: Message = Message::in_context(SHORTCUTS, "Switch to File Systems");
+pub const SHORTCUT_FILE_SYSTEMS: Label = Label::in_context(SHORTCUTS, "Switch to File Systems");
 /// `win.show-dependencies`.
-pub const SHORTCUT_DEPENDENCIES: Message = Message::in_context(SHORTCUTS, "Dependencies");
+pub const SHORTCUT_DEPENDENCIES: Label = Label::in_context(SHORTCUTS, "Dependencies");
 /// `win.process-properties`.
-pub const SHORTCUT_PROPERTIES: Message = Message::in_context(SHORTCUTS, "Properties");
+pub const SHORTCUT_PROPERTIES: Label = Label::in_context(SHORTCUTS, "Properties");
 /// `win.memory-maps`.
-pub const SHORTCUT_MEMORY_MAPS: Message = Message::in_context(SHORTCUTS, "Memory Maps");
+pub const SHORTCUT_MEMORY_MAPS: Label = Label::in_context(SHORTCUTS, "Memory Maps");
 /// `win.open-files`.
-pub const SHORTCUT_OPEN_FILES: Message = Message::in_context(SHORTCUTS, "Open Files");
+pub const SHORTCUT_OPEN_FILES: Label = Label::in_context(SHORTCUTS, "Open Files");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 4] = [ABOUT, CLOSE, CANCEL, INFORMATION_FIELDS];
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -170,11 +178,11 @@ pub fn all() -> Vec<Message> {
     let mut all = vec![
         SYSTEM_MONITOR,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         OPTION_PROCESSES,
         OPTION_RESOURCES,
         OPTION_FILE_SYSTEMS,
-        INFORMATION_FIELDS,
+        INFORMATION_FIELDS.message(),
         PROCESS_AND_ID,
         ENDED,
         PROCESS_UNREADABLE,
@@ -202,8 +210,8 @@ pub fn all() -> Vec<Message> {
         NOT_AVAILABLE,
         USED_OF,
         PICK_A_COLOUR,
-        CLOSE,
-        CANCEL,
+        CLOSE.message(),
+        CANCEL.message(),
         UNREADABLE,
         OMITTED,
         CPU_HISTORY,
@@ -211,20 +219,20 @@ pub fn all() -> Vec<Message> {
         NETWORK_HISTORY,
         DISK_HISTORY,
         SECTION_PROCESSES,
-        SHORTCUT_SEARCH,
-        SHORTCUT_REFRESH,
-        SHORTCUT_DEPENDENCIES,
-        SHORTCUT_PROPERTIES,
-        SHORTCUT_MEMORY_MAPS,
-        SHORTCUT_OPEN_FILES,
-        SHORTCUT_STOP,
-        SHORTCUT_CONTINUE,
-        SHORTCUT_TERMINATE,
-        SHORTCUT_KILL,
+        SHORTCUT_SEARCH.message(),
+        SHORTCUT_REFRESH.message(),
+        SHORTCUT_DEPENDENCIES.message(),
+        SHORTCUT_PROPERTIES.message(),
+        SHORTCUT_MEMORY_MAPS.message(),
+        SHORTCUT_OPEN_FILES.message(),
+        SHORTCUT_STOP.message(),
+        SHORTCUT_CONTINUE.message(),
+        SHORTCUT_TERMINATE.message(),
+        SHORTCUT_KILL.message(),
         SECTION_VIEWS,
-        SHORTCUT_RESOURCES,
-        SHORTCUT_PROCESSES,
-        SHORTCUT_FILE_SYSTEMS,
+        SHORTCUT_RESOURCES.message(),
+        SHORTCUT_PROCESSES.message(),
+        SHORTCUT_FILE_SYSTEMS.message(),
     ];
     // The Started column's formats.
     all.extend(crate::dates::all());
@@ -374,9 +382,52 @@ pub fn note(message: Message) -> Option<&'static str> {
     }
 }
 
+/// The button that ends a process once it is confirmed: the model's words
+/// ([`atomos_system_monitor_model::signal::END_BUTTON`]) as a label.
+pub const END_BUTTON: Label = Label::of(signal::END_BUTTON);
+/// The button that forces a process to stop once it is confirmed.
+pub const FORCE_STOP_BUTTON: Label = Label::of(signal::FORCE_STOP_BUTTON);
+/// The button that pauses a process once it is confirmed.
+pub const PAUSE_BUTTON: Label = Label::of(signal::PAUSE_BUTTON);
+
+/// The button that sends `action`'s signal where it is confirmed: none for
+/// Resume, which is sent at once.
+#[must_use]
+pub const fn sending(action: Action) -> Option<Label> {
+    match action {
+        Action::End => Some(END_BUTTON),
+        Action::ForceStop => Some(FORCE_STOP_BUTTON),
+        Action::Pause => Some(PAUSE_BUTTON),
+        Action::Resume => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{NONE, Units, amount, rate, size};
+    use atomos_desktop_kit::label::Label;
+    use atomos_system_monitor_model::signal::Action;
+
+    use super::{NONE, Units, amount, rate, sending, size};
+
+    /// The button a confirmation sends a signal by is the one the model
+    /// words it with, for every action; Resume asks nothing.
+    #[test]
+    fn the_button_that_sends_a_signal_is_the_model_s() {
+        for action in [
+            Action::End,
+            Action::ForceStop,
+            Action::Pause,
+            Action::Resume,
+        ] {
+            assert_eq!(
+                sending(action).map(Label::message),
+                action
+                    .confirmation(&[])
+                    .map(|confirmation| confirmation.button),
+                "{action:?}"
+            );
+        }
+    }
 
     #[test]
     fn nought_bytes_show_the_dash() {

@@ -79,8 +79,8 @@ msgstr "Ugyldige tegn oppdaget"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Noe gikk galt med konverteringen mellom tekstkodinger, så et erstatningstegn ble brukt."
 
-msgid "Change _Encoding…"
-msgstr "Endre _tekstkoding…"
+msgid "Change _Encoding"
+msgstr "Endre _tekstkoding"
 
 msgid "File Has Changed on Disk"
 msgstr "Fil endret eksternt"
@@ -97,8 +97,8 @@ msgstr "Fil gjenopprettet"
 msgid "Unsaved document has been restored."
 msgstr "En ulagret fil har blitt gjenopprettet."
 
-msgid "Save _As…"
-msgstr "Lagre _som…"
+msgid "Save _As"
+msgstr "Lagre _som"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Utkast gjenopprettet"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Ulagrede endringer til filen har blitt gjenopprettet."
 
-msgid "_Discard…"
-msgstr "_Forkast…"
+msgid "_Discard"
+msgstr "_Forkast"
 
-msgid "_Save…"
-msgstr "_Lagre…"
+msgid "_Save"
+msgstr "_Lagre"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Nytt vindu"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Lagre"
+msgid "_Discard Changes"
+msgstr "_Forkast endringer"
 
-msgid "_Discard Changes…"
-msgstr "_Forkast endringer…"
+msgid "_Find/Replace"
+msgstr "_Søk og erstatt"
 
-msgid "_Find/Replace…"
-msgstr "_Søk og erstatt…"
-
-msgid "_Print…"
-msgstr "Skriv _ut…"
+msgid "_Print"
+msgstr "Skriv _ut"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -703,9 +700,6 @@ msgstr "_Avbryt"
 
 msgid "_Clear All"
 msgstr "_Tøm"
-
-msgid "_Discard"
-msgstr "_Forkast"
 
 msgid "_Discard All"
 msgstr "_Forkast alt"

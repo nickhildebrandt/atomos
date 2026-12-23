@@ -443,7 +443,7 @@ fn replace_pages() {
         Some("pages.png"),
     );
     replace_asked(&window, &first_name);
-    respond(&window, &text(messages::CANCEL));
+    respond(&window, &text(messages::CANCEL.message()));
     drained();
     assert_eq!(
         std::fs::read(&first).unwrap_or_else(|error| panic!("{}", said(&error))),
@@ -458,7 +458,7 @@ fn replace_pages() {
         Some("pages.png"),
     );
     replace_asked(&window, &first_name);
-    respond(&window, &text(messages::REPLACE));
+    respond(&window, &text(messages::REPLACE.message()));
     until("the pages are saved", || !window.changed());
     for path in [&first, &second] {
         assert_eq!(starts(path), PNG, "{}", path.display());
@@ -482,7 +482,7 @@ fn replace_extended() {
         Some("letter"),
     );
     replace_asked(&window, "letter.pdf");
-    respond(&window, &text(messages::REPLACE));
+    respond(&window, &text(messages::REPLACE.message()));
     until("the document is saved", || !window.changed());
     assert_eq!(starts(&taken), PDF);
     act(&window, "win.rotate-right", None);
@@ -541,16 +541,16 @@ fn new_changed() {
     );
     assert_eq!(dialog.body(), text(messages::CHANGES_LOST));
     assert_eq!(dialog.default_response().as_deref(), Some("save"));
-    respond(&window, &text(messages::CANCEL));
+    respond(&window, &text(messages::CANCEL.message()));
     assert_eq!(window.pages().len(), 1);
     act(&window, "win.new-document", None);
-    respond(&window, &text(messages::SAVE));
+    respond(&window, &text(messages::SAVE.message()));
     chooser_answered(gtk::ResponseType::Accept, Some(directory.path()), None);
     until("the document is saved", || !window.changed());
     assert_eq!(window.pages().len(), 1);
     act(&window, "win.rotate-right", None);
     act(&window, "win.new-document", None);
-    respond(&window, &text(messages::DISCARD));
+    respond(&window, &text(messages::DISCARD.message()));
     assert_eq!(window.pages(), []);
     assert!(!window.changed());
     assert_eq!(window.stack_page(), "startup");
@@ -569,15 +569,15 @@ fn closing() {
         dialog.heading().as_deref(),
         Some(text(messages::SAVE_BEFORE_QUITTING).as_str())
     );
-    respond(&window, &text(messages::CANCEL));
+    respond(&window, &text(messages::CANCEL.message()));
     assert!(window.is_visible());
     window.close();
-    respond(&window, &text(messages::QUIT_WITHOUT_SAVING));
+    respond(&window, &text(messages::QUIT_WITHOUT_SAVING.message()));
     until("the window closes", || !window.is_visible());
     let window = with_pages(&service, &[Shade::Blue], false);
     let directory = scratch("closing-");
     window.close();
-    respond(&window, &text(messages::SAVE));
+    respond(&window, &text(messages::SAVE.message()));
     chooser_answered(gtk::ResponseType::Accept, Some(directory.path()), None);
     until("the window closes once saved", || !window.is_visible());
     assert_eq!(
@@ -616,7 +616,7 @@ fn inhibited() {
         services.held() == [held.clone()]
     });
     act(&window, "win.new-document", None);
-    respond(&window, &text(messages::DISCARD));
+    respond(&window, &text(messages::DISCARD.message()));
     until("the session lets it go again", || {
         services.held().is_empty()
     });

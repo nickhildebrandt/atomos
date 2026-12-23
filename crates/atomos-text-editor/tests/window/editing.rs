@@ -24,8 +24,8 @@ use atomos_text_editor_model::settings::Source;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said, scratch,
-    text_of, until, window,
+    activate, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said,
+    scratch, text_of, until, window,
 };
 
 /// The tests of this part.
@@ -274,7 +274,7 @@ fn trimmed_by_command() {
         .and_then(|value| value.get::<String>());
     assert_eq!(
         label.as_deref(),
-        Some(messages::translated(messages::TRIM_TRAILING_WHITESPACE).as_str())
+        Some(messages::translated(messages::TRIM_TRAILING_WHITESPACE.message()).as_str())
     );
     let before = "keep  \nfirst\t \n\n  inner  space\n\u{a0}\nlast  ";
     document.set_text(before);
