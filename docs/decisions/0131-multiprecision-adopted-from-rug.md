@@ -1,10 +1,10 @@
 # 0131 -- The Calculator's numbers are atomos's own crate, adopted from `rug`, on Debian's GMP, MPFR and MPC
 
 **Date:** 2026-12-20 · **Status:** accepted (the owner's, by voice,
-2026-12-20: "rug adopted into the monorepo, trimmed for the Calculator,
-MPFR stays the engine") · **Paragraphs:** §3, §4, §5, §7, §11, §15 ·
-amends [decision 0106](0106-the-calculator-counts-with-mpfr.md) ·
-[measurement 0119](../measurements/0119-the-adopted-multiprecision-crate.md)
+2026-12-20: "rug adopted into the monorepo, trimmed for the Calculator, MPFR
+stays the engine") · **Paragraphs:** §3, §4, §5, §7, §11, §15 · **Amends:**
+[decision 0106](0106-the-calculator-counts-with-mpfr.md) · [measurement
+0119](../measurements/0119-the-adopted-multiprecision-crate.md)
 
 ## Context
 

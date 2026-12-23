@@ -42,6 +42,20 @@ esac
 exit 0
 "#;
 
+/// The records the repository's rules read (§8), each at its least: a
+/// fold of a repository without them breaks the records' rule.
+const RECORDS: [(&str, &str); 5] = [
+    ("CONTRIBUTING.md", "# Contributing\n"),
+    ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
+    ("docs/planning/roadmap.md", "# Roadmap\n"),
+    (
+        "docs/decisions/README.md",
+        "# Decisions\n\n## Shape\n\n**Status:** proposed | accepted | amended | superseded in \
+         part | superseded | absorbed | withdrawn\n\n## Index\n",
+    ),
+    ("docs/measurements/README.md", "# Measurements\n"),
+];
+
 /// A repository of a test's own, and cargo's script beside it.
 struct Repository {
     directory: tempfile::TempDir,
@@ -671,6 +685,7 @@ fn a_pick_that_applied_both_sides_passes_and_what_breaks_is_named() {
         ("README.md", &table(&[("1", "a")])),
         ("fuzz/Cargo.toml", "[package]\n"),
     ]);
+    fixture.commit(&RECORDS, "the records");
     let (picked, applied) = fixture.pick(
         &[("README.md", &table(&[("0", "z"), ("1", "a")]))],
         &[("README.md", &table(&[("1", "a"), ("2", "b")]))],

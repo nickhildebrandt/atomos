@@ -404,7 +404,7 @@ for it to derive from the configuration:
 
 And each set says what it holds, once `nft` committed it, in
 `/run/atomos-feeds-sets/sets.prom` -- the Prometheus text format, read as
-it is by VictoriaMetrics and the OpenTelemetry Collector -- with the label
+it is by VictoriaMetrics -- with the label
 `set`:
 
 | Gauge | Says | Panel for M7 |

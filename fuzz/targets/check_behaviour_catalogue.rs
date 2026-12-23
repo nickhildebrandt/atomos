@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The program behaviour catalogue as the repository's rule §13 reads it
-//! (`atomos-conformance`, decision 0276 point 5): the input cut at its
+//! (`atomos-conformance`, roadmap M3.165 point 5): the input cut at its
 //! first three NUL bytes into the table, the control table, the lock list
 //! and the generator, each a file of a tree, and every rule that names one
 //! of them among its places asked: §13. Whoever generates the table or writes the controls

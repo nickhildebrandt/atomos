@@ -1,12 +1,15 @@
 # 0100 -- No implicit choices: absence means nothing, never something
 
-**Date:** 2026-12-17 · **Status:** accepted (the owner's decision by voice,
-2026-12-17, Q-518; its two readings below the coordinator's, which the
-owner may overrule) · amends [0098](0098-versions-pushed-without-a-management-server.md)'s
-derived `updates.reachable_from`, Q-496's free feeds and the ZFS research's
-`arc:` (Q-507) · its `outputs` of a `vm` gone with the field, by
-[0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md) · rulebook rewritten (M3.53); the reader, its contract and
-every example to follow (M3.54-M3.57) · **Paragraphs:** §6a, §11b, §11c
+**Date:** 2026-12-17 · **Status:** amended; accepted (the owner's decision
+by voice, 2026-12-17, Q-518; its two readings below the coordinator's, which
+the owner may overrule) · **Amends:**
+[0098](0098-versions-pushed-without-a-management-server.md)'s derived
+`updates.reachable_from`, Q-496's free feeds and the ZFS research's `arc:`
+(Q-507) · its `outputs` of a `vm` gone with the field, by
+[0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md) · rulebook
+rewritten (M3.53); the reader, its contract and every example to follow
+(M3.54-M3.57) · **Paragraphs:** §6a, §11b, §11c · **Amended by:**
+[0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md)
 
 ## Context
 

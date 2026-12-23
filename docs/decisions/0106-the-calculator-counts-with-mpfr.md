@@ -1,10 +1,11 @@
 # 0106 -- The Calculator counts with GNU MPFR and MPC through `rug`, linked against Debian's
 
-**Date:** 2026-12-18 · **Status:** accepted (the coordinator's, within the
-owner's decision of 2026-12-18 that the GNOME Calculator is ported to Rust
-with the same behaviour, and the brief's "MPFR binding or pure Rust,
-measured and decided") · **Paragraphs:** §3, §4, §11 ·
-[measurement 0102](../measurements/0102-arbitrary-precision-for-the-calculator.md) ·
+**Date:** 2026-12-18 · **Status:** amended; accepted (the coordinator's,
+within the owner's decision of 2026-12-18 that the GNOME Calculator is
+ported to Rust with the same behaviour, and the brief's "MPFR binding or
+pure Rust, measured and decided") · **Paragraphs:** §3, §4, §11 ·
+[measurement
+0102](../measurements/0102-arbitrary-precision-for-the-calculator.md) ·
 **Amended by:** [0131](0131-multiprecision-adopted-from-rug.md)
 (2026-12-20): `rug` and `gmp-mpfr-sys` are adopted as atomos's own crate,
 `atomos-multiprecision`; the engine, MPFR and MPC over GMP from Debian,

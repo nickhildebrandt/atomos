@@ -16,7 +16,9 @@ regex walk of M14.7 · **Amends:** Q-516 and
 [decision 0070](0070-the-manual-built-by-mdbook-as-a-library.md) (the
 manual's program is `atomos-manual-build`, started by `cargo xtask`) ·
 **Paragraphs:** §2, §5, §10, §15.15 · roadmap M0.79 to M0.89 ·
-[the CI](../ci.md) · [the host's tools](../host-tools.md)
+[the CI](../ci.md) · [the host's tools](../host-tools.md) · **Amended
+by:** [0273](0273-debian-s-formats-read-once.md), proposed (what the CI's
+driver links)
 
 ## Context
 

@@ -348,9 +348,13 @@ mod tests {
         // The gtk-rs macros' list, which R6.5 finds absent otherwise.
         tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
         // The rules that read Rust: the docs rules would find their own
-        // places absent.
+        // places absent, and the records' rule, which reads no Rust, says
+        // only that the records are not in a tree of one file.
         assert_eq!(
-            check(&[of(Set::Lint), of(Set::Unsafe)].concat(), &tree),
+            check(&[of(Set::Lint), of(Set::Unsafe)].concat(), &tree)
+                .into_iter()
+                .filter(|finding| finding.rule != "\u{a7}8 records")
+                .collect::<Vec<_>>(),
             [],
             "read, and nothing found in it"
         );

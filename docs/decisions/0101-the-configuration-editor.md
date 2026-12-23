@@ -1,11 +1,12 @@
 # 0101 -- The configuration editor: atomos's own, over the parser `validate` reads with
 
-**Date:** 2026-12-17 · **Status:** accepted 2026-12-17, the explicit-choices
-design's block A1 (Q-518, its §2.5), built by the builder; `granit-parser`
-and the check of the editor's reading against `serde-saphyr`'s superseded
-by [0126](0126-atomos-yaml.md) (2026-12-20): the editor lays a file out from
-the events of the one reader the configuration is read with ·
-**Paragraphs:** §4, §5c, §5d, §6, §7
+**Date:** 2026-12-17 · **Status:** superseded in part; accepted 2026-12-17,
+the explicit-choices design's block A1 (Q-518, its §2.5), built by the
+builder; `granit-parser` and the check of the editor's reading against
+`serde-saphyr`'s superseded by [0126](0126-atomos-yaml.md) (2026-12-20): the
+editor lays a file out from the events of the one reader the configuration
+is read with · **Paragraphs:** §4, §5c, §5d, §6, §7 · **Superseded in part
+by:** [0126](0126-atomos-yaml.md)
 
 ## Context
 

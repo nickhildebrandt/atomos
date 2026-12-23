@@ -1,19 +1,21 @@
 # 0058 -- Backup is a role: hubs per site, copies across sites
 
-**Date:** 2026-12-12 · **Status:** the backup role accepted 2026-12-12, by
-voice; its open points settled in the read-back round and after it (Q-360,
-Q-361, Q-386, Q-387; one history and maintenance without a Management
-Server the builder's, as implementation details); the vocabulary for the
-user's own workloads (`survives:`) still a proposal; not built
-(M10.8-M10.23) · **Paragraphs:** §11d, §12, §13 · **Replaces:** Q-299's
-pruning by the backing-up machine · **Amended by:**
+**Date:** 2026-12-12 · **Status:** superseded in part; the backup role
+accepted 2026-12-12, by voice; its open points settled in the read-back
+round and after it (Q-360, Q-361, Q-386, Q-387; one history and maintenance
+without a Management Server the builder's, as implementation details); the
+vocabulary for the user's own workloads (`survives:`) still a proposal; not
+built (M10.8-M10.23) · **Paragraphs:** §11d, §12, §13 · **Supersedes in
+part:** Q-299's pruning by the backing-up machine · **Amended by:**
 [0081](0081-the-site-switch-by-majority.md) (a failed site's restore key
-held in parts by the other sites) and
-[0084](0084-the-continuity-model.md) (a standby site warm by continuous
-replication by default; `survives:` derived, never written) · **Superseded
-in part by:** Q-454 (2026-12-14): restic is dropped; backups are ZFS raw
-sends pulled by the hub, which holds no key, with no stream validator of
-atomos's own -- every part below that rests on restic is marked so
+held in parts by the other sites) and [0084](0084-the-continuity-model.md)
+(a standby site warm by continuous replication by default; `survives:`
+derived, never written); Q-464, Q-467 and Q-468 (2026-12-20: modules, not
+roles; the immutable copy a risk warning; hub-to-hub sends forbidden), and
+Ceph gone · **Superseded in part by:** Q-454 (2026-12-14): restic is
+dropped; backups are ZFS raw sends pulled by the hub, which holds no key,
+with no stream validator of atomos's own -- every part below that rests on
+restic is marked so
 
 > **Superseded in part, 2026-12-14 (Q-454).** The owner dropped restic.
 > The format is the ZFS dataset, carried by raw incremental sends that

@@ -1,12 +1,16 @@
 # 0038 — atomos-dyndns speaks HTTPS and TSIG with the crates the build has
 
-**Date:** 2026-10-18 · **Status:** accepted; since 2026-10-19 built for the GNU target and linked
-against the image's libraries, so that no C is compiled
-for it ([decision 0039](0039-linked-against-debian.md)), and its cryptography superseded by
-[0040](0040-openssl-everywhere.md): HMAC-SHA256, the id's randomness and base64 are OpenSSL's,
-and the module installs `libssl3t64` with every block; HTTPS is OpenSSL's
-too since [Q-237](../QUESTIONS.md#settled), through `atomos-https` · **Paragraphs:** §3, §4, §5 ·
-[decision 0033](0033-the-runtime-vault.md), [Q-135](../QUESTIONS.md#settled)
+**Date:** 2026-10-18 · **Status:** superseded in part; accepted; since
+2026-10-19 built for the GNU target and linked against the image's
+libraries, so that no C is compiled for it ([decision
+0039](0039-linked-against-debian.md)), and its cryptography superseded by
+[0040](0040-openssl-everywhere.md): HMAC-SHA256, the id's randomness and
+base64 are OpenSSL's, and the module installs `libssl3t64` with every block;
+HTTPS is OpenSSL's too since [Q-237](../QUESTIONS.md#settled), through
+`atomos-https` · **Paragraphs:** §3, §4, §5 · [decision
+0033](0033-the-runtime-vault.md), [Q-135](../QUESTIONS.md#settled) ·
+**Superseded in part by:** [0040](0040-openssl-everywhere.md);
+[0125](0125-atomos-syscall.md)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

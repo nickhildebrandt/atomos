@@ -1,12 +1,17 @@
 # 0012 — The vault: one text file, two keys, names in the clear
 
-**Date:** 2026-09-25
-**Status:** accepted — the file's version and its last line superseded by
-[0019](0019-the-vault-sealed-whole.md), which seals it whole; since 2026-10-19
-the derivation, base64 and randomness are OpenSSL's
-([0040](0040-openssl-everywhere.md)), the file unchanged, a derivation 1.40 s
-([measurement 0048](../measurements/0048-openssls-argon2id.md))
-**Paragraphs:** §4, §5, §12; master prompt section 20; [decision 0001](0001-argon2-parameters.md)
+**Date:** 2026-09-25 · **Status:** superseded in part; accepted — the file's
+version and its last line superseded by
+[0019](0019-the-vault-sealed-whole.md), which seals it whole; since
+2026-10-19 the derivation, base64 and randomness are OpenSSL's
+([0040](0040-openssl-everywhere.md)), the file unchanged, a derivation 1.40
+s ([measurement 0048](../measurements/0048-openssls-argon2id.md)) ·
+**Paragraphs:** §4, §5, §12; master prompt section 20; [decision
+0001](0001-argon2-parameters.md) · **Superseded in part by:**
+[0019](0019-the-vault-sealed-whole.md); [0040](0040-openssl-everywhere.md);
+[0057](0057-the-administrators-trust-model.md);
+[0125](0125-atomos-syscall.md) · **Amended by:**
+[0156](0156-simplification-audit-first-measured-cuts.md)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

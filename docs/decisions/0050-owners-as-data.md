@@ -3,11 +3,12 @@
 **Date:** 2026-12-06 · **Status:** superseded by
 [0055](0055-packages-extracted-and-installed-by-dpkg.md) (Q-375,
 2026-12-12): dpkg runs in a user namespace of subordinate ids again, and the
-emulation below goes. Accepted 2026-12-06, by voice (Q-302),
-on three conditions, each built: a newer kernel's calls refused, a permanent
-check against the owners Debian gives, and Ubuntu's restriction answered the
-supported way · **Paragraphs:** §3, §12, §14 ("The build
-sandbox"), §15's fourth exception · round 16
+emulation below goes. Accepted 2026-12-06, by voice (Q-302), on three
+conditions, each built: a newer kernel's calls refused, a permanent check
+against the owners Debian gives, and Ubuntu's restriction answered the
+supported way · **Paragraphs:** §3, §12, §14 ("The build sandbox"), §15's
+fourth exception · round 16 · **Superseded by:**
+[0055](0055-packages-extracted-and-installed-by-dpkg.md)
 
 ## Context
 

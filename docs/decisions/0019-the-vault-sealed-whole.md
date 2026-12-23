@@ -1,9 +1,10 @@
 # 0019 — The vault, sealed whole
 
-**Date:** 2026-10-06
-**Status:** accepted (Q-100) — supersedes the file version of
-[0012](0012-the-vault-format.md), and nothing else of it
-**Paragraphs:** §12, §13; master prompt section 20
+**Date:** 2026-10-06 · **Status:** superseded in part; accepted (Q-100) —
+supersedes the file version of [0012](0012-the-vault-format.md), and nothing
+else of it · **Paragraphs:** §12, §13; master prompt section 20 · **Supersedes
+in part:** [0012](0012-the-vault-format.md) (its file version) ·
+**Superseded in part by:** [0057](0057-the-administrators-trust-model.md)
 
 ## Context
 
