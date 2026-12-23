@@ -362,31 +362,33 @@ fn networkmanager_reads_the_settings_this_build_writes_for_it() {
     }
 }
 
-/// Requirement: Q-120 -- NetworkManager asks the keyring for a network's
-/// secrets, so it starts once the keyring holds the vault open; the keyring
-/// names no network unit of its own (decision 0031). Technique: equivalence
-/// partitioning -- a machine whose vault opens at boot, built through every
-/// module. Oracle: systemd.unit(5) -- a drop-in's `After=` orders the unit
-/// after the one it names and pulls nothing in, so a NetworkManager on a
-/// machine without a vault is not held back by a unit that is not there.
+/// Requirement: decision 0152 §§2, 7 -- NetworkManager stands in the
+/// network's layer on a machine whose vault opens at boot, and asks the
+/// keyring for a network's secrets as its secret agent (Q-120), a layer
+/// above it. Technique: equivalence partitioning -- a machine whose vault
+/// opens at boot, built through every module. Oracle: systemd.resource-
+/// control(5) -- `Slice=` in a drop-in places a package's service -- and
+/// decision 0152's table of layers.
 #[test]
-fn networkmanager_starts_after_the_keyring_it_asks_for_secrets() {
+fn networkmanager_stands_in_the_network_s_layer_on_a_vaulted_machine() {
     let sandbox = Recording::default();
     let image = common::build_on(PROJECT, MACHINE, &sandbox);
     let drop_in = String::from_utf8(
         image
-            .read("/etc/systemd/system/NetworkManager.service.d/20-atomos-keyring.conf")
-            .expect("NetworkManager is ordered after the keyring")
+            .read("/etc/systemd/system/NetworkManager.service.d/90-atomos-hardening.conf")
+            .expect("NetworkManager is hardened")
             .to_vec(),
     )
     .expect("a text file");
-    let directives: Vec<&str> = drop_in
+    let placed: Vec<&str> = drop_in
         .lines()
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter(|line| line.starts_with("Slice="))
         .collect();
-    assert_eq!(
-        directives,
-        ["[Unit]", "After=atomos-keyring.service"],
-        "{drop_in}"
+    assert_eq!(placed, ["Slice=base-network.slice"], "{drop_in}");
+    assert!(
+        image
+            .read("/etc/systemd/system/atomos-keyring.service")
+            .is_some(),
+        "the machine's vault opens at boot"
     );
 }

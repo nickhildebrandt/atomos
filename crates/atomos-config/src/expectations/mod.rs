@@ -23,6 +23,7 @@ mod delivery;
 mod desktop;
 mod dns;
 pub(crate) mod dyndns;
+mod exhaustion;
 mod files;
 mod firewall;
 mod hardening;
@@ -31,6 +32,7 @@ mod health;
 mod ingress;
 pub(crate) mod journal;
 mod kiosk;
+mod layers;
 mod links;
 mod manuals;
 mod media;
@@ -1550,6 +1552,7 @@ enum Section {
     Socket,
     Timer,
     Install,
+    Slice,
 }
 
 /// The script that holds the ingress program back from `interface`, which
@@ -1662,6 +1665,7 @@ fn sections_written(sections: &[(Section, &str)]) -> String {
                 Section::Socket => "[Socket]",
                 Section::Timer => "[Timer]",
                 Section::Install => "[Install]",
+                Section::Slice => "[Slice]",
             };
             format!("{header}\n{lines}")
         })
@@ -1833,6 +1837,9 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(memory::derive(config));
     out.extend(nss::derive());
     out.extend(base::derive(config));
+    // Last: each sets upon the machine, and leaves it as it found it.
+    out.extend(layers::derive());
+    out.extend(exhaustion::derive(config));
     on_the_project_s_networks(config, in_the_project(config, out))
 }
 

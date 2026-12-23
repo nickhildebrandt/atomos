@@ -5,9 +5,15 @@ image wherever the vault opens at boot. It starts before anything that needs a
 secret, opens the vault the image carries the way the configuration says — a
 passphrase asked through systemd's password agents, or the credential a
 virtual machine's hypervisor passes (Q-123) — and tells systemd it is ready
-only then. A vault that does not open is never worked around: a wrong
-passphrase is asked again, anything else halts the machine with the reason on
-its console.
+only then. Nothing below it waits for it: it stands in the base's trust layer,
+above the network, and NetworkManager asks it as its secret agent, so a
+connection that needs a secret comes up once the agent is there and the
+network itself never waits for a person at the console
+([decision 0152](../decisions/0152-layer-isolation.md)). A vault that does
+not open is never worked around: a wrong passphrase is asked again, and
+anything else fails the unit with the reason on its console -- what needs a
+secret does not start, the rest of the machine runs on, and a version on
+trial starts the version before (decision 0067).
 
 Once it is open, the keyring opens the machine's runtime vault on the first pool
 — or makes it, on a first boot — and answers: NetworkManager for the secrets
@@ -121,10 +127,9 @@ cannot be kept is said at warning, as an older one is given where a later
 one cannot be issued. On a pool the runtime vault keeps them across a
 boot; kept in memory, on a machine without one, for that boot alone. The
 runtime vault opens with a key derived from the vault, so nothing is kept
-or given where the vault does not open; that machine still halts (decision
-0031) until roadmap M7.34, which the coordinator decided on 2026-12-20
-(Q6 of the review of decision 0128): on a machine that serves networks, a
-vault that fails stops only what needs it, with a loud alarm.
+or given where the vault does not open; that machine runs on without what
+needs it (decision 0152, on every machine alike, the part of roadmap M7.34
+that replaced decision 0031's halt).
 
 ## The expiry watch
 
@@ -239,8 +244,9 @@ credentials systemd keeps — with nothing a root process could otherwise do.
 | `SystemCallFilter=@system-service`, without `@privileged` and `@resources` | |
 | `MemoryDenyWriteExecute=yes`, `LockPersonality=yes`, `RestrictNamespaces=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`, the kernel and the clock protected, private devices and `/tmp` | The rest of the baseline every unit of atomos's carries |
 | `UMask=0077`, `LimitCORE=0`, its runtime directory at 0700 | Nothing it writes, and no core of it, is anybody else's to read |
-| `FailureAction=halt`, `TimeoutStartSec=infinity` | No machine runs on without its vault; a person at the console may be a while |
-| `After=dbus.service`, `Before=network-pre.target` | Before the network is set up, which may ask it for a secret; after the system bus, so that at shutdown it stops before the bus does (systemd.unit(5): stopping is ordered in reverse) and a machine that stops never ends its NetworkManager agent. The agent asks the bus once; where the connection to the bus ends or fails -- its daemon died, a message could not be read, an answer not sent -- the agent has ended: a fault, as Debian's `dbus.service` names no `Restart=` and a daemon its socket starts again holds none of the names the machine's services held. It is warned of once at error level with what answers NetworkManager again -- the machine started anew -- and shown as the unit's status (`NetworkManager is no longer answered: ...`), never mended by the keyring itself, the vault held for its other callers all the same ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md), amended 2026-12-23) |
+| `OnFailure=atomos-update-fallback.service` where an administrator signs the machine's versions, `TimeoutStartSec=infinity`, no `Before=` but, where it asks at the console, `Before=getty-pre.target systemd-ask-password-wall.service` | A vault that does not open stops what needs a secret and nothing else, and, where an administrator signs its versions, a version on trial whose vault does not open starts the version before; a person at the console may be a while, and only what needs a secret waits -- and the console's login prompts, and the agent that would stop the console's agent once logins are allowed ([decision 0152](../decisions/0152-layer-isolation.md)) |
+| `Slice=base-trust.slice` | The base's trust layer, under the base's floor of memory |
+| `After=dbus.service` | After the system bus, so that at shutdown it stops before the bus does (systemd.unit(5): stopping is ordered in reverse) and a machine that stops never ends its NetworkManager agent. The agent asks the bus once; where the connection to the bus ends or fails -- its daemon died, a message could not be read, an answer not sent -- the agent has ended: a fault, as Debian's `dbus.service` names no `Restart=` and a daemon its socket starts again holds none of the names the machine's services held. It is warned of once at error level with what answers NetworkManager again -- the machine started anew -- and shown as the unit's status (`NetworkManager is no longer answered: ...`), never mended by the keyring itself, the vault held for its other callers all the same ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md), amended 2026-12-23) |
 
 ## Cut to atomos
 
@@ -271,7 +277,10 @@ the unit as each way of opening writes it, offline, in the mechanism stage.
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `vault:held_open/<way>` | L3 | The keyring says the vault is open ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) |
-| `vault:opened_by/<way>`, `vault:not_opened_halts/<way>` | L2 | Its unit opens it the configured way, and a vault that does not open halts the machine |
+| `vault:opened_by/<way>` | L2 | Its unit opens it the configured way |
+| `vault:not_opened_stops_itself/<way>` | L2 | A vault that does not open stops what needs a secret and nothing else: the unit has no `FailureAction=` ([decision 0152](../decisions/0152-layer-isolation.md), which replaced the halt of decision 0031). Broken by `FailureAction=halt` |
+| `vault:not_opened_falls_back/<way>` | L2 | Where the version is on trial, a vault that does not open starts the version before: `OnFailure=` names `atomos-update-fallback.service` (decision 0067). Broken by the unit's `OnFailure=` line taken out of it (a drop-in cannot take a dependency away), and the unit put back |
+| `vault:network_never_waits/<way>` | L2 | The network never waits for a person at the console: the unit is ordered before none of the units the network is up by (decision 0152). Broken by `Before=NetworkManager.service` |
 | `vault:ordered_after_the_bus` | L2 | `systemctl show --property=After atomos-keyring.service` holds `dbus.service`: the order in force as the machine's systemd loaded the unit, so that the keyring stops before the bus. Not broken: a drop-in adds to `After=` and takes nothing from it |
 | `vault:holds/<entry>` | L1 | The vault the image carries, `/usr/lib/atomos/vault`, holds each entry the configuration refers to: `grep -qP '^<entry>\t'`, the names being in the clear. From the field that refers to it. Broken by taking the entry's line out of the file for a moment |
 | `vault:holds_only` | L1 | For a machine of a project, whose vault is its own: the entries it holds are those it refers to and no other -- no other machine's secret is in it. Broken by adding one |

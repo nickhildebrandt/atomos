@@ -32,6 +32,12 @@ use super::{Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::update::RAISE;
 
+/// What the name of every unit of the updater's begins with, its
+/// templates' instances among them: each is asked of systemd by it, and
+/// its processes are read in the control group systemd says it has --
+/// under whatever slice its layer puts it (decision 0152).
+const UPDATER: &str = "atomos-update";
+
 /// How long the claim waits for the raise to begin its wait, in seconds:
 /// its condition before it, `systemd-bless-boot status`, a moment.
 const PATIENCE: u32 = 30;
@@ -79,14 +85,19 @@ fn script(keeper: &str, patience: u32) -> String {
          exit 1; }}; \
          systemctl start --no-block {RAISE} || exit 1; \
          i=0; waiting=; while [ -z \"$waiting\" ]; do \
-         for pid in $(cat /sys/fs/cgroup/system.slice/{RAISE}/cgroup.procs 2>/dev/null); do \
+         group=$(systemctl show -P ControlGroup {RAISE}); \
+         for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\" 2>/dev/null); do \
          [ \"$(cat /proc/$pid/comm 2>/dev/null)\" != {program} ] || waiting=$pid; done; \
          [ -n \"$waiting\" ] || [ $i -lt {patience} ] || \
-         {{ echo 'the clock is not set, and {RAISE} does not wait for it'; exit 1; }}; \
+         {{ echo \"the clock is not set, and {RAISE} does not wait for it (its group \
+         ${{group:-none}})\"; exit 1; }}; \
          [ -n \"$waiting\" ] || sleep 1; i=$((i + 1)); done; \
-         held=; for procs in /sys/fs/cgroup/system.slice/atomos-update*/cgroup.procs \
-         /sys/fs/cgroup/system.slice/system-atomos*update*.slice/*/cgroup.procs; do \
-         [ -e \"$procs\" ] || continue; unit=${{procs%/cgroup.procs}}; unit=${{unit##*/}}; \
+         units=$(systemctl list-units --all --plain --no-legend --type=service \
+         '{UPDATER}*' | cut -d' ' -f1) || {{ echo \"the updater's units could not be \
+         listed\"; exit 1; }}; \
+         held=; for unit in $units; do group=$(systemctl show -P ControlGroup \"$unit\"); \
+         procs=\"/sys/fs/cgroup$group/cgroup.procs\"; \
+         [ -n \"$group\" ] && [ -e \"$procs\" ] || continue; \
          for pid in $(cat \"$procs\"); do \
          sets=$(awk '/^Cap(Prm|Eff|Amb):/ {{ printf \"%s %s \", $1, $2 }}' /proc/$pid/status \
          2>/dev/null); \
@@ -146,9 +157,11 @@ mod tests {
 
     use super::{script, waiting_program};
 
-    /// A process of a unit's, as the stand-in kernel lists it: its unit's
-    /// group, its number, its program and its capability sets.
+    /// A process of a unit's, as the stand-in systemd and kernel list it:
+    /// its unit, the control group systemd says the unit has, its number,
+    /// its program and its capability sets.
     struct Process<'a> {
+        unit: &'a str,
         group: &'a str,
         pid: u32,
         comm: &'a str,
@@ -206,10 +219,24 @@ mod tests {
             ),
             0o755,
         );
+        // What the stand-in systemd says of the units once the raise is
+        // started: each unit and its group, a line each.
+        let units = at.join("units");
         let mut laid = String::new();
         if waits {
+            let mut listed: Vec<(&str, &str)> = Vec::new();
             for process in processes {
-                let group = at.join("sys/fs/cgroup/system.slice").join(process.group);
+                if !listed.contains(&(process.unit, process.group)) {
+                    listed.push((process.unit, process.group));
+                    let _ = write!(
+                        laid,
+                        "printf '%s\\t%s\\n' '{}' '{}' >>'{}'; ",
+                        process.unit,
+                        process.group,
+                        units.display()
+                    );
+                }
+                let group = at.join(format!("sys/fs/cgroup{}", process.group));
                 let proc = at.join("proc").join(process.pid.to_string());
                 let _ = write!(
                     laid,
@@ -230,11 +257,17 @@ mod tests {
         atomos_testkit::executable::write(
             bin.join("systemctl"),
             format!(
-                "#!/bin/sh\ncase \"$1 $2\" in \
-                 'start atomos-time.service') rm -f {unset}; : >{kept} ;; \
-                 'start --no-block') {laid};; esac\nexit 0\n",
+                "#!/bin/sh\ncase \"$1 $2 $3\" in \
+                 'start atomos-time.service ') rm -f {unset}; : >{kept} ;; \
+                 'start --no-block '*) {laid};; \
+                 'show -P ControlGroup') [ ! -e {units} ] || \
+                 awk -F '\\t' -v unit=\"$4\" '$1 == unit {{ print $2 }}' {units} ;; \
+                 'list-units --all --plain') [ ! -e {units} ] || \
+                 awk -F '\\t' '{{ print $1 \" loaded active running -\" }}' {units} ;; \
+                 esac\nexit 0\n",
                 unset = unset.display(),
                 kept = kept.display(),
+                units = units.display(),
             ),
             0o755,
         );
@@ -259,14 +292,20 @@ mod tests {
     #[ignore = "an oracle: needs bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
     fn a_wait_with_no_capability_holds_and_one_holding_them_fails_naming_it() {
         let raise = "atomos-update-raise.service";
+        // The raise where its layer puts it (decision 0152), a writer's
+        // instance under its template's slice: each read where systemd
+        // says its group is.
         let waiting = |sets| Process {
-            group: raise,
+            unit: raise,
+            group: "/base.slice/base-agent.slice/atomos-update-raise.service",
             pid: 41,
             comm: "atomos-time",
             sets,
         };
         let writer = |sets| Process {
-            group: "system-atomos\\x2dupdate\\x2dpush\\x2da.slice/atomos-update-push-a@1.service",
+            unit: "atomos-update-push-a@1.service",
+            group: "/system.slice/system-atomos\\x2dupdate\\x2dpush\\x2da.slice/\
+                    atomos-update-push-a@1.service",
             pid: 52,
             comm: "atomos-update",
             sets,
@@ -322,7 +361,8 @@ mod tests {
             asked(true, false, &[]),
             (
                 false,
-                "the clock is not set, and atomos-update-raise.service does not wait for it\n"
+                "the clock is not set, and atomos-update-raise.service does not wait for it \
+                 (its group none)\n"
                     .to_owned(),
                 true
             )

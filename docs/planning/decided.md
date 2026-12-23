@@ -1117,6 +1117,14 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   tenth, each account -- its logins and its service manager -- a quarter,
   but the desktop session's person's, which holds what every login together
   may; a machine without a desktop session the quarter.
+  **Amended 2026-12-23** (block layersintake2; [decision
+  0152](../decisions/0152-layer-isolation.md) §5): these shares and the
+  base's floor and the workload's bounds are one rule -- every slice's
+  memory a share of the memory the machine has, worked out on it at each
+  start, by systemd from a percentage or by `atomos-init` where the share
+  has a least and a most, all written by the unit module's one drop-in
+  writer; the network's and the clock's own guarantee holds inside the
+  base's network layer, under its floor.
 
 ### Dependencies
 

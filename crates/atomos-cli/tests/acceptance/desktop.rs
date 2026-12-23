@@ -1839,11 +1839,21 @@ pub(crate) fn app_units() -> Vec<String> {
 /// Every app of the kit the session started, each running once it came
 /// up after the compositor that serves now started -- an app still active
 /// from a compositor before it is none of this one's (roadmap M0.203) --
-/// and still the same run a second later, `ada` logged in to over SSH
-/// first: their units. An app is active once it owns its name on the
-/// session bus, which GLib takes before GTK opens the display; one that
-/// then failed to connect has ended, or runs again, by the read after.
+/// and still the same run a second later, the image's claims answered and
+/// `ada` logged in to over SSH first: their units. An app is active once it
+/// owns its name on the session bus, which GLib takes before GTK opens the
+/// display; one that then failed to connect has ended, or runs again, by
+/// the read after.
 pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
+    // The image's claims answered first: one of them kills the workload and
+    // starts it again (`layers:lower_layers_serve`), the person's session
+    // among it, which a screen read meanwhile would see go.
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    assert!(
+        said.contains("TESTD summary"),
+        "the image's claims were not all answered:\n{}",
+        tail(&said)
+    );
     until_logged_in(machine, port, key);
     let units = app_units();
     // The session started every one: each is running, once it has come

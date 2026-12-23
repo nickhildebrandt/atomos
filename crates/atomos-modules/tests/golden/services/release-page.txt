@@ -8,6 +8,7 @@ RequiresMountsFor=/srv/work/releases
 
 [Service]
 Type=exec
+Slice=workload.slice
 ExecStart=/usr/sbin/nginx -e stderr -c /etc/releases/nginx.conf -g "daemon off;"
 Restart=on-failure
 DynamicUser=yes
