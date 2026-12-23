@@ -22,7 +22,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::logind::Logind;
 use atomos_compositor::monitor::Scale;
 use atomos_compositor::session::{
-    Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Seat, Session,
+    Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, SWITCH_WAIT_US, Screen, Seat, Session,
 };
 use atomos_compositor::time::now_us;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
@@ -38,9 +38,18 @@ use wayland_client::protocol::wl_callback;
 
 use common::devices::{FakeDevices, Played, Queued};
 use common::keyboard::us;
-use common::logind::{FakeLogind, Keeping, Say, said_by_logind, seat, seat_with, system_bus};
+use common::logind::{
+    Calls, FakeLogind, Keeping, Say, said_by_logind, seat, seat_with, system_bus,
+};
 use common::screen::headless;
 use common::world::{Feedback, World, background, near};
+
+/// The kernel's key numbers of Control+Alt+F3 and F4, which switch to the
+/// third and the fourth virtual terminal.
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_LEFTALT: u32 = 56;
+const KEY_F3: u32 = 61;
+const KEY_F4: u32 = 62;
 
 /// A headless screen whose frames are shown when the test flips them:
 /// what [`Screen::render`] returns of a frame drawn is
@@ -138,7 +147,10 @@ impl Screen for Refusing {
 
 /// A headless screen whose device logind can take away: without DRM's
 /// master (`master` false) it refuses every frame as a DRM device does;
-/// paused, it is busy. It keeps whether it was told to draw or not.
+/// paused, it is busy. It keeps whether it was told to draw or not, how
+/// many frames it had drawn each time it was told to renew its buffers,
+/// and -- where it reads a test's logind (`logind`) -- what logind had been
+/// asked by the time it was told to let go of the picture.
 #[derive(Debug)]
 struct Mastered {
     inner: Headless,
@@ -148,6 +160,9 @@ struct Mastered {
     told: Vec<bool>,
     renders: usize,
     invalidated: usize,
+    renewed: Vec<usize>,
+    logind: Option<Calls>,
+    asked_when_left: Vec<Vec<String>>,
 }
 
 impl Mastered {
@@ -160,6 +175,18 @@ impl Mastered {
             told: Vec::new(),
             renders: 0,
             invalidated: 0,
+            renewed: Vec::new(),
+            logind: None,
+            asked_when_left: Vec::new(),
+        }
+    }
+
+    /// One that reads what `logind` was asked whenever it is told to let
+    /// go of the picture.
+    fn reading(logind: &FakeLogind) -> Self {
+        Self {
+            logind: Some(logind.record()),
+            ..Self::new()
         }
     }
 }
@@ -205,6 +232,13 @@ impl Screen for Mastered {
     fn set_active(&mut self, active: bool) {
         self.active = active;
         self.told.push(active);
+        if !active && let Some(logind) = &self.logind {
+            self.asked_when_left.push(logind.read());
+        }
+    }
+
+    fn renew(&mut self) {
+        self.renewed.push(self.renders);
     }
 
     fn invalidate(&mut self) {
@@ -1173,4 +1207,174 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
             "the check of every frame against it drawn whole is off".to_owned()
         )]
     );
+}
+
+#[test]
+fn a_switch_logind_refuses_changes_nothing_and_one_it_accepts_lets_go_of_the_picture() {
+    // Decision 0293, rule 3, as the coordinator settled it on 2026-12-23:
+    // logind is asked first, and a refused switch leaves the screen as it
+    // was -- no dark flash, no mode set again; once logind said yes, the
+    // picture goes before anything else is read.
+    let bus = system_bus();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let session =
+        Session::new(Mastered::reading(&fake), us(), Some(seat(&bus))).expect("a session");
+    let mut world = World::serving(session);
+    let _window = world.shown(30, 20, 0xffff_0000);
+    let invalidated = world.session.screen().invalidated;
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    // Refused: told nothing, drawn nothing anew, and the refusal said.
+    world.tap(KEY_F4);
+    assert_eq!(world.session.screen().told, Vec::<bool>::new());
+    assert_eq!(world.session.screen().invalidated, invalidated);
+    let said = world.session.take_said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Warning);
+    assert!(
+        said[0].1.starts_with("no switch to virtual terminal 4: "),
+        "{said:?}"
+    );
+    // Accepted: the picture let go once logind had been asked.
+    world.tap(KEY_F3);
+    assert_eq!(world.session.screen().told, [false]);
+    let asked = &world.session.screen().asked_when_left[0];
+    assert!(
+        asked.iter().any(|call| call == "SwitchTo 3"),
+        "the picture went before logind said yes: {asked:?}"
+    );
+    // Nothing is drawn until logind says where the session is.
+    let renders = world.session.screen().renders;
+    world.pump();
+    assert_eq!(world.session.screen().renders, renders);
+    fake.say(Say::Active(false, true));
+    assert_eq!(
+        said_by_logind(&mut world.session),
+        [(Priority::Notice, "the session left the front".to_owned())]
+    );
+    fake.say(Say::Active(true, false));
+    assert_eq!(
+        said_by_logind(&mut world.session),
+        [(Priority::Notice, "the session is in front again".to_owned())]
+    );
+    assert_eq!(world.session.screen().told, [false, false, true]);
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+}
+
+#[test]
+fn a_session_with_no_terminal_of_its_own_keeps_its_picture_and_logind_is_not_asked() {
+    // Decision 0293, rule 3: only a switch logind said yes to lets the
+    // picture go, and a session with no virtual terminal -- one logind
+    // gave none -- is refused before logind is asked.
+    let bus = system_bus();
+    let fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            terminal: 0,
+            ..Keeping::default()
+        },
+    );
+    let session =
+        Session::new(Mastered::reading(&fake), us(), Some(seat(&bus))).expect("a session");
+    let mut world = World::serving(session);
+    let _window = world.shown(30, 20, 0xffff_0000);
+    let invalidated = world.session.screen().invalidated;
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_F3);
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+    assert!(
+        !fake.calls().iter().any(|call| call.starts_with("SwitchTo")),
+        "{:?}",
+        fake.calls()
+    );
+    assert_eq!(world.session.screen().told, Vec::<bool>::new());
+    assert_eq!(world.session.screen().invalidated, invalidated);
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Warning,
+            "no switch to virtual terminal 3: the session has no virtual terminal to switch from"
+                .to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_switch_logind_accepts_but_never_makes_shows_the_session_again() {
+    // Every wait has its deadline: a switch logind accepted, after which it
+    // never says the session left -- a kernel that keeps the consoles where
+    // they are -- leaves the screen dark for `SWITCH_WAIT_US` alone.
+    let bus = system_bus();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let session =
+        Session::new(Mastered::reading(&fake), us(), Some(seat(&bus))).expect("a session");
+    let mut world = World::serving(session);
+    let _window = world.shown(30, 20, 0xffff_0000);
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    let asked = std::time::Instant::now();
+    world.tap(KEY_F3);
+    assert!(
+        fake.calls().contains(&"SwitchTo 3".to_owned()),
+        "{:?}",
+        fake.calls()
+    );
+    assert_eq!(world.session.screen().told, [false]);
+    let renders = world.session.screen().renders;
+    while world.session.screen().told == [false] {
+        world.pump();
+        assert!(
+            asked.elapsed() < Timeout::Answer.duration(),
+            "never shown again"
+        );
+    }
+    let waited = asked.elapsed();
+    assert_eq!(world.session.screen().told, [false, true]);
+    assert!(
+        waited.as_micros() >= u128::try_from(SWITCH_WAIT_US).expect("positive"),
+        "shown again after {waited:?}"
+    );
+    let said = world.session.take_said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Warning);
+    assert!(
+        said[0]
+            .1
+            .starts_with("logind accepted a switch of the virtual terminal"),
+        "{said:?}"
+    );
+    while world.session.screen().renders == renders {
+        world.pump();
+        assert!(
+            asked.elapsed() < Timeout::Answer.duration(),
+            "never drawn again"
+        );
+    }
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+}
+
+#[test]
+fn a_lock_s_first_frame_is_drawn_into_buffers_that_never_held_the_session() {
+    // Decision 0293, rule 4: the screen renews its buffers before the
+    // frame the lock is told `locked` by, and once per lock.
+    let session = Session::new(Mastered::new(), us(), None).expect("a session");
+    let mut world = World::serving(session);
+    let _window = world.shown(30, 20, 0xffff_0000);
+    let drawn = world.session.screen().renders;
+    assert_eq!(world.session.screen().renewed, Vec::<usize>::new());
+    let mut locker = world.shell(ShellRole::Lock);
+    world.as_guest(&mut locker, |world| {
+        let _lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock");
+    });
+    world.as_guest(&mut locker, |world| {
+        world.until(|told| told.lock == ["locked"], "the lock told locked");
+    });
+    // Renewed once, before the first frame drawn locked.
+    assert_eq!(world.session.screen().renewed, [drawn]);
+    assert!(world.session.screen().renders > drawn);
 }

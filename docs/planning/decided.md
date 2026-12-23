@@ -1014,7 +1014,12 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   **Built 2026-12-22, waits for stage 3** (block desktopkiosk): Weston left
   every image; the program runs in a unit of its own beside the
   compositor's, which starts no program (CONTRIBUTING §3) and serves it
-  alone, one client at a time.
+  alone, one client at a time. **The administrator's chord, 2026-12-23** (the coordinator; decision
+  0293): it asks logind's `SwitchTo`, the desktop's one way, and never the
+  kernel's `VT_ACTIVATE`, which the compositor's filter ends it for; logind
+  refuses it until atomos's authority answers its question (M4.125), and
+  refused it leaves the screen as it is. The kiosk is not releasable before
+  M4.125.
 
 ### The firewall
 

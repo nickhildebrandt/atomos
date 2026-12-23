@@ -264,10 +264,6 @@ mod tests {
             // udev's monitor group heard through a socket filter (decision
             // 0112's amendment on hot plug);
             "attach_filter",
-            // a virtual terminal switched to, on the session's console, where
-            // logind's switch asks polkit, which no image ships until polkit
-            // 128 ships (roadmap M22.15, decision 0244);
-            "vt_activate",
             // a connected pair of sockets, the archive reader's channel
             // (decision 0139, roadmap M12.26): the call, and its two
             // descriptors owned;

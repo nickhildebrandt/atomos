@@ -91,6 +91,18 @@ pub fn ioctl_fbioput_con2fbmap(
     )
 }
 
+/// `ioctl(VT_OPENQRY)`: the first virtual console no process has open,
+/// asked of a console.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file no console;
+/// [`Errno::INVAL`] where every console is open, which the kernel answers
+/// with -1.
+pub fn ioctl_vt_openqry(console: impl AsFd) -> Result<u32, Errno> {
+    raw::fs::ioctl_int(console.as_fd(), raw::fs::IntRequest::FreeConsole)
+}
+
 /// `lseek(2)`: the offset moved, and where it is now.
 ///
 /// # Errors
@@ -241,6 +253,14 @@ mod tests {
         assert_eq!(super::ioctl_blksszget(&file), Err(Errno::NOTTY));
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         assert_eq!(super::ioctl_blksszget(&reader), Err(Errno::NOTTY));
+    }
+
+    #[test]
+    fn only_a_console_says_which_console_is_free() {
+        let (_directory, file) = temporary();
+        assert_eq!(super::ioctl_vt_openqry(&file), Err(Errno::NOTTY));
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(super::ioctl_vt_openqry(&reader), Err(Errno::NOTTY));
     }
 
     #[test]

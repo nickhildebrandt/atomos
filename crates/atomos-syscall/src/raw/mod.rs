@@ -156,7 +156,6 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
-pub(crate) mod console;
 pub(crate) mod dmabuf;
 pub(crate) mod drm;
 pub(crate) mod evdev;

@@ -1,9 +1,11 @@
 # 0203 -- UDF, loaded and mounted read-only on every machine
 
-**Date:** 2026-12-21 · **Status:** accepted 2026-12-20 by the owner's voice
+**Date:** 2026-12-21 · **Status:** amended; accepted 2026-12-20 by the owner's voice
 (about 22:32, refined about 22:34), built 2026-12-21 (roadmap M4.90) ·
 **Amends:** Q-064 and Q-074's blocklist (UDF leaves it) · **Q-row:** Q-636 ·
-**Paragraphs:** §12, §7
+**Paragraphs:** §12, §7 · **Amended by:**
+[0293](0293-the-graphics-device-s-five-rules.md) (`/etc/udev/rules.d` a
+place the hardening lives, for the graphics cards)
 
 ## Context
 
@@ -108,7 +110,8 @@ in `atomos-config` for the module that writes it and the claim.
 - What remains for the desktop's access to udisks (M22.123, with M22.23):
   Files never passes a type of its own, so a medium is mounted as what it
   was found to be. A udev rule setting `UDISKS_MOUNT_OPTIONS_*` overrides
-  the file; `/etc/udev/rules.d` is not yet a place the hardening lives. No
+  the file; `/etc/udev/rules.d` is not yet a place the hardening lives
+  (decision 0293 made it one, for the graphics cards). No
   module installs udisks yet; a `packages` list may.
 - Root mounts a medium with an overwritable UDF partition read and
   written: root is not a person a medium deceives.

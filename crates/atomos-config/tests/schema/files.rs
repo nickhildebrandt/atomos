@@ -79,6 +79,11 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         ("/usr/local/lib/modprobe.d/allow.conf", Some("`hardware`")),
         // UDF mounted read-only alone (Q-636).
         ("/etc/udisks2/mount_options.conf", None),
+        // No graphics card the person's (decision 0293).
+        ("/etc/udev/rules.d/99-card.rules", None),
+        ("/usr/lib/udev/rules.d/73-seat-late.rules", None),
+        ("/usr/local/lib/udev/rules.d/80-card.rules", None),
+        ("/lib/udev/rules.d/80-card.rules", None),
         ("/etc/shadow", Some("`users`")),
         ("/etc/passwd", Some("`users`")),
         ("/etc/systemd/journald.conf.d/keep.conf", None),
@@ -109,6 +114,8 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         "/etc/systemd/system-preset.txt",
         "/etc/motd",
         "/etc/udisks2/udisks2.conf",
+        "/etc/udev/hwdb.d.old/x",
+        "/etc/udev/rules.d.old/x",
     ] {
         alone(&format!("files:\n  - from: ./x\n    to: {to}\n")).unwrap_or_else(|error| {
             panic!(

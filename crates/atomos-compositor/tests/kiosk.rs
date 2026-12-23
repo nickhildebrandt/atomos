@@ -3,8 +3,8 @@
 //! A kiosk's session, headless, with its program's client: one client
 //! served at a time, its window full screen from its first configure and
 //! kept so whatever it asks, a dialog over it, every key the desktop keeps
-//! reaching the program, the administrator's chord switching to the login
-//! prompt's console, the screen blanked for want of input and woken by
+//! reaching the program, the administrator's chord asking logind for the
+//! login prompt's console, the screen blanked for want of input and woken by
 //! input that reaches nobody, and the first frame of each connection
 //! said.
 
@@ -29,9 +29,8 @@ use wayland_client::protocol::wl_compositor;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_server::Resource as _;
 
-use common::console::Recording;
 use common::keyboard::us;
-use common::logind::{Bus, FakeLogind, Keeping, seat};
+use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
 use common::world::{FULLSCREEN, HEIGHT, WIDTH, Window, World, id, last_configure, states_of};
 
 /// The kernel's key numbers the tests press.
@@ -291,10 +290,22 @@ fn every_key_the_desktop_keeps_reaches_the_kiosk_s_program() {
 }
 
 #[test]
-fn the_administrator_s_chord_switches_to_the_login_prompt_s_console_and_reaches_no_client() {
-    let mut session = Session::new(screen_of_the_tests_size(), us(), None).expect("a session");
-    let console = Recording::switching_to(2);
-    session.set_console(Some(console.clone()));
+fn the_administrator_s_chord_asks_logind_for_the_login_prompt_s_console_and_reaches_no_client() {
+    // Decision 0293, rule 2: the kiosk's chord takes the desktop's one way,
+    // logind's `SwitchTo`. The kiosk runs on the first terminal; this
+    // logind refuses the second, as every image's does until atomos's
+    // authority answers its question (roadmap M4.125), and the refusal
+    // leaves the session as it was and is said with its cause.
+    let bus = system_bus();
+    let fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            terminal: 1,
+            ..Keeping::default()
+        },
+    );
+    let session =
+        Session::new(screen_of_the_tests_size(), us(), Some(seat(&bus))).expect("a session");
     let mut world = World::kiosk(
         session,
         Kiosk {
@@ -316,10 +327,13 @@ fn the_administrator_s_chord_switches_to_the_login_prompt_s_console_and_reaches_
         keys(&mut world),
         heard(&[KEY_LEFTCTRL, KEY_LEFTALT, KEY_F2])
     );
-    assert_eq!(console.asked(), Vec::<u32>::new());
+    assert!(
+        !fake.calls().iter().any(|call| call.starts_with("SwitchTo")),
+        "{:?}",
+        fake.calls()
+    );
     // The chord is the compositor's: the client hears its modifiers, never
-    // its key, and the session's console is switched to the second
-    // terminal.
+    // its key, and logind is asked for the second terminal.
     pressed_together(&mut world, &[KEY_LEFTCTRL, KEY_LEFTALT, KEY_F12]);
     assert_eq!(
         keys(&mut world),
@@ -330,7 +344,22 @@ fn the_administrator_s_chord_switches_to_the_login_prompt_s_console_and_reaches_
             format!("key {KEY_LEFTCTRL} released"),
         ]
     );
-    assert_eq!(console.asked(), [2]);
+    assert!(
+        fake.calls().contains(&"SwitchTo 2".to_owned()),
+        "{:?}",
+        fake.calls()
+    );
+    let said = world.session.take_said();
+    assert!(
+        said.contains(&(
+            Priority::Warning,
+            "no switch to virtual terminal 2: logind did not switch the virtual terminal: \
+             the call was refused as org.freedesktop.DBus.Error.InvalidArgs: Invalid virtual \
+             terminal"
+                .to_owned()
+        )),
+        "{said:?}"
+    );
     // Shift held as well is another chord: the client's.
     let shifted = [KEY_LEFTCTRL, KEY_LEFTALT, 42, KEY_F12];
     pressed_together(&mut world, &shifted);

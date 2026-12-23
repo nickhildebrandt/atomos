@@ -14,9 +14,11 @@
 //! ([`compose`]), a headless screen ([`headless`]) and a DRM one
 //! ([`kms`]), the session that turns them ([`session`]), counts its frames
 //! ([`statistics`]) and ends them ([`ending`]), the shell's components it
-//! starts and keeps running ([`shell`]), and the kiosk it is instead of a
-//! desktop on a kiosk machine ([`kiosk`]). The map of what follows, and of
-//! what of Mutter each part ports, is `docs/desktop/ports/compositor.md`.
+//! starts and keeps running ([`shell`]), the kiosk it is instead of a
+//! desktop on a kiosk machine ([`kiosk`]), and the filter it puts itself
+//! under first, against switching the consoles ([`console`]). The map of
+//! what follows, and of what of Mutter each part ports, is
+//! `docs/desktop/ports/compositor.md`.
 
 #![forbid(unsafe_code)]
 

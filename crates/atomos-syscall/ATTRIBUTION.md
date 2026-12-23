@@ -137,8 +137,6 @@ in `raw`, each under a SAFETY comment that names its preconditions
   dump flag and its limits of memory, a file's size and a dump, and
   `thread`'s ID are atomos's own beside the files `process` and `thread`
   follow.
-- `console` -- atomos's own, written from the kernel's UAPI header
-  `linux/vt.h` and console_ioctl(2); nothing of rustix.
 - `net::filter` and `ppp` -- atomos's own, with no upstream file: rustix
   has no socket filter and no PPP (roadmap M21.7); written from socket(7),
   the kernel's `filter.h` and `if_ppp.h`, their calls in `raw::net` and
@@ -163,5 +161,5 @@ in `raw`, each under a SAFETY comment that names its preconditions
   `src/backend/libc/thread/syscalls.rs`, `src/backend/libc/time/syscalls.rs`,
   `src/backend/libc/time/types.rs`, `src/backend/libc/system/syscalls.rs`
   (and atomos-init's former system-call module, for `finit_module`, the
-  device-mapper, `execv`, `dup2`, `sync` and `reboot`; `raw::drm` and
-  `raw::console` are atomos's own, as `drm` and `console` are).
+  device-mapper, `execv`, `dup2`, `sync` and `reboot`; `raw::drm` is
+  atomos's own, as `drm` is).
