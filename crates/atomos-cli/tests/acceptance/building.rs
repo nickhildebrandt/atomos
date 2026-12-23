@@ -61,8 +61,8 @@ pub(crate) fn every_program(command: &str) -> Vec<std::ffi::OsString> {
 /// The flagship's project in `at` ([`flagship_in`]) with each network of its
 /// machines on a socket of its own, named in the machine's file -- as an
 /// operator names a port there where no installer binds it (Q-052): the
-/// gateway's `private` and `external`, and the file server's `private`, each
-/// its own card. Answers the gateway's file.
+/// gateway's `private`, `admin` and `external`, and the file server's
+/// `private`, each its own card. Answers the gateway's file.
 ///
 /// Named in the files because `atomos test` of a machine of a project
 /// builds every machine of it with the one `--settings` it is given, which
@@ -75,6 +75,7 @@ pub(crate) fn flagship_bound(at: &Path) -> PathBuf {
         (&gateway, "private", "pci-0000:00:10.0"),
         (&gateway, "external", "pci-0000:00:11.0"),
         (&files, "private", "pci-0000:00:12.0"),
+        (&gateway, "admin", "pci-0000:00:13.0"),
     ] {
         let text = std::fs::read_to_string(file).expect("the machine's file");
         let entry = format!("  - network: {network}\n");
@@ -135,13 +136,18 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
             .expect("the machine's file's name"),
     );
     // Its file server, which `atomos test` checks and starts beside it, takes
-    // no pushed version once an administrator is there: its receiver's key
-    // comes from a vault at boot, and it has none (decision 0098) --
-    // acknowledged, as `atomos validate` asks.
+    // no pushed version once an administrator is there: it is on `private`
+    // alone, whose pool hands an address to any device, and so on no network
+    // an administrator pushes from -- and it keeps no vault, which its
+    // receiver's key would come from at boot (decision 0098). The admission
+    // writes `updates.reachable_from: []` for it, acknowledged as `atomos
+    // validate` asks. The gateway needs no such answer: it is pushed to from
+    // `admin`, the administrators' own network, which its file names.
     crate::common::administrator::acknowledged(
         &copy.join("files.atomos.yaml"),
-        &crate::common::administrator::raised(&copy, "files.atomos.yaml", "unbuilt-receiver"),
-        "the file server keeps no vault, so versions reach it by its installer stick alone",
+        &crate::common::administrator::raised(&copy, "files.atomos.yaml", "updates-by-stick-alone"),
+        "the file server is on a network with a pool alone and keeps no vault, so versions reach it \
+         by its installer stick alone",
     );
     super::vaulted::atomos_typed(
         &[

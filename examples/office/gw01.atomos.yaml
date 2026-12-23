@@ -36,11 +36,17 @@ users:
     service: false
     groups: [sudo]
 
-# The project's networks it is on. It runs `private` -- its address there is
-# the range's first host, 192.168.10.1 -- and dials `external`: the PPPoE
-# session is where its address there comes from.
+# The project's networks it is on. It runs `private` and `admin` -- its
+# address on each is the range's first host, 192.168.10.1 and 192.168.11.1 --
+# and dials `external`: the PPPoE session is where its address there comes
+# from. Once the project admits an administrator, versions are pushed to it
+# from `admin`: `private` hands an address to any device that asks, so atomos
+# takes it for no network an administrator pushes from.
 networks:
   - network: private
+    role: provider
+
+  - network: admin
     role: provider
 
   - network: external
@@ -64,9 +70,10 @@ firewall:
       to: external
 
 # SSH is off unless this block exists, and access is never inferred from the
-# presence of keys on an account.
+# presence of keys on an account. From the administrators' network alone,
+# where they sit.
 ssh:
-  reachable_from: [private]
+  reachable_from: [admin]
   users:
     - user: nick
       keys:

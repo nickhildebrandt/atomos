@@ -250,7 +250,7 @@ pub const OFFICE_OPERATED: Operation = Operation {
             asked: &["error[choice-not-written]: ./gw01.atomos.yaml:"],
             probe: Probe::Validated,
             file: "gw01.atomos.yaml",
-            change: Change::Appended("\nupdates: { reachable_from: [private] }\n"),
+            change: Change::Appended("\nupdates: { reachable_from: [admin] }\n"),
         },
         Write {
             asked: &["error[choice-not-written]: ./files.atomos.yaml:"],

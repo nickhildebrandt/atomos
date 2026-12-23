@@ -13,7 +13,7 @@
 //! - **Its id** is made of what names the device wherever it is plugged
 //!   -- its vendor's and product's ids and its serial number -- or, where
 //!   it gives no serial number, of its port: `usb:` and 32 hexadecimal
-//!   digits of their SHA-256.
+//!   digits of their framed SHA-256 ([`ID_DOMAIN`]), which says neither.
 //! - **Its links** ([`linked`]): each of its interfaces of IPP over USB --
 //!   as many as its quirks allow -- claimed and set, each a channel of
 //!   whole packets ([`atomos_usb::ippusb::channel`]); at the first call of
@@ -167,6 +167,12 @@ impl Attachment for Machine {
     }
 }
 
+/// The kind of name a scanner's id on USB is, the domain of its framed
+/// digest (`atomos_cryptography::digest::framed`): of its vendor's and
+/// product's ids, big-endian as USB's descriptors say them, then `serial`
+/// and its serial number, or `port` and its port where it gives none.
+pub const ID_DOMAIN: &str = "atomos scanner identifier";
+
 /// The devices of `listed` that carry IPP over USB in their active
 /// configuration and are served, as the service names them.
 #[must_use]
@@ -187,16 +193,19 @@ pub fn scanners(listed: &[attached::Attached]) -> Vec<Attached> {
             if interfaces.is_empty() || !quirks.served {
                 return None;
             }
-            let named = format!(
-                "{:04x}:{:04x}:{}",
-                device.device.vendor,
-                device.device.product,
-                device.serial.as_deref().map_or_else(
-                    || format!("port {}", device.port),
-                    |serial| format!("serial {serial}")
-                )
+            let (by, value) = device
+                .serial
+                .as_deref()
+                .map_or(("port", device.port.as_str()), |serial| ("serial", serial));
+            let digest = atomos_cryptography::digest::framed(
+                ID_DOMAIN,
+                &[
+                    &device.device.vendor.to_be_bytes(),
+                    &device.device.product.to_be_bytes(),
+                    by.as_bytes(),
+                    value.as_bytes(),
+                ],
             );
-            let digest = atomos_cryptography::digest::sha256(named.as_bytes());
             let name = quirks::make_and_model(manufacturer, product, true);
             let name = if name.trim().is_empty() {
                 format!(

@@ -1068,6 +1068,9 @@ fn setup_stand_in() -> String {
          # Not left active, so that its success is the end that starts the\n\
          # machine again.\n\
          Type=oneshot\n\
+         # The test's own, as every unit of the test's is: a shipped image\n\
+         # never carries it.\n\
+         Slice={TEST_SLICE}\n\
          ImportCredential={SETUP_CREDENTIAL}\n\
          # Root's, in a PID namespace of its own, as every unit of root's is.\n\
          PrivatePIDs=yes\n\

@@ -40,7 +40,7 @@ enabled=false
 # it loses its socket: a resolver was seen not to bind again once the cable
 # was back. A network that asks for its address asks again: the cable may now
 # be in another network.
-match-device=interface-name:private
+match-device=interface-name:private,interface-name:admin
 ignore-carrier=yes
 
 [keyfile]
@@ -400,6 +400,24 @@ PrivateDevices=yes
 RuntimeDirectory=unbound
 RuntimeDirectoryPreserve=yes
 == /etc/systemd/system/unbound.service.wants/atomos-lease-names.service  link to ../atomos-lease-names.service, 0777, 0:0
+== /etc/unbound/atomos.d/10-admin.conf  file, 0644, 0:0
+# Written by atomos: networks.admin, which this machine serves.
+# Changes here are replaced on the next build; change the configuration instead.
+server:
+    # Answered on this machine's address on admin, to admin alone.
+    interface: 192.168.11.1
+    access-control: 192.168.11.0/28 allow
+    local-data: "gw01. 300 IN A 192.168.11.1"
+    local-data: "gw01.office.example.com. 300 IN A 192.168.11.1"
+    local-data-ptr: "192.168.11.1 300 gw01.office.example.com."
+    # Who asks from 192.168.11.0/28 is answered from admin's view first.
+    access-control-view: 192.168.11.0/28 admin
+
+view:
+    name: "admin"
+    view-first: yes
+    local-data: "gw01. 300 IN A 192.168.11.1"
+    local-data: "gw01.office.example.com. 300 IN A 192.168.11.1"
 == /etc/unbound/atomos.d/10-private.conf  file, 0644, 0:0
 # Written by atomos: networks.private, which this machine serves.
 # Changes here are replaced on the next build; change the configuration instead.

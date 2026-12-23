@@ -55,15 +55,15 @@ ReceiveVLANCTAGHardwareAcceleration=false
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Assess the networks the XDP ingress program protects
-Wants=atomos-ingress@private.service
-After=atomos-ingress.service atomos-ingress@private.service atomos-kea@private.service
+Wants=atomos-ingress@private.service atomos-ingress@admin.service
+After=atomos-ingress.service atomos-ingress@private.service atomos-kea@private.service atomos-ingress@admin.service
 Before=boot-complete.target
 RequiresMountsFor=/run/atomos-ingress/bpf
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-ingress assess 1:private/10=early,dhcp,storm@192.168.10.0
+ExecStart=/usr/lib/atomos/atomos-ingress assess 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm
 Restart=no
 User=atomos-ingress
 Group=atomos-ingress
@@ -179,7 +179,7 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Load the XDP ingress program in front of the network stack
-Wants=atomos-ingress@private.service atomos-ingress-clients.service
+Wants=atomos-ingress@private.service atomos-ingress@admin.service atomos-ingress-clients.service
 RequiresMountsFor=/run/atomos-ingress/bpf
 
 [Service]
@@ -242,6 +242,62 @@ StartLimitBurst=3
 Restart=on-failure
 RestartSec=5s
 RestartMode=direct
+== /etc/systemd/system/atomos-ingress@admin.service  file, 0644, 0:0
+# Written by atomos: the atomos-ingress@admin service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Protect admin by the XDP ingress program
+Requires=atomos-ingress.service
+BindsTo=sys-subsystem-net-devices-admin.device
+PartOf=atomos-ingress.service
+After=atomos-ingress.service sys-subsystem-net-devices-admin.device
+RequiresMountsFor=/run/atomos-ingress/bpf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-ingress attach 2:admin/11=early,storm
+ExecStopPost=/usr/lib/atomos/atomos-ingress detach 2:admin/11=early,storm
+Restart=no
+User=atomos-ingress
+Group=atomos-ingress
+RuntimeDirectory=atomos-ingress/protected/admin
+ReadWritePaths=/run/atomos-ingress/bpf
+MemoryMax=64M
+TasksMax=4
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_BPF
+AmbientCapabilities=CAP_NET_ADMIN CAP_BPF
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=bpf
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
 == /etc/systemd/system/atomos-ingress@private.service  file, 0644, 0:0
 # Written by atomos: the atomos-ingress@private service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -318,6 +374,11 @@ Options=nodev,nosuid,noexec,mode=0750,uid=487,gid=487
 
 [Install]
 WantedBy=local-fs.target
+== /etc/systemd/system/sys-subsystem-net-devices-admin.device.d/10-atomos-upholds.conf  file, 0644, 0:0
+# Written by atomos: the ingress program protects a network whenever its interface is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Upholds=atomos-ingress@admin.service
 == /etc/systemd/system/sys-subsystem-net-devices-private.device.d/10-atomos-upholds.conf  file, 0644, 0:0
 # Written by atomos: the ingress program protects a network whenever its interface is there.
 # Changes here are replaced on the next build; change the configuration instead.

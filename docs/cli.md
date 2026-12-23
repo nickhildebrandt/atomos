@@ -511,24 +511,24 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  335                                                                                │
-│ Build steps   36                                                                                 │
+│ Expectations  369                                                                                │
+│ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name     gw01                            because its name in the project, line 36           │
+│ host name     gw01                            because its name in the project, line 45           │
 │ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
 │                                               project file                                       │
-│ resolver      this machine, on the loopback   because it serves private                          │
-│ forwarding    on                              because it serves private                          │
-│ dnssec        every answer checked against    because it serves private, and its clients ask it  │
-│               the root's keys                                                                    │
+│ resolver      this machine, on the loopback   because it serves private, admin                   │
+│ forwarding    on                              because it serves private, admin                   │
+│ dnssec        every answer checked against    because it serves private, admin, and its clients  │
+│               the root's keys                 ask it                                             │
 │ upstream      asked over TLS on port 853, as  because every resolver `dns.upstream` names, from  │
-│               dns.quad9.net                   line 56, is one atomos knows, and all prove that   │
+│               dns.quad9.net                   line 62, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
-│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 43 of its      │
+│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 52 of its      │
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
 │ api.met.no, deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com,             │
@@ -566,11 +566,13 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
 │               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
 │                                               there, which atomos's standard bounds;             │
-│                                               `journal.keep` says 90 days, line 92               │
-│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 30 │
+│                                               `journal.keep` says 90 days, line 99               │
+│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 39 │
 │               microcode, loaded early; the    of its file                                        │
 │               general firmware                                                                   │
 │ address       192.168.10.1/24 on private      because this machine provides private: its range's │
+│                                               first host                                         │
+│ address       192.168.11.1/28 on admin        because this machine provides admin: its range's   │
 │                                               first host                                         │
 │ address       the PPPoE session's on          because its `pppoe` block dials the session, which │
 │               external                        is given the address                               │
@@ -592,28 +594,28 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               this machine's own address there is one the        │
 │                                               internet routes to                                 │
 │ fragments     to this machine, dropped on     because nothing this machine runs or translates    │
-│               private                         there takes one: no service over UDP of the        │
+│               private and admin               there takes one: no service over UDP of the        │
 │                                               operator's, no WireGuard, no link, no TCP port the │
 │                                               internet reaches, nothing translated out of it     │
 │ connections   6 % of the memory, 131072       because this machine carries other machines'       │
 │               entries at least                connections: it serves a network, or the internet  │
 │                                               reaches something of its (measurement 0097)        │
 │ ingress       XDP on private (early, dhcp,    because what the ruleset drops anyway is dropped   │
-│               storm)                          before the stack, DHCP is limited per client where │
+│               storm), admin (early, storm)    before the stack, DHCP is limited per client where │
 │                                               Kea's packet socket sees a frame before the        │
 │                                               ruleset, and broadcast and multicast where this    │
 │                                               machine provides the network (decision 0086)       │
-│ built         uki                             because `target: installation`, line 91: an        │
+│ built         uki                             because `target: installation`, line 98: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    medium                                                                                  │
 │ reach    the internet reaches nothing                                                            │
-│ traffic  it serves private, 1 route through it                                                   │
+│ traffic  it serves private, admin, 1 route through it                                            │
 │ data     it keeps the pool system                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
+warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
@@ -664,10 +666,10 @@ fail.
 $ atomos validate examples/office/gw01.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from atomos.project.yaml: machines.name:36          │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:45          │
 │ identity:pretty_name            level One    from description:12                                 │
-│ system:hostname/file            level One    from atomos.project.yaml: machines.name:36          │
-│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:36          │
+│ system:hostname/file            level One    from atomos.project.yaml: machines.name:45          │
+│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:45          │
 │ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
 ...
 ```

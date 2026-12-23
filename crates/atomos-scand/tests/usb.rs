@@ -1191,6 +1191,17 @@ fn a_scanner_s_id_and_name_are_made_of_what_names_the_device() {
             .iter()
             .all(|id| id.len() == 4 + 32 && id.starts_with("usb:"))
     );
+    // Framed (CONTRIBUTING §13): its parts each a field, the domain first.
+    let framed = atomos_cryptography::digest::framed(
+        usb::ID_DOMAIN,
+        &[
+            &0x04a9_u16.to_be_bytes(),
+            &0x1912_u16.to_be_bytes(),
+            b"serial",
+            b"KM0123",
+        ],
+    );
+    assert_eq!(by_serial[0], format!("usb:{}", hex::encode(&framed[..16])));
     // No strings: named by its ids.
     let mut nameless = lide_400();
     nameless.manufacturer = None;

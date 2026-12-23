@@ -104,6 +104,7 @@ impl Reference {
             Self::Gateway => &[
                 ("external", "52:54:00:00:30:01", 0x10),
                 ("private", "52:54:00:00:30:02", 0x11),
+                ("admin", "52:54:00:00:30:03", 0x12),
             ],
             Self::Server => &[("private", "52:54:00:00:32:01", 0x10)],
             // The bounded fixture binds its `lan` to the slot itself.

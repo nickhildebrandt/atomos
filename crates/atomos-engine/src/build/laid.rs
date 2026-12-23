@@ -2,8 +2,8 @@
 
 //! What atomos laid into an image itself, rather than a package installing
 //! it, for the record and the bill of materials (roadmap M4.102): its
-//! programs -- `atomos-init` in the initramfs, each program of
-//! `/usr/lib/atomos` the configuration takes, the atomos Desktop's -- the
+//! programs -- `atomos-init` in the initramfs, the atomos Desktop's, and
+//! every other program the directories of atomos's own programs hold -- the
 //! XDP ingress program's object a step compiled from atomos's own source,
 //! and the trees of the atomos Manual and of the atomos Desktop's data.
 //!
@@ -12,28 +12,32 @@
 //! the build -- once every step has run and atomos's own files are in:
 //! what the bill says is what the image carries. Each program with the
 //! crates the list handed with it names ([`crate::sbom::crates`]).
+//!
+//! The programs of atomos's directories are found in the tree, not listed:
+//! whatever lays one there -- the build for a configuration that takes it,
+//! a step -- the record names it, so that no program can be laid and left
+//! out of the bill (a list of their places left `atomos-reflect` out once
+//! it was laid, line K's first run on real machines, 2026-12-23).
+
+use std::collections::BTreeSet;
 
 use atomos_config::schema::desktop::{CONSOLES_PROGRAM, MANUAL};
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Content, Rootfs};
 
-use crate::desktop::{Desktop, named};
+use crate::desktop::Desktop;
 use crate::manifest::{Kind, Laid, LaidFile, digest};
 use crate::manual::Manual;
 use crate::sbom::crates::Lists;
 
-/// The places of the programs of `/usr/lib/atomos` a configuration may
-/// take, each laid by the build where it takes it: the pools' checker, the
-/// updater, the feeds' fetcher, the XDP program's loader, and the vault's
-/// keyring with the two programs it gives their secrets.
-const PROGRAMS: [&str; 7] = [
-    atomos_config::schema::storage::CHECKER,
-    atomos_config::schema::update::PROGRAM,
-    atomos_config::threats::PROGRAM,
-    atomos_ingress::program::PROGRAM,
-    atomos_config::schema::vault::PROGRAM,
-    atomos_config::schema::dyndns::PROGRAM,
-    atomos_config::schema::telemetry::PROGRAM,
-];
+/// The directories of atomos's own programs in the system, which no
+/// package's are, as keys of the tree: `/usr/lib/atomos`, where those its
+/// units run are, and `/usr/libexec/atomos`, where those an app runs are
+/// (the Filesystem Hierarchy Standard's two, decision 0247).
+const DIRECTORIES: [&str; 2] = ["usr/lib/atomos/", "usr/libexec/atomos/"];
+
+/// The first bytes of an ELF file (the System V ABI's `ELFMAG`): what a
+/// program of atomos's, a compiled one, begins with.
+const ELF: &[u8] = b"\x7fELF";
 
 /// The name of the tree of the atomos Manual.
 pub(crate) const MANUAL_TREE: &str = "atomos-manual";
@@ -92,11 +96,6 @@ pub(crate) fn laid(
     let mut files = vec![init];
     files.extend(held(rootfs, CONSOLES_PROGRAM.to_owned()));
     let mut laid = vec![program("atomos-init", Some("initramfs"), files, lists)];
-    for place in PROGRAMS {
-        if let Some(file) = held(rootfs, place.to_owned()) {
-            laid.push(program(named(place), None, vec![file], lists));
-        }
-    }
     let object = atomos_ingress::xdp::layout::OBJECT;
     if let Some(file) = held(rootfs, object.to_owned()) {
         laid.push(data(
@@ -125,8 +124,49 @@ pub(crate) fn laid(
             .collect();
         laid.push(data(MANUAL_TREE, Kind::Tree, files));
     }
+    let unnamed = unnamed_programs(rootfs, &laid);
+    laid.extend(
+        unnamed
+            .into_iter()
+            .map(|(name, file)| program(&name, None, vec![file], lists)),
+    );
     laid.sort_by(|one, other| one.name.cmp(&other.name));
     laid
+}
+
+/// Every program the finished tree `rootfs` holds in [`DIRECTORIES`] that
+/// none of `laid` names already -- a file there that begins as an ELF file
+/// does -- by its file's name, which is the program's, and with its
+/// bytes' SHA-256.
+fn unnamed_programs(rootfs: &Rootfs, laid: &[Laid]) -> Vec<(String, LaidFile)> {
+    let named: BTreeSet<&str> = laid
+        .iter()
+        .flat_map(|laid| &laid.files)
+        .map(|file| file.path.as_str())
+        .collect();
+    let entries = rootfs.entries();
+    DIRECTORIES
+        .into_iter()
+        .flat_map(|directory| {
+            entries
+                .range(directory.to_owned()..)
+                .take_while(move |(key, _)| key.starts_with(directory))
+        })
+        .filter_map(|(key, entry)| match &entry.content {
+            Content::File(bytes) if bytes.starts_with(ELF) => Some((key, bytes)),
+            _ => None,
+        })
+        .map(|(key, bytes)| (format!("/{key}"), bytes))
+        .filter(|(path, _)| !named.contains(path.as_str()))
+        .map(|(path, bytes)| {
+            let name = path
+                .rsplit_once('/')
+                .map_or("", |(_, name)| name)
+                .to_owned();
+            let sha256 = digest(bytes);
+            (name, LaidFile { path, sha256 })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -144,10 +184,10 @@ mod tests {
 
     /// SHA-256 of the bytes `init`, as `sha256sum` says it.
     const INIT: &str = "bb54068aea85faa7e487530083366be9962390af822e4c71ef1aca7033c83e66";
-    /// Of `pools`.
-    const POOLS: &str = "ab92f3d518a594b55b82981e23968dd78073e73ba91f434a5c6910a736d1d620";
-    /// Of `keyring`.
-    const KEYRING: &str = "90c4c719963bee4ce4828c58f4b9ed567b0776971f046d058d6e9f090e1d431f";
+    /// Of `\x7fELF pools`.
+    const POOLS: &str = "3c09e7dae27c97e4a9d5c97e9c3b1539cef5fce0cd02ddfa8be7dd6e16f351bc";
+    /// Of `\x7fELF keyring`.
+    const KEYRING: &str = "2f2c5e0d3b234a6b39120b658dc3c71c3ff1cb15a0d351035f047d5f4071cc5e";
     /// Of `\x7fELF object`.
     const OBJECT: &str = "61c2c3112c5f63cd346c657c2249c0f75bb4a434e6b8682e49468c0f92e971c6";
     /// Of the desktop tests' program, an ELF header and nothing else.
@@ -200,8 +240,14 @@ mod tests {
         .expect("assembles");
         let mut rootfs = Rootfs::new();
         for (place, bytes) in [
-            (atomos_config::schema::storage::CHECKER, &b"pools"[..]),
-            (atomos_config::schema::vault::PROGRAM, &b"keyring"[..]),
+            (
+                atomos_config::schema::storage::CHECKER,
+                &b"\x7fELF pools"[..],
+            ),
+            (
+                atomos_config::schema::vault::PROGRAM,
+                &b"\x7fELF keyring"[..],
+            ),
             (CONSOLES_PROGRAM, &b"init"[..]),
             (atomos_ingress::xdp::layout::OBJECT, &b"\x7fELF object"[..]),
         ] {
@@ -377,5 +423,93 @@ mod tests {
         }
         // A list of a program the image does not hold names nothing.
         assert!(laid.iter().all(|laid| laid.name != "atomos-update"));
+    }
+    #[test]
+    fn a_program_laid_by_its_own_writer_is_named_as_every_other() {
+        // Requirement: the record names every program atomos lays, whatever
+        // lays it (roadmap M4.102): `atomos-reflect`, which a list of the
+        // programs' places once left out (line K's first run on real
+        // machines, 2026-12-23). Technique: example, through the reflector's
+        // own writer on a machine that reflects. Oracle: SHA-256 (FIPS
+        // 180-4) of the bytes laid, as sha256sum gave them.
+        let config = atomos_config::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+             vlan: 10\n  - name: printers\n    range: 192.168.20.0/24\n    vlan: 20\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  \
+             - network: printers\n    role: provider\nfirewall:\n  routes:\n    - from: lan\n      \
+             to: printers\n",
+        )
+        .expect("the machine assembles");
+        let mut rootfs = Rootfs::new();
+        // A program the image's loader would start: an ELF header and
+        // nothing else, as the reflector's writer asks.
+        let program = crate::desktop::tests::program();
+        crate::reflect::written(&config, &mut rootfs, Some(&program)).expect("laid");
+        let lists: Lists = [("atomos-reflect".to_owned(), vec![linked("libc")])]
+            .into_iter()
+            .collect();
+        let laid = laid(&rootfs, b"init", (None, None), &lists);
+        let reflect = found(&laid, "atomos-reflect");
+        assert_eq!((reflect.kind, reflect.part), (Kind::Program, None));
+        assert_eq!(
+            reflect
+                .files
+                .iter()
+                .map(|file| (file.path.as_str(), file.sha256.as_str()))
+                .collect::<Vec<_>>(),
+            [(atomos_config::reflection::PROGRAM, PROGRAM)]
+        );
+        assert_eq!(reflect.crates, Some(vec![linked("libc")]));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn every_program_in_atomos_s_directories_is_named_once_and_nothing_else_there(
+            files in proptest::collection::btree_map(
+                ("[a-z][a-z0-9-]{0,15}", proptest::bool::ANY),
+                (proptest::bool::ANY, proptest::collection::vec(proptest::num::u8::ANY, 0..8)),
+                0..12,
+            ),
+        ) {
+            // Requirement: no program lies in a directory of atomos's own
+            // programs that the record does not name, and the record names
+            // nothing there that is no program (roadmap M4.102). Technique:
+            // property-based, over any names in either directory, each a
+            // program or a file of data. Oracle: the ELF magic (the System V
+            // ABI's ELFMAG), and SHA-256 of the bytes written.
+            let mut rootfs = Rootfs::new();
+            let mut programs = std::collections::BTreeMap::new();
+            for ((name, libexec), (program, rest)) in &files {
+                let directory = if *libexec { "/usr/libexec/atomos" } else { "/usr/lib/atomos" };
+                let path = format!("{directory}/{name}");
+                let bytes = if *program {
+                    [&b"\x7fELF"[..], rest].concat()
+                } else {
+                    [&b"data "[..], rest].concat()
+                };
+                rootfs.write(&path, &bytes, 0o755).expect("written");
+                if *program {
+                    programs.insert(path, crate::manifest::digest(&bytes));
+                }
+            }
+            let laid = laid(&rootfs, b"init", (None, None), &Lists::new());
+            let mut named = std::collections::BTreeMap::new();
+            for laid in laid.iter().filter(|laid| laid.name != "atomos-init") {
+                proptest::prop_assert_eq!((laid.kind, laid.part), (Kind::Program, None));
+                proptest::prop_assert_eq!(laid.files.len(), 1);
+                let file = &laid.files[0];
+                // Named as its file is, which is the program's name.
+                proptest::prop_assert_eq!(
+                    file.path.rsplit_once('/').map(|(_, name)| name),
+                    Some(laid.name.as_str())
+                );
+                // Each once: a program named twice would be in the bill twice.
+                proptest::prop_assert_eq!(
+                    named.insert(file.path.clone(), file.sha256.clone()),
+                    None
+                );
+            }
+            proptest::prop_assert_eq!(named, programs);
+        }
     }
 }

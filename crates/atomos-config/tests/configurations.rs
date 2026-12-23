@@ -174,9 +174,22 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
 /// its machine's file and the finding. The receiver of pushed versions, not
 /// built for a machine with no vault of its own or for a class (decision
 /// 0098): held, and acknowledged by the test.
-const ADMITTED: &[(&str, &str, &str)] = &[
-    ("office", "files.atomos.yaml", "unbuilt-receiver"),
-    ("studio", "desk.atomos.yaml", "unbuilt-receiver"),
+const ADMITTED: &[(&str, &str, &str)] = &[("studio", "desk.atomos.yaml", "unbuilt-receiver")];
+
+/// The machines of the examples whose admission recommends no network a
+/// pushed version may arrive on, by the example and the machine's file:
+/// each on no network its project runs that an administrator pushes from
+/// (decision 0098; the coordinator's decision of 2026-12-22 on Q-492 takes
+/// a network whose pool hands any device an address for one of guests).
+/// The laptop joins networks somebody else runs, and the kiosk its
+/// lobby's, which no machine of its project provides; the office's file
+/// server is on a network with a pool alone. Every other machine of an
+/// example that is asked is recommended a network: the office's router
+/// `admin`, the administrators' own.
+const BY_STICK_ALONE: &[(&str, &str)] = &[
+    ("laptop-desktop", "kq7zvx.atomos.yaml"),
+    ("lobby", "kiosk01.atomos.yaml"),
+    ("office", "files.atomos.yaml"),
 ];
 
 /// Every example as a person takes it up. As shipped it holds (above). Once
@@ -184,8 +197,8 @@ const ADMITTED: &[(&str, &str, &str)] = &[
 /// and a vault is made by one -- what applies from the admission on is
 /// asked for and nothing else: `updates.reachable_from` on each single
 /// machine on a network (decision 0098), each with the line to write. Where
-/// nothing is recommended -- no network the project runs inside reaches the
-/// machine -- the test answers as a person may: versions by stick alone,
+/// nothing is recommended -- the machines [`BY_STICK_ALONE`] names, and
+/// those alone -- the test answers as a person may: versions by stick alone,
 /// the finding each such machine raises acknowledged by its digest. With
 /// those lines written, what is left is [`ADMITTED`],
 /// each acknowledged as the test answers it; then the project holds.
@@ -232,6 +245,7 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
             );
         }
         asked_in_all += asked.len();
+        recommended_as_named(&name, &shown, &asked);
         atomos_config::recommended::write(at.path()).expect("its choices written");
         let machine = |path: &str| {
             at.path()
@@ -288,6 +302,42 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
         asked_in_all > 0,
         "an admission asks for a choice of some example"
     );
+}
+
+/// That an admission of the example `name` (shown as `shown`) leaves no
+/// network recommended for exactly the machines [`BY_STICK_ALONE`] names,
+/// and recommends the office's router its administrators' network alone:
+/// `asked`, what the admission asks for.
+fn recommended_as_named(name: &str, shown: &str, asked: &[atomos_config::choices::Missing]) {
+    let unrecommended: Vec<(&str, &str)> = asked
+        .iter()
+        .filter(|missing| missing.recommended.is_none())
+        .map(|missing| {
+            let file = Path::new(&missing.path)
+                .file_name()
+                .and_then(|file| file.to_str())
+                .expect("a machine's file");
+            (name, file)
+        })
+        .collect();
+    let named: Vec<(&str, &str)> = BY_STICK_ALONE
+        .iter()
+        .filter(|(example, _)| *example == name)
+        .copied()
+        .collect();
+    assert_eq!(
+        unrecommended, named,
+        "{shown}, admitted: the machines no network is recommended for"
+    );
+    // The office's router, from its administrators' network alone: not
+    // `private`, whose pool hands any device an address.
+    if name == "office" {
+        let router = asked
+            .iter()
+            .find(|missing| missing.path.ends_with("/gw01.atomos.yaml"))
+            .expect("the router is asked");
+        assert_eq!(router.recommended.as_deref(), Some("[admin]"), "{shown}");
+    }
 }
 
 /// That `left`, the findings that stop the example `name` (shown as

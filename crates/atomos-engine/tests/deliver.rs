@@ -926,6 +926,9 @@ fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
         // Started again once it staged the seal, as Setup's installation
         // ends, so that atomos-init hands it on (decision 0258).
         "SuccessAction=reboot".to_owned(),
+        // In the test's slice, which the claims pass over: a unit of the
+        // test's own, never the machine's.
+        format!("Slice={}", atomos_test_world::TEST_SLICE),
         format!("ImportCredential={}", deliver::SETUP_CREDENTIAL),
         format!(
             "ExecStart=/usr/bin/systemd-creds encrypt --name={CREDENTIAL} \
