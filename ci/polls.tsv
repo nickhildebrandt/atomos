@@ -12,8 +12,8 @@
 # driver's to cirust6 (M0.87), the testd's to M0.185, the other programs'
 # to M0.186 -- so that no poll fails the gates on a day its owner does not
 # keep -- but the programs the images run, whose makeshifts end by the
-# owner's day, 2027-01-15: init's, the keyring's, pools', the ingress's,
-# the D-Bus connection's and the scanner daemon's seven rows end then, still
+# owner's day, 2027-01-15: init's, pools', the ingress's,
+# the D-Bus connection's and the scanner daemon's six rows end then, still
 # under M0.186, and programpolls takes them first. The list only shrinks.
 # Each row's last day and roadmap row (until:,
 # row:) stand before its why, the columns every list of debts has.
@@ -43,7 +43,6 @@ crates/atomos-engine/src/variables.rs	ran_within	sites: 1	owner: programpolls	un
 crates/atomos-ingress/src/program.rs	settled	sites: 1	owner: programpolls	until: 2027-01-15	row: M0.186	a poll of the bond's cards in sysfs; the event would be rtnetlink's RTM_NEWLINK of each card, its IFLA_MASTER the bond, on RTNLGRP_LINK
 crates/atomos-init/src/machine_id.rs	find	sites: 1	owner: programpolls	until: 2027-01-15	row: M0.186	a poll of the partitions and their drivers in sysfs; the event would be the kernel's uevent of a device added, on NETLINK_KOBJECT_UEVENT
 crates/atomos-init/src/machine_id.rs	slot_holding	sites: 1	owner: programpolls	until: 2027-01-15	row: M0.186	a poll of the disks and their drivers in sysfs; the event would be the kernel's uevent of a device added, on NETLINK_KOBJECT_UEVENT
-crates/atomos-keyring/src/main.rs	hold	sites: 1	owner: programpolls	until: 2027-01-15	row: M0.186	a poll of the system bus's return; the event would be its socket put back in /run/dbus, which inotify(7) says, and systemd listening on it
 crates/atomos-pools/src/lib.rs	decided	sites: 1	owner: programpolls	until: 2027-01-15	row: M0.186	a poll of the disks for the pool's missing members; the event would be the kernel's uevent of a block device added, on NETLINK_KOBJECT_UEVENT
 crates/atomos-qemu/src/monitor.rs	Qmp::connect	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of QEMU's monitor socket while QEMU starts; the event would be none needed: a socket bound and listening, made here and handed to QEMU as its monitor's descriptor, is connected to at once
 crates/atomos-scand/src/usb_scanners.rs	UsbScanners::links	sites: 1	owner: programpolls	until: 2027-01-15	row: M0.186	the interfaces' claim asked again every 20 ms while a call before still lets them go; the event would be that letting go, a condition variable the last link's drop signals

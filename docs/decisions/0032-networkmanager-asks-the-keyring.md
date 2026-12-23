@@ -49,6 +49,23 @@ retry policy. Saving and deleting secrets are refused: the vault is written
 where the configuration is, not on the machine (piece 5). Without a table — no
 profile leaves a secret to an agent — the keyring never touches the bus.
 
+**Amended 2026-12-23** (block keyringagentbus, roadmap M4.142; the owner,
+2026-12-23 07:20, every makeshift goes; the coordinator's ruling on its
+review): the keyring registers with each holder of NetworkManager's name
+once -- a holder the bus already named when it was asked is no new one when
+the word of its arrival comes after the answer, which at boot it may. And it
+asks the bus once: where the connection to the bus ends or fails -- its
+daemon died, a message could not be read, an answer not sent -- the agent
+has ended, and is not asked again. It says so once at error level, with what
+answers NetworkManager again (the machine started anew), shows it as the
+unit's status, and holds the vault for its other callers; nothing retries,
+and the keyring does not exit, which would halt the machine
+([decision 0031](0031-the-vault-opened-at-boot.md)). Its unit is ordered after
+`dbus.service`, so that it stops before the bus and a machine that stops
+never ends the agent; a bus its socket starts again after its daemon died
+holds none of the names the machine's services held, and is a fault to warn
+of, not to follow.
+
 A table that is not one the profiles' maker writes, or one naming an entry the
 vault does not hold, stops the keyring and so the machine, with the reason: the
 build wrote it and checked the names, and anything else is a fault.
