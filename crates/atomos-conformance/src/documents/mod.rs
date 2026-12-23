@@ -459,6 +459,10 @@ mod tests {
                 tree.insert(path, text.as_bytes());
             }
             tree.insert("docs/database/review.md", bytes);
+            // The entries every page is reached from (C-DOCS-1), so that a
+            // finding of the reach is of a page of the tree.
+            tree.insert("docs/README.md", "# atomos\n");
+            tree.insert("manual/src/SUMMARY.md", "# Summary\n");
             let docs = of(Set::Docs);
             for finding in check(&docs, &tree) {
                 prop_assert!(
