@@ -30,11 +30,13 @@
 //!   `ci/owners.tsv` generates, every lift in a file the table grants and
 //!   naming only what it grants, every path dependency a crate of the
 //!   workspace ([`owners`]); **§3 starters**, no program started a way the
-//!   table cannot refuse ([`starters`](self)); **§5d rules 5, 10, 11, 13,
-//!   23 and 26** and **§10 own binaries**, a file's docs, its length, one
-//!   public path an item, a suppression's reason and no test build's path
-//!   but those listed ([`rustdoc`](self), [`lengths`](self),
-//!   [`surfaces`](self), [`attributes`](self), [`binaries`](self));
+//!   table cannot refuse ([`starters`](self)); **§3 transient units**, one
+//!   file starting a transient unit and one naming its method
+//!   ([`transient`](self)); **§5d rules 5, 10, 11, 13, 23 and 26** and **§10
+//!   own binaries**, a file's docs, its length, one public path an item, a
+//!   suppression's reason and no test build's path but those listed
+//!   ([`rustdoc`](self), [`lengths`](self), [`surfaces`](self),
+//!   [`attributes`](self), [`binaries`](self));
 //!   **§5d rules 14 to 19**, the names ([`names`](self)); **§5d rule 46
 //!   macros** and **M22.74**, the macros on their list and generated code
 //!   in its one directory ([`macros`](self), [`generated_code`](self)); **§5d
@@ -223,6 +225,7 @@ pub mod syntax;
 pub mod target_gates;
 mod test_code;
 mod testing;
+mod transient;
 mod unsafety;
 mod workspace;
 mod yaml_corpus;
@@ -469,6 +472,7 @@ pub const RULES: &[Rule] = &[
     order::IMPORTS,
     owners::RULE,
     starters::RULE,
+    transient::RULE,
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
@@ -652,6 +656,7 @@ mod tests {
                 "\u{a7}5d rule 25",
                 "\u{a7}7a rule 17",
                 "\u{a7}3 starters",
+                "\u{a7}3 transient units",
                 "\u{a7}5d.32",
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",

@@ -269,10 +269,10 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-version",
  "atomos-wayland",
  "atomos-wayland-protocols",
- "hex",
  "input",
  "thiserror",
  "wayland-server",
@@ -351,6 +351,7 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-version",
  "hex",
  "thiserror",
@@ -360,6 +361,7 @@ dependencies = [
 name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-systemd-client",
  "hex",
  "thiserror",
 ]
@@ -719,6 +721,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
+ "atomos-systemd-client",
  "atomos-template",
  "atomos-test-world",
  "atomos-testd",
@@ -914,6 +917,7 @@ dependencies = [
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-systemd-client",
  "atomos-vault",
  "atomos-version",
  "thiserror",
@@ -970,6 +974,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-varlink",
  "atomos-version",
  "serde",
@@ -1319,6 +1324,7 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-varlink",
  "atomos-version",
  "serde_json",
@@ -1550,6 +1556,7 @@ dependencies = [
  "atomos-journal",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-varlink",
  "atomos-version",
  "atomos-wayland-protocols",
@@ -1622,6 +1629,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-systemd-client"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
@@ -1645,6 +1661,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-confinement",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-dhcp",
  "atomos-dns",
  "atomos-error",
@@ -1658,6 +1675,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-test-world",
  "atomos-time-record",
  "atomos-version",
