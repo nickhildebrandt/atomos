@@ -18,6 +18,13 @@
 //!   itself;
 //! - `cargo xtask adopted lock <root>`: a `Cargo.lock` of the versions
 //!   followed, for cargo audit to read against the run's advisory snapshot;
+//! - `cargo xtask adopted unjudged <root> [<index>]`: what the run's
+//!   advisory snapshot cannot judge, a line `SKIP` naming the crates --
+//!   every crate followed where no snapshot is current (no `<index>`), and
+//!   where one is, each crate whose crates.io index entry `<index>`, the
+//!   snapshot's registry, does not keep: whether upstream yanked the version
+//!   followed is not known there. Unjudged is never a pass: the stage's skip,
+//!   which a strict run refuses and `ci/skips-allowed.tsv` judges;
 //! - `cargo xtask adopted advisories <root> <report.json>`: cargo audit's
 //!   report on that lock. A vulnerability or an unsound advisory against a
 //!   version followed fails, unless a row of `ci/adopted-advisories.tsv`
@@ -96,7 +103,7 @@ pub enum Error {
     Report {
         /// The report.
         path: PathBuf,
-        /// Why, by where and the kind of fault: never what it held (§6).
+        /// Why, by kind and place, never by what it held (CONTRIBUTING §6).
         #[source]
         source: crate::json::Unparsed,
     },
@@ -112,6 +119,8 @@ pub enum Finding {
     Fail(String),
     /// What the stage says, and does not fail.
     Note(String),
+    /// What the stage could not judge: its skip, never a pass.
+    Skip(String),
 }
 
 impl fmt::Display for Finding {
@@ -119,6 +128,7 @@ impl fmt::Display for Finding {
         match self {
             Self::Fail(text) => write!(formatter, "FAIL\t{text}"),
             Self::Note(text) => write!(formatter, "NOTE\t{text}"),
+            Self::Skip(text) => write!(formatter, "SKIP\t{text}"),
         }
     }
 }
@@ -266,12 +276,19 @@ pub fn main(arguments: &[String]) -> ExitCode {
             atomos_output::answer(&text);
             Vec::new()
         }),
+        [mode, root] if mode == "unjudged" => read(Path::new(root), REGISTRY)
+            .and_then(|text| registry(&text))
+            .map(|rows| unjudged(&rows, None)),
+        [mode, root, index] if mode == "unjudged" => read(Path::new(root), REGISTRY)
+            .and_then(|text| registry(&text))
+            .map(|rows| unjudged(&rows, Some(Path::new(index)))),
         [mode, root, report] if mode == "advisories" => {
             judged_advisories(Path::new(root), Path::new(report))
         }
         _ => {
             output.error(
-                "adopted takes check <root>, lock <root> or advisories <root> <report.json>",
+                "adopted takes check <root>, lock <root>, unjudged <root> [<index>] or advisories \
+                 <root> <report.json>",
             );
             return ExitCode::from(crate::task::USAGE);
         }
@@ -730,6 +747,73 @@ pub fn advisories(
     Ok(found)
 }
 
+/// What the run's advisory snapshot cannot judge of the versions `rows`
+/// follow, said as the stage's skip naming the crates: all of them where no
+/// snapshot is current (`index` none), and where one is, each crate whose
+/// crates.io index entry `index` -- the snapshot's registry, as cargo keeps
+/// one -- does not hold, so that whether upstream yanked the version
+/// followed is not known. Nothing where everything can be judged.
+#[must_use]
+pub fn unjudged(rows: &[Row], index: Option<&Path>) -> Vec<Finding> {
+    let crates: BTreeSet<&str> = rows.iter().map(|row| row.upstream.as_str()).collect();
+    let Some(index) = index else {
+        return if crates.is_empty() {
+            Vec::new()
+        } else {
+            vec![Finding::Skip(format!(
+                "the advisories against adopted code: not judged, the advisory snapshot is not \
+                 current, for {}",
+                crates.into_iter().collect::<Vec<_>>().join(", ")
+            ))]
+        };
+    };
+    // A registry that cannot be listed keeps no entry: each crate unjudged.
+    let registries: Vec<PathBuf> = std::fs::read_dir(index.join("index")).map_or_else(
+        |_| Vec::new(),
+        |entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.path().join(".cache"))
+                .collect()
+        },
+    );
+    let missing: Vec<&str> = crates
+        .into_iter()
+        .filter(|name| {
+            let entry = cached(name);
+            !registries
+                .iter()
+                .any(|registry| registry.join(&entry).is_file())
+        })
+        .collect();
+    if missing.is_empty() {
+        Vec::new()
+    } else {
+        vec![Finding::Skip(format!(
+            "the yanked versions adopted code follows: not judged, the advisory snapshot keeps no \
+             index entry of {}; the refresh of the snapshot's owner keeps them once given this \
+             checkout (cargo xtask schedule run advisory-snapshot ., as that user; a gate host \
+             does so before a gate)",
+            missing.join(", ")
+        ))]
+    }
+}
+
+/// Where cargo keeps a crate's index entry beneath a registry's `.cache`:
+/// its name in lower case, beneath `1` or `2` for a name of so many
+/// letters, `3/<its first>` for three, and its first two and next two
+/// letters for a longer one.
+fn cached(name: &str) -> PathBuf {
+    let name = name.to_ascii_lowercase();
+    let prefix = match name.len() {
+        0 | 1 => "1".to_owned(),
+        2 => "2".to_owned(),
+        3 => format!("3/{}", &name[..1]),
+        _ => format!("{}/{}", &name[..2], &name[2..4]),
+    };
+    Path::new(&prefix).join(name)
+}
+
 /// `advisories` over the tree at `root` and the report at `report_path`.
 fn judged_advisories(root: &Path, report_path: &Path) -> Result<Vec<Finding>, Error> {
     let report = report(&read_file(report_path)?, report_path)?;
@@ -869,7 +953,7 @@ mod tests {
 
     use super::{
         Error, Exemption, Finding, Kept, Row, Way, advisories, attributed, check, exemptions, kept,
-        lock, main, registry, report, version,
+        lock, main, registry, report, unjudged, version,
     };
 
     /// A SHA-256 of `digit` repeated, as the tables write one.
@@ -1705,43 +1789,119 @@ mod tests {
             );
             let other = report("{\"vulnerabilities\":{}}", Path::new("r.json"))
                 .expect_err("not cargo audit's");
-            let Error::Report { ref source, .. } = other else {
-                panic!("not cargo audit's: {other:?}");
-            };
-            assert_eq!(
-                (source.why, source.line),
-                ("a value is not what the document holds there", 1)
-            );
+            assert!(matches!(other, Error::Report { .. }), "{other:?}");
             assert_eq!(other.to_string(), "r.json is no cargo audit JSON report");
+            // The fault under it is said by kind and place, never by what
+            // the file held (CONTRIBUTING §6).
+            let held = report("{\"vulnerabilities\":\"hunter2\"}", Path::new("r.json"))
+                .expect_err("a value of another kind");
+            let said = atomos_error::said(&held);
+            assert!(
+                said.starts_with("r.json is no cargo audit JSON report")
+                    && said.contains("a value is not what the document holds there, at line 1")
+                    && !said.contains("hunter2"),
+                "{said}"
+            );
+        }
+    }
+
+    mod what_is_not_judged {
+        use std::path::Path;
+
+        use super::{Finding, row, unjudged, written};
+
+        /// Decision 0125 §6, as the coordinator ruled on 2026-12-23: with
+        /// no current advisory snapshot nothing is judged, and the stage
+        /// says so, naming each crate followed -- a skip, never a pass.
+        #[test]
+        fn a_snapshot_that_is_not_current_judges_nothing_and_names_every_crate() {
+            let rows = [
+                row("crates/atomos-a", "upstream", "1.0.0"),
+                row("crates/atomos-b", "other", "2.0.0"),
+                row("crates/atomos-c", "upstream", "1.0.0"),
+            ];
+            assert_eq!(
+                unjudged(&rows, None),
+                [Finding::Skip(
+                    "the advisories against adopted code: not judged, the advisory snapshot is \
+                     not current, for other, upstream"
+                        .to_owned()
+                )]
+            );
+            assert_eq!(unjudged(&[], None), []);
+        }
+
+        /// The same ruling: where the snapshot keeps no index entry of a
+        /// crate followed, whether upstream yanked its version is not
+        /// judged, and the stage names that crate -- each other crate, kept
+        /// where cargo keeps it for its name's length, judged.
+        #[test]
+        fn a_crate_whose_index_entry_the_snapshot_does_not_keep_is_named_unjudged() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let index = directory.path();
+            let kept = "index/index.crates.io-1949cf8c6b5b557f/.cache";
+            written(
+                index,
+                &[
+                    (&format!("{kept}/up/st/upstream"), "entry"),
+                    (&format!("{kept}/3/r/rug"), "entry"),
+                    (&format!("{kept}/2/ab"), "entry"),
+                ],
+            );
+            let rows = [
+                row("crates/atomos-a", "upstream", "1.0.0"),
+                row("crates/atomos-b", "rug", "1.0.0"),
+                row("crates/atomos-c", "ab", "1.0.0"),
+                row("crates/atomos-d", "rustix", "1.0.0"),
+                row("crates/atomos-e", "calloop", "1.0.0"),
+            ];
+            assert_eq!(
+                unjudged(&rows, Some(index)),
+                [Finding::Skip(
+                    "the yanked versions adopted code follows: not judged, the advisory snapshot \
+                     keeps no index entry of calloop, rustix; the refresh of the snapshot's \
+                     owner keeps them once given this checkout (cargo xtask schedule run \
+                     advisory-snapshot ., as that user; a gate host does so before a gate)"
+                        .to_owned()
+                )]
+            );
+            assert_eq!(unjudged(&rows[..3], Some(index)), []);
+            // A snapshot with no registry at all keeps none of them.
+            let none = unjudged(&rows[..1], Some(&Path::new(index).join("absent")));
+            assert_eq!(none.len(), 1, "{none:?}");
         }
     }
 
     mod the_history {
         use std::path::Path;
 
-        use crate::process::Program;
         use crate::repository::landed;
 
+        /// Git asked in `root`, by a person of the test's own; what it said.
         fn git(root: &Path, arguments: &[&str]) -> String {
-            let said = Program::new("git")
+            let said = atomos_testkit::run::Run::new("git")
                 .args(arguments)
                 .current_dir(root)
                 // The machine's own configuration left out: a signing key or
-                // a hook of the developer's would make the history another.
+                // a hook of the developer's would make the history another;
+                // and a hook's repository, where the tests run inside one.
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .env("GIT_CONFIG_NOSYSTEM", "1")
                 .env("GIT_AUTHOR_NAME", "atomos")
                 .env("GIT_AUTHOR_EMAIL", "atomos@invalid")
                 .env("GIT_COMMITTER_NAME", "atomos")
                 .env("GIT_COMMITTER_EMAIL", "atomos@invalid")
-                .output(atomos_testkit::timeout::Timeout::Start.duration())
+                .env_remove("GIT_DIR")
+                .env_remove("GIT_INDEX_FILE")
+                .timeout(atomos_testkit::timeout::Timeout::Start)
+                .output()
                 .expect("asked");
             assert!(
-                said.exit.success(),
-                "{}",
-                String::from_utf8_lossy(&said.errors)
+                said.status.success(),
+                "git {arguments:?}: {}",
+                String::from_utf8_lossy(&said.stderr)
             );
-            String::from_utf8_lossy(&said.output).trim().to_owned()
+            String::from_utf8_lossy(&said.stdout).trim().to_owned()
         }
 
         /// A row's commit holds only as a commit of the history up to HEAD
