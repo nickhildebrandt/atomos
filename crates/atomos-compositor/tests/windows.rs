@@ -208,7 +208,7 @@ fn a_window_that_covers_most_of_the_output_is_maximised_as_it_shows() {
     window.toplevel.unset_maximized();
     configured(&mut world, before);
     assert_eq!(size(&world), (286, 209));
-    assert_eq!(states(&world), []);
+    assert_eq!(states(&world), Vec::<u32>::new());
 }
 
 #[test]
@@ -297,7 +297,7 @@ fn super_and_the_arrows_tile_maximise_and_float_the_focused_window() {
     let before = world.told.toplevel.len();
     chord(&mut world, &[KEY_LEFTMETA, KEY_DOWN]);
     configured(&mut world, before);
-    assert_eq!(states(&world), []);
+    assert_eq!(states(&world), Vec::<u32>::new());
     assert_eq!(size(&world), (100, 80));
 }
 
@@ -376,7 +376,7 @@ fn a_window_is_resized_from_the_edge_its_client_asks_the_other_standing() {
     let before = world.told.toplevel.len();
     world.button(BTN_LEFT, false);
     configured(&mut world, before);
-    assert_eq!(states(&world), []);
+    assert_eq!(states(&world), Vec::<u32>::new());
 }
 
 #[test]
@@ -767,12 +767,12 @@ fn alt_f10_toggles_maximised_and_a_client_asking_for_what_it_is_is_answered() {
     let before = world.told.toplevel.len();
     chord(&mut world, &[KEY_LEFTALT, KEY_F10]);
     configured(&mut world, before);
-    assert_eq!(states(&world), []);
+    assert_eq!(states(&world), Vec::<u32>::new());
     answer(&mut world, &window, RED);
     let before = world.told.toplevel.len();
     window.toplevel.unset_fullscreen();
     configured(&mut world, before);
-    assert_eq!(states(&world), []);
+    assert_eq!(states(&world), Vec::<u32>::new());
     assert_eq!(size(&world), (100, 80));
     // A window menu is not offered yet: the request changes nothing.
     let before = world.told.toplevel.len();
@@ -806,7 +806,7 @@ fn a_window_is_told_it_may_ask_exactly_what_the_desktop_does() {
     let before = world.told.toplevel.len();
     window.toplevel.unset_maximized();
     configured(&mut world, before);
-    assert_eq!(states(&world), []);
+    assert_eq!(states(&world), Vec::<u32>::new());
     answer(&mut world, &window, RED);
     // Full screen, offered, is entered and left.
     let before = world.told.toplevel.len();
@@ -817,7 +817,7 @@ fn a_window_is_told_it_may_ask_exactly_what_the_desktop_does() {
     let before = world.told.toplevel.len();
     window.toplevel.unset_fullscreen();
     configured(&mut world, before);
-    assert_eq!(states(&world), []);
+    assert_eq!(states(&world), Vec::<u32>::new());
     answer(&mut world, &window, RED);
     // The window menu, not offered, changes nothing.
     let before = world.told.toplevel.len();
@@ -993,7 +993,7 @@ fn a_resize_is_held_to_the_window_s_largest_and_refused_where_it_may_not_be() {
     let before = world.told.toplevel.len();
     window.toplevel.set_maximized();
     configured(&mut world, before);
-    assert_eq!(states(&world), []);
+    assert_eq!(states(&world), Vec::<u32>::new());
     // Maximised, or no longer shown, a window is not resized.
     let before = world.told.toplevel.len();
     other.toplevel.set_maximized();

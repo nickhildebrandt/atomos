@@ -15,10 +15,11 @@ mod common;
 
 use std::net::{IpAddr, Ipv4Addr};
 
-use atomos_network_manager::intended::{Facts, Intended, IntendedRoute, intended};
-use atomos_network_manager::kernel::{
-    Action, KernelAddress, KernelKind, KernelRoute, KernelRule, MAIN, Observed, PROTOCOL, UNICAST,
+use atomos_netlink::route::{
+    KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule, WiderRule,
 };
+use atomos_network_manager::intended::{Facts, Intended, IntendedRoute, intended};
+use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL, UNICAST};
 use atomos_network_manager::reconciler::{Conflict, Missing, Reconciler, compare};
 use atomos_network_plan::{Family, Prefix};
 use proptest::prelude::{ProptestConfig, any, prop_assert, prop_assert_eq, proptest};
@@ -183,14 +184,14 @@ fn what_atomos_did_not_make_is_never_touched() {
         protocol: STATIC,
         kind: UNICAST,
     };
-    let foreign_rule = KernelRule {
+    let foreign_rule = ObservedRule::Marked(KernelRule {
         family: Family::Ipv6,
         priority: 500,
         table: 500,
         mark: Some(7),
         suppress_prefix_length: None,
         protocol: 0,
-    };
+    });
     fake.held.addresses.push(foreign_address);
     fake.held.routes.push(foreign_route);
     fake.held.rules.push(foreign_rule);
@@ -260,14 +261,14 @@ fn nothing_is_pruned_before_the_first_full_pass() {
         protocol: PROTOCOL,
         kind: UNICAST,
     };
-    let stale_rule = KernelRule {
+    let stale_rule = ObservedRule::Marked(KernelRule {
         family: Family::Ipv4,
         priority: 2002,
         table: 1002,
         mark: None,
         suppress_prefix_length: None,
         protocol: PROTOCOL,
-    };
+    });
     let stale_address = KernelAddress {
         link: 1,
         local: prefix("10.0.0.9/32"),
@@ -481,7 +482,7 @@ fn a_route_or_rule_another_made_is_a_conflict_never_taken_over() {
         protocol: 0,
     };
     fake.held.routes.push(static_route);
-    fake.held.rules.push(rule);
+    fake.held.rules.push(ObservedRule::Marked(rule));
     let mut reconciler = Reconciler::new();
     let pass = reconciler.pass(&mut fake, &wanted()).expect("a pass");
     assert!(!pass.converged);
@@ -490,7 +491,54 @@ fn a_route_or_rule_another_made_is_a_conflict_never_taken_over() {
         [Conflict::Route(static_route), Conflict::Rule(rule)]
     );
     assert!(fake.held.routes.contains(&static_route));
-    assert!(fake.held.rules.contains(&rule));
+    assert!(fake.held.rules.contains(&ObservedRule::Marked(rule)));
+}
+
+/// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
+/// A rule that selects by more than a mark is no rule of the Network
+/// Manager's kind, whoever made it and whatever its priority: the reconciler
+/// neither takes it away, nor holds it in conflict with an intended rule at
+/// its priority, nor leaves that rule unmade; the kernel holds both.
+#[test]
+fn a_rule_that_selects_by_more_is_left_beside_atomos_s_own() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let wider = [
+        // Of atomos's own protocol, which pruning would take away were it
+        // of the kind; and of another's, at an intended rule's priority.
+        ObservedRule::Wider(WiderRule {
+            family: Family::Ipv4,
+            priority: 3001,
+            protocol: PROTOCOL,
+        }),
+        ObservedRule::Wider(WiderRule {
+            family: Family::Ipv4,
+            priority: 1001,
+            protocol: 0,
+        }),
+    ];
+    fake.held.rules.extend(wider);
+    let mut reconciler = Reconciler::new();
+    for _ in 0..2 {
+        let pass = reconciler.pass(&mut fake, &wanted()).expect("a pass");
+        assert!(pass.converged, "{pass:?}");
+        assert_eq!(pass.conflicts, []);
+    }
+    assert!(reconciler.adopted());
+    for rule in wider {
+        assert!(fake.held.rules.contains(&rule), "{rule:?}");
+    }
+    assert!(
+        fake.held.rules.iter().any(|rule| matches!(
+            rule,
+            ObservedRule::Marked(KernelRule {
+                priority: 1001,
+                protocol: PROTOCOL,
+                ..
+            })
+        )),
+        "{:?}",
+        fake.held.rules
+    );
 }
 
 #[test]
@@ -1056,14 +1104,14 @@ proptest! {
     ) {
         let mut fake = partway(&kept, &up);
         if stale {
-            fake.held.rules.push(KernelRule {
+            fake.held.rules.push(ObservedRule::Marked(KernelRule {
                 family: Family::Ipv6,
                 priority: 3000,
                 table: 3000,
                 mark: None,
                 suppress_prefix_length: None,
                 protocol: PROTOCOL,
-            });
+            }));
         }
         let before = fake.indices();
         let started = fake.clone();
@@ -1073,7 +1121,10 @@ proptest! {
         prop_assert_eq!(pass.failed.len(), 0, "{:?}", pass);
         // At every step, no member is brought up outside its master.
         prop_assert!(protected_at_every_step(started, &fake.asked));
-        prop_assert!(!fake.held.rules.iter().any(|rule| rule.priority == 3000));
+        let stale_left = fake.held.rules.iter().any(|rule| {
+            matches!(rule, ObservedRule::Marked(KernelRule { priority: 3000, .. }))
+        });
+        prop_assert!(!stale_left, "{:?}", fake.held.rules);
         for (name, index) in before {
             prop_assert_eq!(fake.indices()[&name], index, "{} made again", name);
         }

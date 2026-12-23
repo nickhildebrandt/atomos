@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 253b7a3f2519b26aa2f1eba18f16227f4e4876033584b884a8395b3f52465bb1 # shrinks to said = (false, 0, 0, 0, None, false, 4294967295, 0), widening = Some(Attribute(UidRange(RuleUidRange { start: 0, end: 0 }))), place = Index(0)
+cc 56204c94bfc9edd51c7f81d31b696151b21a7f8c69deb6e3db3442ad46a1991a # shrinks to said = (false, 0, 0, 0, None, false, 4294967295, 0), widening = Some(Attribute(Realm(RouteRealm { source: 0, destination: 0 }))), place = Index(0)
