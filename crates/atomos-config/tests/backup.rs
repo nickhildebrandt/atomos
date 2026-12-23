@@ -630,7 +630,7 @@ fn a_hub_with_no_machine_to_pull_says_so() {
 fn a_service_on_the_backup_s_port_of_a_hub_is_refused_naming_its_pool() {
     let keeper = format!(
         "{}services:\n  - name: echo\n    command: [/usr/bin/socat, \"TCP-LISTEN:2022,fork\", \
-         \"EXEC:/usr/bin/cat\"]\n    ports: [tcp/2022]\n    reachable_from: [lan]\n",
+         \"EXEC:/usr/bin/cat\"]\n    speaks: [tcp/2022]\n    reachable_from: [lan]\n",
         keeper()
     );
     let files = files();

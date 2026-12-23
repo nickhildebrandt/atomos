@@ -335,8 +335,8 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     );
     // A public service is said beside it.
     let public_service = format!(
-        "{public}services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
-         [tcp/443]\n    reachable_from: [uplink]\n"
+        "{public}services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    speaks: \
+         [https]\n    reachable_from: [uplink]\n"
     );
     let said = about(&decided_on(&tunnelled, &public_service), "exposure").clone();
     assert!(
@@ -691,7 +691,7 @@ const PUBLIC: &str = indoc! {"
     services:
       - name: web
         command: [/usr/sbin/nginx]
-        ports: [tcp/443]
+        speaks: [https]
         reachable_from: [uplink]
 "};
 
