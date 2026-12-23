@@ -375,6 +375,12 @@ mod tests {
                 "  FAIL  the rule of C-FORM-1 read no file: none of crates/ is in the index",
                 "  FAIL  the rule of C-FORM-2 read no file: none of crates/ is in the index",
                 "  FAIL  the rule of C-ERROR-1 read no file: none of crates/ is in the index",
+                "  FAIL  the rule of C-TEST-44 read no file: none of ci/pauses.tsv, crates/ is in \
+                 the index",
+                "  FAIL  the rule of C-CODE-44 read no file: none of ci/polls.tsv, crates/ is in \
+                 the index",
+                "  FAIL  the rule of C-GENERATED-1 read no file: none of Cargo.lock, ci/, crates/, \
+                 docs/, fuzz/Cargo.lock, fuzz/corpus/, manual/, packaging/, site/ is in the index",
             ],
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
@@ -425,7 +431,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("13 rule(s) over 9 file(s) of the index: 0 finding(s)"),
+            said.contains("16 rule(s) over 10 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");
@@ -494,6 +500,16 @@ mod tests {
              measured in [0001](../measurements/0001-kiosk.md).\n\n**Checked:** 2026-01-01\n",
         ),
         ("docs/measurements/0001-kiosk.md", "# 0001\n"),
+        // The brain's entry, every page reached from it (C-DOCS-1), and the
+        // manual's.
+        (
+            "docs/README.md",
+            "# The brain\n\n[The warnings](warnings/README.md), [a](warnings/a.md), \
+             [the API](api/standard.md), [the design](database/design.md), \
+             [the access](database/access.md), [the review](database/review.md), \
+             [the modules](modules/README.md)\n",
+        ),
+        ("manual/src/SUMMARY.md", "# Summary\n"),
     ];
 
     /// Verifies: REQ-CI-25. Technique: state-transition. Oracle: specification.
