@@ -31,9 +31,11 @@ crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(40)	ho
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast
 crates/atomos-dyndns/src/main.rs	Duration::from_mins(30)	a value handed to the code: the provider's wait, and the time computed with it
 crates/atomos-dyndns/src/main.rs	Duration::from_secs(1)	a time computed with: a change of address a second after the last update
+crates/atomos-dyndns/src/main.rs	Duration::from_mins(1)	the claim: the service's spacing between updates, and its wait before a provider out of reach is asked again
+crates/atomos-dyndns/src/main.rs	Duration::from_mins(10)	the claim: the service's look at the address with nothing announced
+crates/atomos-dyndns/src/main.rs	Duration::from_secs(30)	the claim: how long the service waits for a provider
+crates/atomos-dyndns/src/main.rs	Duration::from_secs(2)	a time computed with: the test's clock set two seconds short of the spacing's end, the wait the loop is left with
 crates/atomos-dyndns/src/settings.rs	Duration::from_secs(300)	a value the settings are read as
-crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(59)	the claim: an update a minute after the last, and not before
-crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(65)	the claim: an update a minute after the last, and not much after
 crates/atomos-dyndns/tests/https.rs	Duration::from_millis(200)	the patience handed to the watch under test
 crates/atomos-dyndns/tests/https.rs	Duration::from_secs(10)	the claim: the watch returns when its patience is spent
 crates/atomos-engine/src/build/mod.rs	Duration::from_millis(1500)	how long the steps took, said in the log line under test

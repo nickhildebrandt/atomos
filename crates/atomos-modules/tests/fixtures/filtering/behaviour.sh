@@ -10,11 +10,15 @@
 #
 #   synproxy   a SYN's answer, then a flood of forged SYNs, and while it
 #              lasts another SYN's answer and a client connecting ten
-#              times, and how many entries the tracker kept
+#              times, and how many entries the tracker kept; the flood's
+#              own SYN sent under the threshold of THRESHOLD a second and
+#              BURST, the public port's, as the test reads it in "$1"
 #   elsewhere  a client of the world connecting to the router's address on
-#              `private` while a flood comes to its public port
+#              `private` while a flood comes to its public port, the flood's
+#              own connection, under THRESHOLD and BURST
 #   timestamps a client that sends no timestamps, connecting under no flood
-#              and then under one, and the options each connection agreed
+#              and then under one -- the flood's own, under THRESHOLD and
+#              BURST -- and the options each connection agreed
 #   spoofed    a question to the resolver from the client, as the world's
 #              address, and whether the world hears the answer
 #   bogon      a connection to the public port from a bogon and from the
@@ -51,6 +55,16 @@
 # The router's namespace runs under the per-interface IPv4 settings the
 # image applies at its start, "$3" -- its /etc/sysctl.d, in the order
 # systemd-sysctl reads it -- and every other under the kernel's own.
+#
+# Nothing here waits on a clock for what it needs next: each namespace is
+# used once it is the holder's own (`namespaced`, which the oracle defines
+# before this script), each server once it says it listens (`start`),
+# and the flood once it is past any threshold (`flood`). A fixed pause
+# covered each of those only on an idle machine: a card moved into a
+# namespace not yet made landed in the router's ("RTNETLINK answers: File
+# exists", every test of a run at once), and a client asking a listener not
+# yet bound was refused ("connected: 0 of 1"), on the loaded gate machines
+# (2026-12-21/22).
 set -e
 P=/usr/sbin
 H=$(dirname "$0")
@@ -90,11 +104,11 @@ sh -c "$PRISTINE"
 echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose
 echo 1 > /proc/sys/net/ipv4/ip_forward
 settled "$3"
-for side in world client; do
-    unshare --net sleep 60 &
-    eval "$side=$!"
-done
-sleep 0.5
+namespaced world unshare --net sleep 60
+namespaced client unshare --net sleep 60
+# Everything this starts that would wait on, ended however it ends.
+servers=""
+trap 'kill "$world" "$client" $servers ${flooding:-} 2>/dev/null || :' EXIT
 for side in "$world" "$client"; do
     nsenter --net="/proc/$side/ns/net" sh -c "$PRISTINE"
 done
@@ -114,18 +128,43 @@ $W sh -c "$P/ip link set lo up; $P/ip addr add ${GATEWAY:-5.1.0.1}/24 dev wire0;
 $C sh -c "$P/ip link set lo up; $P/ip addr add 192.168.10.7/24 dev wire1; $P/ip link set wire1 up; $P/ip route add default via 192.168.10.1"
 $P/nft -f "$1"
 ROUTER=${ADDRESS:-5.1.0.20}
-# A server in the background, stopped at the end however long it waits.
-servers=""
+# A program "$@" started in the background and handed, as its last
+# argument, a file to say it is ready in -- a listener once it is bound,
+# and listening for TCP; a connection once it is made --: returns once it
+# said so, its process in `started`. Before that a connection to a
+# listener is refused and a datagram to it dropped.
+start() {
+    told=$(mktemp)
+    "$@" "$told" &
+    started=$!
+    waited=0
+    until [ -s "$told" ]; do
+        waited=$((waited + 1))
+        if ! kill -0 "$started" 2>/dev/null; then
+            echo "started: ended before it was ready: $*"
+            exit 1
+        fi
+        if [ "$waited" -gt 600 ]; then
+            echo "started: not ready after 30 s: $*"
+            exit 1
+        fi
+        sleep 0.05
+    done
+    rm -f "$told"
+}
+# A server, listening, stopped at the end however long it waits.
 serve() {
-    "$@" &
-    servers="$servers $!"
+    start "$@"
+    servers="$servers $started"
 }
 # A flood of at least "$1" forged SYNs from the world to the public port,
 # past any threshold when this returns and lasting until `calm`: whatever
 # is asked between the two is asked under it, however slow the machine --
-# but for a SYN whose answer is read, which a pause of the flood's lets
-# through below the threshold: it is the flood's own, from "$2" at port
-# "$3", its answer in the file "$4" (packets.py).
+# but for what a pause of the flood's lets through below the threshold. So
+# a probe whose answer is read is the flood's own, "$2" on (packets.py,
+# `flood`): sent right after one of its SYNs, and again while the
+# listener, not the proxy, answered it; its answer said in the file it
+# names (`heard`). The flood says how long it lasted when it is calmed.
 flood() {
     ready=$(mktemp)
     count=$1
@@ -147,67 +186,74 @@ calm() {
     kill -TERM "$flooding"
     wait "$flooding"
 }
-
-case "$2" in
-synproxy)
-    serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
-    sleep 0.3
-    $W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080
-    answered=$(mktemp)
-    flood 30000 "${GATEWAY:-5.1.0.1}" 40001 "$answered"
+# What the flood's probe said in the file "$1", in `probed`, once it is
+# said: "$2" unsaid after 60 s ends the run.
+heard() {
     waited=0
-    until [ -s "$answered" ]; do
+    until [ -s "$1" ]; do
         waited=$((waited + 1))
+        if ! kill -0 "$flooding" 2>/dev/null; then
+            echo "$2: the flood ended before it said it"
+            exit 1
+        fi
         if [ "$waited" -gt 1200 ]; then
-            echo "flooded synack: unsaid after 60 s"
+            echo "$2: unsaid after 60 s"
             exit 1
         fi
         sleep 0.05
     done
-    echo "flooded $(cat "$answered")"
-    rm -f "$answered"
+    probed=$(cat "$1")
+    rm -f "$1"
+}
+
+case "$2" in
+synproxy)
+    serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
+    $W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080
+    answered=$(mktemp)
+    flood 30000 synack "${THRESHOLD:?}" "${BURST:?}" "${GATEWAY:-5.1.0.1}" 40001 "$answered"
+    heard "$answered" "flooded synack"
+    echo "flooded $probed"
     $W python3 "$H/packets.py" connect "$ROUTER" 8080 10
     calm
     echo "tracked: $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
     ;;
 elsewhere)
     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 30
-    sleep 0.3
-    flood 30000
-    echo "elsewhere $($W python3 "$H/packets.py" connect 192.168.10.1 8080 1)"
+    answered=$(mktemp)
+    flood 30000 connect "${THRESHOLD:?}" "${BURST:?}" 192.168.10.1 "$answered"
+    heard "$answered" "elsewhere"
+    echo "elsewhere $probed"
     calm
     ;;
 timestamps)
     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
-    sleep 0.3
     $W sh -c 'echo 0 > /proc/sys/net/ipv4/tcp_timestamps'
     echo "calm $($W python3 "$H/packets.py" options "$ROUTER" 8080)"
-    flood 60000
-    echo "flooded $($W python3 "$H/packets.py" options "$ROUTER" 8080)"
+    answered=$(mktemp)
+    flood 60000 options "${THRESHOLD:?}" "${BURST:?}" "$answered"
+    heard "$answered" "flooded options"
+    echo "flooded $probed"
     calm
     ;;
 spoofed)
     serve python3 "$H/listen.py" udp 192.168.10.1 53 5
-    sleep 0.3
-    $W python3 "$H/packets.py" await udp "${GATEWAY:-5.1.0.1}" 40053 3 &
-    awaited=$!
-    sleep 0.3
+    start $W python3 "$H/packets.py" await udp "${GATEWAY:-5.1.0.1}" 40053 3
+    awaited=$started
     $C python3 "$H/packets.py" udp "${GATEWAY:-5.1.0.1}" 40053 192.168.10.1 53
     wait "$awaited"
     ;;
 bogon)
     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 10
-    sleep 0.3
     $W $P/ip addr add 10.66.0.1/32 dev wire0
     $W python3 "$H/packets.py" connect-from 10.66.0.1 "$ROUTER" 8080
     $W python3 "$H/packets.py" connect-from "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080
     ;;
 fragments)
-    python3 "$H/listen.py" udp 192.168.10.1 53 3 &
-    mine=$!
-    $W python3 "$H/listen.py" udp "${GATEWAY:-5.1.0.1}" 5353 3 &
-    theirs=$!
-    sleep 0.3
+    start python3 "$H/listen.py" udp 192.168.10.1 53 3
+    mine=$started
+    start $W python3 "$H/listen.py" udp "${GATEWAY:-5.1.0.1}" 5353 3
+    theirs=$started
     $C python3 "$H/packets.py" long 192.168.10.1 53
     $C python3 "$H/packets.py" long "${GATEWAY:-5.1.0.1}" 5353
     $C python3 "$H/packets.py" flags 192.168.10.1 53 0x03
@@ -215,9 +261,8 @@ fragments)
     $P/nft list chain inet atomos early | grep -F 'tcp flags & (fin | syn) == fin | syn' | sed 's/.*counter/flags: counter/'
     ;;
 unspecified)
-    python3 "$H/listen.py" udp 0.0.0.0 67 3 &
-    listening=$!
-    sleep 0.3
+    start python3 "$H/listen.py" udp 0.0.0.0 67 3
+    listening=$started
     $C python3 "$H/packets.py" asking wire1
     wait "$listening"
     ;;
@@ -238,30 +283,37 @@ table inet observed {
     }
 }
 RULES
-    $W python3 "$H/listen.py" held "${GATEWAY:-5.1.0.1}" 443 6 &
-    theirs=$!
+    start $W python3 "$H/listen.py" held "${GATEWAY:-5.1.0.1}" 443 6
+    theirs=$started
     serve python3 "$H/listen.py" held "$ROUTER" 8080 6
-    sleep 0.3
-    $C python3 "$H/packets.py" hold "${GATEWAY:-5.1.0.1}" 443 2 &
-    out=$!
-    $W python3 "$H/packets.py" hold "$ROUTER" 8080 2 &
-    in=$!
-    sleep 1
+    # Each connection made and greeted; and the two packets of each the
+    # tracker holds established -- the client's acknowledgements of the
+    # handshake and of the greeting -- counted, which the router may do
+    # after the client's `recv` returned: five seconds at the most, the
+    # counts said as they are then.
+    start $C python3 "$H/packets.py" hold "${GATEWAY:-5.1.0.1}" 443 2
+    out=$started
+    start $W python3 "$H/packets.py" hold "$ROUTER" 8080 2
+    in=$started
+    counted() {
+        $P/nft list chain inet observed "$1" |
+            awk '/ counter packets / { n[++i] = $(NF - 2) } END { print n[1] + 0, n[2] + 0 }'
+    }
     for chain in through arriving; do
         what="translated"
         [ "$chain" = through ] || what="to the machine"
-        $P/nft list chain inet observed "$chain" | awk -v what="$what" '
-            / counter packets / { n[++i] = $(NF - 2) }
-            END { print what ": hours " n[1] " days " n[2] }'
+        waited=0
+        until [ "$(counted "$chain" | awk '{ print $1 + $2 }')" -ge 2 ] || [ "$waited" -ge 100 ]; do
+            waited=$((waited + 1))
+            sleep 0.05
+        done
+        counted "$chain" | awk -v what="$what" '{ print what ": hours " $1 " days " $2 }'
     done
     wait "$out" "$in" "$theirs"
     ;;
 ways)
-    for side in provider afar; do
-        unshare --net sleep 60 &
-        eval "$side=$!"
-    done
-    sleep 0.3
+    namespaced provider unshare --net sleep 60
+    namespaced afar unshare --net sleep 60
     for side in "$provider" "$afar"; do
         nsenter --net="/proc/$side/ns/net" sh -c "$PRISTINE"
     done
@@ -310,7 +362,6 @@ ways)
         done < "$ASKED"
     fi
     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 10
-    sleep 0.3
     echo "first $($W python3 "$H/packets.py" connect-from "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080)"
     echo "second $($A python3 "$H/packets.py" connect-from 5.3.0.9 5.2.0.20 8080)"
     # From afar by the first too: past the first's subnet, which the rules
@@ -329,10 +380,9 @@ settings)
 reputation)
     $W $P/ip addr add 5.1.0.66/32 dev wire0
     $W $P/ip addr add 5.1.0.200/32 dev wire0
-    $W python3 "$H/listen.py" tcp 0.0.0.0 443 20 &
-    theirs=$!
+    start $W python3 "$H/listen.py" tcp 0.0.0.0 443 20
+    theirs=$started
     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 20
-    sleep 0.3
     [ -z "$SETS" ] || $P/nft -f "$SETS"
     echo "listed $($C python3 "$H/packets.py" connect 5.1.0.66 443 1)"
     echo "unlisted $($C python3 "$H/packets.py" connect "${GATEWAY:-5.1.0.1}" 443 1)"
@@ -352,5 +402,3 @@ reputation)
     kill "$theirs" 2>/dev/null || :
     ;;
 esac
-# Everything this started that would wait on.
-kill "$world" "$client" $servers 2>/dev/null || :
