@@ -29,6 +29,7 @@
   - [Build reproducibly](guides/building/build-reproducibly.md)
   - [Manage the build cache](guides/building/manage-the-build-cache.md)
   - [Troubleshoot a build](guides/building/troubleshoot-a-build.md)
+  - [Add a module](guides/building/add-a-module.md)
 - [Installing and delivering](guides/installing/index.md)
   - [Write a boot medium](guides/installing/write-a-boot-medium.md)
   - [Install on a machine](guides/installing/install-on-a-machine.md)

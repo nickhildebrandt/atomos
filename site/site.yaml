@@ -331,9 +331,9 @@ claims:
   - id: observability
     rows: [M7.2, M7.6]
     decisions: [0122-the-journal-shipped-by-atomos-node]
-  - id: components
-    rows: [M13.1]
-    decisions: [0049-modules-as-webassembly-components]
+  - id: own_modules
+    rows: [M3.199]
+    decisions: [0311-no-plugins-and-no-webassembly]
   - id: post_quantum
     rows: [M4.12, M2.9, M2.12, M4.16]
     decisions: [0066-post-quantum-key-exchange]
