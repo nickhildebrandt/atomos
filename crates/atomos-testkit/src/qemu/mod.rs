@@ -1163,19 +1163,30 @@ fn emptied_within(path: &Path) {
 ///
 /// If anything is still there, naming it.
 fn emptied(path: &Path) {
-    let removed = match std::fs::remove_dir_all(path) {
+    let gone = match removed(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
             opened(path);
-            std::fs::remove_dir_all(path)
+            removed(path)
         }
         _ => Ok(()),
     };
-    if let Err(error) = removed {
+    if let Err(error) = gone {
         panic!(
             "{} could not be emptied for the test: {}",
             path.display(),
             atomos_error::said(&error)
         );
+    }
+}
+
+/// `path` removed as what it is: a directory with everything in it, and
+/// anything else -- a file such as the SSH `key`, or a link, which is never
+/// followed -- as the one name it is.
+fn removed(path: &Path) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(path)?.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
     }
 }
 
@@ -2034,35 +2045,55 @@ mod tests {
     }
 
     #[test]
-    fn a_workspace_an_earlier_run_left_closed_is_emptied_all_the_same() {
+    fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_closed_directories() {
         use std::os::unix::fs::PermissionsExt as _;
         let temporary = tempfile::Builder::new()
             .prefix("atomos-emptied-")
             .tempdir()
             .expect("a directory of the test's own");
         let base = temporary.path();
+        // What a failed run keeps: its machine's SSH key, a plain file at
+        // the workspace's top ...
+        std::fs::write(base.join("key"), b"an earlier run's key").unwrap();
+        // ... the build's sandbox, with a directory nobody may enter ...
         let closed = base.join("cache/sandbox/1/root/overlay/work");
         std::fs::create_dir_all(closed.join("inside")).unwrap();
         std::fs::write(closed.join("held"), b"a file the closed directory keeps").unwrap();
-        std::fs::write(base.join("atomos.project.vault"), b"an earlier run's").unwrap();
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
-        // A link out of the tree is removed, never followed.
+        // ... and a link to a directory outside, which is removed as the
+        // link it is and never followed.
         let temporary_outside = tempfile::Builder::new()
             .prefix("atomos-outside-")
             .tempdir()
             .expect("a directory outside");
         let outside = temporary_outside.path();
+        std::fs::write(outside.join("theirs"), b"outside the workspace").unwrap();
         std::fs::set_permissions(outside, std::fs::Permissions::from_mode(0o500)).unwrap();
         std::os::unix::fs::symlink(outside, base.join("out")).unwrap();
 
-        super::emptied(base);
+        super::emptied_within(base);
 
-        assert!(!base.exists());
+        assert!(base.is_dir(), "the workspace itself is kept");
+        let left: Vec<_> = std::fs::read_dir(base)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(
+            left,
+            Vec::<std::ffi::OsString>::new(),
+            "nothing is left in it"
+        );
         let kept = std::fs::metadata(outside).unwrap().permissions().mode() & 0o777;
-        assert_eq!(kept, 0o500, "what a link led to is untouched");
+        assert_eq!(kept, 0o500, "what the link led to keeps its mode");
+        assert_eq!(
+            std::fs::read(outside.join("theirs")).unwrap(),
+            b"outside the workspace",
+            "and its file"
+        );
         std::fs::set_permissions(outside, std::fs::Permissions::from_mode(0o700)).unwrap();
-        // And nothing there is nothing to empty.
-        super::emptied(base);
+        // An entry already gone is nothing to remove.
+        super::emptied(&base.join("key"));
+        assert!(base.is_dir());
     }
 
     #[test]
