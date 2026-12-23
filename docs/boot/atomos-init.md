@@ -243,9 +243,10 @@ A machine started from a slot is told three things of it before systemd starts
   `atomos_<version>+x.efi`, whose suffix systemd-boot does not strip, or a
   `.conf` entry, which starts whatever file it names -- names none, said
   as a warning. The image's own `os-release`,
-  with `IMAGE_ID=atomos` and `IMAGE_VERSION=<version>` in place of anything
-  it said of either, is written to `/etc/os-release` in the writable layer:
-  what `hostnamectl` shows, and what an update protects (`%A`). A name,
+  with `IMAGE_VERSION=<version>` in place of any it said, is written to
+  `/etc/os-release` in the writable layer: atomos, the release of it and the
+  image's name as the [identity](../modules/identity.md) module wrote them,
+  and what an update protects (`%A`). A name,
   which nothing signs, and no byte of the UKI says the version it is: where
   the machine takes updates, `atomos-update` believes it only where the
   manifest an administrator signed for that version lies beside the UKI on

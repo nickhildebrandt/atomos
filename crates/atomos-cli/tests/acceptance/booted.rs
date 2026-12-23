@@ -107,10 +107,11 @@ pub(crate) fn the_system_came_up(said: &str) {
         "systemd did not finish starting:\n{}",
         tail(said)
     );
+    // The system's own name, out of os-release: atomos and its release, the
+    // `identity` module's statement (M24.56), which systemd greets with.
+    let welcome = format!("Welcome to atomos {}!", atomos_version::VERSION);
     for what in [
-        // The build's own description, out of os-release, which is the
-        // `identity` module's claim made true.
-        "Welcome to Gateway for the Berlin office!",
+        welcome.as_str(),
         // The hostname, from `hostname`.
         "gw01",
         // The host key made on the machine rather than in the build

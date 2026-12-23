@@ -81,8 +81,9 @@ pub struct Config {
     /// take subdomains below it.
     pub domain: Option<Spanned<String>>,
 
-    /// Free text for a human reader, on one line: it becomes `PRETTY_NAME` in
-    /// `os-release`.
+    /// Free text for a human reader, on one line: what the machine is called
+    /// for a person, `PRETTY_HOSTNAME` in `/etc/machine-info`. The system's
+    /// own name, `PRETTY_NAME` in `os-release`, is atomos's (M24.56).
     pub description: Option<Spanned<String>>,
 
     /// Values this configuration looks up once, before anything is built.
@@ -943,10 +944,11 @@ impl Config {
     }
 }
 
-/// A value as `os-release` carries it: in double quotes, with the four
-/// characters a shell would read — `\`, `"`, `$` and the backtick — escaped by
-/// a backslash, as the file's specification asks. One place for the writer
-/// and the claim that reads it back, so the two cannot spell it differently.
+/// A value as `os-release` carries it, and `machine-info`, whose format is
+/// the same: in double quotes, with the four characters a shell would read —
+/// `\`, `"`, `$` and the backtick — escaped by a backslash, as the files'
+/// specification asks. One place for the writer and the claim that reads it
+/// back, so the two cannot spell it differently.
 #[must_use]
 pub fn os_release_quoted(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
@@ -961,8 +963,8 @@ pub fn os_release_quoted(value: &str) -> String {
     out
 }
 
-/// A description is a line of `os-release`, so it is one line: a newline in it
-/// would end the value and start a line nobody wrote.
+/// A description is a line of `machine-info`, so it is one line: a newline in
+/// it would end the value and start a line nobody wrote.
 pub(crate) fn validate_description(path: &str, description: &Spanned<String>) -> Result<(), Error> {
     if !description.value.chars().any(char::is_control) {
         return Ok(());
@@ -974,8 +976,8 @@ pub(crate) fn validate_description(path: &str, description: &Spanned<String>) ->
         problem: one_line_or_not(&description.value).to_owned(),
         expected: "one line of text, with no tab or other control character".to_owned(),
         found: format!("{:?}", description.value),
-        remedy: "it becomes the name a person sees for this system, in os-release; write it on \
-                 one line"
+        remedy: "it becomes the name a person sees for this machine, in machine-info; write it \
+                 on one line"
             .to_owned(),
     }
     .at())

@@ -4,30 +4,54 @@
 //!
 //! A machine that somebody inherits, or finds in a rack, has no configuration
 //! file beside it. What it has is `/usr/lib/os-release`, which every tool on a
-//! Linux system reads and which a boot menu shows. So the build's `name` and
-//! `description` go there, and the two derived claims about them
-//! (`identity:image_id`, `identity:pretty_name`) become true rather than
-//! aspirational.
+//! Linux system reads and which a boot menu shows. So the system says there
+//! what it is: **atomos, with atomos's version** (the owner, 2026-12-23
+//! 04:09; M24.56) -- and the build's `name`, which image of it this is.
 //!
-//! ## The one file this project writes on top of a package's
+//! ## The system's statement, whole
+//!
+//! [`statement`] is the file, written whole: `NAME` and `ID` atomos's,
+//! `VERSION_ID` the release of atomos that built it
+//! ([`os_release::VERSION`], the one version every program of the release
+//! says), `PRETTY_NAME` the two together, `IMAGE_ID` the configuration's
+//! name, `HOME_URL` where atomos is described. Nothing of what the packages'
+//! base said about itself is kept -- no `ID_LIKE`, no codename, no Debian
+//! line: the image is atomos's, whatever it was assembled from. *(Amended
+//! 2026-12-23 by the owner's 04:09: until then the distribution's `ID`,
+//! `VERSION_ID` and URLs were kept, "because that is still true".)* Which
+//! Debian the packages are is what `base-files` says in
+//! `/etc/debian_version`, which the build holds to the one Debian it builds
+//! on (decision 0044) -- not the system's name.
+//!
+//! The **image's version**, the moment it was built, is in no byte of the
+//! image (Q-325): `atomos-init` writes it into the running machine's
+//! `/etc/os-release` as `IMAGE_VERSION`, from the name of the UKI the machine
+//! started (decision 0061), and nothing here does. `VERSION_ID` is atomos's,
+//! an input of the build like every program of the release.
+//!
+//! `/etc/issue` says the same by construction: `\S`, which `agetty` replaces
+//! with `PRETTY_NAME` as it reads `os-release` when it shows the login, so
+//! that the two cannot say different things. `/etc/issue.net`, which takes no
+//! such escape, says `PRETTY_NAME` itself.
+//!
+//! The **`description`**, a person's name for the machine, is the machine's
+//! and not the system's: `PRETTY_HOSTNAME` in `/etc/machine-info`
+//! (`machine-info(5)`), which `hostnamectl` shows beside the system's name.
+//!
+//! ## The files this project writes on top of a package's
 //!
 //! [`crate::systemfile`]'s rule is that a configuration file is not dropped on
-//! top of a path a package owns, because the next upgrade fights over it. This
-//! is the exception, and it is narrow enough to state in one paragraph:
+//! top of a path a package owns, because the next upgrade fights over it.
+//! `os-release` and the two `issue` files are the exception, and it is narrow
+//! enough to state in one paragraph:
 //!
-//! - There is **no fragment directory**. `os-release` is one file by
-//!   specification; there is nowhere else to put a line.
-//! - It is **no longer the distribution's statement**. The file answers "what
-//!   is this system", and this system is an atomos image that happens to have
-//!   been assembled out of Debian packages.
+//! - There is **no fragment directory** a statement of the system's name could
+//!   go into: `os-release` is one file by specification, and `issue`'s
+//!   fragments are shown beside the package's own, which names Debian.
+//! - They are **no longer the distribution's statement**. They answer "what
+//!   is this system", and this system is atomos.
 //! - Nothing upgrades in place. The image is replaced whole, so the fight the
 //!   rule prevents cannot happen here.
-//!
-//! What is kept is everything the distribution said about *itself* — `ID`,
-//! `VERSION_ID`, the URLs — because that is still true and a tool that looks
-//! up "which distribution's packages am I holding" should still find the
-//! answer. `IMAGE_ID` and `IMAGE_VERSION` exist in the specification for
-//! exactly this layering, and `PRETTY_NAME` is what a person sees.
 //!
 //! ## And how it reaches its machine
 //!
@@ -62,6 +86,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::os_release;
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -149,13 +174,42 @@ pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
 /// Where the image says how it reaches its machine.
 const TARGET: &str = "/etc/atomos/target";
 
-/// The key this module always owns. A line starting with it is replaced.
-///
-/// `PRETTY_NAME` is the other one and it is **conditional**: it is replaced
-/// only where the configuration has a description to put there. A build that
-/// says nothing about itself keeps the distribution's, because a boot menu
-/// with an empty entry is worse than one naming the distribution.
-const OURS: &str = "IMAGE_ID=";
+/// What `agetty` shows above a console's login.
+const ISSUE: &str = "/etc/issue";
+
+/// What a remote login shows before it, where its server is told to.
+const ISSUE_NET: &str = "/etc/issue.net";
+
+/// Where a machine's name for a person is (`machine-info(5)`).
+const MACHINE_INFO: &str = "/etc/machine-info";
+
+/// What the system says it is, `os-release(5)`, written whole: atomos, the
+/// release of it, `version`, that built the image, and the image, `image`,
+/// the configuration's name. `version` is [`os_release::VERSION`]
+/// wherever the module writes it; taken as an argument, so that a test holds
+/// the file to any version.
+#[must_use]
+pub fn statement(version: &str, image: &str) -> String {
+    let quoted = atomos_config::schema::os_release_quoted;
+    let mut said = String::with_capacity(160);
+    let _ = writeln!(said, "NAME={}", quoted(os_release::NAME));
+    let _ = writeln!(said, "ID={}", os_release::NAME);
+    let _ = writeln!(said, "VERSION_ID={version}");
+    let _ = writeln!(
+        said,
+        "PRETTY_NAME={}",
+        quoted(&os_release::pretty_name(version))
+    );
+    let _ = writeln!(said, "IMAGE_ID={image}");
+    let _ = writeln!(said, "HOME_URL={}", quoted(os_release::HOMEPAGE));
+    said
+}
+
+/// What `agetty` shows above a console's login: the system's name, `\S`,
+/// as it reads it from `os-release` at that moment -- the one source, so
+/// that the two never differ -- then the machine's host name, `\n`, and the
+/// terminal, `\l`, as Debian's said them after its own name.
+const ISSUE_TEXT: &str = "\\S \\n \\l\n\n";
 
 /// The module.
 #[derive(Debug)]
@@ -182,92 +236,107 @@ impl Module for Identity {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        // What it says lives in the release file it rewrites, and it makes the
-        // machine forget the build's identity -- both of which a package's
-        // own scripts touch too, so they are what it reads as well.
+        // It makes the machine forget the build's identity, which a
+        // package's own scripts touch too, so that is what it reads as well;
+        // the files it says the system's name in it writes whole.
         let mut step = Step::new(
             ID,
             format!("Write OS identification: {}", config.name.value),
             crate::limits::WRITES,
         )
-        .reads(Place::path(OS_RELEASE))
         .reads(Place::path(DBUS_MACHINE_ID))
         .writes(Place::path(OS_RELEASE))
+        .writes(Place::path(ISSUE))
+        .writes(Place::path(ISSUE_NET))
         .writes(Place::path(TARGET))
         .writes(Place::path(MACHINE_ID))
         .writes(Place::path(DBUS_MACHINE_ID))
         .declared("name", at(&config.name))
         .with("name", &config.name.value)
+        // In the step because it is what `VERSION_ID` says: an image built
+        // by another release of atomos is another image, and one served from
+        // the cache would name the release before.
+        .with("version", os_release::VERSION)
+        // In the step for the same reason: `HOME_URL` is atomos's address,
+        // and one changed is another statement.
+        .with("home", os_release::HOMEPAGE)
         // In the step because it decides what is written: an image that
         // changed how it reaches its machine is a different image, and one
         // served from the cache with the previous answer would tell the
         // first boot the wrong thing.
         .with("target", config.target.value.word());
         if let Some(description) = &config.description {
-            step = step.with("description", &description.value);
+            step = step
+                .writes(Place::path(MACHINE_INFO))
+                .with("description", &description.value);
         }
         Ok(vec![step])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let Some(name) = step.inputs.get("name") else {
-            return Err(Error::Unsupported {
+        let given = |what: &'static str, why: &str| {
+            step.inputs.get(what).ok_or_else(|| Error::Unsupported {
                 module: ID,
-                problem: "a step with no name in it, which the planner does not produce -- \
-                          every configuration has a name, because the schema refuses one without"
-                    .to_owned(),
-            });
+                problem: format!(
+                    "a step with no {what} in it, which the planner does not produce -- {why}"
+                ),
+            })
         };
-
-        // What the distribution said, minus the lines this module owns. A file
-        // that is not there is not an error: what matters is what comes out,
-        // and a root without one would simply have nothing to keep.
-        let inherited: String = build
-            .image
-            .read(OS_RELEASE)
-            .map_or_default(|bytes| String::from_utf8_lossy(bytes).into_owned());
-
-        let described = step.inputs.get("description");
-        let mut contents = String::with_capacity(inherited.len() + 128);
-        for line in inherited.lines() {
-            if line.starts_with(OURS) {
-                continue;
-            }
-            if described.is_some() && line.starts_with("PRETTY_NAME=") {
-                continue;
-            }
-            contents.push_str(line);
-            contents.push('\n');
-        }
-
-        if let Some(description) = described {
-            let _ = writeln!(
-                contents,
-                "PRETTY_NAME={}",
-                atomos_config::schema::os_release_quoted(description)
-            );
-        }
-        let _ = writeln!(contents, "IMAGE_ID={name}");
+        let name = given(
+            "name",
+            "every configuration has a name, because the schema refuses one without",
+        )?;
+        let version = given("version", "every step of this module says the release")?;
+        let target = given(
+            "target",
+            "every configuration has one, defaulted where it says nothing",
+        )?;
 
         systemfile::install(
             build.image,
             &SystemFile {
                 path: OS_RELEASE.to_owned(),
-                contents,
-                because: "name and description, which is how an image nobody has the \
-                          configuration for still says what it is"
+                contents: statement(version, name),
+                because: "what the system is -- atomos, and the release of it -- and which \
+                          image, which is how an image nobody has the configuration for still \
+                          says what it is"
                     .to_owned(),
             },
         )?;
-
-        let Some(target) = step.inputs.get("target") else {
-            return Err(Error::Unsupported {
-                module: ID,
-                problem: "a step with no target in it, which the planner does not produce -- \
-                          every configuration has one, defaulted where it says nothing"
+        // No header: `agetty` shows every line of the file, and a remote
+        // login's server every line of the other.
+        systemfile::install_value(
+            build.image,
+            &SystemFile {
+                path: ISSUE.to_owned(),
+                contents: ISSUE_TEXT.to_owned(),
+                because: "the system's name above a console's login, read from os-release as \
+                          it is shown"
                     .to_owned(),
-            });
-        };
+            },
+        )?;
+        systemfile::install_value(
+            build.image,
+            &SystemFile {
+                path: ISSUE_NET.to_owned(),
+                contents: format!("{}\n", os_release::pretty_name(version)),
+                because: "the system's name before a remote login".to_owned(),
+            },
+        )?;
+        if let Some(description) = step.inputs.get("description") {
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: MACHINE_INFO.to_owned(),
+                    contents: format!(
+                        "PRETTY_HOSTNAME={}\n",
+                        atomos_config::schema::os_release_quoted(description)
+                    ),
+                    because: "the description, the machine's name for a person".to_owned(),
+                },
+            )?;
+        }
+
         // A value rather than a configuration file: one word our own first
         // boot reads, so no header. The claim compares the whole file, because
         // "how does this image reach its machine" has one answer.
