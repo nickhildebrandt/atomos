@@ -1443,23 +1443,31 @@ echo '{said}'
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, grep, find, sort, tr, unshare and mount, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs bash, grep, find, sort, tr, unshare, mount and ip, and the mechanism stage runs it"]
     fn the_receiver_s_sandbox_claims_hold_in_such_a_sandbox_and_bite_outside_it() {
         // A process of an account's with no capability: powerless.
         assert_eq!(asked_here(super::POWERLESS, &[]), (true, String::new()));
-        // In a network namespace of its own, its loopback alone; on this
-        // machine's network, its interfaces said.
+        // In a network namespace of its own, its loopback alone; in one
+        // that has an interface besides, as a machine's network has -- a
+        // namespace of the test's own, whatever network the test runs in --
+        // its interfaces said.
+        let own_network = ["unshare", "--user", "--map-root-user", "--net"];
         assert_eq!(
-            asked_here(
-                super::UNNETWORKED,
-                &["unshare", "--user", "--map-root-user", "--net"]
-            ),
+            asked_here(super::UNNETWORKED, &own_network),
             (true, String::new())
         );
-        let (held, said) = asked_here(super::UNNETWORKED, &[]);
-        assert!(
-            !held && said.starts_with("the receiver sees the interfaces lo "),
-            "{said}"
+        assert_eq!(
+            asked_here(
+                &format!(
+                    "ip link add uplink type dummy || exit 2; {}",
+                    super::UNNETWORKED
+                ),
+                &own_network
+            ),
+            (
+                false,
+                "the receiver sees the interfaces lo uplink\n".to_owned()
+            )
         );
         // Where an IPv4 socket is made, and refused a connection: said.
         let (held, said) = asked_here(super::UNIX_ALONE, &[]);

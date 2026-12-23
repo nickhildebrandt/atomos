@@ -568,7 +568,7 @@ fn entries(value: &[u8]) -> Option<Vec<String>> {
 }
 
 /// The name an account database gives an id, if it gives one.
-fn name_in(database: &str, id: u32) -> Option<String> {
+pub(crate) fn name_in(database: &str, id: u32) -> Option<String> {
     read(database)?.lines().find_map(|line| {
         let mut parts = line.split(':');
         let name = parts.next()?;
