@@ -58,22 +58,13 @@ use super::transition::Transition;
 pub const ANIMATION_US: i64 = atomos_motion::MICROSECONDS;
 
 /// The overview's own colour, beneath the workspace: `$system_base_color`,
-/// `#222226`.
-pub const BACKDROP: Colour = Colour {
-    red: 34.0 / 255.0,
-    green: 34.0 / 255.0,
-    blue: 38.0 / 255.0,
-    alpha: 1.0,
-};
+/// `#222226` ([`atomos_palette::BACKDROP`]).
+pub const BACKDROP: Colour = Colour::opaque(atomos_palette::BACKDROP);
 
-/// GNOME's default accent colour, `#3584e4`: the border of the workspace
-/// shown in the strip, and of a window dragged to an edge's place.
-pub const ACCENT: Colour = Colour {
-    red: 53.0 / 255.0,
-    green: 132.0 / 255.0,
-    blue: 228.0 / 255.0,
-    alpha: 1.0,
-};
+/// GNOME's default accent colour, `#3584e4` ([`atomos_palette::ACCENT`]):
+/// the outline of a highlighted window, the border of the workspace shown
+/// in the strip, and of a window dragged to an edge's place.
+pub const ACCENT: Colour = Colour::opaque(atomos_palette::ACCENT);
 
 /// The width of the border round the workspace shown in the strip
 /// (`.workspace-thumbnail-indicator`, 3 pixels).

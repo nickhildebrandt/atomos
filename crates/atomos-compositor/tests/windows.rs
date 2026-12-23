@@ -23,7 +23,7 @@ use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
 
 use common::desktop::{active, held};
-use common::world::{HEIGHT, WIDTH, Window, World};
+use common::world::{HEIGHT, WIDTH, Window, World, background};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -59,9 +59,6 @@ const GREEN: u32 = 0xff00_ff00;
 const BLUE: u32 = 0xff00_00ff;
 const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
 const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
-
-/// The background as the screen holds it, RGBA: `#241f31`.
-const BACKGROUND_READ: [u8; 4] = [0x24, 0x1f, 0x31, 0xff];
 
 /// A world with its seat bound, so that keys and the pointer reach it.
 fn with_seat() -> (World, WlSeat) {
@@ -235,7 +232,7 @@ fn a_client_maximises_and_floats_its_window_again() {
     assert_eq!(size(&world), (100, 80));
     answer(&mut world, &window, RED);
     assert_eq!(placed_at(&world, &window), Some(Point::new(110, 80)));
-    assert_eq!(world.pixel(5, 5), BACKGROUND_READ);
+    assert_eq!(world.pixel(5, 5), background());
 }
 
 #[test]
@@ -391,7 +388,7 @@ fn super_h_minimises_alt_f4_closes_and_the_switcher_brings_a_minimised_window_ba
     assert!(held(&world, &second).minimised);
     settled(&mut world);
     // The first, beneath it, shows where the second stood alone.
-    assert_eq!(world.pixel(250, 200), BACKGROUND_READ);
+    assert_eq!(world.pixel(250, 200), background());
     assert_eq!(world.pixel(120, 90), RED_READ);
     let first_id = {
         use wayland_client::Proxy as _;
@@ -431,13 +428,13 @@ fn workspaces_are_made_and_dropped_as_gnome_makes_them() {
     assert_eq!(held(&world, &second).workspace, 1);
     settled(&mut world);
     assert_eq!(world.pixel(250, 200), GREEN_READ);
-    assert_eq!(world.pixel(120, 90), BACKGROUND_READ);
+    assert_eq!(world.pixel(120, 90), background());
     // Super+Page Up shows the first: its window is drawn and focused.
     chord(&mut world, &[KEY_LEFTMETA, KEY_PAGEUP]);
     assert_eq!(world.session.desktop().workspaces().active(), 0);
     settled(&mut world);
     assert_eq!(world.pixel(120, 90), RED_READ);
-    assert_eq!(world.pixel(250, 200), BACKGROUND_READ);
+    assert_eq!(world.pixel(250, 200), background());
     let first_id = {
         use wayland_client::Proxy as _;
         first.surface.id().protocol_id()
