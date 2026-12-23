@@ -4,6 +4,7 @@
 //! speaks TLS at all, and for a server's certificate, trusted by the roots the
 //! prober has.
 
+use std::net::Ipv4Addr;
 use std::path::Path;
 
 use atomos_cryptography::tls::GROUPS;
@@ -95,13 +96,16 @@ impl Prober {
 
     /// The certificate of `name` on `port` at the machine's address on
     /// `on`, asked from `network` as a client asks: trusted by the world's
-    /// root or the instance's, for the name -- or, where not `should`,
-    /// served and trusted by neither. One not served at all is neither.
+    /// root or the instance's, for the name -- and, where the claim holds
+    /// it to a `horizon` in seconds, valid that long from now, as this
+    /// daemon asked again inside the namespace reads its end
+    /// ([`crate::horizon`]) -- or, where not `should`, served and trusted
+    /// by neither. One not served at all is neither.
     pub(super) fn certified(
         &self,
         (network, on): (&str, &str),
-        name: &str,
-        port: &str,
+        (name, port): (&str, &str),
+        horizon: Option<(&str, When)>,
         should: bool,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
@@ -113,14 +117,14 @@ impl Prober {
             Ok(roots) => roots,
             Err(why) => return unasked(why),
         };
-        let connect = format!("{address}:{port}");
-        let mut argv = vec!["ip", "netns", "exec", &from.namespace];
-        argv.extend(s_client_asking(&connect, name, &roots));
-        let asked = format!("{name} on {connect} from {network}");
-        match output_within(&argv, PATIENCE) {
-            Ok(ran) => certificate_answer(should, &ran.said, &asked),
-            Err(why) => Answer::Failed(why),
-        }
+        let run = |argv: &[&str]| output_within(argv, PATIENCE).map(|ran| (ran.worked, ran.said));
+        certificate_asked(
+            &run,
+            (&from.namespace, network),
+            (address, name, port),
+            (&roots, horizon),
+            should,
+        )
     }
 
     /// Whether the TCP port `port` at the machine's address on `on`, asked
@@ -180,6 +184,86 @@ impl Prober {
         std::fs::write(&file, bundle)
             .map_err(|error| format!("writing {}: {}", file.display(), said(&error)))?;
         Ok(file.display().to_string())
+    }
+}
+
+/// From when a certificate's horizon is judged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum When {
+    /// From now, as a claim is asked.
+    Now,
+    /// One second past the last instant it lasts, `notAfter - valid_for +
+    /// 1`, as the breaking run asks it (`beyond <id>`): where it must fail,
+    /// by the verb's own judgment, at the instant it is told.
+    Beyond,
+}
+
+/// What runs a command for [`certificate_asked`]: whether it worked and
+/// what it said -- or why it could not be run.
+type Running<'a> = dyn Fn(&[&str]) -> Result<(bool, String), String> + 'a;
+
+/// [`Prober::certified`] once it is approached: the certificate of `name`
+/// on `port` at `address`, asked inside `namespace` from `network` by
+/// `run` -- which says whether a command worked and what it said -- as
+/// OpenSSL's client meets it, trusted by `roots`; and, where a `horizon`
+/// in seconds is asked of one that holds, valid that long from now -- or
+/// from one second past the last instant it lasts, [`When::Beyond`] --
+/// as this daemon asked again inside the namespace reads its end
+/// ([`crate::horizon`]).
+fn certificate_asked(
+    run: &Running<'_>,
+    (namespace, network): (&str, &str),
+    (address, name, port): (Ipv4Addr, &str, &str),
+    (roots, horizon): (&str, Option<(&str, When)>),
+    should: bool,
+) -> Answer {
+    let connect = format!("{address}:{port}");
+    let mut argv = vec!["ip", "netns", "exec", namespace];
+    argv.extend(s_client_asking(&connect, name, roots));
+    let asked = format!("{name} on {connect} from {network}");
+    let trusted = match run(&argv) {
+        Ok((_, said)) => certificate_answer(should, &said, &asked),
+        Err(why) => Answer::Failed(why),
+    };
+    let (Answer::Ok, Some((seconds, when)), true) = (&trusted, horizon, should) else {
+        return trusted;
+    };
+    let program = match super::itself() {
+        Ok(program) => program,
+        Err(why) => return Answer::Failed(format!("not asked: {why}")),
+    };
+    let address = address.to_string();
+    let lasting = |at: Option<&str>| {
+        let mut argv = vec![
+            "ip", "netns", "exec", namespace, &program, "horizon", &address, port, name, roots,
+            seconds,
+        ];
+        argv.extend(at.map(|at| ["--at", at]).into_iter().flatten());
+        match run(&argv) {
+            Ok((true, said)) => Ok(said),
+            Ok((false, said)) => Err(Answer::Failed(format!("{asked}: {}", said.trim()))),
+            Err(why) => Err(Answer::Failed(why)),
+        }
+    };
+    let ends = match lasting(None) {
+        Ok(_) if when == When::Now => return Answer::Ok,
+        Ok(said) => said,
+        Err(failed) => return failed,
+    };
+    // One second past the last instant it lasts, as the breaking run asks
+    // it: the verb must say it does not.
+    let beyond = ends
+        .trim()
+        .parse::<i64>()
+        .ok()
+        .zip(seconds.parse::<i64>().ok())
+        .map(|(ends, seconds)| (ends - seconds + 1).to_string());
+    let Some(beyond) = beyond else {
+        return Answer::Failed(format!("{asked}: the horizon said no end: {}", ends.trim()));
+    };
+    match lasting(Some(&beyond)) {
+        Ok(_) => Answer::Ok,
+        Err(failed) => failed,
     }
 }
 
@@ -253,6 +337,7 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
     use std::path::Path;
 
     use atomos_testkit::listening::{self, Transport};
@@ -261,6 +346,157 @@ mod tests {
     use super::{Spoke, certificate_answer, s_client_asking, s_client_speaking, spoke};
     use crate::answer::Answer;
     use crate::probe::ports::{nmap_scanning, open_ports};
+
+    /// Requirement M3.150 (`tls` with `valid_for`), by a stand-in for what
+    /// the prober runs, the oracle docs/boot/testd.md's horizon: a
+    /// certificate trusted is held to its horizon by this daemon's
+    /// `horizon`, asked inside the same namespace of the same address,
+    /// port, name and roots -- holding where it lasts, failing with what
+    /// the verb said where it does not, and with why where it could not be
+    /// run. One not trusted, one turned round and one of no horizon are
+    /// never asked it; a client that could not be run fails the claim.
+    #[test]
+    fn a_trusted_certificate_is_held_to_its_horizon_by_the_daemon_inside_the_namespace() {
+        type Said = Result<(bool, &'static str), &'static str>;
+        let established: Said = Ok((true, "CONNECTION ESTABLISHED\nProtocol version: TLSv1.3\n"));
+        let expired: Said = Ok((false, "verify error:num=10:certificate has expired\n"));
+        let asked = |s_client: Said, verb: Said, horizon: Option<&str>, should: bool| {
+            let commands = std::cell::RefCell::new(Vec::new());
+            let run = |argv: &[&str]| {
+                commands.borrow_mut().push(argv.join(" "));
+                let said = if argv.contains(&"horizon") {
+                    verb
+                } else {
+                    s_client
+                };
+                said.map(|(worked, said)| (worked, said.to_owned()))
+                    .map_err(str::to_owned)
+            };
+            let answer = super::certificate_asked(
+                &run,
+                ("probe0", "lan"),
+                (Ipv4Addr::new(192, 0, 2, 1), "site.test", "443"),
+                (
+                    "/run/roots.pem",
+                    horizon.map(|seconds| (seconds, super::When::Now)),
+                ),
+                should,
+            );
+            (answer, commands.into_inner())
+        };
+        let program = crate::probe::itself().expect("this program");
+        let (answer, commands) = asked(established, Ok((true, "")), Some("86400"), true);
+        assert_eq!(answer, Answer::Ok);
+        assert!(
+            commands[0].starts_with("ip netns exec probe0 ")
+                && commands[0].contains("192.0.2.1:443"),
+            "{commands:?}"
+        );
+        assert_eq!(
+            commands[1],
+            format!(
+                "ip netns exec probe0 {program} horizon 192.0.2.1 443 site.test /run/roots.pem 86400"
+            )
+        );
+        let short = Ok((
+            false,
+            "horizon: the certificate ends in 1d, within its horizon of 3d\n",
+        ));
+        assert_eq!(
+            asked(established, short, Some("259200"), true).0,
+            Answer::Failed(
+                "site.test on 192.0.2.1:443 from lan: horizon: the certificate ends in 1d, within \
+                 its horizon of 3d"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            asked(established, Err("ip: no such namespace"), Some("60"), true).0,
+            Answer::Failed("ip: no such namespace".to_owned())
+        );
+        for (s_client, horizon, should, holds) in [
+            (expired, Some("60"), true, false),
+            (established, None, true, true),
+            (expired, Some("60"), false, true),
+        ] {
+            let (answer, commands) = asked(s_client, Err("never asked"), horizon, should);
+            assert_eq!(answer == Answer::Ok, holds, "{answer:?}");
+            assert_eq!(commands.len(), 1, "{commands:?}");
+        }
+        assert_eq!(
+            asked(
+                Err("openssl: timed out"),
+                Err("never asked"),
+                Some("60"),
+                true
+            )
+            .0,
+            Answer::Failed("openssl: timed out".to_owned())
+        );
+    }
+
+    /// Requirement M3.150 and Q-230 (a horizon shown able to fail), by a
+    /// stand-in for what the prober runs, the oracle docs/boot/testd.md's
+    /// `beyond <id>`: a trusted certificate's horizon is asked from now,
+    /// which says its end, and again at one second past the last instant
+    /// it lasts, `--at` that end less the horizon plus one -- where the
+    /// verb's verdict is the claim's: failed as it must, held where the
+    /// verb holds; a verb that says no end, or fails from now, fails it.
+    #[test]
+    fn a_horizon_asked_beyond_it_is_judged_by_the_verb_at_one_second_past_its_last() {
+        let asked = |now: (bool, &'static str), at: (bool, &'static str)| {
+            let commands = std::cell::RefCell::new(Vec::new());
+            let run = |argv: &[&str]| {
+                commands.borrow_mut().push(argv.join(" "));
+                let (worked, said) = if argv.contains(&"--at") {
+                    at
+                } else if argv.contains(&"horizon") {
+                    now
+                } else {
+                    (true, "CONNECTION ESTABLISHED\n")
+                };
+                Ok((worked, said.to_owned()))
+            };
+            let answer = super::certificate_asked(
+                &run,
+                ("probe0", "lan"),
+                (Ipv4Addr::new(192, 0, 2, 1), "site.test", "443"),
+                ("/run/roots.pem", Some(("86400", super::When::Beyond))),
+                true,
+            );
+            (answer, commands.into_inner())
+        };
+        let program = crate::probe::itself().expect("this program");
+        let past = "horizon: the certificate ends in 23h 59min 59s, within its horizon of 1d\n";
+        let (answer, commands) = asked((true, "1000000\n"), (false, past));
+        assert_eq!(
+            answer,
+            Answer::Failed(format!(
+                "site.test on 192.0.2.1:443 from lan: {}",
+                past.trim()
+            ))
+        );
+        assert_eq!(
+            commands[2],
+            format!(
+                "ip netns exec probe0 {program} horizon 192.0.2.1 443 site.test /run/roots.pem \
+                 86400 --at 913601"
+            )
+        );
+        assert_eq!(
+            asked((true, "1000000\n"), (true, "1000000\n")).0,
+            Answer::Ok
+        );
+        assert_eq!(
+            asked((true, "soon\n"), (false, past)).0,
+            Answer::Failed(
+                "site.test on 192.0.2.1:443 from lan: the horizon said no end: soon".to_owned()
+            )
+        );
+        let (answer, commands) = asked((false, past), (false, past));
+        assert!(matches!(answer, Answer::Failed(_)), "{answer:?}");
+        assert_eq!(commands.len(), 2, "{commands:?}");
+    }
 
     #[test]
     fn openssl_s_client_offers_the_groups_every_client_of_atomos_s_offers() {

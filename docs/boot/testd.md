@@ -111,6 +111,7 @@ unescaped is part of the field it is in.
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
+| `journal`, `journal-not` | unit, a severity by `journalctl`'s name or `-`, a message identifier or `-`, and a text where a line is to hold one (M3.150); the claim is that the unit logged a line since the machine started -- every line `journalctl --boot --unit` shows, the unit's own and systemd's about it -- that is of that severity or more severe, carries that `MESSAGE_ID` and holds the text, or, `journal-not`, that none did. The journal is read whole, as every read of it is: one that left a file out fails, because a line not shown is no line absent. Said once logged: never broken |
 | `port-open` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `port-closed` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `echo-answered`, `echo-unanswered` | network; the claim is that an echo (ICMP) sent from a host on it to the machine's address there is answered -- or, `echo-unanswered`, is not (Q-255) |
@@ -119,8 +120,9 @@ unescaped is part of the field it is in.
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from`, which a route narrowed to other ports does not let through there |
 | `echoed`, `not-echoed` | from, to; the claim is that an echo (ICMP) sent from a host on `from` to one on `to` is answered through this machine -- or, `not-echoed`, is not |
-| `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the instance's root where the prober has it -- is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either |
-| `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. Trusted is a handshake OpenSSL's client says it established, held to the root and the name, whatever the server does after it: chrony's key exchange closes at once, without close_notify, on a client that offers no `ntske/1`. A port that serves no certificate fails either |
+| `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, the method, the request's media type or `-`, the file its content is read from or `-`, its content in base64 or `-`, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the instance's root where the prober has it -- with that method and that content, is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either. The content is the file `body` names, which the build never reads: the image carries `-`, and `atomos test` fills the content in when it tests the machine of a configuration, reading the file beside the file that names it -- the machine's or its project's, as the origin says. The prober writes it to a file of its own and hands curl that, never the line; a request whose content it was not handed -- an image tested on its own -- it does not ask |
+| `http-node`, `http-node-not` | the fields of `http` up to the content, then an RFC 9535 JSONPath query and a value where one is written (M3.150); the claim is that the page so asked is answered with the status and a JSON document in which the query selects a node -- with the value, one that is it: a string by its text, a number by its decimal form, `true`, `false`, `null` by that word -- or, `http-node-not`, with the status and a JSON document in which it selects none such. An answer of another status, or no JSON document, fails either |
+| `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. Trusted is a handshake OpenSSL's client says it established, held to the root and the name, whatever the server does after it: chrony's key exchange closes at once, without close_notify, on a client that offers no `ntske/1`. A port that serves no certificate fails either. A fifth field, seconds, is a horizon (`valid_for`, M3.150): the certificate a trusted handshake was served with is judged again by the daemon's own TLS checker, `atomos-testd horizon`, and holds where its `notAfter` is that many seconds from now at least |
 | `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time` -- or, `not-clocked`, that nothing answers |
 | `leased`, `not-leased` | network, where the address is to be: `any`, or a run of addresses `first-last`; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
 | `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, the first to ask for it while that lease lasts, and a second device of the same name is answered by none |
@@ -515,8 +517,8 @@ about something not built yet as the claim inside it:
 | `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
 | `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross |
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
-| `http` | Refused with a TCP reset on its way in at the page's port from the network it is asked from, in a table of the breaker's own -- the client hears it at once, where a drop would leave it waiting out its patience |
-| `tls`, `tls-audited` | Refused with a TCP reset on its way in from the network it is asked from, at the certificate's port or the audited server's, in a table of the breaker's own, as `http` |
+| `http`, `http-node` | Refused with a TCP reset on its way in at the page's port from the network it is asked from, in a table of the breaker's own -- the client hears it at once, where a drop would leave it waiting out its patience |
+| `tls`, `tls-audited` | Refused with a TCP reset on its way in from the network it is asked from, at the certificate's port or the audited server's, in a table of the breaker's own, as `http` -- a horizon too, which a certificate not served is not held to; and before that, a prober's horizon asked one second past the last instant it lasts ([`beyond <id>`](#asked-on-its-line)), where the `horizon` verb must say it does not |
 | `clocked` | Dropped on its way in from the network it is asked from, at 123, in a table of the breaker's own |
 | `leased` | Kea's answers dropped as they leave the network's device, from 67, at nftables' `egress` hook in a `netdev` table of the breaker's own: Kea hears a client on a packet socket, which a frame reaches before any ingress or input rule ([measurement 0095](../measurements/0095-what-a-packet-socket-sees-before-the-filters.md)) |
 | `exposed` | A port more than the ones named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
@@ -676,6 +678,7 @@ break
 break networks:up/private
 mend networks:up/private
 ask ssh:reachable/private
+beyond tests:the-clock-lasts-a-day
 reboot
 at external 203.0.113.3
 gone dhcp
@@ -725,6 +728,14 @@ says so in a line of its own: `TESTD probed ok ssh:reachable/private [...]`;
 to the machine's own daemon, the same of one of its claims, `TESTD ok
 links:carries/ber-ham [...]` -- or `TESTD failed <id> [-]` and why, where it
 has no such claim.
+**`beyond <id>`**, to the prober, asks a `tls` claim's horizon one second
+past the last instant its certificate lasts: the handshake as the claim
+asks it, then the test daemon's `horizon` once from now, which prints the
+certificate's end, and once more with `--at` that end less the horizon
+plus a second -- where the verb's own judgment must fail. It says so as
+`ask <id>` does, `TESTD probed failed tests:the-clock-lasts-a-day [...]`
+and why; of a claim with no horizon, that it is not asked so. The machine's
+own daemon ignores it.
 **`ask`**, to the prober, is its round again: every claim it was handed
 asked, with the same settling as the first, after a line that numbers it
 from two, `TESTD probed round 2`, and with its summary. Each claim is
@@ -988,6 +999,23 @@ for a machine's server says where to ask, and its certificates live hours or
 days; SSL 3 and 2, which Debian's OpenSSL cannot offer; and the keys of the
 CA's own chain, which are the CA's choice. Every connection is given ten seconds a step; against a
 server that answers, the audit takes well under a second.
+
+A certificate's horizon (`valid_for`, M3.150) is asked by the same
+checker's handshake, run as `horizon <address> <port> <name> <roots>
+<seconds> [--at <instant>]` where the trust was asked -- in the namespace
+the prober asks from, or on the machine that asks a `by:` test: TLS 1.2
+or 1.3, the chain verified to the roots for the name, and the served
+certificate's `notAfter` read from it. It holds where that is `seconds`
+from now at least -- or from the instant, in seconds since the Unix epoch,
+where one is given -- and prints that end, in seconds since the epoch; it
+says `the certificate ends in 12d 4h, within its horizon of 30d` where it
+is not. The breaking run asks a prober's horizon first as
+[`beyond <id>`](#asked-on-its-line) does, one second past the last instant
+it lasts, where the verb must say it does not; then, as the trust is
+broken, with its port closed. A `by:` test's horizon is asked inside the
+script that asks its trust on the machine that asks, and is broken as
+that is, by its name pointed elsewhere: the verb it runs is the prober's,
+whose judgment the breaking run shows failing.
 
 ### The world's resolvers
 

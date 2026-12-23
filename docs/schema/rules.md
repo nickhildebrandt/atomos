@@ -265,7 +265,7 @@ named for what a field does:
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` |
 | **narrowing** | Nothing | a route's `ports`, an allowance's `networks` (D3) |
-| **tool** | the tool's own | a test's `timeout`, `status` and `network`, a variable's `timeout` and `working_directory` |
+| **tool** | the tool's own | a test's `timeout`, `status`, `method` and `network`, a variable's `timeout` and `working_directory` |
 
 A field that holds others is a *list* of one noun, absent none; a *feature*
 block that turns something on, absent off; or a *part*, a block for what
@@ -612,6 +612,12 @@ involves.
 | `user` | An account the machine has, by name | `account`, `owner` (but a file's owner) |
 | `command` | A program to run, as a list | `exec`, `cmd`, `run` |
 | `timeout` | How long something may take before it is stopped | `limit`, `deadline` |
+| `valid_for` | How long something stays valid at least, from the moment it is asked: a certificate's horizon in a test | `min_validity`, `expires_after`, `horizon` |
+| `method`, `body` | What a request asks with, and the content it carries: a page asked in a test | `verb`, `data`, `payload`, `content` |
+| `json` | A JSONPath query (RFC 9535) into an answer that is a JSON document | `path`, `jsonpath`, `query`, `select` |
+| `journal` | A unit's journal since the machine started, the lines a test asks of | `log`, `logs`, `syslog` |
+| `message_id` | The identifier a journal line carries, `MESSAGE_ID`: 32 hexadecimal digits in small letters | `id`, `message`, `event` |
+| `severity` | How severe a journal line is, RFC 5424's term: `emerg` to `debug`, as `journalctl --priority` names them | `priority` (a way out's place, `networks.priority`), `level`, `log_level` |
 | `every` | How often something is done | `interval`, `period` |
 | `at` | A time of day something is done | `time`, `when` |
 | `upload`, `download` | A rate held one way: what a network sends through a machine, and what comes back to it | `egress`, `ingress` |

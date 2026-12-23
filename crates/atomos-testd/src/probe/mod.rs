@@ -624,6 +624,22 @@ impl Prober {
             .filter(|network| claim.kind != "kept" && self.side(network).is_some())
     }
 
+    /// A `tls` claim's horizon asked one second past the last instant its
+    /// certificate lasts ([`tls::When::Beyond`]), where it must fail -- or,
+    /// for a claim with no horizon, why it is not asked so.
+    fn asked_beyond(&self, claim: &Claim) -> Answer {
+        let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+        match (claim.kind.as_str(), &fields[..]) {
+            ("tls", [network, on, name, port, seconds]) => self.certified(
+                (*network, *on),
+                (*name, *port),
+                Some((*seconds, tls::When::Beyond)),
+                true,
+            ),
+            _ => Answer::Failed("not asked: no horizon of a certificate to ask beyond".to_owned()),
+        }
+    }
+
     /// The answer to one claim, if it is one of the prober's -- asked
     /// `afresh` where it would otherwise be answered from what the prober
     /// learnt standing on the wires: whether the machine hands it an
@@ -733,11 +749,14 @@ impl Prober {
                     Err(why) => unasked(why),
                 }
             }
-            ("http", [network, on, url, status, seconds, contains @ ..]) if contains.len() <= 1 => {
-                let asked = (*status, *seconds, contains.first().copied());
-                self.browsed((network, on), url, asked, should)
-            }
-            ("tls", [network, on, name, port]) => self.certified((network, on), name, port, should),
+            (kind @ ("http" | "http-node"), _) => return self.page_asked(kind, fields, should),
+            ("tls", [network, on, name, port, horizon @ ..]) if horizon.len() <= 1 => self
+                .certified(
+                    (network, on),
+                    (name, port),
+                    horizon.first().map(|seconds| (*seconds, tls::When::Now)),
+                    should,
+                ),
             (kind @ ("clocked" | "not-clocked"), [network, on]) => {
                 self.timed(network, on, kind == "clocked")
             }
@@ -767,6 +786,104 @@ impl Prober {
             ("audited", [network, on, target]) => self.audited_by((network, on), target, should),
             _ => return None,
         })
+    }
+
+    /// A page's claim (`http`, `http-node`), from its `fields`: asked with
+    /// its method and its content, and held to its status and its text or
+    /// its node -- or `None` where the fields are none of its lines.
+    fn page_asked(&self, kind: &str, fields: &[&str], should: bool) -> Option<Answer> {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let [
+            network,
+            on,
+            url,
+            status,
+            seconds,
+            method,
+            media_type,
+            from,
+            content,
+            held @ ..,
+        ] = fields
+        else {
+            return None;
+        };
+        let held = match (kind, held) {
+            ("http", []) => pages::Held::Status,
+            ("http", [text]) => pages::Held::Text(text),
+            ("http-node", [path, value @ ..]) if value.len() <= 1 => {
+                match atomos_jsonpath::Query::read(path) {
+                    Ok(query) => pages::Held::Node {
+                        query,
+                        value: value.first().copied(),
+                    },
+                    Err(refusal) => {
+                        return Some(unasked(format!(
+                            "{path:?} is no JSONPath query: {}",
+                            atomos_error::said(&refusal)
+                        )));
+                    }
+                }
+            }
+            _ => return None,
+        };
+        let file = pages::body_file();
+        let body = match carried((media_type, from, content), &file) {
+            // A request whose content the claims were handed without --
+            // tested from an image rather than from its configuration --
+            // is not asked: it is said among what nobody asked.
+            Ok(Carried::Uncarried) => return None,
+            Ok(Carried::Nothing) => None,
+            Ok(Carried::Body(media_type, file)) => Some((media_type, file)),
+            Err(why) => return Some(unasked(why)),
+        };
+        let requested = pages::Requested { method, body };
+        Some(self.browsed(
+            (network, on),
+            url,
+            &requested,
+            (status, seconds, &held),
+            should,
+        ))
+    }
+}
+
+/// What a page's request carries, as its claim's line says it.
+#[derive(Debug, PartialEq, Eq)]
+enum Carried<'a> {
+    /// No content: the method alone.
+    Nothing,
+    /// Content of the media type, written to the file for curl to read.
+    Body(&'a str, &'a Path),
+    /// Content read from a file of the configuration's, which the claims
+    /// were handed without: `atomos test` fills it in only where it has the
+    /// configuration (docs/boot/testd.md).
+    Uncarried,
+}
+
+/// The content a page's request carries, from its claim's fields -- its
+/// media type, the file it is read from and its bytes in base64, each `-`
+/// where it carries none -- written to `file` for curl to read; and why it
+/// cannot be asked where the fields contradict each other or the bytes are
+/// no base64.
+fn carried<'a>(
+    (media_type, from, content): (&'a str, &str, &str),
+    file: &'a Path,
+) -> Result<Carried<'a>, String> {
+    match (media_type, from, content) {
+        ("-", "-", "-") => Ok(Carried::Nothing),
+        ("-", _, _) | (_, "-", _) => {
+            Err("a request's content with no media type or no file it is read from".to_owned())
+        }
+        (_, _, "-") => Ok(Carried::Uncarried),
+        (media_type, _, content) => {
+            let bytes = atomos_cryptography::base64::decode(content)
+                .map_err(|_| "the request's content is no base64".to_owned())?;
+            std::fs::write(file, bytes).map_err(|error| {
+                format!("writing {}: {}", file.display(), atomos_error::said(&error))
+            })?;
+            Ok(Carried::Body(media_type, file))
+        }
     }
 }
 
@@ -1089,7 +1206,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     // line").
     let mut rounds = 1;
     crate::asked::serve(|command| {
-        let id = match command {
+        let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;
                 println!("TESTD probed round {rounds}");
@@ -1111,16 +1228,11 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                 said_served("back", service, prober.served(service, true));
                 return;
             }
-            crate::asked::Command::Ask(id) => id,
+            crate::asked::Command::Ask(id) => (id, tls::When::Now),
+            crate::asked::Command::Beyond(id) => (id, tls::When::Beyond),
             _ => return,
         };
-        // What the machine broke, or mended, since it was last asked.
-        match crate::claim::by_id(&claims, &id)
-            .and_then(|claim| Some((claim, prober.answered_again(claim, true)?)))
-        {
-            Some((claim, (answer, took))) => said_probed(&prober, claim, &answer, took),
-            None => println!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
-        }
+        println!("{}", said_again(&prober, &claims, &id, when));
     });
     // And then it stays the world, whatever it was handed: the machine on
     // the other end of its wires still asks it for names, an address and the
@@ -1134,13 +1246,39 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     }
 }
 
+/// What the prober says of the claim `id` of `claims`, asked once more
+/// and afresh on its line: what the machine broke, or mended, since it was
+/// last asked -- or, [`tls::When::Beyond`], a certificate's horizon judged
+/// one second past the last instant it lasts, as the breaking run asks it
+/// (`beyond <id>`), where only a `tls` claim with a horizon is asked.
+fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> String {
+    let answered = crate::claim::by_id(claims, id).and_then(|claim| {
+        let answer = match when {
+            tls::When::Now => prober.answered_again(claim, true),
+            tls::When::Beyond => {
+                let started = std::time::Instant::now();
+                Some((prober.asked_beyond(claim), started.elapsed()))
+            }
+        };
+        Some((claim, answer?))
+    });
+    match answered {
+        Some((claim, (answer, took))) => answer.line(
+            atomos_test_world::answer::Speaker::Prober,
+            claim,
+            (prober.asked_from(claim), took),
+        ),
+        None => format!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::net::Ipv4Addr;
 
     use super::layout::{networks, plan};
-    use super::{Internet, Prober, Wire, asked_round, dhcp, port, read_handed};
+    use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};
     use crate::answer::Answer;
     use crate::settling::tests::Moved;
     use crate::settling::{Clock, SETTLING};
@@ -1614,5 +1752,175 @@ mod tests {
         );
         assert_eq!(handed.scripts, Ok(()));
         assert!(run.join("bound").is_file() && run.join("handed.sh").is_file());
+    }
+
+    /// The line format of docs/boot/testd.md (`http`'s media type and
+    /// content, each `-` where none) as the oracle, by equivalence
+    /// partition: none carried is none; bytes in base64 are written whole
+    /// to the file curl reads; a media type with no bytes, bytes with no
+    /// media type, and what is no base64 are each refused, saying why.
+    #[test]
+    fn a_request_s_content_is_written_whole_or_refused_as_the_line_says() {
+        use super::Carried;
+
+        let temporary = tempfile::tempdir().expect("a directory");
+        let file = temporary.path().join("body");
+        assert_eq!(carried(("-", "-", "-"), &file), Ok(Carried::Nothing));
+        let encoded = atomos_cryptography::base64::encode(b"{\"offset\": 0.25}\n\xff");
+        assert_eq!(
+            carried(("application/json", "a.json", &encoded), &file),
+            Ok(Carried::Body("application/json", file.as_path()))
+        );
+        assert_eq!(
+            std::fs::read(&file).expect("written"),
+            b"{\"offset\": 0.25}\n\xff"
+        );
+        assert_eq!(
+            carried(("application/json", "a.json", "-"), &file),
+            Ok(Carried::Uncarried)
+        );
+        for contradicting in [
+            ("-", "a.json", "-"),
+            ("-", "-", encoded.as_str()),
+            ("text/plain", "-", encoded.as_str()),
+            ("text/plain", "-", "-"),
+        ] {
+            assert!(
+                carried(contradicting, &file).is_err_and(|why| why.contains("no media type")),
+                "{contradicting:?}"
+            );
+        }
+        assert!(
+            carried(("text/plain", "a.txt", "*"), &file)
+                .is_err_and(|why| why.contains("no base64"))
+        );
+        let nowhere = temporary.path().join("missing").join("body");
+        assert!(
+            carried(("text/plain", "a.txt", &encoded), &nowhere)
+                .is_err_and(|why| why.starts_with("writing "))
+        );
+    }
+
+    /// Requirement M3.150 and Q-230, by equivalence partition of a claim
+    /// asked again on the prober's line, the oracle docs/boot/testd.md's
+    /// "Asked on its line": `ask <id>` asks it as the first round did, and
+    /// `beyond <id>` asks a certificate's horizon past it -- each said as a
+    /// line of its own, with the claim's declaration; a claim with no
+    /// horizon is not asked beyond it, and one the prober was not handed is
+    /// said so.
+    #[test]
+    fn a_claim_asked_again_on_the_line_is_said_by_its_id_now_or_beyond_its_horizon() {
+        use super::tls::When;
+
+        let prober = standing_nowhere();
+        let claim = |id: &str, kind: &str, fields: &[&str]| crate::claim::Claim {
+            id: id.to_owned(),
+            live: true,
+            origin: "tests.tls:9".to_owned(),
+            kind: kind.to_owned(),
+            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        };
+        let claims = [
+            claim(
+                "tests:a-day",
+                "tls",
+                &["lan", "lan", "x.example.org", "443", "86400"],
+            ),
+            claim(
+                "tests:trusted",
+                "tls",
+                &["lan", "lan", "x.example.org", "443"],
+            ),
+            claim(
+                "system:hostname/live",
+                "file-contains",
+                &["/etc/hostname", "gw"],
+            ),
+        ];
+        // How long asking took is measured, and so left out of the line
+        // compared: the oracle is the line format of docs/boot/testd.md.
+        let said = |id: &str, when| {
+            let line = super::said_again(&prober, &claims, id, when);
+            let mut answer = atomos_test_world::answer::Answer::read(&line).expect("an answer");
+            answer.took = None;
+            answer.written()
+        };
+        for when in [When::Now, When::Beyond] {
+            assert_eq!(
+                said("tests:a-day", when),
+                "TESTD probed failed tests:a-day [tests.tls:9]\tnot asked: no wire is on lan"
+            );
+        }
+        assert_eq!(
+            said("tests:trusted", When::Beyond),
+            "TESTD probed failed tests:trusted [tests.tls:9]\tnot asked: no horizon of a \
+             certificate to ask beyond"
+        );
+        for (id, when) in [
+            ("system:hostname/live", When::Now),
+            ("tests:none", When::Now),
+            ("tests:none", When::Beyond),
+        ] {
+            assert_eq!(
+                said(id, when),
+                format!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's")
+            );
+        }
+    }
+
+    /// The `http`, `http-node` and `tls` lines a prober on no wire is
+    /// handed: each read as its kind's fields say, and refused -- never
+    /// asked as another -- where they do not, the oracle the line format.
+    #[test]
+    fn the_new_lines_of_a_page_and_a_certificate_are_read_by_their_fields() {
+        let prober = standing_nowhere();
+        let tested = |kind: &str, fields: &[&str]| prober.tested(kind, fields, false);
+        let page = ["lan", "lan", "http://x/", "200", "10", "GET", "-", "-", "-"];
+        // Asked, and not asked for want of a wire: read.
+        for (kind, held) in [
+            ("http", &[][..]),
+            ("http", &["ok"][..]),
+            ("http-node", &["$.a"][..]),
+            ("http-node-not", &["$.a", "1"][..]),
+        ] {
+            let fields: Vec<&str> = page.iter().chain(held).copied().collect();
+            assert!(
+                matches!(tested(kind, &fields), Some(Answer::Failed(why)) if why.starts_with("not asked: ")),
+                "{kind} {fields:?}"
+            );
+        }
+        let refused = |kind: &str, held: &[&str]| {
+            let fields: Vec<&str> = page.iter().chain(held).copied().collect();
+            tested(kind, &fields)
+        };
+        assert_eq!(refused("http", &["a", "b"]), None, "two texts");
+        assert_eq!(refused("http-node", &[]), None, "no query");
+        assert_eq!(refused("http-node", &["$", "1", "2"]), None, "two values");
+        assert!(matches!(
+            refused("http-node", &["a"]),
+            Some(Answer::Failed(why)) if why.contains("is no JSONPath query")
+        ));
+        // A content the claims were handed without is not asked at all;
+        // one whose fields contradict each other cannot be.
+        let mut uncarried = page.to_vec();
+        uncarried[6] = "text/plain";
+        uncarried[7] = "a.txt";
+        assert_eq!(tested("http", &uncarried), None);
+        let mut contradicting = page.to_vec();
+        contradicting[6] = "text/plain";
+        assert!(matches!(
+            tested("http", &contradicting),
+            Some(Answer::Failed(why)) if why.contains("no media type")
+        ));
+        for fields in [
+            &["lan", "lan", "x.example", "443"][..],
+            &["lan", "lan", "x.example", "443", "86400"][..],
+        ] {
+            assert!(
+                matches!(tested("tls", fields), Some(Answer::Failed(_))),
+                "{fields:?}"
+            );
+        }
+        assert_eq!(tested("tls", &["lan", "lan", "x", "443", "1", "2"]), None);
     }
 }

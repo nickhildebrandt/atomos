@@ -192,6 +192,7 @@ row of each.
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |
 | `tests.authenticated` | fact | false: any answer, authenticated or not |
+| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.by` | fact | none: the test is asked as a client of `from` asks |
 | `tests.command` | fact | none: a kind of test, one of which each test writes |
 | `tests.contains` | fact | none: whatever the answer holds |
@@ -210,12 +211,16 @@ row of each.
 | `tests.group` | fact | none: a kind of test, one of which each test writes |
 | `tests.holds` | fact | true |
 | `tests.http` | fact | none: a kind of test, one of which each test writes |
+| `tests.journal` | fact | none: a kind of test, one of which each test writes |
+| `tests.json` | fact | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
 | `tests.kernel` | fact | none: a kind of test, one of which each test writes |
 | `tests.latency` | fact | none: a kind of test, one of which each test writes |
 | `tests.link` | fact | none: a kind of test, one of which each test writes |
 | `tests.listening` | fact | none: a kind of test, one of which each test writes |
 | `tests.logged_by` | fact | none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains` |
 | `tests.memory` | fact | none: a kind of test, one of which each test writes |
+| `tests.message_id` | fact | none: a line with any message identifier; beside `journal`, the one its line carries |
+| `tests.method` | fact | GET: the request curl sends, a page asked for |
 | `tests.mount` | fact | none: a kind of test, one of which each test writes |
 | `tests.name` | identity | Refused: the test's name, which its claim carries |
 | `tests.network` | fact | on `from` |
@@ -229,6 +234,7 @@ row of each.
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
+| `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
 | `tests.status` | fact | 200 |
 | `tests.sysctl` | fact | none: a kind of test, one of which each test writes |
 | `tests.timeout` | tuning | 10s |
@@ -236,7 +242,8 @@ row of each.
 | `tests.to` | fact | none; beside `link`, which needs it, refused without |
 | `tests.unit` | fact | none: a kind of test, one of which each test writes |
 | `tests.user` | fact | none: a kind of test, one of which each test writes |
-| `tests.value` | fact | none; beside `sysctl`, which needs it, refused without |
+| `tests.valid_for` | fact | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
+| `tests.value` | fact | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
 | `tests.version` | fact | none: any version installed |
 | `tests.within` | fact | none; beside `latency`, which needs it, refused without |
 | `updates` | feature | choice-not-written: on a single machine on the project's networks where it admits an administrator, who could sign a version -- its `reachable_from`; nothing elsewhere; refused where the project admits none, and naming a network on a class |
@@ -417,6 +424,7 @@ row of each.
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |
 | `tests.authenticated` | fact | false: any answer, authenticated or not |
+| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.by` | fact | none: the test is asked as a client of `from` asks |
 | `tests.command` | fact | none: a kind of test, one of which each test writes |
 | `tests.contains` | fact | none: whatever the answer holds |
@@ -435,12 +443,16 @@ row of each.
 | `tests.group` | fact | none: a kind of test, one of which each test writes |
 | `tests.holds` | fact | true |
 | `tests.http` | fact | none: a kind of test, one of which each test writes |
+| `tests.journal` | fact | none: a kind of test, one of which each test writes |
+| `tests.json` | fact | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
 | `tests.kernel` | fact | none: a kind of test, one of which each test writes |
 | `tests.latency` | fact | none: a kind of test, one of which each test writes |
 | `tests.link` | fact | none: a kind of test, one of which each test writes |
 | `tests.listening` | fact | none: a kind of test, one of which each test writes |
 | `tests.logged_by` | fact | none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains` |
 | `tests.memory` | fact | none: a kind of test, one of which each test writes |
+| `tests.message_id` | fact | none: a line with any message identifier; beside `journal`, the one its line carries |
+| `tests.method` | fact | GET: the request curl sends, a page asked for |
 | `tests.mount` | fact | none: a kind of test, one of which each test writes |
 | `tests.name` | identity | Refused: the test's name, which its claim carries |
 | `tests.network` | fact | on `from` |
@@ -454,6 +466,7 @@ row of each.
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
+| `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
 | `tests.status` | fact | 200 |
 | `tests.sysctl` | fact | none: a kind of test, one of which each test writes |
 | `tests.timeout` | tuning | 10s |
@@ -461,7 +474,8 @@ row of each.
 | `tests.to` | fact | none; beside `link`, which needs it, refused without |
 | `tests.unit` | fact | none: a kind of test, one of which each test writes |
 | `tests.user` | fact | none: a kind of test, one of which each test writes |
-| `tests.value` | fact | none; beside `sysctl`, which needs it, refused without |
+| `tests.valid_for` | fact | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
+| `tests.value` | fact | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
 | `tests.version` | fact | none: any version installed |
 | `tests.within` | fact | none; beside `latency`, which needs it, refused without |
 | `threats` | list | choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one |

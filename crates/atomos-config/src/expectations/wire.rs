@@ -1294,6 +1294,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::Resolves(asked) => resolving(asked),
         Check::Page(asked) => paged(asked),
         Check::Certified(asked) => certifying(asked),
+        Check::Logged(asked) => logged(asked),
         Check::Clocked {
             network,
             on,
@@ -1427,29 +1428,72 @@ fn listed(kind: &str, first: Option<&String>, rest: &[String]) -> Vec<String> {
 }
 
 /// A certificate asked for from a network: the kind, the network, the
-/// network whose address is asked, the name and the port.
+/// network whose address is asked, the name and the port -- and the
+/// horizon in seconds, where it is held to one.
 fn certifying(asked: &super::CertFrom) -> Vec<String> {
-    vec![
+    let mut fields = vec![
         either(asked.answered, "tls", "tls-not"),
         asked.network.clone(),
         asked.on.clone(),
         asked.name.clone(),
         asked.port.to_string(),
-    ]
+    ];
+    fields.extend(asked.valid_for.map(|seconds| seconds.to_string()));
+    fields
 }
 
-/// A page asked for from a network: the kind, the network, the network
+/// A page asked for from a network: the kind -- `http`, or `http-node`
+/// where a node of its answer is asked of -- the network, the network
 /// whose address is asked, the URL, the status, the seconds it is given,
-/// and the text it holds, where it is to hold one -- last, so that no text
-/// is mistaken for none.
+/// the method, the media type of its request and the file its content is
+/// read from, each `-` where it carries none -- a word neither ever is --
+/// and the content itself, always `-` here: `atomos test` fills it in, in
+/// base64 (RFC 4648, section 4), for the prober alone ([`Body`]). Then what
+/// it holds: the text, or the query and the value a node is, each where it
+/// says one, last, so that none is mistaken for an empty one.
+///
+/// [`Body`]: super::Body
 fn paged(asked: &super::PageFrom) -> Vec<String> {
+    let (kind, held) = match &asked.holds {
+        super::Holding::Status => ("http", Vec::new()),
+        super::Holding::Text(text) => ("http", vec![text.clone()]),
+        super::Holding::Node { path, value } => (
+            "http-node",
+            std::iter::once(path.clone()).chain(value.clone()).collect(),
+        ),
+    };
+    let (media_type, from) = asked.body.as_ref().map_or_else(
+        || ("-".to_owned(), "-".to_owned()),
+        |body| (body.media_type.to_owned(), body.from.clone()),
+    );
     let mut fields = vec![
-        either(asked.answered, "http", "http-not"),
+        either(asked.answered, kind, &format!("{kind}-not")),
         asked.network.clone(),
         asked.on.clone(),
         asked.url.clone(),
         asked.status.to_string(),
         asked.seconds.to_string(),
+        asked.method.clone(),
+        media_type,
+        from,
+        "-".to_owned(),
+    ];
+    fields.extend(held);
+    fields
+}
+
+/// A unit's lines asked of: the kind -- `journal`, or `journal-not` where
+/// no such line is to be there -- the unit, the severity by its name and
+/// the message's identifier, each `-` where the test names none, and the
+/// text the line holds, where it says one, last.
+fn logged(asked: &super::LoggedBy) -> Vec<String> {
+    let mut fields = vec![
+        either(asked.logged, "journal", "journal-not"),
+        asked.unit.clone(),
+        asked
+            .severity
+            .map_or_else(|| "-".to_owned(), |severity| severity.word().to_owned()),
+        asked.message_id.clone().unwrap_or_else(|| "-".to_owned()),
     ];
     fields.extend(asked.contains.clone());
     fields
@@ -1490,6 +1534,84 @@ mod tests {
             origin: Origin::declared("hostname", 17),
             check,
         }
+    }
+
+    /// Requirement M3.150, the line format of docs/boot/testd.md as the
+    /// oracle: a request with its method, its media type and the file its
+    /// content is read from -- the content itself `-`, which `atomos test`
+    /// fills in -- a node with its value and one without, a certificate's
+    /// horizon in seconds, and a journal's line by each of its three.
+    #[test]
+    fn the_new_lines_are_written_as_the_specification_says() {
+        use crate::expectations::{Body, CertFrom, Holding, LoggedBy, PageFrom};
+
+        let page = PageFrom {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            url: "http://x/readings".to_owned(),
+            method: "PUT".to_owned(),
+            body: Some(Body {
+                from: "tests/a reading.json".to_owned(),
+                media_type: "application/json",
+            }),
+            status: 201,
+            holds: Holding::Status,
+            seconds: 10,
+            answered: true,
+        };
+        let node = PageFrom {
+            method: "GET".to_owned(),
+            body: None,
+            status: 200,
+            holds: Holding::Node {
+                path: "$.state".to_owned(),
+                value: Some("up".to_owned()),
+            },
+            answered: false,
+            ..page.clone()
+        };
+        let lines = [
+            Check::Page(page),
+            Check::Page(PageFrom {
+                holds: Holding::Node {
+                    path: "$[?@.a == 'b\tc']".to_owned(),
+                    value: None,
+                },
+                ..node.clone()
+            }),
+            Check::Page(node),
+            Check::Certified(CertFrom {
+                network: "lan".to_owned(),
+                on: "lan".to_owned(),
+                name: "x.example".to_owned(),
+                port: 4460,
+                valid_for: Some(86_400),
+                answered: true,
+            }),
+            Check::Logged(LoggedBy {
+                unit: "a.service".to_owned(),
+                contains: Some("Started".to_owned()),
+                message_id: Some("39f53479d3a045ac8e11786248231fbf".to_owned()),
+                severity: Some(atomos_journal::Priority::Error),
+                logged: false,
+            }),
+        ]
+        .map(|check| write(&[claim(check)]));
+        let head = "area:facet\t2\thostname:17\t";
+        assert_eq!(
+            lines,
+            [
+                "http\tlan\tlan\thttp://x/readings\t201\t10\tPUT\tapplication/json\t\
+                 tests/a reading.json\t-",
+                "http-node-not\tlan\tlan\thttp://x/readings\t200\t10\tGET\t-\t-\t-\t\
+                 $[?@.a == 'b\\tc']",
+                "http-node-not\tlan\tlan\thttp://x/readings\t200\t10\tGET\t-\t-\t-\t$.state\t\
+                 up",
+                "tls\tlan\tlan\tx.example\t4460\t86400",
+                "journal-not\ta.service\terr\t39f53479d3a045ac8e11786248231fbf\tStarted",
+            ]
+            .map(|line| format!("{head}{line}\n"))
+        );
     }
 
     #[test]
@@ -2730,8 +2852,10 @@ mod tests {
             network: String::new(),
             on: String::new(),
             url: String::new(),
+            method: "GET".to_owned(),
+            body: None,
             status: 200,
-            contains: None,
+            holds: crate::expectations::Holding::Status,
             seconds: 10,
             answered,
         };
@@ -2746,11 +2870,26 @@ mod tests {
                     },
                     Check::Resolves(asked(answered)),
                     Check::Page(page(answered)),
+                    Check::Page(crate::expectations::PageFrom {
+                        holds: crate::expectations::Holding::Node {
+                            path: "$".to_owned(),
+                            value: None,
+                        },
+                        ..page(answered)
+                    }),
+                    Check::Logged(crate::expectations::LoggedBy {
+                        unit: String::new(),
+                        contains: None,
+                        message_id: None,
+                        severity: None,
+                        logged: answered,
+                    }),
                     Check::Certified(crate::expectations::CertFrom {
                         network: String::new(),
                         on: String::new(),
                         name: String::new(),
                         port: 443,
+                        valid_for: None,
                         answered,
                     }),
                     Check::Clocked {

@@ -82,6 +82,10 @@ mod slotted;
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
+// An application asked as its people ask it, by a request, a node of its
+// JSON answer, its certificate's horizon and its journal (roadmap M3.150).
+#[path = "qemu/applied.rs"]
+mod applied;
 
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]

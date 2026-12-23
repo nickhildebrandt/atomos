@@ -25,7 +25,9 @@
 //! `serve-page` ([`page`]). On a machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
-//! from there as `audit-tls` ([`tls`]); and a handshake from a forged
+//! from there as `audit-tls` ([`tls`]), and holds a certificate to its
+//! horizon as `horizon` -- from there, and on a machine that asks another
+//! ([`horizon`]); and a handshake from a forged
 //! source, and a flood of them, it sends and watches for there as
 //! `send-syn`, `watch-segments` and `flood-syns` ([`probe::forged`]). And
 //! on the machine itself it runs the ingress program in a process of its
@@ -52,6 +54,7 @@ mod fixtures;
 mod full;
 mod handshake;
 mod hardware;
+mod horizon;
 mod ingress;
 mod journal;
 mod page;
@@ -198,6 +201,7 @@ fn main() -> ExitCode {
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),
         asked::Command::Breaking
+        | asked::Command::Beyond(_)
         | asked::Command::At(..)
         | asked::Command::Gone(_)
         | asked::Command::Back(_) => {}
@@ -245,6 +249,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some(ingress::STOPPED_RUNS) => exited(ingress::STOPPED_RUNS, ingress::stopped_runs(rest)),
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => tls::audit(rest),
+        // Whether a certificate lasts its horizon (`tls` with `valid_for`),
+        // asked from a network and on a machine that asks another.
+        Some("horizon") => horizon::verb(rest),
         // And on a machine that joins a WLAN, the access points the test
         // stands for, before NetworkManager looks for them.
         Some("air") => radios::air(rest),
@@ -749,6 +756,7 @@ mod tests {
             "flood-syns",
             "flood-discoveries",
             "xdp-stopped",
+            "horizon",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),

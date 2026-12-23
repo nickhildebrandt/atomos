@@ -3,7 +3,7 @@
 //! The breaking run (Q-239): each claim that held broken by the image, asked
 //! from the networks while it is broken, and mended.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
@@ -96,10 +96,11 @@ pub(super) fn broken_by(
     );
     let mut asked_from_the_networks = String::new();
     if let (Some(step), Some(prober)) = (from_the_networks, prober_running.as_mut()) {
+        let horizons = horizons(&carried.claims);
         asked_from_the_networks = route.run(step, || {
             each_from_a_network(
                 (output, &counting),
-                (&asked, unbroken),
+                (&asked, unbroken, &horizons),
                 &mut running,
                 prober,
             )
@@ -133,13 +134,19 @@ pub(super) fn broken_by(
 /// comes: a line each, as the daemon would say it.
 fn each_from_a_network(
     (output, counting): (&Output, &Counting),
-    (asked, unbroken): (&BTreeMap<String, String>, &BTreeMap<String, String>),
+    (asked, unbroken, horizons): (
+        &BTreeMap<String, String>,
+        &BTreeMap<String, String>,
+        &BTreeSet<String>,
+    ),
     image: &mut qemu::Running,
     prober: &mut qemu::Running,
 ) -> Result<String> {
     let mut lines = String::new();
     for (id, origin) in asked {
-        let came = unless_unbroken(unbroken, id, || broken_from_a_network(image, prober, id))?;
+        let came = unless_unbroken(unbroken, id, || {
+            broken_from_a_network(image, prober, (id, horizons.contains(id)))
+        })?;
         let line = report::broken_line(id, origin, &came);
         if let Some(told) = broken_told(&line) {
             output.outcome(told.outcome, &counting.next(&told.what), &told.why);
@@ -201,12 +208,17 @@ const WHILE_BROKEN: Duration = Duration::from_secs(10);
 const ONCE_MENDED: Duration = Duration::from_secs(45);
 
 /// The claim `id`, which the prober asks, broken by the image, asked by the
-/// prober -- it must fail -- mended, and asked again -- it must hold.
+/// prober -- it must fail -- mended, and asked again -- it must hold. A
+/// certificate held to a `horizon` is asked beyond it first, one second past
+/// the last instant it lasts, where its horizon must fail ([`beyond`]).
 fn broken_from_a_network(
     image: &mut qemu::Running,
     prober: &mut qemu::Running,
-    id: &str,
+    (id, horizon): (&str, bool),
 ) -> Result<Broken> {
+    if horizon && let Some(came) = beyond(&asked_once_more(prober, "beyond", id)?) {
+        return Ok(came);
+    }
     let broke = image.told(&format!("break {id}"), ONE, |line| {
         report::done(line, "broke", id).is_some()
     })?;
@@ -260,13 +272,8 @@ fn asked_until(
     holding: bool,
 ) -> Result<Option<String>> {
     let started = std::time::Instant::now();
-    // One of the operator's tests is given as long as one may take: a scan
-    // of every port, an audit.
-    let once = if report::operators(id) { A_TEST } else { ONCE };
     loop {
-        let line = prober.told(&format!("ask {id}"), once, |line| {
-            report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
-        })?;
+        let line = asked_once_more(prober, "ask", id)?;
         let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.answer) {
             Some(Answer::Held) => None,
             Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(why),
@@ -276,6 +283,47 @@ fn asked_until(
             return Ok(why);
         }
         std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The prober told `word` of the claim `id` -- `ask`, or `beyond` -- and
+/// what it said of it. One of the operator's tests is given as long as one
+/// may take: a scan of every port, an audit.
+fn asked_once_more(prober: &mut qemu::Running, word: &str, id: &str) -> Result<String> {
+    let once = if report::operators(id) { A_TEST } else { ONCE };
+    prober.told(&format!("{word} {id}"), once, |line| {
+        report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
+    })
+}
+
+/// The claims of `claims` whose certificate is held to a horizon: a `tls`
+/// line with its fifth field (docs/boot/testd.md), which the breaking run
+/// asks beyond its horizon first.
+fn horizons(claims: &str) -> BTreeSet<String> {
+    claims
+        .lines()
+        .filter_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
+            [id, _, _, "tls", _, _, _, _, horizon] if !horizon.is_empty() => Some(id.to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What the prober's `said` of a horizon asked beyond it makes of the
+/// claim: nothing yet where its horizon failed, as it must -- the verb's
+/// own judgment, `within its horizon` -- and otherwise a breaker that is
+/// wrong: one that held, or failed for another reason, which shows nothing
+/// of the horizon.
+fn beyond(said: &str) -> Option<Broken> {
+    match report::answered(said, Speaker::Prober).map(|claim| claim.answer) {
+        Some(Answer::Failed(why)) if why.contains("within its horizon of") => None,
+        Some(Answer::Held) => Some(Broken::Held(
+            "its horizon held one second past the last instant its certificate lasts".to_owned(),
+        )),
+        Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(
+            Broken::Unmended(format!("its horizon could not be asked beyond it: {why}")),
+        ),
+        None => Some(Broken::Unmended(format!("the prober said {said:?}"))),
     }
 }
 
@@ -339,7 +387,7 @@ mod tests {
 
     use atomos_output::{Output, Summary};
 
-    use super::{broken_summary, to_break, unless_unbroken};
+    use super::{beyond, broken_summary, horizons, to_break, unless_unbroken};
     use crate::testing::report::{Broken, BrokenClaim};
 
     fn claim(id: &str, broken: Broken) -> BrokenClaim {
@@ -419,5 +467,49 @@ mod tests {
         let (asked, counting) = to_break(&output, false, (first, prober, image));
         assert!(asked.is_empty());
         assert_eq!(counting.next("x"), "x 1 of 1");
+    }
+
+    /// Requirement M3.150 (a horizon shown able to fail, Q-230), by
+    /// equivalence partition of a claim's line, the oracle the `tls` line
+    /// of docs/boot/testd.md: a certificate held to a horizon, its fifth
+    /// field, is asked beyond it; one without, another kind and a line of
+    /// other fields are not.
+    #[test]
+    fn a_certificate_held_to_a_horizon_is_asked_beyond_it() {
+        let claims = "tests:a-day\t4\ttests.tls:9\ttls\tlan\tlan\tclock.example.org\t4460\t86400\n\
+                      tests:trusted\t4\ttests.tls:12\ttls\tlan\tlan\tclock.example.org\t4460\n\
+                      tests:page\t4\ttests.http:15\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n\
+                      tests:blank\t4\ttests.tls:18\ttls\tlan\tlan\tclock.example.org\t4460\t\n";
+        assert_eq!(
+            horizons(claims).into_iter().collect::<Vec<_>>(),
+            ["tests:a-day"]
+        );
+    }
+
+    /// Equivalence partition of what the prober says of a horizon asked
+    /// beyond it, the oracle the `horizon` verb's own words: failed within
+    /// its horizon, as it must, goes on to the port's breaker; held is a
+    /// breaker that held; failed otherwise, or no answer, shows nothing of
+    /// the horizon -- a breaker that is wrong.
+    #[test]
+    fn a_horizon_asked_beyond_it_must_fail_by_the_verb_s_own_judgment() {
+        let said = |answer: &str| format!("TESTD probed {answer} tests:a-day [tests.tls:9]");
+        assert_eq!(
+            beyond(&format!(
+                "{}\tclock.example.org on 10.0.0.1:4460 from lan: horizon: the certificate ends \
+                 in 23h 59min 59s, within its horizon of 1d",
+                said("failed")
+            )),
+            None
+        );
+        assert!(matches!(beyond(&said("ok")), Some(Broken::Held(_))));
+        assert!(matches!(
+            beyond(&format!("{}\tnot asked: no wire is on lan", said("failed"))),
+            Some(Broken::Unmended(why)) if why.ends_with("not asked: no wire is on lan")
+        ));
+        assert!(matches!(
+            beyond("TESTD probing"),
+            Some(Broken::Unmended(why)) if why == "the prober said \"TESTD probing\""
+        ));
     }
 }

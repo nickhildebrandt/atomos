@@ -199,6 +199,17 @@ pub enum Error {
         source: std::io::Error,
     },
 
+    /// A file larger than a reader takes, refused before it is read.
+    #[error("{path:?} holds {size} bytes or more, where {most} are taken at most")]
+    Larger {
+        /// The path as the configuration wrote it.
+        path: String,
+        /// How many bytes it was found to hold, at least.
+        size: u64,
+        /// How many bytes are taken at most.
+        most: u64,
+    },
+
     /// Something a copy cannot carry.
     #[error("{path:?} is {what}, which a copy into an image cannot carry")]
     Unsupported {
@@ -229,7 +240,22 @@ impl Sources {
     /// [`Error`], naming the path as the configuration wrote it.
     pub fn read(&self, path: &str) -> Result<Source, Error> {
         let resolved = self.resolve(path)?;
-        source_at(path, &resolved)
+        source_at(path, &resolved, None)
+    }
+
+    /// [`read`](Self::read) one thing of `most` bytes at most: a larger
+    /// file is refused by its size before a byte of it is read, and one
+    /// that grows past it as it is read is refused as soon as it has --
+    /// so that a file of gigabytes, named where a small one belongs, costs
+    /// nothing to refuse.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Larger`] for a file of more than `most` bytes; otherwise as
+    /// [`read`](Self::read).
+    pub fn read_at_most(&self, path: &str, most: u64) -> Result<Source, Error> {
+        let resolved = self.resolve(path)?;
+        source_at(path, &resolved, Some(most))
     }
 
     /// The directory a tree is copied from, as the walk below it sees it: a
@@ -314,7 +340,7 @@ impl Sources {
                 // Named as the configuration would have written it, not as it
                 // sits in the tree: the person reading the message has the
                 // configuration in front of them and not this walk.
-                let found = source_at(&format!("{path}/{relative}"), &child)?;
+                let found = source_at(&format!("{path}/{relative}"), &child, None)?;
                 if found == Source::Directory {
                     pending.push((relative.clone(), child));
                 }
@@ -359,8 +385,9 @@ impl Sources {
     }
 }
 
-/// What is at one resolved path, without following a link.
-fn source_at(path: &str, resolved: &Path) -> Result<Source, Error> {
+/// What is at one resolved path, without following a link: a file of `most`
+/// bytes at most, where a bound is given ([`Sources::read_at_most`]).
+fn source_at(path: &str, resolved: &Path, most: Option<u64>) -> Result<Source, Error> {
     use std::os::unix::fs::PermissionsExt as _;
 
     let unreadable = |source| Error::Io {
@@ -387,7 +414,10 @@ fn source_at(path: &str, resolved: &Path) -> Result<Source, Error> {
         return Ok(Source::Directory);
     }
     if metadata.is_file() {
-        let contents = std::fs::read(resolved).map_err(unreadable)?;
+        let contents = match most {
+            None => std::fs::read(resolved).map_err(unreadable)?,
+            Some(most) => within((path, resolved), (metadata.len(), most), unreadable)?,
+        };
         // The owner's executable bit alone, as Git reads it: the group's
         // and the others' bits are the checkout's umask, not the project.
         return Ok(Source::File {
@@ -402,4 +432,36 @@ fn source_at(path: &str, resolved: &Path) -> Result<Source, Error> {
         // quietly missing it.
         what: "not a file, a directory or a link",
     })
+}
+
+/// The bytes of the regular file at `resolved`, which said it holds `size`,
+/// read only where that is `most` at most, and never more than one byte past
+/// it: a file that grew as it was read is refused as well. An error of the
+/// file's is `unreadable`'s, as [`source_at`] says every other.
+fn within(
+    (path, resolved): (&str, &Path),
+    (size, most): (u64, u64),
+    unreadable: impl Fn(std::io::Error) -> Error,
+) -> Result<Vec<u8>, Error> {
+    use std::io::Read as _;
+
+    let larger = |size| Error::Larger {
+        path: path.to_owned(),
+        size,
+        most,
+    };
+    if size > most {
+        return Err(larger(size));
+    }
+    let mut contents = Vec::new();
+    std::fs::File::open(resolved)
+        .map_err(&unreadable)?
+        .take(most.saturating_add(1))
+        .read_to_end(&mut contents)
+        .map_err(&unreadable)?;
+    let read = contents.len() as u64;
+    if read > most {
+        return Err(larger(read));
+    }
+    Ok(contents)
 }
