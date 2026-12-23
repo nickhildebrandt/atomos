@@ -2,8 +2,8 @@
 
 //! The window switcher's choice: gnome-shell's `AppSwitcherPopup`
 //! (`altTab.js`, `switcherPopup.js`, 48), the keys and the state without
-//! the popup, which the compositor draws (`desktop::switcher`) or the
-//! shell's component shows.
+//! the popup, which the shell's switcher component shows, told by the
+//! desktop (`desktop::switcher`).
 //!
 //! The switcher holds the applications in the order they were last used,
 //! each with its windows in that order: windows of one application id are

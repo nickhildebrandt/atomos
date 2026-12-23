@@ -21,7 +21,7 @@ use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::access::ShellRole;
+use atomos_wayland_protocols::role::ShellRole;
 use gtk::prelude::{
     BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, IsA, PopoverExt as _,
     WidgetExt as _, WidgetExtManual as _,

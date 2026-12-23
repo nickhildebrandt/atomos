@@ -16,6 +16,7 @@
 mod imp;
 
 use atomos_desktop_kit::journal;
+use atomos_gettext::filled;
 use atomos_journal::Priority;
 use atomos_shell_model::desktop::Area;
 use glib::subclass::prelude::*;
@@ -23,6 +24,7 @@ use gtk::prelude::*;
 
 use crate::app_item::AppItem;
 use crate::caption_item::CaptionItem;
+use crate::messages;
 use crate::provided_item::ProvidedItem;
 use crate::search_section::SearchSection;
 use crate::state::State;
@@ -39,6 +41,10 @@ pub const ICON_OVERLAP: f64 = 0.7;
 /// The space between a caption's icon and its title
 /// (`js/ui/windowPreview.js`, `ICON_TITLE_SPACING`).
 pub const ICON_TITLE_SPACING: i32 = 6;
+
+/// The space between the dash and a launch that failed, said above it, in
+/// logical pixels.
+pub const LAUNCH_FAILURE_SPACING: i32 = 12;
 
 glib::wrapper! {
     /// The overview's window.
@@ -87,6 +93,13 @@ impl Overview {
         self.imp().dock.get()
     }
 
+    /// The last launch that failed, and why: hidden until one fails, and
+    /// again whenever the overview opens.
+    #[must_use]
+    pub fn launch_failure(&self) -> gtk::Label {
+        self.imp().launch_failure.get()
+    }
+
     /// The input region last set: the rectangles of the widgets.
     #[must_use]
     pub fn input_region(&self) -> Vec<Area> {
@@ -108,6 +121,9 @@ impl Overview {
     /// Opens or leaves.
     fn shown(&self, shown: bool) {
         if shown {
+            let imp = self.imp();
+            imp.opened.set(imp.opened.get().wrapping_add(1));
+            self.launch_failure().set_visible(false);
             let search = self.search();
             search.set_text("");
             self.present();
@@ -119,16 +135,50 @@ impl Overview {
 
     /// Activates `item` with a launch context of this window's display,
     /// which carries the activation token; a failure is said to the
-    /// journal (R13.2).
+    /// journal with its reason (R13.2), and to the person in the overview
+    /// they asked in, in gnome-shell's own words -- "Failed to launch
+    /// “%s”" -- since the session bus a notification would travel by may
+    /// be what is missing. Said only while the overview is still the one
+    /// opening they asked in: one left, or opened again, since then is
+    /// told nothing stale.
     fn activate(&self, item: &AppItem) {
         let context = WidgetExt::display(self).app_launch_context();
         let state = self.state();
         let item = item.clone();
-        glib::spawn_future_local(async move {
-            if let Err(error) = state.activate(&item, context.upcast_ref()).await {
-                journal::failed(Priority::Warning, "the app could not be launched", &error);
+        let opened = self.imp().opened.get();
+        glib::spawn_future_local(glib::clone!(
+            #[weak_allow_none(rename_to = overview)]
+            self,
+            async move {
+                if let Err(error) = state.activate(&item, context.upcast_ref()).await {
+                    journal::failed(Priority::Warning, "the app could not be launched", &error);
+                    if let Some(overview) =
+                        overview.filter(|overview| overview.is_open_since(opened))
+                    {
+                        overview.say_launch_failed(&item);
+                    }
+                }
             }
-        });
+        ));
+    }
+
+    /// Whether the overview is shown, and not opened again since its
+    /// opening `opened`.
+    fn is_open_since(&self, opened: u64) -> bool {
+        self.is_visible() && self.imp().opened.get() == opened
+    }
+
+    /// Says to the person that `item` could not be launched, above the
+    /// dash, over the windows' area rather than in it: what is said moves
+    /// no window.
+    fn say_launch_failed(&self, item: &AppItem) {
+        let label = self.launch_failure();
+        label.set_text(&filled(
+            &messages::text(&messages::LAUNCH_FAILED),
+            &[item.name()],
+        ));
+        label.set_margin_bottom(self.imp().dash.height() + LAUNCH_FAILURE_SPACING);
+        label.set_visible(true);
     }
 
     /// Places a box of icon and title under each caption's slot.

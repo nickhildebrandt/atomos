@@ -52,7 +52,9 @@ impl SecurityContextHandler for Harness {
 
 #[cfg(test)]
 mod tests {
-    use crate::access::{Access, ShellRole};
+    use atomos_wayland_protocols::role::ShellRole;
+
+    use crate::access::Access;
     use crate::harness::wire::{ACT_BASE, Driver, Ending};
 
     /// The lock role's objects, in the order the client holds them: the

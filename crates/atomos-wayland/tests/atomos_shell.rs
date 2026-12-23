@@ -9,38 +9,29 @@ use std::collections::BTreeMap;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
+use atomos_wayland::access::ClientAccess;
 use atomos_wayland::shell::{
     APP_ID_BYTES, Area, SWITCHER_ENTRIES, ShellHandler, ShellState, Switching, TITLE_BYTES,
     TOLD_WINDOWS, Window,
 };
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
+use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
-use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
-use wayland_server::{Client, Display};
+use wayland_server::Display;
 
 /// Rounds of the pump: a request, its answer, and one more.
 const ROUNDS: usize = 4;
 
-/// The data of a client the compositor started for its shell.
-#[derive(Debug, Default)]
-struct Component;
-
-impl ClientData for Component {
-    fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {}
+/// A component of the shell, as the compositor inserts one: the top bar's
+/// role, which the access table gives the protocol's global.
+fn component() -> Arc<ClientAccess> {
+    Arc::new(ClientAccess::shell(ShellRole::Panel))
 }
 
-/// The data of any other client.
-#[derive(Debug, Default)]
-struct Stranger;
-
-impl ClientData for Stranger {
-    fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {}
-}
-
-/// The test's test of a client: the shell's components alone.
-fn component(client: &Client) -> bool {
-    client.get_data::<Component>().is_some()
+/// A client of the public socket.
+fn stranger() -> Arc<ClientAccess> {
+    Arc::new(ClientAccess::public())
 }
 
 /// The compositor's side: the state, and each request it was handed, as a
@@ -48,11 +39,25 @@ fn component(client: &Client) -> bool {
 struct Server {
     shell: ShellState,
     asked: Vec<String>,
+    /// Each binding made and gone, as the handler was told of it.
+    bindings: Vec<String>,
 }
 
 impl ShellHandler for Server {
     fn shell_state(&mut self) -> &mut ShellState {
         &mut self.shell
+    }
+
+    fn bound(&mut self) {
+        let bound = self.shell.is_bound();
+        self.bindings
+            .push(format!("bound, another bound before: {bound}"));
+    }
+
+    fn unbound(&mut self) {
+        let bound = self.shell.is_bound();
+        self.bindings
+            .push(format!("unbound, another left: {bound}"));
     }
 
     fn set_overview(&mut self, shown: bool) {
@@ -172,18 +177,19 @@ struct World {
 impl World {
     fn new() -> Self {
         let display = Display::<Server>::new().expect("a display");
-        let shell = ShellState::new::<Server>(&display.handle(), component);
+        let shell = ShellState::new::<Server>(&display.handle());
         Self {
             display,
             server: Server {
                 shell,
                 asked: Vec::new(),
+                bindings: Vec::new(),
             },
         }
     }
 
     /// A client inserted with `data`, its registry asked.
-    fn peer(&mut self, data: Arc<dyn ClientData>) -> Peer {
+    fn peer(&mut self, data: Arc<ClientAccess>) -> Peer {
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
         let _ = self
             .display
@@ -252,8 +258,8 @@ fn window(app_id: &str, title: &str, workspace: u32) -> Window {
 #[test]
 fn the_global_is_the_shell_s_alone() {
     let mut world = World::new();
-    let component = world.peer(Arc::new(Component));
-    let mut stranger = world.peer(Arc::new(Stranger));
+    let component = world.peer(component());
+    let mut stranger = world.peer(stranger());
     let named = |peer: &Peer| {
         peer.heard
             .globals
@@ -275,7 +281,6 @@ fn the_global_is_the_shell_s_alone() {
 #[test]
 fn a_component_bound_late_is_told_everything_at_once() {
     let mut world = World::new();
-    assert_eq!(world.server.shell.workspace_count(), 1);
     assert!(
         world
             .server
@@ -299,7 +304,7 @@ fn a_component_bound_late_is_told_everything_at_once() {
         windows: vec![9, 7],
         chosen: 1,
     });
-    let mut component = world.peer(Arc::new(Component));
+    let mut component = world.peer(component());
     let _shell = world.bind(&mut component);
     assert_eq!(
         world.heard(&mut component),
@@ -320,9 +325,9 @@ fn a_component_bound_late_is_told_everything_at_once() {
 #[test]
 fn each_change_is_told_once_and_closed_by_done() {
     let mut world = World::new();
-    let mut first = world.peer(Arc::new(Component));
+    let mut first = world.peer(component());
     let _first_shell = world.bind(&mut first);
-    let mut second = world.peer(Arc::new(Component));
+    let mut second = world.peer(component());
     let _second_shell = world.bind(&mut second);
     let _ = world.heard(&mut first);
     let _ = world.heard(&mut second);
@@ -395,7 +400,7 @@ fn each_change_is_told_once_and_closed_by_done() {
 #[test]
 fn the_state_is_bounded() {
     let mut world = World::new();
-    let mut component = world.peer(Arc::new(Component));
+    let mut component = world.peer(component());
     let _shell = world.bind(&mut component);
     let _ = world.heard(&mut component);
     let long = format!("{}{}", "x".repeat(TITLE_BYTES), "y");
@@ -426,7 +431,7 @@ fn the_state_is_bounded() {
 #[test]
 fn the_switcher_is_told_in_one_message_however_many_entries_it_has() {
     let mut world = World::new();
-    let mut component = world.peer(Arc::new(Component));
+    let mut component = world.peer(component());
     let _shell = world.bind(&mut component);
     let _ = world.heard(&mut component);
     // More entries than one message holds, the chosen one past the cut:
@@ -456,7 +461,7 @@ fn the_switcher_is_told_in_one_message_however_many_entries_it_has() {
 fn every_request_is_handed_on_with_its_values_checked() {
     let mut world = World::new();
     world.server.shell.workspaces(2, 0);
-    let mut component = world.peer(Arc::new(Component));
+    let mut component = world.peer(component());
     let shell = world.bind(&mut component);
     let _ = world.heard(&mut component);
     shell.set_overview(1);
@@ -466,6 +471,10 @@ fn every_request_is_handed_on_with_its_values_checked() {
     shell.close_window(5);
     shell.switch_workspace(1);
     shell.move_window_to_workspace(4, 0);
+    // An index past the last workspace told is the handler's to ignore: it
+    // may name one gone since, and is no protocol error.
+    shell.switch_workspace(7);
+    shell.move_window_to_workspace(4, 9);
     shell.set_overview_areas(0, 100, 1920, 800, 0, 60, 1920, 40);
     shell.set_overview_areas(0, 100, 1920, 800, 0, 0, 0, 0);
     world.pump(&mut component);
@@ -479,6 +488,8 @@ fn every_request_is_handed_on_with_its_values_checked() {
             "close 5",
             "workspace 1",
             "move 4 to 0",
+            "workspace 7",
+            "move 4 to 9",
             "areas Some(Area { x: 0, y: 100, width: 1920, height: 800 }) \
              Some(Area { x: 0, y: 60, width: 1920, height: 40 })",
             "areas Some(Area { x: 0, y: 100, width: 1920, height: 800 }) None",
@@ -496,7 +507,7 @@ fn every_request_is_handed_on_with_its_values_checked() {
 fn refused(request: impl FnOnce(&AtomosShellV1)) -> String {
     let mut world = World::new();
     world.server.shell.workspaces(2, 0);
-    let mut component = world.peer(Arc::new(Component));
+    let mut component = world.peer(component());
     let shell = world.bind(&mut component);
     request(&shell);
     world.pump(&mut component);
@@ -522,19 +533,79 @@ fn a_value_out_of_range_ends_the_component() {
         "set_overview takes 0 or 1, not 2"
     );
     assert_eq!(
-        refused(|shell| shell.switch_workspace(2)),
-        "workspace 2 of 2: the last one's index is 1"
-    );
-    assert_eq!(
-        refused(|shell| shell.move_window_to_workspace(1, 7)),
-        "workspace 7 of 2: the last one's index is 1"
-    );
-    assert_eq!(
         refused(|shell| shell.set_overview_areas(0, 0, -5, 10, 0, 0, 0, 0)),
         "an area of -5x10: no size is negative"
     );
     assert_eq!(
         refused(|shell| shell.set_overview_areas(0, 0, 5, 10, 0, 0, 3, -1)),
         "an area of 3x-1: no size is negative"
+    );
+}
+
+#[test]
+fn the_handler_is_told_each_binding_before_the_state_and_the_last_one_gone() {
+    // State transition over the bindings (none, one, two, one, none); the
+    // oracle is the trait's contract: `bound` comes before the whole state
+    // is told, so that a handler that keeps nothing while none is bound
+    // brings it up to date there, and `unbound` after the binding is gone.
+    let mut world = World::new();
+    assert!(!world.server.shell.is_bound());
+    let mut first = world.peer(component());
+    let first_shell = world.bind(&mut first);
+    let _ = world.heard(&mut first);
+    assert!(world.server.shell.is_bound());
+    let mut second = world.peer(component());
+    let second_shell = world.bind(&mut second);
+    let _ = world.heard(&mut second);
+    first_shell.destroy();
+    let _ = world.heard(&mut first);
+    second_shell.destroy();
+    let _ = world.heard(&mut second);
+    assert!(!world.server.shell.is_bound());
+    assert_eq!(
+        world.server.bindings,
+        [
+            "bound, another bound before: false",
+            "bound, another bound before: true",
+            "unbound, another left: true",
+            "unbound, another left: false",
+        ]
+    );
+}
+
+#[test]
+fn what_was_told_is_forgotten_whole_and_the_slots_read_back() {
+    let mut world = World::new();
+    let shell = &mut world.server.shell;
+    assert!(shell.window(3, &window("de.ts13.atomos.Clocks", "Clocks", 1)));
+    shell.workspaces(2, 1);
+    shell.focus(3);
+    shell.overview(true);
+    let slot = Area {
+        x: 1,
+        y: 2,
+        width: 30,
+        height: 40,
+    };
+    shell.slots(&BTreeMap::from([(3, slot)]));
+    shell.switcher(Switching {
+        windows: vec![3],
+        chosen: 0,
+    });
+    assert_eq!(shell.told_slots(), &BTreeMap::from([(3, slot)]));
+    shell.forget_told();
+    assert!(shell.told_slots().is_empty());
+    // Forgotten: a component bound now is told the state as `new` made it.
+    let mut component = world.peer(component());
+    let _shell = world.bind(&mut component);
+    assert_eq!(
+        world.heard(&mut component),
+        [
+            "workspaces 1 0",
+            "focus 0",
+            "overview 0",
+            "switcher [] 0",
+            "done",
+        ]
     );
 }

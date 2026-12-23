@@ -435,7 +435,7 @@ impl Input {
     /// A key pressed at `now_us` while the switcher chooses what it
     /// `shown`: on, back, among an application's windows, closing,
     /// cancelled or committed; whether the switch ended. A key that moves
-    /// the choice or closes shows the popup at once, as gnome-shell's
+    /// the choice or closes shows the list at once, as gnome-shell's
     /// `_showImmediately` does for every key its switcher handles.
     fn choose(
         shown: &SwitcherView,
