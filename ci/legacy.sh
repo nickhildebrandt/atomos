@@ -1404,7 +1404,9 @@ check_dependency_direction() {
         # the prober asks it (decision 0288): a leaf both sides reach.
         # And a kernel module's name as kmod compares one, which the module
         # blocklist is held to (roadmap M15.71, M4.144): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules atomos-catalogue"
+        # And an image's reference, read by its one reader, which every
+        # workload's `image` is held to, pinned by its digest (roadmap M5.87).
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules atomos-catalogue atomos-oci"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
