@@ -418,6 +418,39 @@ fn stopped(graph: &gstreamer::Pipeline) -> bool {
         && graph.pending_state() == gstreamer::State::VoidPending
 }
 
+/// Runs the main loop until `graph` is stopped. The stop runs on
+/// `GStreamer`'s thread, and once the window is gone nothing of it is
+/// dispatched on the main context: a thread of the test's hears each
+/// message the pipeline posts, blocks in the pipeline's own wait for a
+/// change of its state under way to end -- its last, to `NULL`, posts
+/// nothing, its bus flushing by then -- and tells the main context once
+/// the pipeline is stopped.
+fn until_stopped(graph: &gstreamer::Pipeline) {
+    let bus = graph
+        .bus()
+        .unwrap_or_else(|| panic!("a pipeline has its bus"));
+    let (posted, heard) = std::sync::mpsc::channel();
+    bus.set_sync_handler(move |_, _| {
+        let _ = posted.send(());
+        gstreamer::BusSyncReply::Pass
+    });
+    let watched = graph.clone();
+    let told = std::thread::spawn(move || {
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        loop {
+            let _ = watched.state(gstreamer::ClockTime::from_seconds(bound.as_secs()));
+            if stopped(&watched) || heard.recv_timeout(bound).is_err() {
+                break;
+            }
+        }
+        glib::MainContext::default().invoke(|| ());
+    });
+    until("the camera stops", || stopped(graph));
+    told.join()
+        .unwrap_or_else(|_| panic!("the thread that watched the stop panicked"));
+    bus.unset_sync_handler();
+}
+
 /// `window` destroyed rather than closed, and freed.
 fn destroy(window: window::Window) {
     let gone = window.downgrade();
@@ -441,7 +474,7 @@ fn destroyed() {
         graph.current_state() == gstreamer::State::Playing
     });
     destroy(window);
-    until("the camera stops", || stopped(&graph));
+    until_stopped(&graph);
 }
 
 /// A window destroyed rather than closed while it records gives its camera
@@ -454,7 +487,7 @@ fn destroyed_recording() {
     started(&window);
     running(1);
     destroy(window);
-    until("the camera stops", || stopped(&graph));
+    until_stopped(&graph);
     let written = files(&root.path().join("Videos"));
     assert_eq!(written.len(), 1, "{written:?}");
     let (container, codecs, _, length) = discovered(&written[0]);
@@ -485,7 +518,7 @@ fn destroyed_while_starting() {
     destroy(window);
     assert!(provider::start_waits(), "the source still waits");
     provider::hold_starts(false);
-    until("the camera stops", || stopped(&graph));
+    until_stopped(&graph);
     running(1);
     assert!(stopped(&graph), "{:?}", graph.current_state());
     assert_eq!(provider::source_state(), gstreamer::State::Null);
