@@ -7,8 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Device, Kind, Mounting, Network, Restart, Service, Succeeding, SystemCalls, User, families,
-    literal, unloadable,
+    Device, Kind, Mounting, Network, Restart, SESSION_UNSET, Service, Succeeding, SystemCalls,
+    User, families, literal, unloadable,
 };
 
 /// A word of any command of a service's that holds a NUL byte, said, if
@@ -438,6 +438,17 @@ fn unsayable_session(service: &Service) -> Option<String> {
             return Some(format!(
                 "tty{} is not a virtual console: they are numbered from 1 to 63",
                 session.console
+            ));
+        }
+        if let Some(name) = SESSION_UNSET
+            .iter()
+            .find(|name| service.environment.contains_key(**name))
+        {
+            return Some(format!(
+                "{name} is taken out of a session's environment after PAM sets it \
+                 (UnsetEnvironment=), and a value of the unit's own with it: a session's \
+                 program is told its runtime directory by $RUNTIME_DIRECTORY and its bus on \
+                 its command line"
             ));
         }
     }
