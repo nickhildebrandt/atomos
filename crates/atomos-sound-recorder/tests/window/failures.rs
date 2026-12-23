@@ -5,6 +5,8 @@
 //! under the window, a directory that cannot be listed; and what a person
 //! cannot reach and the window still answers.
 
+use std::path::PathBuf;
+
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
@@ -34,7 +36,10 @@ pub(crate) fn failures_tests() -> Vec<Test> {
         Test::new("a_kept_recording_gone_is_said", kept_gone),
         Test::new("a_deletion_that_fails_is_said", deletion_failed),
         Test::new("an_undone_deletion_deletes_nothing", undone_kept),
-        Test::new("a_cache_that_cannot_be_written_is_said", uncached),
+        Test::new(
+            "a_waveform_whose_cache_cannot_be_written_is_still_read",
+            uncached,
+        ),
         Test::new("a_directory_that_cannot_be_listed_is_empty", unlisted),
         Test::new(
             "a_recording_moved_in_and_out_at_once_is_not_listed",
@@ -266,22 +271,26 @@ fn undone_kept() {
     window.destroy();
 }
 
-/// A cache that cannot be written is the journal's, and the waveform is
-/// still read.
+/// A waveform whose cache cannot be written is read all the same. Not
+/// asserted yet: that the journal says the failure, which waits
+/// for a capture of the journal in the tests (the brief 04-saidtests).
 fn uncached() {
     let root = scratch("uncached-");
-    let places = places(root.path());
+    // The caches' directory beneath a device, which no write makes a
+    // directory of, whenever the worker comes to it: one beneath the
+    // test's own directory was made anew once the test had ended and
+    // removed it, and the cache was written (2026-12-23).
+    let places = Places::new(
+        places(root.path()).recordings().to_owned(),
+        PathBuf::from("/dev/null/cache"),
+    );
     made(&places, "Kept", 5, DAY);
-    std::fs::write(places.cache(), b"a file where the caches go")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window(&places);
     let kept = row(&window, "Kept");
     kept.activate();
     until("the waveform is read", || {
         !kept.recording().peaks().is_empty()
     });
-    settled();
-    assert!(!places.cache_of("Kept.ogg").exists());
     window.destroy();
 }
 

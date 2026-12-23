@@ -128,12 +128,16 @@ pub(crate) fn fresh_settings() -> gio::Settings {
     settings
 }
 
-/// A directory of the test's own under the target directory, removed
-/// when it ends (CONTRIBUTING.md section 5d, rule 31).
+/// A directory of the test's own in the person's home -- the harness's --
+/// removed when it ends. Not under the target directory: a recording the
+/// window deletes goes to the person's trash, which GIO takes from the
+/// home only for a file on the home's file system, and for one elsewhere
+/// from its mount, or none, as the place of the checkout decides
+/// (CONTRIBUTING.md section 5d, rule 31).
 pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .tempdir_in(glib::home_dir())
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
