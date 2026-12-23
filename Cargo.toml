@@ -112,6 +112,7 @@ members = [
     "crates/atomos-dbus",
     "crates/atomos-systemd-client",
     "crates/atomos-bus",
+    "crates/atomos-bus-launch",
     "crates/atomos-places",
     "crates/atomos-forecasts",
     "crates/atomos-weather-model",
