@@ -144,24 +144,24 @@ msgstr "_Memóriatérképek"
 msgid "_Open Files"
 msgstr "_Nyitott fájlok"
 
-msgid "_Pause…"
-msgstr "_Szüneteltetés…"
+msgid "_Pause"
+msgstr "_Szüneteltetés"
 
 msgid "_Resume"
 msgstr "_Folytatás"
 
-msgid "_End…"
-msgstr "_Befejezés…"
+msgid "_End"
+msgstr "_Befejezés"
 
-msgid "_Force Stop…"
-msgstr "_Kényszerített leállítás…"
+msgid "_Force Stop"
+msgstr "_Kényszerített leállítás"
 
 msgid "Search processes and users"
 msgstr "Folyamatok és felhasználók keresése"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Folyamat _befejezése…"
+msgid "_End Process"
+msgstr "Folyamat _befejezése"
 
 msgid "More Actions"
 msgstr "További műveletek"
@@ -283,23 +283,14 @@ msgstr[1] "Leállít átmenetileg %d kiválasztott folyamatot?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "A folyamatok kényszerített leállítása adatvesztést, összeomlásokat és rendszerhibákat eredményezhet"
 
-msgid "_Force Stop"
-msgstr "_Kényszerített leállítás"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "A folyamatok befejezése adatvesztést, összeomlásokat és rendszerhibákat eredményezhet"
-
-msgid "_End"
-msgstr "_Befejezés"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "A folyamatok leállítása (szüneteltetése) adatvesztést, összeomlásokat és rendszerhibákat eredményezhet"
-
-msgid "_Pause"
-msgstr "_Szüneteltetés"
 
 msgid "Name"
 msgstr "Név"

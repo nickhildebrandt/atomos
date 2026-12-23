@@ -144,24 +144,24 @@ msgstr "_Карты памяти"
 msgid "_Open Files"
 msgstr "_Открытые файлы"
 
-msgid "_Pause…"
-msgstr "П_риостановить…"
+msgid "_Pause"
+msgstr "П_риостановить"
 
 msgid "_Resume"
 msgstr "_Возобновить"
 
-msgid "_End…"
-msgstr "Завер_шить…"
+msgid "_End"
+msgstr "Завер_шить"
 
-msgid "_Force Stop…"
-msgstr "_Принудительно остановить…"
+msgid "_Force Stop"
+msgstr "_Принудительно остановить"
 
 msgid "Search processes and users"
 msgstr "Поиск процессов и пользователей"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Завер_шить процесс…"
+msgid "_End Process"
+msgstr "Завер_шить процесс"
 
 msgid "More Actions"
 msgstr "Больше действий"
@@ -286,23 +286,14 @@ msgstr[2] "Временно остановить %d выбранных проц�
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Принудительная остановка процессов может привести к потере данных, сбоям и отказу системы"
 
-msgid "_Force Stop"
-msgstr "_Принудительно остановить"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Завершение процессов может привести к потере данных, сбоям и отказу системы"
-
-msgid "_End"
-msgstr "Завер_шить"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Остановка (приостановка) процессов может привести к потере данных, сбоям и отказу системы"
-
-msgid "_Pause"
-msgstr "П_риостановить"
 
 msgid "Name"
 msgstr "Имя"

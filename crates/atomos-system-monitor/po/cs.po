@@ -144,24 +144,24 @@ msgstr "_Mapy paměti"
 msgid "_Open Files"
 msgstr "_Otevřené soubory"
 
-msgid "_Pause…"
-msgstr "_Pozastavit…"
+msgid "_Pause"
+msgstr "_Pozastavit"
 
 msgid "_Resume"
 msgstr "_Pokračovat"
 
-msgid "_End…"
-msgstr "U_končit…"
+msgid "_End"
+msgstr "U_končit"
 
-msgid "_Force Stop…"
-msgstr "_Vynutit zastavení…"
+msgid "_Force Stop"
+msgstr "_Vynutit zastavení"
 
 msgid "Search processes and users"
 msgstr "hledat procesy a uživatele"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "U_končit proces…"
+msgid "_End Process"
+msgstr "U_končit proces"
 
 msgid "More Actions"
 msgstr "Další akce"
@@ -286,23 +286,14 @@ msgstr[2] "Dočasně přerušit %d vybraných procesů?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Vynucené zastavení procesů může vést ke ztrátě dat, pádům a selháním systému"
 
-msgid "_Force Stop"
-msgstr "_Vynutit zastavení"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Ukončení procesů může vést ke ztrátě dat, pádům a selháním systému"
-
-msgid "_End"
-msgstr "U_končit"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Přerušení procesů může vést ke ztrátě dat, pádům a selháním systému"
-
-msgid "_Pause"
-msgstr "_Pozastavit"
 
 msgid "Name"
 msgstr "Název"

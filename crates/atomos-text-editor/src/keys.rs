@@ -25,6 +25,7 @@
 //! - [`Scope::Built`]: a key GtkSourceView or GTK binds itself, which the
 //!   dialog shows as it is written.
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::shortcuts;
 use atomos_gettext::Message;
 
@@ -58,13 +59,13 @@ pub struct Shortcut {
     /// The section of the shortcuts dialog.
     pub section: Message,
     /// What the dialog says it does.
-    pub title: Message,
+    pub title: Label,
 }
 
 /// A row of the table.
 const fn row(
     section: Message,
-    title: Message,
+    title: Label,
     scope: Scope,
     action: Option<&'static str>,
     keys: &'static [&'static str],
@@ -529,7 +530,7 @@ pub fn shortcuts(
 /// the editing view takes before its own bindings is read from the table,
 /// not written again.
 #[must_use]
-pub fn is_key_of(title: Message, key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType) -> bool {
+pub fn is_key_of(title: Label, key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType) -> bool {
     TABLE
         .iter()
         .filter(|row| row.title == title)
@@ -560,7 +561,7 @@ const fn program_table() -> [shortcuts::Shortcut; ROWS] {
         action: None,
         keys: &[],
         section: title::GENERAL,
-        title: title::GENERAL,
+        title: title::NEW_WINDOW,
     }; ROWS];
     let mut index = 0;
     while index < ROWS {

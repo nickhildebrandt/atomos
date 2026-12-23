@@ -141,7 +141,7 @@ memory is upstream's "Memory": resident less shared. Memory in use is
   Memory, Disk Read, Disk Write -- sorted by CPU, the largest first; every
   other upstream column but X Server Memory and the four of
   systemd-logind's (section 9) to choose; the search bar under the header;
-  the action bar's **End Process...** and its **More Actions** menu, which
+  the action bar's **End Process** and its **More Actions** menu, which
   is also the rows' context menu (a right click, the Menu key, Shift+F10):
   **Properties** (`win.process-properties`, Alt+Return), **Memory Maps**
   (`win.memory-maps`, Ctrl+M), **Open Files** (`win.open-files`, Ctrl+O),

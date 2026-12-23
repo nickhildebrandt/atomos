@@ -144,24 +144,24 @@ msgstr "_Жады карталары"
 msgid "_Open Files"
 msgstr "А_шық файлдар"
 
-msgid "_Pause…"
-msgstr "_Аялдату…"
+msgid "_Pause"
+msgstr "_Аялдату"
 
 msgid "_Resume"
 msgstr "_Жалғастыру"
 
-msgid "_End…"
-msgstr "А_яқтау…"
+msgid "_End"
+msgstr "А_яқтау"
 
-msgid "_Force Stop…"
-msgstr "Мә_жбүрлі тоқтату…"
+msgid "_Force Stop"
+msgstr "Мә_жбүрлі тоқтату"
 
 msgid "Search processes and users"
 msgstr "Үрдістер мен пайдаланушылар ішінен іздеу"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Үрдісті а_яқтау…"
+msgid "_End Process"
+msgstr "Үрдісті а_яқтау"
 
 msgid "More Actions"
 msgstr "Қосымша әрекеттер"
@@ -280,23 +280,14 @@ msgstr[0] "Таңдалған %d процесті уақытша тоқтату 
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Үрдістерді мәжбүрлі тоқтату деректер жоғалуы, құлаулар мен жүйе қателеріне әкеп соғуы мүмкін"
 
-msgid "_Force Stop"
-msgstr "Мә_жбүрлі тоқтату"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Үрдістерді аяқтау деректер жоғалуы, құлаулар мен жүйе қателеріне әкеп соғуы мүмкін"
-
-msgid "_End"
-msgstr "А_яқтау"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Процестерді тоқтату (аялдату) деректердің жоғалуына, апаттық жағдайларға және жүйелік сәтсіздіктерге әкелуі мүмкін"
-
-msgid "_Pause"
-msgstr "_Аялдату"
 
 msgid "Name"
 msgstr "Аты"

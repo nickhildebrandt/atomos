@@ -17,6 +17,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_activation::Request;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
@@ -238,7 +239,7 @@ fn save_unchecking(heading: Message, title: &str) {
     dialog.connect_response(None, |dialog, _| {
         dialog.set_extra_child(None::<&gtk::Widget>);
     });
-    let save = translated(messages::SAVE);
+    let save = translated(messages::SAVE.message());
     let button = all::<gtk::Button>(&dialog)
         .into_iter()
         .find(|button| button.label().as_deref() == Some(save.as_str()))
@@ -271,8 +272,8 @@ fn alert_headed(heading: Message) -> adw::AlertDialog {
 
 /// Answers an alert dialog as a person does, by its button `label`, which
 /// a person can press only where it takes input.
-fn respond_with(dialog: &adw::AlertDialog, label: Message) {
-    let label = translated(label);
+fn respond_with(dialog: &adw::AlertDialog, label: Label) {
+    let label = translated(label.message());
     let button = all::<gtk::Button>(dialog)
         .into_iter()
         .find(|button| button.label().as_deref() == Some(label.as_str()))
@@ -941,7 +942,7 @@ fn window_destroyed_as_answered() {
     let dialog = alert_headed(messages::SAVE_CHANGES);
     let page_gone = asking.downgrade();
     drop(asking);
-    let discard = translated(messages::DISCARD);
+    let discard = translated(messages::DISCARD.message());
     all::<gtk::Button>(&dialog)
         .into_iter()
         .find(|button| button.label().as_deref() == Some(discard.as_str()))

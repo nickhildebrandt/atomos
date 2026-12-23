@@ -64,8 +64,8 @@ msgstr "Izgriez_t"
 msgid "_Copy"
 msgstr "_Kopēt"
 
-msgid "Rena_me…"
-msgstr "Pārdē_vēt…"
+msgid "Rena_me"
+msgstr "Pārdē_vēt"
 
 msgid "Mo_ve to Trash"
 msgstr "Iz_mest miskastē"
@@ -73,8 +73,8 @@ msgstr "Iz_mest miskastē"
 msgid "_Restore From Trash"
 msgstr "_Atjaunot no miskastes"
 
-msgid "_Delete Permanently…"
-msgstr "_Dzēst pavisam…"
+msgid "_Delete Permanently"
+msgstr "_Dzēst pavisam"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,8 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Jauna _mape…"
+msgid "New _Folder"
+msgstr "Jauna _mape"
 
 msgid "_Paste"
 msgstr "_Ielīmēt"
@@ -91,8 +91,8 @@ msgstr "_Ielīmēt"
 msgid "Select _All"
 msgstr "Atlasīt _visu"
 
-msgid "Empty _Trash…"
-msgstr "Iztukšot _miskasti…"
+msgid "Empty _Trash"
+msgstr "Iztukšot _miskasti"
 
 msgid "Files"
 msgstr "Datnes"
@@ -118,8 +118,8 @@ msgstr "Saraksta skats"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Iztukšot miskasti…"
+msgid "_Empty Trash"
+msgstr "_Iztukšot miskasti"
 
 msgid "Content View"
 msgstr "Satura skats"
@@ -448,9 +448,6 @@ msgstr "Iztukšot miskasti?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Viss miskastes saturs tiks neatgriezeniski dzēsts"
-
-msgid "Empty _Trash"
-msgstr "Iztukšot _miskasti"
 
 msgid "Emptying Trash"
 msgstr "Iztukšo miskasti"

@@ -144,24 +144,24 @@ msgstr "_Memoriaren mapak"
 msgid "_Open Files"
 msgstr "Ireki _fitxategiak"
 
-msgid "_Pause…"
-msgstr "_Pausatu…"
+msgid "_Pause"
+msgstr "Pau_satu"
 
 msgid "_Resume"
 msgstr "_Jarraitu"
 
-msgid "_End…"
-msgstr "_Amaitu…"
+msgid "_End"
+msgstr "_Amaitu"
 
-msgid "_Force Stop…"
+msgid "_Force Stop"
 msgstr "Be_hartu gelditzea"
 
 msgid "Search processes and users"
 msgstr "Bilatu prozesuak eta erabiltzaileak"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Amaitu prozesua…"
+msgid "_End Process"
+msgstr "_Amaitu prozesua"
 
 msgid "More Actions"
 msgstr "Ekintza gehiago"
@@ -283,23 +283,14 @@ msgstr[1] "Behartu hautatutako %d prozesu gelditzera?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Prozesuak gelditzea behartzen bada, datuak galdu daitezke, kraskadurak izan daitezke eta sistemak huts egin dezake"
 
-msgid "_Force Stop"
-msgstr "Be_hartu gelditzea"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Prozesuak amaitzen badira, datuak galdu daitezke, kraskadurak izan daitezke eta sistemak huts egin dezake"
-
-msgid "_End"
-msgstr "_Amaitu"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Prozesuak gelditzen (pausatzen) badira, datuak galdu daitezke, kraskadurak izan daitezke eta sistemak huts egin dezake"
-
-msgid "_Pause"
-msgstr "Pau_satu"
 
 msgid "Name"
 msgstr "Izena"
