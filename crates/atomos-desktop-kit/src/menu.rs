@@ -4,9 +4,11 @@
 //! last group of every app's primary menu -- Preferences where the app has
 //! any, Keyboard Shortcuts, Help, About `<App>` -- added by the kit to every
 //! window the app opens, so that its order and wording cannot drift. An
-//! app's template holds the groups before it. The kit names the primary
-//! menu button's inner toggle for a screen reader there too
-//! ([`crate::accessible::name_toggle`]), so that no app has to.
+//! app's template holds the groups before it. The kit names every primary
+//! menu button's inner toggle for a screen reader there too, as the window
+//! is realized ([`crate::accessible`]), so that no app has to; a primary
+//! button added later is named by the app through
+//! [`crate::accessible::name_toggle`].
 
 use adw::prelude::*;
 
@@ -79,13 +81,23 @@ pub fn in_tab_overview(button: &gtk::MenuButton) -> bool {
 
 /// Adds the standard group to the menu of `window`'s primary menu button,
 /// once: a menu that already ends with it is left as it is, and a window
-/// without a primary menu has nothing to add to. The button's inner toggle
-/// is named by the button, which a screen reader reaches first.
+/// without a primary menu has nothing to add to. The inner toggle of each
+/// view's primary menu button is named by its button, which a screen
+/// reader reaches first. A tab overview's primary menu button, which
+/// libadwaita gives no words and shows where an app gives the overview a
+/// menu, is named with its toggle by the window's primary menu button,
+/// whose menu it opens.
 pub fn complete(window: &impl IsA<gtk::Widget>, program: &Program) {
-    let Some(button) = primary(window) else {
+    let primary = primary(window);
+    for button in widgets::every(window, gtk::MenuButton::is_primary) {
+        match primary.as_ref().filter(|_| in_tab_overview(&button)) {
+            Some(named) => crate::accessible::name_as(&button, named),
+            None => crate::accessible::name_toggle(&button),
+        }
+    }
+    let Some(button) = primary else {
         return;
     };
-    crate::accessible::name_toggle(&button);
     let Some(menu) = model(&button).and_downcast::<gio::Menu>() else {
         return;
     };

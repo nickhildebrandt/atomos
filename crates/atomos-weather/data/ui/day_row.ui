@@ -375,6 +375,9 @@
         </child>
       </object>
     </property>
+    <accessibility>
+      <property name="label" translatable="yes">Parts of the Day</property>
+    </accessibility>
   </object>
   <template class="AtomosWeatherDayRow" parent="GtkListBoxRow">
     <property name="activatable">True</property>

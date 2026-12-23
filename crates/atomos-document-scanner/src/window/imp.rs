@@ -28,9 +28,6 @@ pub struct Window {
     /// Where failures and the saved document are said.
     #[template_child]
     pub(super) toasts: TemplateChild<adw::ToastOverlay>,
-    /// The main menu's button.
-    #[template_child]
-    pub(super) menu_button: TemplateChild<gtk::MenuButton>,
     /// Stop, while a scan runs.
     #[template_child]
     pub(super) stop_button: TemplateChild<gtk::Button>,
@@ -108,7 +105,6 @@ impl Default for Window {
         let store = gio::ListStore::new::<PageItem>();
         Self {
             toasts: TemplateChild::default(),
-            menu_button: TemplateChild::default(),
             stop_button: TemplateChild::default(),
             scan_button: TemplateChild::default(),
             lossy_banner: TemplateChild::default(),
