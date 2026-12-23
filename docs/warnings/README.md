@@ -105,7 +105,10 @@ account of the root or of a package holds it) by different holders;
 the machine that asks did not hold its own claims) by a test that did not
 run and one that did; `pool-without-integrity` (one copy of a pool's
 blocks) and `data-without-backup` (no copy of its data elsewhere) by two
-missing copies, each with its own remedy.
+missing copies, each with its own remedy; `data-without-backup` (a machine's
+pools with no hub that pulls them) and `not-backed-up` (an entry of the
+project its own line writes out of the backup) by a missing hub and a line
+that declines it.
 
 ## The categories
 
@@ -191,6 +194,10 @@ Each held entry's own impact:
 | [`pool-without-integrity`](pool-without-integrity.md) | high |
 | [`data-without-backup`](data-without-backup.md) | high |
 | [`backups-held-once`](backups-held-once.md) | medium |
+| [`local-state`](local-state.md) | medium |
+| [`database-migrates-at-start`](database-migrates-at-start.md) | medium |
+| [`database-password`](database-password.md) | medium |
+| [`not-backed-up`](not-backed-up.md) | high |
 | [`account-id-displaced`](account-id-displaced.md) | medium |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
@@ -198,6 +205,7 @@ Each held entry's own impact:
 | [`unbuilt-receiver`](unbuilt-receiver.md) | high |
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | low |
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | medium |
+| [`unbuilt-workloads`](unbuilt-workloads.md) | medium |
 | [`below-recommended-memory`](below-recommended-memory.md) | medium |
 | [`below-recommended-processors`](below-recommended-processors.md) | low |
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | medium |
@@ -347,6 +355,10 @@ rather than left to answer nothing:
 | [`pool-without-integrity`](pool-without-integrity.md) | reliability | A pool finds its checksum errors and does not repair them | held until acknowledged | pool |
 | [`data-without-backup`](data-without-backup.md) | reliability | The machine keeps data, and nothing backs it up | held until acknowledged | -- |
 | [`backups-held-once`](backups-held-once.md) | reliability | The site's backups are held in one copy, here | held until acknowledged | -- |
+| [`local-state`](local-state.md) | reliability | A workload keeps its state on a local volume and runs once | held until acknowledged | workload |
+| [`database-migrates-at-start`](database-migrates-at-start.md) | security | A workload migrates its database itself, as the database's owner | held until acknowledged | workload |
+| [`database-password`](database-password.md) | security | A database takes a password from an outside system | held until acknowledged | database |
+| [`not-backed-up`](not-backed-up.md) | reliability | An entry that keeps data is written out of the backup | held until acknowledged | entry |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
@@ -364,6 +376,7 @@ rather than left to answer nothing:
 | [`unbuilt-journal-sealing`](unbuilt-journal-sealing.md) | not built yet | The journal is not tamper-evident | operational | -- |
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | not built yet | The machine does not ship its journal to the project's receiver | held until acknowledged | -- |
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | not built yet | The project's password policy is not held on the machine yet | held until acknowledged | -- |
+| [`unbuilt-workloads`](unbuilt-workloads.md) | not built yet | The project's workloads and their entries are not run yet | held until acknowledged | -- |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
 | [`makeshift-in-a-declared-service`](makeshift-in-a-declared-service.md) | security | A service the project declares runs a makeshift | operational | -- |
 | [`no-rescue-shell`](no-rescue-shell.md) | the run | The initramfs carries no rescue shell | operational | -- |
