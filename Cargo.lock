@@ -563,6 +563,8 @@ dependencies = [
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
+ "atomos-journal",
+ "atomos-jsonpath",
  "atomos-kiosk-options",
  "atomos-password-policy",
  "atomos-secret",
@@ -1251,6 +1253,19 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-jsonpath"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-matching",
+ "hex",
+ "proptest",
+ "serde_json",
  "thiserror",
 ]
 
@@ -2371,6 +2386,7 @@ dependencies = [
  "atomos-https",
  "atomos-ingress",
  "atomos-journal",
+ "atomos-jsonpath",
  "atomos-modules",
  "atomos-mounts",
  "atomos-peer",
@@ -2384,6 +2400,7 @@ dependencies = [
  "hex",
  "openssl",
  "proptest",
+ "serde_json",
  "socket2",
  "tempfile",
  "thiserror",

@@ -866,6 +866,7 @@ can test.
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
 | `atomos-yaml` | atomos's own YAML reader: the subset every configuration, settings file and template is written in, read by one grammar into events with their places for the editor and the template, and through serde into typed values, every refusal at its line and column in the file's terms |
+| `atomos-jsonpath` | RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over |
@@ -1297,6 +1298,13 @@ inherited from the workspace, each by the crate it is:
   the workspace -- the build's configuration and the target's settings file
   -- so it carries nothing either side could not, and no process, file or
   clock (decision 0126).
+- `atomos-jsonpath` depends of this project on `atomos-matching` alone,
+  for atomos's one Unicode version (`UNICODE_VERSION`), which its General
+  Category table is generated for and asserts as it is built, and of the
+  libraries on `serde_json`, whose value it queries, and `thiserror`.
+  A language as well, read on both sides: the configuration refuses at its
+  line a query the prober could not ask, and the prober asks it of a page's
+  answer, by one reader (decision 0288).
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
   over, whose uninterrupted socket its TCP step connects with and whose
   base64 a proxy's credentials are sent in, on `ureq`, and on `thiserror`
@@ -2194,7 +2202,7 @@ only shrinks: four files that read another crate's source as source), and a
     qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
-    private rest, cache's `arriving`, `collection`, `lease`, `roots` and
+    private rest, jsonpath's `iregexp` beside its query's private modules, cache's `arriving`, `collection`, `lease`, `roots` and
     `usage` beside its store at the root -- and https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**

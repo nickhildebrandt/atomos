@@ -41,9 +41,9 @@ use table::CASE_FOLDING;
 // One folding, one Unicode version: the case folding's table is of the
 // version the decompositions and combining classes are of.
 const _: () = assert!(
-    table::VERSION.0 == unicode_normalization::UNICODE_VERSION.0
-        && table::VERSION.1 == unicode_normalization::UNICODE_VERSION.1
-        && table::VERSION.2 == unicode_normalization::UNICODE_VERSION.2,
+    table::VERSION.0 == crate::UNICODE_VERSION.0
+        && table::VERSION.1 == crate::UNICODE_VERSION.1
+        && table::VERSION.2 == crate::UNICODE_VERSION.2,
     "the case folding's table is of another Unicode version than the decompositions"
 );
 
