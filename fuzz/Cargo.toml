@@ -509,6 +509,9 @@ serde_json = "1.0.157"
 # and the sockets' diagnostics', at the workspace's versions.
 netlink-packet-route = { version = "0.34.0", default-features = false }
 netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
+# A root hash written as the command line names it, to hold the verified
+# root's identifier to the root `atomos-init` reads (`read_verity_identifier`).
+hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032).
 atomos-keyring = { path = "../crates/atomos-keyring" }
@@ -1685,6 +1688,10 @@ path = "targets/read_ssh_host_certificate.rs"
 [[bin]]
 name = "read_verity_parameters"
 path = "targets/read_verity_parameters.rs"
+
+[[bin]]
+name = "read_verity_identifier"
+path = "targets/read_verity_identifier.rs"
 
 [[bin]]
 name = "read_secret_table"
