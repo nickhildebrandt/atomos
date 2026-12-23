@@ -42,7 +42,10 @@ mod limits {
     pub(super) const DOWNLOADS: Limit = Limit::seconds(30);
     /// The kernel taken out of the tree.
     pub(super) const KERNEL: Limit = Limit::seconds(30);
-    /// The vault, the keyring, `atomos-dyndns` and `atomos-node` written in.
+    /// The programs of atomos's own the modules run written in, each read
+    /// once for what it needs to start.
+    pub(super) const PROGRAMS: Limit = Limit::seconds(30);
+    /// The vault written in.
     pub(super) const VAULT: Limit = Limit::seconds(30);
     /// Every path of the tree read once.
     pub(super) const AUDIT: Limit = Limit::minutes(1);
@@ -174,7 +177,10 @@ pub(crate) struct At {
     /// The plan's first step; the rest follow it.
     pub(crate) steps: usize,
     pub(crate) kernel: usize,
-    /// Putting the vault and the keyring in, for a vault that opens at boot.
+    /// Putting the programs of atomos's own the modules run in, where they
+    /// run any.
+    pub(crate) programs: Option<usize>,
+    /// Putting the vault in, for a vault that opens at boot.
     pub(crate) vault: Option<usize>,
     pub(crate) audit: usize,
     pub(crate) inventory: usize,
@@ -187,10 +193,9 @@ pub(crate) struct At {
 }
 
 impl Stages {
-    /// The stages of a build of this plan, carrying a vault or not -- and with
-    /// it `atomos-dyndns`, whose secret the keyring gives it, and
-    /// `atomos-node`, whose certificate it gives it, or not.
-    pub(crate) fn of(plan: &Plan, (vaulted, dyndns, node): (bool, bool, bool)) -> Self {
+    /// The stages of a build of this plan, carrying the `programs` of
+    /// atomos's own its modules run, and a vault or not.
+    pub(crate) fn of(plan: &Plan, (programs, vaulted): (&[&str], bool)) -> Self {
         let mut listed = Listed::default();
         let mut next = |name: &str, kind, limit| listed.phase(name.to_owned(), kind, limit);
         let sandbox = plan
@@ -234,7 +239,14 @@ impl Stages {
             Kind::Assemble,
             limits::KERNEL,
         );
-        let vault = vaulted.then(|| next(vault_named(dyndns, node), Kind::Assemble, limits::VAULT));
+        let programs = (!programs.is_empty()).then(|| {
+            next(
+                &format!("Install atomos's programs: {}", programs.join(", ")),
+                Kind::Assemble,
+                limits::PROGRAMS,
+            )
+        });
+        let vault = vaulted.then(|| next("Install the vault", Kind::Assemble, limits::VAULT));
         let [audit, inventory, tooling, pack, boot, outputs] = [
             (
                 "Audit root filesystem for shipping",
@@ -277,6 +289,7 @@ impl Stages {
                 downloads,
                 steps,
                 kernel,
+                programs,
                 vault,
                 audit,
                 inventory,
@@ -308,20 +321,6 @@ impl Stages {
     /// Where each stage is among them.
     pub(crate) fn at(&self) -> &At {
         &self.at
-    }
-}
-
-/// The stage that puts the vault and the keyring in, named for what comes
-/// with them: `atomos-dyndns`, whose secret the keyring gives it, and
-/// `atomos-node`, whose certificate it gives it.
-fn vault_named(dyndns: bool, node: bool) -> &'static str {
-    match (dyndns, node) {
-        (true, true) => {
-            "Install the vault, the keyring that opens it, atomos-dyndns and atomos-node"
-        }
-        (true, false) => "Install the vault, the keyring that opens it and atomos-dyndns",
-        (false, true) => "Install the vault, the keyring that opens it and atomos-node",
-        (false, false) => "Install the vault and the keyring that opens it",
     }
 }
 

@@ -104,15 +104,7 @@ pub(crate) fn command(
     let into = install::written_beside(arguments.cache.as_ref())?.join(name);
     let building = crate::program::Where {
         output: Some(&into),
-        init: arguments.init.as_ref(),
-        keyring: arguments.keyring.as_ref(),
-        dyndns: arguments.dyndns.as_ref(),
-        node: arguments.node.as_ref(),
-        pools: arguments.pools.as_ref(),
-        update: arguments.update.as_ref(),
-        threats: arguments.threats.as_ref(),
-        ingress: arguments.ingress.as_ref(),
-        reflect: arguments.reflect.as_ref(),
+        programs: crate::program::given(&arguments.programs)?,
         manual: arguments.manual.as_ref(),
         desktop: arguments.desktop.as_ref(),
         cache: arguments.cache.as_ref(),
@@ -1519,21 +1511,23 @@ mod tests {
         let keys = project.keys();
         let settings = project.at.join("nowhere.settings.yaml");
         let into = project.at.join("built");
-        // The keyring a machine whose vault opens at boot carries, read
-        // before anything else: a stand-in, as the build stops first -- a
-        // static program for x86-64 with nothing in it, its header alone.
-        let keyring = project.at.join("atomos-keyring");
+        // The programs its modules run -- the keyring of a vault that opens
+        // at boot among them -- read before anything else: one stand-in for
+        // each, as the build stops first -- a static program for x86-64
+        // with nothing in it, its header alone.
+        let program = project.at.join("a-program");
         let mut header = vec![0u8; 64];
         header[..8].copy_from_slice(b"\x7fELF\x02\x01\x01\x00");
         header[0x10] = 2;
         header[0x12] = 62;
         header[0x36] = 56;
-        std::fs::write(&keyring, header).expect("written");
+        std::fs::write(&program, header).expect("written");
+        let every = crate::program::every_program_at(&program);
         let building = crate::program::Where {
             output: Some(&into),
             settings: Some(&settings),
             keys: Some(&keys),
-            keyring: Some(&keyring),
+            programs: crate::program::Given(&every),
             ..crate::program::Where::default()
         };
         let refused = published(

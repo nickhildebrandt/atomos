@@ -108,6 +108,7 @@ members = [
     "crates/atomos-graph",
     "crates/atomos-composition",
     "crates/atomos-kernel-modules",
+    "crates/atomos-programs",
     "crates/atomos-location",
     "crates/atomos-peer",
     "crates/atomos-permissions",
@@ -496,6 +497,7 @@ atomos-varlink = { path = "crates/atomos-varlink", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
+atomos-programs = { path = "crates/atomos-programs", version = "0.1.0" }
 atomos-motion = { path = "crates/atomos-motion", version = "0.1.0" }
 atomos-palette = { path = "crates/atomos-palette", version = "0.1.0" }
 atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }

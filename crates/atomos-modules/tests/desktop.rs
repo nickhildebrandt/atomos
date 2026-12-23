@@ -222,7 +222,7 @@ fn every_unit_a_desktop_image_lays_for_a_person_s_manager_is_the_image_s_own() {
 
 #[test]
 fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_baseline() {
-    use atomos_config::schema::desktop::COMPOSITOR;
+    let compositor = atomos_programs::COMPOSITOR.path;
 
     let image = build(&desktop(""), &Recording::default());
     let unit = text(&image, "/etc/systemd/system/atomos-desktop.service");
@@ -235,7 +235,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // The bus's address too, the socket bound in where PAM's is hidden.
         &format!(
             "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop \
-             DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus {COMPOSITOR}\n"
+             DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus {compositor}\n"
         ),
         // Of ada's runtime directory, the socket of her bus alone, by her
         // account's id: what the compositor's privileged interfaces are
@@ -302,7 +302,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
 
 #[test]
 fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_compositor_serves() {
-    use atomos_config::schema::desktop::{APPS, SCHEMAS};
+    use atomos_config::schema::desktop::SCHEMAS;
 
     let image = build(&desktop(""), &Recording::default());
     let environment = text(&image, "/etc/environment.d/60-atomos-desktop.conf");
@@ -332,19 +332,23 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
     // ordered after the apps it wants, and with an order to the graphical
     // session as well, systemd breaks the cycle by dropping the apps.
     assert!(!target.contains("Before="), "{target}");
-    for app in APPS {
-        let unit = format!("app-{}.service", app.identifier);
+    let apps = atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App);
+    for app in apps {
+        let identifier = app.identifier.expect("an identifier");
+        let unit = format!("app-{identifier}.service");
         assert!(target.contains(&unit), "{unit} in {target}");
         // Under /usr, which only the image writes: a service judging an
         // app by its unit takes the unit's file for the image's (R22.35).
         let service = text(&image, &format!("/usr/lib/systemd/user/{unit}"));
         for line in [
-            format!("ExecStart=/usr/bin/{}\n", app.program),
+            format!("ExecStart=/usr/bin/{}\n", app.name),
             "ConditionUser=ada\n".to_owned(),
             "PartOf=graphical-session.target\n".to_owned(),
             // A D-Bus service of its identifier, which the bus starts for
             // a launcher (decision 0239).
-            format!("Type=dbus\nBusName={}\n", app.identifier),
+            format!("Type=dbus\nBusName={identifier}\n"),
             "Slice=app.slice\n".to_owned(),
             "Restart=always\nRestartSec=2s\n".to_owned(),
             // All an unprivileged service manager can lay on it.
@@ -362,13 +366,12 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
         // The session bus starts the app for its name by that unit.
         let bus_file = text(
             &image,
-            &format!("/usr/share/dbus-1/services/{}.service", app.identifier),
+            &format!("/usr/share/dbus-1/services/{identifier}.service"),
         );
         assert!(
             bus_file.ends_with(&format!(
-                "[D-BUS Service]\nName={0}\nExec=/bin/false\n\
-                 SystemdService=app-{0}.service\n",
-                app.identifier
+                "[D-BUS Service]\nName={identifier}\nExec=/bin/false\n\
+                 SystemdService=app-{identifier}.service\n"
             )),
             "{bus_file}"
         );

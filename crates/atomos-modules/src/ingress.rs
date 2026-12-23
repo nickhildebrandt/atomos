@@ -95,7 +95,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::facility::{Facility, Made, Package, recipe};
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
@@ -191,6 +191,20 @@ impl Module for Ingress {
         // packages are, the account made as every account is, and the units
         // written through the unit module.
         &[apt::ID, account::ID, systemd::ID]
+    }
+
+    /// `atomos-ingress`, everyone's to run.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::INGRESS,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a machine with an interface to attach the XDP program to
+    /// (decision 0086): the condition its units are written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        !atomos_config::ingress::attachments(config).is_empty()
     }
 
     /// One step, on a machine with an interface to attach to.

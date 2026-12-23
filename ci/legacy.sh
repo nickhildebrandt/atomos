@@ -1377,7 +1377,7 @@ check_dependency_direction() {
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
         # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-programs"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1403,7 +1403,7 @@ check_dependency_direction() {
         # the prober asks it (decision 0288): a leaf both sides reach.
         # And a kernel module's name as kmod compares one, which the module
         # blocklist is held to (roadmap M15.71, M4.144): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules atomos-programs"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1426,10 +1426,10 @@ check_dependency_direction() {
         # And Debian's own formats -- the archive's index and release file,
         # relationships, versions, dpkg's status, a package's members --
         # read by the one reader of each (decision 0273).
-        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules"
+        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules atomos-programs"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
-        "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
+        "atomos-modulekit: atomos-accounts atomos-config atomos-graph atomos-programs"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and a
         # moment as a record writes it and the store's name for the scan's
@@ -1459,7 +1459,7 @@ check_dependency_direction() {
         # one reader of the account databases (decision 0290).
         # And the bus name the realtime grant owns, which its policy and
         # activation file name (decision 0253).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules atomos-programs"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1571,7 +1571,7 @@ check_dependency_direction() {
         # of its clients and Kea's reader of what it protects (decision
         # 0086): what each says, and its version; nothing from the build
         # side.
-        "atomos-ingress: atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process"
+        "atomos-ingress: atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-programs"
         # The journal's shipper, the agent every machine runs (Q-366, roadmap
         # M7.5): the HTTPS client it ships over with the machine's
         # certificate, the policy's TLS, the journal's reader of its files,
@@ -1746,7 +1746,7 @@ check_dependency_direction() {
         # The Wayland protocols' code generated from its pins and updated
         # from a release's tarball, read by the archive reader (roadmap
         # M22.74). Nothing depends on it.
-        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png atomos-wayland-scanner atomos-archive"
+        "atomos-manual-build: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml atomos-error atomos-gettext atomos-jinja atomos-png atomos-wayland-scanner atomos-archive atomos-programs"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -1827,7 +1827,7 @@ check_dependency_direction() {
         # sockets bound to their cards, one loop, its table the build's.
         "atomos-reflect: atomos-dns atomos-error atomos-event-loop atomos-journal atomos-mdns atomos-syscall atomos-syscall-process atomos-version"
         "atomos-usb: atomos-syscall atomos-syscall-process"
-        "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-usb atomos-varlink atomos-version"
+        "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-usb atomos-varlink atomos-version atomos-programs"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): an error said as one line (§5d rule 39), in a leaf every
         # crate may reach and the CI's driver reaches without the product
@@ -1913,6 +1913,13 @@ check_dependency_direction() {
         # every program does, through atomos-error (§5d rule 39).
         "atomos-version: atomos-revision atomos-error"
         "atomos-revision:"
+        # atomos's own programs, each declared once with its crate, and the
+        # one table derived from the workspace's manifests (decision 0264
+        # point 2: below a root nothing is listed by hand): who starts each
+        # and so where it lives, the data it carries, what it needs. A leaf,
+        # so that every program may link it -- the desktop's GPL ones too
+        # (§11) -- and the reader of the manifests only its test's.
+        "atomos-programs:"
         # The one place atomos's own code chooses cryptography (decision
         # 0074): a leaf every crate but PID 1 may reach, and which reaches
         # nothing of this project but atomos-error, the leaf whose one form
@@ -2015,8 +2022,8 @@ check_dependency_direction() {
         # kernel's interface, which checks a frame's sealed memory; the
         # helper on the client's protocol, which it answers, on the same
         # reader, which it runs, and on the confinement it lays.
-        "atomos-picture: atomos-confinement atomos-image-viewer-model atomos-syscall atomos-syscall-process"
-        "atomos-picture-loader: atomos-confinement atomos-image-viewer-model atomos-picture atomos-syscall"
+        "atomos-picture: atomos-confinement atomos-image-viewer-model atomos-syscall atomos-syscall-process atomos-programs"
+        "atomos-picture-loader: atomos-confinement atomos-image-viewer-model atomos-picture atomos-syscall atomos-version"
         # The tar and ZIP formats, read and written by atomos itself
         # (decision 0135): a leaf, depending on nothing of this project, so
         # that every reader of an archive -- the Archive Manager's reader,
@@ -2040,8 +2047,8 @@ check_dependency_direction() {
         # the model and the desktop kit, never on the helper.
         "atomos-archive-encoder:"
         "atomos-archive-manager-model: atomos-confinement atomos-syscall atomos-archive atomos-archive-encoder atomos-matching atomos-syscall-process"
-        "atomos-archive-reader: atomos-archive atomos-archive-manager-model atomos-confinement atomos-error atomos-syscall"
-        "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
+        "atomos-archive-reader: atomos-archive atomos-archive-manager-model atomos-confinement atomos-error atomos-syscall atomos-version"
+        "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error atomos-programs"
         # The compositor (decision 0112): Mesa behind the graphics exception
         # crate, on the kernel's interface alone, which asks a client's
         # DMA-BUF what it is and how long before EGL imports it (decision
@@ -2057,7 +2064,7 @@ check_dependency_direction() {
         "atomos-graphics: atomos-syscall"
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
         "atomos-wayland: atomos-cryptography atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
-        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-palette atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer atomos-kiosk-options"
+        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-palette atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer atomos-kiosk-options atomos-programs atomos-version"
         # The Wayland protocols' code, checked in (roadmap M22.74): the
         # generator adopted from wayland-scanner, its pins read as every
         # YAML file of the project is and their XML held to its SHA-256;
@@ -2143,8 +2150,8 @@ check_dependency_direction() {
         # protocol it speaks, and on the confinement it lays; the program
         # GPL as it ports GNOME Files, on the desktop kit.
         "atomos-files-model: atomos-confinement atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
-        "atomos-files-thumbnailer: atomos-confinement atomos-files-model"
-        "atomos-files: atomos-activation atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
+        "atomos-files-thumbnailer: atomos-confinement atomos-files-model atomos-version"
+        "atomos-files: atomos-activation atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-programs"
         # The Console (roadmap M22.24): the model on nothing of this
         # project; the host's service, which starts the person's shell
         # outside the app's sandbox, on the model, the D-Bus client of the
@@ -2155,7 +2162,7 @@ check_dependency_direction() {
         # program on the model and the kit -- never on the service, which
         # it reaches over the session bus.
         "atomos-console-model:"
-        "atomos-console-host: atomos-console-model atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process"
+        "atomos-console-host: atomos-console-model atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-version"
         "atomos-console: atomos-console-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-syscall atomos-version"
         # The Camera: the model on the desktop's message type alone, the
         # program GPL as it ports GNOME Camera, on the desktop kit; its
@@ -2176,7 +2183,7 @@ check_dependency_direction() {
         # agent, on the desktop kit, the peer's session (decision 0216), the
         # journal and the kernel's interface for its own user and signals.
         "atomos-polkit-agent-model: atomos-accounts atomos-gettext atomos-secret"
-        "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process atomos-secret"
+        "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process atomos-secret atomos-version"
         "atomos-greeter-model: atomos-gettext"
         "atomos-greeter: atomos-desktop-kit atomos-error atomos-gettext atomos-greeter-model atomos-journal atomos-login-client atomos-shell-model atomos-syscall-process atomos-version"
         "atomos-login-client: atomos-desktop-kit atomos-greeter-model atomos-secret atomos-syscall atomos-varlink"
@@ -6740,18 +6747,23 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|realtime|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service|reflect)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|node|wake|realtime|console-host|search-feed|portal|settingsd|reflect)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
-    # The notification daemon is one as well, linking no kit: its version and
-    # its journal lines are written in its main.rs alone.
+    # The notification daemon is one as well, linking no kit: its journal
+    # lines are written in its main.rs alone.
     exempt="$exempt|^crates/atomos-notifications/src/main\\.rs\$"
     # The hardware test harness's program (decision 0263) answers the unit
     # and the controller that started it on a machine under test -- a JSON
     # line on its standard output, a word to standard error -- as the test
     # daemon answers its serial line, never a person; in its main.rs alone.
     exempt="$exempt|^crates/atomos-hardware-harness/src/main\\.rs\$"
+    # And the one line every program says to `--version` (decision 0068):
+    # atomos_version::answered, in its lib.rs alone, which every program
+    # calls rather than printing it itself -- so a program whose one line
+    # was its version is on no list here.
+    exempt="$exempt|^crates/atomos-version/src/lib\\.rs\$"
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0

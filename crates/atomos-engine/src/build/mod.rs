@@ -232,54 +232,24 @@ pub enum Error {
     #[error(transparent)]
     Output(#[from] crate::outputs::Error),
 
-    /// The vault and the keyring could not be put into the image.
-    #[error("putting the vault and the keyring into the image: {0}")]
+    /// The vault could not be put into the image.
+    #[error("putting the vault into the image: {0}")]
     Vault(Box<rootfs::Error>),
-    /// `atomos-pools` could not be put where the unit that creates a pool
-    /// runs it (Q-370).
-    #[error("putting atomos-pools into the image, which creates its pools: {0}")]
-    Checker(Box<rootfs::Error>),
 
-    /// The configuration has a pool and the build was handed no
-    /// `atomos-pools` to create it with, or the build was handed one for a
-    /// configuration that has none.
+    /// A program of atomos's own could not be put where the table of
+    /// programs places it ([`atomos_programs::Program::path`]).
+    #[error("putting {0} into the image: {1}")]
+    ProgramLaid(&'static str, Box<rootfs::Error>),
+
+    /// A module the configuration turns on runs a program of atomos's own
+    /// ([`atomos_modulekit::module::Module::runs`]) and the build was handed
+    /// none of that name, or the build was handed a program no module runs.
     #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "has a pool" } else { "has no pool" },
-        if *.0 { "no atomos-pools for it" } else { "an atomos-pools for it" }
+        "{}, and the build was handed {}",
+        if *.1 { format!("the configuration runs {}", .0) } else { format!("the configuration runs no {}", .0) },
+        if *.1 { "none" } else { "one" }
     )]
-    Pools(bool),
-
-    /// `atomos-update` could not be put where the units that update the
-    /// machine run it (decision 0067).
-    #[error("putting atomos-update into the image, which writes its updates: {0}")]
-    Updater(Box<rootfs::Error>),
-
-    /// The project admits an administrator, who signs and pushes the
-    /// machine's versions (decision 0098), and the build was handed no
-    /// `atomos-update` to take them with, or the build was handed one for a
-    /// machine that takes none.
-    #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "takes the versions an administrator pushes" } else { "takes no updates" },
-        if *.0 { "no atomos-update for it" } else { "an atomos-update for it" }
-    )]
-    Update(bool),
-
-    /// `atomos-feeds` could not be put where the unit that fetches the
-    /// DNS threat feeds runs it (decision 0089).
-    #[error("putting atomos-feeds into the image, which fetches its DNS threat feeds: {0}")]
-    Fetcher(Box<rootfs::Error>),
-
-    /// The configuration fetches feeds and the build was handed no
-    /// `atomos-feeds` to fetch them with, or the build was handed one for a
-    /// configuration that fetches none.
-    #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "fetches feeds" } else { "fetches no feeds" },
-        if *.0 { "no atomos-feeds for it" } else { "an atomos-feeds for it" }
-    )]
-    Threats(bool),
+    Program(String, bool),
 
     /// The project admits an administrator, who signs and pushes the
     /// machine's versions, and the build was handed nothing to sign the
@@ -300,36 +270,6 @@ pub enum Error {
     /// 0078).
     #[error("signing the manifest that proves the version")]
     Proof(#[source] crate::proof::Error),
-
-    /// `atomos-ingress` could not be put where the unit that loads the XDP
-    /// program runs it (decision 0086).
-    #[error("putting atomos-ingress into the image, which loads its XDP program: {0}")]
-    IngressLaid(Box<rootfs::Error>),
-
-    /// The configuration has an interface to attach the XDP program to and
-    /// the build was handed no `atomos-ingress` to load it with, or the build
-    /// was handed one for a configuration that has none.
-    #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "attaches the XDP program to its interfaces" } else { "attaches no XDP program" },
-        if *.0 { "no atomos-ingress for it" } else { "an atomos-ingress for it" }
-    )]
-    Ingress(bool),
-
-    /// `atomos-reflect` could not be put where the units that reflect
-    /// multicast DNS and SSDP run it (roadmap M5.68).
-    #[error("putting atomos-reflect into the image, which reflects mDNS and SSDP: {0}")]
-    ReflectLaid(Box<rootfs::Error>),
-
-    /// The configuration reflects mDNS and SSDP between its networks and the
-    /// build was handed no `atomos-reflect` to do it with, or the build was
-    /// handed one for a configuration that reflects nothing.
-    #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "reflects mDNS and SSDP between its networks" } else { "reflects nothing" },
-        if *.0 { "no atomos-reflect for it" } else { "an atomos-reflect for it" }
-    )]
-    Reflect(bool),
 
     /// The atomos Manual could not be laid where every app's Help opens
     /// it (M12.16).
@@ -365,33 +305,13 @@ pub enum Error {
     )]
     Desktop(bool),
 
-    /// The configuration keeps its domain by `DynDNS` and the build was handed
-    /// no `atomos-dyndns` to keep it with, or the build was handed one for a
-    /// configuration that does not.
-    #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "keeps its domain by DynDNS" } else { "has no dyndns block" },
-        if *.0 { "no atomos-dyndns for it" } else { "an atomos-dyndns for it" }
-    )]
-    Dyndns(bool),
-
-    /// The configuration ships its journal to the project's telemetry
-    /// receiver and the build was handed no `atomos-node` to ship it with,
-    /// or the build was handed one for a configuration that does not.
-    #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "ships its journal" } else { "ships no journal" },
-        if *.0 { "no atomos-node for it" } else { "an atomos-node for it" }
-    )]
-    Node(bool),
-
     /// The configuration has a vault, which opens at boot, and the build was
     /// handed no vault to carry; or the build was handed one for a
     /// configuration with none.
     #[error(
         "the configuration's vault {}, and the build was handed {}",
         if *.0 { "opens at boot" } else { "is not there" },
-        if *.0 { "no vault or keyring for it" } else { "a vault and a keyring for it" }
+        if *.0 { "no vault for it" } else { "a vault for it" }
     )]
     Vaulting(bool),
 
@@ -425,27 +345,13 @@ pub enum Error {
 pub struct Delivery<'a> {
     /// The program that becomes PID 1 inside the image.
     pub init: &'a [u8],
-    /// `atomos-pools`, which creates the pools, for a configuration that has
-    /// one (Q-370).
-    pub pools: Option<&'a [u8]>,
-    /// `atomos-update`, which writes a newer version into the free slot, for
-    /// a machine of a project that admits an administrator, who signs and
-    /// pushes its versions (decisions 0067 and 0098).
-    pub update: Option<&'a [u8]>,
-    /// `atomos-feeds`, which fetches the DNS threat feeds, for a machine
-    /// whose resolver asks upstream (decision 0089).
-    pub threats: Option<&'a [u8]>,
+    /// The programs of atomos's own the configuration's modules run
+    /// ([`atomos_modulekit::registry::Registry::runs`]), by name: each laid
+    /// where the table of programs places it, and none other.
+    pub programs: &'a deliver::Programs,
     /// What signs the manifest that proves the version, for a machine that
     /// takes updates: no UKI is laid without it (decision 0078).
     pub prover: Option<&'a dyn crate::proof::Prover>,
-    /// `atomos-ingress`, which loads, pins and attaches the XDP ingress
-    /// program, for a machine with an interface to attach it to (decision
-    /// 0086).
-    pub ingress: Option<&'a [u8]>,
-    /// `atomos-reflect`, which reflects multicast DNS and SSDP one way
-    /// along the firewall's allowances, for a machine that reflects
-    /// anything between the networks it provides (roadmap M5.68).
-    pub reflect: Option<&'a [u8]>,
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page (M12.16, Q-465).
     pub manual: Option<&'a crate::manual::Manual>,
@@ -456,9 +362,10 @@ pub struct Delivery<'a> {
     /// release wrote beside it ([`crate::sbom::crates`]): what the record
     /// and the bill of materials name beneath each program the image holds.
     pub crates: &'a crate::sbom::crates::Lists,
-    /// The vault and the keyring, for a configuration whose vault opens at boot
-    /// (Q-115).
-    pub vault: Option<deliver::Vaulted<'a>>,
+    /// The vault as it was written -- every entry sealed, and only the names
+    /// in the clear (decision 0012) -- for a configuration whose vault opens
+    /// at boot (Q-115).
+    pub vault: Option<&'a str>,
     /// The variables the configuration was rendered with, for the record.
     pub variables: &'a [crate::variables::Filled],
     /// The machine's file, as its reader names it: where a finding that
@@ -496,29 +403,21 @@ impl std::fmt::Debug for Delivery<'_> {
             .debug_struct("Delivery")
             .field("init", &format_args!("{} bytes", self.init.len()))
             .field(
-                "pools",
-                &format_args!("{} bytes", self.pools.map_or(0, <[u8]>::len)),
-            )
-            .field(
-                "update",
-                &format_args!("{} bytes", self.update.map_or(0, <[u8]>::len)),
-            )
-            .field(
-                "threats",
-                &format_args!("{} bytes", self.threats.map_or(0, <[u8]>::len)),
-            )
-            .field(
-                "ingress",
-                &format_args!("{} bytes", self.ingress.map_or(0, <[u8]>::len)),
-            )
-            .field(
-                "reflect",
-                &format_args!("{} bytes", self.reflect.map_or(0, <[u8]>::len)),
+                "programs",
+                &self
+                    .programs
+                    .iter()
+                    .map(|(name, bytes)| format!("{name}: {} bytes", bytes.len()))
+                    .collect::<Vec<_>>(),
             )
             .field("manual", &self.manual)
             .field("desktop", &self.desktop)
             .field("crates", &self.crates.keys().collect::<Vec<_>>())
-            .field("vault", &self.vault)
+            // By size: the vault's names are its own business.
+            .field(
+                "vault",
+                &self.vault.map(|vault| format!("{} bytes", vault.len())),
+            )
             .field("prover", &self.prover.is_some())
             .field("variables", &self.variables)
             .field("commit", &self.commit)
@@ -550,6 +449,9 @@ pub struct Prepared {
     /// its builds share: one of a scheduler of the build's own where none is
     /// given.
     pub(crate) fetcher: Option<atomos_oci::fetch::Fetcher>,
+    /// The programs of atomos's own the configuration's modules run
+    /// ([`Registry::runs`]), by name: what the stage that lays them names.
+    pub(crate) programs: Vec<&'static str>,
 }
 
 impl Prepared {
@@ -583,14 +485,7 @@ impl Prepared {
     /// says to its [`Progress`] as it goes.
     #[must_use]
     pub fn stages(&self, config: &Config) -> Stages {
-        Stages::of(
-            &self.plan,
-            (
-                config.vault.is_some(),
-                config.keeps_its_domain(),
-                config.ships_its_journal(),
-            ),
-        )
+        Stages::of(&self.plan, (&self.programs, config.vault.is_some()))
     }
 }
 
@@ -627,6 +522,11 @@ pub fn prepare(
         recorded: None,
         locking: None,
         fetcher: None,
+        programs: registry
+            .runs(config)
+            .iter()
+            .map(|run| run.program.name)
+            .collect(),
     })
 }
 
@@ -716,7 +616,7 @@ fn held(
         deliver::take_the_kernel(&mut assembled.rootfs).map_err(Error::from)
     })?;
 
-    fit_out(config, &mut assembled.rootfs, delivery, at)?;
+    fit_out((config, registry), &mut assembled.rootfs, delivery, at)?;
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
@@ -1279,24 +1179,21 @@ fn codename(rootfs: &Rootfs) -> String {
 }
 
 /// What goes into the image once its steps have run and its kernel is out:
-/// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
-/// administrator pushes versions to, `atomos-feeds`, for one that fetches
-/// feeds, `atomos-ingress`, for one with an interface to attach the XDP program
-/// to, `atomos-reflect`, for one that reflects mDNS and SSDP between the
-/// networks it provides, the atomos Manual and the atomos Desktop -- the Clocks' alarms among
-/// its programs -- for one with a desktop session, and the vault and the
-/// keyring, for a vault that opens at boot.
+/// the programs of atomos's own its modules run ([`programs_laid`]), the
+/// atomos Manual and the atomos Desktop -- the Clocks' alarms among its
+/// programs -- for one with a desktop session, and the vault, for a vault
+/// that opens at boot.
 fn fit_out(
-    config: &Config,
+    (config, registry): (&Config, &Registry),
     rootfs: &mut Rootfs,
     delivery: &Delivery<'_>,
     at: &progress::At,
 ) -> Result<(), Error> {
-    checker_written(config, rootfs, delivery.pools)?;
-    crate::updater::written(config, rootfs, delivery.update)?;
-    crate::fetcher::written(config, rootfs, delivery.threats)?;
-    crate::ingress::written(config, rootfs, delivery.ingress)?;
-    crate::reflect::written(config, rootfs, delivery.reflect)?;
+    let mut laid = || programs_laid(config, registry, rootfs, delivery.programs);
+    match at.programs {
+        Some(stage) => progress::stage(delivery.progress, stage, laid)?,
+        None => laid()?,
+    }
     crate::manual::written(config, rootfs, delivery.manual)?;
     crate::desktop::written(config, rootfs, delivery.desktop)?;
     crate::desktop::consoles_written(config, rootfs, delivery.init)?;
@@ -1309,76 +1206,51 @@ fn fit_out(
     }
 }
 
-/// `atomos-pools` written where the unit that creates a pool asks it
-/// whether every member is there and empty (Q-370), for a machine with a
-/// pool: as root's alone to run, and linked against the image's own
-/// libraries (decision 0039), or the build stops here rather than the
-/// machine at its first start. Nothing for a machine without one; a program
-/// handed for the one and missing for the other is the caller's mistake,
+/// Every program of atomos's own the configuration's modules run
+/// ([`Registry::runs`]) written where the table of programs places it, with
+/// the mode its module gives it, and linked against the image's own
+/// libraries (decision 0039) -- or the build stops here rather than the
+/// machine at its first start. A program a module runs and the build was
+/// not handed, or one handed that no module runs, is the caller's mistake,
 /// said.
-fn checker_written(
+fn programs_laid(
     config: &Config,
+    registry: &Registry,
     rootfs: &mut Rootfs,
-    pools: Option<&[u8]>,
+    handed: &deliver::Programs,
 ) -> Result<(), Error> {
-    let program = match (config.is_persistent(), pools) {
-        (true, Some(program)) => program,
-        (false, None) => return Ok(()),
-        (has, _) => return Err(Error::Pools(has)),
-    };
-    deliver::loadable(rootfs, program, "atomos-pools")?;
-    rootfs
-        .write(atomos_config::schema::storage::CHECKER, program, 0o700)
-        .map_err(|error| Error::Checker(Box::new(error)))
+    let runs = registry.runs(config);
+    if let Some(name) = handed
+        .keys()
+        .find(|name| !runs.iter().any(|run| run.program.name == name.as_str()))
+    {
+        return Err(Error::Program(name.clone(), false));
+    }
+    for run in runs {
+        let name = run.program.name;
+        let program = handed
+            .get(name)
+            .ok_or_else(|| Error::Program(name.to_owned(), true))?;
+        deliver::loadable(rootfs, program, name)?;
+        rootfs
+            .write(run.program.path, program, run.mode)
+            .map_err(|error| Error::ProgramLaid(name, Box::new(error)))?;
+    }
+    Ok(())
 }
 
-/// Puts the vault into the image, with the keyring that opens it at boot
-/// (Q-115) and the programs it gives a secret to; the `keyring` module
-/// writes the units that run it.
-fn fit_the_vault(
-    config: &Config,
-    rootfs: &mut Rootfs,
-    vaulted: deliver::Vaulted<'_>,
-) -> Result<(), Error> {
-    let tree = |error: rootfs::Error| Error::Vault(Box::new(error));
+/// Puts the vault into the image, which the keyring opens at boot (Q-115):
+/// the keyring is a program the `keyring` module runs ([`programs_laid`]),
+/// and that module writes the units that run it.
+fn fit_the_vault(config: &Config, rootfs: &mut Rootfs, vault: &str) -> Result<(), Error> {
     if config.vault.is_none() {
         return Err(Error::Vaulting(false));
-    }
-    // Linked against the image's own libraries (decision 0039): the image has
-    // them, or the build stops here rather than the machine at boot.
-    deliver::loadable(rootfs, vaulted.keyring, "atomos-keyring")?;
-    rootfs
-        .write(KEYRING, vaulted.keyring, 0o755)
-        .map_err(tree)?;
-    // The program that keeps the domain, whose secret the keyring gives it.
-    match (vaulted.dyndns, config.keeps_its_domain()) {
-        (Some(program), true) => {
-            deliver::loadable(rootfs, program, "atomos-dyndns")?;
-            rootfs
-                .write(atomos_config::schema::dyndns::PROGRAM, program, 0o755)
-                .map_err(tree)?;
-        }
-        (None, false) => {}
-        (_, keeps) => return Err(Error::Dyndns(keeps)),
-    }
-    // The program that ships the journal, whose certificate the keyring
-    // gives it.
-    match (vaulted.node, config.ships_its_journal()) {
-        (Some(program), true) => {
-            deliver::loadable(rootfs, program, "atomos-node")?;
-            rootfs
-                .write(atomos_config::schema::telemetry::PROGRAM, program, 0o755)
-                .map_err(tree)?;
-        }
-        (None, false) => {}
-        (_, ships) => return Err(Error::Node(ships)),
     }
     // Root's alone: the entries are sealed, and the names are nobody else's
     // business either.
     rootfs
-        .write(VAULT, vaulted.vault.as_bytes(), 0o600)
-        .map_err(tree)?;
-    Ok(())
+        .write(VAULT, vault.as_bytes(), 0o600)
+        .map_err(|error| Error::Vault(Box::new(error)))
 }
 
 /// What has to be said when a step that installs packages came from the cache
@@ -1403,9 +1275,6 @@ fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Optio
         )
     })
 }
-
-/// Where the image carries the keyring that opens the vault and holds it.
-const KEYRING: &str = atomos_config::schema::vault::PROGRAM;
 
 /// And the vault, as it was written.
 const VAULT: &str = atomos_config::schema::vault::CARRIED;
@@ -1920,34 +1789,67 @@ mod tests {
         }
     }
 
-    mod dyndns {
-        //! `atomos-dyndns`, put into the image with the vault whose keyring gives
-        //! it its secret -- and the build handed one when, and only when, the
-        //! configuration keeps its domain.
+    mod programs {
+        //! The programs of atomos's own the configuration's modules run, each
+        //! laid where the table of programs places it, with its module's
+        //! mode -- and the build handed one when, and only when, a module
+        //! runs it.
 
-        use atomos_config::schema::dyndns::PROGRAM;
+        use atomos_config::schema::Config;
+        use atomos_modulekit::build::Build;
+        use atomos_modulekit::material::Generated;
+        use atomos_modulekit::module::{Error as Refused, Module, Runs};
+        use atomos_modulekit::registry::Registry;
         use atomos_modulekit::rootfs::Rootfs;
+        use atomos_modulekit::step::Step;
+        use atomos_programs::POOLS;
 
-        use crate::build::{Error, deliver, fit_the_vault};
+        use crate::build::{Error, deliver, programs_laid};
 
-        /// The project of a machine that keeps its domain: the domain, and
-        /// the uplink the record points at.
-        const KEPT: &str = "domain: office.example.com\nnetworks:\n  - name: wan\n    \
-         internet: exposed\n";
+        const POOLED: &str = "pools:\n  - name: data\n    disks: 1\n    \
+                              mirrored: false\n    datasets:\n      - name: srv\n        \
+                              path: /srv\n";
 
-        const KEEPING: &str = "networks:\n  - network: wan\nvault:\n  unlock: passphrase\n\
-         dyndns:\n  rfc2136: ns1.example.net\n  \
-         key_name: office-update.example.net\n  key: vault:tsig\n";
+        /// A module that runs `atomos-pools` for a machine with a pool, root's
+        /// alone, as the storage module does, and does nothing else.
+        struct Pooling;
 
-        /// The machine `gw` whose file is `source`, in the project whose
-        /// blocks are `blocks`.
-        fn on(blocks: &str, source: &str) -> atomos_config::schema::Config {
-            atomos_config::recommended::on(blocks, source).expect("the machine assembles")
+        impl Module for Pooling {
+            fn id(&self) -> &'static str {
+                "pooling"
+            }
+
+            fn cache_epoch(&self) -> u64 {
+                1
+            }
+
+            fn installs_packages(&self) -> bool {
+                false
+            }
+
+            fn programs(&self) -> &'static [Runs] {
+                &[Runs {
+                    program: &POOLS,
+                    mode: 0o700,
+                }]
+            }
+
+            fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+                config.is_persistent()
+            }
+
+            fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Refused> {
+                Ok(Vec::new())
+            }
+
+            fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Refused> {
+                Ok(())
+            }
         }
 
         /// A program that needs nothing to start, as far as anything asks: a
         /// 64-bit ELF for x86-64 with no program headers.
-        pub(super) fn program() -> Vec<u8> {
+        fn program() -> Vec<u8> {
             let mut out = vec![0u8; 0x40];
             out[..4].copy_from_slice(b"\x7fELF");
             out[4] = 2;
@@ -1959,181 +1861,135 @@ mod tests {
             out
         }
 
-        fn fitted(source: &str, dyndns: Option<&[u8]>) -> Result<Rootfs, Error> {
-            fitted_with(KEPT, source, (dyndns, None))
-        }
-
-        /// The vault of the machine `source` of the project `blocks` fitted,
-        /// with `atomos-dyndns` and `atomos-node` where they are handed.
-        pub(super) fn fitted_with(
-            blocks: &str,
+        /// The machine `gw` of `source`, with the programs `handed` laid into
+        /// `rootfs`.
+        fn laid(
             source: &str,
-            (dyndns, node): (Option<&[u8]>, Option<&[u8]>),
+            handed: &[(&str, &[u8])],
+            mut rootfs: Rootfs,
         ) -> Result<Rootfs, Error> {
-            let config = on(blocks, source);
-            let mut rootfs = Rootfs::new();
-            fit_the_vault(
-                &config,
-                &mut rootfs,
-                deliver::Vaulted {
-                    keyring: &program(),
-                    dyndns,
-                    node,
-                    vault: "the vault",
-                },
-            )
-            .map(|()| rootfs)
-        }
-
-        #[test]
-        fn the_program_is_where_its_unit_runs_it_and_runs() {
-            let rootfs = fitted(KEEPING, Some(&program())).expect("fitted");
-            assert_eq!(rootfs.read(PROGRAM), Some(&program()[..]));
-            assert_eq!(
-                rootfs.entries().get(&PROGRAM[1..]).map(|entry| entry.mode),
-                Some(0o755)
-            );
-        }
-
-        #[test]
-        fn a_build_handed_the_wrong_programs_is_refused() {
-            assert!(matches!(fitted(KEEPING, None), Err(Error::Dyndns(true))));
-            // A vault that opens for a PPPoE password, and no domain kept.
-            let keeping_nothing = "networks:\n  - network: wan\n    pppoe:\n      \
-             username: atomos\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
-            assert!(matches!(
-                fitted(keeping_nothing, Some(&program())),
-                Err(Error::Dyndns(false))
-            ));
-            assert!(fitted(keeping_nothing, None).is_ok());
-        }
-    }
-
-    mod node {
-        //! `atomos-node`, put into the image with the vault whose keyring
-        //! gives it the machine's certificate -- and the build handed one
-        //! when, and only when, the machine ships its journal.
-
-        use atomos_config::schema::telemetry::PROGRAM;
-
-        use super::dyndns::{fitted_with, program};
-        use crate::build::Error;
-
-        /// A project that names a receiver.
-        const RECEIVED: &str = "domain: office.example.com\ntelemetry:\n  to: \
-                                https://telemetry.office.example.com:4318\nnetworks:\n  - \
-                                name: wan\n    internet: outbound\n";
-
-        /// Its machine, whose vault opens at boot.
-        const SHIPPING: &str = "networks:\n  - network: wan\nvault:\n  unlock: passphrase\n";
-
-        #[test]
-        fn the_program_is_where_its_unit_runs_it_and_runs() {
-            let rootfs = fitted_with(RECEIVED, SHIPPING, (None, Some(&program()))).expect("fitted");
-            assert_eq!(rootfs.read(PROGRAM), Some(&program()[..]));
-            assert_eq!(
-                rootfs.entries().get(&PROGRAM[1..]).map(|entry| entry.mode),
-                Some(0o755)
-            );
-        }
-
-        #[test]
-        fn a_build_handed_the_wrong_node_program_is_refused() {
-            let missing = fitted_with(RECEIVED, SHIPPING, (None, None)).expect_err("none");
-            assert!(matches!(missing, Error::Node(true)), "{missing:?}");
-            assert_eq!(
-                missing.to_string(),
-                "the configuration ships its journal, and the build was handed no atomos-node \
-                 for it"
-            );
-            // A vault that opens for a PPPoE password, and no receiver named.
-            let shipping_nothing = "networks:\n  - network: wan\n    pppoe:\n      \
-             username: atomos\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
-            let blocks = "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: \
-                          outbound\n";
-            let handed = fitted_with(blocks, shipping_nothing, (None, Some(&program())))
-                .expect_err("not shipping");
-            assert!(matches!(handed, Error::Node(false)), "{handed:?}");
-            assert_eq!(
-                handed.to_string(),
-                "the configuration ships no journal, and the build was handed an atomos-node \
-                 for it"
-            );
-            assert!(fitted_with(blocks, shipping_nothing, (None, None)).is_ok());
-            // One the image cannot run is refused before the machine starts.
-            assert!(matches!(
-                fitted_with(RECEIVED, SHIPPING, (None, Some(b"no program"))),
-                Err(Error::Deliver(_))
-            ));
-        }
-    }
-
-    mod checker {
-        //! `atomos-pools`, put into an image with a pool, where the unit that
-        //! creates the pool runs it (Q-370).
-
-        use atomos_config::schema::storage::CHECKER;
-        use atomos_modulekit::rootfs::Rootfs;
-
-        use crate::build::{Error, checker_written};
-
-        const POOLED: &str = "pools:\n  - name: data\n    disks: 1\n    \
-                              mirrored: false\n    datasets:\n      - name: srv\n        \
-                              path: /srv\n";
-
-        fn written(source: &str, pools: Option<&[u8]>) -> Result<Rootfs, Error> {
             let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", source)
                 .expect("it reads");
-            let mut rootfs = Rootfs::new();
-            checker_written(&config, &mut rootfs, pools).map(|()| rootfs)
+            let registry = Registry::new(vec![Box::new(Pooling)]).expect("one module");
+            let handed: deliver::Programs = handed
+                .iter()
+                .map(|(name, bytes)| ((*name).to_owned(), bytes.to_vec()))
+                .collect();
+            programs_laid(&config, &registry, &mut rootfs, &handed).map(|()| rootfs)
         }
 
         #[test]
-        fn a_machine_with_a_pool_carries_atomos_pools_for_root_alone() {
-            let program = super::dyndns::program();
-            let rootfs = written(POOLED, Some(&program)).expect("written");
-            assert_eq!(rootfs.read(CHECKER), Some(&program[..]));
+        fn a_program_a_module_runs_is_laid_where_the_table_places_it_with_its_mode() {
+            // Requirement: every program a module runs is in the image at
+            // its role's path, with its module's mode. Technique: a module
+            // that runs atomos-pools for a machine with a pool. Oracle: the
+            // table's path and the module's mode.
+            let program = program();
+            let rootfs = laid(POOLED, &[(POOLS.name, &program)], Rootfs::new()).expect("laid");
+            assert_eq!(rootfs.read(POOLS.path), Some(&program[..]));
             assert_eq!(
-                rootfs.entries().get(&CHECKER[1..]).map(|entry| entry.mode),
+                rootfs
+                    .entries()
+                    .get(&POOLS.path[1..])
+                    .map(|entry| entry.mode),
                 Some(0o700)
             );
-            // A machine without one carries nothing of it.
-            let rootfs = written("", None).expect("written");
-            assert_eq!(rootfs.read(CHECKER), None);
-            // One handed for the other, or none for a pool: said.
-            assert!(matches!(
-                written("", Some(&program)),
-                Err(Error::Pools(false))
-            ));
-            let missing = written(POOLED, None).expect_err("none handed");
-            assert!(matches!(missing, Error::Pools(true)), "{missing:?}");
+            // A machine without a pool, handed nothing: nothing to lay.
             assert_eq!(
-                missing.to_string(),
-                "the configuration has a pool, and the build was handed no atomos-pools for it"
+                laid("", &[], Rootfs::new()).expect("laid").entries().len(),
+                0
             );
         }
 
         #[test]
-        fn a_program_the_image_cannot_run_is_refused_before_the_machine_starts() {
+        fn a_build_handed_the_wrong_programs_is_refused_naming_the_program() {
+            // Requirement: the build is handed exactly the programs the
+            // modules run. Technique: equivalence classes -- one missing,
+            // one more. Oracle: the error and what it says.
+            let missing = laid(POOLED, &[], Rootfs::new()).expect_err("none handed");
+            assert!(
+                matches!(&missing, Error::Program(name, true) if name == POOLS.name),
+                "{missing:?}"
+            );
+            assert_eq!(
+                missing.to_string(),
+                "the configuration runs atomos-pools, and the build was handed none"
+            );
+            let more = laid("", &[(POOLS.name, &program())], Rootfs::new()).expect_err("one more");
+            assert!(
+                matches!(&more, Error::Program(name, false) if name == POOLS.name),
+                "{more:?}"
+            );
+            assert_eq!(
+                more.to_string(),
+                "the configuration runs no atomos-pools, and the build was handed one"
+            );
+        }
+
+        #[test]
+        fn a_program_the_image_cannot_take_is_refused_before_the_machine_starts() {
+            // Requirement: a program the image cannot run, or cannot hold
+            // where it goes, stops the build. Technique: bytes that are no
+            // program; a directory in the program's place. Oracle: the error.
             assert!(matches!(
-                written(POOLED, Some(b"no program")),
+                laid(POOLED, &[(POOLS.name, b"no program")], Rootfs::new()),
                 Err(Error::Deliver(_))
             ));
-            // A directory where it goes is said.
-            let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", POOLED)
-                .expect("it reads");
-            let mut rootfs = Rootfs::new();
-            rootfs
-                .directory(CHECKER, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+            let mut occupied = Rootfs::new();
+            occupied
+                .directory(POOLS.path, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
                 .expect("a directory");
-            let refused = checker_written(&config, &mut rootfs, Some(&super::dyndns::program()))
-                .expect_err("occupied");
-            assert!(matches!(refused, Error::Checker(_)), "{refused:?}");
+            let refused =
+                laid(POOLED, &[(POOLS.name, &program())], occupied).expect_err("occupied");
+            assert!(matches!(refused, Error::ProgramLaid(_, _)), "{refused:?}");
             assert!(
-                refused.to_string().contains("creates its pools"),
+                refused
+                    .to_string()
+                    .starts_with("putting atomos-pools into the image: "),
                 "{}",
                 atomos_error::said(&refused)
             );
+        }
+    }
+
+    mod vault {
+        //! The vault, put into an image whose vault opens at boot, root's
+        //! alone.
+
+        use atomos_modulekit::rootfs::Rootfs;
+
+        use crate::build::{Error, VAULT, fit_the_vault};
+
+        #[test]
+        fn the_vault_is_root_s_alone_and_refused_for_a_machine_without_one() {
+            // A vault that opens for a PPPoE password.
+            let config = atomos_config::recommended::on(
+                "networks:\n  - name: wan\n    internet: exposed\n",
+                "target: vm\nnetworks:\n  - network: wan\n    pppoe:\n      username: u\n      \
+                 password: vault:isp\nvault:\n  unlock: passphrase\n",
+            )
+            .expect("the machine assembles");
+            let mut rootfs = Rootfs::new();
+            fit_the_vault(&config, &mut rootfs, "the vault").expect("fitted");
+            assert_eq!(rootfs.read(VAULT), Some(&b"the vault"[..]));
+            assert_eq!(
+                rootfs.entries().get(&VAULT[1..]).map(|entry| entry.mode),
+                Some(0o600)
+            );
+            let bare =
+                atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+            assert!(matches!(
+                fit_the_vault(&bare, &mut Rootfs::new(), "the vault"),
+                Err(Error::Vaulting(false))
+            ));
+            let mut occupied = Rootfs::new();
+            occupied
+                .directory(VAULT, 0o700, atomos_modulekit::rootfs::Owner::ROOT)
+                .expect("a directory");
+            assert!(matches!(
+                fit_the_vault(&config, &mut occupied, "the vault"),
+                Err(Error::Vault(_))
+            ));
         }
     }
 

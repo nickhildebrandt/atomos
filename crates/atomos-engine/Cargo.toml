@@ -74,6 +74,9 @@ atomos-init = { workspace = true }
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
+# atomos's own programs, each where its role puts it, from the one
+# table derived from the workspace's manifests (decision 0264).
+atomos-programs = { workspace = true }
 # The keys a build makes or is handed -- SSH's, WireGuard's, Secure Boot's
 # and the PCR policy's private halves -- in the one box, wiped and never
 # printed (decision 0156).

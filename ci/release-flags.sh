@@ -161,43 +161,32 @@ release_manual() {
 
 # The atomos Desktop's programs, one a line: the package that builds it --
 # the program's name --, the directory, under the image's root, the
-# desktop's tree lays it in, and the cargo profile it is built with. Its
-# internal programs -- the compositor, the broker that wakes the machine,
-# the Clocks' alarm service, the Secret Service and the grant of realtime
-# scheduling -- in usr/lib/atomos, the helpers apps start -- Files's
-# thumbnailer and the Archive Manager's archive reader -- in
-# usr/libexec/atomos, and every app of the kit in
-# usr/bin, as atomos_config::schema::desktop's INTERNAL_PROGRAMS and APPS
-# place them (atomos-manual-build's tests hold this list, and the
-# compositor's profile, to them). Every one with
-# release, but the compositor: release-compositor, release that unwinds, so
-# that a client whose request fails a handler is ended alone and every
-# other client goes on (the workspace's Cargo.toml, roadmap M22.8) -- a
-# panic strategy is a profile's, never a package's, and every other program
-# keeps release's abort. Those of release the effect stage builds and the
-# release step asks for again with the programs a release ships, with the
-# same flags; those of another profile release_desktop builds
-# (release_desktop_profiles). Never programs of /usr/lib/atomos or
-# /usr/libexec/atomos on the machine that builds, but what release_desktop gathers for the images.
+# desktop's tree lays it in, and the cargo profile it is built with. Read
+# from atomos's one table of programs, as its derivation writes it for the
+# shell (crates/atomos-programs/programs.tsv, derived from every crate's
+# [package.metadata.atomos] and held to the table by its own test): every
+# program the Desktop root takes -- its session's services, the kit's apps
+# and what each needs --, each in the directory its role puts it in, with
+# release, or the profile its panic strategy needs (the compositor's
+# release-compositor, release that unwinds, so that a client whose request
+# fails a handler is ended alone, roadmap M22.8). Those of release the
+# effect stage builds and the release step asks for again with the programs
+# a release ships, with the same flags; those of another profile
+# release_desktop builds (release_desktop_profiles). Never programs of
+# /usr/lib/atomos on the machine that builds, but what release_desktop
+# gathers for the images.
 release_desktop_programs() {
-    printf '%s\n' \
-        'atomos-compositor usr/lib/atomos release-compositor' \
-        'atomos-wake usr/lib/atomos release' \
-        'atomos-clocks-alarms usr/lib/atomos release' \
-        'atomos-secret-service usr/lib/atomos release' \
-        'atomos-realtime usr/lib/atomos release' \
-        'atomos-files-thumbnailer usr/libexec/atomos release' \
-        'atomos-archive-reader usr/libexec/atomos release' \
-        'atomos-text-editor usr/bin release' \
-        'atomos-calculator usr/bin release' \
-        'atomos-clocks usr/bin release' \
-        'atomos-sound-recorder usr/bin release' \
-        'atomos-archive-manager usr/bin release' \
-        'atomos-system-settings usr/bin release' \
-        'atomos-files usr/bin release' \
-        'atomos-console usr/bin release' \
-        'atomos-camera usr/bin release' \
-        'atomos-system-monitor usr/bin release'
+    local table program package directory profile set
+    table="$(dirname "${BASH_SOURCE[0]}")/../crates/atomos-programs/programs.tsv"
+    if [ ! -r "$table" ]; then
+        echo "release_desktop_programs: the table of programs $table cannot be read" >&2
+        return 1
+    fi
+    while IFS=$'\t' read -r program package directory profile set; do
+        if [ "${program:0:1}" != "#" ] && [ "$set" = desktop ]; then
+            printf '%s %s %s\n' "$package" "$directory" "$profile"
+        fi
+    done <"$table"
 }
 
 # The desktop's programs of a profile other than release, one profile a
@@ -227,8 +216,8 @@ release_desktop_profiles() {
 # -- in the checkout it is called in. Then the atomos-manual-build the
 # effect stage built gathers every program release_desktop_programs names
 # from the directory of its profile -- refusing, said, where one is not
-# built -- with each app's desktop entry, message catalogues, icons and
-# settings schema; then GLib's compiler compiles the schemas, the one
+# built -- with the desktop entry, message catalogues, icons, settings
+# schema and D-Bus activation file each declares; then GLib's compiler compiles the schemas, the one
 # program the tree needs (§3), into the directory GLib is told of by
 # GSETTINGS_SCHEMA_DIR on the machine (atomos_config::schema::desktop::
 # SCHEMAS, held to this path by atomos-manual-build's tests). The checkout

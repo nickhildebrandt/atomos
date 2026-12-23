@@ -11,9 +11,12 @@
 //!   reads as the same manifest: no crate linked, no place, no package and
 //!   no member is lost or made up between the two;
 //! - a name a crate links under resolves to a package that is non-empty
-//!   wherever the name is.
+//!   wherever the name is;
+//! - the package's name, its `[[bin]]` targets, the workspace's members and
+//!   the program's facts of `[package.metadata.atomos]` (`atomos-programs`)
+//!   are read back the same from the shape they are written in again.
 
-use atomos_cargo::manifest::{self, Manifest};
+use atomos_cargo::manifest::{self, Fact, Manifest};
 
 /// A string as TOML's basic strings write it.
 fn quoted(text: &str) -> String {
@@ -31,9 +34,33 @@ fn quoted(text: &str) -> String {
     written
 }
 
+/// A fact as `[package.metadata.atomos]` writes it.
+fn fact(fact: &Fact) -> String {
+    match fact {
+        Fact::Text(text) => quoted(text),
+        Fact::Truth(truth) => truth.to_string(),
+        Fact::Texts(texts) => format!(
+            "[{}]",
+            texts
+                .iter()
+                .map(|text| quoted(text))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
 /// A manifest written again in the one shape the reading knows.
 fn written(read: &Manifest) -> String {
-    let mut text = String::from("[workspace]\nmembers = [\n");
+    let mut text = String::from("[package]\n");
+    if let Some(name) = &read.name {
+        text.push_str(&format!("name = {}\n", quoted(name)));
+    }
+    text.push_str("\n[package.metadata.atomos]\n");
+    for (key, said) in &read.program {
+        text.push_str(&format!("{} = {}\n", quoted(key), fact(said)));
+    }
+    text.push_str("\n[workspace]\nmembers = [\n");
     for member in &read.members {
         text.push_str(&format!("    {},\n", quoted(&member.to_string_lossy())));
     }
@@ -51,6 +78,9 @@ fn written(read: &Manifest) -> String {
     }
     for (name, package) in &read.packages {
         text.push_str(&format!("{}.package = {}\n", quoted(name), quoted(package)));
+    }
+    for binary in &read.binaries {
+        text.push_str(&format!("\n[[bin]]\nname = {}\n", quoted(binary)));
     }
     text
 }
