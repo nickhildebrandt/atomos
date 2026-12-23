@@ -1,8 +1,9 @@
 # Rust sources longer than 3,000 lines, though CONTRIBUTING.md 5d rule 10
 # holds every file to 3,000 (finding S6) -- only ever fewer. Each line: <path>,
 # a tab, then why the file is that long and what ends the exception. Held by
-# the contract stage, which fails a longer file that is not here and an entry
-# whose file is 3,000 lines or fewer, or gone.
+# the lint stage's rule of 5d rule 10 (atomos_conformance, lengths.rs), which
+# fails a longer file that is not here and an entry whose file is 3,000 lines
+# or fewer, or gone.
 # Exceptions: each row admits a file longer than rule 10 allows.
 # kind: exceptions
 # columns:	path	why

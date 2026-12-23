@@ -123,15 +123,17 @@ const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\
 const CONFORMANT: &[(&str, &str)] = &[
     (
         "Cargo.toml",
-        "[workspace]\nmembers = [\"crates/atomos-xtask\"]\nresolver = \"3\"\n",
+        "[workspace]\nmembers = [\"crates/atomos-xtask\"]\nresolver = \"3\"\n\n\
+         [workspace.lints.rust]\nmissing_docs = \"warn\"\n",
     ),
     (
         "crates/atomos-xtask/Cargo.toml",
-        "[package]\nname = \"atomos-xtask\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        "[package]\nname = \"atomos-xtask\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+         [lints]\nworkspace = true\n",
     ),
     (
         "crates/atomos-xtask/src/main.rs",
-        "#![forbid(unsafe_code)]\n\nfn main() {}\n",
+        "//! The tasks.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
     ),
     (
         "rust-toolchain.toml",
@@ -158,6 +160,94 @@ const CONFORMANT: &[(&str, &str)] = &[
         "# The gtk-rs macros atomos code may use.\n# kind: data\n# columns:\tname\twhy\n",
     ),
     (
+        "ci/macros.tsv",
+        "# The files that define macros.\n# kind: data\n# columns:\tpath\tmacros\twhy\n",
+    ),
+    (
+        "ci/long-files.tsv",
+        "# The Rust sources longer than 3,000 lines.\n# kind: exceptions\n# columns:\tpath\twhy\n",
+    ),
+    (
+        "ci/own-binaries.tsv",
+        "# The sources that name the test build's directory.\n# kind: data\n# columns:\tpath\twhy\n",
+    ),
+    (
+        "ci/foreign-words.tsv",
+        "# The words another API fixes.\n# kind: data\n# columns:\twords\twhy\n",
+    ),
+    (
+        "ci/parser-names.tsv",
+        "# The parsers named otherwise.\n# kind: data\n# columns:\tpath\twhy\n",
+    ),
+    (
+        "ci/cross-block-modules.tsv",
+        "# The modules of no one block.\n# kind: data\n# columns:\tpath\twhy\n",
+    ),
+    (
+        "crates/atomos-config/src/schema/users.rs",
+        "//! The users' block.\n",
+    ),
+    (
+        "crates/atomos-config/src/coherence/users.rs",
+        "//! The users' block's coherence.\n",
+    ),
+    // The programs that write the journal on their standard error
+    // (\u{a7}5d rule 27), the unit module's baseline and its page, and the
+    // unit writers it excepts (\u{a7}12).
+    ("crates/atomos-dyndns/src/say.rs", "//! Saying.\n"),
+    ("crates/atomos-keyring/src/say.rs", "//! Saying.\n"),
+    ("crates/atomos-login/src/say.rs", "//! Saying.\n"),
+    (
+        "crates/atomos-modules/src/systemd/mod.rs",
+        "//! The units.\n\nconst BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n",
+    ),
+    (
+        "docs/modules/systemd-unit.md",
+        "Every unit gets these:\n\n| Directive | Value | Why |\n| --- | --- | --- |\n\
+         | `NoNewPrivileges` | `yes` | |\n",
+    ),
+    (
+        "crates/atomos-config/src/expectations/mod.rs",
+        "//! The expectations.\n\nconst UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n",
+    ),
+    (
+        "crates/atomos-engine/src/deliver.rs",
+        "//! The delivery.\n\nconst UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n",
+    ),
+    // The owner table of no rows, and the entries it generates (\u{a7}7a rule 17).
+    (
+        "ci/owners.tsv",
+        "# The one owner table.\n# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n",
+    ),
+    // The SHA-256s a build computes itself, none (\u{a7}13 digests).
+    (
+        "ci/digests.tsv",
+        "# The digests computed outside the framing.\n# kind: data\n# columns:\tpath\tof\twhy\n",
+    ),
+    (
+        "clippy.toml",
+        concat!(
+            "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never \
+             these lines\n",
+            "disallowed-methods = []\n\ndisallowed-types = []\n\ndisallowed-macros = []\n",
+            "# END ci/owners.tsv\n",
+        ),
+    ),
+    (
+        "deny.toml",
+        concat!(
+            "[bans]\n",
+            "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never \
+             these lines\n",
+            "deny = [\n]\n",
+            "# END ci/owners.tsv\n",
+        ),
+    ),
+    (
+        "crates/atomos-wayland-protocols/src/generated/mod.rs",
+        "//! Generated.\n",
+    ),
+    (
         "ci/secrets-allowed.tsv",
         "# The findings made on purpose.\n# kind: data\n# columns:\tpath\tdigest\twhy\n",
     ),
@@ -166,7 +256,7 @@ const CONFORMANT: &[(&str, &str)] = &[
     // The documents the docs rules read, each in its form.
     (
         "crates/atomos-config/src/warnings.rs",
-        "entries! {\n    A = \"a\", S, H, C, None, \"t\";\n}\n\nfn f() {\n    A;\n}\n",
+        "//! The warnings.\n\nentries! {\n    A = \"a\", S, H, C, None, \"t\";\n}\n\nfn f() {\n    A;\n}\n",
     ),
     ("docs/warnings/README.md", "- [a](a.md)\n"),
     ("docs/warnings/a.md", "# a\n"),
@@ -194,11 +284,11 @@ const CONFORMANT: &[(&str, &str)] = &[
     ("docs/database/review.md", "Holds DDS-001 and DAS-001.\n"),
     (
         "crates/atomos-modules/src/lib.rs",
-        "#![forbid(unsafe_code)]\n\npub mod ssh;\n",
+        "//! The modules.\n\n#![forbid(unsafe_code)]\n\npub mod ssh;\n",
     ),
     (
         "crates/atomos-modules/src/ssh.rs",
-        "//! The module.\n\npub const ID: &str = \"ssh\";\n",
+        "//! The module.\n\n/// Its id.\npub const ID: &str = \"ssh\";\n",
     ),
     (
         "docs/modules/README.md",
@@ -233,8 +323,13 @@ const CONFORMANT: &[(&str, &str)] = &[
         concat!(
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
             "| atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-engine | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
             "| atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-xtask | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ),
     ),
@@ -616,9 +711,12 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
 #[test]
 fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_none() {
     let fixture = Fixture::new(TOOLS);
+    // Every rule reads its places, so that a finding is said, not that a
+    // rule read nothing.
+    fixture.conformant();
     fixture.write(
         "crates/atomos-xtask/src/lib.rs",
-        "use std::process::Command;\npub fn f() { Command::new(\"git\"); }\n",
+        "pub fn f() -> &'static str {\n    \"StartTransientUnit\"\n}\n",
     );
     // A module, where the modules' rules read.
     fixture.write(
@@ -630,7 +728,7 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
-        all.contains("crates/atomos-xtask/src/lib.rs:1:5: names std::process::Command"),
+        all.contains("crates/atomos-xtask/src/lib.rs:2:5: names StartTransientUnit"),
         "{all}"
     );
     assert!(all.contains("the pipeline failed at lint/rules"), "{all}");
@@ -640,8 +738,9 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     let said = fixture.xtask(&["ci", "lint"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
-        said.all()
-            .contains("the rule of \u{a7}15.15 read no file: none of crates/atomos-ci/, "),
+        said.all().contains(
+            "the rule of \u{a7}3 starters read no file: none of crates/, fuzz/ is in the index"
+        ),
         "{said:?}"
     );
 }

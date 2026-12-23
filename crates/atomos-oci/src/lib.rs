@@ -2,8 +2,9 @@
 
 //! Fetching and unpacking container images.
 //!
-//! The only place in the workspace with network load, and therefore the only place
-//! an async runtime may live — and it does not cross this crate's boundary (§14).
+//! The only place in the workspace with network load, synchronous as the rest is
+//! and every wait bounded: no async runtime is linked anywhere (§14,
+//! `ci/owners.tsv`).
 
 #![forbid(unsafe_code)]
 

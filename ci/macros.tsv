@@ -1,4 +1,5 @@
-# The files that define macros (CONTRIBUTING.md §5d rule 46, ci/macros.py):
+# The files that define macros (CONTRIBUTING.md §5d rule 46, the lint stage's
+# rule in atomos-conformance's macros module):
 # each file, how many `macro_rules!` it defines, and why -- `generated:` for
 # code a generator's macro writes, `repetition:` for the same item written for
 # many types or forms, `debt:` for a macro that is neither, a language of its

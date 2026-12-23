@@ -8,8 +8,9 @@
 #   standard  bytes in an order a standard fixes, which it names;
 #   shared    a name a program outside the workspace computes by the same
 #             rule, which it names.
-# Held by the contract stage (check_shared_helpers): a source that computes
-# one and is not here fails, and so does a line whose source computes none.
+# Held by the lint stage's rule of §13 digests (atomos-conformance's
+# digests module): a source that computes one and is not here fails, and so
+# does a line whose source computes none.
 # Data: each row a source that computes a SHA-256 itself, with what it is
 # of and why -- the facts the contract stage holds the sources to.
 # kind: data

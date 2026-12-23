@@ -219,6 +219,10 @@ pub(crate) fn enter_root(path: &Path) -> Result<(), io::Error> {
 /// such as busybox reads to know what it is to be: `execv(3)`, by an
 /// absolute path and so no search of `PATH`. Returns only if it could not be
 /// started.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the handover, atomos-init's last act: it becomes the real init by its absolute path (CONTRIBUTING.md \u{a7}3, decision 0009; ci/owners.tsv)"
+)]
 pub(crate) fn exec(path: &Path, name: &str) -> io::Error {
     let Ok(path) = CString::new(path.as_os_str().as_encoded_bytes()) else {
         return io::Error::other("the path contains a NUL byte");

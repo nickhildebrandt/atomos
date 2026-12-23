@@ -26,7 +26,8 @@ const CONTRIBUTING: &str = "CONTRIBUTING.md";
 const FUZZ: &str = "fuzz/Cargo.toml";
 
 /// The tables of a manifest that declare dependencies.
-const DEPENDENCY_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+pub(crate) const DEPENDENCY_TABLES: [&str; 3] =
+    ["dependencies", "dev-dependencies", "build-dependencies"];
 
 /// The sections a member manifest may have, in the order it has them
 /// (§5d rule 2): `[[bin]]` and `[[test]]` as their headers are read.
@@ -1086,17 +1087,14 @@ fn dependencies(manifest: &toml::Table, inherited: Option<&toml::Table>) -> BTre
         .collect()
 }
 
-/// The packages the tables of dependencies `kinds` of a manifest name,
-/// the crate's own and each target's: each by the name of the package --
-/// a dependency renamed is its `package`'s, written in the entry or, for
-/// one inherited, in `inherited`, the root's `[workspace.dependencies]`,
-/// where Cargo reads it; an empty `package` names none, and the entry's
-/// key is the package's name where none is named.
-pub(crate) fn packages(
-    manifest: &toml::Table,
-    inherited: Option<&toml::Table>,
+/// The entries of the tables of dependencies `kinds` of a manifest, the
+/// crate's own and each target's, in order: each its key and its value --
+/// the one walk of those tables, which [`packages`] and the owner table's
+/// rule of path dependencies read.
+pub(crate) fn entries<'m>(
+    manifest: &'m toml::Table,
     kinds: &[&str],
-) -> BTreeSet<String> {
+) -> Vec<(&'m str, &'m toml::Value)> {
     let mut tables: Vec<&toml::Table> = kinds
         .iter()
         .filter_map(|table| manifest.get(*table).and_then(toml::Value::as_table))
@@ -1116,6 +1114,24 @@ pub(crate) fn packages(
     tables
         .into_iter()
         .flat_map(toml::Table::iter)
+        .map(|(key, value)| (key.as_str(), value))
+        .collect()
+}
+
+/// The packages the tables of dependencies `kinds` of a manifest name,
+/// the crate's own and each target's ([`entries`]): each by the name of
+/// the package -- a dependency renamed is its `package`'s, written in the
+/// entry or, for one inherited, in `inherited`, the root's
+/// `[workspace.dependencies]`, where Cargo reads it; an empty `package`
+/// names none, and the entry's key is the package's name where none is
+/// named.
+pub(crate) fn packages(
+    manifest: &toml::Table,
+    inherited: Option<&toml::Table>,
+    kinds: &[&str],
+) -> BTreeSet<String> {
+    entries(manifest, kinds)
+        .into_iter()
         .map(|(key, value)| {
             let from_the_workspace =
                 value.get("workspace").and_then(toml::Value::as_bool) == Some(true);

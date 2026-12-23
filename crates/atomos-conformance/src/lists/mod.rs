@@ -878,6 +878,21 @@ fn figures_risen(
         .collect()
 }
 
+/// The columns of `row`, a line of a list, but the rule's own -- a debt's
+/// `until:` and `row:`, a grant's `granted:` -- which C-LISTS-1 holds: what
+/// a rule that reads the list's declared columns reads of it.
+pub(crate) fn declared_columns(row: &str) -> Vec<&str> {
+    row.split('\t')
+        .filter(|column| {
+            !declaration::DEBT_KEYS.iter().any(|key| {
+                column
+                    .strip_prefix(key)
+                    .is_some_and(|rest| rest.starts_with(": "))
+            })
+        })
+        .collect()
+}
+
 /// Every debt of `tree` whose last day is within [`NOTICE_DAYS`] of
 /// `today`, said a line each: what the driver says before the day comes.
 #[must_use]

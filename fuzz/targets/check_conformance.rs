@@ -6,14 +6,17 @@
 //! rules can read a finding of its own -- a test of a crate's `tests/`, a
 //! crate's manifest and the workspace's, the lists the rules read (the
 //! gtk-rs macros, the hand-written errors, the string errors, the tests'
-//! helpers, the ignore reasons, the oracle groups, the core paths), the
-//! test kinds' table, a module's page, read as CommonMark by the docs
-//! rules, and the bench's scenarios and its list of accepted slowdowns, as
-//! §10's rule reads them; and the same bytes stand as a member's manifest,
-//! its crate root and its `raw` module, so that the rules of decision 0286
-//! read them too: the manifests' keys, a root's attributes, a
-//! precondition's definition and its `SAFETY:` comments. Whoever changes
-//! the checkout writes them.
+//! helpers, the ignore reasons, the oracle groups, the core paths, the
+//! macros, the exceptions and names of §5d rules 10 to 19 and §10, the
+//! digests a build computes itself), the
+//! owner table and the two files it generates (§7a rule 17), the test
+//! kinds' table, a module's page, read as CommonMark by the docs rules, and
+//! the bench's scenarios and its list of accepted slowdowns, as §10's rule
+//! reads them; and the same bytes stand as a member's manifest, its crate
+//! root and its `raw` module, so that the rules of decision 0286 read them
+//! too: the manifests' keys, a root's attributes, a precondition's
+//! definition and its `SAFETY:` comments. Whoever changes the checkout
+//! writes them.
 //! Whatever they are, the rules answer with findings, each in a file of the
 //! tree or the absence, at no line, of a path under the finding rule's own
 //! places that the tree does not hold (D8) -- a docs rule's page, a deps
@@ -28,7 +31,7 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 18] = [
+const PATHS: [&str; 28] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -46,6 +49,16 @@ const PATHS: [&str; 18] = [
     "ci/oracles.tsv",
     "ci/core-paths.tsv",
     "docs/test-kinds.md",
+    "ci/macros.tsv",
+    "ci/long-files.tsv",
+    "ci/own-binaries.tsv",
+    "ci/foreign-words.tsv",
+    "ci/parser-names.tsv",
+    "ci/cross-block-modules.tsv",
+    "ci/owners.tsv",
+    "ci/digests.tsv",
+    "clippy.toml",
+    "deny.toml",
     "docs/modules/fuzzed.md",
 ];
 

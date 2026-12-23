@@ -354,70 +354,29 @@ mod tests {
             "{why}"
         );
         // A file where some rules read and others do not: the others fail,
-        // as they would with no file at all.
+        // as they would with no file at all -- each rule whose places, as it
+        // declares them, hold no README.md, in the order of the list.
         staged(root, "README.md", "# a page\n");
         let (lines, outcome) = judged(root, Set::Lint, false, None, today());
-        let none = |paragraph: &str, places: &str| {
-            format!(
-                "  FAIL  the rule of {paragraph} read no file: none of {places} is in the index"
-            )
-        };
+        let expected: Vec<String> = atomos_conformance::of(Set::Lint)
+            .iter()
+            .filter(|rule| {
+                !rule
+                    .places
+                    .iter()
+                    .any(|place| "README.md".starts_with(place))
+            })
+            .map(|rule| {
+                format!(
+                    "  FAIL  the rule of {} read no file: none of {} is in the index",
+                    rule.paragraph,
+                    rule.places.join(", ")
+                )
+            })
+            .collect();
         assert_eq!(
-            lines,
-            [
-                none(
-                    "\u{a7}15.15",
-                    "crates/atomos-ci/, crates/atomos-conformance/, crates/atomos-manual-build/, \
-                     crates/atomos-xtask/",
-                ),
-                none("\u{a7}5d.48", "crates/"),
-                none("\u{a7}5d.49", "crates/"),
-                none(
-                    "\u{a7}13",
-                    "crates/atomos-config/data/program-controls.tab, \
-                     crates/atomos-config/data/program-behaviour.py, \
-                     crates/atomos-config/data/program-behaviour.tab, ci/oracles/packages.lock",
-                ),
-                none(
-                    "\u{a7}10",
-                    "ci/bench-accepted.tsv, crates/atomos-ci/src/bench/scenario.rs, \
-                     docs/planning/roadmap.md",
-                ),
-                none("C-FORM-1", "crates/"),
-                none("C-FORM-2", "crates/"),
-                none("C-ERROR-1", "crates/"),
-                none("\u{a7}6", "crates/"),
-                none("\u{a7}5d rule 16 bindings", "crates/, fuzz/targets/"),
-                none("\u{a7}5d rule 16", "crates/"),
-                none(
-                    "\u{a7}5d rule 22 impls",
-                    "crates/, ci/hand-written-errors.tsv"
-                ),
-                none("\u{a7}5d rule 22 strings", "crates/, ci/string-errors.tsv"),
-                none("\u{a7}5d rule 39", "crates/"),
-                none("\u{a7}6 secret causes", "Cargo.toml, crates/"),
-                none(
-                    "Q-230",
-                    "crates/atomos-modules/src/, crates/atomos-modules/tests/golden.rs, \
-                     crates/atomos-modules/tests/golden/",
-                ),
-                none(
-                    "\u{a7}7 test levels",
-                    "crates/atomos-modules/src/, crates/atomos-modules/tests/",
-                ),
-                none("\u{a7}7 core", "ci/core-paths.tsv, crates/"),
-                none(
-                    "\u{a7}7 test kinds",
-                    "docs/test-kinds.md, crates/, fuzz/targets/"
-                ),
-                none("\u{a7}5d rule 21", "crates/"),
-                none("\u{a7}5d rules 20 and 29", "crates/"),
-                none("\u{a7}5d rule 30", "crates/, ci/test-helpers.tsv"),
-                none(
-                    "\u{a7}5d rule 33",
-                    "crates/, ci/ignore-reasons.tsv, ci/oracles.tsv",
-                ),
-            ],
+            lines, expected,
+            "each rule that reads no README.md, in the order of the list"
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
     }
@@ -449,8 +408,8 @@ mod tests {
             "ci/bench-accepted.tsv",
             "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
         );
-        for (path, text) in LINTED {
-            staged(root, path, text);
+        for (path, text) in linted() {
+            staged(root, &path, &text);
         }
         let log = root.join("clean.log");
         assert_eq!(
@@ -464,14 +423,18 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("29 rule(s) over 16 file(s) of the index: 0 finding(s)"),
+            said.contains(&format!(
+                "{} rule(s) over {} file(s) of the index: 0 finding(s)",
+                atomos_conformance::of(Set::Lint).len(),
+                RECORDS.len() + 3 + linted().len()
+            )),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");
         staged(
             root,
             "crates/atomos-ci/src/plan.rs",
-            "fn f() { std::process::Command::new(\"git\"); }\n",
+            &format!("{PLAN}#[expect(clippy::disallowed_methods, reason = \"r\")]\nfn g() {{}}\n"),
         );
         let log = root.join("broken.log");
         assert_eq!(
@@ -486,18 +449,17 @@ mod tests {
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
             said.starts_with(
-                "  FAIL  crates/atomos-ci/src/plan.rs:1:10: names std::process::Command::new"
+                "  FAIL  crates/atomos-ci/src/plan.rs:6:10: lifts clippy::disallowed_methods"
             ),
             "{said}"
         );
     }
 
-    /// What every lint rule passes beside the records ([`RECORDS`]): a
-    /// crate's file, the lists the rules hold the tree to, a crate a secret
+    /// What the rules of errors and tests pass beside the records
+    /// ([`RECORDS`]): the lists they hold the tree to, a crate a secret
     /// passes through, a module with its golden cases, and the test kinds'
-    /// table.
+    /// table, a row for each crate [`linted`] holds.
     const LINTED: &[(&str, &str)] = &[
-        ("crates/atomos-ci/src/plan.rs", "fn f() {}\n"),
         (
             "ci/core-paths.tsv",
             "# The core.\n# kind: data\n# columns:\tpath\twhy\ncrates/atomos-ci/src/plan.rs\tthe planner\n",
@@ -512,7 +474,7 @@ mod tests {
         ),
         (
             "crates/atomos-modules/src/time.rs",
-            "pub const ID: &str = \"time\";\n",
+            "//! The time module.\n\n/// Its id.\npub const ID: &str = \"time\";\n",
         ),
         (
             "crates/atomos-modules/tests/golden.rs",
@@ -523,10 +485,127 @@ mod tests {
             "docs/test-kinds.md",
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
              | atomos-ci | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-engine | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
-             | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+             | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ),
     ];
+
+    /// A file of a crate's source every lint rule passes: its SPDX line and
+    /// its `//!` (\u{a7}5d rule 5) above one function.
+    const PLAN: &str = "// SPDX-License-Identifier: Apache-2.0\n\n//! A plan.\n\nfn f() {}\n";
+
+    /// The unit module, writing a baseline of one directive (\u{a7}12).
+    const UNITS: &str =
+        "//! The units.\n\nconst BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n";
+
+    /// What each excepted unit writer writes: a unit's section (\u{a7}12).
+    const WRITER: &str = "const UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n";
+
+    /// The unit module's page, stating the baseline [`UNITS`] writes.
+    const BASELINE: &str = "Every unit gets these:\n\n| Directive | Value | Why |\n| --- | --- | --- \
+                            |\n| `NoNewPrivileges` | `yes` | |\n";
+
+    /// What every lint rule passes beside the records ([`RECORDS`]): what
+    /// [`LINTED`] holds, a crate's root and one file of its source, the
+    /// lists the rules read, each declared (\u{a7}10), the protocols'
+    /// generated code, the programs that write the journal, the unit module
+    /// with its page and the unit writers it excepts, and an owner table of
+    /// no rows with the entries it generates.
+    fn linted() -> Vec<(String, String)> {
+        let none = atomos_conformance::owners::Table::default();
+        [
+            (
+                "crates/atomos-ci/src/lib.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n\nmod plan;\n".to_owned(),
+            ),
+            ("crates/atomos-ci/src/plan.rs", PLAN.to_owned()),
+            (
+                "ci/macros.tsv",
+                "# kind: data\n# columns:\tpath\tmacros\twhy\n".to_owned(),
+            ),
+            (
+                "ci/digests.tsv",
+                "# kind: data\n# columns:\tpath\tof\twhy\n".to_owned(),
+            ),
+            (
+                "ci/long-files.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\n".to_owned(),
+            ),
+            (
+                "ci/own-binaries.tsv",
+                "# kind: data\n# columns:\tpath\twhy\n".to_owned(),
+            ),
+            (
+                "ci/foreign-words.tsv",
+                "# kind: data\n# columns:\twords\twhy\n".to_owned(),
+            ),
+            (
+                "ci/parser-names.tsv",
+                "# kind: data\n# columns:\tpath\twhy\n".to_owned(),
+            ),
+            (
+                "ci/cross-block-modules.tsv",
+                "# kind: data\n# columns:\tpath\twhy\n".to_owned(),
+            ),
+            (
+                "crates/atomos-config/src/schema/users.rs",
+                "//! Users.\n".to_owned(),
+            ),
+            (
+                "crates/atomos-config/src/coherence/users.rs",
+                "//! Users.\n".to_owned(),
+            ),
+            (
+                "crates/atomos-wayland-protocols/src/generated/mod.rs",
+                "//! Generated.\n".to_owned(),
+            ),
+            (
+                "crates/atomos-dyndns/src/say.rs",
+                "//! Saying.\n".to_owned(),
+            ),
+            (
+                "crates/atomos-keyring/src/say.rs",
+                "//! Saying.\n".to_owned(),
+            ),
+            ("crates/atomos-login/src/say.rs", "//! Saying.\n".to_owned()),
+            ("crates/atomos-modules/src/systemd/mod.rs", UNITS.to_owned()),
+            ("docs/modules/systemd-unit.md", BASELINE.to_owned()),
+            (
+                "crates/atomos-config/src/expectations/mod.rs",
+                format!("//! The expectations.\n\n{WRITER}"),
+            ),
+            (
+                "crates/atomos-engine/src/deliver.rs",
+                format!("//! The delivery.\n\n{WRITER}"),
+            ),
+            (
+                atomos_conformance::owners::TABLE,
+                "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n".to_owned(),
+            ),
+            (
+                atomos_conformance::owners::CLIPPY,
+                atomos_conformance::owners::clippy_entries(&none),
+            ),
+            (
+                atomos_conformance::owners::DENY,
+                atomos_conformance::owners::deny_entries(&none),
+            ),
+        ]
+        .into_iter()
+        .map(|(path, text)| (path.to_owned(), text))
+        .chain(
+            LINTED
+                .iter()
+                .map(|(path, text)| ((*path).to_owned(), (*text).to_owned())),
+        )
+        .collect()
+    }
 
     /// A tree every docs rule passes, its one module page in scope last
     /// checked on 2026-01-01.
@@ -687,8 +766,8 @@ mod tests {
         }
         staged(root, "docs/planning/roadmap.md", ROADMAP);
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
-        for (path, text) in LINTED {
-            staged(root, path, text);
+        for (path, text) in linted() {
+            staged(root, &path, &text);
         }
         git(
             root,

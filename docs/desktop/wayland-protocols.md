@@ -22,7 +22,7 @@ crates/atomos-wayland-protocols/
 
 crates/atomos-wayland-scanner/  the generator: wayland-scanner 0.31.11, adopted
 crates/atomos-manual-build/src/wayland.rs  cargo xtask wayland regenerate | check | update
-ci/legacy.sh                   check_protocol_code_generated: the code == the pins', byte for byte
+crates/atomos-wayland-protocols/tests/generated.rs  the code == the pins', byte for byte
 ```
 
 ```text
@@ -148,18 +148,20 @@ diff is landed.
 
 ## What holds it
 
-- The contract stage's `check_protocol_code_generated` runs `cargo xtask
-  wayland check` -- the program `cargo xtask` hands the task to,
-  `atomos-manual-build`, as it hands every task that links the product --
-  and fails on a file edited, added or left behind, or XML
-  that is not the file pinned; its breakers make each happen to a copy of
-  the crate. It fails too on a `src/generated/` in any other crate.
+- The crate's own test, `tests/generated.rs`, generates the code again
+  from the pins, as `cargo xtask wayland check` does, and fails on a file
+  edited, added or left behind, or XML that is not the file pinned; a
+  second test makes each happen to a copy of the crate. The lint stage's
+  rule of M22.74 (`atomos_conformance`) fails on a `src/generated/` in any
+  other crate.
 - `tests/every_construct.rs` compiles and lints the code of a protocol of
   the tests' own that says everything a protocol can, so that a construct
   no protocol atomos speaks uses yet still builds.
-- The contract stage fails on a call of wayland-scanner's macros or a
-  dependency on `wayland-scanner` or `wayland-protocols`
-  (`check_protocol_code_checked_in`, with its breakers).
+- No crate but `wayland-client` and `wayland-server` can depend on
+  `wayland-scanner`, and none on `wayland-protocols`: cargo-deny's bans
+  (`deny.toml`) refuse it. The scanner's macros are procedural, so they are
+  called only through a dependency on it, which neither of the two
+  re-exports.
 - Coverage does not measure this crate's `src/generated/` (CONTRIBUTING.md
   §7), and no other crate's: its generator is measured, and the code is
   held byte for byte to it.

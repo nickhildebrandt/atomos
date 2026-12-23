@@ -1,0 +1,993 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! §12, the hardening maxim, as the code holds it: every service atomos
+//! writes carries the baseline, one module writes units, and nothing
+//! switches hardening off.
+//!
+//! Units are rendered in Rust by one module (§5a), atomos-modules'
+//! `systemd`, whose `mod.rs` holds the baseline in `const BASELINE`. So
+//! three rules hold it:
+//!
+//! - [`BASELINE`]: the baseline the unit module writes is the table its page,
+//!   `docs/modules/systemd-unit.md`, gives under "Every unit gets these" --
+//!   each pair the one has, the other has -- so that a directive leaves the
+//!   baseline only in a diff that says so on the page as well. A row may
+//!   name several directives: with one value it is each one's, with as many
+//!   values as directives they pair in order. Whether systemd then reads
+//!   each of them is the systemd oracle's question.
+//! - [`UNIT_WRITERS`]: no other source of the product writes a unit file's
+//!   section -- a string's line that is a section's header alone, `[Unit]`,
+//!   `[Service]`, `[Socket]`, `[Timer]` and the rest -- but the two
+//!   excepted: the test daemon's unit, in a test image's own layer, which
+//!   the baseline would stop from answering what it is asked; and the
+//!   claims' breakers, which lay a drop-in over a unit on a machine under
+//!   test for a moment and take it away again (Q-230). Each exception still
+//!   writes a section, or it leaves the list.
+//! - [`SWITCHES`]: no name or string of the product's code is a switch to
+//!   relax hardening -- `disable_hardening`, `skip_hardening` and
+//!   `no_hardening`, as a field, a variable or an environment variable's
+//!   name in any case, and a name ending in `hardening` set to `false` or
+//!   `off` (§12: "Hardening is not switchable").
+//!
+//! The code is read as the build compiles it: its comments and its tests
+//! are no part of it, and a file the rules cannot read is a finding (fail
+//! closed). These fix the defect D5 of the shell's check, whose expression
+//! once saw neither a section's header alone on a line nor `[Socket]` and
+//! `[Timer]`, whose comment filter after `grep -rn` filtered nothing, and
+//! which read a moved atomos-modules as "no modules yet".
+
+use std::collections::BTreeMap;
+
+use crate::helpers::{Kind, Lexeme, production_lexemes};
+use crate::syntax::{self, is_production};
+use crate::{Case, Class, Finding, Rule, Set, Tree};
+
+/// The baseline's paragraph.
+const BASELINE_PARAGRAPH: &str = "\u{a7}12 baseline";
+
+/// The one unit writer's paragraph.
+const UNIT_WRITERS_PARAGRAPH: &str = "\u{a7}12 one unit writer";
+
+/// The paragraph of hardening that has no switch.
+const SWITCHES_PARAGRAPH: &str = "\u{a7}12 not switchable";
+
+/// The file that writes the baseline into every unit.
+const WRITER: &str = "crates/atomos-modules/src/systemd/mod.rs";
+
+/// The page that says what the baseline is.
+const PAGE: &str = "docs/modules/systemd-unit.md";
+
+/// The places the baseline's rule reads.
+const BASELINE_PLACES: &[&str] = &[WRITER, PAGE];
+
+/// The unit module: each of its files writes units.
+const UNIT_MODULE: &str = "crates/atomos-modules/src/systemd/";
+
+/// The crates, whose code the other two rules read.
+const CRATES: &[&str] = &["crates/"];
+
+/// This file, whose cases write what its rules find.
+const OWN_SOURCE: &str = "crates/atomos-conformance/src/hardening.rs";
+
+/// The sources but the unit module that write units: the test daemon's,
+/// and the claims' breakers.
+const EXCEPTED: &[&str] = &[
+    "crates/atomos-config/src/expectations/mod.rs",
+    "crates/atomos-engine/src/deliver.rs",
+];
+
+/// The sections of a unit file, by their headers' names.
+const SECTIONS: &[&str] = &[
+    "Unit",
+    "Service",
+    "Socket",
+    "Timer",
+    "Path",
+    "Mount",
+    "Automount",
+    "Swap",
+    "Slice",
+    "Scope",
+    "Install",
+];
+
+/// The names of a switch to relax hardening, in lower case.
+const SWITCH_NAMES: &[&str] = &["disable_hardening", "skip_hardening", "no_hardening"];
+
+/// A directive and its value, and the line that says it.
+type Pair = ((String, String), usize);
+
+/// What a finding says where the baseline could not be read from `path`.
+fn unreadable(path: &str, line: usize, what: &str) -> Finding {
+    Finding {
+        path: path.to_owned(),
+        line,
+        column: 0,
+        rule: BASELINE_PARAGRAPH,
+        message: format!(
+            "{what}: the page keeps the baseline in the table under \"Every unit gets these\", \
+             the code in const BASELINE, a slice of (\"Directive\", \"value\") pairs"
+        ),
+    }
+}
+
+/// The string literal `expression` is, where it is one.
+fn string(expression: &syn::Expr) -> Option<&syn::LitStr> {
+    match expression {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(string),
+            ..
+        }) => Some(string),
+        _ => None,
+    }
+}
+
+/// The array `expression` is, or refers to.
+fn array(expression: &syn::Expr) -> Option<&syn::ExprArray> {
+    match expression {
+        syn::Expr::Reference(reference) => array(&reference.expr),
+        syn::Expr::Array(array) => Some(array),
+        _ => None,
+    }
+}
+
+/// The directive and its value `entry` writes, where it is a pair of
+/// string literals.
+fn pair(entry: &syn::Expr) -> Option<Pair> {
+    let syn::Expr::Tuple(tuple) = entry else {
+        return None;
+    };
+    let mut strings = tuple.elems.iter().map(string);
+    match (strings.next(), strings.next(), strings.next()) {
+        (Some(Some(directive)), Some(Some(value)), None) => Some((
+            (directive.value(), value.value()),
+            syntax::place(directive.span()).0,
+        )),
+        _ => None,
+    }
+}
+
+/// The baseline the writer's `const BASELINE` writes; or the finding that
+/// it could not be read.
+fn written(code: &[u8]) -> Result<Vec<Pair>, Finding> {
+    let file = syntax::read(WRITER, code, BASELINE_PARAGRAPH)?;
+    let Some(constant) = file.items.iter().find_map(|item| match item {
+        syn::Item::Const(constant) if constant.ident == "BASELINE" => Some(constant),
+        _ => None,
+    }) else {
+        return Err(unreadable(WRITER, 0, "holds no const BASELINE"));
+    };
+    let line = syntax::place(constant.ident.span()).0;
+    let entries = array(&constant.expr)
+        .ok_or_else(|| unreadable(WRITER, line, "BASELINE is no slice the rule can read"))?;
+    entries
+        .elems
+        .iter()
+        .map(|entry| {
+            pair(entry).ok_or_else(|| {
+                unreadable(
+                    WRITER,
+                    line,
+                    "BASELINE holds an entry that is no pair of string literals",
+                )
+            })
+        })
+        .collect()
+}
+
+/// The code spans of a table's cell: what each pair of backticks
+/// encloses.
+fn code_spans(cell: &str) -> Vec<&str> {
+    let pieces: Vec<&str> = cell.split('`').collect();
+    pieces
+        .iter()
+        .enumerate()
+        .filter(|(index, piece)| index % 2 == 1 && index + 1 < pieces.len() && !piece.is_empty())
+        .map(|(_, piece)| *piece)
+        .collect()
+}
+
+/// The baseline the page's table gives, a row's line each; or the finding
+/// that it could not be read.
+fn documented(page: &[u8]) -> Result<Vec<Pair>, Finding> {
+    let text = std::str::from_utf8(page)
+        .map_err(|_| unreadable(PAGE, 0, "is no UTF-8 text the rule can read"))?;
+    let mut pairs = Vec::new();
+    let mut within = false;
+    for (index, line) in text.lines().enumerate() {
+        if line.starts_with("Every unit gets these") {
+            within = true;
+        } else if within && line.starts_with("And these") {
+            break;
+        }
+        if !within || !line.starts_with("| `") {
+            continue;
+        }
+        let mut cells = line.split('|').skip(1);
+        let names = code_spans(cells.next().unwrap_or_default());
+        let values = code_spans(cells.next().unwrap_or_default());
+        if values.len() != 1 && values.len() != names.len() {
+            return Err(Finding {
+                path: PAGE.to_owned(),
+                line: index + 1,
+                column: 0,
+                rule: BASELINE_PARAGRAPH,
+                message: format!(
+                    "the baseline's row names {} directive(s) and {} value(s): one value is \
+                     each directive's, or as many values as directives pair in order",
+                    names.len(),
+                    values.len()
+                ),
+            });
+        }
+        for (at, name) in names.iter().enumerate() {
+            let value = values.get(at).unwrap_or(&values[0]);
+            pairs.push((((*name).to_owned(), (*value).to_owned()), index + 1));
+        }
+    }
+    if pairs.is_empty() {
+        return Err(unreadable(
+            PAGE,
+            0,
+            "holds no row of the baseline under \"Every unit gets these\"",
+        ));
+    }
+    Ok(pairs)
+}
+
+/// §12: the baseline the writer writes is the page's table, pair for pair;
+/// the writer and the page there.
+fn baseline(tree: &Tree) -> Vec<Finding> {
+    let absent = |path: &str, what: &str| Finding {
+        path: path.to_owned(),
+        line: 0,
+        column: 0,
+        rule: BASELINE_PARAGRAPH,
+        message: format!("is not there, and with it {what}: point the rule at where it went"),
+    };
+    let (code, page) = match (tree.file(WRITER), tree.file(PAGE)) {
+        (Some(code), Some(page)) => (code, page),
+        (code, page) => {
+            let mut findings = Vec::new();
+            if code.is_none() {
+                findings.push(absent(
+                    WRITER,
+                    "the one place the \u{a7}12 baseline is written",
+                ));
+            }
+            if page.is_none() {
+                findings.push(absent(
+                    PAGE,
+                    "the statement of what the \u{a7}12 baseline is",
+                ));
+            }
+            return findings;
+        }
+    };
+    let (written, documented) = match (written(code), documented(page)) {
+        (Ok(written), Ok(documented)) => (written, documented),
+        (written, documented) => {
+            return written.err().into_iter().chain(documented.err()).collect();
+        }
+    };
+    let written: BTreeMap<(String, String), usize> = written.into_iter().collect();
+    let documented: BTreeMap<(String, String), usize> = documented.into_iter().collect();
+    let mut findings = Vec::new();
+    for ((directive, value), line) in &documented {
+        if !written.contains_key(&(directive.clone(), value.clone())) {
+            findings.push(Finding {
+                path: PAGE.to_owned(),
+                line: *line,
+                column: 0,
+                rule: BASELINE_PARAGRAPH,
+                message: format!(
+                    "says every unit gets {directive}={value}, and {WRITER}'s BASELINE does not \
+                     write it: hardening is the default; a service that genuinely needs it \
+                     relaxed is a named exception, not a missing line"
+                ),
+            });
+        }
+    }
+    for ((directive, value), line) in &written {
+        if !documented.contains_key(&(directive.clone(), value.clone())) {
+            findings.push(Finding {
+                path: WRITER.to_owned(),
+                line: *line,
+                column: 0,
+                rule: BASELINE_PARAGRAPH,
+                message: format!(
+                    "writes {directive}={value} into every unit, and {PAGE} does not say so: \
+                     add it to the table under \"Every unit gets these\", with why (\u{a7}8)"
+                ),
+            });
+        }
+    }
+    findings
+}
+
+/// The section whose header is a line of `text` alone, where one is.
+fn section(text: &str) -> Option<&'static str> {
+    text.lines().find_map(|line| {
+        let header = line.trim().strip_prefix('[')?.strip_suffix(']')?;
+        SECTIONS.iter().copied().find(|name| *name == header)
+    })
+}
+
+/// What `rule` finds in the code outside its tests of every source of the
+/// crates but this file and those `skipped` leaves out: what `found` finds
+/// in its lexemes, and the finding that a file could not be read.
+fn every_production_source(
+    tree: &Tree,
+    rule: &'static str,
+    skipped: impl Fn(&str) -> bool,
+    found: impl Fn(&str, &[Lexeme]) -> Vec<Finding>,
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (path, bytes) in tree
+        .under(CRATES)
+        .filter(|(path, _)| is_production(path) && *path != OWN_SOURCE && !skipped(path))
+    {
+        match production_lexemes(path, bytes, rule) {
+            Ok(lexemes) => findings.extend(found(path, &lexemes)),
+            Err(unread) => findings.push(unread),
+        }
+    }
+    findings
+}
+
+/// §12 and §5a: every string of the product's code outside the unit module
+/// that writes a unit's section, and every exception that is gone or
+/// writes none.
+fn unit_writers(tree: &Tree) -> Vec<Finding> {
+    let finding = |path: &str, line, column, message: String| Finding {
+        path: path.to_owned(),
+        line,
+        column,
+        rule: UNIT_WRITERS_PARAGRAPH,
+        message,
+    };
+    let mut findings = every_production_source(
+        tree,
+        UNIT_WRITERS_PARAGRAPH,
+        |path| path.starts_with(UNIT_MODULE),
+        |path, lexemes| {
+            let sections: Vec<(&Lexeme, &str)> = lexemes
+                .iter()
+                .filter_map(|lexeme| match &lexeme.kind {
+                    Kind::Text(text) => section(text).map(|name| (lexeme, name)),
+                    _ => None,
+                })
+                .collect();
+            if EXCEPTED.contains(&path) {
+                return if sections.is_empty() {
+                    vec![finding(
+                        path,
+                        0,
+                        0,
+                        "is excepted as a unit writer, and writes no unit's section: take it \
+                         off the rule's list of exceptions"
+                            .to_owned(),
+                    )]
+                } else {
+                    Vec::new()
+                };
+            }
+            sections
+                .into_iter()
+                .map(|(lexeme, name)| {
+                    finding(
+                        path,
+                        lexeme.line,
+                        lexeme.column,
+                        format!(
+                            "writes a unit's [{name}] section itself (\u{a7}5a): a unit goes \
+                             through systemd::install, a packaged unit's conditions through \
+                             systemd::condition"
+                        ),
+                    )
+                })
+                .collect()
+        },
+    );
+    findings.extend(
+        EXCEPTED
+            .iter()
+            .filter(|path| tree.file(path).is_none())
+            .map(|path| {
+                finding(
+                    path,
+                    0,
+                    0,
+                    "is excepted as a unit writer, and is not there: point the rule's list at \
+                     where it went, or take it off"
+                        .to_owned(),
+                )
+            }),
+    );
+    findings
+}
+
+/// Whether `text` holds a switch's name, in any case.
+fn names_a_switch(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    SWITCH_NAMES.iter().any(|name| lower.contains(name))
+}
+
+/// Whether `text` sets hardening off, in any case: `hardening`, then `:` or
+/// `=`, then `false` or `off`, spaces between.
+fn sets_hardening_off(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.match_indices("hardening").any(|(start, word)| {
+        lower[start + word.len()..]
+            .trim_start()
+            .strip_prefix([':', '='])
+            .map(str::trim_start)
+            .is_some_and(|value| value.starts_with("false") || value.starts_with("off"))
+    })
+}
+
+/// The value `name`, the lexeme at `index` of `lexemes`, is given, where it
+/// ends in `hardening` and is set to `false` or `off`: `name: false`,
+/// `name = off`.
+fn switched_off<'a>(name: &str, lexemes: &'a [Lexeme], index: usize) -> Option<&'a str> {
+    let set = matches!(
+        lexemes.get(index + 1).map(|next| &next.kind),
+        Some(Kind::Punct(':' | '=', false))
+    );
+    match lexemes.get(index + 2).map(|value| &value.kind) {
+        Some(Kind::Name(value))
+            if set
+                && name.to_ascii_lowercase().ends_with("hardening")
+                && (value.eq_ignore_ascii_case("false") || value.eq_ignore_ascii_case("off")) =>
+        {
+            Some(value)
+        }
+        _ => None,
+    }
+}
+
+/// §12: every name and string of the product's code that is a switch to
+/// relax hardening.
+fn switches(tree: &Tree) -> Vec<Finding> {
+    every_production_source(
+        tree,
+        SWITCHES_PARAGRAPH,
+        |_| false,
+        |path, lexemes| {
+            let mut findings = Vec::new();
+            for (index, lexeme) in lexemes.iter().enumerate() {
+                let switch = match &lexeme.kind {
+                    Kind::Name(name) if names_a_switch(name) => format!("{name} is"),
+                    Kind::Text(text) if names_a_switch(text) || sets_hardening_off(text) => {
+                        "a string names".to_owned()
+                    }
+                    Kind::Name(name) => match switched_off(name, lexemes, index) {
+                        Some(value) => format!("{name}, set to {value}, is"),
+                        None => continue,
+                    },
+                    _ => continue,
+                };
+                findings.push(Finding {
+                    path: path.to_owned(),
+                    line: lexeme.line,
+                    column: lexeme.column,
+                    rule: SWITCHES_PARAGRAPH,
+                    message: format!(
+                        "{switch} a switch to relax hardening, which \u{a7}12 allows as no flag, \
+                         field or variable: remove it -- the escape hatch is a low-level module, \
+                         not an option"
+                    ),
+                });
+            }
+            findings
+        },
+    )
+}
+
+/// The unit module's baseline of two directives, and its page's table.
+pub(crate) const WRITTEN_AND_SAID: [(&str, &str); 2] = [
+    (
+        WRITER,
+        "const BASELINE: &[(&str, &str)] = &[\n    (\"NoNewPrivileges\", \"yes\"),\n    \
+         (\"ProtectSystem\", \"strict\"),\n    (\"ProtectHome\", \"yes\"),\n];\n",
+    ),
+    (
+        PAGE,
+        "# The unit\n\n| `NoNewPrivileges` | `yes` | elsewhere |\n\n\
+         Every unit gets these, whatever the caller asked for:\n\n\
+         | Directive | Value | Why |\n| --- | --- | --- |\n\
+         | `NoNewPrivileges`, `ProtectHome` | `yes` | |\n\
+         | `ProtectSystem` | `strict` | The filesystem |\n\n\
+         And these, decided from what the caller described:\n\n\
+         | `PrivateNetwork` | `yes` | |\n",
+    ),
+];
+
+/// §12, the baseline.
+pub(crate) const BASELINE: Rule = Rule {
+    paragraph: BASELINE_PARAGRAPH,
+    holds: "the baseline the unit module writes into every unit is the table its page states",
+    // Positive (decision 0279): the code's table matched to the page's,
+    // both ways.
+    class: Class::Positive,
+    set: Set::Lint,
+    places: BASELINE_PLACES,
+    check: baseline,
+    breakers: &[
+        Case {
+            name: "the unit module and its page moved",
+            files: &[],
+            links: &[],
+        },
+        Case {
+            name: "a directive the page states and the code does not write",
+            files: &[
+                (
+                    WRITER,
+                    "const BASELINE: &[(&str, &str)] = &[\n    (\"NoNewPrivileges\", \"yes\"),\n    \
+                     (\"ProtectSystem\", \"strict\"),\n];\n",
+                ),
+                WRITTEN_AND_SAID[1],
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a directive the code writes and the page does not state",
+            files: &[
+                (
+                    WRITER,
+                    "pub(crate) const BASELINE: [(&str, &str); 4] = [\n    \
+                     (\"NoNewPrivileges\", \"yes\"),\n    (\"ProtectSystem\", \"strict\"),\n    \
+                     (\"ProtectHome\", \"yes\"),\n    (\"UMask\", \"0077\"),\n];\n",
+                ),
+                WRITTEN_AND_SAID[1],
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a directive given another value",
+            files: &[
+                (
+                    WRITER,
+                    "const BASELINE: &[(&str, &str)] = &[\n    (\"NoNewPrivileges\", \"yes\"),\n    \
+                     (\"ProtectSystem\", \"full\"),\n    (\"ProtectHome\", \"yes\"),\n];\n",
+                ),
+                WRITTEN_AND_SAID[1],
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a row of the page with fewer values than directives",
+            files: &[
+                WRITTEN_AND_SAID[0],
+                (
+                    PAGE,
+                    "Every unit gets these:\n\n\
+                     | `NoNewPrivileges`, `ProtectHome`, `ProtectSystem` | `yes`, `yes` | |\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a baseline the rule cannot read, and a page with no table",
+            files: &[
+                (
+                    WRITER,
+                    "const BASELINE: &[(&str, &str)] = &[(\"A\", \"b\"), PRIVATE];\n",
+                ),
+                (PAGE, "Every unit gets these:\n\nnothing.\n"),
+            ],
+            links: &[],
+        },
+    ],
+    passers: &[Case {
+        name: "the code's baseline and the page's table alike, rows of one value and of several",
+        files: &WRITTEN_AND_SAID,
+        links: &[],
+    }],
+};
+
+/// A source of the unit module, and the two exceptions, each writing a
+/// section: what [`UNIT_WRITERS`]' cases are laid beside.
+pub(crate) const EXCEPTIONS: [(&str, &str); 3] = [
+    (
+        "crates/atomos-modules/src/systemd/timer.rs",
+        "pub const TIMER: &str = \"[Timer]\\nOnCalendar=daily\\n\";\n",
+    ),
+    (
+        "crates/atomos-config/src/expectations/mod.rs",
+        "pub const BREAKER: &str = \"[Service]\\nExecStart=\\n\";\n",
+    ),
+    (
+        "crates/atomos-engine/src/deliver.rs",
+        "pub const UNIT: &str = \"[Unit]\\n\\\n    Description=testd\\n\";\n",
+    ),
+];
+
+/// §12 and §5a, the one unit writer.
+pub(crate) const UNIT_WRITERS: Rule = Rule {
+    paragraph: UNIT_WRITERS_PARAGRAPH,
+    holds: "no source but the unit module and its two named exceptions writes a unit's section",
+    // A construction (decision 0279): the unit module is the one writer,
+    // and this holds every other source to it -- the rule part of a mixed
+    // check (measurement 0182). The positive form, a typed Unit that only
+    // the unit module renders, is the unit module's to build.
+    class: Class::Construction,
+    set: Set::Lint,
+    places: CRATES,
+    check: unit_writers,
+    breakers: &[
+        Case {
+            name: "a section alone on a line of a raw string",
+            files: &[
+                EXCEPTIONS[0],
+                EXCEPTIONS[1],
+                EXCEPTIONS[2],
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "pub const UNIT: &str = r\"\n[Unit]\nDescription=x\n\";\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a socket unit",
+            files: &[
+                EXCEPTIONS[0],
+                EXCEPTIONS[1],
+                EXCEPTIONS[2],
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "pub const UNIT: &str = \"[Socket]\\nListenStream=80\\n\";\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a timer's section in a macro's string",
+            files: &[
+                EXCEPTIONS[0],
+                EXCEPTIONS[1],
+                EXCEPTIONS[2],
+                (
+                    "crates/atomos-alpha/src/unit.rs",
+                    "fn f(when: &str) -> String { format!(\"[Install]\\n\\n  [Timer]  \\n{when}\") }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a source the build could not compile, held a unit writer",
+            files: &[
+                EXCEPTIONS[0],
+                EXCEPTIONS[1],
+                EXCEPTIONS[2],
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "pub const UNIT: &str = \"[Service]",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an exception that writes no section any more",
+            files: &[
+                EXCEPTIONS[0],
+                EXCEPTIONS[1],
+                (
+                    "crates/atomos-engine/src/deliver.rs",
+                    "pub fn deliver() {}\n#[cfg(test)]\nmod tests { const U: &str = \"[Unit]\"; }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an exception gone",
+            files: &[EXCEPTIONS[0], EXCEPTIONS[2]],
+            links: &[],
+        },
+    ],
+    passers: &[Case {
+        name: "the unit module, its exceptions, and sections in tests, comments and prose",
+        files: &[
+            EXCEPTIONS[0],
+            EXCEPTIONS[1],
+            EXCEPTIONS[2],
+            (
+                "crates/atomos-alpha/src/lib.rs",
+                "//! A unit's \"[Service]\\n\" is the unit module's.\n\
+                 /// \"[Unit]\\n\"\npub fn f(units: &[Service]) -> &str { \"no [Service] section\" }\n\
+                 const A: &str = \"[Network]\\n\";\nconst B: &str = \"[Service\";\n\
+                 const C: &str = \"[unit]\";\n\
+                 #[cfg(test)]\nmod tests { const U: &str = \"[Unit]\\n\"; }\n",
+            ),
+            (
+                "crates/atomos-alpha/tests/unit.rs",
+                "const U: &str = \"[Unit]\\nDescription=x\\n\";\n",
+            ),
+            (
+                "crates/atomos-alpha/data/a.service",
+                "[Unit]\nDescription=x\n",
+            ),
+        ],
+        links: &[],
+    }],
+};
+
+/// §12, hardening that has no switch.
+pub(crate) const SWITCHES: Rule = Rule {
+    paragraph: SWITCHES_PARAGRAPH,
+    holds: "no flag, field or variable of the product's code switches hardening off",
+    // Security (decision 0279): that no switch loosens hardening is the
+    // property itself (\u{a7}12). It is approximated by the names a switch
+    // is spelled with; its positive form, every schema field classified,
+    // is the queued lane 01-standardsweakenings', which replaces this rule.
+    class: Class::Security,
+    set: Set::Lint,
+    places: CRATES,
+    check: switches,
+    breakers: &[
+        Case {
+            name: "a field to switch hardening off, after a comment's line",
+            files: &[(
+                "crates/atomos-config/src/lib.rs",
+                "// a line before it\npub struct Service {\n    pub disable_hardening: bool,\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "an environment variable's name in capitals",
+            files: &[(
+                "crates/atomos-engine/src/lib.rs",
+                "const VARIABLE: &str = \"ATOMOS_NO_HARDENING\";\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a field set off in a struct's literal and in a macro",
+            files: &[(
+                "crates/atomos-alpha/src/lib.rs",
+                "fn f() -> Unit { g!(hardening = off); Unit { hardening: false } }\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a configuration's text that sets it off",
+            files: &[(
+                "crates/atomos-alpha/build.rs",
+                "const YAML: &str = \"service:\\n  Hardening :  Off\\n\";\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a source that does not parse",
+            files: &[("crates/atomos-alpha/src/lib.rs", "fn f( {")],
+            links: &[],
+        },
+    ],
+    passers: &[Case {
+        name: "hardening on, compared and named in comments and tests",
+        files: &[(
+            "crates/atomos-alpha/src/lib.rs",
+            "// pub disable_hardening: bool\n/// `hardening: false` is no field.\n\
+             fn f(hardening: bool) -> bool { let hardening = true; hardening == false }\n\
+             fn g() -> Unit { Unit { hardening: true, offset: 1 } }\n\
+             const A: &str = \"hardening: on\";\nconst B: &str = \"hardening\";\n\
+             fn h() { x(hardening, false); let y = hardening::off; }\n\
+             #[cfg(test)]\nmod tests { const NO_HARDENING: bool = true; }\n",
+        )],
+        links: &[],
+    }],
+};
+
+#[cfg(test)]
+mod tests {
+    use super::{BASELINE, SWITCHES, UNIT_WRITERS, WRITTEN_AND_SAID, code_spans, written};
+    use crate::{Finding, Rule, Tree};
+
+    /// What `rule` says of `tree`, each finding as the driver shows it.
+    fn said(rule: &Rule, tree: &Tree) -> Vec<String> {
+        (rule.check)(tree).iter().map(Finding::to_string).collect()
+    }
+
+    /// Verifies: REQ-CI-56. Technique: partition. Oracle: specification.
+    /// A directive missing from either side is found where the other says
+    /// it; a changed value is both.
+    #[test]
+    fn a_pair_on_one_side_alone_is_found_where_that_side_says_it() {
+        assert_eq!(
+            said(&BASELINE, &BASELINE.breakers[1].tree()),
+            [
+                "docs/modules/systemd-unit.md:9:0: says every unit gets ProtectHome=yes, and \
+                 crates/atomos-modules/src/systemd/mod.rs's BASELINE does not write it: \
+                 hardening is the default; a service that genuinely needs it relaxed is a named \
+                 exception, not a missing line (\u{a7}12 baseline)"
+            ]
+        );
+        assert_eq!(
+            said(&BASELINE, &BASELINE.breakers[2].tree()),
+            [
+                "crates/atomos-modules/src/systemd/mod.rs:5:0: writes UMask=0077 into every \
+                 unit, and docs/modules/systemd-unit.md does not say so: add it to the table \
+                 under \"Every unit gets these\", with why (\u{a7}8) (\u{a7}12 baseline)"
+            ]
+        );
+        let mut changed: Vec<(String, usize)> = (BASELINE.check)(&BASELINE.breakers[3].tree())
+            .into_iter()
+            .map(|finding| (finding.path, finding.line))
+            .collect();
+        changed.sort();
+        assert_eq!(
+            changed,
+            [
+                ("crates/atomos-modules/src/systemd/mod.rs".to_owned(), 3),
+                ("docs/modules/systemd-unit.md".to_owned(), 10)
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-56. Technique: partition. Oracle: specification.
+    /// The writer and the page absent, a row whose counts do not pair, and
+    /// a baseline or a table the rule cannot read are each a finding.
+    #[test]
+    fn what_the_baseline_rule_cannot_read_is_a_finding() {
+        assert_eq!(
+            said(&BASELINE, &BASELINE.breakers[0].tree()),
+            [
+                "crates/atomos-modules/src/systemd/mod.rs:0:0: is not there, and with it the one \
+                 place the \u{a7}12 baseline is written: point the rule at where it went \
+                 (\u{a7}12 baseline)",
+                "docs/modules/systemd-unit.md:0:0: is not there, and with it the statement of \
+                 what the \u{a7}12 baseline is: point the rule at where it went (\u{a7}12 baseline)"
+            ]
+        );
+        let mut page_alone = Tree::new();
+        page_alone.insert(WRITTEN_AND_SAID[1].0, WRITTEN_AND_SAID[1].1);
+        assert_eq!((BASELINE.check)(&page_alone).len(), 1);
+        let mut writer_alone = Tree::new();
+        writer_alone.insert(WRITTEN_AND_SAID[0].0, WRITTEN_AND_SAID[0].1);
+        let found = (BASELINE.check)(&writer_alone);
+        assert_eq!(
+            found
+                .iter()
+                .map(|finding| finding.path.as_str())
+                .collect::<Vec<_>>(),
+            ["docs/modules/systemd-unit.md"]
+        );
+        assert_eq!(
+            said(&BASELINE, &BASELINE.breakers[4].tree()),
+            [
+                "docs/modules/systemd-unit.md:3:0: the baseline's row names 3 directive(s) and \
+                 2 value(s): one value is each directive's, or as many values as directives pair \
+                 in order (\u{a7}12 baseline)"
+            ]
+        );
+        let found: Vec<String> = (BASELINE.check)(&BASELINE.breakers[5].tree())
+            .into_iter()
+            .map(|finding| format!("{}:{}", finding.path, finding.line))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "crates/atomos-modules/src/systemd/mod.rs:1",
+                "docs/modules/systemd-unit.md:0"
+            ]
+        );
+        let mut unreadable = Tree::new();
+        unreadable.insert(WRITTEN_AND_SAID[0].0, "fn f( {");
+        unreadable.insert(WRITTEN_AND_SAID[1].0, vec![0xff]);
+        let found = (BASELINE.check)(&unreadable);
+        assert!(
+            found[0].message.starts_with("is no Rust the rule can read")
+                && found[1]
+                    .message
+                    .starts_with("is no UTF-8 text the rule can read"),
+            "{found:?}"
+        );
+    }
+
+    /// Verifies: REQ-CI-56. Technique: partition. Oracle: specification.
+    /// The code's baseline is read from a slice or an array of pairs of
+    /// string literals, and from nothing else.
+    #[test]
+    fn the_baseline_is_read_from_pairs_of_string_literals_alone() {
+        let read = written(b"pub const BASELINE: [(&str, &str); 1] = [(\"A\", \"b\")];")
+            .expect("a baseline");
+        assert_eq!(read, [(("A".to_owned(), "b".to_owned()), 1)]);
+        for unread in [
+            "const OTHER: &[(&str, &str)] = &[];\nfn BASELINE() {}",
+            "const BASELINE: &[(&str, &str)] = PAIRS;",
+            "const BASELINE: &[(&str, &str)] = &[(\"A\", \"b\", \"c\")];",
+            "const BASELINE: &[(&str, &str)] = &[(\"A\", 1)];",
+            "const BASELINE: &[(&str, &str)] = &[(\"A\",)];",
+        ] {
+            let finding = written(unread.as_bytes()).expect_err(unread);
+            assert!(
+                finding.message.contains("BASELINE"),
+                "{unread}: {}",
+                finding.message
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-56. Technique: boundary. Oracle: specification.
+    /// A cell's code spans are what each closed pair of backticks holds.
+    #[test]
+    fn a_cell_s_code_spans_are_its_closed_backticks() {
+        assert_eq!(code_spans(" `A`, `B` "), ["A", "B"]);
+        assert_eq!(code_spans(" `A`, `B"), ["A"]);
+        assert_eq!(code_spans(" `` "), Vec::<&str>::new());
+        assert_eq!(code_spans(""), Vec::<&str>::new());
+    }
+
+    /// Verifies: REQ-CI-56. Technique: partition. Oracle: specification.
+    /// A section written outside the unit module is found at its string;
+    /// an exception that writes none, or is gone, by its path.
+    #[test]
+    fn each_unit_writer_is_found_where_it_writes() {
+        assert_eq!(
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[0].tree()),
+            [
+                "crates/atomos-alpha/src/lib.rs:1:24: writes a unit's [Unit] section itself \
+                 (\u{a7}5a): a unit goes through systemd::install, a packaged unit's conditions \
+                 through systemd::condition (\u{a7}12 one unit writer)"
+            ]
+        );
+        let timer: Vec<String> = (UNIT_WRITERS.check)(&UNIT_WRITERS.breakers[2].tree())
+            .into_iter()
+            .map(|finding| finding.message)
+            .collect();
+        assert!(
+            timer.len() == 1 && timer[0].starts_with("writes a unit's [Install] section"),
+            "{timer:?}"
+        );
+        assert_eq!(
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[4].tree()),
+            [
+                "crates/atomos-engine/src/deliver.rs:0:0: is excepted as a unit writer, and \
+                 writes no unit's section: take it off the rule's list of exceptions \
+                 (\u{a7}12 one unit writer)"
+            ]
+        );
+        assert_eq!(
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[5].tree()),
+            [
+                "crates/atomos-config/src/expectations/mod.rs:0:0: is excepted as a unit \
+                 writer, and is not there: point the rule's list at where it went, or take it \
+                 off (\u{a7}12 one unit writer)"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-56. Technique: partition. Oracle: specification.
+    /// A switch is found by its name, in any case, by a string that names
+    /// or sets it, and by a name ending in hardening set off.
+    #[test]
+    fn each_switch_is_found_by_what_names_or_sets_it() {
+        assert_eq!(
+            said(&SWITCHES, &SWITCHES.breakers[0].tree()),
+            [
+                "crates/atomos-config/src/lib.rs:3:9: disable_hardening is a switch to relax \
+                 hardening, which \u{a7}12 allows as no flag, field or variable: remove it -- \
+                 the escape hatch is a low-level module, not an option (\u{a7}12 not switchable)"
+            ]
+        );
+        let set: Vec<String> = (SWITCHES.check)(&SWITCHES.breakers[2].tree())
+            .into_iter()
+            .map(|finding| format!("{}: {}", finding.column, finding.message))
+            .collect();
+        assert_eq!(set.len(), 2, "{set:?}");
+        assert!(
+            set[0].starts_with("21: hardening, set to off, is a switch")
+                && set[1].starts_with("46: hardening, set to false, is a switch"),
+            "{set:?}"
+        );
+        for breaker in [1, 3] {
+            let found = (SWITCHES.check)(&SWITCHES.breakers[breaker].tree());
+            assert!(
+                found.len() == 1 && found[0].message.starts_with("a string names a switch"),
+                "{found:?}"
+            );
+        }
+    }
+}

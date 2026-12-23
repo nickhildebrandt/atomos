@@ -625,6 +625,7 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "jiff",
  "proc-macro2",
  "proptest",
@@ -2730,6 +2731,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-wayland-scanner",
+ "tempfile",
  "wayland-backend",
  "wayland-client",
  "wayland-server",
