@@ -472,7 +472,7 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
             .read(&text)
             .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
         let seed = corpus.join(target).join(file);
-        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+        if atomos_testkit::golden::Mode::asked().blesses() {
             std::fs::create_dir_all(corpus.join(target)).expect("the corpus");
             std::fs::write(&seed, &text).expect("written");
         }
@@ -486,7 +486,7 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
         .read(&text)
         .unwrap_or_else(|error| panic!("meson-log.txt: {}", atomos_error::said(&error)));
     let seed = corpus.join("read_meson_log/meson-log.txt");
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::create_dir_all(corpus.join("read_meson_log")).expect("the corpus");
         std::fs::write(&seed, &text).expect("written");
     }

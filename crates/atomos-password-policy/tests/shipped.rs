@@ -114,7 +114,7 @@ fn the_shipped_list_is_built_from_its_sources() {
             .flat_map(|text| text.lines().map(|line| line.trim_end_matches('\r'))),
     );
     let count = Blocklist::read(&made).expect("the list made reads").len();
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         let text = std::fs::read_to_string(SOURCES_PATH).expect("the record reads");
         let mut written: Vec<String> = text
             .lines()

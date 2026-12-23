@@ -853,6 +853,7 @@ dependencies = [
 name = "atomos-dns"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "proptest",
  "thiserror",
 ]
@@ -1895,6 +1896,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-matching",
  "atomos-secret",
+ "atomos-testkit",
  "hex",
  "proptest",
  "tempfile",
@@ -2150,6 +2152,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-error",
+ "atomos-testkit",
  "proptest",
 ]
 
@@ -2230,6 +2233,7 @@ dependencies = [
  "atomos-error",
  "atomos-hardware",
  "atomos-image",
+ "atomos-testkit",
  "atomos-yaml",
  "hex",
  "proptest",
