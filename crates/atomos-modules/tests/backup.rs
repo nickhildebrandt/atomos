@@ -374,8 +374,8 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
     files.backup.as_mut().expect("backed up").orders.push(
         atomos_config::schema::backup::Order::Restore {
             pool: "data".to_owned(),
-            order: "20261215T103000Z".to_owned(),
-            moment: Some("20261214T020000Z".to_owned()),
+            order: "20261215T103000Z".parse().expect("a moment"),
+            moment: Some("20261214T020000Z".parse().expect("a moment")),
         },
     );
     let image = imaged(&files);
@@ -451,7 +451,7 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
     files.backup.as_mut().expect("backed up").orders =
         vec![atomos_config::schema::backup::Order::Confirm {
             pool: "data".to_owned(),
-            order: "20261215T103000Z".to_owned(),
+            order: "20261215T103000Z".parse().expect("a moment"),
         }];
     let image = imaged(&files);
     assert!(
