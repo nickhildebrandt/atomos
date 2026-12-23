@@ -259,8 +259,12 @@ impl Place {
     }
 }
 
-/// Why the package leaves `path` out, or none where it ships it.
-fn left_out(path: &str) -> Option<&'static str> {
+/// Why the package leaves `path` -- what `make install` wrote, from the
+/// root and without its leading `/` -- out, or none where it ships it: the
+/// one list the package is made by and its build test holds dpkg's list of
+/// the package's files to.
+#[must_use]
+pub fn left_out(path: &str) -> Option<&'static str> {
     LEFT_OUT
         .iter()
         .find(|(places, _)| places.iter().any(|place| place.holds(path)))
