@@ -9999,6 +9999,11 @@ oracle_groups() {
         # And a machine's own name asked of it as its claim asks, on the
         # machine, past its hosts file, broken and mended (round 15).
         "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/nft nsenter unshare:a_machine_s_own_name_is_answered"
+        # And a neighbour's names asked from the network as their claims ask
+        # them, answered from the network's view: NXDOMAIN while each
+        # breaker holds, and the view as it was written once mended (round
+        # 15, Q-230).
+        "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control dig sort cmp diff nsenter unshare:a_neighbour_s_names_fail_from_the_network"
         # A name a threat feed lists refused with the answer its zone gives,
         # an address it lists refused in an answer, an allowance let through
         # for the clients it names alone, and a zone read again when the

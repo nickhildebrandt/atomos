@@ -2431,7 +2431,7 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
 /// exist -- an answer, never a resolver gone quiet -- then with it again,
 /// and the view's zones and records once more as they were written.
 #[test]
-#[ignore = "an oracle: needs the pinned unbound, unbound-control and dig, and nsenter and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, dig, sort, cmp and diff, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
     use std::fmt::Write as _;
 

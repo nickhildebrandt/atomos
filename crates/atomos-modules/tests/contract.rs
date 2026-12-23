@@ -349,6 +349,7 @@ const ROWS: &[Row] = &[
             "unbound_reads_every_file_this_build_writes_for_it",
             "kea_reads_every_file_this_build_writes_for_it",
             "nmcli_reads_every_profile_as_written",
+            "a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold",
         ]),
         scenario: Tests(&[
             "a_router_serves_its_network_to_a_machine_on_it",
