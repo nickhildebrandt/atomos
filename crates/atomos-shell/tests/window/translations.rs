@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The shell in German: the overview's search, the date menu's buttons and
-//! the clock's format from gnome-shell's and gnome-desktop's catalogues,
+//! The shell in German: the overview's search, the date menu's buttons, the
+//! quick settings and the clock's format from gnome-shell's and
+//! gnome-desktop's catalogues,
 //! compiled from `po/de.po` and bound for the test, then bound back.
 
 use std::path::Path;
@@ -72,6 +73,20 @@ fn the_shell_in_german() {
     looks(&window, "date-menu-de");
     window.destroy();
     panel.destroy();
+    // The quick settings in gnome-shell's German, their power menu open.
+    let owners = crate::quick_settings::laptop();
+    let (settings_state, _) = crate::state();
+    let model = crate::quick_settings::followed(&settings_state);
+    let (window, menu) = crate::quick_settings::quick_settings_window(&model, &settings_state);
+    menu.set_submenu(atomos_shell_model::quick_settings::Item::System, true);
+    until("the power menu revealed", || {
+        menu.submenu_of(atomos_shell_model::quick_settings::Item::System)
+            .is_some_and(|(_, power)| power.is_child_revealed())
+    });
+    assert!(texts(&menu).contains(&"Nicht st\u{f6}ren".to_owned()));
+    looks(&window, "quick-settings-de");
+    window.destroy();
+    drop(owners);
     // A directory GLib cannot take is said, and the messages stay as they
     // were bound.
     application::translate_from(Path::new("in\0valid"));

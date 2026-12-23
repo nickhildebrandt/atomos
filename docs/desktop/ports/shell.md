@@ -6,8 +6,10 @@ button, the workspace dots, the clock and its date menu; the activities
 overview with its search, workspace strip, window captions and dock; and
 the Alt+Tab window switcher. Ported from gnome-shell main (commit
 `9f080c59`), checked against 48.7 as Debian 13 ships it; the clock's
-formats from gnome-desktop 44.1's `GnomeWallClock`. The notification list,
-the quick settings and the system menu are later slices.
+formats from gnome-desktop 44.1's `GnomeWallClock`. The quick settings
+and the system menu are ported from gnome-shell main at `119761e` (roadmap
+M22.12's quick-settings slice, its first part, section 3b). The
+notification list is a later slice.
 
 ## 1. Architecture map
 
@@ -41,6 +43,12 @@ switcher's state -- and carries the shell's requests back.
 | `js/ui/workspaceThumbnail.js` `ThumbnailsBox._updateShouldShow` (lines 703-707, `NUM_WORKSPACES_THRESHOLD` at line 16) | `atomos-shell-model::workspaces::strip_shown`: the strip shows for more than two workspaces, as upstream's with dynamic workspaces; hidden, it is told to the compositor as an area of no size, which draws no strip |
 | `js/ui/dash.js`, `appFavorites.js` | `atomos-shell-model::dock`: favourites, then every app by name (the atomos Desktop has no app grid), then running windows without an entry; the Unity launcher API's progress, count and urgency (`launcher`, `launcher_entry`) |
 | `js/ui/switcherPopup.js`, `altTab.js` | `switcher` (template `switcher.ui`): the entries and the choice are the compositor's, which owns the keyboard; the window never takes the focus |
+| `js/ui/quickSettings.js` `QuickSettingsMenu`, `QuickSettingsLayout`, `QuickToggle`, `QuickSlider`, `QuickToggleMenu` | `quick_settings_menu` (template `quick_settings_menu.ui`): the grid's rows from `atomos-shell-model::quick_settings::rows`, a submenu a `GtkRevealer` under its row, one open at a time (`quick_settings::submenu`) |
+| `js/ui/quickSettings.js` `QuickMenuToggle`, `status/system.js` `ShutdownItem` | `quick_menu_toggle`: a toggle and the arrow that opens its menu, or, with no action, an item that opens its menu itself (the power menu's) |
+| `js/ui/panel.js` `QuickSettings`, `SystemIndicator` | the panel's `quick_settings` `GtkMenuButton` with its indicators, its popover made at the first opening (R16.2) |
+| `js/ui/status/system.js`, `js/misc/systemActions.js` | `quick_settings` (the `ViewModel`): the battery and the power menu's owners on the buses; `atomos-shell-model::quick_settings` (`Availability`, `Action`, `PowerMenu`, `battery_icon`, `power_icon`) |
+| `js/ui/status/brightness.js`, `js/misc/brightnessManager.js` | the slider on the settings daemon's `Brightness`, `StepUp` and `StepDown` (decision 0215) |
+| `js/ui/status/doNotDisturb.js` (a GSettings key) | the notification daemon's `SetDoNotDisturb` and `StateChanged` (`atomos-shell-model::quick_settings::Toggle`) |
 | `data/theme/gnome-shell-sass/` | `data/style.css`, the dark variant's values, each rule citing its file and line |
 
 The ViewModels (`State`, `Calendar`, `WallClock`, `AppItem`,
@@ -130,6 +138,101 @@ the bus. gnome-shell's `g_app_info_launch` activates an entry that says
   refuses the method named anywhere else, the shell's launch module among
   the files its breakers hold.
 
+## 3b. The quick settings
+
+The system area's button opens the quick settings menu, a popover of the
+top bar's window, as the date menu is: no role and no protocol of its
+own. Its button shows Do Not Disturb's icon while it is on, then the
+battery's icon -- the power icon where there is no battery -- and the
+charge where `org.gnome.desktop.interface show-battery-percentage` says
+so, gnome-shell's order.
+
+- **The items.** `atomos-shell-model::quick_settings::Item` is every item
+  the menu can hold, in gnome-shell's order; `rows` lays those shown into
+  two columns (`QuickSettingsLayout._getRows`), a whole-width item alone
+  in its row, a toggle alone in its column. A later row adds its toggle or
+  slider as a variant, and the compiler then asks for its arm in
+  `quick_settings_menu::shown`, the menu's `widget_of`, `Item::has_submenu`
+  and, for a menu toggle, `QuickSettingsMenu::submenu_of`: the volume's
+  sliders (the second part), the network and airplane mode (the third),
+  keep-awake (M12.41), the power profile (M12.51), Bluetooth (M22.20) and
+  the location (M12.67).
+- **Each setting from its one owner** (decision 0217), over the buses
+  (Q-629): the brightness and the battery from the settings daemon
+  (`de.ts13.atomos.SettingsDaemon.Power`, decision 0215; `GetAll` as its
+  name gains an owner, then its `PropertiesChanged`); Do Not Disturb from
+  the notification daemon, which answers the owner of
+  `de.ts13.atomos.Shell` alone -- the top bar asks the bus for that name
+  once (`RequestName`, queued, never replacing and never replaceable), and
+  asks the daemon's `State` as the daemon comes and as the bus hands it
+  the name (`NameAcquired`); Suspend from logind (`Suspend(true)`,
+  `CanSuspend`); Restart, Power Off and Log Out from the session manager
+  (`org.gnome.SessionManager`'s `Reboot`, `Shutdown`, `Logout(0)`,
+  `CanReboot`, `CanShutdown` answering gnome-session's
+  `ActionAvailability`), as gnome-shell main asks them.
+  The shell ends the session no other way. Every call is made with
+  `NO_AUTO_START`: the menu starts no owner.
+- **What is shown is what the owners said.** A slider dragged writes
+  `Brightness` and shows the value at once; while writes run, the daemon's
+  announcements of earlier values -- the echoes of earlier writes -- are
+  not shown, which would pull the slider back under the person's hand, and
+  the last write answered, the daemon's last word is
+  (`atomos-shell-model::quick_settings::Slider`). A key steps it by the
+  daemon's own `StepUp` and `StepDown`, and the slider moves as the daemon
+  announces the brightness reached. The grid is laid out again only as the
+  backlight comes or goes, so the slider keeps its drag and its focus. The
+  Do Not Disturb toggle shows what was asked while the daemon answers, and
+  the daemon's word after: each asking has its ticket, and an answer is its
+  own asking's (`Toggle`), so that a refusal of a later asking leaves what
+  the daemon took of an earlier one, even for on, off and on again before
+  the first answer. The toggle cannot be used while the daemon's state is
+  not known. The power menu's owners are asked again each time the menu
+  opens, as polkit's answers change without a signal (`ShutdownItem`'s
+  `forceUpdate`).
+- **Suspend departs from gnome-shell main**, which suspends through the
+  session manager (`systemActions.js`: `CanSuspend`, `Suspend` of
+  `org.gnome.SessionManager`): the block's brief names logind, and there is
+  no session manager yet (M22.94). Asked interactively, logind honours the
+  apps' inhibitors; where one blocks, polkit asks the person for the
+  administrator's password before it overrides it, where gnome-session
+  would first have asked the apps. Suspend moves to the session manager
+  with M22.94, as gnome-shell main has it.
+- **The session's end is offered on an answered call, never on a name.**
+  The session manager's answer to `CanShutdown` offers Restart, Power Off
+  and Log Out at all, each then as its `Can` method says (Log Out
+  whatever they say); an owner of `org.gnome.SessionManager` that does
+  not serve them -- one serving only the inhibitions -- offers none, and
+  its refusal is said to the journal. M22.94 (01-endsession, amended
+  2026-12-23) serves gnome-session's five methods together.
+- **No Lock** until the compositor locks the screen on logind's `Lock`
+  (M22.109): a control that looked as if it locked and did not would leave
+  a machine open. M22.109 adds the button, with its `LockedHint` case.
+- **Submenus are one mechanism.** An item that `Item::has_submenu` names
+  its submenu and the `QuickMenuToggle` that opens it in one place,
+  `QuickSettingsMenu::submenu_of`; the menu keeps one open at a time
+  (`quick_settings::submenu`), lays it under its row, dims the rest, and
+  closes it on Escape. `QuickMenuToggle` is upstream's: a toggle running
+  its setting and an arrow opening its menu, each named for a screen
+  reader, the opener carrying the expanded state; with no action, the
+  item opens its menu itself, as the system row's power item does. The
+  network's, Bluetooth's and the power profiles' toggles are its next
+  users.
+- **Motion** (decision 0257): a submenu expands in place under its row,
+  pushing the rows below down as gnome-shell's overlay does --
+  disclosure, the `GtkRevealer`'s own slide -- and the rest of the grid is
+  dimmed to 60 % of its brightness meanwhile (`_setDimmed`, at once: no
+  program's stylesheet sets a transition, §5d.49). The popover fades in
+  as it opens, as the date menu's does -- the kit's `motion::opening`, a
+  kind decision 0257 was amended for on 2026-12-23 -- and closes at once.
+- **The keyboard**: Tab moves through the controls in the grid's order,
+  and the arrow keys between the rows; a submenu's toggle opens it by
+  Enter or Space, the focus going to its first action, which Enter runs;
+  Escape closes it before the menu, the focus back on its toggle.
+- **Settings** is `de.ts13.atomos.SystemSettings`, started by D-Bus
+  activation with the activation token as the dock starts an app
+  (section 3a); its button is hidden where the entry is not installed or
+  not activatable. The battery's button opens the Settings too.
+
 ## 4. Settings read
 
 - The shell's own schema, `de.ts13.atomos.Shell`
@@ -141,7 +244,8 @@ the bus. gnome-shell's `g_app_info_launch` activates an entry that says
   the dock shows no favourites. The window tests read it from a compiled
   fixture (`tests/fixtures/settings`), which a test holds to the schema.
 - `org.gnome.desktop.interface` (`clock-format`, `clock-show-weekday`,
-  `clock-show-date`, `clock-show-seconds`), followed live, and
+  `clock-show-date`, `clock-show-seconds`, `show-battery-percentage`),
+  followed live, and
   `org.gnome.desktop.calendar show-weekdate`: gsettings-desktop-schemas',
   the desktop's own settings every GNOME program reads, not GNOME Shell's.
   Without them the clock shows GNOME's default format and the calendar no
@@ -157,13 +261,18 @@ component whose connection ends says so to the journal and quits.
 
 ## 6. Tests
 
-- `atomos-shell-model`: 59 unit tests and six property tests (any events
+- `atomos-shell-model`: 71 unit tests and eight property tests (any events
   keep the desktop in bounds; any update keeps the launcher entries in
   range; a sender leaving drops exactly the entries it last updated; every month's grid is six weeks in a row around it; any list a provider
   sends is read within its bounds or refused whole; a running count never
-  runs backwards, a countdown never up).
-- `atomos-shell`: 14 unit tests (the role, the launcher signal's reading,
-  the system clock's timer and zone, the protocol's generated code); 50
+  runs backwards, a countdown never up; the quick settings' grid holds
+  every item shown once, in the menu's order, within its columns; a
+  brightness the settings daemon publishes -- for any backlight, after a
+  drag or any number of its steps -- is shown and asked back as the same
+  percent, with the daemon's own `backlight.rs` as the oracle).
+- `atomos-shell`: 18 unit tests (the role, the launcher signal's reading,
+  the system clock's timer and zone, the protocol's generated code, the
+  messages, the quick settings' names held to the daemons' own); 65
   window tests on the harness's headless display -- the switcher, the
   overview and its strip's threshold, the top bar and date menu, the
   protocol against the compositor's own server and spoken by hand, the
@@ -180,8 +289,22 @@ component whose connection ends says so to the journal and quits.
   (the declared entries alone, a live item's count and its buttons run as
   the app's actions, the date menu asked as it opens, the overview's
   sections narrowed and opened, a late or unreadable answer passed over,
-  no bus, each component's way); six translation tests. Ten
-  reference pictures with their accessibility trees (`tests/golden/`).
+  no bus, each component's way), and the quick settings against fakes of
+  their owners on the test's bus -- the settings daemon served from its
+  own introspection, a notification daemon answering the owner of
+  `de.ts13.atomos.Shell` alone, logind and the testkit's session manager,
+  served or serving the inhibitions alone, leaving and coming back (the
+  owners' state shown, a desktop without battery or backlight, the
+  brightness dragged, stepped and told, a drag not pulled back by the
+  daemon's echoes, the slider keeping its focus as it moves, Do Not
+  Disturb asked, refused, told, told in another shape and the shell's name
+  lost and handed back, each owner's actions and their absence, the
+  session's end offered on an answered call alone, the keyboard alone --
+  the Tab chain, an arrow key, the power menu opened and Suspend run by
+  keys --, a menu toggle's setting and arrow, the Settings by activation,
+  no bus, the top bar started with them); six translation tests. Fifteen
+  reference pictures with their accessibility trees (`tests/golden/`),
+  the quick settings' among them in English and German.
 - Fuzz targets: `drive_shell_desktop` (any events against the model's
   client) and `drive_launcher_entries` (any run of launcher updates and
   senders leaving the bus).
@@ -213,8 +336,24 @@ names of the providers' lists -- "Live Items", "World Clocks and Weather",
 - The world clocks and weather read from the apps' settings by the shell
   (upstream's `WorldClocksSection`, `WeatherSection`): the apps tell their
   entries themselves (decision 0262).
-- The top bar's system menu and quick settings, the notification list in
-  the date menu, the media controls (MPRIS, M22.79): later slices.
+- The notification list in the date menu, the media controls (MPRIS,
+  M22.79): later slices. Of the quick settings, the volume (the second
+  part), the network and airplane mode (the third), and the toggles of
+  later rows (section 3b).
+- The system row's screenshot button: the screenshot tool is the
+  compositor's and the portal's (decision 0219), a later slice.
+- Switch User: the greeter (M22.17) has no switching of a running
+  session yet.
+- The brightness slider's submenu of one slider per monitor
+  (`BrightnessSliderMenu`): the settings daemon drives the panel's one
+  backlight (decision 0215).
+- gnome-shell's lockdown settings (`org.gnome.desktop.lockdown`) and its
+  `always-show-log-out`: no atomos machine sets them; Log Out is offered
+  wherever the session manager answers, where gnome-shell hides it for a
+  single local account.
+- The battery opens the Settings, not their Power panel at once:
+  `atomos-system-settings` takes a panel on its command line, which D-Bus
+  activation does not carry, and has no `launch-panel` action yet.
 - Upstream's events in the calendar (Evolution Data Server): none on the
   atomos Desktop; the days are not interactive, as upstream's are only with
   an event source.
@@ -242,6 +381,19 @@ sees, which needs a product decision.
    session bus (`NameOwnerChanged` with no new owner), as dash-to-dock
    drops a remote's: an app that crashes mid-download leaves no progress
    bar behind.
+7. **F** The brightness slider's keys step by the settings daemon's own
+   twenty perceptual steps, the brightness keys' (decision 0215), where
+   gnome-shell's slider moves by its own fixed fraction of the range.
+8. **F** Do Not Disturb is the notification daemon's own state, kept
+   across sessions, not a GSettings key another program may write; an
+   answer to the toggle is matched to its own asking by its ticket.
+9. **D** Log Out is offered wherever the session manager answers, where
+   gnome-shell hides it for a single local account (section 8).
+10. **F** The brightness slider is not pulled back while it is dragged:
+    the daemon's echoes of earlier writes are not shown while writes run.
+11. **D** Suspend is logind's until M22.94 (section 3b): where an app
+    blocks it, polkit asks for the administrator's password, where
+    gnome-shell's session manager would ask the apps first.
 
 ## 10. Against the rulebook
 
@@ -266,7 +418,7 @@ The shell against the rulebook's §23 and gnome-shell main (`9f080c59`),
 | Pattern | The shell | Upstream main | State |
 |---|---|---|---|
 | Header (R23.1) | none: the top bar is the shell's own surface | the same | kept |
-| Primary menu (R23.2) | none; the clock's date menu is the top bar's only menu yet | the same, with the system menu | kept; the system menu is a later slice |
+| Primary menu (R23.2) | none; the clock's date menu and the quick settings, the system menu among them | the same | kept |
 | Keys (R23.9) | Escape and Enter in the search; Super and Alt+Tab are the compositor's to bind, and tell the shell over the protocol | Super, Alt+Tab, and Super+V and Super+M (`toggle-message-tray`) in Mutter's and the shell's bindings | departure, for one key: Super+M opens the date menu in a later slice; Super+V, upstream's other binding for it, opens the clipboard history (Q-648, roadmap M22.161) |
 | Widths (R23.7) | the windows are the compositor's to size: the top bar spans the output, the overview fills it | the same | kept |
 | Search (R23.4) | the overview's entry, focused when it opens | the same | kept |

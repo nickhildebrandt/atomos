@@ -51,6 +51,35 @@ msgstr "Dejavnosti"
 msgid "Live Items"
 msgstr ""
 
+msgctxt "System menu in the top bar"
+msgid "System"
+msgstr "Sistem"
+
+msgid "Power Off Menu"
+msgstr "Meni izklopa"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Izklop sistema"
+
+msgid "Suspend"
+msgstr "V pripravljenost …"
+
+msgid "Restart…"
+msgstr "Ponovno zaženi …"
+
+msgid "Power Off…"
+msgstr "Izklopi …"
+
+msgid "Log Out…"
+msgstr "Odjava …"
+
+msgid "Brightness"
+msgstr "Svetlost"
+
+msgid "Do Not Disturb"
+msgstr "Ne moti"
+
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
 #. score to separate the date from the time.
@@ -225,3 +254,7 @@ msgstr ""
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "Zaganjanje »%s« je spodletelo"
+
+#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d%%"
+msgstr ""

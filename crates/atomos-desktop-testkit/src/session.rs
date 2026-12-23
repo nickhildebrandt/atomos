@@ -2,11 +2,15 @@
 
 //! Fakes of the services a desktop session's apps ask, on the display's
 //! own session bus ([`crate::display`]): GNOME's session manager, which
-//! GTK asks an application's inhibitions of (`gtk::Application::inhibit`),
-//! and the notification server. A test reads back what each was asked --
+//! GTK asks an application's inhibitions of (`gtk::Application::inhibit`)
+//! and the shell asks the session's end of (gnome-session's `Logout`,
+//! `Reboot`, `Shutdown`, `CanReboot`, `CanShutdown`), and the notification
+//! server. A test reads back what each was asked --
 //! the session manager's requests in the order they came, each inhibition
 //! with the cookie it was answered -- and which inhibitions the session
-//! manager still holds.
+//! manager still holds; it makes the session manager serve the
+//! session's end or not ([`Ending`]), and leave the bus and come back
+//! ([`Services::leave`], [`Services::come_back`]).
 //!
 //! The fakes run on a thread, a connection and a main context of their own:
 //! GTK asks the session manager synchronously, which the test's main thread
@@ -34,6 +38,17 @@ const SESSION_MANAGER: &str = r#"<node>
     </method>
     <method name="Uninhibit">
       <arg type="u" direction="in"/>
+    </method>
+    <method name="Logout">
+      <arg type="u" direction="in"/>
+    </method>
+    <method name="Shutdown"/>
+    <method name="Reboot"/>
+    <method name="CanShutdown">
+      <arg type="u" direction="out"/>
+    </method>
+    <method name="CanReboot">
+      <arg type="u" direction="out"/>
     </method>
   </interface>
 </node>"#;
@@ -97,11 +112,38 @@ pub enum Request {
     Uninhibit(u32),
 }
 
+/// How the fake session manager answers the session's end from now on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Ending {
+    /// It serves the inhibitions alone: each of the session's end's
+    /// methods is refused as unknown, as a session manager without them
+    /// refuses it.
+    #[default]
+    Unserved,
+    /// It serves gnome-session's methods, answering `CanReboot` with
+    /// `reboot` and `CanShutdown` with `shutdown` (gnome-session's
+    /// `ActionAvailability`), and taking `Logout`, `Reboot` and `Shutdown`.
+    Served {
+        /// What `CanReboot` answers.
+        reboot: u32,
+        /// What `CanShutdown` answers.
+        shutdown: u32,
+    },
+}
+
+/// The session manager's name, which the fakes own while it is there.
+const SESSION_MANAGER_NAME: &str = "org.gnome.SessionManager";
+
 /// What the fakes were asked, in order.
 #[derive(Debug, Default)]
 struct Asked {
     /// How the session manager answers.
     answer: Answer,
+    /// How the session manager answers the session's end.
+    ending: Ending,
+    /// Each of the session's end's methods it was asked, with its
+    /// parameters, as `GVariant`'s text: `Logout(uint32 0,)`.
+    ended: Vec<String>,
     /// What the session manager was asked, in order.
     requests: Vec<Request>,
     /// The inhibitions the session manager holds, by their cookies.
@@ -152,6 +194,8 @@ pub enum Error {
 pub struct Services {
     asked: Arc<Mutex<Asked>>,
     serving: Arc<Serving>,
+    /// The fakes' connection, which owns their names.
+    connection: gio::DBusConnection,
 }
 
 /// The fakes' loop, which [`ended`] stops, and the channel their thread
@@ -159,7 +203,7 @@ pub struct Services {
 #[derive(Debug)]
 struct Serving {
     main_loop: glib::MainLoop,
-    started: Mutex<mpsc::Receiver<Result<(), glib::Error>>>,
+    started: Mutex<mpsc::Receiver<Result<gio::DBusConnection, glib::Error>>>,
 }
 
 /// The fakes of the process, once started.
@@ -189,7 +233,7 @@ impl Services {
             let main_loop = main_loop.clone();
             move || serve(&asked, &main_loop, &ready)
         });
-        started
+        let connection = started
             .recv_timeout(Timeout::Answer.duration())
             .map_err(Error::Silent)?
             .map_err(Error::Unserved)?;
@@ -199,6 +243,7 @@ impl Services {
                 main_loop,
                 started: Mutex::new(started),
             }),
+            connection,
         })
     }
 
@@ -259,6 +304,52 @@ impl Services {
             .collect()
     }
 
+    /// Makes the session manager answer the session's end from now on as
+    /// `ending` says.
+    pub fn end(&self, ending: Ending) {
+        self.asked().ending = ending;
+    }
+
+    /// Each of the session's end's methods the session manager was asked
+    /// since the last [`Services::forget`], with its parameters, served or
+    /// not: `CanShutdown()`, `Logout(uint32 0,)`.
+    #[must_use]
+    pub fn asked_to_end(&self) -> Vec<String> {
+        self.asked().ended.clone()
+    }
+
+    /// The session manager leaves the bus: its name loses its owner, as a
+    /// session manager's that ended.
+    ///
+    /// # Errors
+    ///
+    /// The bus's refusal to release the name.
+    pub fn leave(&self) -> Result<(), glib::Error> {
+        self.connection
+            .call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "ReleaseName",
+                Some(&(SESSION_MANAGER_NAME,).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                -1,
+                gio::Cancellable::NONE,
+            )
+            .map(drop)
+    }
+
+    /// The session manager comes back on the bus: its name owned again;
+    /// nothing where it is there.
+    ///
+    /// # Errors
+    ///
+    /// The bus's refusal to hand the name over.
+    pub fn come_back(&self) -> Result<(), glib::Error> {
+        named(&self.connection, SESSION_MANAGER_NAME)
+    }
+
     /// The cookie the session manager handed out last.
     #[must_use]
     pub fn cookie(&self) -> u32 {
@@ -272,11 +363,14 @@ impl Services {
         self.asked().notified.clone()
     }
 
-    /// Forgets what was asked -- not what the session manager still holds
-    /// -- and makes it answer as it does by default: a test starts afresh.
+    /// Forgets what was asked -- not what the session manager still holds,
+    /// nor whether it is on the bus -- and makes it answer as it does by
+    /// default: a test starts afresh.
     pub fn forget(&self) {
         let mut asked = self.asked();
         asked.answer = Answer::default();
+        asked.ending = Ending::default();
+        asked.ended.clear();
         asked.requests.clear();
         asked.notified.clear();
     }
@@ -300,11 +394,11 @@ fn connected() -> Result<gio::DBusConnection, glib::Error> {
 fn serve(
     asked: &Arc<Mutex<Asked>>,
     main_loop: &glib::MainLoop,
-    ready: &mpsc::Sender<Result<(), glib::Error>>,
+    ready: &mpsc::Sender<Result<gio::DBusConnection, glib::Error>>,
 ) {
     let ran = main_loop.context().with_thread_default(|| {
         let served = set_up(asked);
-        let _ = ready.send(served.as_ref().map(|_| ()).map_err(Clone::clone));
+        let _ = ready.send(served.clone());
         // The connection lives as long as the loop runs.
         served.map(|_connection| main_loop.run())
     });
@@ -348,14 +442,14 @@ fn set_up(asked: &Arc<Mutex<Asked>>) -> Result<gio::DBusConnection, glib::Error>
         NOTIFICATIONS,
         "/org/freedesktop/Notifications",
     )?;
-    for name in ["org.gnome.SessionManager", "org.freedesktop.Notifications"] {
+    for name in [SESSION_MANAGER_NAME, "org.freedesktop.Notifications"] {
         named(&session, name)?;
     }
     Ok(session)
 }
 
 /// Takes `name` on `connection`, replacing nobody: the display's buses
-/// have no other owner of it.
+/// have no other owner of it. Taken already, it stays the connection's.
 fn named(connection: &gio::DBusConnection, name: &str) -> Result<(), glib::Error> {
     connection.call_sync(
         Some("org.freedesktop.DBus"),
@@ -393,6 +487,9 @@ fn served(
                     asked.uninhibit(cookie);
                     invocation.return_value(None);
                 }
+                (_, "Logout" | "Shutdown" | "Reboot" | "CanShutdown" | "CanReboot") => {
+                    ending(&mut asked, method, &parameters, invocation);
+                }
                 _ => {
                     let summary = parameters
                         .child_value(3)
@@ -409,6 +506,30 @@ fn served(
         });
     registration.build()?;
     Ok(())
+}
+
+/// Answers one of the session's end's methods, `method` with `parameters`,
+/// as [`Asked::ending`] says, and writes it down.
+fn ending(
+    asked: &mut Asked,
+    method: &str,
+    parameters: &glib::Variant,
+    invocation: gio::DBusMethodInvocation,
+) {
+    asked.ended.push(format!("{method}{parameters}"));
+    match (asked.ending, method) {
+        (Ending::Unserved, _) => invocation.return_gerror(glib::Error::new(
+            gio::DBusError::UnknownMethod,
+            "the session manager serves the inhibitions alone",
+        )),
+        (Ending::Served { reboot, .. }, "CanReboot") => {
+            invocation.return_value(Some(&(reboot,).to_variant()));
+        }
+        (Ending::Served { shutdown, .. }, "CanShutdown") => {
+            invocation.return_value(Some(&(shutdown,).to_variant()));
+        }
+        (Ending::Served { .. }, _) => invocation.return_value(None),
+    }
 }
 
 /// Answers the session manager's `Inhibit(app_id, toplevel_xid, reason,
