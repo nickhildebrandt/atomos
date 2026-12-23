@@ -49,7 +49,7 @@ use std::io;
 use std::mem;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -96,6 +96,23 @@ use crate::scene::Painted;
 use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
+
+/// Where the session is, as the compositor's unit told it: by systemd's
+/// own interface for the unit's runtime directory and by the compositor's
+/// command line for the bus, never by the session's variables, which PAM
+/// sets last of all to the person's runtime directory under `/run/user` --
+/// hidden inside the unit's confinement -- and to the bus's socket in it.
+/// What the compositor binds its socket in, serves its interfaces on, and
+/// tells each component as `XDG_RUNTIME_DIR` and
+/// `DBUS_SESSION_BUS_ADDRESS`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionLocations {
+    /// The runtime directory systemd made for the compositor's unit, as it
+    /// names it in `$RUNTIME_DIRECTORY` (`RuntimeDirectory=`).
+    pub runtime_directory: PathBuf,
+    /// The session bus's address, `--bus`; `None` where there is none.
+    pub bus: Option<String>,
+}
 
 /// A page flip completed: when, in microseconds of `CLOCK_MONOTONIC`, and
 /// the output's vertical retrace counter at it, as the kernel's event says,
@@ -908,12 +925,14 @@ impl<S: Screen> Session<S> {
     }
 
     /// Starts the shell's components ([`shell::COMPONENTS`]) from
-    /// `program`, at `now_us`, and keeps them running from here on: the
+    /// `program`, told the session's `locations`, at `now_us`, and keeps
+    /// them running from here on: the
     /// near end of each socket a component is handed is served as a client
     /// of its role ([`Session::insert_shell_client`]), and its pidfd is
     /// watched from the next [`turn`].
-    pub fn start_shell(&mut self, program: &Path, now_us: i64) {
-        let mut shell = Supervisor::new(program, &shell::COMPONENTS, std::env::vars_os());
+    pub fn start_shell(&mut self, program: &Path, locations: &SessionLocations, now_us: i64) {
+        let mut shell =
+            Supervisor::new(program, &shell::COMPONENTS, std::env::vars_os(), locations);
         let mut started = Vec::new();
         shell.start(now_us, &mut |component| started.push(component));
         self.shell = Some(shell);

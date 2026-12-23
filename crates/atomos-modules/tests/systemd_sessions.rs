@@ -43,6 +43,13 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         ("StandardError", "journal"),
         ("UtmpIdentifier", "tty1"),
         ("UtmpMode", "user"),
+        // PAM sets the session's runtime directory and bus last of all, to
+        // the person's under /run/user, which the baseline hides: systemd
+        // takes them out once PAM's environment is merged (systemd.exec(5)).
+        (
+            "UnsetEnvironment",
+            "XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS",
+        ),
         ("RuntimeDirectoryMode", "0700"),
         ("Conflicts", "getty@tty1.service"),
         // The console is the one device it opens, and that closes the rest:
@@ -184,6 +191,28 @@ fn a_session_that_cannot_be_said_is_refused() {
                 ..on_the_screen()
             },
             "is not a virtual console",
+        ),
+        // A value of the unit's own that its session's UnsetEnvironment=
+        // would take away again: each of the two refused by its name.
+        (
+            Service {
+                environment: [("XDG_RUNTIME_DIR", "/run/atomos-kiosk")]
+                    .into_iter()
+                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                    .collect(),
+                ..on_the_screen()
+            },
+            "XDG_RUNTIME_DIR is taken out of a session's environment after PAM sets it",
+        ),
+        (
+            Service {
+                environment: [("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/bus")]
+                    .into_iter()
+                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                    .collect(),
+                ..on_the_screen()
+            },
+            "DBUS_SESSION_BUS_ADDRESS is taken out of a session's environment after PAM sets it",
         ),
     ] {
         let said = systemd::install(&mut Rootfs::new(), &service)

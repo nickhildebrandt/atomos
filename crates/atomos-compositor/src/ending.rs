@@ -34,8 +34,8 @@
 //! Steps 2 and 3 are the session's display server's alone: the compositor
 //! that holds its seat through logind
 //! ([`Session::is_display_server`]). One started headless in a terminal
-//! of a person's session inherits her session's bus, and her graphical
-//! session is not its own: it says so ([`NESTED`]) and ends at once, as
+//! of a person's session and told her session's bus (`--bus`) does not
+//! own her graphical session: it says so ([`NESTED`]) and ends at once, as
 //! gnome-session ends a GNOME session and a nested Mutter never does.
 //! Without a session's bus -- a headless compositor outside a session --
 //! nobody is asked either. The screen is given back afterwards, as the

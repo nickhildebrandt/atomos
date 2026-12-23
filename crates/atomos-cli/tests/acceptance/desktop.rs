@@ -1067,6 +1067,38 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
     );
 }
 
+/// The compositor as ada's session's unit starts it (M12.1), read from the
+/// process itself through `port` with `root`'s key: its own program, told
+/// her bus by its address on its command line; its runtime directory the
+/// one systemd names for the unit, and of the session's variables PAM set
+/// none it could not reach; and its socket in that directory, hers.
+pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Path) {
+    use super::SESSION_VARIABLES;
+
+    let as_root = |script: &str| super::pooled::as_root(port, root, script).trim().to_owned();
+    let process = as_root("systemctl show -p MainPID --value atomos-desktop.service");
+    let words = as_root(&format!("tr '\\0' ' ' < /proc/{process}/cmdline"));
+    println!("the compositor's command line: {words}");
+    assert_eq!(
+        words,
+        format!(
+            "{} --bus unix:path=/run/atomos-desktop/bus",
+            atomos_programs::COMPOSITOR.path
+        )
+    );
+    let told = as_root(&format!(
+        "tr '\\0' '\\n' < /proc/{process}/environ | grep -E '^{SESSION_VARIABLES}=' | sort"
+    ));
+    println!("the compositor's session variables:\n{told}");
+    assert_eq!(told, "RUNTIME_DIRECTORY=/run/atomos-desktop", "{told}");
+    let socket = as_root("stat -c '%n %F %U %a' /run/atomos-desktop/wayland-1");
+    println!("the compositor's socket: {socket}");
+    assert!(
+        socket.starts_with("/run/atomos-desktop/wayland-1 socket ada "),
+        "{socket}"
+    );
+}
+
 /// Runs `script` as `ada`, in a login of hers, and fails saying `what`
 /// where it fails.
 pub(crate) fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String {

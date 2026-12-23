@@ -169,6 +169,13 @@ this first slice ports, has three weaknesses:
   told it there (`DBUS_SESSION_BUS_ADDRESS`): the person's other sockets
   stay hidden. The unit is written by a step that reads the account
   database, after the account is made (the desktop module).
+  **Amended 2026-12-23** (block sessionpaths, makeshift inventory F22):
+  the compositor is told the bus by its command line, `--bus
+  unix:path=/run/atomos-desktop/bus`, which the desktop module writes from
+  the path it binds the socket at, no longer by a variable set through
+  `/usr/bin/env` in front of it; PAM's `DBUS_SESSION_BUS_ADDRESS` is taken
+  out of the session's environment (`UnsetEnvironment=`), and the
+  compositor hands its shell's components the bus it was told.
 - The connection is opened on a thread of its own and handed to the
   loop through the event loop's bounded channel; a turn that leaves
   messages read and waiting wakes the next by the event loop's ping. Both

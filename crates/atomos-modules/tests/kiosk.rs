@@ -160,8 +160,10 @@ fn the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for() {
 fn the_compositor_has_the_screen_in_the_kiosk_s_session_and_starts_nothing() {
     let unit = text(&build(&kiosk(""), &Recording::default()), UNIT);
     for line in [
-        "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk \
-         /usr/lib/atomos/atomos-compositor --kiosk\n",
+        // The compositor itself, its runtime directory the unit's, which
+        // systemd names to it (below), and PAM's taken out again.
+        "ExecStart=/usr/lib/atomos/atomos-compositor --kiosk\n",
+        "UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS\n",
         "Description=The kiosk's screen, in its own session\n",
         "Type=notify\n",
         // Started again whatever ended it, with a backoff, never given up.
@@ -351,9 +353,8 @@ fn the_administrator_s_key_and_the_blanking_are_handed_to_the_compositor_as_writ
     let unit = text(&image, UNIT);
     assert!(
         unit.contains(
-            "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk \
-             /usr/lib/atomos/atomos-compositor --administrator-key Ctrl+Alt+Shift+F12 \
-             --blank-after 600 --kiosk\n"
+            "ExecStart=/usr/lib/atomos/atomos-compositor --administrator-key \
+             Ctrl+Alt+Shift+F12 --blank-after 600 --kiosk\n"
         ),
         "{unit}"
     );

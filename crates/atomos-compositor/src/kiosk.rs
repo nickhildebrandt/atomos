@@ -31,8 +31,9 @@ use xkbcommon::xkb::{self, Keysym};
 use crate::input::Event;
 use crate::input::keyboard::Held;
 
-/// The name a kiosk's compositor listens on under `$XDG_RUNTIME_DIR`: the
-/// first, as the program's unit names it in `WAYLAND_DISPLAY`.
+/// The name a kiosk's compositor listens on in the runtime directory
+/// systemd names for its unit (`$RUNTIME_DIRECTORY`): the first, as the
+/// program's unit names it in `WAYLAND_DISPLAY`.
 pub const KIOSK_SOCKET: &str = "wayland-0";
 
 /// The virtual terminal the administrator's chord switches to: the second,

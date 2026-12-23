@@ -38,16 +38,26 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
 /// no test reaches the machine's own.
 const NO_BUS: &str = atomos_testkit::bus::CLOSED;
 
+/// A runtime directory systemd could name, which the refused runs never
+/// come as far as binding in.
+const NO_RUNTIME: &str = "/nonexistent/atomos-compositor/runtime";
+
 /// Runs the program with `arguments` to its end, its system bus the one at
 /// `bus`, in logind's session 31; its exit code and its line at error
 /// priority, which is what it ended on.
 fn refused_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
-    let output = Run::new(PROGRAM)
-        .args(arguments)
-        .env_remove("XDG_RUNTIME_DIR")
-        .env_remove("DBUS_SESSION_BUS_ADDRESS")
-        .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
-        .env("XDG_SESSION_ID", "31")
+    ended_with_error(
+        Run::new(PROGRAM)
+            .args(arguments)
+            .env("RUNTIME_DIRECTORY", NO_RUNTIME)
+            .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
+            .env("XDG_SESSION_ID", "31"),
+    )
+}
+
+/// `run` run to its end: its exit code and its line at error priority.
+fn ended_with_error(run: Run) -> (Option<i32>, String) {
+    let output = run
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = String::from_utf8_lossy(&output.stderr);
@@ -69,7 +79,7 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, \
+        "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --bus ADDRESS, \
          --administrator-key CHORD, --blank-after SECONDS, --shell PATH, --kiosk\n"
     );
 }
@@ -127,10 +137,36 @@ fn a_device_that_is_no_drm_device_is_said() {
 }
 
 #[test]
-fn without_a_runtime_directory_no_socket_is_bound() {
+fn without_a_runtime_directory_from_systemd_it_does_not_start() {
+    // The session's runtime directory, which PAM sets, is not the
+    // program's: it binds in its unit's, which systemd names.
+    let (code, said) = ended_with_error(
+        Run::new(PROGRAM)
+            .args(["--headless"])
+            .env_remove("RUNTIME_DIRECTORY")
+            .env("XDG_RUNTIME_DIR", NO_RUNTIME),
+    );
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        said,
+        "<3>no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of the \
+         unit's RuntimeDirectory=, is unset\n"
+    );
+}
+
+#[test]
+fn a_runtime_directory_that_is_not_there_is_said_by_its_path() {
+    // It binds in the directory systemd names, and says that directory
+    // where it cannot.
     let (code, said) = refused(&["--headless"]);
     assert_eq!(code, Some(1));
-    assert!(said.contains("XDG_RUNTIME_DIR"), "{said}");
+    assert_eq!(
+        said,
+        format!(
+            "<3>no Wayland socket could be bound: the lock file of a socket could not be made \
+             in {NO_RUNTIME}\n"
+        )
+    );
 }
 
 /// The program started headless in a runtime directory of its own.
@@ -170,9 +206,10 @@ fn started_with(variables: &[(&str, &OsStr)]) -> Started {
     started_on(&[], variables)
 }
 
-/// The program started headless with `arguments` after `--headless`, its
-/// environment's `variables` set: no session's bus but one they name, so
-/// that no test reaches the machine's.
+/// The program started headless with `arguments` after `--headless`, in
+/// the runtime directory systemd names for it, its environment's
+/// `variables` set: no session's bus but one `--bus` names among
+/// `arguments`, so that no test reaches the machine's.
 fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
     // Shallow (§5d rule 31): the program binds its display's socket by its
     // path in the runtime directory.
@@ -180,8 +217,7 @@ fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
     let mut child = atomos_testkit::run::command(PROGRAM)
         .arg("--headless")
         .args(arguments)
-        .env("XDG_RUNTIME_DIR", runtime.path())
-        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("RUNTIME_DIRECTORY", runtime.path())
         .envs(variables.iter().copied())
         .stderr(Stdio::piped())
         .spawn()
@@ -357,6 +393,40 @@ fn the_headless_program_serves_until_sigterm_and_removes_its_socket() {
 }
 
 #[test]
+fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
+    // As in a session's unit: PAM set the session's runtime directory and
+    // bus last of all, to the person's under /run/user, hidden by the
+    // unit's confinement; systemd named the unit's own. The program binds
+    // and serves in the unit's, and serves its interfaces on no bus but
+    // the one its command line names -- none here.
+    let session = atomos_testkit::shallow::directory("session").expect("a directory");
+    let bus = Bus::start("compositor-session");
+    let program = started_with(&[
+        ("XDG_RUNTIME_DIR", session.path().as_os_str()),
+        ("DBUS_SESSION_BUS_ADDRESS", OsStr::new(bus.address())),
+    ]);
+    assert_eq!(
+        program.serving,
+        "<6>serving wayland-1 on HEADLESS-1, 1920x1080 at 60.000 Hz"
+    );
+    let before = program.before.clone();
+    let socket = program.runtime.path().join("wayland-1");
+    // A client connects there and is served.
+    let _client = connected_and_served(&socket);
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        before.contains("<5>no session bus (--bus): the privileged interfaces are not served\n"),
+        "{before}"
+    );
+    // The session's directory holds nothing of the program's.
+    let made: Vec<_> = std::fs::read_dir(session.path())
+        .expect("the session's directory")
+        .collect();
+    assert!(made.is_empty(), "{made:?}");
+}
+
+#[test]
 fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
     let mut program = started();
     let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
@@ -447,9 +517,7 @@ fn without_a_session_bus_the_interfaces_are_not_served_and_that_is_said() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(
-        before.contains(
-            "<5>no session bus (DBUS_SESSION_BUS_ADDRESS): the privileged interfaces are not served\n"
-        ),
+        before.contains("<5>no session bus (--bus): the privileged interfaces are not served\n"),
         "{before}"
     );
 }
@@ -621,7 +689,7 @@ fn the_shell_s_components_end_with_the_program() {
 
 #[test]
 fn a_session_bus_that_cannot_be_reached_is_said_and_the_program_serves() {
-    let mut program = started_with(&[("DBUS_SESSION_BUS_ADDRESS", OsStr::new(NO_BUS))]);
+    let mut program = started_on(&["--bus".as_ref(), OsStr::new(NO_BUS)], &[]);
     let line = line_after(&mut program.lines, "<4>");
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
@@ -842,7 +910,7 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
 #[test]
 fn on_a_session_bus_the_program_holds_its_name_and_answers() {
     let bus = Bus::start("compositor-interfaces");
-    let mut program = started_with(&[("DBUS_SESSION_BUS_ADDRESS", OsStr::new(bus.address()))]);
+    let mut program = started_on(&["--bus".as_ref(), OsStr::new(bus.address())], &[]);
     let line = line_after(&mut program.lines, "<6>the privileged interfaces");
     assert_eq!(
         line,
@@ -1066,16 +1134,18 @@ fn a_kiosk_s_socket_is_its_group_s_to_connect_to_and_nobody_else_s() {
 #[test]
 fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session() {
     // What a compositor started headless in a terminal of a person's
-    // session finds: logind keeping her session, and her session's bus with
-    // her service manager on it.
+    // session, told her session's bus by `--bus`, finds: logind keeping her
+    // session, and her session's bus with her service manager on it.
     let system = system_bus();
     let _logind = FakeLogind::start(&system, Keeping::default());
     let bus = Bus::start("compositor-nested");
-    let mut program = started_with(&[
-        ("DBUS_SESSION_BUS_ADDRESS", OsStr::new(bus.address())),
-        ("DBUS_SYSTEM_BUS_ADDRESS", OsStr::new(system.address())),
-        ("XDG_SESSION_ID", OsStr::new("31")),
-    ]);
+    let mut program = started_on(
+        &[OsStr::new("--bus"), OsStr::new(bus.address())],
+        &[
+            ("DBUS_SYSTEM_BUS_ADDRESS", OsStr::new(system.address())),
+            ("XDG_SESSION_ID", OsStr::new("31")),
+        ],
+    );
     let socket = program.runtime.path().join(&program.name);
     let asked = manager(&bus, socket.clone(), ());
     let _served = line_after(&mut program.lines, "<6>the privileged interfaces");
