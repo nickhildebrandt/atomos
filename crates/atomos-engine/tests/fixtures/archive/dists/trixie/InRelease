@@ -11,14 +11,14 @@ Architectures: amd64
 Components: main rescue
 Description: a Debian archive of a test of its own
 SHA256:
- 74814ff853687965328db943d4bc0704cb72b1a4bad433a8a12d852b4f3705ab             2109 main/binary-amd64/Packages
- dd984d660791001dbe679ae1ed3f1f5ff21dd9f51e83dcd5bde0a95694799d37              748 main/binary-amd64/Packages.xz
+ 7ef8f108ab630b7ee420fca0bf49226d30eeab3cef97defd437291f80291dec5             2109 main/binary-amd64/Packages
+ 16c02a82f27be30a082a70574b4d2be9c7c19e11ba8fb278fe3b054cce8a0902              744 main/binary-amd64/Packages.xz
  a625d69f5d906a1e126742d0961a230095c0df079090c54ed67565340a41cb99              398 rescue/binary-amd64/Packages
  8aee69e1d4ac611729f8804cbb4feb0415f12dd553fd73bee685e3cd66709b3d              368 rescue/binary-amd64/Packages.xz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYIAB0WIQSsyAESsynOCSJuB6KBivedlG+KWwUCar2igAAKCRCBivedlG+K
-W+IhAQDWdjErvBTW3q9ZOHQe3hh/r0h5889to2wXavZLfTs05gD9Gx0OTgbpd9iv
-s5rGRvW0lGVAw4UAm49Rck4ntpfJoQU=
-=UTyd
+iHUEARYIAB0WIQSmlSqy0Eaw1eKOJ3A1v3mFKdMmZwUCar2igAAKCRA1v3mFKdMm
+ZyIKAP9ppxjBWbisVuFFVo8hfUUPEC1VaT2zQQwyDtbCW4s8CgD/TpAr0DlB0uds
+iI941pAW0Fn24WMy3BNSvHdqcFSAgwo=
+=US/d
 -----END PGP SIGNATURE-----

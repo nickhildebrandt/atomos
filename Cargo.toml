@@ -107,6 +107,7 @@ members = [
     "crates/atomos-wake",
     "crates/atomos-graph",
     "crates/atomos-composition",
+    "crates/atomos-kernel-modules",
     "crates/atomos-location",
     "crates/atomos-peer",
     "crates/atomos-permissions",
@@ -449,6 +450,7 @@ atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
 atomos-multiprecision = { path = "crates/atomos-multiprecision", version = "0.1.0" }
 atomos-giac = { path = "crates/atomos-giac", version = "0.1.0" }
 atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
+atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-yaml = { path = "crates/atomos-yaml", version = "0.1.0" }
 atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }

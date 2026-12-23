@@ -2,12 +2,13 @@
 
 //! What PID 1 reads to find the ESP it booted from and the machine's ID on
 //! it (§7: every parser boundary; Q-130): the firmware's variable, a disk's
-//! GPT, the file on the ESP, and the module tables of the image's kernel --
-//! and what `atomos-pools` reads with the same table reader as the check of
-//! a pool's members (Q-370): a table's entries, a partition's name, the
-//! labels at the start of a member, whose pool their configuration says
-//! they are of, the signatures of other formats, the arguments its units
-//! give it, the GUIDs it keeps on the ESP, and the list of members there.
+//! GPT and the file on the ESP -- the module tables of the image's kernel
+//! are `read_module_tree`'s -- and what `atomos-pools` reads with the same
+//! table reader as the check of a pool's members (Q-370): a table's
+//! entries, a partition's name, the labels at the start of a member, whose
+//! pool their configuration says they are of, the signatures of other
+//! formats, the arguments its units give it, the GUIDs it keeps on the ESP,
+//! and the list of members there.
 //! Whatever a firmware, a disk or a person put there, each reading ends in an
 //! answer or in nothing -- never in a panic, which in PID 1 is a machine that
 //! stops before it can say why.
@@ -72,16 +73,6 @@ fn exercise(data: &[u8]) {
         let _ = pools::record::read(text);
         // The partitions it may create them on, as listed there.
         let _ = pools::members::read(text);
-        for (pattern, module) in esp::aliases(text) {
-            let _ = esp::matches(&pattern, text);
-            let _ = esp::matches(text, &pattern);
-            let _ = esp::load_order(text, &module);
-        }
-        // A line split in two -- a pattern and what it is matched against --
-        // reaches what no file of aliases has.
-        if let Some((pattern, against)) = text.split_once('\n') {
-            let _ = esp::matches(pattern, against);
-        }
     }
 }
 

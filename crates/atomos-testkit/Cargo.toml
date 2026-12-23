@@ -103,6 +103,10 @@ atomos-hardware = { workspace = true }
 # Another system's ESP read back after `atomos install --beside`, by the
 # FAT32 code that wrote it.
 atomos-init = { workspace = true }
+# A kernel module's `.modinfo` read by the one reader of the kernel's
+# modules, and the files depmod writes read as atomos-init reads them, for
+# the modules a guest's initramfs carries (roadmap M15.71).
+atomos-kernel-modules = { workspace = true }
 # The apt module, which says what to ask Debian's archive about a release.
 atomos-modules = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
@@ -111,8 +115,8 @@ atomos-oci = { workspace = true }
 # D-Bus's EXTERNAL mechanism asks for (decision 0053's one place).
 hex = { workspace = true }
 # A kernel module unpacked as Debian compresses it, by Debian's liblzma, so
-# that what it depends on and the devices it is for are read out of its own
-# `.modinfo`, as depmod reads them.
+# that what it depends on, loads around itself and the devices it is for
+# are read out of its own `.modinfo`, as depmod reads them.
 liblzma = { workspace = true }
 # Machines of every kind of device described, each taken by QEMU.
 proptest = { workspace = true }

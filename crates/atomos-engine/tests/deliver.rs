@@ -22,7 +22,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use common::bootable::{
     CAPABLE, VERSION, bootable, booted, entries_of, held, initrd_of, kernel, moded_entries_of, uki,
-    uki_of,
+    uki_of, with_modules,
 };
 
 #[test]
@@ -2414,47 +2414,53 @@ fn measured_init() -> Vec<u8> {
     init
 }
 
-/// [`bootable`] with the kernel's modules a measured image's share needs, and
-/// `modules.dep` as Debian's depmod writes it for them.
+/// [`bootable`] with the kernel's modules a measured image's share needs, as
+/// Debian 13's depmod writes them: ext4 asking for its checksum by an alias,
+/// which its soft dependency names.
 fn with_the_share_s_drivers() -> Rootfs {
     let mut image = bootable(CAPABLE);
-    let under = format!("/usr/lib/modules/{VERSION}");
-    let modules = [
-        "kernel/crypto/crc32c_generic.ko.xz",
-        "kernel/drivers/nvdimm/libnvdimm.ko.xz",
-        "kernel/drivers/nvdimm/nd_virtio.ko.xz",
-        "kernel/drivers/nvdimm/virtio_pmem.ko.xz",
-        "kernel/drivers/nvdimm/nd_btt.ko.xz",
-        "kernel/drivers/nvdimm/nd_pmem.ko.xz",
-        "kernel/fs/jbd2/jbd2.ko.xz",
-        "kernel/fs/mbcache.ko.xz",
-        "kernel/lib/crc16.ko.xz",
-        "kernel/fs/ext4/ext4.ko.xz",
-    ];
-    for path in modules {
-        image
-            .write(&format!("{under}/{path}"), path.as_bytes(), 0o644)
-            .expect("a module");
-    }
-    image
-        .write(
-            &format!("{under}/modules.dep"),
-            b"kernel/fs/mbcache.ko.xz:\n\
-              kernel/fs/ext4/ext4.ko.xz: kernel/lib/crc16.ko.xz kernel/fs/mbcache.ko.xz \
-              kernel/fs/jbd2/jbd2.ko.xz\n\
-              kernel/fs/jbd2/jbd2.ko.xz:\n\
-              kernel/lib/crc16.ko.xz:\n\
-              kernel/crypto/crc32c_generic.ko.xz:\n\
-              kernel/drivers/nvdimm/libnvdimm.ko.xz:\n\
-              kernel/drivers/nvdimm/nd_pmem.ko.xz: kernel/drivers/nvdimm/nd_btt.ko.xz \
-              kernel/drivers/nvdimm/libnvdimm.ko.xz\n\
-              kernel/drivers/nvdimm/nd_btt.ko.xz: kernel/drivers/nvdimm/libnvdimm.ko.xz\n\
-              kernel/drivers/nvdimm/virtio_pmem.ko.xz: kernel/drivers/nvdimm/nd_virtio.ko.xz \
-              kernel/drivers/nvdimm/libnvdimm.ko.xz\n\
-              kernel/drivers/nvdimm/nd_virtio.ko.xz:\n",
-            0o644,
-        )
-        .expect("modules.dep");
+    with_modules(
+        &mut image,
+        &[
+            ("kernel/fs/mbcache.ko.xz", &[]),
+            (
+                "kernel/fs/ext4/ext4.ko.xz",
+                &[
+                    "kernel/lib/crc16.ko.xz",
+                    "kernel/fs/mbcache.ko.xz",
+                    "kernel/fs/jbd2/jbd2.ko.xz",
+                ],
+            ),
+            ("kernel/fs/jbd2/jbd2.ko.xz", &[]),
+            ("kernel/lib/crc16.ko.xz", &[]),
+            ("kernel/crypto/crc32c_generic.ko.xz", &[]),
+            ("kernel/drivers/nvdimm/libnvdimm.ko.xz", &[]),
+            (
+                "kernel/drivers/nvdimm/nd_pmem.ko.xz",
+                &[
+                    "kernel/drivers/nvdimm/nd_btt.ko.xz",
+                    "kernel/drivers/nvdimm/libnvdimm.ko.xz",
+                ],
+            ),
+            (
+                "kernel/drivers/nvdimm/nd_btt.ko.xz",
+                &["kernel/drivers/nvdimm/libnvdimm.ko.xz"],
+            ),
+            (
+                "kernel/drivers/nvdimm/virtio_pmem.ko.xz",
+                &[
+                    "kernel/drivers/nvdimm/nd_virtio.ko.xz",
+                    "kernel/drivers/nvdimm/libnvdimm.ko.xz",
+                ],
+            ),
+            ("kernel/drivers/nvdimm/nd_virtio.ko.xz", &[]),
+        ],
+        (
+            "softdep ext4 pre: crypto-crc32c\n",
+            "alias crypto-crc32c crc32c_generic\n",
+            "",
+        ),
+    );
     image
 }
 
@@ -2494,7 +2500,6 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
     assert_eq!(
         drivers,
         [
-            "crc32c_generic.ko.xz",
             "libnvdimm.ko.xz",
             "nd_virtio.ko.xz",
             "virtio_pmem.ko.xz",
@@ -2503,6 +2508,8 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
             "jbd2.ko.xz",
             "mbcache.ko.xz",
             "crc16.ko.xz",
+            // ext4's soft dependency, before it.
+            "crc32c_generic.ko.xz",
             "ext4.ko.xz",
         ]
     );
@@ -2584,13 +2591,9 @@ fn a_measured_image_without_a_driver_list_or_a_shell_to_start_its_share_is_refus
         Err(error) => atomos_error::said(&error),
         Ok(_) => panic!("refused"),
     };
-    // A kernel depmod never ran for: which modules the share needs, and what
-    // each needs, is nowhere said.
+    // A kernel without the share's drivers.
     let said = refusal(uki_around(&bootable(CAPABLE), &measured_init(), true));
-    assert!(
-        said.contains(&format!("/usr/lib/modules/{VERSION}/modules.dep")),
-        "{said}"
-    );
+    assert!(said.contains("modules.dep: virtio_pmem"), "{said}");
     // The share's first program is a script of the initramfs's busybox.
     let said = refusal(uki_around(
         &with_the_share_s_drivers(),

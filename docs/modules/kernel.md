@@ -70,7 +70,7 @@ each release under `/usr/lib/modules`:
   module that needs a blocked one refuses the image, naming both: the
   blocklist names every module that depends on one it names, and a kernel
   that grew a new one is found at the build, not on a machine that cannot
-  load it. The reader (`atomos_modules::kernel::modinfo`) is held to kmod's
+  load it. The reader (`atomos_kernel_modules::modinfo`) is held to kmod's
   `modinfo` over every module of the build machine's kernel, and fuzzed
   (`read_modinfo`).
 
@@ -169,6 +169,9 @@ is asked and, in one case, plays the hook that makes an initramfs anyway:
 | `a_module_that_cannot_be_read_refuses_the_image_naming_its_file` | L1 | A module that is no xz, no ELF object or no regular file stops it, named |
 | `a_module_compressed_another_way_refuses_the_image_naming_its_file` | L1 | A module compressed in a way the step does not read (`.ko.zst`, `.ko.gz`) stops it, alone or beside one it reads |
 | `a_tree_with_files_and_no_module_the_step_reads_refuses_the_image` | L1 | A release's tree with files and not one module the step reads stops it; an empty one is no module tree |
+| `a_kernel_with_a_blocked_module_built_in_refuses_the_image_naming_it` | L1 | A blocked module in `modules.builtin`, spelt either way, stops the step, naming it and the file; one that stays, built in, does not |
+| `a_tree_of_modules_without_modules_builtin_refuses_the_image` | L1 | A tree of modules without `modules.builtin` stops it, naming the file |
+| `a_list_of_modules_built_in_that_is_not_depmod_s_refuses_the_image` | L1 | A `modules.builtin` not of depmod's form, read by the one reader of the kernel's module files, stops it, naming the file and the line |
 | `a_module_s_name_and_needs_are_read_from_its_modinfo`, `what_is_no_module_s_object_is_refused_for_what_it_lacks` | L1 | The `.modinfo` reader: names and needs, extended section numbering, and every way an object is cut short or lies |
 | two property tests | L1 | No bytes, and no changed byte of a module, make the reader panic or name an empty module |
 | `every_module_of_the_running_kernel_is_read_as_modinfo_reads_it` | L2 oracle | Every module of the build machine's kernel read as kmod's `modinfo` reads it |
