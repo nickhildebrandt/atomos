@@ -73,9 +73,11 @@ fn the_bus_out_of_descriptors_refuses_one_connection_and_goes_on() {
     limit(free + 1, before.maximum);
     let mut waiting = Uninterrupted::new(socket(&bus), PATIENCE);
     assert!(first.name_owner(":1.1", PATIENCE).expect("asked").is_some());
-    // Room again, and no connection gone to say so: the bus tries again on
-    // its own, and accepts once more.
-    limit(free + 3, before.maximum);
+    // Room again -- the socket, the bus's end, the process descriptor, and
+    // the one file at a time judging the process reads under /proc -- and
+    // no connection gone to say so: the bus tries again on its own, and
+    // accepts once more.
+    limit(free + 4, before.maximum);
     waiting.write_all(GREETING).expect("greeted");
     let mut answer = [0_u8; 6];
     waiting.read_exact(&mut answer).expect("answered");
