@@ -32,3 +32,8 @@ machines:
     instances: one
   - name: files
     instances: one
+plane: router  # where the atomos Management Plane runs, whole
+acknowledge:
+  - warning: plane-on-the-perimeter
+    digest: 5ea70d35b729e182707fe0a19ee9bba541ef9946406f707d220dcc939d9229f4
+    because: the bench's router carries the plane as a home router does, which Q-622 allows; the client beside it is booted for what it reaches
