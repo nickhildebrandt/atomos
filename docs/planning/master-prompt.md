@@ -842,6 +842,8 @@ user describes networks; which socket that is, the installer decides.
 atomos covers the whole span: a point-of-sale terminal, a mobile laptop, a
 large central server. Depending on the configuration it is a **consumer** of
 somebody else's internet connection or the **provider** of its own networks.
+*(Changed 2026-12-23 (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): atomos knows no kind of machine; what a
+machine does follows from what its configuration contains, Q-465.)*
 
 - **A network can always be a VLAN**, and ideally is one as a matter of course,
   so that a switch can simply be plugged in. Several networks over one physical
@@ -861,6 +863,8 @@ somebody else's internet connection or the **provider** of its own networks.
 
 - The backend is **NetworkManager**, for everything: interfaces, addresses,
   VLANs and WLAN connections — the last of which a mobile laptop image needs.
+  *(Changed 2026-12-23 (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): WLAN where a wireless network is joined,
+  Q-466.)*
   No `/etc/network/interfaces`, no ifconfig-style handling, no hand-written
   interface files. The DHCP server and DNS stay separate services.
 - Representable underneath: link aggregation (LACP), VLAN, PPPoE.
@@ -1493,6 +1497,13 @@ default in the sense of being slipped in.
 | --- | --- | --- |
 | **Password** | somebody typing the device password at start | machines where a person is present, and where that is wanted |
 | **TPM** | the TPM, against the boot PCRs | machines that must come back on their own after a power cut — the till, the rack |
+
+> **Changed 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): this table is superseded --
+> every device opens its vault by its TPM (Q-405, [decision
+> 0063](../decisions/0063-one-machine-type.md)), and by its TPM and a PIN
+> where its declared `physical_access` is `open` ([decision
+> 0080](../decisions/0080-physical-access-and-the-pin.md)); nothing is chosen
+> by a kind of machine or a place.
 
 The TPM seal is to the **boot PCRs**: firmware, bootloader, kernel. The vault
 opens only when *this* image booted on *this* machine. Move the disk elsewhere,

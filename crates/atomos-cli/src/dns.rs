@@ -52,7 +52,7 @@ use crate::reading::{self, Place, Reading};
 /// A name that is no name a feed could list, and a configuration that does
 /// not read as `atomos validate` reads it.
 pub(crate) fn why(name: &str, config: Option<&Path>, output: &Output) -> Result<(), Error> {
-    why_asking(name, config, output, &Asking::of_the_workstation())
+    why_asking(name, config, output, &Asking::of_this_computer())
 }
 
 /// [`why`], the machine, its resolvers and Feodo Tracker asked as `asking`
@@ -96,7 +96,7 @@ pub(crate) struct Asking {
 impl Asking {
     /// As the command asks: the fetcher's own client and addresses, and
     /// each resolver asked over UDP within [`asked::PATIENCE`].
-    fn of_the_workstation() -> Self {
+    fn of_this_computer() -> Self {
         Self {
             agent: fetch::agent(),
             url: Box::new(Feed::urls),
@@ -310,7 +310,7 @@ fn verdict(heard: &Heard) -> Verdict {
         },
         Code::Refused => Verdict::Unasked(format!(
             "{} answered REFUSED: it answers the clients of the networks it serves alone, and \
-             this workstation is none of them",
+             this computer is none of them",
             answer_from(&heard.machine)
         )),
         code => Verdict::Failed(code),
@@ -340,7 +340,7 @@ fn explained(
     let reading = Reading::on(&route);
     let (display, read) = reading::checked(place, &route, &reading)?;
     let config = &read.config;
-    let machine = config.name.value.as_str();
+    let machine = &config.name.value;
     let project = place.home().display().to_string();
     let mut summary = Summary::new(format!("{name} on {machine}"));
     summary.row(["File", display.as_str()]);
@@ -465,7 +465,7 @@ fn settled_rows(summary: &mut Summary, settled: &Settled, display: &str, project
 /// of `feeds`; the upstream resolvers in the order the configuration names
 /// them, until one answers.
 fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &Route) -> Heard {
-    let machine = config.name.value.as_str();
+    let machine = &config.name.value;
     let at = served_addresses(config);
     let upstream: Vec<Ipv4Addr> = config
         .dns
@@ -592,7 +592,7 @@ fn feed_named(feed: Feed, collection: Option<&atomos_feeds::collection::Collecti
 /// project's collection among them where it declares one.
 fn refused(
     name: &Name,
-    machine: &str,
+    machine: impl std::fmt::Display,
     (feeds, collection): (&[Feed], Option<&atomos_feeds::collection::Collection>),
     heard: &Heard,
     verdict: &Verdict,
@@ -1175,7 +1175,7 @@ mod tests {
             )),
             Verdict::Unasked(
                 "192.168.10.1 answered REFUSED: it answers the clients of the networks it serves \
-                 alone, and this workstation is none of them"
+                 alone, and this computer is none of them"
                     .to_owned()
             )
         );
@@ -1577,8 +1577,8 @@ mod tests {
     }
 
     #[test]
-    fn the_workstation_asks_feodo_at_its_own_address_and_each_resolver_over_udp() {
-        let asking = Asking::of_the_workstation();
+    fn this_computer_asks_feodo_at_its_own_address_and_each_resolver_over_udp() {
+        let asking = Asking::of_this_computer();
         assert_eq!((asking.url)(Feed::Feodo, "", 0), Feed::Feodo.urls("", 0));
         // A port of the loopback held, that nobody answers on: the kernel
         // says so at once, and nothing leaves the machine.

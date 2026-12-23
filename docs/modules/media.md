@@ -216,7 +216,7 @@ RTKit nor polkit; they say its size, which is never gated (the owner,
 
 QEMU (`crates/atomos-cli/tests/qemu/desktop_session.rs`,
 `a_desktop_session_plays_and_records_sound_through_its_card`): a desktop
-session on the desktop machine's own hardware with an Intel HD Audio card;
+session on its test machine's hardware with an Intel HD Audio card;
 the person, in no group that reaches a sound card, has the card by her
 session on the seat; from an idle graph she plays a tone through PipeWire
 to the card's sink -- the kernel's playback stream opens, runs and
@@ -274,8 +274,8 @@ A machine with a sound card and no desktop -- the sound stack alone:
 hardware: [audio]
 ```
 
-A workstation -- the sound stack, GStreamer, and with the project's
-`proprietary: true` the consented sets:
+A machine with a desktop session -- the sound stack, GStreamer, and with the
+project's `proprietary: true` the consented sets:
 
 ```yaml
 # workstation.atomos.yaml

@@ -58,7 +58,8 @@ impl super::Config {
 
     /// Whether this machine may sleep: as its file says, where it provides
     /// nothing; never where it provides anything -- a network, a service of
-    /// its own, a link's end, a site's backups -- which follows, as a
+    /// its own, a link's end, a site's backups, SSH it serves to a person it
+    /// holds no desktop session for -- which follows, as a
     /// provider asleep would contradict the file, and where its `sleep` is
     /// refused as it is read ([`crate::choices`]).
     #[must_use]

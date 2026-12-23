@@ -273,7 +273,7 @@ claims:
     decisions:
       - 0075-the-vulnerability-scan
       - 0162-one-software-advisory-step
-  - id: gateways
+  - id: networks_run
     rows: [M5.4, M5.6, M5.53, M5.55, M4.55]
     decisions:
       - 0089-dns-threat-feeds

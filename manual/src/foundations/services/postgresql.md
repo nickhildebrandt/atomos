@@ -171,8 +171,8 @@ least privilege PostgreSQL can express.
   operator in the cluster's Kubernetes that manages a primary and its
   standbys, with one database cluster per service or per group of
   services that must stay consistent with each other.
-- From three servers on, each cluster is to have three instances on
-  different servers, with quorum synchronous replication, data checksums
+- From three machines on, each cluster is to have three instances on
+  different machines, with quorum synchronous replication, data checksums
   on, and the log archived to the backup hub, as
   [Replication and failover](../../concepts/replication-and-failover.md)
   and [Backups](../../concepts/backups.md) describe for the volumes around

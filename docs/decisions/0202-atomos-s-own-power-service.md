@@ -9,13 +9,15 @@
 (Q-417): the interface, now `de.ts13.atomos.Power`, its errors and its socket's name -- built from atomos's one namespace, `de.ts13.atomos`, and
 the former name read nowhere (decision 0082).
 
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): the order "laptops and mobile devices first, then desktops, then servers" became "machines with a battery first", "no power caps on servers" "no power caps on any machine", and the paragraph **Servers.** "Every machine alike". The service no longer acts because a battery is fitted -- a fitted battery stood for "not a server" -- but where a profile is kept, a program holds one, or the machine runs on its battery now; on mains with neither, every machine keeps its kernel's and firmware's settings. Q-631's intent stands: thorough on battery, the defaults otherwise.
+
 ## Context
 
-The owner decided on 2026-12-20 (Q-631, P-5 to P-8) that power management is thorough where it matters -- laptops and mobile devices first, then desktops, then servers -- and driven by what the hardware has, never by a machine's role:
+The owner decided on 2026-12-20 (Q-631, P-5 to P-8) that power management is thorough where it matters -- machines with a battery first -- and driven by what the hardware has, never by a machine's role:
 
 - power profiles in the quick settings, as GNOME has them;
 - power-saver at 20 % battery or less, with a notification, undone on mains, and the person able to switch back at once (P-5);
-- no power caps on servers, neither in band nor through a BMC, and no power budgets for sites (P-6, P-7);
+- no power caps on any machine, neither in band nor through a BMC, and no power budgets for sites (P-6, P-7);
 - a declared UPS brings a clean shutdown before its battery runs out, with no throttling steps (P-8, as the coordinator reads it).
 
 The research (`location-and-power.md` §4, §5 and its strand `power-desktop.md`) compared power-profiles-daemon 0.30, TuneD 2.29, TLP 1.11, auto-cpufreq and system76-power:
@@ -56,10 +58,10 @@ How the rows are made:
 
 **When.** The service starts at boot.
 
-- Where a profile is kept in `/var/lib/atomos-power/profile`, or the machine has a battery, it writes that profile's row (`balanced` where none is kept) before it tells systemd it is ready. That is M5.27's processor part.
-- Where neither is, as on a server or a desktop never switched, it writes nothing: the kernel's and the firmware's defaults stay, as Q-631 keeps a server's governor and EPP. The state says so (`defaults`).
+- Where a profile is kept in `/var/lib/atomos-power/profile`, a program holds one, or the machine runs on its battery now, it writes that profile's row (`balanced` where none is kept) before it tells systemd it is ready. That is M5.27's processor part.
+- On mains, with no profile kept and none held, it writes nothing, on every machine, whether a battery is fitted or not: the kernel's and the firmware's defaults stay, as Q-631 keeps the governor and EPP of a machine nobody switched. The state says so (`defaults`).
   - At its start the service reads what the machine has at every place balanced's row writes.
-  - A hold makes it write while the hold lasts. Once no hold remains and nothing is kept, it writes those values back, and `defaults` is true again.
+  - A hold, or the machine's running on its battery, makes it write while it lasts. Once the machine is on mains, no hold remains and nothing is kept, it writes those values back, and `defaults` is true again.
   - A choice is kept, for the next boot too, and the service writes from then on.
 - After that it writes a row only when it differs from the row in force: on a call, on the kernel's announcement of a power supply's change (`NETLINK_KOBJECT_UEVENT`, group 1), on the firmware's switch of its platform profile, or on battery once a minute.
 - A setting that does not read back as written is written again: after a second, then after twice the wait each time, up to an hour. The journal hears it again only when other settings than the last time did not take.
@@ -99,7 +101,7 @@ How the rows are made:
 
 **No `org.freedesktop.UPower.PowerProfiles`.** Its consumers on Debian are GNOME's shell, settings daemon and Settings, which the atomos Desktop replaces, and unconfined GIO. The portal front end (M22.10) serves `PowerProfileMonitor` from `de.ts13.atomos.Power`.
 
-**Servers.** A server's processor offers what a laptop's does, and gets the same rows once someone chooses or holds a profile; until then its defaults stand. No caps, no BMC setpoints, no budgets (Q-631).
+**Every machine alike.** A processor gets the same rows whatever else the machine does, once someone chooses or holds a profile or it runs on its battery; until then its defaults stand. No caps, no BMC setpoints, no budgets on any machine (Q-631).
 
 **A UPS** is M12.52: NUT's own `upsmon` shuts the machine down when the UPS says its battery is low (`LB`, forced shutdown). There are no throttling steps, and the power service has no part in it.
 

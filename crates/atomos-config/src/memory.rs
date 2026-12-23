@@ -14,27 +14,27 @@
 //! fills what it may hold meets its own bound first and the kernel picks
 //! what to kill among its processes alone.
 //!
-//! **What the bound is** follows from what the machine is for, which its
-//! configuration says (Q-340: tuned per image; Q-465: a machine is what its
-//! configuration holds, never a label) -- by one fact, whether it has a
-//! session at its seat ([`SeatSession`]), a desktop session or a kiosk:
+//! **What the bound is** follows from what the machine runs, which its
+//! configuration says (Q-340: tuned per image; Q-465: a session at its seat
+//! is what a configuration declares, never a label) -- by one fact, whether
+//! it has a session at its seat ([`SeatSession`]), a desktop session or a
+//! kiosk:
 //!
-//! - **Without a seat session** the services are the machine's work, and a
-//!   login is somebody at a console: every login together a quarter of the
+//! - **Without a seat session** every login together holds a quarter of the
 //!   memory, none of it in swap ([`Shares::WITHOUT_SEAT_SESSION`]).
-//! - **With a seat session** what it shows is the machine's work -- a
-//!   desktop's compositor, the session's services and every app, a kiosk's
-//!   compositor and its page or program -- and runs in `user.slice`, as
-//!   logins do: a kiosk's program in its account's slice there, as a
-//!   person's programs are in theirs (D-20261223-0720-3). A quarter starved
-//!   it: the kernel killed the Calculator and the compositor kept the
-//!   windows of apps that had stopped (QA, 2026-12-22). There, the logins
-//!   together may hold everything but **the services' floor** -- the
-//!   kernel's own memory and the services' -- three fifths in memory and
-//!   three twentieths more in swap, which compressed memory serves; the
-//!   services are guaranteed what they run in (`memory.min`), and the logins
-//!   are protected against the machine's own background work (`memory.low`)
-//!   ([`Shares::WITH_SEAT_SESSION`], measurement 0193).
+//! - **With a seat session** the session runs as logins do -- a desktop's
+//!   compositor, the session's services and every app, a kiosk's compositor
+//!   and its page or program, in `user.slice`: a kiosk's program in its
+//!   account's slice there, as a person's programs are in theirs
+//!   (D-20261223-0720-3). A quarter starved it: the kernel killed the
+//!   Calculator and the compositor kept the windows of apps that had stopped
+//!   (QA, 2026-12-22). There, the logins together may hold everything but
+//!   **the services' floor** -- the kernel's own memory and the services' --
+//!   three fifths in memory and three twentieths more in swap, which
+//!   compressed memory serves; the services are guaranteed what they run in
+//!   (`memory.min`), and the logins are protected against the machine's own
+//!   background work (`memory.low`) ([`Shares::WITH_SEAT_SESSION`],
+//!   measurement 0193).
 //!
 //! On both, each login -- an SSH login among them, a person's own -- holds a
 //! fifth at most, none of it in swap, with a `/tmp`, a `/var/tmp` and a
@@ -86,9 +86,8 @@ pub struct Shares {
 }
 
 impl Shares {
-    /// A machine without a seat session: the services are its work, and
-    /// every login together holds a quarter, none of it in swap
-    /// (measurement 0052).
+    /// A machine without a seat session: every login together holds a
+    /// quarter, none of it in swap (measurement 0052).
     pub const WITHOUT_SEAT_SESSION: Self = Self {
         directory: 10,
         login: 20,
@@ -99,9 +98,9 @@ impl Shares {
         services_guaranteed: 0,
     };
 
-    /// A machine with a seat session, a desktop session or a kiosk: what it
-    /// shows is its work, and every login together may hold all but the
-    /// services' floor (measurement 0193).
+    /// A machine with a seat session, a desktop session or a kiosk: the
+    /// session runs as logins do, and every login together may hold all but
+    /// the services' floor (measurement 0193).
     pub const WITH_SEAT_SESSION: Self = Self {
         directory: 10,
         login: 20,

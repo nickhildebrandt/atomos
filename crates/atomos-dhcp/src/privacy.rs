@@ -5,15 +5,17 @@
 //! everywhere, only privacy differs by network, and the project's own network
 //! is recognised cryptographically alone).
 //!
-//! A network is the project's own only where a cryptographic proof says so
-//! -- today the server certificate an 802.1X authentication verified (roadmap
-//! M21.13) -- never by its SSID, its gateway or its addresses, which anyone
-//! may copy; or, on a machine that does not move -- a server, a router, a
-//! desktop whose machine type is fixed --, where the plan declares the wired
-//! network the link is on the project's own, as its cable only goes where
-//! it was laid (the coordinator's answer to Q-539, 2026-12-20). A mobile
-//! machine, a laptop, is plugged into whatever cable is at hand, and is told
-//! its own network by 802.1X alone. Every other network is foreign, and there the machine follows
+//! A network is the project's own only where a proof says so: the server
+//! certificate an 802.1X authentication of the link verified against the
+//! project's authority (roadmap M21.13), on any link; or, on a wired link,
+//! the plan, where it declares the network the project's own and places
+//! this machine on it -- the machine's address there is the plan's (the
+//! coordinator's answer to Q-539, 2026-12-20, as amended 2026-12-23) -- on
+//! every machine alike. Never the network's SSID, its gateway or its
+//! addresses, which anyone may copy: a declared network the plan does not
+//! place this machine on, and any network over the air without 802.1X, is
+//! not proven, as a stranger's cable or access point may look the same.
+//! Every other network is foreign, and there the machine follows
 //! the anonymity profile of RFC 7844: a randomised card address (section
 //! 3.4, set by the Network Manager, which owns the card), the client's
 //! identifier made of that address alone (section 3.5), no host name or
@@ -25,6 +27,11 @@
 //! On its own network the machine is who it is: a client identifier of its
 //! DUID (RFC 4361, section 6.1), its host name, which the project's DHCP
 //! server names its lease by (decision 0076), and Rapid Commit.
+//!
+//! The plan's word on a wired link is no cryptographic proof: plugged into
+//! a stranger's cable, a machine the plan places on the declared network
+//! tells that network its host name and its DUID. That is what the plan's
+//! own lease names cost until 802.1X proves the network.
 
 use crate::message::HardwareAddress;
 use crate::option;
@@ -36,19 +43,9 @@ pub enum Proof {
     /// against the project's authority (roadmap M21.13): the certificate's
     /// SHA-256, as the authentication saw it.
     ServerCertificate([u8; 32]),
-    /// The plan declares the wired network the project's own, and the
-    /// machine does not move (Q-539).
+    /// The plan declares the network of a wired link the project's own and
+    /// places this machine on it, its address there the plan's (Q-539).
     Declared,
-}
-
-/// Whether a machine moves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mobility {
-    /// A server, a router, a desktop whose machine type is fixed: its cables
-    /// go where they were laid.
-    Stationary,
-    /// A laptop: plugged into whatever cable is at hand.
-    Mobile,
 }
 
 /// What a link is joined through.
@@ -63,12 +60,14 @@ pub enum Medium {
 /// What a machine knows of a network as it joins it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grounds {
-    /// Whether the plan declares the network the project's own.
-    pub declared_own: bool,
     /// What the link is joined through.
     pub medium: Medium,
-    /// Whether the machine moves.
-    pub mobility: Mobility,
+    /// Whether the plan declares the network the link is on the project's
+    /// own and places this machine on it, the machine's address there the
+    /// plan's. A network the plan declares without this machine, and one it
+    /// declares not at all, are alike: neither is the plan's word for this
+    /// machine.
+    pub places_this_machine: bool,
     /// The server certificate an 802.1X authentication of the link verified
     /// against the project's authority, its SHA-256; none without one.
     pub certificate: Option<[u8; 32]>,
@@ -76,10 +75,10 @@ pub struct Grounds {
 
 impl Proof {
     /// What proves the network of `grounds` the project's own: an 802.1X
-    /// server certificate wherever one was verified; the plan's declaration
-    /// on a stationary machine's wired link; nothing else -- not the plan's
-    /// word on a laptop or over the air, which a stranger's cable or access
-    /// point may copy.
+    /// server certificate wherever one was verified; on a wired link, the
+    /// plan's declaration that places this machine on it; nothing else --
+    /// not a declaration without this machine, nor any over the air, which
+    /// a stranger's cable or access point may copy.
     #[must_use]
     pub fn of(grounds: &Grounds) -> Option<Self> {
         match grounds {
@@ -88,9 +87,8 @@ impl Proof {
                 ..
             } => Some(Self::ServerCertificate(*certificate)),
             Grounds {
-                declared_own: true,
                 medium: Medium::Wired,
-                mobility: Mobility::Stationary,
+                places_this_machine: true,
                 certificate: None,
             } => Some(Self::Declared),
             Grounds { .. } => None,

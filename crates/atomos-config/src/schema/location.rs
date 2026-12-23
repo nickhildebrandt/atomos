@@ -12,7 +12,7 @@
 //!     timezone: Europe/Berlin
 //!     position: { latitude: 52.5200, longitude: 13.4050, radius: 100m }
 //!     rooms:
-//!       - name: server-room
+//!       - name: ground-floor
 //! ```
 //!
 //! **`location.lookup`** is a choice, written where a machine of the
@@ -30,13 +30,14 @@
 //!
 //! **A site's `position`** is the project's own data: where the site is,
 //! and the radius its machines are within -- for managing them: the fleet,
-//! the risk analysis, physical security. It is never where an application
-//! is told the machine is (the owner, 2026-12-22): it says where a machine
-//! was meant to stand, not where it is: nothing of it reaches a machine's
-//! image, nor does the position of the site's timezone -- the timezone
-//! itself still sets every machine's clock. Optional.
-//! **Rooms** are a site's parts -- server rooms, floors, buildings, failure
-//! domains -- each a name a machine's entry names (`room`), with a position
+//! the risk analysis, physical security (whether a place may weigh in the
+//! risk analysis is the owner's open question Q8). It is never where an application is told the machine is (the owner,
+//! 2026-12-22): it says where a machine was meant to stand, not where it is:
+//! nothing of it reaches a machine's image, nor does the position of the
+//! site's timezone -- the timezone itself still sets every machine's clock.
+//! Optional.
+//! **Rooms** are a site's parts -- a building, a floor, a room -- each a
+//! failure domain and a name a machine's entry names (`room`), with a position
 //! of its own where one is written, the project's data as its site's is. A
 //! device's own position never leaves it: no machine reports one, and
 //! nothing central collects one (the owner, 2026-12-20).
@@ -134,7 +135,7 @@ pub struct Position {
     pub radius: Spanned<Distance>,
 }
 
-/// A part of a site: a server room, a floor, a building.
+/// A part of a site: a building, a floor, a room -- a failure domain.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Room {

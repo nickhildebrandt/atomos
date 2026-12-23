@@ -286,7 +286,7 @@ impl State {
     /// The state of `policy`, with what holds performance back and the
     /// settings last written, `applied`, that did not read back as
     /// written; `defaults` where the machine's own settings stand, as the
-    /// service found them, nothing kept or held; `powering_off` where the
+    /// service found them: on mains, nothing kept or held; `powering_off` where the
     /// empty battery's action is under way ([`crate::critical`]), which
     /// the session warns of.
     ///

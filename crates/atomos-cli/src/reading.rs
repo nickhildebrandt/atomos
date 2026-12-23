@@ -284,7 +284,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
         })
         .map(|entry| Place::Machine {
             project: project.clone(),
-            name: entry.name.value.clone(),
+            name: entry.name.value.to_string(),
             file: directory.join(entry.file()),
         })
         .collect();
@@ -302,7 +302,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
         Only::Called(name) if machines.is_empty() => anyhow::bail!(
             "{name:?} is no file here, and {display} has no machine called so; its machines are \
              {}",
-            listed(|entry| entry.name.value.clone())
+            listed(|entry| entry.name.value.to_string())
         ),
         Only::DescribedIn(file) if machines.is_empty() => anyhow::bail!(
             "{file} is beside {display} and describes none of its machines; their files \
@@ -493,7 +493,7 @@ pub(crate) fn every_machine(
     let assembled = atomos_config::project::assemble_every(&read, &project_display, machines)?;
     Ok(assembled
         .into_iter()
-        .map(|(entry, _, config)| (entry.name.value.clone(), config))
+        .map(|(entry, _, config)| (entry.name.value.to_string(), config))
         .collect())
 }
 

@@ -16,6 +16,10 @@ proposal of this record (FIDO2 keys, a register kept by atomos CA, a
 write-only vault, a Management Server in every project) · **Paragraphs:**
 §11d, §12, §12f
 
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): the
+SSH rules are stated for every machine whose SSH is configured, not for
+"servers".
+
 ## Context
 
 The project vault has one passphrase. Every administrator would share it,
@@ -23,7 +27,7 @@ none could be withdrawn alone, and nothing an administrator did could be
 told from what another did. A project is now a Git repository for a team
 (Q-356), runtime data change through the management API (Q-354), and the
 owner wants one concept for authenticating administrators with and without
-atomos Identity -- a workshop's one server as much as a company's sites --
+atomos Identity -- a workshop's one machine as much as a company's sites --
 with no local emergency accounts, no workarounds and nothing that needs
 hardware the operator does not have.
 
@@ -44,8 +48,8 @@ project's configuration, who signs with their own personal key.**
   bound to the person, not to a machine, and usable on any machine. Keeping
   it in a TPM or on a FIDO2 key is offered and never required. It is one
   key in OpenSSH format for everything: Git signs commits with it (Git's
-  SSH signatures), servers are reached with short-lived certificates of the
-  SSH CA issued for it, and the vault is opened with it; the cryptography
+  SSH signatures), every machine's SSH is reached with short-lived
+  certificates of the SSH CA issued for it, and the vault is opened with it; the cryptography
   is OpenSSL's ([0040](0040-openssl-everywhere.md)).
 - **The administrator list lives in the project's configuration**, each
   entry a person and their public key. Changing it is a configuration
@@ -62,7 +66,7 @@ project's configuration, who signs with their own personal key.**
 - **Two planes, with no connection between them** (Q-392). The *control
   plane* -- the project's administrators and their personal keys:
   configuration, publishing, runtime data through the management API, a
-  server's shell through short-lived certificates, the vault -- knows
+  machine's shell through short-lived certificates, the vault -- knows
   nothing of Identity. The *operational plane* -- atomos Identity: staff
   accounts, desktop login, single sign-on, devices, VPN, WLAN, access to
   applications -- knows no project administrator and has no power over
@@ -92,7 +96,7 @@ project's configuration, who signs with their own personal key.**
   already know, or by the recovery key, and the next image carries the new
   list.
 - **A removed administrator loses access without waiting for an update.**
-  A server's shell is reached only with certificates of hours, which stop
+  A machine's shell is reached only with certificates of hours, which stop
   being issued; for image signatures the Management Server, where there is
   one, distributes a revocation list at once. What a removed administrator
   could read in the vault's history cannot be taken back -- as in any
@@ -142,7 +146,7 @@ project's configuration, who signs with their own personal key.**
 - An administrator needs nothing but atomos to start: one key, made by one
   command, the same in a workshop and in a company.
 - A stolen key with its passphrase is an administrator until the key is
-  removed or expires; short-lived server certificates, the expiry and the
+  removed or expires; short-lived SSH certificates, the expiry and the
   optional TPM or FIDO2 storage bound that, and the risk analysis says so.
 - A compromised machine key can at most raise package versions within the
   pinned release; devices refuse anything else it signs.

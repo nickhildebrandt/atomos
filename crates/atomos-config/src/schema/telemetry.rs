@@ -150,7 +150,7 @@ impl Telemetry {
 /// receiver, the chain above it and its key: its own, as each machine's
 /// receiver key is (decision 0098).
 #[must_use]
-pub fn entry(machine: &str) -> String {
+pub fn entry(machine: impl std::fmt::Display) -> String {
     format!("telemetry_{machine}")
 }
 

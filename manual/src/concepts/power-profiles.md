@@ -1,6 +1,5 @@
 ---
 type: explanation
-area: desktop
 ---
 
 # Power profiles
@@ -17,9 +16,9 @@ what happens when the battery runs empty, and what atomos does not do.
 ## What a profile changes
 
 atomos's power service, `atomos-power`, is the one program that writes these
-settings. It starts at boot and, on a machine with a battery or one whose
-profile was chosen before, writes the row of the profile last chosen
-before the desktop starts. It writes only what the machine's hardware
+settings. It starts at boot and, where a profile was chosen before or the
+machine runs on its battery, writes the row of the profile in force before
+any desktop session starts. It writes only what the machine's hardware
 offers, and reads every value back:
 
 - the processor's **energy-performance preference** (EPP), on Intel's and
@@ -31,7 +30,7 @@ offers, and reads every value back:
 - the **lowest frequency**, on AMD: in power-saver the processor's lowest,
   otherwise the lowest that still saves power per operation;
 - Intel's **energy-performance bias** (EPB);
-- the firmware's **platform profile**, where the laptop's maker offers
+- the firmware's **platform profile**, where the machine's maker offers
   one: fans, temperature limits and power limits that only the firmware
   knows.
 
@@ -47,12 +46,13 @@ settings.
 On battery, balanced leans towards saving (EPP `balance_power`).
 Power-saver and performance stay as they are.
 
-A machine without a battery whose profile nobody has chosen, a server or a
-desktop, keeps the settings its kernel and firmware chose: the service
-writes nothing until someone chooses or a program holds a profile, and its
-state says that the defaults stand. A program's hold changes them only
-while it lasts: once it ends, the service writes back the settings it
-found at its start.
+On mains, a machine whose profile nobody has chosen keeps the settings its
+kernel and firmware chose, every machine alike, with a battery or without:
+the service writes nothing until someone chooses, a program holds a profile
+or the machine runs on its battery, and its state says that the defaults
+stand. A program's hold and a time on battery change them only while they
+last: once one ends and nothing else keeps the service writing, it writes
+back the settings it found at its start.
 
 Some laptops switch their firmware's platform profile by a key. atomos
 follows that key as the person's choice: the quiet setting chooses
@@ -61,7 +61,7 @@ follows. A setting the hardware did not take is written again, after a
 second and then less and less often, up to once an hour.
 
 A profile is offered only where its row changes something, and only where
-balanced can undo everything it writes. A laptop whose
+balanced can undo everything it writes. A machine whose
 firmware has no performance choice and whose processor has no preference
 offers two profiles. A virtual machine offers none, and the quick settings
 then show none.
@@ -166,9 +166,9 @@ The state says more than GNOME's quick settings do:
 
 ## What it does not do
 
-- **No power caps.** atomos does not cap a server's watts, through the
+- **No power caps.** atomos caps no machine's watts, through the
   processor or through the BMC, and sets no power budgets for sites.
-  Servers get the same profiles as any machine with the same hardware.
+  Every machine gets the profiles its hardware offers.
 - **No throttling on a UPS.** A UPS that the project declares shuts the
   machine down cleanly before its battery runs out, and nothing else.
 - **No second writer.** No image carries power-profiles-daemon, TuneD or

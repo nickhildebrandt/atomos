@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Data classes (manual/src/concepts/data-classes.md): each class of data
-// and the one way it is copied between servers. The platform services and
+// and the one way it is copied between machines. The platform services and
 // atomos's own copies are decided and not built yet.
 
-digraph "Each class of data and the one way it is copied between servers" {
+digraph "Each class of data and the one way it is copied between machines" {
     rankdir=LR;
 
     subgraph cluster_never {

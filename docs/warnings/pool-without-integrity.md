@@ -26,9 +26,9 @@ that
 - hosts services; or
 - holds its site's backups: a pool of it `holds: backups`.
 
-On any other machine `mirrored: false` raises nothing. A single office
-machine needs no mirror (Q-337), and a laptop of one disk could not have one;
-what it keeps is answered by a backup, which
+On any other machine `mirrored: false` raises nothing: a machine nobody else
+depends on needs no mirror (Q-337), and one with a single disk could not have
+one; what it keeps is answered by a backup, which
 [`data-without-backup`](data-without-backup.md) asks for.
 
 ## Why it is held

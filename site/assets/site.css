@@ -1747,7 +1747,7 @@ main:focus {
     text-align: center;
 }
 
-/* A pair of gateways: stop one, or the line between them. */
+/* A router pair: stop one, or the line between them. */
 
 .strip--network {
     --glow: rgb(95 224 168 / 0.1);
@@ -1864,15 +1864,15 @@ main:focus {
     color: var(--ink);
 }
 
-/* Every machine you run. */
+/* Everything a project contains. */
 
-.strip--machines {
+.strip--contents {
     --glow: rgb(106 168 255 / 0.12);
     --glow-x: 80%;
     --glow-y: 30%;
 }
 
-.machines {
+.contents {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
     gap: 1.5rem 2rem;
@@ -1883,12 +1883,12 @@ main:focus {
     list-style: none;
 }
 
-.machines li {
+.contents li {
     padding-top: 0.75rem;
     border-top: 1px solid var(--line-strong);
 }
 
-.machines strong {
+.contents strong {
     display: block;
     color: var(--ink);
     font-family: var(--display);

@@ -334,10 +334,10 @@ const CRASH_STORE_PARAMETER: &str = "pstore.backend=";
 /// mounts itself, at `/efi` (decision 0061).
 const NO_AUTOMATIC_MOUNTS: &str = " systemd.gpt_auto=0";
 
-/// What a harness needs and a machine in a rack does not.
+/// What a test harness needs and a shipped image does not.
 ///
 /// A serial console, and the journal on it. The kernel writes to the screen by
-/// default, which is right for a machine somebody is standing in front of and
+/// default, which is right for a screen somebody reads and
 /// useless to a test that has only a pipe — and a service that failed says why
 /// in the journal, which a harness cannot log in to read.
 ///
