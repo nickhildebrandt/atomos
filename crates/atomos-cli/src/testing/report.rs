@@ -673,7 +673,8 @@ mod tests {
                     "system:root/no_password",
                     "(always):-",
                     Broken::Unmended(
-                        "it does not hold again: nothing in the output matched \"root L \""
+                        "it does not hold again: root's password field holds a hash, which a \
+                         password opens"
                             .to_owned()
                     )
                 ),

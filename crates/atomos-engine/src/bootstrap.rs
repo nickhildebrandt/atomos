@@ -121,7 +121,9 @@ fn members(name: &str, deb: &[u8]) -> Result<Vec<Laid>, Error> {
         out.push(Laid {
             path,
             kind: member.kind,
-            mode: member.mode & 0o7777,
+            // Without what raises a privilege, as every component's file
+            // is laid (decision 0325).
+            mode: crate::unprivileged::laid(member.mode & 0o7777, member.kind == Kind::Directory),
             owner: Owner::user(
                 u32::try_from(member.uid).unwrap_or(u32::MAX),
                 u32::try_from(member.gid).unwrap_or(u32::MAX),
@@ -190,8 +192,10 @@ fn through_links(image: &Rootfs, path: &str) -> String {
 ///
 /// The packages are read at once, on as many threads as the machine has,
 /// and laid in their order: a file two of them hold is the later one's, as
-/// dpkg would have it before it is asked. Owners and modes are the tar's;
-/// dpkg gives each file the owner its package names once it installs it.
+/// dpkg would have it before it is asked. Owners and modes are the tar's,
+/// less a file's set-user-ID and set-group-ID bits, which no image carries
+/// (decision 0325); dpkg gives each file the owner its package names once it
+/// installs it.
 ///
 /// # Errors
 ///
@@ -410,6 +414,76 @@ mod tests {
         // `usr/bin` was made for dash's files before base-files named it:
         // it is base-files's now.
         assert_eq!(entries["usr/bin"].mode, 0o755);
+    }
+
+    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_set_id_file_of_layer_zero_is_laid_without_its_bits_and_a_directory_keeps_its_group_s() {
+        // As util-linux ships `su` and Debian's base-files `/var/mail`.
+        let shipped = package(&[
+            ("./usr/", b'5', 0o755, ("root", "root"), b""),
+            ("./usr/bin/", b'5', 0o755, ("root", "root"), b""),
+            (
+                "./usr/bin/mount",
+                b'0',
+                0o4755,
+                ("root", "root"),
+                b"\x7fELF",
+            ),
+            (
+                "./usr/bin/chage",
+                b'0',
+                0o2755,
+                ("root", "root"),
+                b"\x7fELF",
+            ),
+            (
+                "./usr/bin/again",
+                b'1',
+                0o4755,
+                ("root", "root"),
+                b"usr/bin/mount",
+            ),
+            ("./var/", b'5', 0o755, ("root", "root"), b""),
+            ("./var/mail/", b'5', 0o2775, ("root", "root"), b""),
+        ]);
+        let mut image = Rootfs::new();
+        extract(&mut image, &[("mount.deb".to_owned(), shipped)]).expect("laid");
+        let mode = |path: &str| image.entries()[path].mode;
+        assert_eq!(mode("usr/bin/mount"), 0o755, "set-user-ID is not laid");
+        assert_eq!(mode("usr/bin/chage"), 0o755, "nor set-group-ID");
+        assert_eq!(mode("usr/bin/again"), 0o755, "nor through a second name");
+        assert_eq!(mode("var/mail"), 0o2775, "a directory hands down its group");
+    }
+
+    proptest::proptest! {
+        // Fewer than the tier's count: each case packs a package with xz and
+        // lays it, where the rule itself is asked of every mode in memory
+        // (`unprivileged`).
+        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+
+        /// Verifies: REQ-SEC-3. Technique: property-based, over any mode of
+        /// a package's directory, file and second name of the file. Oracle:
+        /// specification -- the file and its second name keep no bit of
+        /// 6000 and every other bit, the directory its mode whole.
+        #[test]
+        fn any_mode_a_layer_zero_package_gives_is_laid_by_the_one_rule(
+            directory in 0u32..=0o7777,
+            file in 0u32..=0o7777,
+            again in 0u32..=0o7777,
+        ) {
+            let shipped = package(&[
+                ("./opt/", b'5', directory, ("root", "root"), b""),
+                ("./opt/program", b'0', file, ("root", "root"), b"\x7fELF"),
+                ("./opt/again", b'1', again, ("root", "root"), b"opt/program"),
+            ]);
+            let mut image = Rootfs::new();
+            extract(&mut image, &[("any.deb".to_owned(), shipped)]).expect("laid");
+            let mode = |path: &str| image.entries()[path].mode;
+            proptest::prop_assert_eq!(mode("opt"), directory);
+            proptest::prop_assert_eq!(mode("opt/program"), file & 0o1777);
+            proptest::prop_assert_eq!(mode("opt/again"), again & 0o1777);
+        }
     }
 
     #[test]

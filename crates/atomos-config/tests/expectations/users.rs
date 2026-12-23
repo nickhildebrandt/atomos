@@ -17,12 +17,13 @@ fn an_account_is_claimed_to_have_no_usable_password() {
         .iter()
         .find(|expectation| expectation.id == "users:no_password/nick")
         .expect("the no-password claim");
-    // Locked, asked for positively: an empty password field (`NP`) is a way
-    // in too, and it does not contain `P ` after the name.
-    assert!(
-        matches!(&claim.check, Check::CommandOutputContains { needle, .. } if needle == "nick L "),
-        "{:?}",
-        claim.check
+    // Locked, asked for positively of the shadow file's entry: an empty
+    // password field is a way in too.
+    assert_eq!(
+        claim.check,
+        Check::PasswordLocked {
+            account: "nick".to_owned()
+        }
     );
     // The account database's answer, and said as such: trying a password on
     // the running system would need a password to try.

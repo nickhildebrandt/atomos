@@ -124,6 +124,12 @@ fn each_field_is_read_by_the_reader_the_files_block_reads_it_with() {
             "an absolute source without a declared mode",
         ),
         (
+            "      - from: readings.csv\n        to: /srv/import/readings.csv\n        mode: \
+             \"4755\"\n",
+            "tests.files.mode",
+            "set-user-ID or set-group-ID",
+        ),
+        (
             "      - from: readings.csv\n        to: /srv/import/readings.csv\n        owner: \
              \"33\"\n",
             "tests.files.owner",

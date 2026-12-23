@@ -8641,8 +8641,17 @@ SysV init scripts, the message of the day's and the X session's (no shell
 program ships, the owner, D-20261223-0745). One exception waits: Kea's own
 units, still unpacked and left disabled beside the unit of each network's
 Kea that atomos writes, until atomos's own DHCP server takes Kea's place
-(roadmap M4.147, M21.41). Every package's translations are kept (the
+(roadmap M4.147, M21.41). Nor are the set-user-ID and set-group-ID
+programs no caller on any image has, with their manual pages and PAM
+services (decision 0325). Every package's translations are kept (the
 owner, 2026-12-20).
+
+One property of a shipped file is never kept: **a set-user-ID or
+set-group-ID bit, or file capabilities.** No file of an image raises a
+privilege; every file a package ships is laid without them -- the file
+itself stays, its contents untouched -- and the finished image is refused
+where one is left
+([decision 0325](docs/decisions/0325-no-file-of-an-image-raises-a-privilege.md)).
 
 The two cases that made the rule:
 

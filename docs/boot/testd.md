@@ -89,6 +89,7 @@ unescaped is part of the field it is in.
 | `file-owner` | path, user name |
 | `file-group` | path, group name |
 | `file-acl` | path, an entry of its access control list as `getfacl` writes it: `group:adm:r-x` |
+| `password-locked` | account; the claim is that no password opens it: its entry in `/etc/shadow` holds a password field that begins with `!` or `*`, which no hash `crypt(3)` writes. An empty field, a hash, and an account the file has no entry for fail it. Read by the daemon itself: `passwd`, which once said so, is on no image ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)) |
 | `no-private-keys` | directory, then each tree a service keeps the machine's own keys in, passed over with everything under it -- a cluster member's k3s data on its pool (decision 0148); the claim is that no file under the directory but those looks like private key material |
 | `no-log-files` | directory, then each path excused with everything under it; the claim is that no regular file is under the directory but those |
 | `unbuilt` | why, then a claim of any other kind and its fields: a claim about something the configuration says and nothing builds yet. It is asked like the claim inside it; where that holds it is `ok`, and where it does not it is `unbuilt`, with why — never `failed` |
@@ -722,7 +723,7 @@ summary:
 ```
 TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test
 TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken
-TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
+TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: root's password field holds a hash, which a password opens
 TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
 TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 ```

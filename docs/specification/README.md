@@ -959,6 +959,7 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/threads.rs | major | CONTRIBUTING §5d; M0.303 | a thread the engine starts says its lines where the thread that starts it says its own; a fault sends a build's lines to the process's log, visibly |
 | crates/atomos-engine/src/tooling.rs | major | Q-402; M15.29 | takes package tooling out of a finished image; a leftover is found by the audit |
 | crates/atomos-engine/src/tree.rs | major | M12.16 | lays a directory the release built into an image whole |
+| crates/atomos-engine/src/unprivileged.rs | critical | [0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md); REQ-SEC-3 | the one rule that lays a file without its set-user-ID and set-group-ID bits and its capabilities; a fault ships a file that raises a privilege |
 | crates/atomos-engine/src/units.rs | major | [0064](../decisions/0064-the-package-free-image.md) | the service units as systemd loads them, for the audit; a fault refuses an image |
 | crates/atomos-engine/src/upstream.rs | critical | Q-079; REQ-SIGN-1; REQ-SIGN-2; REQ-SIGN-3; REQ-SIGN-4; REQ-SIGN-5; REQ-SIGN-6; REQ-SIGN-7 | fetches and verifies the archive's release files and their dates |
 | crates/atomos-engine/src/variables.rs | major | CONTRIBUTING §14b | resolves every variable once before the build |

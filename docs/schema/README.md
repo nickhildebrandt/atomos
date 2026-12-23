@@ -1526,10 +1526,10 @@ umask 002 or 022 never is ([files](../modules/files.md#parameters)). The claim d
 those bits; without one, that it has the mode its source's executable bit
 gives it.
 
-A setuid or setgid bit is therefore **never inherited**: Git cannot record one,
-and a privilege bit that reached the image without appearing anywhere in the
-configuration would be the dangerous case. An explicit `"4755"` is permitted —
-it is visible in the file and reviewable. A file whose bytes are not
+A setuid or setgid bit is therefore **never inherited**: Git cannot record one.
+Nor is it written: a mode with one, `"4755"`, is refused at its line, because
+no file of an image raises the privilege of whoever runs it ([decision
+0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)). A file whose bytes are not
 everybody's to read writes its mode too, `"0600"`; private key material is
 refused in the image whatever its mode, and belongs in the vault.
 

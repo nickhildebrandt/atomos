@@ -28,8 +28,9 @@
 //! What comes back is read inside, by the first process of the namespace,
 //! whose root may read what a program closed to its owner; and held to the
 //! recipe's declarations out here ([`declared`]): a set-ID bit or a file
-//! capability nobody declared refuses the build, so that a privilege enters
-//! a result only as the recipe's own data.
+//! capability a program set is taken off as the result is read, said path
+//! by path, and a file declared set-ID refuses the build -- no file of an
+//! image raises a privilege (decision 0325).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -38,6 +39,7 @@ use atomos_modulekit::facility::{BUILD_DIRECTORY, Declared, OUTPUT_DIRECTORY, Re
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
 use super::{Error, MERGED, OrUnavailable as _, RESULT, tree};
+use crate::unprivileged::SET_ID;
 
 /// Where in the sandbox's directory a recipe's build is laid: the
 /// builder's alone, cleared from out here.
@@ -225,10 +227,10 @@ fn bound(
     ))
 }
 
-/// `output`, what the programs left by path, every path root's, given the
-/// owners and modes `declared` says, by path: refused where a file is
-/// set-ID or anything carries a file capability without a declaration, or a
-/// declaration names a path the programs did not make.
+/// `output`, what the programs left by path, every path root's, read back
+/// without a set-ID bit on a file or a file capability, given the owners
+/// and modes `declared` says, by path: refused where a file is declared
+/// set-ID, or a declaration names a path the programs did not make.
 ///
 /// A file of more than one name is declared by its first name, the one the
 /// result holds it at, and its other names say what was declared of it: they
@@ -240,8 +242,11 @@ fn bound(
 ///
 /// [`Error::Unmade`] for a declaration of nothing, [`Error::DeclaredTwice`]
 /// for a path declared twice, [`Error::DeclaredLink`] for one of another
-/// name of a file, [`Error::Undeclared`] for a set-ID
-/// file nobody declared and [`Error::Capability`] for a file capability.
+/// name of a file, and [`Error::DeclaredSetId`] for a file declared set-ID
+/// -- no file of an image raises a privilege, a recipe's no more than a
+/// package's (decision 0325), and a set-ID bit or a capability a program
+/// set itself is gone before this, said path by path. A declaration has no
+/// capability to give ([`Declared`]).
 pub(super) fn declared(
     mut output: Vec<(String, Entry)>,
     declared: &BTreeMap<String, Declared>,
@@ -257,9 +262,6 @@ pub(super) fn declared(
     }
     let mut declared = by_path;
     for (path, entry) in &mut output {
-        if entry.xattrs.contains_key(CAPABILITY) {
-            return Err(Error::Capability { path: path.clone() });
-        }
         match (&entry.content, declared.remove(path.as_str())) {
             (Content::HardLink(first), Some(_)) => {
                 return Err(Error::DeclaredLink {
@@ -267,21 +269,17 @@ pub(super) fn declared(
                     first: first.clone(),
                 });
             }
+            (content, Some(Declared { mode, .. }))
+                if !matches!(content, Content::Directory) && mode & SET_ID != 0 =>
+            {
+                return Err(Error::DeclaredSetId {
+                    path: path.clone(),
+                    what: set_id_bits(mode),
+                });
+            }
             (_, Some(Declared { owner, mode })) => {
                 entry.owner = owner;
                 entry.mode = mode & 0o7777;
-            }
-            (Content::File(_), None) if entry.mode & 0o4000 != 0 => {
-                return Err(Error::Undeclared {
-                    path: path.clone(),
-                    what: "set-user-ID",
-                });
-            }
-            (Content::File(_), None) if entry.mode & 0o2000 != 0 => {
-                return Err(Error::Undeclared {
-                    path: path.clone(),
-                    what: "set-group-ID",
-                });
             }
             (_, None) => {}
         }
@@ -307,8 +305,14 @@ pub(super) fn declared(
     Ok(output)
 }
 
-/// The attribute a file's capabilities are kept in (`capabilities(7)`).
-const CAPABILITY: &str = "security.capability";
+/// The set-ID bits of `mode`, in words.
+const fn set_id_bits(mode: u32) -> &'static str {
+    match mode & SET_ID {
+        0o4000 => "set-user-ID",
+        0o2000 => "set-group-ID",
+        _ => "set-user-ID and set-group-ID",
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -392,52 +396,57 @@ mod tests {
     fn a_declared_owner_and_mode_are_what_the_result_says() {
         let result = declared(
             made(0o755),
-            &declaring("/usr/bin/elevates", Owner::user(0, 42), 0o102_755),
+            &declaring("/usr/bin/elevates", Owner::user(0, 42), 0o101_750),
         )
         .expect("declared");
         assert_eq!(result[0].1.owner, Owner::user(0, 42));
-        assert_eq!(result[0].1.mode, 0o2755, "permission and set-ID bits alone");
+        assert_eq!(result[0].1.mode, 0o1750, "permission and sticky bits alone");
         assert_eq!((result[1].1.owner, result[1].1.mode), (Owner::ROOT, 0o755));
     }
 
-    /// A set-ID bit the programs set on a file, undeclared, refuses the
-    /// build, and a declared one is kept; on a directory neither bit is a
-    /// privilege (requirement M24.6, privilege as the recipe's data;
-    /// technique: equivalence classes of the mode and the kind; oracle:
-    /// M24.6's rule that privilege is the recipe's data).
+    /// A file declared set-user-ID or set-group-ID refuses the build, as
+    /// no file of an image raises a privilege (decision 0325); a directory
+    /// declared set-group-ID or sticky keeps its bits, which raise nothing --
+    /// the group is handed on to what is made in it. Technique: equivalence
+    /// classes of the bits and the kind. Oracle: decision 0325 and its
+    /// `laid`, which keeps a directory's mode whole.
     #[test]
-    fn a_privilege_nobody_declared_is_refused() {
-        for (mode, what) in [(0o4755, "set-user-ID"), (0o2755, "set-group-ID")] {
-            let refused = declared(made(mode), &BTreeMap::new()).expect_err("undeclared");
+    fn a_file_declared_set_id_is_refused_and_a_directory_keeps_its_bits() {
+        for (mode, what) in [
+            (0o4755, "set-user-ID"),
+            (0o2755, "set-group-ID"),
+            (0o6755, "set-user-ID and set-group-ID"),
+        ] {
+            let refused = declared(
+                made(0o755),
+                &declaring("usr/bin/elevates", Owner::ROOT, mode),
+            )
+            .expect_err("declared set-ID");
             assert!(
-                matches!(&refused, Error::Undeclared { path, what: said }
+                matches!(&refused, Error::DeclaredSetId { path, what: said }
                     if path == "usr/bin/elevates" && *said == what),
                 "{refused:?}"
             );
             let said = atomos_error::said(&refused);
             assert!(
-                said.contains("a set-ID bit enters a result only as the recipe's own data"),
+                said.contains("no file of an image raises a privilege"),
                 "{said}"
             );
         }
-        let kept = declared(
-            made(0o4755),
-            &declaring("usr/bin/elevates", Owner::ROOT, 0o4755),
-        )
-        .expect("declared");
-        assert_eq!(kept[0].1.mode, 0o4755);
-        // A sticky directory and a set-group-ID one are no privilege.
         let directories = vec![
-            ("var/mail".to_owned(), Entry::directory(0o2775)),
+            ("var/mail".to_owned(), Entry::directory(0o755)),
             ("var/tmp".to_owned(), Entry::directory(0o1777)),
         ];
-        let kept = declared(directories, &BTreeMap::new()).expect("no privilege");
+        let mut declarations = declaring("var/mail", Owner::user(0, 8), 0o2775);
+        declarations.extend(declaring("var/tmp", Owner::ROOT, 0o1777));
+        let kept = declared(directories, &declarations).expect("no privilege");
         assert_eq!((kept[0].1.mode, kept[1].1.mode), (0o2775, 0o1777));
+        assert_eq!(kept[0].1.owner, Owner::user(0, 8));
     }
 
     /// A file of two names is declared by its first, and its other name
-    /// says what was declared; a declaration of the other name, or a set-ID
-    /// bit on it, is the file's and judged there (requirement M24.6;
+    /// says what was declared; a declaration of the other name is refused,
+    /// and a set-ID bit declared for the file is judged at the file (requirement M24.6;
     /// technique: equivalence classes of a hard link's two names; oracle:
     /// one inode has one owner and one mode, `link(2)`).
     #[test]
@@ -455,22 +464,26 @@ mod tests {
             ]
         };
         let result = declared(
-            named_twice(0o4755),
-            &declaring("/usr/bin/elevates", Owner::user(0, 42), 0o4750),
+            named_twice(0o755),
+            &declaring("/usr/bin/elevates", Owner::user(0, 42), 0o750),
         )
         .expect("declared by its first name");
         assert_eq!(
             (result[0].1.owner, result[0].1.mode),
-            (Owner::user(0, 42), 0o4750)
+            (Owner::user(0, 42), 0o750)
         );
         assert_eq!(
             (result[1].1.owner, result[1].1.mode),
-            (Owner::user(0, 42), 0o4750)
+            (Owner::user(0, 42), 0o750)
         );
 
-        let refused = declared(named_twice(0o4755), &BTreeMap::new()).expect_err("undeclared");
+        let refused = declared(
+            named_twice(0o755),
+            &declaring("/usr/bin/elevates", Owner::ROOT, 0o4750),
+        )
+        .expect_err("declared set-ID");
         assert!(
-            matches!(&refused, Error::Undeclared { path, .. } if path == "usr/bin/elevates"),
+            matches!(&refused, Error::DeclaredSetId { path, .. } if path == "usr/bin/elevates"),
             "judged at the file: {refused:?}"
         );
         let refused = declared(
@@ -484,26 +497,6 @@ mod tests {
              name of /usr/bin/elevates: one file has one owner and one mode, declared by its \
              first name"
         );
-    }
-
-    /// A file capability is refused whether or not its path is declared: a
-    /// declaration carries an owner and a mode, never a capability
-    /// (requirement M24.6; technique: example; oracle: [`Declared`]'s two
-    /// fields).
-    #[test]
-    fn a_file_capability_is_refused_declared_or_not() {
-        let pinger = vec![(
-            "usr/bin/pinger".to_owned(),
-            Entry::file("ELF", 0o755).with_xattr("security.capability", [1, 0, 0, 2]),
-        )];
-        let refused = declared(pinger, &declaring("/usr/bin/pinger", Owner::ROOT, 0o755))
-            .expect_err("a capability");
-        assert!(
-            matches!(&refused, Error::Capability { path } if path == "usr/bin/pinger"),
-            "{refused:?}"
-        );
-        let said = atomos_error::said(&refused);
-        assert!(said.contains("which a recipe cannot declare"), "{said}");
     }
 
     /// One path declared twice, with and without its leading slash, refuses

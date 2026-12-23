@@ -266,6 +266,226 @@ fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
     );
 }
 
+/// What the audit says of an image holding `entry` at `path`, and a
+/// directory above it.
+fn raising(path: &str, entry: Entry) -> Result<(), audit::Carries> {
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert("usr".to_owned(), Entry::directory(0o755));
+    entries.insert("usr/bin".to_owned(), Entry::directory(0o755));
+    entries.insert(path.to_owned(), entry);
+    audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold"))
+}
+
+/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_file_that_raises_a_privilege_is_refused_whatever_raises_it() {
+    for (entry, raises) in [
+        (
+            Entry::file("ELF", 0o4755),
+            "is set-user-ID or set-group-ID (4755)",
+        ),
+        (
+            Entry::file("ELF", 0o2755),
+            "is set-user-ID or set-group-ID (2755)",
+        ),
+        (
+            Entry::file("ELF", 0o4754).owned_by(Owner::user(0, 0)),
+            "is set-user-ID or set-group-ID (4754)",
+        ),
+        (
+            Entry::file("ELF", 0o755).with_xattr("security.capability", [1, 0, 0, 2]),
+            "carries file capabilities (security.capability)",
+        ),
+    ] {
+        let Err(audit::Carries::RaisesPrivilege { path, raises: said }) =
+            raising("usr/bin/elevates", entry)
+        else {
+            panic!("{raises}: a file that raises a privilege");
+        };
+        assert_eq!(
+            (path.as_str(), said.as_str()),
+            ("/usr/bin/elevates", raises)
+        );
+    }
+    // A second name of such a file is refused as the file is, and named
+    // first where it comes first.
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert("usr".to_owned(), Entry::directory(0o755));
+    entries.insert("usr/bin".to_owned(), Entry::directory(0o755));
+    entries.insert("usr/bin/x".to_owned(), Entry::file("ELF", 0o4755));
+    entries.insert(
+        "usr/bin/again".to_owned(),
+        Entry {
+            content: atomos_modulekit::rootfs::Content::HardLink("usr/bin/x".to_owned()),
+            ..Entry::file("", 0o4755)
+        },
+    );
+    let Err(audit::Carries::RaisesPrivilege { path, .. }) =
+        audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold"))
+    else {
+        panic!("a second name of a set-user-ID file");
+    };
+    assert_eq!(path, "/usr/bin/again");
+    let refusal = raising("usr/bin/elevates", Entry::file("ELF", 0o4755))
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        refusal.contains("no file of an atomos image raises a privilege")
+            && refusal.contains("(decision 0325)"),
+        "{refusal}"
+    );
+}
+
+/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_file_that_raises_nothing_and_a_directory_that_hands_down_its_group_ship() {
+    assert!(raising("usr/bin/mount", Entry::file("ELF", 0o755)).is_ok());
+    assert!(
+        raising(
+            "usr/bin/labelled",
+            Entry::file("ELF", 0o755).with_xattr("user.atomos", [1])
+        )
+        .is_ok()
+    );
+    assert!(raising("usr/bin/sticky", Entry::file("ELF", 0o1755)).is_ok());
+    assert!(raising("usr/bin/mail", Entry::directory(0o2775)).is_ok());
+}
+
+/// An image with one service file of the system bus, holding `text`.
+fn bus_service(name: &str, text: &str) -> Result<(), audit::Carries> {
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert(
+        format!("usr/share/dbus-1/system-services/{name}.service"),
+        Entry::file(text, 0o644),
+    );
+    audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold"))
+}
+
+/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_system_bus_service_systemd_does_not_start_is_refused() {
+    // As NetworkManager's: the bus asks systemd for the unit.
+    assert!(
+        bus_service(
+            "org.freedesktop.NetworkManager",
+            "[D-BUS Service]\nName=org.freedesktop.NetworkManager\nExec=/bin/false\nUser=root\n\
+             SystemdService=dbus-org.freedesktop.NetworkManager.service\n",
+        )
+        .is_ok()
+    );
+    // systemd's own, which the bus waits for and never starts.
+    assert!(
+        bus_service(
+            "org.freedesktop.systemd1",
+            "[D-BUS Service]\nName=org.freedesktop.systemd1\nExec=/bin/false\nUser=root\n",
+        )
+        .is_ok()
+    );
+    // As cups-pk-helper's: started by the set-user-ID helper alone.
+    for text in [
+        "[D-BUS Service]\nName=org.opensuse.CupsPkHelper.Mechanism\n\
+         Exec=/usr/libexec/cups-pk-helper-mechanism\nUser=root\n",
+        "[D-BUS Service]\nName=org.opensuse.CupsPkHelper.Mechanism\nSystemdService=\n",
+    ] {
+        let Err(audit::Carries::Unactivatable { path, name }) =
+            bus_service("org.opensuse.CupsPkHelper.Mechanism", text)
+        else {
+            panic!("a service only the activation helper starts: {text}");
+        };
+        assert_eq!(
+            (path.as_str(), name.as_str()),
+            (
+                "/usr/share/dbus-1/system-services/org.opensuse.CupsPkHelper.Mechanism.service",
+                "org.opensuse.CupsPkHelper.Mechanism"
+            )
+        );
+    }
+    // A session bus's service is the person's manager's, and not asked.
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert(
+        "usr/share/dbus-1/services/org.example.Session.service".to_owned(),
+        Entry::file(
+            "[D-BUS Service]\nName=org.example.Session\nExec=/usr/bin/x\n",
+            0o644,
+        ),
+    );
+    assert!(audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree")).is_ok());
+}
+
+/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_system_bus_service_is_read_through_its_links_as_the_bus_reads_it() {
+    use atomos_modulekit::rootfs::Content;
+    let only_the_helper =
+        "[D-BUS Service]\nName=org.example.Helped\nExec=/usr/libexec/helped\nUser=root\n";
+    let services = "usr/share/dbus-1/system-services";
+    let directories: std::collections::BTreeMap<String, Entry> = [
+        "usr",
+        "usr/lib",
+        "usr/lib/helped",
+        "usr/share",
+        "usr/share/dbus-1",
+        services,
+    ]
+    .into_iter()
+    .map(|path| (path.to_owned(), Entry::directory(0o755)))
+    .collect();
+    // A service file that is a hard link to one only the helper starts.
+    let mut entries = directories.clone();
+    entries.insert(
+        "usr/lib/helped/bus".to_owned(),
+        Entry::file(only_the_helper, 0o644),
+    );
+    entries.insert(
+        format!("{services}/org.example.Helped.service"),
+        Entry {
+            content: Content::HardLink("usr/lib/helped/bus".to_owned()),
+            ..Entry::file("", 0o644)
+        },
+    );
+    let Err(audit::Carries::Unactivatable { path, name }) =
+        audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold"))
+    else {
+        panic!("a hard link read as the file it is");
+    };
+    assert_eq!(
+        (path.as_str(), name.as_str()),
+        (
+            "/usr/share/dbus-1/system-services/org.example.Helped.service",
+            "org.example.Helped"
+        )
+    );
+    // A directory of a service file's name, and a symbolic link to nothing:
+    // neither is a file the bus reads. Then a symbolic link to the helper's.
+    let mut image = Rootfs::seeded(directories).expect("a tree the image can hold");
+    image
+        .put(
+            &format!("/{services}/org.example.Directory.service"),
+            Entry::directory(0o755),
+        )
+        .expect("a directory of the name");
+    image
+        .link(
+            &format!("/{services}/org.example.Gone.service"),
+            "/usr/lib/gone/bus",
+        )
+        .expect("a link to nothing");
+    assert!(audit::fit_to_ship(&image).is_ok());
+    image
+        .write("/usr/lib/helped/bus", only_the_helper.as_bytes(), 0o644)
+        .expect("the file");
+    image
+        .link(
+            &format!("/{services}/org.example.Helped.service"),
+            "../../../lib/helped/bus",
+        )
+        .expect("a link to it");
+    let Err(audit::Carries::Unactivatable { name, .. }) = audit::fit_to_ship(&image) else {
+        panic!("a symbolic link read as the file it names");
+    };
+    assert_eq!(name, "org.example.Helped");
+}
+
 #[test]
 fn a_symbolic_link_is_not_a_thing_with_a_mode() {
     // Every symbolic link is 0777 on Linux and the kernel reads the permissions

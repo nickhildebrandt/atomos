@@ -330,7 +330,7 @@ fn a_mode_is_octal_and_never_symbolic() {
     for (octal, bits) in [
         ("0644", 0o644),
         ("755", 0o755),
-        ("4755", 0o4755),
+        ("0750", 0o750),
         ("1777", 0o1777),
     ] {
         let source = format!("files:\n  - from: ./m\n    to: /etc/motd\n    mode: {octal:?}\n");
@@ -348,6 +348,38 @@ fn a_mode_is_octal_and_never_symbolic() {
             "{symbolic}"
         );
         assert!(invalid.remedy.contains("octal"), "{}", invalid.remedy);
+    }
+}
+
+/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_mode_that_raises_a_privilege_is_refused_at_its_line() {
+    // No file of an image is set-user-ID or set-group-ID (decision 0325):
+    // a copy's mode and a test's file's mode alike.
+    for bits in ["4755", "2755", "6755", "4711", "2700"] {
+        let invalid = expect_invalid(&format!(
+            "files:\n  - from: ./m\n    to: /usr/local/bin/m\n    mode: {bits:?}\n"
+        ));
+        assert_eq!(
+            (
+                invalid.field.as_str(),
+                invalid.problem.as_str(),
+                invalid.found.as_str(),
+                invalid.location.line,
+            ),
+            (
+                "files.mode",
+                "a mode that makes the file set-user-ID or set-group-ID",
+                format!("{bits:?}").as_str(),
+                4,
+            ),
+            "for {bits}"
+        );
+        assert!(
+            invalid.remedy.contains("(decision 0325)"),
+            "{}",
+            invalid.remedy
+        );
     }
 }
 

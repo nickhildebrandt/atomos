@@ -729,6 +729,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::FileOwner { path, owner } => two("file-owner", path, owner),
         Check::FileAcl { path, entry } => two("file-acl", path, entry),
         Check::FileGroup { path, group } => two("file-group", path, group),
+        Check::PasswordLocked { account } => vec!["password-locked".to_owned(), account.clone()],
         Check::NoPrivateKeyMaterial { root, own } => listed("no-private-keys", Some(root), own),
         Check::Unbuilt { why, claim } => {
             let mut fields = vec!["unbuilt".to_owned(), why.clone()];
@@ -2534,6 +2535,14 @@ mod tests {
     }
 
     #[test]
+    fn a_locked_password_is_asked_by_the_account_s_name() {
+        let written = write(&[claim(Check::PasswordLocked {
+            account: "root".to_owned(),
+        })]);
+        assert!(written.ends_with("password-locked\troot\n"), "{written}");
+    }
+
+    #[test]
     fn a_mode_is_written_the_way_it_is_read() {
         let written = write(&[claim(Check::FileMode {
             path: "/etc/shadow".to_owned(),
@@ -2584,6 +2593,9 @@ mod tests {
             Check::FileGroup {
                 path: String::new(),
                 group: String::new(),
+            },
+            Check::PasswordLocked {
+                account: String::new(),
             },
             Check::NoPrivateKeyMaterial {
                 root: String::new(),

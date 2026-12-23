@@ -390,7 +390,8 @@ is-enabled` reads exactly the link a module removed.
 
 Every step has run, the tree is what will ship, and nothing has been packed
 yet: that is the one moment at which "this is the image" is a true statement,
-and it is where the build looks through the whole tree. Seven rules today.
+and it is where the build looks through the whole tree. Sixteen rules today,
+as the audit (`atomos_engine::audit`) states them.
 
 **No private key material.**
 
@@ -445,6 +446,30 @@ symbolic link is not asked: every link on Linux is `0777` and the kernel reads
 the permissions of what it points at, so a rule that took a link's own mode
 seriously would refuse `/bin` in any Debian image, which is how a rule like this
 gets switched off.
+
+**Nothing that raises a privilege** ([decision
+0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)). A
+set-user-ID or set-group-ID file runs as its owner or its group whoever
+starts it, and a file with capabilities with those: a way from an account to
+more than the account, which nothing on an atomos machine needs. Elevation
+is `run0`, for the project's administrators alone (Q-364), and a password is
+verified by the login daemon alone (decision 0270). The build lays no
+package's or recipe's file with either ([no privilege
+raised](sandbox.md#no-privilege-raised)), leaves out the programs nothing
+calls, and the files module refuses a mode with the bits at its line; this
+is where a file that has one anyway is refused, whoever put it there. A
+security invariant (class S, decision 0279) with no exception: one would be
+the owner's decision, recorded with its reason. A directory's set-group-ID
+bit, which hands its group to what is made in it, raises nothing and is not
+asked.
+
+**Every service of the system bus started by systemd** (decision 0325).
+D-Bus starts a service of the system bus by its systemd unit where its file
+names one (`SystemdService=`), and otherwise through its set-user-ID
+activation helper, which no image carries. So every file under
+`dbus-1/system-services` names its unit, but systemd's own, which the bus
+waits for rather than starts. Every service of Debian's an image installs
+does.
 
 **No identity the build decided.** `/etc/machine-id` is emptied after every
 package run — a maintainer script that ran `systemd-machine-id-setup` made one
@@ -586,3 +611,35 @@ drop-in over it, says `After=` the unit that answers there --
 section, where systemd reads it. A unit file is the same on every machine, so
 this is asked of the file, once, here; the modules' test asks it of every
 example's machines as well.
+
+**No kiosk login beside a session for people** (the owner, 2026-12-22). The
+[kiosk](../modules/kiosk.md)'s unit logs its account in at boot, on the first
+console, with no password: whoever walks past is given what it shows. So an
+image whose kiosk unit is there carries no other unit that opens a login
+session on a console (`PAMName=` with `TTYPath=`), whoever wrote it. The
+check of the file refuses a kiosk beside a desktop session first; this is
+where an image is held to it, whatever wrote its units.
+
+**No owner the image does not define** (M15.6). Every file belongs to root or
+to an account and a group `/etc/passwd` and `/etc/group` define: an id nobody
+has is given to whoever is made with it later, an account a package adds in an
+update among them.
+
+**No user of the moment that leaves something behind** (§12b). systemd hands
+the uid of a unit that runs as one (`DynamicUser=yes`) to the next such unit,
+so a service unit that runs as one and may write beside its own directories
+(`ReadWritePaths=`, `BindPaths=`) or open `/dev/zfs` is refused unless it says
+why it makes nothing that outlasts it (`X-AtomosLeavesNothing=`).
+
+**No root that asks the keyring over a socket.** The keyring gives a unit's
+credential to a process of root's in that unit, so a unit given a credential
+by the keyring that runs as root may open no `AF_UNIX` socket.
+
+**No root in the machine's PID namespace without its reason.** A service
+written for the machine that runs as root runs in a PID namespace of its own
+(`PrivatePIDs=yes`), where `kill(-1)` reaches nothing, or says why it needs the
+machine's process numbers (`X-AtomosMachinePIDs=`).
+
+**No state nobody said where it is kept** (decision 0094). Every state
+directory a service unit names is one the state model knows, and the unit of
+each kept place keeps it as the model writes it.

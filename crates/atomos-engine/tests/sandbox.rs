@@ -160,7 +160,7 @@ const TESTS: &[(&str, Test)] = &[
         recipe::only_the_output_comes_back,
     ),
     (
-        "owners and modes come from the recipe's declarations, and a privilege from nowhere else",
+        "owners and modes come from the recipe's declarations, and no file comes back set-ID",
         recipe::owners_and_modes_are_declared,
     ),
     (
@@ -416,13 +416,13 @@ fn with_a_shell() -> Rootfs {
             Entry::file("theirs\n", 0o600).owned_by(Owner::user(42, 42)),
         )
         .expect("written");
-    // A setuid binary and a file with an attribute on it: the two things a
-    // build cannot put on a file it writes, and the two the sandbox has to hand
+    // A binary only its owner and group may run and a file with an attribute
+    // on it: what a build writes without, and what the sandbox has to hand
     // back unchanged.
     image
         .put(
-            "/usr/bin/elevates",
-            Entry::file("ELF", 0o4755).owned_by(Owner::ROOT),
+            "/usr/bin/restricted",
+            Entry::file("ELF", 0o750).owned_by(Owner::ROOT),
         )
         .expect("written");
     image
@@ -761,8 +761,8 @@ fn before_and_after(work: &Path) {
          su -s /bin/sh u -c 'touch \"$(printf /home/caf\\351)\"'
          test \"$(stat -c %u \"$(printf /home/caf\\351)\")\" = 42
          rm \"$(printf /home/caf\\351)\"
-         ! su -s /bin/sh u -c 'chown 0 /usr/bin/elevates' 2>/dev/null
-         test \"$(stat -c %a /usr/bin/elevates)\" = 4755",
+         ! su -s /bin/sh u -c 'chown 0 /usr/bin/restricted' 2>/dev/null
+         test \"$(stat -c %a /usr/bin/restricted)\" = 750",
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
@@ -1041,28 +1041,40 @@ fn a_root_of_its_own(work: &Path) {
     );
 }
 
-/// The setuid bit and the extended attribute come back on.
+/// The mode and the extended attribute come back on, and what raises a
+/// privilege does not come back at all.
 ///
-/// `chown(2)` clears set-user-ID and set-group-ID on every file it touches, and
-/// the sandbox gives every file away — so a tree that went in with `su` setuid
-/// came back with it 0755, on every build that installed a package, silently.
-/// The inside applies the mode again after the ownership; this is what says so.
+/// The builder writes every file without its mode and the sandbox gives it
+/// away; the inside applies the mode after the ownership. A file a program
+/// makes set-user-ID or set-group-ID comes back without the bit (decision
+/// 0325).
 fn what_only_root_can_set(work: &Path) {
     let produced = run(
         work,
         "set -e
-         test \"$(stat -c %a /usr/bin/elevates)\" = 4755
-         test \"$(stat -c %u /usr/bin/elevates)\" = 0",
+         test \"$(stat -c %a /usr/bin/restricted)\" = 750
+         test \"$(stat -c %u /usr/bin/restricted)\" = 0
+         cp /usr/bin/busybox /usr/bin/made-set-id
+         chmod 6755 /usr/bin/made-set-id
+         test \"$(stat -c %a /usr/bin/made-set-id)\" = 6755",
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
     assert_eq!(
         produced
-            .entry("/usr/bin/elevates")
+            .entry("/usr/bin/restricted")
             .expect("the binary")
             .mode,
-        0o4755,
-        "the program saw it setuid and so does the image that comes back"
+        0o750,
+        "the program saw its mode and so does the image that comes back"
+    );
+    assert_eq!(
+        produced
+            .entry("/usr/bin/made-set-id")
+            .expect("the copy")
+            .mode,
+        0o755,
+        "the program saw it set-ID, and the image is given it without the bits"
     );
     assert_eq!(
         produced

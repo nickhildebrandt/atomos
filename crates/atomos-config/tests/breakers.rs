@@ -255,6 +255,83 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     assert_eq!(seen.len(), 4, "{seen:?}");
 }
 
+/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_group_s_breaker_takes_the_account_out_of_its_members_and_its_mend_puts_it_back() {
+    // `gpasswd` is on no image (decision 0325): the breaker writes
+    // `/etc/group` itself, the account's name out of the group's members
+    // and every other member, line and file as it was.
+    let config = common::projects::alone(
+        "users:\n  - name: keeper\n    service: true\n    groups: [adm, users]\n",
+    )
+    .expect("accepted");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-members-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let group = "root:x:0:\nadm:x:4:ada,keeper,bob\nusers:x:100:keeper\nkeeper:x:998:\n";
+    let files = [
+        (
+            "passwd",
+            "keeper:x:998:998::/nonexistent:/usr/sbin/nologin\n",
+        ),
+        ("shadow", "keeper:!:20000::::::\n"),
+        ("group", group),
+        ("gshadow", "keeper:!::\n"),
+    ];
+    let run = |command: &str| {
+        let command = command
+            .replace("/etc/", &format!("{}/etc/", at.display()))
+            .replace("/run/", &format!("{}/run/", at.display()));
+        let status = atomos_testkit::run::command("sh")
+            .args(["-c", &command])
+            .status()
+            .expect("sh runs");
+        assert!(status.success(), "{command}");
+    };
+    let mut seen = BTreeSet::new();
+    for claim in derive(&config) {
+        let expected = match claim.id.as_str() {
+            "users:group/keeper/adm" => {
+                "root:x:0:\nadm:x:4:ada,bob\nusers:x:100:keeper\nkeeper:x:998:\n"
+            }
+            "users:group/keeper/users" => {
+                "root:x:0:\nadm:x:4:ada,keeper,bob\nusers:x:100:\nkeeper:x:998:\n"
+            }
+            _ => continue,
+        };
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{}: a breaker of commands", claim.id);
+        };
+        let _ = std::fs::remove_dir_all(at.join("etc"));
+        let _ = std::fs::remove_dir_all(at.join("run"));
+        std::fs::create_dir_all(at.join("etc")).expect("made");
+        std::fs::create_dir_all(at.join("run")).expect("made");
+        for (name, text) in files {
+            std::fs::write(at.join("etc").join(name), text).expect("written");
+        }
+        run(breaks);
+        assert_eq!(
+            std::fs::read_to_string(at.join("etc/group")).expect("readable"),
+            expected,
+            "{}",
+            claim.id
+        );
+        run(mends);
+        for (name, text) in files {
+            assert_eq!(
+                std::fs::read_to_string(at.join("etc").join(name)).expect("readable"),
+                text,
+                "{}: {name} put back",
+                claim.id
+            );
+        }
+        seen.insert(claim.id);
+    }
+    assert_eq!(seen.len(), 2, "{seen:?}");
+}
+
 /// A project's network a session is dialled on, the internet reaching in.
 const DIALLED: &str = "networks:\n  - name: external\n    internet: exposed\n";
 

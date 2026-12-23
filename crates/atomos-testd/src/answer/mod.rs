@@ -23,6 +23,7 @@ pub(crate) use running::{
     PATIENCE, Ran, Running, output_within, patience_of, ran_once, start, talk_to,
 };
 
+mod password;
 mod running;
 
 /// What came of asking.
@@ -283,13 +284,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
         ("file-mode", [path, bits]) => match mode(path) {
             None => missing(path),
-            Some(found) => {
-                if format!("{found:o}") == *bits {
-                    Answer::Ok
-                } else {
-                    Answer::Failed(format!("{path} is {found:o}"))
-                }
-            }
+            Some(found) if format!("{found:o}") == *bits => Answer::Ok,
+            Some(found) => Answer::Failed(format!("{path} is {found:o}")),
         },
 
         ("file-owner", [path, owner]) => match owner_of(path) {
@@ -298,6 +294,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
         },
 
         ("file-acl", [path, entry]) => acl_holds(path, entry),
+
+        ("password-locked", [account]) => password::locked(Path::new(password::SHADOW), account),
 
         ("file-group", [path, group]) => match owner_of(path) {
             None => missing(path),
@@ -1532,6 +1530,17 @@ mod tests {
         assert_eq!(super::entries(&acl(&[(0x40, 7, any)])), None, "no such tag");
     }
 
+    /// Verifies: REQ-SEC-3. Technique: example. Oracle: specification --
+    /// the daemon asks the machine's own shadow file.
+    #[test]
+    fn a_locked_password_is_asked_of_the_machine_s_own_shadow_file() {
+        let Answer::Failed(why) = about(&claim("password-locked", &["atomos-no-such-account"]))
+        else {
+            panic!("no account of that name is on this machine");
+        };
+        assert!(why.starts_with("/etc/shadow "), "{why}");
+    }
+
     #[test]
     fn a_path_without_an_access_control_list_holds_no_entry() {
         let temporary = tempfile::Builder::new()
@@ -1952,8 +1961,8 @@ mod tests {
 
     #[test]
     fn a_command_that_failed_says_nothing_about_what_it_did_not_print() {
-        // `passwd -S` for an account that is not there prints an error, and
-        // the error has no `P` in it: excluded, it would have passed.
+        // A command that fails prints its error, and the error has no
+        // `secret` in it: excluded, it would have passed.
         let Answer::Failed(why) = about(&claim(
             "command-excludes",
             &["secret", "sh", "-c", "echo boom >&2; exit 3"],
