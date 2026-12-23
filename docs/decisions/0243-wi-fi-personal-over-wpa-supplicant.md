@@ -1,6 +1,7 @@
 # 0243 — Wi-Fi Personal over wpa_supplicant, the station and its policy
 
-**Date:** 2026-12-21 · **Status:** proposed (lane wifi, roadmap M21.12) ·
+**Date:** 2026-12-21 · **Status:** accepted (coordinator, 2026-12-23: a builder's
+decision; proposed by lane wifi, roadmap M21.12) ·
 **Paragraphs:** §3, §5, §7 · roadmap M21.12, M21.6, M21.8, M21.31, M4.28 ·
 decisions [0121](0121-the-network-manager-speaks-route-netlink-itself.md),
 [0137](0137-dhcpv4-a-state-machine-of-atomos-s-own.md), [0150](0150-atomos-dbus.md) ·

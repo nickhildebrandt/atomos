@@ -48,6 +48,7 @@ source that owes them named in the inventory.
 | IMAGE | Image formats and the disk's layout | `REQ-IMAGE-<n>` | -- | `atomos-image`, `atomos-hardware` |
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
 | NET | Networking | `REQ-NET-<n>` | -- | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
+| WIFI | The Wi-Fi client: the Network Manager's `supplicant` module and whom it heeds on the system bus | `REQ-WIFI-<n>` | [wifi.md](wifi.md) | `crates/atomos-network-manager/src/supplicant/` |
 | NETLINK | Netlink: the kernel's netlink framed and read once, and the readers on it | `REQ-NETLINK-<n>` | [netlink.md](netlink.md) | `atomos-netlink` |
 | SERVICES | A service's protocols, what it says it speaks, and how the risk analysis judges the internet reaching it | `REQ-SERVICES-<n>` | [services.md](services.md) | `crates/atomos-config/src/protocols.rs`, `crates/atomos-config/src/schema/services.rs`, `crates/atomos-config/src/warnings.rs` |
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
