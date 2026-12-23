@@ -45,6 +45,10 @@ atomos-journal = { workspace = true }
 # and its answer read by the one netlink layer, `inet_diag`'s messages
 # written and read by netlink-packet-sock-diag (decision 0312).
 atomos-netlink = { workspace = true }
+# The address families a unit names, by name and by the kernel's number:
+# the one list the oracle's seccomp filter and the unit writer read
+# (decision 0323).
+atomos-program-manifest = { workspace = true }
 # The machine the harness boots an image on: QEMU and its firmware where
 # Debian installs them, and QMP -- the product's, which the harness uses and
 # the product does not reach through it (§5d rule 3).

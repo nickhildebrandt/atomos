@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A login session on one of the machine's consoles, as a service's unit
-//! runs in it (Q-109): what the session is, how its program meets the
-//! screen ([`Screen`]), the person's bus it is given ([`PersonBus`]), and
-//! what its confinement holds of the machine -- its devices and that bus,
-//! in a mount namespace of its own (Q-154).
-
-use std::fmt::Write as _;
+//! A login session on one of the machine's consoles, as a program runs in
+//! it (Q-109): what the session is, how its program meets the screen
+//! ([`Screen`]), the person's bus it is given ([`PersonBus`]), and what its
+//! confinement holds of the machine -- its devices and that bus, in a mount
+//! namespace of its own (Q-154).
 
 /// A login session on one of the machine's consoles, which is what a program
 /// that draws on the screen runs in (Q-109).
 ///
 /// logind gives the session's account the console's display and input devices
-/// and takes them away again when the session ends, so the service holds no
+/// and takes them away again when the session ends, so the program holds no
 /// grant to any device for it: what it draws on is handed over, not opened.
-/// The session is the account's, which is why it needs a [`User::Fixed`](super::User::Fixed) one.
+/// The session is the account's, which is why it needs a
+/// [`crate::User::Fixed`] one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     /// The PAM service the session is opened through, a file under
@@ -78,39 +77,42 @@ pub enum Screen {
 /// report).
 pub const RENDER_NODES: std::ops::RangeInclusive<u16> = 128..=191;
 
-/// What a session's confinement holds of the machine (`session`): its
-/// devices, and the person's bus where it is given.
-pub(super) fn session_confined(out: &mut String, session: &Session) {
-    // A session's console is the one device it opens itself: the screen and
-    // the input are handed over by logind, opened by logind, and need no
-    // grant. The policy is the
-    // unit's cgroup's, which the session's processes leave for logind's scope
-    // (Q-154).
-    //
-    // So what they may open is held where they cannot leave it, in their
-    // mount namespace: a `/dev` of their own with nothing in it but the
-    // pseudo devices and the console. A compositor reads each device's
-    // numbers from `/sys` ([`Screen::NodesFromLogind`]): what it holds of
-    // the seat is what logind hands over, and the GPUs' render nodes, which
-    // it draws on and which set no mode. Not the machine's disks, its
-    // memory or anything else plugged in (Q-154).
-    let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
-    let _ = writeln!(out, "PrivateDevices=yes");
-    let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
-    match session.screen {
-        Screen::NodesFromLogind => {
-            let nodes: Vec<String> = RENDER_NODES
-                .map(|number| format!("-/dev/dri/renderD{number}"))
-                .collect();
-            let _ = writeln!(out, "BindPaths={}", nodes.join(" "));
+impl Session {
+    /// What its confinement holds of the machine, as its unit says it: its
+    /// devices, and the person's bus where it is given.
+    pub(crate) fn confined(&self) -> Vec<String> {
+        // A session's console is the one device it opens itself: the screen
+        // and the input are handed over by logind, opened by logind, and
+        // need no grant. The policy is the unit's cgroup's, which the
+        // session's processes leave for logind's scope (Q-154).
+        //
+        // So what they may open is held where they cannot leave it, in their
+        // mount namespace: a `/dev` of their own with nothing in it but the
+        // pseudo devices and the console. A compositor reads each device's
+        // numbers from `/sys` ([`Screen::NodesFromLogind`]): what it holds of
+        // the seat is what logind hands over, and the GPUs' render nodes,
+        // which it draws on and which set no mode. Not the machine's disks,
+        // its memory or anything else plugged in (Q-154).
+        let mut lines = vec![
+            format!("DeviceAllow=/dev/tty{} rw", self.console),
+            "PrivateDevices=yes".to_owned(),
+            format!("BindPaths=/dev/tty{}", self.console),
+        ];
+        match self.screen {
+            Screen::NodesFromLogind => {
+                let nodes: Vec<String> = RENDER_NODES
+                    .map(|number| format!("-/dev/dri/renderD{number}"))
+                    .collect();
+                lines.push(format!("BindPaths={}", nodes.join(" ")));
+            }
+            Screen::Text => {}
         }
-        Screen::Text => {}
-    }
-    if let Some(bus) = &session.bus {
-        let _ = writeln!(
-            out,
-            "BindReadOnlyPaths=-/run/user/{}/bus:{}",
-            bus.uid, bus.at
-        );
+        if let Some(bus) = &self.bus {
+            lines.push(format!(
+                "BindReadOnlyPaths=-/run/user/{}/bus:{}",
+                bus.uid, bus.at
+            ));
+        }
+        lines
     }
 }

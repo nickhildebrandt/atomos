@@ -313,6 +313,7 @@ dependencies = [
  "atomos-kiosk-options",
  "atomos-network-plan",
  "atomos-password-policy",
+ "atomos-program-manifest",
  "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
@@ -1353,6 +1354,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-program-manifest"
+version = "0.1.0"
+dependencies = [
+ "atomos-programs",
+]
+
+[[package]]
 name = "atomos-programs"
 version = "0.1.0"
 
@@ -1711,6 +1719,7 @@ dependencies = [
  "atomos-image",
  "atomos-journal",
  "atomos-netlink",
+ "atomos-program-manifest",
  "atomos-qemu",
  "atomos-secret",
  "atomos-syscall",

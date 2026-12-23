@@ -11,8 +11,9 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{
-    self, Backoff, Capability, Device, Kind, Mounting, Network, Recovery, Restart, Root, Service,
+use atomos_modules::systemd::{self, Service};
+use atomos_program_manifest::{
+    Backoff, Capability, Device, Kind, Mounting, Network, ProgramManifest, Recovery, Restart, Root,
     Succeeding, SystemCalls, User,
 };
 
@@ -22,7 +23,7 @@ use common::units::{directives, plain, unit_of};
 fn a_service_runs_as_a_user_of_its_own() {
     // The decision that makes every other hardening decision smaller: root is
     // a case of this module's, never the default and never a name.
-    let rendered = directives(&unit_of(&plain()));
+    let rendered = directives(&unit_of(&Service::declared(plain())));
     assert_eq!(rendered.get("DynamicUser").map(String::as_str), Some("yes"));
     assert!(!rendered.contains_key("User"), "nothing names an account");
     // Its uid is nobody else's, so `kill(-1)` reaches nothing of anybody's:
@@ -32,12 +33,12 @@ fn a_service_runs_as_a_user_of_its_own() {
 
 #[test]
 fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
-    let unit = unit_of(&Service {
+    let unit = unit_of(&Service::declared(ProgramManifest {
         user: User::Root(Root::Storage),
         capabilities: vec![Capability::Administer],
         kind: Kind::Oneshot,
         ..plain()
-    });
+    }));
     let rendered = directives(&unit);
     assert_eq!(rendered.get("User").map(String::as_str), Some("root"));
     assert_eq!(rendered.get("Group").map(String::as_str), Some("root"));
@@ -70,26 +71,28 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
     );
     // Root with a socket of any family is refused: a process of root's that
     // reaches systemd or D-Bus is an administrator.
-    let rooted = |service: Service| Service {
-        user: User::Root(Root::Storage),
-        kind: Kind::Oneshot,
-        ..service
+    let rooted = |program: ProgramManifest| {
+        Service::declared(ProgramManifest {
+            user: User::Root(Root::Storage),
+            kind: Kind::Oneshot,
+            ..program
+        })
     };
-    for (service, families) in [
+    for (program, families) in [
         (plain().reaching(Network::Unix), "AF_UNIX"),
         (
             plain().reaching(Network::Internet),
             "AF_UNIX AF_INET AF_INET6",
         ),
         (
-            Service {
+            ProgramManifest {
                 netlink: true,
                 ..plain()
             },
             "AF_NETLINK",
         ),
     ] {
-        let refused = systemd::install(&mut Rootfs::new(), &rooted(service))
+        let refused = systemd::install(&mut Rootfs::new(), &rooted(program))
             .expect_err("root with a socket")
             .to_string();
         assert!(
@@ -105,10 +108,10 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
     for name in ["root", "0", "00"] {
         let refused = systemd::install(
             &mut Rootfs::new(),
-            &Service {
+            &Service::declared(ProgramManifest {
                 user: User::Fixed(name.to_owned()),
                 ..plain()
-            },
+            }),
         )
         .expect_err("root by a name");
         assert!(
@@ -128,11 +131,11 @@ fn root_runs_only_what_runs_to_its_end() {
     for kind in [Kind::Simple, Kind::Exec, Kind::Notify, Kind::Forking] {
         let refused = systemd::install(
             &mut Rootfs::new(),
-            &Service {
+            &Service::declared(ProgramManifest {
                 kind,
                 user: User::Root(Root::Storage),
                 ..plain()
-            },
+            }),
         )
         .expect_err("root that keeps running")
         .to_string();
@@ -146,26 +149,26 @@ fn root_runs_only_what_runs_to_its_end() {
     }
     // What runs to its end is root's to run, in a namespace of its own.
     for kind in [Kind::Oneshot, Kind::Standing, Kind::Held] {
-        let unit = unit_of(&Service {
+        let unit = unit_of(&Service::declared(ProgramManifest {
             kind,
             user: User::Root(Root::Storage),
             restart: Restart::Never,
             ..plain()
-        });
+        }));
         assert!(unit.contains("\nPrivatePIDs=yes\n"), "{kind:?}: {unit}");
     }
 }
 
 #[test]
 fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
-    let refused = |service: &Service, rootfs: &mut Rootfs| {
-        systemd::install(rootfs, service)
+    let refused = |program: &ProgramManifest, rootfs: &mut Rootfs| {
+        systemd::install(rootfs, &Service::declared(program.clone()))
             .expect_err("left behind")
             .to_string()
     };
     // A path it may write, or ZFS, without a word of why it leaves nothing
     // there.
-    let writing = Service {
+    let writing = ProgramManifest {
         writable: vec!["/srv/data".to_owned()],
         ..plain()
     };
@@ -173,7 +176,7 @@ fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
         "a user of the moment may write /srv/data, and says nothing of why it leaves nothing \
          there"
     ));
-    let zfs = Service {
+    let zfs = ProgramManifest {
         devices: vec![Device::Zfs],
         ..plain()
     };
@@ -184,11 +187,11 @@ fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
     );
     // A runtime directory kept past its run, whatever it says: only an
     // account that owns what it keeps keeps one, and its unit says so.
-    let preserved = Service {
-        directories: systemd::Directories {
+    let preserved = ProgramManifest {
+        directories: atomos_program_manifest::Directories {
             runtime: vec!["kept".to_owned()],
             runtime_preserved: true,
-            ..systemd::Directories::default()
+            ..atomos_program_manifest::Directories::default()
         },
         leaves_nothing: Some("it says so".to_owned()),
         ..plain()
@@ -199,23 +202,23 @@ fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
         "{}",
         refused(&preserved, &mut Rootfs::new())
     );
-    let owned = unit_of(&Service {
+    let owned = unit_of(&Service::declared(ProgramManifest {
         user: User::Fixed("keeper".to_owned()),
         leaves_nothing: None,
         ..preserved
-    });
+    }));
     assert!(
         owned.contains("\nRuntimeDirectory=kept\nRuntimeDirectoryPreserve=yes\n"),
         "{owned}"
     );
     assert!(!owned.contains("RuntimeDirectoryMode="), "{owned}");
     // Said, it is let through, and the unit says it.
-    for service in [writing, zfs] {
-        let declared = Service {
+    for program in [writing, zfs] {
+        let declared = ProgramManifest {
             leaves_nothing: Some("it takes snapshots, which own no directory".to_owned()),
-            ..service
+            ..program
         };
-        let unit = unit_of(&declared);
+        let unit = unit_of(&Service::declared(declared));
         assert_eq!(
             directives(&unit)
                 .get("X-AtomosLeavesNothing")
@@ -225,7 +228,7 @@ fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
         );
     }
     // Making a dataset is refused whatever it says.
-    let making = Service {
+    let making = ProgramManifest {
         devices: vec![Device::Zfs],
         leaves_nothing: Some("it makes nothing".to_owned()),
         ..plain()
@@ -243,14 +246,14 @@ fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
         (User::Dynamic, " ", "is not one line that says something"),
         (User::Dynamic, "a\nb", "is not one line that says something"),
     ] {
-        let service = Service {
+        let program = ProgramManifest {
             user,
             leaves_nothing: Some(why.to_owned()),
             kind: Kind::Oneshot,
             ..plain()
         };
         assert!(
-            refused(&service, &mut Rootfs::new()).contains(problem),
+            refused(&program, &mut Rootfs::new()).contains(problem),
             "{why:?}"
         );
     }
@@ -261,8 +264,8 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
     // Its uid is the next service's once it stops: a path it may write
     // beside systemd's own directories for it, or a dataset it may make,
     // would be left to that one.
-    let refused = |service: &Service, rootfs: &mut Rootfs| {
-        systemd::install(rootfs, service)
+    let refused = |program: &ProgramManifest, rootfs: &mut Rootfs| {
+        systemd::install(rootfs, &Service::declared(program.clone()))
             .expect_err("left behind")
             .to_string()
     };
@@ -277,28 +280,28 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
         "zfs receive data/home < /dev/null",
         "a | zfs recv data/home",
     ] {
-        let service = Service {
+        let program = ProgramManifest {
             capabilities: vec![Capability::Administer],
             ..plain()
         }
         .running(&["/bin/sh", "-c", script]);
         assert!(
-            refused(&service, &mut Rootfs::new()).contains("a user of the moment runs `z"),
+            refused(&program, &mut Rootfs::new()).contains("a user of the moment runs `z"),
             "{script}"
         );
     }
     // Before it, after it, and in a script of atomos's own the step wrote.
-    let before = Service {
+    let before = ProgramManifest {
         start_before: vec![vec!["/usr/sbin/zfs".to_owned(), "create".to_owned()]],
         ..plain()
     };
     assert!(refused(&before, &mut Rootfs::new()).contains("`zfs create`"));
-    let once_up = Service {
+    let once_up = ProgramManifest {
         start_after: vec![vec!["/usr/sbin/zfs".to_owned(), "clone".to_owned()]],
         ..plain()
     };
     assert!(refused(&once_up, &mut Rootfs::new()).contains("`zfs clone`"));
-    let after = Service {
+    let after = ProgramManifest {
         stop_after: vec![vec!["/usr/sbin/zpool".to_owned(), "create".to_owned()]],
         ..plain()
     };
@@ -325,10 +328,10 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
         "zpool status data",
     ] {
         // In a unit the closed list of makeshifts still admits a shell in.
-        let service = Service {
+        let service = Service::declared(ProgramManifest {
             name: "atomos-memory-errors".to_owned(),
             ..plain().running(&["/bin/sh", "-c", script])
-        };
+        });
         systemd::install(&mut Rootfs::new(), &service)
             .unwrap_or_else(|error| panic!("{script}: {}", atomos_error::said(&error)));
     }
@@ -336,7 +339,7 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
     binary
         .write("/usr/lib/atomos/make", b"\x7fELF zfs create", 0o755)
         .expect("a writable tree");
-    systemd::install(&mut binary, &scripted).expect("no script");
+    systemd::install(&mut binary, &Service::declared(scripted.clone())).expect("no script");
     let mut given = Rootfs::new();
     given
         .write(
@@ -346,7 +349,8 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
         )
         .expect("a writable tree");
     let _ = given.take_changes();
-    systemd::install(&mut given, &scripted).expect("a script the image was given");
+    systemd::install(&mut given, &Service::declared(scripted))
+        .expect("a script the image was given");
     assert!(
         !given.take_looked_at().paths.contains("usr/lib/atomos/make"),
         "a script the step did not write is not read"
@@ -355,23 +359,25 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
     // Root, and a named account, may write and make: what they leave is
     // theirs.
     for user in [User::Root(Root::Storage), User::Fixed("thing".to_owned())] {
-        let service = Service {
-            user,
-            writable: vec!["/srv/data".to_owned()],
-            kind: Kind::Oneshot,
-            ..plain()
-        }
-        .running(&["/usr/sbin/zfs", "create", "-u", "data/home"]);
+        let service = Service::declared(
+            ProgramManifest {
+                user,
+                writable: vec!["/srv/data".to_owned()],
+                kind: Kind::Oneshot,
+                ..plain()
+            }
+            .running(&["/usr/sbin/zfs", "create", "-u", "data/home"]),
+        );
         systemd::install(&mut Rootfs::new(), &service).expect("its own");
     }
 }
 
 #[test]
 fn a_named_account_is_rendered_for_a_service_that_owns_files() {
-    let service = Service {
+    let service = Service::declared(ProgramManifest {
         user: User::Fixed("www-data".to_owned()),
         ..plain()
-    };
+    });
     let rendered = directives(&unit_of(&service));
     assert_eq!(rendered.get("User").map(String::as_str), Some("www-data"));
     assert_eq!(rendered.get("Group").map(String::as_str), Some("www-data"));
@@ -391,10 +397,10 @@ const BACKOFF: Backoff = Backoff {
 #[test]
 fn a_unit_that_backs_off_is_started_again_on_its_status_alone() {
     // After waits that double, and never on a failure of its own.
-    let rendered = directives(&unit_of(&Service {
+    let rendered = directives(&unit_of(&Service::declared(ProgramManifest {
         restart: Restart::Backing(BACKOFF),
         ..plain()
-    }));
+    })));
     for (directive, expected) in [
         ("Restart", "no"),
         ("RestartForceExitStatus", "75"),
@@ -408,18 +414,18 @@ fn a_unit_that_backs_off_is_started_again_on_its_status_alone() {
 
 #[test]
 fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() {
-    for (service, named) in [
+    for (program, named) in [
         // Mounting, by an account that is not root, or by root refused every
         // call that mounts.
         (
-            Service {
+            ProgramManifest {
                 mounting: Mounting::OwnNamespace,
                 ..plain()
             },
             "it mounts, which only root does",
         ),
         (
-            Service {
+            ProgramManifest {
                 mounting: Mounting::OwnNamespace,
                 user: User::Root(Root::Storage),
                 kind: Kind::Oneshot,
@@ -432,14 +438,14 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
         // Starting the machine again after a command that decides: its own,
         // or one before or after `/bin/true`.
         (
-            Service {
+            ProgramManifest {
                 succeeding: Succeeding::Restarts,
                 ..plain()
             },
             "it starts the machine again as it succeeds",
         ),
         (
-            Service {
+            ProgramManifest {
                 succeeding: Succeeding::Restarts,
                 start_before: vec![vec!["/usr/bin/thing".to_owned()]],
                 ..plain().running(&["/bin/true"])
@@ -449,7 +455,7 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
         // Backing off, where the start is the run, or after a wait that is
         // no span.
         (
-            Service {
+            ProgramManifest {
                 kind: Kind::Oneshot,
                 restart: Restart::Backing(BACKOFF),
                 ..plain()
@@ -457,7 +463,7 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
             "a unit that backs off is up once its program was executed",
         ),
         (
-            Service {
+            ProgramManifest {
                 kind: Kind::Exec,
                 restart: Restart::Backing(Backoff {
                     last: "soon",
@@ -468,7 +474,7 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
             "\"soon\" is not a span of time a unit waits",
         ),
         (
-            Service {
+            ProgramManifest {
                 kind: Kind::Exec,
                 restart: Restart::Backing(Backoff {
                     first: "0s",
@@ -481,7 +487,7 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
         // Recovering after a wait that is no span; watched for a sign of
         // life it never gives, or for one no span long.
         (
-            Service {
+            ProgramManifest {
                 kind: Kind::Notify,
                 restart: Restart::Recovering(Recovery {
                     first: "1s",
@@ -493,7 +499,7 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
             "\"later\" is not a span of time a unit waits",
         ),
         (
-            Service {
+            ProgramManifest {
                 kind: Kind::Exec,
                 watchdog: Some("1min".to_owned()),
                 ..plain()
@@ -501,7 +507,7 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
             "only a unit that tells systemd over sd_notify gives",
         ),
         (
-            Service {
+            ProgramManifest {
                 kind: Kind::Notify,
                 watchdog: Some("a while".to_owned()),
                 ..plain()
@@ -510,7 +516,7 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
         ),
     ] {
         let mut rootfs = Rootfs::new();
-        let said = systemd::install(&mut rootfs, &service)
+        let said = systemd::install(&mut rootfs, &Service::declared(program))
             .expect_err("it cannot be said")
             .to_string();
         assert!(said.contains("thing") && said.contains(named), "{said}");
@@ -523,32 +529,32 @@ fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
     // One its group's members may leave and take requests in: an
     // account's, whose group other services are given, and never a user
     // of the moment's, whose group is its own.
-    let shared = Service {
-        directories: systemd::Directories {
+    let shared = ProgramManifest {
+        directories: atomos_program_manifest::Directories {
             runtime: vec!["asked".to_owned()],
             runtime_preserved: true,
-            group_access: systemd::GroupAccess::RuntimeRequests,
-            ..systemd::Directories::default()
+            group_access: atomos_program_manifest::GroupAccess::RuntimeRequests,
+            ..atomos_program_manifest::Directories::default()
         },
         user: User::Fixed("asker".to_owned()),
         ..plain()
     };
-    let asked = unit_of(&shared);
+    let asked = unit_of(&Service::declared(shared.clone()));
     assert!(
         asked.contains(
             "\nRuntimeDirectory=asked\nRuntimeDirectoryPreserve=yes\nRuntimeDirectoryMode=0770\n"
         ),
         "{asked}"
     );
-    let sharing = Service {
-        directories: systemd::Directories {
+    let sharing = ProgramManifest {
+        directories: atomos_program_manifest::Directories {
             runtime_preserved: false,
             ..shared.directories.clone()
         },
         user: User::Dynamic,
         ..shared
     };
-    let refused = systemd::install(&mut Rootfs::new(), &sharing)
+    let refused = systemd::install(&mut Rootfs::new(), &Service::declared(sharing))
         .expect_err("refused")
         .to_string();
     assert!(

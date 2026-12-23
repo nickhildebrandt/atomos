@@ -82,7 +82,7 @@ pub(super) fn served_unit(service: &Service, serving: &Serving) -> String {
          \n\
          [Install]\n\
          WantedBy=sockets.target\n",
-        service.description.replace('%', "%%"),
+        service.program.description.replace('%', "%%"),
         allowed(&serving.from)
     )
 }

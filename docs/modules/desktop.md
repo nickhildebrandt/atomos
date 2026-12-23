@@ -355,7 +355,7 @@ session's unit lets the compositor hold the planes of 256 apps at that
 bound open (`LimitNOFILE=66560`).
 
 **Its devices come from logind alone**
-(`atomos_modules::systemd::Screen::NodesFromLogind`): its `/dev` holds the
+(`atomos_program_manifest::Screen::NodesFromLogind`): its `/dev` holds the
 pseudo devices and the console and nothing of the seat's -- no `/dev/dri`,
 no `/dev/input` -- so the one descriptor it holds of the graphics card or a
 keyboard is the one logind's `TakeDevice` hands over and takes back while

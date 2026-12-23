@@ -159,10 +159,16 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
     ] {
         assert!(broker.contains(line), "{line:?} in {broker}");
     }
-    // The same service without the capability keeps it.
-    let kept = common::units::unit_of(&atomos_modules::systemd::Service {
+    // The same service without the capability keeps it: its program
+    // declared again without it, its unit's own facts as they were.
+    let broker = atomos_modules::desktop::broker();
+    let without = atomos_program_manifest::ProgramManifest {
         capabilities: Vec::new(),
-        ..atomos_modules::desktop::broker()
+        ..atomos_program_manifest::ProgramManifest::clone(&broker.program)
+    };
+    let kept = common::units::unit_of(&atomos_modules::systemd::Service {
+        program: atomos_modules::systemd::Service::declared(without).program,
+        ..broker
     });
     assert!(kept.contains("ProtectClock=yes\n"), "{kept}");
     let socket = text(&image, "/etc/systemd/system/atomos-wake.socket");

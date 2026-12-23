@@ -59,10 +59,11 @@ use atomos_modulekit::download::Wanted;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{Backoff, Capability, Kind, Network, ProgramManifest, Restart, User};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Backoff, Capability, Kind, Network, Restart, Service, User};
+use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
 use crate::unbound::{self, Allowed, Fed, Protected, Tagged};
 
@@ -474,49 +475,16 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
 /// its vault entry -- abuse.ch's key, the collection's credentials -- and
 /// after the resolver where it serves one its zones (`resolving`).
 fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) -> Result<(), Error> {
-    let mut fetcher = Service {
-        // Up once it was executed, not once it ended: the boot does not
-        // wait for the world, and a run that asks to be started again is
-        // no failed start (decision 0089).
-        kind: Kind::Exec,
-        // Its zones and lists, kept; and its requests to the loaders, each
-        // in its group to take one away, until the machine stops: a boot
-        // loads what is kept by itself.
-        directories: systemd::Directories {
-            state: vec![ACCOUNT.to_owned()],
-            runtime: vec![ACCOUNT.to_owned()],
-            runtime_preserved: true,
-            group_access: systemd::GroupAccess::RuntimeRequests,
-            ..systemd::Directories::default()
-        },
-        limits: systemd::Limits {
-            memory: Some("512M".to_owned()),
-            tasks: Some(16),
-            time: Some("10min".to_owned()),
-            ..systemd::Limits::default()
-        },
-        // Once there is a way out, and the feeds' hosts can be asked of
-        // the machine's own resolver.
-        after: vec![
-            "network-online.target".to_owned(),
-            "nss-lookup.target".to_owned(),
-        ],
-        wants: vec!["network-online.target".to_owned()],
-        user: User::Fixed(ACCOUNT.to_owned()),
-        // A publisher not reached -- a network that came up late -- is
-        // asked again soon; a failure of its own is not retried.
-        restart: Restart::Backing(RETRYING),
-        ..Service::new(
-            FETCHER,
-            "Fetch the threat feeds the resolver and the firewall go by",
-        )
-        .running(&[PROGRAM, "fetch"])
-        .reaching(Network::Internet)
-        .wanted_by("multi-user.target")
-    };
+    // Once there is a way out, and the feeds' hosts can be asked of the
+    // machine's own resolver.
+    let mut after = vec![
+        "network-online.target".to_owned(),
+        "nss-lookup.target".to_owned(),
+    ];
     if resolving {
-        fetcher.after.push(unbound::UNIT.to_owned());
+        after.push(unbound::UNIT.to_owned());
     }
+    let mut credentials = Vec::new();
     if !given.is_empty() {
         let mut table = "# Written by atomos: atomos-feeds is given each key its feeds are\n\
                          # fetched with, the vault entry the project's threats names as the\n\
@@ -534,14 +502,48 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
                 0o600,
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
-        fetcher.credentials = given
+        credentials = given
             .iter()
             .map(|(credential, _)| ((*credential).to_owned(), GIVE.to_owned()))
             .collect();
-        fetcher
-            .after
-            .push(atomos_config::schema::vault::KEYRING_UNIT.to_owned());
+        after.push(atomos_config::schema::vault::KEYRING_UNIT.to_owned());
     }
+    let mut fetcher = Service::declared(ProgramManifest {
+        // Up once it was executed, not once it ended: the boot does not
+        // wait for the world, and a run that asks to be started again is
+        // no failed start (decision 0089).
+        kind: Kind::Exec,
+        // Its zones and lists, kept; and its requests to the loaders, each
+        // in its group to take one away, until the machine stops: a boot
+        // loads what is kept by itself.
+        directories: atomos_program_manifest::Directories {
+            state: vec![ACCOUNT.to_owned()],
+            runtime: vec![ACCOUNT.to_owned()],
+            runtime_preserved: true,
+            group_access: atomos_program_manifest::GroupAccess::RuntimeRequests,
+            ..atomos_program_manifest::Directories::default()
+        },
+        limits: atomos_program_manifest::Limits {
+            memory: Some("512M".to_owned()),
+            tasks: Some(16),
+            time: Some("10min".to_owned()),
+            ..atomos_program_manifest::Limits::default()
+        },
+        user: User::Fixed(ACCOUNT.to_owned()),
+        // A publisher not reached -- a network that came up late -- is
+        // asked again soon; a failure of its own is not retried.
+        restart: Restart::Backing(RETRYING),
+        credentials,
+        ..ProgramManifest::new(
+            FETCHER,
+            "Fetch the threat feeds the resolver and the firewall go by",
+        )
+        .program(&atomos_programs::FEEDS, &["fetch"])
+        .reaching(Network::Internet)
+    })
+    .wanted_by("multi-user.target");
+    fetcher.after = after;
+    fetcher.wants = vec!["network-online.target".to_owned()];
     systemd::install(build.image, &fetcher)?;
     systemd::timer(
         build.image,
@@ -590,28 +592,26 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
     loads.insert(0, take(CHANGED));
     let (mut groups, writable) = taking();
     groups.insert(0, "unbound".to_owned());
-    systemd::install(
-        build.image,
-        &Service {
-            kind: Kind::Oneshot,
-            start_before: loads,
-            start: last,
-            groups,
-            writable,
-            leaves_nothing: Some(format!(
-                "it writes nothing in {REQUESTS} but takes the request the fetcher left there"
-            )),
-            // unbound-control lists the machine's addresses (getifaddrs) to
-            // resolve Unbound's control-interface:, and stops where it cannot.
-            netlink: true,
-            after: vec![unbound::UNIT.to_owned()],
-            ..Service::new(
-                LOADER,
-                "Tell the resolver to read the DNS threat feeds again",
-            )
-            .reaching(Network::Unix)
-        },
-    )?;
+    let mut service = Service::declared(ProgramManifest {
+        kind: Kind::Oneshot,
+        start_before: loads,
+        start: last,
+        groups,
+        writable,
+        leaves_nothing: Some(format!(
+            "it writes nothing in {REQUESTS} but takes the request the fetcher left there"
+        )),
+        // unbound-control lists the machine's addresses (getifaddrs) to
+        // resolve Unbound's control-interface:, and stops where it cannot.
+        netlink: true,
+        ..ProgramManifest::new(
+            LOADER,
+            "Tell the resolver to read the DNS threat feeds again",
+        )
+        .reaching(Network::Unix)
+    });
+    service.after = vec![unbound::UNIT.to_owned()];
+    systemd::install(build.image, &service)?;
     systemd::watch(
         build.image,
         &systemd::Watch {
@@ -638,37 +638,35 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
 fn sets(build: &mut Build<'_>) -> Result<(), Error> {
     account::install(build.image, &Account::service(SETS))?;
     let (groups, writable) = taking();
-    systemd::install(
-        build.image,
-        &Service {
-            kind: Kind::Oneshot,
-            user: User::Fixed(SETS.to_owned()),
-            start_before: vec![take(LISTED), vec![PROGRAM.to_owned(), "load".to_owned()]],
-            groups,
-            writable,
-            start: vec![NFT.to_owned(), "-f".to_owned(), TRANSACTION.to_owned()],
-            start_after: vec![vec![PROGRAM.to_owned(), "settle".to_owned()]],
-            capabilities: vec![Capability::ManageNetwork],
-            directories: systemd::Directories {
-                runtime: vec![SETS.to_owned()],
-                runtime_preserved: true,
-                ..systemd::Directories::default()
-            },
-            limits: systemd::Limits {
-                // nft built a batch of 168,000 prefixes in 121 MB; a set
-                // holds 2^18 at the most (atomos_feeds::loading::MOST), and
-                // the kernel's elements are charged here too.
-                memory: Some("512M".to_owned()),
-                tasks: Some(4),
-                time: Some("5min".to_owned()),
-                ..systemd::Limits::default()
-            },
-            after: vec![NFTABLES.to_owned()],
-            ..Service::new(SETS, "Fill the firewall's sets from the lists kept")
-                .reaching(Network::Kernel)
-                .wanted_by(NFTABLES)
+    let mut service = Service::declared(ProgramManifest {
+        kind: Kind::Oneshot,
+        user: User::Fixed(SETS.to_owned()),
+        start_before: vec![take(LISTED), vec![PROGRAM.to_owned(), "load".to_owned()]],
+        groups,
+        writable,
+        start: vec![NFT.to_owned(), "-f".to_owned(), TRANSACTION.to_owned()],
+        start_after: vec![vec![PROGRAM.to_owned(), "settle".to_owned()]],
+        capabilities: vec![Capability::ManageNetwork],
+        directories: atomos_program_manifest::Directories {
+            runtime: vec![SETS.to_owned()],
+            runtime_preserved: true,
+            ..atomos_program_manifest::Directories::default()
         },
-    )?;
+        limits: atomos_program_manifest::Limits {
+            // nft built a batch of 168,000 prefixes in 121 MB; a set
+            // holds 2^18 at the most (atomos_feeds::loading::MOST), and
+            // the kernel's elements are charged here too.
+            memory: Some("512M".to_owned()),
+            tasks: Some(4),
+            time: Some("5min".to_owned()),
+            ..atomos_program_manifest::Limits::default()
+        },
+        ..ProgramManifest::new(SETS, "Fill the firewall's sets from the lists kept")
+            .reaching(Network::Kernel)
+    })
+    .wanted_by(NFTABLES);
+    service.after = vec![NFTABLES.to_owned()];
+    systemd::install(build.image, &service)?;
     systemd::watch(
         build.image,
         &systemd::Watch {

@@ -311,7 +311,7 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
         atomos_update::machine::SlotName::ALL.map(atomos_update::machine::SlotName::word)
     );
     assert_eq!(
-        atomos_config::schema::update::SLOT_LINKS,
+        atomos_program_manifest::facts::SLOT_LINKS,
         atomos_update::machine::LINKS
     );
     // The verified root it tells the running slot by, as atomos-init

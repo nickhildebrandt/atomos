@@ -19,11 +19,12 @@ use atomos_config::schema::update::{
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
-
-use crate::systemd::{
-    Accepting, Address, Answers, ClockAccess, Command, Deadline, DevSeen, Device, Kind, Network,
-    Outside, Pids, Restart, Root, Service, Shown, Starts, Stopped, User,
+use atomos_program_manifest::{
+    ClockAccess, Command, DevSeen, Device, Kind, Network, Outside, Pids, ProgramManifest, Restart,
+    Root, Shown, Stopped, User,
 };
+
+use crate::systemd::{Accepting, Address, Answers, Deadline, Service, Starts};
 
 /// Where `atomos-init` records the root hash the system was verified
 /// against (`atomos_init::slot::ROOT_HASH`, held equal to it by a test):
@@ -32,7 +33,7 @@ use crate::systemd::{
 pub(super) const BOOTED: &str = "/run/atomos-init";
 
 /// The variable the velocity brake's clock is handed the boot's identifier
-/// in ([`Service::boot_in`]).
+/// in ([`ProgramManifest::boot_in`]).
 const BOOT: &str = "ATOMOS_BOOT";
 
 /// How many connections the receiver takes at once, and how many from one
@@ -102,13 +103,13 @@ fn name_of<'a>(unit: &'a str, suffix: &str) -> &'a str {
 /// a connection systemd accepted for it is handed in, never opened: a
 /// socket it could open would reach `/run/systemd/private`, where systemd
 /// takes root for an administrator.
-fn of_root(name: &str, description: &str) -> Service {
-    let mut service = Service::new(name_of(name, ".service"), description);
-    service.kind = Kind::Oneshot;
-    service.user = User::Root(Root::Update);
-    service.restart = Restart::Never;
-    service.network = Network::None;
-    service
+fn of_root(name: &str, description: &str) -> ProgramManifest {
+    let mut program = ProgramManifest::new(name_of(name, ".service"), description);
+    program.kind = Kind::Oneshot;
+    program.user = User::Root(Root::Update);
+    program.restart = Restart::Never;
+    program.network = Network::None;
+    program
 }
 
 /// A command run by `/bin/sh`.
@@ -122,15 +123,15 @@ fn shell(script: &str) -> Command {
 /// every file's mode -- named to `tpm2-tools`, leaving what they read in
 /// `directory` of `/run`, kept past their run for the writer, which is
 /// shown it read-only.
-fn reaching_the_tpm(mut service: Service, directory: &str) -> Service {
-    service
+fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramManifest {
+    program
         .environment
         .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());
-    service.devices = vec![Device::Tpm];
-    service.groups = vec!["tss".to_owned()];
-    service.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
-    service.directories.runtime_preserved = true;
-    service
+    program.devices = vec![Device::Tpm];
+    program.groups = vec!["tss".to_owned()];
+    program.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = true;
+    program
 }
 
 /// The receiver and its socket (decision 0098): on [`RECEIVE_PORT`], open
@@ -146,12 +147,24 @@ fn reaching_the_tpm(mut service: Service, directory: &str) -> Service {
 fn receiver() -> Service {
     let (connections, per_source) = RECEIVER_CONNECTIONS;
     let name = name_of(RECEIVER, "@.service");
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         name,
         "Receive what an administrator's atomos publish sends, over mutual TLS",
     )
-    .running(&[PROGRAM, "receive"])
+    .program(&atomos_programs::UPDATE, &["receive"])
     .reaching(Network::Unix);
+    program.user = User::Fixed(RECEIVE_ACCOUNT.to_owned());
+    program.pids = Pids::Own;
+    program.restart = Restart::Never;
+    program.credentials = vec![(RECEIVER_KEY.to_owned(), GIVE.to_owned())];
+    program.own_run = Some(vec![Shown {
+        path: SOCKETS.to_owned(),
+        needed: true,
+    }]);
+    program.limits.time = Some(A_PUSH.to_owned());
+    program.limits.memory = Some(RECEIVER_MEMORY.to_owned());
+    program.limits.tasks = Some(RECEIVER_TASKS);
+    let mut service = Service::declared(program);
     service.accepting = Some(Accepting {
         at: Address::Port {
             port: RECEIVE_PORT,
@@ -160,19 +173,8 @@ fn receiver() -> Service {
         connections,
         answers: Answers::InTheJournal,
     });
-    service.user = User::Fixed(RECEIVE_ACCOUNT.to_owned());
-    service.pids = Pids::Own;
-    service.restart = Restart::Never;
     // The key it answers with is the vault's, which the keyring gives.
     service.after = vec![KEYRING_UNIT.to_owned()];
-    service.credentials = vec![(RECEIVER_KEY.to_owned(), GIVE.to_owned())];
-    service.own_run = Some(vec![Shown {
-        path: SOCKETS.to_owned(),
-        needed: true,
-    }]);
-    service.limits.time = Some(A_PUSH.to_owned());
-    service.limits.memory = Some(RECEIVER_MEMORY.to_owned());
-    service.limits.tasks = Some(RECEIVER_TASKS);
     service
 }
 
@@ -204,11 +206,33 @@ fn receiver() -> Service {
 /// left read-only; `/efi` the one path it writes.
 fn slot_writer(slot: &'static str) -> Service {
     let name = name_of(&writer(slot), "@.service").to_owned();
-    let mut service = of_root(
+    let mut program = of_root(
         &name,
         &format!("Write a version an administrator pushes into slot {slot}"),
     )
-    .running(&[PROGRAM, "take", slot]);
+    .program(&atomos_programs::UPDATE, &["take", slot]);
+    program.refused_status = Some(TAKE_REFUSED);
+    program.devices = vec![Device::Slot(slot)];
+    program.dev = DevSeen::ReadOnly;
+    program.stopped = Stopped::AtOnce;
+    program.own_run = Some(
+        [
+            atomos_image::floor::DIRECTORY,
+            BOOTED,
+            HARDWARE_RECORDED,
+            atomos_brake::clock::DIRECTORY,
+        ]
+        .into_iter()
+        .map(|path| Shown {
+            path: path.to_owned(),
+            needed: false,
+        })
+        .collect(),
+    );
+    program.writable = vec!["/efi".to_owned()];
+    program.clock = ClockAccess::Read;
+    program.limits.time = Some(A_PUSH.to_owned());
+    let mut service = Service::declared(program);
     service.accepting = Some(Accepting {
         at: Address::Path {
             path: pushed_at(slot),
@@ -229,27 +253,6 @@ fn slot_writer(slot: &'static str) -> Service {
     .map(str::to_owned)
     .to_vec();
     service.then_starts = Some(name_of(REBOOT, "@.service").to_owned());
-    service.refused_status = Some(TAKE_REFUSED);
-    service.devices = vec![Device::Slot(slot)];
-    service.dev = DevSeen::ReadOnly;
-    service.stopped = Stopped::AtOnce;
-    service.own_run = Some(
-        [
-            atomos_image::floor::DIRECTORY,
-            BOOTED,
-            HARDWARE_RECORDED,
-            atomos_brake::clock::DIRECTORY,
-        ]
-        .into_iter()
-        .map(|path| Shown {
-            path: path.to_owned(),
-            needed: false,
-        })
-        .collect(),
-    );
-    service.writable = vec!["/efi".to_owned()];
-    service.clock = ClockAccess::Read;
-    service.limits.time = Some(A_PUSH.to_owned());
     service
 }
 
@@ -259,18 +262,18 @@ fn slot_writer(slot: &'static str) -> Service {
 /// told the command of an `OnSuccess=` unit alone, not its conditions, and
 /// to one of its own alone, as the instance named for the writer's is.
 fn reboot() -> Service {
-    let mut service = of_root(
+    let mut program = of_root(
         name_of(REBOOT, ".service"),
         "Start this machine again into the version a push wrote",
     );
-    service.commands = vec![
+    program.commands = vec![
         shell(
             "[ \"$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot \
              --no-block",
         )
         .outside(Outside::AsksTheManager),
     ];
-    service
+    Service::declared(program)
 }
 
 /// The unit that reads the boot's identifier and the TPM's clock before
@@ -317,7 +320,7 @@ fn brake_clock() -> Service {
          esac",
         anchor_peek_commands(anchor, ANCHOR_PATIENCE)
     );
-    let mut service = reaching_the_tpm(
+    let mut program = reaching_the_tpm(
         of_root(
             BRAKE_CLOCK,
             "Read the boot and the TPM's clock, and keep the ledger's anchor, for the velocity \
@@ -325,13 +328,14 @@ fn brake_clock() -> Service {
         ),
         directory,
     );
-    service.after = vec!["tpm2.target".to_owned()];
-    service.boot_in = Some(BOOT.to_owned());
-    service.commands = vec![shell(&sense), shell(&anchored).may_fail()];
+    program.boot_in = Some(BOOT.to_owned());
+    program.commands = vec![shell(&sense), shell(&anchored).may_fail()];
     // `atomos-update brake anchor` reads the clocks as every pass does, the
     // kernel's word on the wall clock among them.
-    service.clock = ClockAccess::Read;
-    service.limits.time = Some("3min".to_owned());
+    program.clock = ClockAccess::Read;
+    program.limits.time = Some("3min".to_owned());
+    let mut service = Service::declared(program);
+    service.after = vec!["tpm2.target".to_owned()];
     service
 }
 
@@ -341,11 +345,22 @@ fn brake_clock() -> Service {
 /// most.
 fn reporter() -> Service {
     let name = name_of(REPORTER, "@.service");
-    let mut service = of_root(
+    let mut program = of_root(
         name,
         "Say this machine's report: its version, proven or not, and its boot",
     )
-    .running(&[PROGRAM, "report"]);
+    .program(&atomos_programs::UPDATE, &["report"]);
+    program.own_run = Some(
+        [atomos_image::floor::DIRECTORY, BOOTED]
+            .into_iter()
+            .map(|path| Shown {
+                path: path.to_owned(),
+                needed: false,
+            })
+            .collect(),
+    );
+    program.limits.time = Some("1min".to_owned());
+    let mut service = Service::declared(program);
     service.accepting = Some(Accepting {
         at: Address::Path {
             path: REPORTED_AT.to_owned(),
@@ -355,16 +370,6 @@ fn reporter() -> Service {
         answers: Answers::OverTheConnection,
     });
     service.after = vec![FLOOR.to_owned()];
-    service.own_run = Some(
-        [atomos_image::floor::DIRECTORY, BOOTED]
-            .into_iter()
-            .map(|path| Shown {
-                path: path.to_owned(),
-                needed: false,
-            })
-            .collect(),
-    );
-    service.limits.time = Some("1min".to_owned());
     service
 }
 
@@ -378,21 +383,22 @@ fn reporter() -> Service {
 /// `atomos-init` and its drop-in for a unit that stops the machine, a
 /// version that never completes a boot runs out of tries (decision 0067).
 fn fallback() -> Service {
-    let mut service = of_root(
+    let mut program = of_root(
         FALLBACK,
         "Start a version on trial again whose boot did not complete",
     );
-    service.run_if = vec![Command::of(&[PROGRAM, "trial"]).outside(Outside::ReadsTheBootLoader)];
-    service.commands = vec![
+    program.commands = vec![
         Command::of(&["/usr/bin/systemctl", "reboot", "--no-block"])
             .outside(Outside::AsksTheManager),
     ];
+    let mut service = Service::declared(program);
+    service.run_if = vec![Command::of(&[PROGRAM, "trial"]).outside(Outside::ReadsTheBootLoader)];
     service
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their
 /// directory [`atomos_image::floor::DIRECTORY`].
-fn of_the_minimum(name: &str, description: &str) -> Service {
+fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
     reaching_the_tpm(of_root(name, description), atomos_image::floor::DIRECTORY)
 }
 
@@ -412,13 +418,9 @@ fn of_the_minimum(name: &str, description: &str) -> Service {
 /// inside the sandbox ([`ClockAccess::Read`]), with no capability.
 fn floor(settable: bool) -> Service {
     use atomos_image::floor::{CLOCK_PATIENCE, DIRECTORY, READ_PATIENCE};
-    let mut service = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM")
-        .wanted_by("multi-user.target");
-    service.kind = Kind::Standing;
-    service.wants = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
-    service.after = service.wants.clone();
-    service.before = vec!["boot-complete.target".to_owned()];
-    service.commands = vec![
+    let mut program = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM");
+    program.kind = Kind::Standing;
+    program.commands = vec![
         shell(&atomos_image::floor::read_commands(
             DIRECTORY,
             READ_PATIENCE,
@@ -426,9 +428,13 @@ fn floor(settable: bool) -> Service {
         clock_waited(settable, CLOCK_PATIENCE).may_fail(),
         Command::of(&[PROGRAM, "floor", "held"]),
     ];
-    service.clock = ClockAccess::Read;
+    program.clock = ClockAccess::Read;
     // A minute of tries, two minutes for the clock, and what reads them.
-    service.limits.time = Some("5min".to_owned());
+    program.limits.time = Some("5min".to_owned());
+    let mut service = Service::declared(program).wanted_by("multi-user.target");
+    service.wants = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
+    service.after = service.wants.clone();
+    service.before = vec!["boot-complete.target".to_owned()];
     service
 }
 
@@ -449,23 +455,11 @@ fn floor(settable: bool) -> Service {
 /// counted start. After `basic.target` through the minimum's read.
 fn raise(settable: bool) -> Service {
     use atomos_image::floor::{DIRECTORY, RAISE_CLOCK_PATIENCE, RAISE_PATIENCE};
-    let mut service = of_the_minimum(
+    let mut program = of_the_minimum(
         RAISE,
         "Raise this machine's minimum version to the version marked good",
-    )
-    .wanted_by("multi-user.target");
-    service.early = true;
-    service.requires = vec![FLOOR.to_owned()];
-    service.after = vec![
-        FLOOR.to_owned(),
-        "boot-complete.target".to_owned(),
-        "systemd-bless-boot.service".to_owned(),
-    ];
-    service.run_if = vec![
-        shell(MARKED_GOOD).outside(Outside::ReadsTheBootLoader),
-        clock_waited(settable, RAISE_CLOCK_PATIENCE),
-    ];
-    service.commands = vec![
+    );
+    program.commands = vec![
         Command::of(&[PROGRAM, "floor", "record"]),
         shell(&atomos_image::floor::proven::record_commands(
             DIRECTORY,
@@ -478,8 +472,20 @@ fn raise(settable: bool) -> Service {
         )),
         Command::of(&[PROGRAM, "floor", "held"]),
     ];
-    service.clock = ClockAccess::Read;
-    service.limits.time = Some(format!("{RAISE_TIMEOUT}s"));
+    program.clock = ClockAccess::Read;
+    program.limits.time = Some(format!("{RAISE_TIMEOUT}s"));
+    let mut service = Service::declared(program).wanted_by("multi-user.target");
+    service.early = true;
+    service.requires = vec![FLOOR.to_owned()];
+    service.after = vec![
+        FLOOR.to_owned(),
+        "boot-complete.target".to_owned(),
+        "systemd-bless-boot.service".to_owned(),
+    ];
+    service.run_if = vec![
+        shell(MARKED_GOOD).outside(Outside::ReadsTheBootLoader),
+        clock_waited(settable, RAISE_CLOCK_PATIENCE),
+    ];
     service
 }
 
@@ -497,17 +503,17 @@ fn raise(settable: bool) -> Service {
 /// machine's network namespace, whose interfaces it lists and never opens,
 /// with no socket at all.
 fn hardware() -> Service {
-    let mut service = of_root(
+    let mut program = of_root(
         HARDWARE,
         "Record the hardware this machine has, and hold it to the version that runs",
     )
-    .running(&[PROGRAM, "hardware"])
-    .reaching(Network::Interfaces)
-    .wanted_by("multi-user.target");
+    .program(&atomos_programs::UPDATE, &["hardware"])
+    .reaching(Network::Interfaces);
+    program.directories.runtime = vec![HARDWARE_RECORDED.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = true;
+    let mut service = Service::declared(program).wanted_by("multi-user.target");
     service.after = vec![FLOOR.to_owned()];
     service.starts = Starts::Unlimited;
-    service.directories.runtime = vec![HARDWARE_RECORDED.trim_start_matches("/run/").to_owned()];
-    service.directories.runtime_preserved = true;
     service
 }
 
@@ -1364,8 +1370,8 @@ mod tests {
             .filter(|service| service.accepting.is_some())
             .map(|service| {
                 (
-                    format!("{}@.service", service.name),
-                    format!("{}.socket", service.name),
+                    format!("{}@.service", service.program.name),
+                    format!("{}.socket", service.program.name),
                 )
             })
             .collect();
