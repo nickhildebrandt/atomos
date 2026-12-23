@@ -11,7 +11,7 @@
 //! firewall is on every machine this project builds (§12), so its manual page is
 //! the one that is always there to find.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, quoted, unit_written};
 
 /// What every image promises about its own documentation.
 pub(super) fn derive() -> Vec<Expectation> {
@@ -36,24 +36,44 @@ pub(super) fn derive() -> Vec<Expectation> {
             },
         },
         // And the index the pages need is made when the image is, not by a
-        // timer on a machine that rebuilds nothing: the module unlinks it,
-        // and the machine is asked whether that held, as for apt's timers.
-        Expectation {
-            breaker: Breaker::Commands {
-                breaks: "systemctl enable --quiet man-db.timer".to_owned(),
-                mends: "systemctl disable --quiet man-db.timer".to_owned(),
-            },
-            id: "manuals:not_periodic/man-db.timer".to_owned(),
-            level: Level::Three,
-            origin: Origin::defaulted("manuals"),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "is-enabled".to_owned(),
-                    "man-db.timer".to_owned(),
-                ],
-                needle: "disabled".to_owned(),
-            },
-        },
+        // timer on a machine that rebuilds nothing: dpkg leaves the timer and
+        // its service out of man-db's package, and the machine is asked
+        // whether systemd knows either.
+        not_shipped("man-db.timer", Section::Timer, "OnCalendar=daily"),
+        not_shipped(
+            "man-db.service",
+            Section::Service,
+            "ExecStart=/usr/bin/mandb",
+        ),
     ]
+}
+
+/// That `unit`, of man-db's package, is not in the image: systemd finds no
+/// file of it. Broken by one put where the package's would have been, with
+/// `line` in its `section`, and taken away again.
+fn not_shipped(unit: &str, section: Section, line: &str) -> Expectation {
+    let path = format!("/etc/systemd/system/{}", quoted(unit));
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "{} && systemctl daemon-reload",
+                unit_written(&path, &[(section, line)])
+            ),
+            mends: format!("rm {path} && systemctl daemon-reload"),
+        },
+        id: format!("manuals:not_shipped/{unit}"),
+        level: Level::Three,
+        origin: Origin::defaulted("manuals"),
+        check: Check::CommandOutputContains {
+            // The whole answer: `LoadState=not-found` is what `show` says of
+            // a unit no file of which is anywhere systemd reads units.
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=LoadState".to_owned(),
+                unit.to_owned(),
+            ],
+            needle: "LoadState=not-found".to_owned(),
+        },
+    }
 }

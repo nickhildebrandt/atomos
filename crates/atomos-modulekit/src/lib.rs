@@ -16,6 +16,7 @@ pub mod limit;
 pub mod material;
 pub mod module;
 pub mod packages;
+pub mod preset;
 pub mod registry;
 pub mod rootfs;
 pub mod sandbox;

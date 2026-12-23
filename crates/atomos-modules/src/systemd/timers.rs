@@ -7,7 +7,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 
-use super::{DIRECTORY, ID, doing};
+use super::{DIRECTORY, ID};
 use crate::systemfile::SystemFile;
 
 /// A timer that starts a service of atomos's own now and then: a `.timer`
@@ -36,7 +36,7 @@ pub struct Timer<'a> {
 ///
 /// [`Error::Unsupported`] for a part that is not one line, or nothing;
 /// [`Error::Tree`], naming the unit.
-pub fn timer(rootfs: &mut Rootfs, timer: &Timer<'_>) -> Result<(), Error> {
+pub fn timer(rootfs: &mut Rootfs, module: &str, timer: &Timer<'_>) -> Result<(), Error> {
     if let Some(part) = [
         timer.service,
         timer.description,
@@ -76,12 +76,15 @@ pub fn timer(rootfs: &mut Rootfs, timer: &Timer<'_>) -> Result<(), Error> {
             because: format!("when {} runs", timer.service),
         },
     )?;
-    super::link_unit(
+    super::enable_own(
         rootfs,
-        &format!("{DIRECTORY}/timers.target.wants/{name}"),
-        &format!("../{name}"),
+        module,
+        (
+            &format!("{DIRECTORY}/timers.target.wants/{name}"),
+            &format!("../{name}"),
+        ),
+        format!("enabling {name}"),
     )
-    .map_err(doing(format!("enabling {name}")))
 }
 
 /// A path unit: a service started for as long as a request of another's
@@ -114,7 +117,7 @@ pub struct Watch<'a> {
 ///
 /// [`Error::Unsupported`] for a part that is not one line, or nothing, or a
 /// file that is not an absolute path; [`Error::Tree`], naming the unit.
-pub fn watch(rootfs: &mut Rootfs, watch: &Watch<'_>) -> Result<(), Error> {
+pub fn watch(rootfs: &mut Rootfs, module: &str, watch: &Watch<'_>) -> Result<(), Error> {
     if let Some(part) = [watch.service, watch.description, watch.file]
         .into_iter()
         .find(|part| {
@@ -152,12 +155,15 @@ pub fn watch(rootfs: &mut Rootfs, watch: &Watch<'_>) -> Result<(), Error> {
             because: format!("what starts {}", watch.service),
         },
     )?;
-    super::link_unit(
+    super::enable_own(
         rootfs,
-        &format!("{DIRECTORY}/paths.target.wants/{name}"),
-        &format!("../{name}"),
+        module,
+        (
+            &format!("{DIRECTORY}/paths.target.wants/{name}"),
+            &format!("../{name}"),
+        ),
+        format!("enabling {name}"),
     )
-    .map_err(doing(format!("enabling {name}")))
 }
 
 /// A timer that starts a service of atomos's own once, a span after the
@@ -189,7 +195,7 @@ pub struct Deadline<'a> {
 /// unit it waits for, or the service it starts, that is no unit's name; a
 /// span systemd does not read as it is written; [`Error::Tree`], naming the
 /// unit.
-pub fn deadline(rootfs: &mut Rootfs, deadline: &Deadline<'_>) -> Result<(), Error> {
+pub fn deadline(rootfs: &mut Rootfs, module: &str, deadline: &Deadline<'_>) -> Result<(), Error> {
     if let Some(part) = [deadline.service, deadline.description, deadline.span]
         .into_iter()
         .chain(deadline.after.iter().copied())
@@ -241,22 +247,26 @@ pub fn deadline(rootfs: &mut Rootfs, deadline: &Deadline<'_>) -> Result<(), Erro
             because: format!("by when {} runs", deadline.service),
         },
     )?;
-    super::link_unit(
+    super::enable_own(
         rootfs,
-        &format!("{DIRECTORY}/multi-user.target.wants/{name}"),
-        &format!("../{name}"),
+        module,
+        (
+            &format!("{DIRECTORY}/multi-user.target.wants/{name}"),
+            &format!("../{name}"),
+        ),
+        format!("enabling {name}"),
     )
-    .map_err(doing(format!("enabling {name}")))
 }
 
-/// What [`deadline`] writes for `service`: its timer and the link that
-/// enables it.
+/// What [`deadline`] writes for `service`: its timer, the link that
+/// enables it and the preset's line that does.
 #[must_use]
-pub fn written_by_deadline(service: &str) -> [Place; 2] {
+pub fn written_by_deadline(service: &str) -> [Place; 3] {
     let name = format!("{service}.timer");
     [
         Place::path(format!("{DIRECTORY}/{name}")),
         Place::path(format!("{DIRECTORY}/multi-user.target.wants/{name}")),
+        Place::path(super::presets::PRESET),
     ]
 }
 
@@ -291,7 +301,7 @@ mod tests {
     #[test]
     fn a_deadline_starts_its_service_once_a_span_after_it_and_is_enabled_for_the_boot() {
         let mut rootfs = Rootfs::new();
-        deadline(&mut rootfs, &after_the_keyring()).expect("written");
+        deadline(&mut rootfs, super::ID, &after_the_keyring()).expect("written");
         let text = String::from_utf8(
             rootfs
                 .read("/etc/systemd/system/atomos-thing.timer")
@@ -325,12 +335,14 @@ mod tests {
             [
                 Place::path("/etc/systemd/system/atomos-thing.timer"),
                 Place::path("/etc/systemd/system/multi-user.target.wants/atomos-thing.timer"),
+                Place::path("/usr/lib/systemd/system-preset/00-atomos.preset"),
             ]
         );
         // Counted from the system's start alone.
         let mut rootfs = Rootfs::new();
         deadline(
             &mut rootfs,
+            super::ID,
             &Deadline {
                 after: &[],
                 ..after_the_keyring()
@@ -446,7 +458,7 @@ mod tests {
             ),
         ] {
             let mut rootfs = Rootfs::new();
-            let said = deadline(&mut rootfs, &refused)
+            let said = deadline(&mut rootfs, super::ID, &refused)
                 .expect_err("refused")
                 .to_string();
             assert!(

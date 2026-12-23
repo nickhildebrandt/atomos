@@ -93,12 +93,10 @@ pub(crate) const UNIT: &str = "NetworkManager.service";
 pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 
 /// What runs the scripts packages put in NetworkManager's directory as a
-/// network goes up or down, started over the bus by [`DISPATCHED_AS`], the
-/// name its unit's `Alias=` gives it and its package's script enabled.
+/// network goes up or down, started over the bus by
+/// `dbus-org.freedesktop.nm-dispatcher.service`, the name its unit's
+/// `Alias=` gives it.
 pub(crate) const DISPATCHER: &str = "NetworkManager-dispatcher.service";
-
-/// The name the bus starts [`DISPATCHER`] by.
-const DISPATCHED_AS: &str = "dbus-org.freedesktop.nm-dispatcher.service";
 
 /// What NetworkManager can live with (Q-091). Debian's unit keeps it from
 /// little -- `systemd-analyze security` scores it 7.8 -- and it is the one
@@ -213,14 +211,15 @@ pub fn own_the_interfaces(
     } = *backend;
     let extra: &[&str] = if dials { DIALLING } else { &[] };
     apt::install(build, &Request::of(PACKAGES.iter().chain(extra))?)?;
-    // As the package's script enables them, which the package facility took
-    // back: a service runs only through a module (Q-398).
-    systemd::enable(build.image, UNIT, "multi-user.target")?;
+    // Decided here, as the package's script would enable them: a service
+    // runs only through a module (Q-398). Its unit's `Also=` enables the
+    // dispatcher and the wait for the network with it.
+    systemd::presets::enable(build.image, crate::networks::ID, UNIT)?;
     // Every network the machine is on, and the way an update reaches it
     // (Q-383): the daemon running, never a network reached.
-    systemd::boot_critical(build.image, UNIT, failed)?;
-    systemd::enable(build.image, ONLINE, "network-online.target")?;
-    systemd::alias(build.image, DISPATCHER, DISPATCHED_AS)?;
+    systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
+    systemd::presets::enable(build.image, crate::networks::ID, ONLINE)?;
+    systemd::presets::enable(build.image, crate::networks::ID, DISPATCHER)?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
     // It asks the keyring for a network's secrets (Q-120): after the
     // keyring, where the machine has one -- nothing, where it has none.

@@ -502,17 +502,17 @@ const ROOT: &str = "root";
 fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<(), Error> {
     apt::install(build, &Request::declared(step)?)?;
     make_the_key(build.image, kept)?;
-    systemd::enable(build.image, KEYGEN, UNIT)?;
+    systemd::presets::enable(build.image, ID, KEYGEN)?;
     hold_the_key(build.image, kept)?;
     if kept {
         keep_the_key(build.image)?;
     } else {
         seal_the_key(build.image, step)?;
     }
-    systemd::enable(build.image, UNIT, "multi-user.target")?;
+    systemd::presets::enable(build.image, ID, UNIT)?;
     // The way its administrators reach the machine: a version without it is
     // one nobody mends from afar (Q-383).
-    systemd::boot_critical(build.image, UNIT, systemd::Failed::declared(step)?)
+    systemd::boot_critical(build.image, ID, UNIT, systemd::Failed::declared(step)?)
 }
 
 /// Debian's unit that makes the host key, as this image runs it: on a boot
@@ -700,7 +700,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             "Hold this machine's SSH host key, which sshd signs with and never holds",
         )
     };
-    systemd::install(image, &agent)?;
+    systemd::install(image, ID, &agent)?;
     systemd::change(
         image,
         &Changed {
@@ -794,9 +794,9 @@ fn seal_the_key(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
         unit.devices = vec![Device::Tpm];
         unit.groups = vec![systemd::TPM_GROUP.to_owned()];
     }
-    systemd::install(image, &directory)?;
-    systemd::install(image, &open)?;
-    systemd::install(image, &seal)?;
+    systemd::install(image, ID, &directory)?;
+    systemd::install(image, ID, &open)?;
+    systemd::install(image, ID, &seal)?;
     systemd::hold_the_pcr_barrier(image, step)
 }
 

@@ -80,7 +80,7 @@ impl Module for Dyndns {
             return Ok(Vec::new());
         };
         let unit = format!("{}/{UNIT}", systemd::DIRECTORY);
-        let mut step = Step::new(
+        let mut step = systemd::presets::deciding(Step::new(
             ID,
             format!(
                 "Keep {} pointing at this machine by {}",
@@ -88,7 +88,7 @@ impl Module for Dyndns {
                 protocol.word()
             ),
             crate::limits::WRITES,
-        )
+        ))
         .reads(Place::path(format!("{}/{UNIT}", systemd::PACKAGED)))
         .writes(Place::path(SETTINGS))
         .writes(Place::path(table()))
@@ -209,6 +209,7 @@ impl Module for Dyndns {
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
         systemd::install(
             build.image,
+            ID,
             &Service {
                 kind: Kind::Exec,
                 // The kernel says when the interface's address changes; with

@@ -77,30 +77,6 @@ const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 /// `ucf`, until the time service took its place (decision 0207).
 const PROCPS: &str = "procps";
 
-/// Where systemd looks for a generator of the administrator's, before its
-/// own under `/usr/lib/systemd/system-generators`: a link here to
-/// `/dev/null` by a generator's name keeps that one from running, as
-/// `systemd.generator(7)` says a generator is disabled.
-const GENERATORS: &str = "/etc/systemd/system-generators";
-
-/// What a masked generator's link points at.
-const MASKED: &str = "/dev/null";
-
-/// systemd's generators no atomos machine runs, each with why.
-///
-/// `systemd-ssh-generator` binds `sshd` -- wherever a configuration's `ssh`
-/// block, or a package, installed it -- to sockets of its own: `AF_VSOCK`
-/// port 22 in a virtual machine, `/run/ssh-unix-local/socket` always, and
-/// whatever `systemd.ssh_listen=` or the `ssh.listen` credential names. Each
-/// is a way in by SSH that the `ssh` block did not declare, past the
-/// firewall's rules for `reachable_from`; and in a virtual machine without
-/// vsock it fails at every boot (`Failed to query local AF_VSOCK CID`). atomos
-/// uses none of them: SSH is the `ssh` block's, on the networks it names.
-pub const MASKED_GENERATORS: &[(&str, &str)] = &[(
-    "systemd-ssh-generator",
-    "binds sshd to vsock and local sockets the ssh block does not declare",
-)];
-
 /// What every image gets, whatever it is for.
 ///
 /// Each line is a promise the derived expectations already make, so the two
@@ -230,11 +206,7 @@ impl Module for Hardening {
         )
         .writes(Place::path(SYSCTL))
         .writes(Place::path(UDISKS_MOUNT_OPTIONS));
-        Ok(vec![
-            masked()
-                .fold(step, |step, (link, _)| step.writes(Place::path(link)))
-                .with("forwards", routes.to_string()),
-        ])
+        Ok(vec![step.with("forwards", routes.to_string())])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -281,18 +253,6 @@ impl Module for Hardening {
             },
         )?;
 
-        for (link, why) in masked() {
-            image.link(&link, MASKED).map_err(|source| {
-                Error::tree(ID, format!("masking {link}, which {why}"), source)
-            })?;
-        }
         apt::install(build, &Request::of([PROCPS])?)
     }
-}
-
-/// Each masked generator's link, with why it is masked.
-fn masked() -> impl Iterator<Item = (String, &'static str)> {
-    MASKED_GENERATORS
-        .iter()
-        .map(|(generator, why)| (format!("{GENERATORS}/{generator}"), *why))
 }

@@ -186,7 +186,7 @@ fn a_session_that_cannot_be_said_is_refused() {
             "is not a virtual console",
         ),
     ] {
-        let said = systemd::install(&mut Rootfs::new(), &service)
+        let said = systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service)
             .expect_err(why)
             .to_string();
         assert!(said.contains(why), "{said}");
@@ -249,6 +249,7 @@ fn what_is_on_the_screen_is_started_again_whatever_ended_it_and_never_given_up()
     // A wait that is no span of time is refused, as a recovering one's.
     let said = systemd::install(
         &mut Rootfs::new(),
+        atomos_modules::systemd::ID,
         &Service {
             restart: Restart::Persisting(Recovery {
                 first: "now",
@@ -291,6 +292,7 @@ fn a_session_whose_group_connects_to_its_socket_opens_its_runtime_directory_to_t
     // Never a user of the moment's, whose group is its own.
     let said = systemd::install(
         &mut Rootfs::new(),
+        atomos_modules::systemd::ID,
         &Service {
             user: User::Dynamic,
             session: None,
