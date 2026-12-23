@@ -1662,8 +1662,9 @@ check_dependency_direction() {
         # daemon's server and the installer's probe. It decides and does
         # nothing, and says an error with its causes as every crate does.
         # Option 119's names read and written by DNS's one codec (decision
-        # 0271).
-        "atomos-dhcp: atomos-dns atomos-error"
+        # 0271). Link-local's candidates and a foreign network's order of
+        # options drawn from the workspace's one seeded stream (M3.186).
+        "atomos-dhcp: atomos-cryptography atomos-dns atomos-error"
         # DNS's wire format, read and written once (decision 0271): names
         # and their compression, the header, questions, records and a
         # transaction signature's framing, for every crate that speaks DNS.
