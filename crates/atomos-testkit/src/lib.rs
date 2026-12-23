@@ -47,6 +47,10 @@
 //! world's resolvers stood in for on it: [`network_namespace`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`].
+//! And what a program a test started has [`told`] it through a named pipe,
+//! the write the event the test waits for; and a state of the file system
+//! [`watched`] for, looked at again as the kernel says its directory
+//! changed.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -73,6 +77,7 @@ pub mod oracle;
 pub mod own_time;
 pub mod pairwise;
 pub mod peers;
+mod polled;
 pub mod prefaced;
 pub mod processes;
 pub mod published;
@@ -86,6 +91,8 @@ pub mod sockets;
 pub mod systemd;
 pub mod timed;
 pub mod timeout;
+pub mod told;
 pub mod transcript;
 pub mod variants;
+pub mod watched;
 pub mod wire;
