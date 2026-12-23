@@ -22,7 +22,9 @@
 //! What apps provide the shell (decision 0262) -- live items, date-menu
 //! entries, search results -- is [`provided`]'s, read from the
 //! [`providers`] the desktop entries declare, its items
-//! [`provided_item`]s and the search's [`search_section`]s.
+//! [`provided_item`]s and the search's [`search_section`]s. The quick
+//! settings the top bar's system area opens are [`quick_settings`]'s, each
+//! from its owner on the buses, shown by [`quick_settings_menu`].
 
 #![forbid(unsafe_code)]
 
@@ -41,6 +43,9 @@ pub mod panel;
 pub mod provided;
 pub mod provided_item;
 pub mod providers;
+pub mod quick_menu_toggle;
+pub mod quick_settings;
+pub mod quick_settings_menu;
 pub mod role;
 pub mod search_section;
 pub mod state;

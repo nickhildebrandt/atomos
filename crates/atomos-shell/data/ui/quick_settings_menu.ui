@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The quick settings menu the top bar's system area opens: gnome-shell's
+     QuickSettingsMenu (js/ui/quickSettings.js, main at 119761e), its
+     system row and power menu (js/ui/status/system.js), the brightness
+     slider (status/brightness.js) and Do Not Disturb
+     (status/doNotDisturb.js). No Lock until the compositor locks on
+     logind's Lock (roadmap M22.109). The template holds each item once; the code
+     lays the items shown into the grid's rows
+     (atomos_shell_model::quick_settings::rows), each submenu under its
+     row. -->
+<interface domain="atomos-shell">
+  <template class="AtomosShellQuickSettingsMenu" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <style>
+      <class name="quick-settings"/>
+    </style>
+    <accessibility>
+      <property name="label" translatable="yes" context="System menu in the top bar">System</property>
+    </accessibility>
+    <child>
+      <object class="GtkBox" id="grid">
+        <property name="orientation">vertical</property>
+        <style>
+          <class name="quick-settings-grid"/>
+        </style>
+        <child>
+          <object class="GtkBox" id="system">
+            <property name="spacing">12</property>
+            <style>
+              <class name="quick-settings-system-item"/>
+            </style>
+            <child>
+              <object class="GtkButton" id="battery">
+                <property name="action-name">quick-settings.settings</property>
+                <binding name="visible">
+                  <lookup name="battery-shown" type="AtomosShellQuickSettings">
+                    <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                  </lookup>
+                </binding>
+                <style>
+                  <class name="quick-toggle"/>
+                  <class name="power-item"/>
+                </style>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="spacing">9</property>
+                    <child>
+                      <object class="GtkImage">
+                        <binding name="icon-name">
+                          <lookup name="power-icon" type="AtomosShellQuickSettings">
+                            <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                          </lookup>
+                        </binding>
+                        <style>
+                          <class name="quick-toggle-icon"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <binding name="label">
+                          <lookup name="percentage" type="AtomosShellQuickSettings">
+                            <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                          </lookup>
+                        </binding>
+                        <style>
+                          <class name="quick-toggle-title"/>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="laptop_spacer">
+                <property name="hexpand">true</property>
+                <binding name="visible">
+                  <lookup name="battery-shown" type="AtomosShellQuickSettings">
+                    <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                  </lookup>
+                </binding>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="settings">
+                <property name="action-name">quick-settings.settings</property>
+                <property name="child">
+                  <object class="GtkImage" id="settings_icon"/>
+                </property>
+                <style>
+                  <class name="icon-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="desktop_spacer">
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AtomosShellQuickMenuToggle" id="power">
+                <property name="icon-name">system-shutdown-symbolic</property>
+                <property name="title" translatable="yes">Power Off Menu</property>
+                <binding name="visible">
+                  <lookup name="power-menu-shown" type="AtomosShellQuickSettings">
+                    <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                  </lookup>
+                </binding>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkRevealer" id="power_menu">
+            <property name="transition-type">slide-down</property>
+            <property name="child">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <style>
+                  <class name="quick-toggle-menu"/>
+                </style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="spacing">12</property>
+                    <style>
+                      <class name="header"/>
+                    </style>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">system-shutdown-symbolic</property>
+                        <property name="accessible-role">presentation</property>
+                        <style>
+                          <class name="icon"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes" context="title">Power Off</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="title"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="suspend">
+                    <property name="action-name">quick-settings.suspend</property>
+                    <property name="child">
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">Suspend</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </property>
+                    <binding name="visible">
+                      <lookup name="can-suspend" type="AtomosShellQuickSettings">
+                        <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                      </lookup>
+                    </binding>
+                    <style>
+                      <class name="popup-menu-item"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="restart">
+                    <property name="action-name">quick-settings.restart</property>
+                    <property name="child">
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">Restart…</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </property>
+                    <binding name="visible">
+                      <lookup name="can-restart" type="AtomosShellQuickSettings">
+                        <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                      </lookup>
+                    </binding>
+                    <style>
+                      <class name="popup-menu-item"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="power_off">
+                    <property name="action-name">quick-settings.power-off</property>
+                    <property name="child">
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">Power Off…</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </property>
+                    <binding name="visible">
+                      <lookup name="can-power-off" type="AtomosShellQuickSettings">
+                        <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                      </lookup>
+                    </binding>
+                    <style>
+                      <class name="popup-menu-item"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkSeparator">
+                    <binding name="visible">
+                      <lookup name="can-log-out" type="AtomosShellQuickSettings">
+                        <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                      </lookup>
+                    </binding>
+                    <style>
+                      <class name="popup-separator-menu-item"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="log_out">
+                    <property name="action-name">quick-settings.log-out</property>
+                    <property name="child">
+                      <object class="GtkLabel">
+                        <property name="label" translatable="yes">Log Out…</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </property>
+                    <binding name="visible">
+                      <lookup name="can-log-out" type="AtomosShellQuickSettings">
+                        <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
+                      </lookup>
+                    </binding>
+                    <style>
+                      <class name="popup-menu-item"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="brightness">
+            <property name="spacing">6</property>
+            <style>
+              <class name="quick-slider"/>
+            </style>
+            <child>
+              <object class="GtkImage">
+                <property name="icon-name">display-brightness-symbolic</property>
+                <property name="accessible-role">presentation</property>
+                <style>
+                  <class name="icon-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScale" id="brightness_scale">
+                <property name="hexpand">true</property>
+                <property name="draw-value">false</property>
+                <property name="adjustment">
+                  <object class="GtkAdjustment">
+                    <property name="lower">0</property>
+                    <property name="upper">100</property>
+                    <property name="step-increment">5</property>
+                    <property name="page-increment">5</property>
+                  </object>
+                </property>
+                <accessibility>
+                  <property name="label" translatable="yes">Brightness</property>
+                </accessibility>
+                <style>
+                  <class name="slider-bin"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="do_not_disturb">
+            <property name="action-name">quick-settings.do-not-disturb</property>
+            <style>
+              <class name="quick-toggle"/>
+            </style>
+            <property name="child">
+              <object class="GtkBox">
+                <property name="spacing">9</property>
+                <child>
+                  <object class="GtkImage">
+                    <property name="icon-name">notifications-disabled-symbolic</property>
+                    <style>
+                      <class name="quick-toggle-icon"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label" translatable="yes">Do Not Disturb</property>
+                    <property name="xalign">0</property>
+                    <property name="hexpand">true</property>
+                    <property name="ellipsize">end</property>
+                    <style>
+                      <class name="quick-toggle-title"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>
