@@ -220,6 +220,21 @@ that makes a system call depends on it, PID 1 among them.
      adopted code follows (the coordinator, 2026-12-22, laneuids: "the
      advisory refresh also refreshes the yanked index entries"); no row
      clears it, and the watch makes it an urgent item besides.
+   - **What the snapshot cannot judge is said, never passed** (the
+     coordinator, 2026-12-23). Where no advisory snapshot is current,
+     nothing is judged, and where the snapshot keeps no index entry of a
+     crate followed, whether upstream yanked its version is not known:
+     `cargo xtask adopted unjudged` names each such crate, and the stage
+     skips -- a skip `ci/skips-allowed.tsv` judges and a strict run
+     refuses, never a pass. **Weighed and not taken, 2026-12-23:** the later
+     form of the block adoptedwatch dropped the stage's yanked check and the
+     snapshot's index entries, leaving a yanked release to the watch alone.
+     A withdrawn release is a reason to stop, and it is judged as
+     reproducibly as an advisory, from the same snapshot; the lane's reason
+     -- the lookup passed silently where the snapshot kept no entry of a
+     crate, as it did on some build VMs until 2026-12-22 -- is met by naming
+     such a crate unjudged instead. The watch keeps its urgent item for a
+     yanked version followed: it tells early, the gate decides.
    - **What an advisory asks of adopted code** (the coordinator,
      2026-12-22). A vulnerability or an unsound advisory fails until the
      version followed moves past it, or until a row of
