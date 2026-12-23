@@ -22,10 +22,11 @@
 use atomos_wayland::access;
 use atomos_wayland::compositor::with_state;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland::shell::Untold;
 use atomos_wayland::xdg::{ToplevelConfigure, ToplevelSurface};
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
-use wayland_server::backend::ObjectId;
+use wayland_server::backend::{ClientId, ObjectId};
 
 use super::Desktop;
 use super::overview::Overview;
@@ -135,9 +136,11 @@ pub(super) struct Management {
     /// Whether changes are recorded for the shell: while a component is
     /// bound to take them.
     pub(super) recording: bool,
-    /// Whether a window past the most the shell is told was said, since the
-    /// first component bound: said once, not at each of its changes.
-    pub(super) untold_said: bool,
+    /// Each client and bound a window was said past, since the first
+    /// component bound: said once a client and bound, not at each of its
+    /// windows' changes -- at most two a client, and only of clients that
+    /// hold a window told or refused ([`atomos_wayland::shell::ShellState::holds`]).
+    pub(super) untold_said: Vec<(ClientId, Untold)>,
     /// The work area the windows were last laid out for; the output's
     /// before any bar was shown.
     pub(super) work: Option<Rectangle<Logical>>,
