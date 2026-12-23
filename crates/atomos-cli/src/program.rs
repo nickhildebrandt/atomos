@@ -58,7 +58,7 @@ pub fn run(cli: &Cli, output: &Output) -> ExitCode {
 /// and for whoever opens it in a trace viewer. Read once, here, before
 /// anything is done; a file that cannot be made stops the command before
 /// it starts, since whoever asked for it is measuring.
-fn timed(output: &Output) -> Result<()> {
+fn timed(output: &Output) -> Result<(), Error> {
     let Some(path) = std::env::var_os("ATOMOS_TIMINGS").filter(|path| !path.is_empty()) else {
         return Ok(());
     };
