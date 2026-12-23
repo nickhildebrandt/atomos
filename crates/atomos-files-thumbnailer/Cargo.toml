@@ -8,10 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte"
 
+[package.metadata.atomos]
+domain = "desktop/apps/files"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 role = "helper"
 
 # The trace, the breakers and their controls, on the test binary as the
