@@ -413,6 +413,20 @@ fn found(directory: BorrowedFd<'_>, extras: Extras) -> Found {
     }
 }
 
+/// The links of the descriptors `numbers` in `descriptors`, a process's
+/// `fd` directory as it was listed, each with its number: one closed since
+/// the listing is passed over.
+fn linked(descriptors: BorrowedFd<'_>, numbers: &[u32]) -> Result<Vec<(u32, Vec<u8>)>, Errno> {
+    let mut links = Vec::with_capacity(numbers.len());
+    for &number in numbers {
+        let link = atomos_syscall::fs::readlinkat(descriptors, number.to_string());
+        if let Some(link) = still_open(link)? {
+            links.push((number, link));
+        }
+    }
+    Ok(links)
+}
+
 /// A descriptor's link as `readlinkat` read it: none where the descriptor
 /// was closed since its directory was listed.
 fn still_open(link: Result<PathBuf, Errno>) -> Result<Option<Vec<u8>>, Errno> {
@@ -541,13 +555,7 @@ impl ProcessFiles for ProcessDirectories {
         }
         numbers.sort_unstable();
         numbers.truncate(DESCRIPTORS);
-        let mut links = Vec::with_capacity(numbers.len());
-        for number in numbers {
-            let link = atomos_syscall::fs::readlinkat(&descriptors, number.to_string());
-            if let Some(link) = still_open(link).map_err(refused)? {
-                links.push((number, link));
-            }
-        }
+        let links = linked(descriptors.as_fd(), &numbers).map_err(refused)?;
         let sockets = links.iter().any(|(_, link)| link.starts_with(b"socket:["));
         let (inet, local) = if sockets {
             let mut inet = Vec::new();
@@ -641,7 +649,7 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::still_open;
+    use super::{linked, still_open};
 
     #[test]
     fn a_descriptor_closed_since_the_listing_is_passed_over() {
@@ -651,5 +659,27 @@ mod tests {
         );
         assert_eq!(still_open(Err(Errno::NOENT)), Ok(None));
         assert_eq!(still_open(Err(Errno::INVAL)), Err(Errno::INVAL));
+    }
+
+    /// State transition of a descriptor closed between the listing of the
+    /// process's `fd` directory and the reading of its link, oracle
+    /// `readlinkat(2)`'s `ENOENT`: here the listing names a descriptor the
+    /// directory does not hold, so that the order is the test's, not the
+    /// scheduler's. It is passed over, and the others are read in order.
+    #[test]
+    fn a_descriptor_closed_after_the_listing_is_left_out_of_the_links() {
+        use std::os::fd::AsFd as _;
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().expect("a directory");
+        symlink("/dev/null", dir.path().join("3")).expect("a descriptor");
+        symlink("socket:[42]", dir.path().join("7")).expect("a descriptor");
+        let descriptors = std::fs::File::open(dir.path()).expect("the directory");
+        assert_eq!(
+            linked(descriptors.as_fd(), &[3, 5, 7]),
+            Ok(vec![
+                (3, b"/dev/null".to_vec()),
+                (7, b"socket:[42]".to_vec())
+            ])
+        );
     }
 }
