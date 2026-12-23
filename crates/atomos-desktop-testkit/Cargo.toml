@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns"
+description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns"
 
 # The harness on its own display: GTK on one thread, the harness's.
 [[test]]
@@ -32,6 +32,9 @@ atomos-error = { workspace = true }
 # An app's PO file compiled into the MO file the C library reads, for a
 # test that shows the app in a language (decision 0105).
 atomos-gettext = { workspace = true }
+# The desktop's label colours, each measured as drawn against libadwaita's
+# accent colour of its word (decision 0267).
+atomos-label-colour = { workspace = true }
 # A harness built on the harness (§5d rule 3): how long the harness waits
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).

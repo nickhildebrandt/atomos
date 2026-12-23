@@ -22,11 +22,11 @@ mod imp;
 use std::time::Duration;
 
 use atomos_clocks_interface::interface::Call;
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{self, State, Timer};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_label_colour::Colour;
 use glib::subclass::prelude::*;
 
 use crate::alarm_service::AlarmService;

@@ -13,6 +13,9 @@ description = "The Clocks' engine, without a screen: GNOME Clocks' world clocks,
 # the program fills translations with too: Apache-licensed and GTK-free, so
 # the engine stays free of GTK.
 atomos-gettext = { workspace = true }
+# The label colour a person may give an alarm's, a timer's or a
+# stopwatch's name, kept by its word (decision 0267).
+atomos-label-colour = { workspace = true }
 # The places a world clock shows, each with its zone and coordinates, and
 # the sun's light at one (decision 0206).
 atomos-places = { workspace = true }

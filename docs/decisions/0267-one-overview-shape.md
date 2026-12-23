@@ -115,7 +115,13 @@ only. The high-contrast styles are not measured: libadwaita gives a test
 no way to set them, its style manager only reports them. A dialog's
 colour row shows the swatch and the colour's name. World clocks carry no
 colour (the brief). A colour is never the only carrier of
-meaning (WCAG 2.2, 1.4.1).
+meaning (WCAG 2.2, 1.4.1). *(Amended 2026-12-23, block timercolour:)*
+the palette's nine colours and their words are one type of the leaf
+crate `atomos-label-colour`, which the kit draws by libadwaita's
+`--accent-<word>`,
+the Clocks' model keeps and the shell's model reads; an alarm's, a
+timer's or a stopwatch's live item carries its colour to the shell's top
+bar, drawn there as the swatch (decision 0262, amended the same day).
 
 **Laps and the bell.** From three laps on, a stopwatch's page marks the
 fastest and the slowest lap under its number ("Fastest", "Slowest"; the

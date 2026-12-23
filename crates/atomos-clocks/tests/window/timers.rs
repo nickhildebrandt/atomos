@@ -18,11 +18,11 @@ use atomos_clocks::timer_row::TimerRow;
 use atomos_clocks::timer_setup_dialog::TimerSetupDialog;
 use atomos_clocks::window::Window;
 use atomos_clocks_interface::interface::Call;
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{State, Timer};
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_testkit::harness::Test;
+use atomos_label_colour::Colour;
 
 use crate::stopwatch::pictured;
 use crate::{
@@ -482,8 +482,9 @@ fn dialog_started() {
 }
 
 /// Activating a timer's row opens the dialog with its name and colour
-/// alone, and Done; what it says reaches the service and the row, the
-/// countdown kept.
+/// alone, and Done; what it says reaches the service, the row and the
+/// shell's live item the service serves (decision 0262), the countdown
+/// kept.
 fn timer_edited() {
     let (window, _clock) = timer_window();
     let face = window.timer();
@@ -517,7 +518,41 @@ fn timer_edited() {
     assert!(content.has_css_class("colour-green"));
     let swatch: gtk::Box = part(&row_of_timer(&face, &item), "swatch");
     assert!(swatch.is_visible());
+    let live = live_timers();
+    let id = format!("timer-{}", item.identifier());
+    assert_eq!(live.len(), 1, "{live:?}");
+    assert_eq!(
+        (live[0].id.as_str(), live[0].title.as_str(), live[0].colour),
+        (id.as_str(), "Green tea", Some(Colour::Green))
+    );
+    // The colour taken away in the dialog leaves the shell's item without
+    // one.
+    row_of_timer(&face, &item).emit_activate();
+    settled();
+    let opened: TimerSetupDialog = dialog(&window);
+    colour::choose(&opened.colour_row(), None);
+    act(&opened, "timer-dialog.start", None);
+    settled();
+    let uncoloured = live_timers();
+    assert_eq!(uncoloured.len(), 1, "{uncoloured:?}");
+    assert_eq!(
+        (uncoloured[0].id.as_str(), uncoloured[0].colour),
+        (id.as_str(), None)
+    );
     window.destroy();
+}
+
+/// The live items of the timers the alarm service serves the shell,
+/// asked over the bus as the shell asks them.
+fn live_timers() -> Vec<atomos_shell_model::provided::Item> {
+    crate::provider::asked_of(
+        atomos_clocks_interface::interface::NAME,
+        &crate::service_path(),
+        atomos_shell_model::provided::LIVE_ITEMS,
+    )
+    .into_iter()
+    .filter(|item| item.id.starts_with("timer-"))
+    .collect()
 }
 
 /// Escape pauses every running timer, and is left to others where none

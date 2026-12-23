@@ -56,7 +56,7 @@ pub struct AlarmItem {
     /// Whether it rang unanswered.
     #[property(get)]
     pub(super) missed: Cell<bool>,
-    /// Its colour's word, empty for none ([`atomos_clocks_model::colour`]).
+    /// Its colour's word, empty for none ([`atomos_label_colour::Colour`]).
     #[property(get)]
     pub(super) colour: RefCell<String>,
     /// Whether it is selected, while its face selects.

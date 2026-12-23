@@ -4,7 +4,8 @@
 ~13:45: "one provider for search and other shell things, so our apps always
 work perfectly with the shell"; the design left to the evidence, ~13:58) ·
 **Paragraphs:** §5, §13a · rulebook R4.6, R12.3, R14.1, R18.2, R21.1, R22.4,
-R22.5, R22.36 · roadmap M22.12, M22.50, M22.52, M22.60, M22.154 ·
+R22.5, R22.36, R23.16 · roadmap M22.12, M22.50, M22.52, M22.60, M22.154,
+M22.288 ·
 **Builds on:** [0138](0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md)
 (the Clocks' alarm service),
 [0150](0150-atomos-dbus.md) (GDBus in every GLib process),
@@ -12,7 +13,9 @@ R22.5, R22.36 · roadmap M22.12, M22.50, M22.52, M22.60, M22.154 ·
 `org.gnome.Shell.SearchProvider2` providers, the shell's side improved),
 [0206](0206-the-weather-app-and-its-forecast-service.md) point 8,
 [0238](0238-apps-are-launched-by-d-bus-activation.md) (an app reached by
-its well-known name)
+its well-known name),
+[0267](0267-one-overview-shape.md) (the label colours a live item carries,
+amendment of 2026-12-23)
 
 ## Context
 
@@ -106,6 +109,7 @@ the two standard interfaces (M22.12); the dock reads
    | `stands-at` | `x` | a count held: the nanoseconds it shows |
    | `zone` | `s` | a clock: an IANA time zone, whose wall time the shell shows |
    | `at` | `x` | a moment of the wall clock, in seconds since the Unix epoch: shown as the time of day it falls at, in the person's zone and format, never counted (the next alarm) |
+   | `colour` | `s` | the label colour the person gave it (decision 0267): a word of `atomos-label-colour`'s palette, any other word refusing the item (amended 2026-12-23, below) |
    | `urgent` | `b` | it asks for attention: an alarm ringing |
    | `action` | `s` | what a click on it does: a detailed action name, `app.show-timer::<id>` |
    | `buttons` | `a(ss)` | at most three buttons: a label and a detailed action name each |
@@ -224,3 +228,37 @@ the two standard interfaces (M22.12); the dock reads
   sides on private buses: the shell's window tests against fake providers
   that speak the interfaces, and each provider's tests against the
   interfaces' reader, the alarm service's with its real schedule.
+
+## Amendment (2026-12-23, block timercolour): an item's label colour
+
+The owner's rule of 2026-12-22 -- the app and the shell are always in
+step -- asks that a timer the person coloured in the Clocks show its
+colour in the top bar too. A live item gains one key, `colour` (`s`):
+the label colour the person gave what it shows (decision 0267), by its
+word, as the app's own record keeps it. It is a general key, not the
+Clocks': every provider may say it, and the Clocks' alarm service says it
+for its timers, its ringing alarms and the next alarm, the Clocks for
+their stopwatches.
+
+- **One palette, one type.** The nine words and their `Colour` are the
+  leaf crate `atomos-label-colour`'s, which the desktop kit draws (as
+  libadwaita's accent colours), an app's model keeps and the shell's model
+  reads; no crate holds a list of its own (CONTRIBUTING §5).
+- **Read as a name, not as a text.** A word that is no colour's refuses
+  the item, and so its list, as a zone that is no name does (point 7): a
+  provider that says one has a fault to be seen, not a colour to guess.
+- **Drawn as a mark.** The top bar marks a coloured item with the kit's
+  round swatch before its time, in libadwaita's standalone colour of the
+  dark style, at 3:1 at least on every fill of the bar's buttons (WCAG
+  2.2, 1.4.11), which the shell's tests measure; its text stays the bar's
+  white. A text written in the colour would fall below 4.5:1 on the fills
+  of a pressed button (libadwaita's red about 4.0:1 on the active fill,
+  3.4:1 on the open and hovered one). The colour is never the only
+  carrier of a meaning: the item keeps its title -- the bar's tooltip, its
+  menu's heading and its accessible name.
+- **The date menu** shows no colour: its entries are world clocks and the
+  weather, which carry none (decision 0267); a `colour` on an entry is
+  read by the one reader of an item and not drawn.
+- **The lock screen** (point 8) shows no colour: it shows an item's icon
+  and time alone, and a colour the person chose says something of what
+  they named.

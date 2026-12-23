@@ -8,12 +8,13 @@
 //! on the one thread GTK was started on, whose [`main_loop`] a test turns
 //! until what it waits for holds, woken by the dispatch that brings it. In
 //! it a widget's rendering is held to its reference [`picture`], its
-//! [`accessibility`] tree is read and asserted, an app's [`translations`]
-//! are compiled for the language a test shows it in and held to the
-//! template its sources make, and what it asks of the [`session`]'s
-//! services -- the session manager's inhibitions, notifications -- is
-//! answered by fakes and read back, as what a launcher asks an app by
-//! D-Bus [`activation`] is.
+//! [`accessibility`] tree is read and asserted, a label [`colour`] measured
+//! as drawn against libadwaita's and by its contrast, an app's
+//! [`translations`] are compiled for the language a test shows it in and
+//! held to the template its sources make, and what it asks of the
+//! [`session`]'s services -- the session manager's inhibitions,
+//! notifications -- is answered by fakes and read back, as what a launcher
+//! asks an app by D-Bus [`activation`] is.
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test
@@ -35,6 +36,7 @@
 
 pub mod accessibility;
 pub mod activation;
+pub mod colour;
 pub mod conformance;
 pub mod display;
 pub mod harness;

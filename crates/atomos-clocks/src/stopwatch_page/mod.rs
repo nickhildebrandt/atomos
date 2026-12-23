@@ -20,11 +20,11 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::export;
 use atomos_clocks_model::stopwatch::State;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_label_colour::Colour;
 
 use crate::binding;
 use crate::lap_row::LapRow;
