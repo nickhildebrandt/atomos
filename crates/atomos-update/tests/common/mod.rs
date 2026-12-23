@@ -222,6 +222,7 @@ pub(crate) static HARDWARE: std::sync::LazyLock<atomos_hardware::inventory::Inve
                 name: "vda".to_owned(),
                 bytes: 32 << 30,
                 identity: "vda".to_owned(),
+                nvme: false,
             }],
             ports: vec!["enp0s2".to_owned(), "enp0s3".to_owned()],
         }
@@ -246,6 +247,7 @@ pub(crate) fn requirements() -> atomos_hardware::requirements::Requirements {
             ]
             .into(),
             disks: vec![20_000_000_000],
+            nvme: 0,
             ports: 1,
         },
         &Level {
