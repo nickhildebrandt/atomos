@@ -1,0 +1,20 @@
+# The inputs among the router's results whose regression is a unit test,
+# not a file of their target's corpus -- a text in UTF-8 with letters
+# beyond ASCII, which no file of the repository may be (CONTRIBUTING.md 1),
+# or an input past a seed's budget (7) -- each with the test that holds
+# it, its bytes escaped: the input's file among the router's results,
+# crashes/<target>/<name> or corpus/<target>/<name>; the test, as
+# <file>::<function> from the repository's root; and what the input is.
+# Written by whoever writes the test. `cargo xtask continuous import`
+# closes such an input's row of ci/fuzz-crashes.tsv only once the test a
+# row here names is there -- its file is, and defines it under #[test] -- and
+# keeps the row, a task, until then.
+# kind: data
+# columns:	input	test	why
+crashes/read_machine_report/1a064457fc3c5062	crates/atomos-update/src/push.rs::a_refusal_in_other_scripts_with_a_control_character_is_no_verdict	a refusal with a tab among Cyrillic letters
+crashes/read_machine_report/1e711baca2abd086	crates/atomos-update/src/push.rs::a_refusal_in_other_scripts_with_a_control_character_is_no_verdict	a report's lines after a refusal in four scripts
+crashes/read_machine_report/982dfb32640c0014	crates/atomos-update/src/push.rs::a_refusal_in_other_scripts_with_a_control_character_is_no_verdict	a refusal with a group separator before a code point of an unassigned plane
+crashes/read_machine_report/cd2523497266d40c	crates/atomos-update/src/push.rs::a_refusal_in_other_scripts_with_a_control_character_is_no_verdict	a refusal of three lines, a bracket ending two
+crashes/relay_push/12f93e62f5deaa68	crates/atomos-update/src/push.rs::a_writer_s_refusal_with_a_control_character_in_other_scripts_is_relayed_to_no_one	a writer's refusal with a run of 494 enquiries beyond ASCII
+crashes/relay_push/9e3a5fbf015b6982	crates/atomos-update/src/push.rs::a_writer_s_refusal_with_a_control_character_in_other_scripts_is_relayed_to_no_one	a writer's refusal with a shift-in among en quads
+crashes/evaluate_expression/c1b7056bec792cb4	crates/atomos-calculator-model/tests/equation.rs::a_failure_is_spanned_over_its_operands_as_written	a division by zero of percentages with a minus sign and a multiplication sign

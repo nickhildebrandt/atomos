@@ -1,0 +1,2 @@
+fuzzing	-	-	-	-	the results hold no campaign (fuzzing.tsv)
+mutation	2026-12-13T04:38:00Z	669a2bc2	shard 27: 588 mutant(s) tested, 39 survived	2026-12-22T09:30:00Z	shard 0: its baseline failed (Failure)

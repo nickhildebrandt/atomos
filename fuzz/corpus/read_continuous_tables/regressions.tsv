@@ -1,0 +1,3 @@
+# kind: data
+crashes/relay_push/12f93e62f5deaa68	crates/atomos-update/src/push.rs::a_writer_s_refusal	a refusal beyond ASCII
+corpus/edit/id:000001,src:000000	crates/x/tests/y.rs::slow_one	past the budget
