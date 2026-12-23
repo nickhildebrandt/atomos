@@ -28,16 +28,36 @@ use atomos_output::Output;
 use super::record::{Row, Verdict};
 use super::remote::{CONNECT, Remote};
 use super::{
-    COPY, DIRECTORY, Error, Fault, MOST_CYCLES, MOST_SAMPLES, MOST_WITHIN, Numbers, Options,
-    asked_of, kept, machine, step,
+    COPY, DIRECTORY, Error, Fault, LEAST_SLEEP, MOST_CYCLES, MOST_SAMPLES, MOST_SECONDS,
+    MOST_WITHIN, Moment, Numbers, Options, PROGRAM, STEP, asked_of, kept, machine, step, text,
 };
 
 /// The topics the harness captures, by the words it takes them by.
-pub const TOPICS: [&str; 5] = ["firmware", "display", FRAMES, "input", "power"];
+pub const TOPICS: [&str; 8] = [
+    "firmware", "display", FRAMES, "input", "power", "kms", SUSPEND, GESTURES,
+];
 
-/// The topic that runs claims, and so the one that takes their numbers,
-/// `--samples` and `--cycles`.
+/// The topic that runs the latency and animation claims, and so takes
+/// their numbers, `--samples` and `--cycles`.
 pub const FRAMES: &str = "frames";
+
+/// The topic that runs the suspend claim, and so takes its numbers,
+/// `--cycles` and `--seconds`.
+pub const SUSPEND: &str = "suspend";
+
+/// The topic a person at the machine follows a script for, and that takes
+/// the `--seconds` it records.
+pub const GESTURES: &str = "gestures";
+
+/// Whether the capture of `topic` takes `option`.
+fn takes(topic: &str, option: &str) -> bool {
+    matches!(
+        (topic, option),
+        (FRAMES, "--cycles" | "--samples")
+            | (SUSPEND, "--cycles" | "--seconds")
+            | (GESTURES, "--seconds")
+    )
+}
 
 /// `capture`: one topic captured on the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +117,7 @@ pub fn read(rest: &[String]) -> Result<Capture, Error> {
                 options.once(word, &mut archive, value)?;
             }
             "--cycles" => options.number(word, MOST_CYCLES, &mut numbers.cycles)?,
+            "--seconds" => options.number(word, MOST_SECONDS, &mut numbers.seconds)?,
             "--samples" => options.number(word, MOST_SAMPLES, &mut numbers.samples)?,
             "--within" => options.number(word, MOST_WITHIN, &mut within)?,
             other if other.starts_with('-') || topic.is_some() => {
@@ -119,10 +140,19 @@ pub fn read(rest: &[String]) -> Result<Capture, Error> {
         command: "capture",
         what: "a topic",
     })?;
-    for (option, given) in [("--cycles", numbers.cycles), ("--samples", numbers.samples)] {
-        if given.is_some() && topic != FRAMES {
+    for (option, given) in [
+        ("--cycles", numbers.cycles),
+        ("--seconds", numbers.seconds),
+        ("--samples", numbers.samples),
+    ] {
+        if given.is_some() && !takes(topic, option) {
             return Err(Error::Untaken { topic, option });
         }
+    }
+    if let (SUSPEND, Some(given)) = (topic, numbers.seconds)
+        && given < LEAST_SLEEP
+    {
+        return Err(Error::Short(given));
     }
     Ok(Capture {
         remote: Remote {
@@ -268,9 +298,39 @@ pub fn file_name(time: &str, topic: &str) -> String {
     format!("{compact}-{topic}.tar")
 }
 
-/// `capture` asked of the machine, its archive pulled and kept: the
-/// trend's row, the evidence saying where the archive is.
-fn captured(capture: &Capture) -> Result<Row, Fault> {
+/// What a person at the machine is told of a capture of `gestures` as it
+/// comes, said to `output`: before it starts, the script they follow, as
+/// the harness on the machine writes it for the capture's numbers; when
+/// the recording starts; and when it ends.
+///
+/// # Errors
+///
+/// [`Fault`], where the script could not be asked of the machine.
+fn told(capture: &Capture, output: &Output, moment: Moment) -> Result<(), Fault> {
+    if capture.topic != GESTURES {
+        return Ok(());
+    }
+    match moment {
+        Moment::Installed => {
+            let options = capture.numbers.options();
+            let mut words = vec![PROGRAM, "script"];
+            words.extend(options.iter().map(String::as_str));
+            let script = step(&capture.remote, CONNECT, &words, None, STEP)?;
+            output.note(
+                "the script the person at the machine follows, from when the recording starts:",
+            );
+            output.relayed(&text(&script));
+        }
+        Moment::Started => output.note("the recording started: follow the script now"),
+        Moment::Ended => output.note("the recording ended"),
+    }
+    Ok(())
+}
+
+/// `capture` asked of the machine, its archive pulled and kept, a person
+/// at it told what to do as it comes (`told`): the trend's row, the
+/// evidence saying where the archive is.
+fn captured(capture: &Capture, output: &Output) -> Result<Row, Fault> {
     let label = format!("capture-{}", capture.topic);
     let mut row = asked_of(
         &capture.remote,
@@ -279,6 +339,7 @@ fn captured(capture: &Capture) -> Result<Row, Fault> {
         &label,
         &capture.numbers,
         capture.within,
+        &mut |moment| told(capture, output, moment),
     )?;
     if row.record.verdict != Verdict::Recorded {
         return Ok(row);
@@ -353,7 +414,7 @@ fn directory(capture: &Capture) -> Result<PathBuf, Unkept> {
 
 /// `capture` made: its status.
 pub(super) fn made(capture: &Capture, output: &Output) -> u8 {
-    match captured(capture) {
+    match captured(capture, output) {
         Ok(row) => kept(row, capture.trend.as_deref(), capture.remote.host(), output),
         Err(fault) => {
             output.error(&atomos_error::said(&fault));
@@ -445,17 +506,30 @@ mod tests {
             }
         );
         assert_eq!(
-            refused("--machine m --program /p power --seconds 3"),
-            Error::Word {
-                command: "capture",
-                word: "--seconds".to_owned()
-            }
+            refused("--machine m --program /p suspend --seconds 3"),
+            Error::Short(3)
         );
+        for (line, cycles, seconds) in [
+            ("suspend --cycles 2 --seconds 60", Some(2), Some(60)),
+            ("gestures --seconds 240", None, Some(240)),
+        ] {
+            assert_eq!(
+                read(&words(&format!("--machine m --program /p {line}")))
+                    .map(|capture| (capture.numbers.cycles, capture.numbers.seconds)),
+                Ok((cycles, seconds)),
+                "{line}"
+            );
+        }
         for (topic, option) in [
             ("power", "--samples"),
             ("firmware", "--cycles"),
             ("display", "--samples"),
             ("input", "--cycles"),
+            ("power", "--seconds"),
+            ("frames", "--seconds"),
+            ("kms", "--seconds"),
+            ("suspend", "--samples"),
+            ("gestures", "--cycles"),
         ] {
             assert_eq!(
                 refused(&format!("--machine m --program /p {option} 3 {topic}")),
@@ -464,8 +538,8 @@ mod tests {
         }
         assert_eq!(
             refused("--machine m --program /p power --samples 3").to_string(),
-            "capture power takes no --samples (capture frames alone takes --samples and \
-             --cycles, for the claims it runs)"
+            "capture power takes no --samples (frames takes --samples and --cycles, suspend \
+             --cycles and --seconds, gestures --seconds, the other captures none)"
         );
         assert_eq!(
             refused("--machine m --machine n power"),

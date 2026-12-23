@@ -27,7 +27,8 @@ const NEW: &str = "22222222-2222-4222-8222-222222222222";
 /// key), the last repeated -- `states`, what the claim's unit is each time
 /// it is looked at -- `running`, `exited`, `failed`, `down` or `key`, the
 /// last repeated -- `record`, what the claim wrote to its output, `archive`,
-/// the archive a capture wrote, `exit`,
+/// the archive a capture wrote, `script`, the status the harness's script
+/// ends with, `exit`,
 /// the status its program ended with, and a status file per step that is
 /// to fail (`remove`, set, the connection lost as a capture's archive is
 /// taken away); `record.<claim>`, where there is one, is what that claim
@@ -67,6 +68,9 @@ case "$command" in
     echo "client_loop: send disconnect: Broken pipe" >&2; exit "$(status copy)" ;;
   "/run/atomos-hardware-harness/atomos-hardware-harness --version")
     echo "atomos-hardware-harness 0.1.0 (test)" ;;
+  "/run/atomos-hardware-harness/atomos-hardware-harness script"*)
+    printf 'For 60 seconds, follow these steps.\n1. one finger, as the harness writes it\n'
+    exit "$(status script)" ;;
   "systemctl stop atomos-hardware-harness-"*|"systemctl reset-failed atomos-hardware-harness-"*)
     echo "Unit not loaded." >&2; exit "$(status stop)" ;;
   "rm -f -- /run/atomos-hardware-harness/"*.tar)
@@ -1152,6 +1156,59 @@ fn private() -> tempfile::TempDir {
 }
 
 #[test]
+fn a_capture_of_the_gestures_shows_its_script_and_when_the_recording_starts_and_ends() {
+    let case = Case::new("old");
+    case.set("archive", "the archive's bytes");
+    case.set("record", &capture_record("recorded", 19));
+    let kept = private();
+    let archive = kept.path().join("laptop");
+    let program = case.path("program");
+    let gestures = |case: &Case| {
+        case.run(&[
+            "capture",
+            "--machine",
+            "root@192.0.2.7",
+            "--program",
+            program.to_str().expect("text"),
+            "--archive",
+            archive.to_str().expect("text"),
+            "gestures",
+            "--seconds",
+            "60",
+        ])
+    };
+    let (status, output, errors) = gestures(&case);
+    assert_eq!(status, Some(0), "{errors}");
+    let said = format!("{output}{errors}");
+    let at = |text: &str| {
+        said.find(text)
+            .unwrap_or_else(|| panic!("{text} is not said: {said}"))
+    };
+    // The script as the harness on the machine writes it, before the
+    // recording starts; then its start and its end.
+    assert!(
+        at("the script the person at the machine follows")
+            < at("1. one finger, as the harness writes it")
+    );
+    assert!(
+        at("1. one finger, as the harness writes it")
+            < at("the recording started: follow the script now")
+    );
+    assert!(at("the recording started") < at("the recording ended"));
+    let log = case.log();
+    let script = log
+        .find("root@192.0.2.7 /run/atomos-hardware-harness/atomos-hardware-harness script --seconds 60")
+        .unwrap_or_else(|| panic!("no script asked: {log}"));
+    assert!(script < log.find("systemd-run").expect("started"), "{log}");
+    // A script the machine does not write: nothing is started.
+    case.set("script", "1");
+    std::fs::remove_file(case.path("log")).expect("removed");
+    let (status, _, errors) = gestures(&case);
+    assert_ne!(status, Some(0), "{errors}");
+    assert!(!case.log().contains("systemd-run"), "{}", case.log());
+}
+
+#[test]
 fn a_capture_is_pulled_into_the_private_archive_for_its_owner_alone_and_taken_away() {
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -1296,7 +1353,8 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
     assert_eq!(status, Some(3));
     assert!(
         errors.contains(
-            "no capture is called \"camera\" (firmware, display, frames, input or power)"
+            "no capture is called \"camera\" (firmware, display, frames, input, power, kms, \
+             suspend or gestures)"
         ),
         "{errors}"
     );
@@ -1306,7 +1364,7 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
     let (status, _, errors) = capture(&case, &["--samples", "3"]);
     assert_eq!(status, Some(3));
     assert!(
-        errors.contains("capture power takes no --samples (capture frames alone takes"),
+        errors.contains("capture power takes no --samples (frames takes --samples and --cycles"),
         "{errors}"
     );
     assert_eq!(case.log(), "", "nothing is asked of a machine");

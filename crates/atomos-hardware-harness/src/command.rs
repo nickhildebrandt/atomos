@@ -6,15 +6,19 @@
 //! `atomos-hardware-harness <claim> [--cycles <n>] [--seconds <n>]
 //! [--samples <n>] [--root <directory>]`, or `capture <topic>` in place of
 //! the claim (decision 0263's capture, [`crate::capture`]) -- `capture
-//! frames` alone with `--samples` and `--cycles`, the numbers of the claims
-//! it runs: the claim's record is said to the journal and written to
+//! frames` with `--samples` and `--cycles`, the numbers of the claims it
+//! runs, `capture suspend` with the suspend claim's `--cycles` and
+//! `--seconds`, `capture gestures` with the `--seconds` it records: the
+//! claim's record is said to the journal and written to
 //! standard output as one JSON line, and the program ends with the
 //! record's status ([`crate::record::status`]), or 2 where the command
 //! line does not read. `--root` asks the machine whose files are under the
 //! directory -- a machine's tree mounted elsewhere, or one a test lays out
 //! -- in place of the one the program runs on. `cargo xtask hardware`
 //! copies the program to the machine under test and starts it there, one
-//! claim a run; a person may start it the same way.
+//! claim a run; a person may start it the same way. `script [--seconds
+//! <n>]` writes the script `capture gestures` records the person following
+//! ([`crate::capture::gestures::script`]), for whoever shows it them.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -205,6 +209,11 @@ pub enum Asked {
     },
     /// The claims and the captures, a line each.
     List,
+    /// The script `capture gestures` records, for the seconds given.
+    Script {
+        /// Its numbers: the seconds the recording takes.
+        settings: Settings,
+    },
 }
 
 /// Why a command line does not read.
@@ -217,16 +226,19 @@ pub enum Error {
     #[error(transparent)]
     Unknown(#[from] Unknown),
     /// `capture` was given no topic.
-    #[error("capture names no topic (firmware, display, frames, input or power)")]
+    #[error(
+        "capture names no topic (firmware, display, frames, input, power, kms, suspend or gestures)"
+    )]
     NoTopic,
     /// The topic is unknown.
     #[error(transparent)]
     UnknownTopic(#[from] capture::Unknown),
-    /// A number a capture's topic does not take: `frames` alone runs
-    /// claims, and takes their `--samples` and `--cycles`; no capture takes
-    /// `--seconds`.
+    /// A number a capture's topic does not take: `frames` takes the
+    /// `--samples` and `--cycles` of the claims it runs, `suspend` the
+    /// suspend claim's `--cycles` and `--seconds`, `gestures` the
+    /// `--seconds` it records; no other capture takes a number.
     #[error(
-        "capture {topic} takes no {option} (capture frames alone takes --samples and --cycles, for the claims it runs)"
+        "capture {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other captures none)"
     )]
     Untaken {
         /// The topic.
@@ -281,6 +293,7 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
     let mut topic: Option<Topic> = None;
     let mut settings = Settings::default();
     let mut root: Option<PathBuf> = None;
+    let mut scripted = false;
     let mut words = words.iter();
     while let Some(word) = words.next() {
         let (slot, most) = match word.as_str() {
@@ -294,10 +307,14 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             "--cycles" => (&mut settings.cycles, MOST_CYCLES),
             "--seconds" => (&mut settings.seconds, MOST_SECONDS),
             "--samples" => (&mut settings.samples, MOST_SAMPLES),
-            "list" if claim.is_none() && topic.is_none() => return Ok(Asked::List),
+            "list" if claim.is_none() && topic.is_none() && !scripted => return Ok(Asked::List),
             option if option.starts_with('-') => return Err(Error::Option(option.to_owned())),
-            other if claim.is_some() || topic.is_some() => {
+            other if claim.is_some() || topic.is_some() || scripted => {
                 return Err(Error::Second(other.to_owned()));
+            }
+            "script" => {
+                scripted = true;
+                continue;
             }
             "capture" => {
                 topic = Some(words.next().ok_or(Error::NoTopic)?.parse()?);
@@ -321,19 +338,33 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             return Err(Error::Twice(word.clone()));
         }
     }
+    if scripted {
+        topic = Some(Topic::Gestures);
+    }
     if let Some(topic) = topic {
-        let frames = topic == Topic::Frames;
-        for (option, given, taken) in [
-            ("--cycles", settings.cycles, frames),
-            ("--seconds", settings.seconds, false),
-            ("--samples", settings.samples, frames),
+        for (option, given) in [
+            ("--cycles", settings.cycles),
+            ("--seconds", settings.seconds),
+            ("--samples", settings.samples),
         ] {
-            if given.is_some() && !taken {
+            if given.is_some() && !takes(topic, option) {
                 return Err(Error::Untaken {
                     topic: topic.word(),
                     option,
                 });
             }
+        }
+        if let (Topic::Suspend, Some(given)) = (topic, settings.seconds)
+            && given < LEAST_SLEEP
+        {
+            return Err(Error::Short {
+                claim: "capture suspend",
+                least: LEAST_SLEEP,
+                given,
+            });
+        }
+        if scripted {
+            return Ok(Asked::Script { settings });
         }
         return Ok(Asked::Capture {
             topic,
@@ -353,6 +384,42 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             settings,
             root,
         }),
+    }
+}
+
+/// Whether the capture of `topic` takes `option`: `frames` the numbers
+/// of the claims it runs, `suspend` the suspend claim's, `gestures` the
+/// seconds it records.
+const fn takes(topic: Topic, option: &str) -> bool {
+    matches!(
+        (topic, option.as_bytes()),
+        (Topic::Frames, b"--cycles" | b"--samples")
+            | (Topic::Suspend, b"--cycles" | b"--seconds")
+            | (Topic::Gestures, b"--seconds")
+    )
+}
+
+/// The script `capture gestures` records the person following for the
+/// seconds `settings` give -- [`capture::gestures::SECONDS`] where they
+/// give none -- written to `output`, as `script` asks.
+/// The status the program ends with: 0, or 74 (`EX_IOERR`) where it could
+/// not be written, said to `errors`.
+pub fn scripted(settings: &Settings, output: &mut impl Write, errors: &mut impl Write) -> u8 {
+    let script = capture::gestures::script(settings.seconds.unwrap_or(capture::gestures::SECONDS));
+    match output
+        .write_all(script.as_bytes())
+        .and_then(|()| output.flush())
+    {
+        Ok(()) => 0,
+        Err(error) => {
+            // Standard error is the last place left to say anything.
+            let _ = writeln!(
+                errors,
+                "atomos-hardware-harness: the script was not written: {}",
+                atomos_error::said(&error)
+            );
+            74
+        }
     }
 }
 
@@ -424,7 +491,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Asked, Claim, Error, Settings, answered, listed, read};
+    use super::{Asked, Claim, Error, Settings, answered, listed, read, scripted};
     use crate::record::{Record, Verdict};
 
     fn words(line: &str) -> Vec<String> {
@@ -479,6 +546,9 @@ mod tests {
             ("capture input --samples 3 --cycles 2", "input", "--cycles"),
             ("capture frames --seconds 30", "frames", "--seconds"),
             ("capture display --seconds 30", "display", "--seconds"),
+            ("capture suspend --samples 3", "suspend", "--samples"),
+            ("capture gestures --cycles 3", "gestures", "--cycles"),
+            ("capture kms --seconds 30", "kms", "--seconds"),
         ] {
             assert_eq!(
                 read(&words(line)),
@@ -492,13 +562,13 @@ mod tests {
                 option: "--samples"
             }
             .to_string(),
-            "capture power takes no --samples (capture frames alone takes --samples and --cycles, \
-             for the claims it runs)"
+            "capture power takes no --samples (frames takes --samples and --cycles, suspend \
+             --cycles and --seconds, gestures --seconds, the other captures none)"
         );
         assert_eq!(
             read(&words("capture camera")).map_err(|error| error.to_string()),
             Err(
-                "no capture is called \"camera\" (firmware, display, frames, input or power)"
+                "no capture is called \"camera\" (firmware, display, frames, input, power, kms, suspend or gestures)"
                     .to_owned()
             )
         );
@@ -512,7 +582,47 @@ mod tests {
         );
         assert_eq!(
             Error::NoTopic.to_string(),
-            "capture names no topic (firmware, display, frames, input or power)"
+            "capture names no topic (firmware, display, frames, input, power, kms, suspend or gestures)"
+        );
+    }
+
+    #[test]
+    fn a_capture_of_the_sleeps_and_of_the_gestures_takes_their_numbers() {
+        for (line, topic, cycles, seconds) in [
+            (
+                "capture suspend --cycles 2 --seconds 30",
+                crate::capture::Topic::Suspend,
+                Some(2),
+                Some(30),
+            ),
+            (
+                "capture gestures --seconds 120",
+                crate::capture::Topic::Gestures,
+                None,
+                Some(120),
+            ),
+        ] {
+            assert_eq!(
+                read(&words(line)),
+                Ok(Asked::Capture {
+                    topic,
+                    settings: Settings {
+                        cycles,
+                        seconds,
+                        samples: None
+                    },
+                    root: None
+                }),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            read(&words("capture suspend --seconds 5")),
+            Err(Error::Short {
+                claim: "capture suspend",
+                least: super::LEAST_SLEEP,
+                given: 5
+            })
         );
     }
 
@@ -711,6 +821,54 @@ mod tests {
         }
         assert_eq!(String::from_utf8_lossy(&output), expected);
         assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
+    }
+
+    #[test]
+    fn the_script_is_asked_with_the_seconds_it_takes_and_written_whole() {
+        assert_eq!(
+            read(&words("script")),
+            Ok(Asked::Script {
+                settings: Settings::default()
+            })
+        );
+        assert_eq!(
+            read(&words("script --seconds 60")),
+            Ok(Asked::Script {
+                settings: Settings {
+                    seconds: Some(60),
+                    ..Settings::default()
+                }
+            })
+        );
+        assert_eq!(
+            read(&words("script --cycles 2")),
+            Err(Error::Untaken {
+                topic: "gestures",
+                option: "--cycles"
+            })
+        );
+        assert_eq!(
+            read(&words("script capture gestures")),
+            Err(Error::Second("capture".to_owned()))
+        );
+        assert_eq!(
+            read(&words("script list")),
+            Err(Error::Second("list".to_owned()))
+        );
+        let mut output = Vec::new();
+        let mut errors = Vec::new();
+        assert_eq!(scripted(&Settings::default(), &mut output, &mut errors), 0);
+        assert_eq!(
+            String::from_utf8_lossy(&output),
+            crate::capture::gestures::script(crate::capture::gestures::SECONDS)
+        );
+        assert_eq!(errors, Vec::<u8>::new());
+        let mut full: &mut [u8] = &mut [];
+        assert_eq!(scripted(&Settings::default(), &mut full, &mut errors), 74);
+        assert_eq!(
+            String::from_utf8_lossy(&errors),
+            "atomos-hardware-harness: the script was not written: failed to write whole buffer\n"
+        );
     }
 
     #[test]
