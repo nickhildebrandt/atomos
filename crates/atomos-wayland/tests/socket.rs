@@ -297,6 +297,58 @@ fn a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on() {
 }
 
 #[test]
+fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting_one_refused() {
+    // Boundary: one descriptor left for the accepted connection. Linux takes
+    // the descriptor before it looks for a connection, so the readiness's
+    // next accept(2) fails with EMFILE though none waits. Oracle: the
+    // connections the test made -- one connection, one client and no
+    // refusal; a second while none is left, refused once.
+    if !in_its_own_process(
+        "a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting_one_refused",
+        true,
+    ) {
+        return;
+    }
+    let (mut event_loop, _token) = looping(ListeningSocketSource::bind("atomos-0").expect("bound"));
+    let mut seen = Seen::new();
+    let mut exhausted = Exhausted::new();
+    let _first = exhausted.connect("atomos-0");
+    drop(exhausted.taken.pop());
+    dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
+    event_loop
+        .dispatch(Some(Duration::ZERO), &mut seen)
+        .expect("the loop goes on");
+    // The client, and nothing else: no connection waited after it.
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert!(matches!(seen[0], Accepted::Client(_)), "{seen:?}");
+    // A connection that waits while none is left is refused, the first of
+    // its run: the readiness's first accept(2) found it.
+    let _second = exhausted.connect("atomos-0");
+    dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) == 1);
+    let Accepted::Refused {
+        pause,
+        said: Some((Priority::Error, line)),
+    } = &seen[1]
+    else {
+        panic!("the refusal said: {seen:?}");
+    };
+    assert_eq!(*pause, FIRST_PAUSE);
+    assert!(
+        line.starts_with("atomos-0: a connection could not be accepted, 1 time(s) in a row: "),
+        "{line}"
+    );
+    // Taken once a descriptor is free, the run of one said ended.
+    drop(exhausted);
+    dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 2);
+    assert!(
+        matches!(&seen[2], Accepted::Resumed((Priority::Info, line))
+            if line == "atomos-0: accepting again, after 1 failure(s) in a row"),
+        "{seen:?}"
+    );
+    assert!(matches!(seen[3], Accepted::Client(_)), "{seen:?}");
+}
+
+#[test]
 fn a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back() {
     if !in_its_own_process(
         "a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back",
