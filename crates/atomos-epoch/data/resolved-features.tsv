@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	21edabeddb772219
+inputs	418b51ba58728a4f
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -166,6 +166,7 @@ workspace	atomos-search-feed 0.1.0	-
 workspace	atomos-secret 0.1.0	-
 workspace	atomos-secret-patterns 0.1.0	-
 workspace	atomos-secret-service 0.1.0	-
+workspace	atomos-security-documents 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
 workspace	atomos-settings 0.1.0	-
 workspace	atomos-settingsd 0.1.0	-
@@ -661,6 +662,7 @@ workspace-tests	atomos-search-feed 0.1.0	-
 workspace-tests	atomos-secret 0.1.0	-
 workspace-tests	atomos-secret-patterns 0.1.0	-
 workspace-tests	atomos-secret-service 0.1.0	-
+workspace-tests	atomos-security-documents 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
 workspace-tests	atomos-settings 0.1.0	-
 workspace-tests	atomos-settingsd 0.1.0	-
@@ -1065,6 +1067,7 @@ atomos-cli	atomos-revision 0.1.0	-
 atomos-cli	atomos-ruleset 0.1.0	-
 atomos-cli	atomos-scan 0.1.0	-
 atomos-cli	atomos-secret 0.1.0	-
+atomos-cli	atomos-security-documents 0.1.0	-
 atomos-cli	atomos-settings 0.1.0	-
 atomos-cli	atomos-signer 0.1.0	-
 atomos-cli	atomos-syscall 0.1.0	-
@@ -1227,6 +1230,7 @@ atomos-manual-build	atomos-revision 0.1.0	-
 atomos-manual-build	atomos-ruleset 0.1.0	-
 atomos-manual-build	atomos-scan 0.1.0	-
 atomos-manual-build	atomos-secret 0.1.0	-
+atomos-manual-build	atomos-security-documents 0.1.0	-
 atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
