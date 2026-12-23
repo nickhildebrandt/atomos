@@ -294,7 +294,7 @@ impl Scope {
 }
 
 /// What a thing atomos laid is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     /// A program of the workspace's, built from its crate and the crates
