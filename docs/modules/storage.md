@@ -557,8 +557,10 @@ texts of their own making.
 
 **`zed`**, ZFS's event daemon, runs on every machine with a pool: enabled for
 `multi-user.target` by the image — OpenZFS's own preset is left out of the
-package — and started with its process ID and its state in a runtime
-directory of its own. The scripts OpenZFS ships say every event — a disk
+package — and started by the command OpenZFS's own unit carries, once the
+module is loaded, its process ID and its state in a runtime directory of its
+own, `/run/zfs-zed`, where the [zfs](zfs.md) module's build places them
+(`--runstatedir`). The scripts OpenZFS ships say every event — a disk
 lost, a scrub's end, a checksum error — in the journal, under `zed`.
 
 ### Beside the pools: the system's slots
@@ -704,7 +706,7 @@ What was decided:
 | The kept state (golden `office-gateway`): each place's dataset made early and mounted at its path, its root its service's, with room of its own; nothing else. `systemd --test` loads Kea's unit as one that requires and is ordered after the mount of `/var/lib/kea` (`systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it`) | Decision 0094: the place mounted before its service starts, never over nothing |
 | Each pool's four services and timers: their commands, a dynamic user, after the import, `/dev/zfs`, `CAP_SYS_ADMIN` for the scrub and the trim alone; their calendars, persistent and enabled; no balance | Looked after |
 | Every unit of root's the module writes — the creations, the imports, the key's — says `PrivatePIDs=yes`, and the image's audit holds them to it; one without it is what the audit refuses | `kill(-1)` from root reaches nothing |
-| `zed`'s drop-ins: its command, its families, its capability, its devices, its runtime directory; enabled for `multi-user.target` | Confined |
+| `zed`'s drop-ins: started after the module's load by OpenZFS's own command, its families, its capability, its devices, its runtime directory; enabled for `multi-user.target` | Confined, as built |
 | A virtual machine's pool is imported as an installation's is | Q-370: the machine makes both |
 | The runtime vault, in the module's own tests (`src/storage.rs`): on a plain first pool its mount unit `What=<pool>/atomos-keyring` at `/var/lib/atomos-keyring/vault`, `nodev,nosuid,noexec`, requiring and after the import, enabled for `local-fs.target`, and both directories root's at 0700; on an encrypted one it requires and follows `atomos-early-key.service` as well; a value of the input without its pool refused, nothing written (`the_runtime_vault_is_mounted_from_its_dataset_once_the_pool_is_imported`, `on_an_encrypted_pool_the_runtime_vault_waits_for_the_early_key_too`) | Q-128, Q-399: the keyring's place is there, root's, before it opens the vault |
 | A machine without pools has no mount unit, no import, nothing of ZFS's | Nothing that could fail |
@@ -784,7 +786,10 @@ back to its owner at its mode (`chown`, `chmod`). And
 once, `storage:hostid` (the C library's host ID is the machine ID's last group
 of eight digits that is not nought, broken by another in `/etc/hostid`),
 `storage:arc` (`zfs_arc_max` as the load worked it out, broken by writing
-nought), `storage:zed_said` (`zed` in this boot's journal), and what OpenZFS
+nought), `storage:zed_said` (`zed` in this boot's journal),
+`storage:zed_runtime` (`/run/zfs-zed/zed.pid` names the process systemd
+says is the unit's main one, and `/run/zfs-zed/zed.state` is beside it;
+broken by another number in the file, mended by systemd's), and what OpenZFS
 ships for a person at the console ([zfs](zfs.md#what-it-ships-and-what-it-leaves-out),
 Q-055, R-108): `storage:manual` (`man -w zpool zfsprops`, broken by a page
 moved aside), `storage:compatibility` (a pool on a file of memory made with

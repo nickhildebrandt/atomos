@@ -321,7 +321,12 @@ fn the_declared_disk_count_is_claimed() {
 #[test]
 fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
     let pooled = claims(&two_pools(true));
-    for id in ["storage:hostid", "storage:arc", "storage:zed_said"] {
+    for id in [
+        "storage:hostid",
+        "storage:arc",
+        "storage:zed_said",
+        "storage:zed_runtime",
+    ] {
         assert_eq!(
             pooled.iter().filter(|claim| claim.id == id).count(),
             1,
@@ -359,6 +364,33 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
     };
     assert!(argv.contains(&"--identifier=zed".to_owned()), "{argv:?}");
     assert_eq!(needle, "ZFS Event Daemon");
+    // Its process ID and its state where the build placed them, in the
+    // runtime directory its unit has systemd make: the file's first line
+    // names the process systemd started as the unit's main one, which
+    // systemd says over D-Bus, and the state file is beside it.
+    let runtime = claim(&pooled, "storage:zed_runtime");
+    let Check::CommandSucceeds { argv } = &runtime.check else {
+        panic!("a yes or no");
+    };
+    assert_eq!(
+        argv,
+        &[
+            "sh",
+            "-c",
+            "main=$(systemctl show --property=MainPID --value zfs-zed.service) && \
+             [ \"$main\" -gt 0 ] && read -r named < /run/zfs-zed/zed.pid && \
+             [ \"$named\" = \"$main\" ] && [ -f /run/zfs-zed/zed.state ]",
+        ]
+    );
+    assert_eq!(
+        runtime.breaker,
+        Breaker::Commands {
+            breaks: "printf '1\\n' > /run/zfs-zed/zed.pid".to_owned(),
+            mends: "systemctl show --property=MainPID --value zfs-zed.service > \
+                    /run/zfs-zed/zed.pid"
+                .to_owned(),
+        }
+    );
     // And zed confined, and running, as every daemon of a package's is.
     for id in [
         "hardening:confined/zfs-zed.service",
