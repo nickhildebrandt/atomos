@@ -66,15 +66,15 @@ fn a_commit_elsewhere(directory: &Path) -> String {
 }
 
 /// Verifies: REQ-CI-586. Technique: equivalence partitioning of the run's
-/// variables -- those `BREAKER_ENVIRONMENT` names, the row's own, and the
-/// gate's, each kind a stray no name-by-name unset covers at once: the
+/// variables -- those `BREAKER_ENVIRONMENT` names and the gate's, each kind
+/// a stray no name-by-name unset covers at once: the
 /// base `affected` compares with, a real commit of another repository;
 /// Git's repository, index and work tree, as a hook runs with them, at that
 /// repository; Git's global configuration, a file Git cannot read; and the
 /// script's own mark of a breaker's run, which would skip every breaker.
-/// Oracle: the breakers' own failures, each as its row says it -- under the
-/// locale a row sets, `LC_ALL=C`, each reading the files of the breaker's
-/// repository by Git -- and their count, every row asked.
+/// Oracle: the breakers' own failures, each as its row says it -- each
+/// reading the files of the breaker's repository by Git -- and their count,
+/// every row asked.
 #[test]
 fn each_breaker_is_seen_where_the_gate_s_variables_name_a_repository_of_its_own() {
     let gate =
@@ -83,7 +83,7 @@ fn each_breaker_is_seen_where_the_gate_s_variables_name_a_repository_of_its_own(
     let broken = gate.path().join("broken.gitconfig");
     std::fs::write(&broken, "[[[ no configuration of Git's\n").expect("written");
     let said = Run::new("bash")
-        .args([PIPELINE_SCRIPT, "--breakers", "check_language"])
+        .args([PIPELINE_SCRIPT, "--breakers", "check_one_power_writer"])
         .current_dir(gate.path())
         .env("ATOMOS_CI_DRIVER", PROGRAM)
         .env("ATOMOS_AFFECTED_BASE", base)
@@ -99,7 +99,7 @@ fn each_breaker_is_seen_where_the_gate_s_variables_name_a_repository_of_its_own(
     let text = String::from_utf8_lossy(&said.stdout);
     assert!(said.status.success(), "{text}");
     assert!(
-        text.contains("check_language: its 4 breaker(s) asked, each seen"),
+        text.contains("check_one_power_writer: its 4 breaker(s) asked, each seen"),
         "{text}"
     );
 }
@@ -112,7 +112,7 @@ fn each_breaker_is_seen_where_the_gate_s_variables_name_a_repository_of_its_own(
 #[test]
 fn the_breakers_are_asked_under_the_driver_alone() {
     let said = Run::new("bash")
-        .args([PIPELINE_SCRIPT, "--breakers", "check_language"])
+        .args([PIPELINE_SCRIPT, "--breakers", "check_one_power_writer"])
         .env_remove("ATOMOS_CI_DRIVER")
         .stderr_to_stdout()
         .timeout(Timeout::Start)

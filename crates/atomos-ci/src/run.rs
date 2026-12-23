@@ -404,12 +404,9 @@ fn start(
             started(Program::cargo().args(arguments).current_dir(setting.root))
         }
         Work::Rules(set) => {
-            let (set, strict) = (*set, plan.strict);
-            let base = setting.base.map(str::to_owned);
-            thread(
-                Box::new(move || crate::rules::run(&root, log, set, strict, base.as_deref())),
-                stop,
-            )
+            let (set, strict, base) = (*set, plan.strict, setting.base.map(str::to_owned));
+            let work = move || crate::rules::run(&root, log, set, strict, base.as_deref());
+            thread(Box::new(work), stop)
         }
         Work::Commits { arguments } => {
             let arguments = arguments.clone();
