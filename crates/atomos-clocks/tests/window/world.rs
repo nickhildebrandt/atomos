@@ -4,8 +4,6 @@
 //! and the standalone page, on the fixed clock (Tuesday, 5 March 2024,
 //! 09:41 in Berlin).
 
-use std::time::Duration;
-
 use adw::prelude::*;
 use atomos_clocks::binding;
 use atomos_clocks::clock::Clock;
@@ -494,16 +492,9 @@ fn cancelled() {
     window.destroy();
 }
 
-/// Waits, a second at most, until the window shows no dialog.
+/// Runs the main context until the window shows no dialog.
 fn closed(window: &Window) {
-    for _ in 0..100 {
-        settled();
-        if window.visible_dialog().is_none() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    panic!("the dialog did not close");
+    until("the dialog closing", || window.visible_dialog().is_none());
 }
 
 /// `world.show` pushes the standalone page, the clock ticking every second;
@@ -532,13 +523,9 @@ fn standalone() {
         gtk::gdk::Key::Escape,
         gtk::gdk::ModifierType::empty()
     ));
-    for _ in 0..100 {
-        if window.page() == "main" && !clock.seconds() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-        settled();
-    }
+    until("the main page, the seconds stopped", || {
+        window.page() == "main" && !clock.seconds()
+    });
     assert_eq!(window.page(), "main");
     assert!(!clock.seconds());
     window.destroy();

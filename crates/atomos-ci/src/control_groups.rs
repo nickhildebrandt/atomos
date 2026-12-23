@@ -448,6 +448,10 @@ pub fn end(scope: &Path, test: &str, patience: Duration) -> Result<(), Error> {
                     within: patience,
                 });
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/polls.tsv): a poll of the group's emptying every 50 ms until the patience is spent; the event would be the group's cgroup.events file, whose populated line the kernel changes and poll(2) reports as POLLPRI"
+            )]
             std::thread::sleep(LOOKED_EVERY);
         }
     }

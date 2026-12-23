@@ -321,7 +321,6 @@ crates/atomos-clocks-alarms/src/clocks.rs	Duration::from_secs(1)	a second, the u
 crates/atomos-clocks-alarms/src/clocks.rs	Duration::from_millis(1)	a millisecond, the unit of the spans the tests read a clock in
 crates/atomos-clocks-alarms/src/store.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
-crates/atomos-clocks-alarms/tests/service.rs	Duration::from_millis(1)	a millisecond, the unit of the spans the tests read a clock in
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_mins(1)	a minute, the unit the tests move a fixed clock by: an alarm's
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_hours(1)	an hour, the offset of London from Berlin the tests change the zone across
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_hours(24)	a day, after which the tests' alarm, set for every day, rings again
@@ -590,3 +589,9 @@ crates/atomos-realtime/src/canary.rs	Duration::from_millis(812)	how long the can
 crates/atomos-realtime/src/canary.rs	Duration::from_secs(300)	RealtimeKit's refusal after a demotion, as the warning says it: the report's subject
 crates/atomos-realtime/tests/service.rs	Duration::from_secs(3600)	a starvation threshold no test reaches, so that the tests not about the canary never find it starved on a loaded machine
 crates/atomos-realtime/tests/service.rs	Duration::from_millis(150)	how long each thread of the review's starving scenario runs before it blocks: the canary's subject
+crates/atomos-oci/src/fetch/mod.rs	Duration::from_millis(1)	a moment: how long ago the holder's last write is set to have been, rather than waited for
+crates/atomos-output/src/board.rs	Duration::from_millis(250)	a window: no draw of the board is to arrive within it, two ticks and a half
+crates/atomos-testd/src/probe/clock.rs	Duration::from_millis(200)	a window: the server is not to end within it, which a failure would at once
+crates/atomos-archive-manager/tests/window/operations.rs	Duration::from_millis(500)	a window: no launch is to fail and be said within it
+crates/atomos-files/tests/window/browsing.rs	Duration::from_millis(300)	a window: no thumbnail is to be made within it, thumbnails off
+crates/atomos-sound-recorder/tests/window/preferences.rs	Duration::from_millis(250)	a window: a meter whose source cannot be made or started is not to run within it

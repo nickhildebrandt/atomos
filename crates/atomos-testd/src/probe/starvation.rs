@@ -502,6 +502,11 @@ fn card_of_a_client(socket: impl AsFd, until: Instant) -> Result<SocketAddrAny, 
             atomos_syscall::net::recvfrom(&socket, &mut frame[..], RecvFlags::DONTWAIT).or_else(
                 |error| {
                     if error == atomos_syscall_process::Errno::AGAIN {
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "debt (ci/polls.tsv): a poll of the packet socket for a client's message; the \
+                                      event would be poll(2) on the socket, bounded by `until`"
+                        )]
                         std::thread::sleep(Duration::from_millis(10));
                         Ok((0, 0, None))
                     } else {
@@ -598,6 +603,11 @@ fn flooded(
             let due = Duration::from_micros(
                 u64::from(index).saturating_mul(1_000_000) / starvation.rate.max(1),
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the flood's pace: each discovery sent at its due time for the rate \
+                          asked, the time itself what is measured"
+            )]
             std::thread::sleep(due.saturating_sub(started.elapsed()));
             let frame = flood.sent(&discovery(flooder(salt, index), MARK | index));
             for _ in 0..2 {
@@ -1232,8 +1242,8 @@ mod tests {
     struct Answering {
         /// Where the client is: the card the flood learns.
         at: std::net::SocketAddr,
-        /// Set to end the client.
-        ending: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        /// The client's socket, shut for reading to end it.
+        ending: std::net::UdpSocket,
         /// The client, which says how many answers it sent.
         client: std::thread::JoinHandle<u64>,
     }
@@ -1241,10 +1251,13 @@ mod tests {
     impl Answering {
         /// The client ended, and how many answers it sent. It is ended
         /// before the flood's socket closes, so that no answer of its is
-        /// sent to a port that may be another socket's by then.
+        /// sent to a port that may be another socket's by then: its socket
+        /// shut for reading, which wakes its waiting receive, and the
+        /// receive, once nothing is left queued, comes to the end.
         fn ended(self) -> u64 {
-            self.ending
-                .store(true, std::sync::atomic::Ordering::Release);
+            socket2::SockRef::from(&self.ending)
+                .shutdown(std::net::Shutdown::Read)
+                .expect("the client's socket shut for reading");
             self.client.join().expect("the client")
         }
     }
@@ -1265,22 +1278,25 @@ mod tests {
             .expect("the client's discovery");
         // What is no server's answer, which the flood passes over.
         client.send(b"no answer").expect("sent");
-        client.set_nonblocking(true).expect("not blocking");
         let at = client.local_addr().expect("its address");
-        let ending = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let told = std::sync::Arc::clone(&ending);
+        let ending = client.try_clone().expect("a handle to end the client by");
         let client = std::thread::spawn(move || {
             let mut answered = 0;
             let mut frame = [0_u8; 1_500];
-            while !told.load(std::sync::atomic::Ordering::Acquire) {
-                let Ok(length) = client.recv(&mut frame) else {
-                    std::thread::sleep(Duration::from_millis(5));
-                    continue;
-                };
-                let reply = answer_of(&frame[..length]);
-                answered += u64::from(client.send(&reply).is_ok());
+            loop {
+                match client.recv(&mut frame) {
+                    // The end: shut for reading, and nothing left queued --
+                    // the flood sends no empty datagram.
+                    Ok(0) => break answered,
+                    Ok(length) => {
+                        let reply = answer_of(&frame[..length]);
+                        answered += u64::from(client.send(&reply).is_ok());
+                    }
+                    // An error the socket was left with, said once: the
+                    // next receive waits again.
+                    Err(_) => {}
+                }
             }
-            answered
         });
         Answering { at, ending, client }
     }

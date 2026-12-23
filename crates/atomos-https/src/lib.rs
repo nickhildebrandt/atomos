@@ -162,6 +162,11 @@ impl<R: Resolver> Resolver for Patient<R> {
         loop {
             match self.asked.resolve(uri, config, timeout) {
                 Err(error) if asked < ASKED && temporary(&error) => {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "a retry's backoff: the resolver said its failure is temporary, \
+                                  and nothing says when a question to it is answered again"
+                    )]
                     std::thread::sleep(pause);
                     pause *= 2;
                     asked += 1;
@@ -1150,12 +1155,26 @@ mod tests {
 
         fn transmit_output(&mut self, _: usize, timeout: NextTimeout) -> Result<(), ureq::Error> {
             self.given.lock().expect("the notes").push(timeout);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a dripping transport's peer gives or takes a \
+                          byte at a slow peer's pace, so that the deadline passes on the clock the \
+                          code reads; the event it should wait on instead: a clock the test moves, \
+                          handed to the code under test"
+            )]
             std::thread::sleep(self.pause);
             Ok(())
         }
 
         fn await_input(&mut self, timeout: NextTimeout) -> Result<bool, ureq::Error> {
             self.given.lock().expect("the notes").push(timeout);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a dripping transport's peer gives or takes a \
+                          byte at a slow peer's pace, so that the deadline passes on the clock the \
+                          code reads; the event it should wait on instead: a clock the test moves, \
+                          handed to the code under test"
+            )]
             std::thread::sleep(self.pause);
             self.buffers.input_append_buf()[0] = b'x';
             self.buffers.input_appended(1);
@@ -1260,6 +1279,12 @@ mod tests {
                     break;
                 }
                 sent += 1;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the server drips its hello a byte every 20 ms, \
+                              so that each read is within its bound and the time to connect passes; the \
+                              event it should wait on instead: a clock the test moves, handed to the agent"
+                )]
                 std::thread::sleep(Duration::from_millis(20));
             }
             sent
@@ -1955,6 +1980,12 @@ mod tests {
             config: &ureq::config::Config,
             timeout: NextTimeout,
         ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a resolver slower than the time to connect, so \
+                          that the lookup spends it on the clock the code reads; the event it should \
+                          wait on instead: a clock the test moves, handed to the agent"
+            )]
             std::thread::sleep(self.pause);
             Inside.resolve(uri, config, timeout)
         }

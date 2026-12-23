@@ -157,7 +157,15 @@ impl Asking<'_> {
                         self.within
                     ));
                 }
-                Some(_) => std::thread::sleep(LOOKED_AT_EACH),
+                Some(_) => {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/polls.tsv): a poll of the process's state until SIGSTOP has stopped it; \
+                                  the event would be waitid(2) with WSTOPPED and WNOWAIT, the \
+                                  stop its parent is told of"
+                    )]
+                    std::thread::sleep(LOOKED_AT_EACH);
+                }
             }
         }
         let landed = in_a_run(&self.child.proc("syscall")?)?;
@@ -189,6 +197,11 @@ pub(crate) fn asked(
     loop {
         asking.tell(MANY)?;
         asking.next(|said| (said == Said::Running).then_some(()))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the process let BEGUN into the run of many it said began, so that the stop \
+                      falls inside its bpf call: nothing says that the call was entered"
+        )]
         std::thread::sleep(BEGUN);
         let landed = asking.stop_and_continue()?;
         let ran = asking.next(|said| match said {
@@ -229,6 +242,12 @@ pub(crate) fn asked(
             let landed = asking.stop_and_continue()?;
             stopped.stops.0 += u32::from(landed);
             stopped.stops.1 += 1;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the process let run PACE between a continue and the next stop, so that \
+                          the stops fall at varied points of its runs of one: the pace is the \
+                          probe's own, no wait for anything"
+            )]
             std::thread::sleep(PACE);
         }
         if stopped.stops.0 < FEWEST_STOPS && Instant::now() >= asking.by {

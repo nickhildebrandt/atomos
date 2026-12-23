@@ -33,7 +33,7 @@ use atomos_usb::ippusb::channel::Pipe;
 use atomos_varlink::client::Client;
 use serde_json::{Value, json};
 
-use common::{Journal, Served, ask, failed, next, service_with};
+use common::{Journal, Kept, Served, ask, failed, next, service_with};
 
 /// No network: the scanners of these tests are on USB alone.
 struct Offline;
@@ -1129,7 +1129,7 @@ fn the_machine_s_usb_is_listed_from_sysfs_and_a_node_that_is_no_device_refuses_a
     assert!(listed.unread[0].starts_with("1-2: "), "{:?}", listed.unread);
     assert_eq!(machine.links(&found[0], true).err(), Some(Errno::NOENT));
     // The service says why it passed the device over.
-    let journal = Arc::new(Mutex::new(Vec::new()));
+    let journal = Arc::new(Kept::default());
     let service = Service::new(
         Offline,
         keys::Store::at(&root.path().join("keys")),
@@ -1142,7 +1142,7 @@ fn the_machine_s_usb_is_listed_from_sysfs_and_a_node_that_is_no_device_refuses_a
         reply.parameters["pending"],
         json!([{ "name": "Canon LiDE 400", "address": "usb:1-1" }])
     );
-    let said = String::from_utf8_lossy(&journal.lock().expect("the journal")).into_owned();
+    let said = journal.said();
     assert!(
         said.contains("a device on USB was passed over: 1-2: "),
         "{said}"

@@ -60,6 +60,11 @@ pub struct Keeper {
 /// no signal ends sooner. A connection that could not be accepted is waited
 /// out and said as [`atomos_journal::accepting`] has it.
 pub fn serve(listener: &UnixListener, keeper: &Keeper) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+                  memory it wanted comes back when something is closed, which no event says"
+    )]
     serve_from(
         listener
             .incoming()

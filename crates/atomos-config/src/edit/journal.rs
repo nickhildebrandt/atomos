@@ -460,6 +460,11 @@ fn found(path: &Path) -> Result<Found, Error> {
         match Locked::try_exclusive(file) {
             Err(Untaken::Held(again)) if began.elapsed() < HELD => {
                 file = again;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/polls.tsv): a poll of the writer's lock; the event would be flock(2) waiting for \
+                              it, ended at HELD by a timer's signal"
+                )]
                 std::thread::sleep(HELD / 20);
             }
             Err(Untaken::Held(_)) => return Ok(Found::Held),
@@ -1629,6 +1634,12 @@ mod tests {
         let ending = {
             let journal = journal.clone();
             std::thread::spawn(move || {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "a window for the recovery to reach its wait on the journal's \
+                              lock: its refused tries are said to no one, so no event tells \
+                              that it waits"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(50));
                 std::fs::remove_file(&journal).expect("removed");
                 drop(file);

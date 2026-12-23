@@ -13,7 +13,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::AsRawFd as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::str::FromStr as _;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::name::Name;
@@ -385,6 +385,12 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
         }
         assert_eq!(failed(&answer).0, Some("org.atomos.Scanner.Busy"));
         assert!(std::time::Instant::now() < deadline, "still busy");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the scanner free once the first app's scan ended, \
+                      asked again every 10 ms; the event it should wait on instead: the service's \
+                      word that the scan ended, which it does not yet say"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
@@ -466,11 +472,11 @@ fn a_page_the_scanner_cuts_off_is_no_page_and_the_job_is_stopped() {
     );
     // The scanner refused to stop: said, and nothing more to do.
     assert!(tls.wait_deleted(1, Timeout::Answer));
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !served.said().contains("could not be told to stop its job") {
-        assert!(std::time::Instant::now() < deadline, "{}", served.said());
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    assert!(
+        served.says("could not be told to stop its job", Timeout::Answer),
+        "{}",
+        served.said()
+    );
 }
 
 #[test]
@@ -640,6 +646,12 @@ fn one_user_s_apps_hold_a_bounded_number_of_connections() {
             break client;
         }
         assert!(std::time::Instant::now() < deadline, "no room");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): room for a connection once one went, a connection \
+                      tried again every 10 ms; the event it should wait on instead: the service's \
+                      word that the connection ended, which it does not yet say"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
     let answer = ask(&mut again, "ListScanners", &json!({}), false);
@@ -1056,14 +1068,14 @@ fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full()
         .read_to_end(&mut rest)
         .expect("the end");
     assert_eq!(rest, b"");
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !served
-        .said()
-        .contains("<6>atomos-scand: a connection ended: the connection failed")
-    {
-        assert!(std::time::Instant::now() < deadline, "{}", served.said());
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    assert!(
+        served.says(
+            "<6>atomos-scand: a connection ended: the connection failed",
+            Timeout::Answer
+        ),
+        "{}",
+        served.said()
+    );
     // More replies than the socket holds, asked before any is read: the
     // service waits for the app to take what it sent, and all come.
     let stream = UnixStream::connect(&path).expect("connected");
@@ -1088,6 +1100,13 @@ fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full()
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     let mut before = 0;
     loop {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the service's sends stopped on a full socket, \
+                      what came peeked every 100 ms until it stops growing; the event it should \
+                      wait on instead: the serving thread blocked on the socket's room, which no \
+                      call says"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(100));
         let came = atomos_syscall::net::recv(
             &peeked,
@@ -1174,6 +1193,12 @@ fn an_app_that_goes_while_the_scanner_is_not_ready_for_its_job_ends_the_waiting(
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while tls.settings_posted().is_empty() {
         assert!(std::time::Instant::now() < deadline, "no job asked for");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the job posted to the scanner, its list asked \
+                      again every 10 ms; the event it should wait on instead: the test kit \
+                      scanner's word of a post, as wait_deleted waits for a delete"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let gone = std::time::Instant::now();
@@ -1192,6 +1217,12 @@ fn an_app_that_goes_while_the_scanner_is_not_ready_for_its_job_ends_the_waiting(
             break;
         }
         assert!(std::time::Instant::now() < deadline, "still busy");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the scanner free once the app that waited went, \
+                      asked again every 10 ms; the event it should wait on instead: the service's \
+                      word that the waiting ended, which it does not yet say"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(

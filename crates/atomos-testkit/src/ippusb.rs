@@ -511,6 +511,10 @@ mod tests {
         assert!(buffer.starts_with(b"HTTP/1.1 200 Said\r\n"));
         // Asked by four: nothing ends the transfer, and its bytes go with
         // its time.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the case's subject: a transfer's time run out, the bytes it held going with it"
+        )]
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(
             interfaces[1].receive(&mut buffer, Duration::from_millis(200)),

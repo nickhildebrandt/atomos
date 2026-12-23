@@ -494,6 +494,12 @@ fn conversing(
     zone: &Arc<Zone>,
     server: Option<&Arc<Server>>,
 ) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the accept loop's backoff (atomos_journal::accepting): a process out of \
+                  descriptors is let time pass before it accepts again, and nothing says when \
+                  a descriptor is closed"
+    )]
     atomos_journal::accepting::serve(
         listener.incoming(),
         socket,
@@ -1325,32 +1331,23 @@ mod tests {
     }
 
     /// What `dig` says when it asks the resolver on `port` for `query` -- a
-    /// name, after the options it is asked with, if any -- once: the
-    /// image's, laid over this machine's.
+    /// name, after the options it is asked with, if any -- once, waiting
+    /// for the answer up to [`Timeout::Start`], the time the resolver is
+    /// given to start: the image's, laid over this machine's. Asked of an
+    /// Unbound [`started`] proved to hold the port, whose socket keeps the
+    /// question until Unbound reads it, so that its answer is the event
+    /// waited for and nothing is asked twice.
     fn dig(port: u16, query: &str) -> String {
         let out = atomos_testkit::run::command("unshare")
             .args(["--user", "--map-root-user", "--mount", "sh", "-c"])
             .arg(format!(
-                "{}; exec dig @127.0.0.1 -p {port} +dnssec +tries=1 +time=2 {query}",
-                atomos_testkit::oracle::laid_over()
+                "{}; exec dig @127.0.0.1 -p {port} +dnssec +tries=1 +time={} {query}",
+                atomos_testkit::oracle::laid_over(),
+                Timeout::Start.duration().as_secs()
             ))
             .output()
             .expect("dig runs");
         String::from_utf8_lossy(&out.stdout).into_owned()
-    }
-
-    /// What `dig` says when it asks the resolver on `port` for `query`, as
-    /// [`dig`] asks it: asked again while it says no status, until the
-    /// resolver has had the time it is given to start.
-    fn answered(port: u16, query: &str) -> String {
-        let until = std::time::Instant::now() + Timeout::Start.duration();
-        loop {
-            let said = dig(port, query);
-            if said.contains("status:") || std::time::Instant::now() > until {
-                return said;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(200));
-        }
     }
 
     /// [`validating`] on a port of its own, once its socket listens there
@@ -1368,19 +1365,6 @@ mod tests {
         .expect("Unbound listens on a port of its own")
     }
 
-    /// What `dig` says of `name` at `port`, asked again until Unbound
-    /// answers at all or [`Timeout::Start`] has passed.
-    fn asked_of(port: u16, name: &str) -> String {
-        let until = std::time::Instant::now() + Timeout::Start.duration();
-        loop {
-            let said = dig(port, name);
-            if said.contains("status:") || std::time::Instant::now() > until {
-                return said;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(200));
-        }
-    }
-
     /// The forgery asked of a resolver that has asked nothing yet, in the
     /// order `dns:refuses_forgeries` asks it: with checking disabled first
     /// -- the forgery comes through, and is in its cache unchecked -- and
@@ -1393,8 +1377,8 @@ mod tests {
         anchor: &str,
     ) -> (String, String) {
         let (mut fresh, port) = started(at, upstream, anchor);
-        let cached = asked_of(port, &format!("+cd {}", atomos_engine::world::BOGUS));
-        let refused = asked_of(port, atomos_engine::world::BOGUS);
+        let cached = dig(port, &format!("+cd {}", atomos_engine::world::BOGUS));
+        let refused = dig(port, atomos_engine::world::BOGUS);
         let _ = fresh.kill();
         let _ = fresh.wait();
         (cached, refused)
@@ -1481,7 +1465,7 @@ mod tests {
         )];
         for (anchor, trusted) in [(&world.anchor, true), (&other.anchor, false)] {
             let (mut unbound, port) = started(temporary.path(), upstream, anchor);
-            let asked = |name: &str| asked_of(port, name);
+            let asked = |name: &str| dig(port, name);
             let address = asked("a.root-servers.net");
             let placed = asked("clock.example.net");
             // A name the world has not: not under `invalid.`, which Unbound
@@ -1547,7 +1531,7 @@ mod tests {
                 world.anchor
             ),
         );
-        let leaked = answered(port, &format!("+cd {rebinding}"));
+        let leaked = dig(port, &format!("+cd {rebinding}"));
         let _ = unbound.kill();
         let _ = unbound.wait();
         let read = crate::probe::lookup::dug(&leaked).expect("an answer");

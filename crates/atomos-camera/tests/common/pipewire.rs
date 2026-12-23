@@ -197,6 +197,10 @@ impl Daemon {
                 if Instant::now() >= deadline {
                     return Err("the Camera's stream listed no port in time".to_owned());
                 }
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the Camera's stream's input port to be listed; the event would be PipeWire's registry announcing the port, which pw-link --monitor prints"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(20));
             };
             let linked = linker(&directory)
@@ -230,6 +234,10 @@ impl Daemon {
                 "{what} did not happen in time; the daemon said: {}",
                 self.log()
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the daemon's socket to accept and the camera's port to be listed; the events would be the daemon's word that it listens, which it does not give, and PipeWire's registry announcing the port, which pw-link --monitor prints"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }

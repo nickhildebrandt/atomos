@@ -765,6 +765,13 @@ impl Prober {
             }
             ("apart", [network]) => self.apart(network),
             ("dhcp-flood-withstood", [network, manner]) => match starvation::Flood::read(manner) {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the probe's pause, handed in so that its tests run without one: \
+                              a lease let become known to the ingress program, and the flood \
+                              let run its first second, neither of which the machine says to \
+                              the prober"
+                )]
                 Some(flood) => self.flood_withstood(
                     (network, flood),
                     (&run, &std::thread::sleep),
@@ -772,9 +779,21 @@ impl Prober {
                 ),
                 None => unasked(format!("{manner:?} is no manner of flood")),
             },
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: the \
+                          router let name a lease, and its resolver asked again a second later, \
+                          neither of which the router says to the prober"
+            )]
             ("name-refused", [network, name, asking]) => {
                 self.refused_name((network, name), &[asking], (&run, &std::thread::sleep))
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: the \
+                          router let name a lease, and its resolver asked again a second later, \
+                          neither of which the router says to the prober"
+            )]
             ("name-held", [network, name, first, then]) => {
                 self.refused_name((network, name), &[first, then], (&run, &std::thread::sleep))
             }
@@ -786,12 +805,20 @@ impl Prober {
             ("audited", [network, on, target]) => self.audited_by((network, on), target, should),
             // What the machine's reflector passes between two networks, its
             // devices labelled anew each time it is asked.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
+            )]
             ("reflected", [protocol, announcer, listener, seen, unseen]) => self.reflected(
                 (protocol, announcer, listener),
                 (seen, unseen),
                 (&run, &std::thread::sleep),
                 &reflect::asking(SystemTime::now()),
             ),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
+            )]
             ("reflected-under-flood", [announcer, listener, port]) => self.reflected_under_flood(
                 (announcer, listener),
                 port,
@@ -980,6 +1007,12 @@ fn answered_beside_each_other(
     asked_in_lanes(prober, claims, afresh, &planned.askers, &mut answers);
     std::thread::scope(|scope| {
         for network in &planned.flooded {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: a \
+                          lease let become known to the ingress program, which the machine does \
+                          not say to the prober"
+            )]
             scope.spawn(move || prober.made_known_on(network, (&run, &std::thread::sleep)));
         }
         asked_in_lanes(prober, claims, afresh, &planned.names, &mut answers);

@@ -142,6 +142,11 @@ pub(super) fn kept(directory: &Path, domain: &str, target: Ipv4Addr) -> Answer {
                 )
             });
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the provider's record of the domain; the event would be the \
+                      record file's write, which inotify(7) reports"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }

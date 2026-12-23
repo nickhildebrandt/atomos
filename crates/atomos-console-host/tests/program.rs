@@ -16,7 +16,7 @@ use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
 
-use systemd::{Fault, State, Systemd};
+use systemd::{Fault, State, Systemd, owner_until};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-console-host");
 
@@ -71,18 +71,15 @@ fn a_session_that_ends_while_it_starts_ends_it_normally() {
         .expect("started");
     // Its name taken, it waits for the manager's answer to `Subscribe`,
     // which never comes; the session ends meanwhile.
-    let started = std::time::Instant::now();
-    while client
-        .name_owner(interface::NAME, Timeout::Answer.duration())
-        .expect("asked")
-        .is_none()
-    {
-        assert!(
-            started.elapsed() < Timeout::Start.duration(),
-            "it took no name"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    assert!(
+        owner_until(
+            &mut client,
+            interface::NAME,
+            true,
+            Timeout::Start.duration()
+        ),
+        "it took no name"
+    );
     bus.stop();
     drop(systemd);
     assert!(
@@ -110,18 +107,15 @@ fn it_serves_until_the_bus_ends() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("started");
-    let started = std::time::Instant::now();
-    while client
-        .name_owner(interface::NAME, Timeout::Answer.duration())
-        .expect("asked")
-        .is_none()
-    {
-        assert!(
-            started.elapsed() < Timeout::Start.duration(),
-            "it took no name"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    assert!(
+        owner_until(
+            &mut client,
+            interface::NAME,
+            true,
+            Timeout::Start.duration()
+        ),
+        "it took no name"
+    );
     // The session ends: the bus with it, and the service, normally.
     drop(systemd);
     bus.stop();

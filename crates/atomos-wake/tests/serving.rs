@@ -20,8 +20,11 @@ use std::time::Duration;
 
 use atomos_peer::{Roots, judged_process};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
-use atomos_syscall::time::{ClockId, TimerfdClockId};
-use atomos_testkit::peers::{own_uid, waiting, written};
+use atomos_syscall::time::{
+    ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
+    timerfd_settime,
+};
+use atomos_testkit::peers::{own_uid, readable, waiting, written};
 use atomos_testkit::run::test_started;
 use atomos_testkit::timeout::Timeout;
 use atomos_wake::peer::UNIT;
@@ -123,6 +126,23 @@ fn boot_in(later: Duration) -> Duration {
         u64::try_from(now.tv_sec).expect("after the boot"),
         u32::try_from(now.tv_nsec).expect("below a second"),
     ) + later
+}
+
+/// Returns once the boot clock has passed `at`, the moment a wake is due:
+/// a timer of the test's own, set for that moment on the clock the
+/// broker's timers count, expired -- in the same run of the kernel's
+/// timers as the broker's own, armed before it for the same moment.
+fn passed(at: Duration) {
+    let timer = timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::CLOEXEC).expect("a timer");
+    let setting = Itimerspec {
+        it_interval: Timespec::from(Duration::ZERO),
+        it_value: Timespec::from(at),
+    };
+    timerfd_settime(&timer, TimerfdTimerFlags::ABSTIME, &setting).expect("set");
+    assert!(
+        readable(&timer, Timeout::Answer),
+        "the boot clock never passed {at:?}"
+    );
 }
 
 /// What the broker said, as text.
@@ -623,18 +643,14 @@ fn a_request_read_as_the_old_wake_expires_is_held_and_its_timer_kept() {
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
     broker.serve_once(&mut Vec::new()).expect("accepted");
+    let due = boot_in(Duration::from_millis(20));
     assert_eq!(
-        asked(
-            &mut client,
-            &mut broker,
-            &Request::Wake(boot_in(Duration::from_millis(20))).encoded()
-        ),
+        asked(&mut client, &mut broker, &Request::Wake(due).encoded()),
         Some(Answer::Held)
     );
-    // A pause the test makes: the old timer expires, and the service asks
-    // again before the broker waits -- as on a resume, where both come at
-    // once.
-    std::thread::sleep(Duration::from_millis(100));
+    // The old timer expires, and the service asks again before the broker
+    // waits -- as on a resume, where both come at once.
+    passed(due);
     let later = boot_in(Duration::from_mins(1));
     client
         .write_all(&Request::Wake(later).encoded())
@@ -659,18 +675,15 @@ fn a_wake_that_expired_before_its_service_left_is_due_and_nothing_after() {
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
     broker.serve_once(&mut Vec::new()).expect("accepted");
+    let due = boot_in(Duration::from_millis(20));
     assert_eq!(
-        asked(
-            &mut client,
-            &mut broker,
-            &Request::Wake(boot_in(Duration::from_millis(20))).encoded()
-        ),
+        asked(&mut client, &mut broker, &Request::Wake(due).encoded()),
         Some(Answer::Held)
     );
-    // A pause the test makes: the timer expires, and then the service
-    // leaves, both found in one wait. The wake was due before the service
-    // left, and its end then has no wake to take.
-    std::thread::sleep(Duration::from_millis(100));
+    // The timer expires, and then the service leaves, both found in one
+    // wait. The wake was due before the service left, and its end then has
+    // no wake to take.
+    passed(due);
     left(client);
     let mut journal = Vec::new();
     broker.serve_once(&mut journal).expect("both");

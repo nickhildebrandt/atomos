@@ -190,6 +190,11 @@ pub(crate) fn filled(at: &Path) -> Result<u64, String> {
     let met = until_full(&mut opened, FILLING).inspect(|_| {
         let _ = opened.sync_all();
     });
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the place held full for HELD, the time what runs is given to meet a full \
+                  disk: the duration is the disturbance itself, and no event ends it"
+    )]
     std::thread::sleep(HELD);
     drop(opened);
     let removed = std::fs::remove_file(&file);

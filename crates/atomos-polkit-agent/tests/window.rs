@@ -27,7 +27,6 @@ mod program_tests;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
@@ -41,6 +40,8 @@ use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 
 use fakes::{Helper, Polkitd, Said, Script, World};
+
+pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
 
 fn main() -> ExitCode {
     let mut tests = Vec::new();
@@ -66,24 +67,6 @@ pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
         .join("tests/golden")
         .join(topic)
         .join(file)
-}
-
-/// Runs the main context until nothing is pending.
-pub(crate) fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    settled();
 }
 
 /// Waits for `future` on the main context, an answer's timeout at most.

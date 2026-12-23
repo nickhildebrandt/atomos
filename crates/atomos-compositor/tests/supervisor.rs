@@ -52,23 +52,52 @@ fn environment() -> Vec<(OsString, OsString)> {
     ]
 }
 
-/// The supervisor reaped until `done` holds of it, or the test fails.
+/// The supervisor reaped until `done` holds of it, or the test fails:
+/// between reaps the test waits for `processes`, the pidfds of the
+/// components started, each readable once its process ended -- as the
+/// compositor's loop waits for them.
 fn reaped_until(
     supervisor: &mut Supervisor,
     now_us: i64,
+    processes: &[Rc<OwnedFd>],
     done: impl Fn(&[(Priority, String)]) -> bool,
 ) -> Vec<(Priority, String)> {
     let deadline = Instant::now() + Timeout::Start.duration();
+    let mut running: Vec<&OwnedFd> = processes.iter().map(AsRef::as_ref).collect();
     let mut said = Vec::new();
-    while Instant::now() < deadline {
+    loop {
         supervisor.reap(now_us);
         said.extend(supervisor.take_said());
         if done(&said) {
             return said;
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(
+            !left.is_zero() && !running.is_empty(),
+            "not reaped in time: {said:?}"
+        );
+        let mut polled: Vec<PollFd<'_>> = running
+            .iter()
+            .map(|process| PollFd::new(*process, PollFlags::IN))
+            .collect();
+        match atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(left))) {
+            // A signal ends the wait early: the reap after it waits again.
+            Ok(_) => {}
+            Err(error) if error == Errno::INTR => {}
+            Err(error) => panic!("polled: {}", atomos_error::said(&error)),
+        }
+        // A process that ended is waited for no more: its pidfd stays
+        // readable.
+        let ended: Vec<bool> = polled
+            .iter()
+            .map(|process| !process.revents().is_empty())
+            .collect();
+        running = running
+            .into_iter()
+            .zip(ended)
+            .filter_map(|(process, ended)| (!ended).then_some(process))
+            .collect();
     }
-    panic!("not reaped in time: {said:?}");
 }
 
 #[test]
@@ -84,6 +113,10 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
     let mut supervisor = Supervisor::new(&shell, &ROLES, environment());
     let mut started: Vec<Started> = Vec::new();
     supervisor.start(0, &mut |component| started.push(component));
+    let processes: Vec<Rc<OwnedFd>> = started
+        .iter()
+        .map(|component| Rc::clone(&component.process))
+        .collect();
     assert_eq!(
         supervisor.take_said(),
         [
@@ -124,7 +157,7 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
         components.next().expect("the switcher").sockets;
     assert_eq!(read(&mut switcher_wayland), "w");
     assert_eq!(read(&mut switcher_shell).lines().next(), Some("switcher"));
-    let said = reaped_until(&mut supervisor, 1_000, |said| said.len() == 2);
+    let said = reaped_until(&mut supervisor, 1_000, &processes, |said| said.len() == 2);
     assert!(
         said.iter()
             .all(|(priority, line)| *priority == Priority::Warning
@@ -233,12 +266,18 @@ fn an_ending_component_comes_back_with_backoff_and_is_given_up_at_its_sixth_end(
     let mut supervisor = Supervisor::new(&shell, &ROLES[..1], environment());
     let mut starts = 0;
     let mut now = 0;
-    supervisor.start(now, &mut |_| starts += 1);
+    // Each start's pidfd, which the test waits on for its end.
+    let mut processes = Vec::new();
+    supervisor.start(now, &mut |component| {
+        starts += 1;
+        processes.push(component.process);
+    });
     let mut waits = Vec::new();
     for end in 1..=RESTARTS + 1 {
-        let said = reaped_until(&mut supervisor, now, |said| {
+        let said = reaped_until(&mut supervisor, now, &processes, |said| {
             said.iter().any(|(_, line)| line.contains("ended"))
         });
+        processes.clear();
         let line = &said.last().expect("a line").1;
         assert!(
             line.starts_with("the shell's panel ended (exit status: 3)"),
@@ -254,7 +293,10 @@ fn an_ending_component_comes_back_with_backoff_and_is_given_up_at_its_sixth_end(
         supervisor.advance(at - 1, &mut |_| starts += 1);
         assert_eq!(supervisor.deadline(), Some(at));
         now = at;
-        supervisor.advance(now, &mut |_| starts += 1);
+        supervisor.advance(now, &mut |component| {
+            starts += 1;
+            processes.push(component.process);
+        });
         assert_eq!(supervisor.deadline(), None);
     }
     assert_eq!(waits, [100_000, 200_000, 400_000, 800_000, 1_600_000]);

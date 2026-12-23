@@ -985,6 +985,11 @@ fn forged(
                 continue;
             };
             let due = Duration::from_micros(sent.saturating_mul(1_000_000) / rate.max(1));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the flood's pace: each forged SYN sent at its due time for the rate \
+                          asked, the time itself what is measured"
+            )]
             std::thread::sleep(due.saturating_sub(started.elapsed()));
             let packet = segment::syn(source, machine, sequence);
             sent += u64::from(sent_once(&socket, &packet, machine));
@@ -1029,6 +1034,11 @@ fn connected(to: SocketAddrV4, flood: &Flood) -> u32 {
     let mut made = 0;
     for index in 0..flood.connections {
         let at = started + flood.apart * index;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the flood's pace: each connection begun `apart` after the one before, as \
+                      the rate asked, the time itself what is measured"
+        )]
         std::thread::sleep(at.saturating_duration_since(Instant::now()));
         made += u32::from(TcpStream::connect_timeout(&to.into(), flood.within).is_ok());
     }

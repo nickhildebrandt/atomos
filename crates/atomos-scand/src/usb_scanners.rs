@@ -315,6 +315,10 @@ impl UsbScanners {
         let claimed = loop {
             match self.attachment.links(attached, first) {
                 Err(Errno::BUSY) if Instant::now() < until => {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/polls.tsv): the interfaces' claim asked again every 20 ms while a call before still lets them go; the event would be that letting go, a condition variable the last link's drop signals"
+                    )]
                     std::thread::sleep(Duration::from_millis(20));
                 }
                 claimed => break claimed?,

@@ -181,6 +181,10 @@ fn on_disk(path: &Path, count: usize) {
             "the record holds {} notification(s), not {count}",
             recorded(path)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the daemon's record read every 10 ms until it holds the count; the event would be the record's file replaced, a watch of its directory (inotify) or the daemon's word that it wrote"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -436,6 +440,10 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     assert!(refused.ends_with("; tried again each second"), "{refused}");
     assert_eq!(summaries(&mut shell).len(), 20);
     // A second try or more, each failing unsaid.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): two of the daemon's write intervals let pass, so that a try or more fails unsaid; the event would be each try, which the daemon by design says once only"
+    )]
     std::thread::sleep(2 * INTERVAL);
     // The disk is given back: the next try writes what waited.
     std::fs::remove_file(state.path().join("atomos")).expect("the file removed");

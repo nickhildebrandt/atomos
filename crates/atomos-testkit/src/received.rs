@@ -106,6 +106,10 @@ impl Received {
             let server = Arc::clone(&self.server);
             let heard = Arc::clone(&self.heard);
             move || {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "a refused accept's backoff: while no descriptor is free (EMFILE) the listener stays readable, and nothing says when one is free"
+                )]
                 serving(
                     listener
                         .incoming()
@@ -436,6 +440,10 @@ mod tests {
             let deadline = std::time::Instant::now() + crate::timeout::Timeout::Answer.duration();
             drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
             while received.refused() < at_least && std::time::Instant::now() < deadline {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): a poll of the count of refused handshakes; the event is the serving thread's word on a channel as it refuses one"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             received.refused()
