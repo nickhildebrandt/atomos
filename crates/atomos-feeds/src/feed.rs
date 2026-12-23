@@ -50,6 +50,12 @@ pub enum Feed {
     /// DB-IP's IP to Country Lite: the country of every range of the
     /// internet's addresses, monthly.
     Countries,
+    /// The project's own TAXII 2.1 collection (roadmap M5.175): the
+    /// indicators of compromise its organisation shares, those of an
+    /// address, a network, a domain name or a URL's host
+    /// ([`crate::stix`]), at the URL the project names
+    /// ([`crate::collection`]).
+    Collection,
 }
 
 /// What a feed publishes, and so how it is kept.
@@ -70,6 +76,11 @@ pub enum Format {
     /// Ranges and their countries, as DB-IP publishes them packed with gzip
     /// ([`crate::countries`]): the firewall narrows a service by them.
     Countries,
+    /// STIX 2.1 indicators in TAXII 2.1's envelopes ([`crate::stix`]): the
+    /// resolver refuses the names and addresses they name, and the firewall
+    /// drops the IPv4 addresses and networks. atomos writes the zone and the
+    /// list: the organisation's own intelligence, for its own machines.
+    Indicators,
 }
 
 /// The terms a feed is published under.
@@ -98,6 +109,9 @@ pub enum Terms {
     /// Creative Commons Attribution 4.0: anybody may use and adapt it, for
     /// anything, naming DB-IP as its source -- which `atomos doc` does.
     CcBy,
+    /// The organisation's own: its intelligence, shared with its own
+    /// machines under whatever terms it keeps it by.
+    Organisation,
 }
 
 impl Terms {
@@ -108,6 +122,7 @@ impl Terms {
             Self::Cc0 | Self::NotForProfit => TERMS,
             Self::Spamhaus => "https://www.spamhaus.org/blocklists/drop-fair-use-policy/",
             Self::CcBy => "https://creativecommons.org/licenses/by/4.0/",
+            Self::Organisation => "the project's own collection",
         }
     }
 }
@@ -126,6 +141,7 @@ impl fmt::Display for Terms {
                  Spamhaus Project"
             }
             Self::CcBy => "CC BY 4.0, for any use, IP Geolocation by DB-IP (https://db-ip.com)",
+            Self::Organisation => "the organisation's own, for its own machines",
         })
     }
 }
@@ -151,14 +167,17 @@ pub const FIRST: usize = 5;
 pub(crate) const DAY: u64 = 24 * 60 * 60;
 
 impl Feed {
-    /// Every feed: first those the resolver refuses by, in the order it
-    /// asks their zones, then the firewall's.
-    pub const ALL: [Self; 5] = [
+    /// Every feed: first the catalogue's, those the resolver refuses by in
+    /// the order it asks their zones, then the firewall's; then the
+    /// project's own collection, asked after them -- an index each, which
+    /// its set's canary is numbered by ([`crate::sets::canary`]).
+    pub const ALL: [Self; 6] = [
         Self::Feodo,
         Self::Urlhaus,
         Self::Threatfox,
         Self::Drop,
         Self::Countries,
+        Self::Collection,
     ];
 
     /// The word the settings, the zones and the log name it by.
@@ -170,6 +189,7 @@ impl Feed {
             Self::Threatfox => "threatfox",
             Self::Drop => "drop",
             Self::Countries => "countries",
+            Self::Collection => "collection",
         }
     }
 
@@ -182,6 +202,7 @@ impl Feed {
             Self::Threatfox => "abuse.ch ThreatFox",
             Self::Drop => "Spamhaus DROP",
             Self::Countries => "DB-IP IP to Country Lite",
+            Self::Collection => "the project's TAXII 2.1 collection",
         }
     }
 
@@ -194,6 +215,10 @@ impl Feed {
             Self::Threatfox => "the domains of malware's command and control and delivery",
             Self::Drop => "the netblocks hijacked or leased by spam and cybercrime operations",
             Self::Countries => "the country of every range of the internet's addresses",
+            Self::Collection => {
+                "the addresses, networks, domains and URLs' hosts of the indicators its \
+                 organisation shares"
+            }
         }
     }
 
@@ -205,6 +230,7 @@ impl Feed {
             Self::Urlhaus | Self::Threatfox => Format::Zone,
             Self::Drop => Format::Networks,
             Self::Countries => Format::Countries,
+            Self::Collection => Format::Indicators,
         }
     }
 
@@ -212,7 +238,10 @@ impl Feed {
     /// written of every version (decision 0089).
     #[must_use]
     pub fn resolved(self) -> bool {
-        matches!(self.format(), Format::Addresses | Format::Zone)
+        matches!(
+            self.format(),
+            Format::Addresses | Format::Zone | Format::Indicators
+        )
     }
 
     /// Whether the firewall drops what it lists: a list of networks is kept
@@ -220,7 +249,10 @@ impl Feed {
     /// (decision 0092).
     #[must_use]
     pub fn dropped(self) -> bool {
-        matches!(self.format(), Format::Addresses | Format::Networks)
+        matches!(
+            self.format(),
+            Format::Addresses | Format::Networks | Format::Indicators
+        )
     }
 
     /// The terms it is published under.
@@ -231,6 +263,7 @@ impl Feed {
             Self::Urlhaus | Self::Threatfox => Terms::NotForProfit,
             Self::Drop => Terms::Spamhaus,
             Self::Countries => Terms::CcBy,
+            Self::Collection => Terms::Organisation,
         }
     }
 
@@ -242,16 +275,31 @@ impl Feed {
         matches!(self, Self::Urlhaus | Self::Threatfox)
     }
 
-    /// The host it is fetched from: a name the resolver never blocks, so
-    /// that no feed can cut the machine off from its own next version.
+    /// The credential its secret reaches the fetcher as, where it is fetched
+    /// with one: abuse.ch's key ([`crate::settings::CREDENTIAL`]), or the
+    /// collection's credentials ([`crate::collection::CREDENTIAL`]).
     #[must_use]
-    pub fn host(self) -> &'static str {
+    pub fn credential(self) -> Option<&'static str> {
         match self {
-            Self::Feodo => "feodotracker.abuse.ch",
-            Self::Urlhaus => "urlhaus-api.abuse.ch",
-            Self::Threatfox => "threatfox-api.abuse.ch",
-            Self::Drop => "www.spamhaus.org",
-            Self::Countries => "download.db-ip.com",
+            Self::Urlhaus | Self::Threatfox => Some(crate::settings::CREDENTIAL),
+            Self::Collection => Some(crate::collection::CREDENTIAL),
+            Self::Feodo | Self::Drop | Self::Countries => None,
+        }
+    }
+
+    /// The host it is fetched from: a name the resolver never blocks, so
+    /// that no feed can cut the machine off from its own next version. None
+    /// for the project's collection, whose host its URL names
+    /// ([`crate::collection::Collection::host`]).
+    #[must_use]
+    pub fn host(self) -> Option<&'static str> {
+        match self {
+            Self::Feodo => Some("feodotracker.abuse.ch"),
+            Self::Urlhaus => Some("urlhaus-api.abuse.ch"),
+            Self::Threatfox => Some("threatfox-api.abuse.ch"),
+            Self::Drop => Some("www.spamhaus.org"),
+            Self::Countries => Some("download.db-ip.com"),
+            Self::Collection => None,
         }
     }
 
@@ -261,10 +309,13 @@ impl Feed {
     /// and ThreatFox's own response policy zones, Spamhaus's DROP list, and
     /// DB-IP's database of this month and, until it is published on the
     /// first, of the month before. A secret: said nowhere --
-    /// [`Feed::address`] is what a line says.
+    /// [`Feed::address`] is what a line says. None for the project's
+    /// collection, which is asked page by page at the URL the project names
+    /// ([`crate::collection::Collection::objects`]).
     #[must_use]
     pub fn urls(self, key: &str, now: u64) -> Vec<String> {
-        let host = self.host();
+        // Every feed of the catalogue has its host; the collection none.
+        let host = self.host().unwrap_or_default();
         match self {
             Self::Feodo => vec![format!(
                 "https://{host}/downloads/ipblocklist_recommended.txt"
@@ -288,18 +339,20 @@ impl Feed {
                     })
                     .collect()
             }
+            Self::Collection => Vec::new(),
         }
     }
 
     /// The address as a line may say it: the key replaced by `<key>`, a
-    /// month by `<month>`.
+    /// month by `<month>`; the project's collection's is its URL
+    /// ([`crate::collection::Collection::url`]).
     #[must_use]
     pub fn address(self) -> String {
         match self {
-            Self::Countries => format!(
-                "https://{}/free/dbip-country-lite-<month>.csv.gz",
-                self.host()
-            ),
+            Self::Countries => {
+                "https://download.db-ip.com/free/dbip-country-lite-<month>.csv.gz".to_owned()
+            }
+            Self::Collection => "the project's collection".to_owned(),
             _ => self.urls("<key>", 0).concat(),
         }
     }
@@ -313,7 +366,7 @@ impl Feed {
     #[must_use]
     pub fn interval(self) -> u64 {
         match self {
-            Self::Feodo | Self::Urlhaus | Self::Threatfox => 0,
+            Self::Feodo | Self::Urlhaus | Self::Threatfox | Self::Collection => 0,
             Self::Drop | Self::Countries => DAY,
         }
     }
@@ -323,12 +376,16 @@ impl Feed {
     /// and a few hundred addresses; URLhaus's zone a few thousand hosts;
     /// ThreatFox's the domains of six months, tens of thousands; Spamhaus's
     /// DROP 1,754 netblocks on 15 December 2026; DB-IP's 366,769 ranges of
-    /// IPv4, fewer once a country's adjacent ranges are one.
+    /// IPv4, fewer once a country's adjacent ranges are one. An
+    /// organisation's own collection is reckoned at ten thousand indicators
+    /// that name what a resolver or a firewall refuses, a hundred times the
+    /// threat reports OASIS's examples are of: an organisation that shares
+    /// more shares a feed of others', which is a feed of the catalogue's.
     #[must_use]
     pub fn usual(self) -> usize {
         match self {
             Self::Feodo => 1_000,
-            Self::Urlhaus => 10_000,
+            Self::Collection | Self::Urlhaus => 10_000,
             Self::Threatfox => 40_000,
             Self::Drop => 2_000,
             Self::Countries => 400_000,
@@ -339,11 +396,14 @@ impl Feed {
     /// rounded up to a power of two: what a version's growth in addresses is
     /// bounded by beside its count ([`crate::kept::widened`]). Spamhaus's DROP
     /// held 15,117,824 addresses in 1,752 networks on 15 December 2026,
-    /// under 2^24; a feed of single addresses as many as its entries.
+    /// under 2^24; a feed of single addresses as many as its entries. An
+    /// organisation's collection may name networks beside its addresses:
+    /// reckoned at 2^20, sixteen of the `/15`s OASIS's APT1 report names.
     #[must_use]
     pub fn usual_reach(self) -> u64 {
         match self {
             Self::Drop => 1 << 24,
+            Self::Collection => 1 << 20,
             _ => u64::try_from(self.usual()).unwrap_or(u64::MAX),
         }
     }
@@ -379,11 +439,14 @@ impl Feed {
     /// for ThreatFox and for Spamhaus's DROP, whose netblocks are dropped
     /// from it once their holder cleaned them; and 92 days for DB-IP's
     /// countries, two monthly versions missed and a month beside, as a
-    /// country's ranges move slowly.
+    /// country's ranges move slowly. A week for the project's collection,
+    /// whose indicators say how long each is valid themselves: a version is
+    /// believed no longer than its last indicator to end
+    /// ([`crate::kept::Kept::until`]).
     #[must_use]
     pub fn oldest(self) -> u64 {
         match self {
-            Self::Feodo | Self::Threatfox | Self::Drop => 7 * DAY,
+            Self::Feodo | Self::Threatfox | Self::Drop | Self::Collection => 7 * DAY,
             Self::Urlhaus => 2 * DAY,
             Self::Countries => 92 * DAY,
         }
@@ -426,7 +489,9 @@ impl fmt::Display for Feed {
 
 /// A word that names no feed of the catalogue.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{word:?} is no feed atomos fetches: feodo, urlhaus, threatfox, drop or countries")]
+#[error(
+    "{word:?} is no feed atomos fetches: feodo, urlhaus, threatfox, drop, countries or collection"
+)]
 pub struct Unknown {
     /// The word.
     pub word: String,
@@ -518,10 +583,9 @@ mod tests {
                     .starts_with(&format!("{}.versions.", feed.word()))
             );
             assert_ne!(feed.lists(), "");
-            assert!(
-                feed.address()
-                    .starts_with(&format!("https://{}/", feed.host()))
-            );
+            if let Some(host) = feed.host() {
+                assert!(feed.address().starts_with(&format!("https://{host}/")));
+            }
         }
         assert_eq!(
             "adblock".parse::<Feed>(),
@@ -534,18 +598,57 @@ mod tests {
                 word: "adblock".to_owned()
             }
             .to_string(),
-            "\"adblock\" is no feed atomos fetches: feodo, urlhaus, threatfox, drop or countries"
+            "\"adblock\" is no feed atomos fetches: feodo, urlhaus, threatfox, drop, countries or \
+             collection"
         );
         let resolved: Vec<Feed> = Feed::ALL
             .into_iter()
             .filter(|feed| feed.resolved())
             .collect();
-        assert_eq!(resolved, [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox]);
+        assert_eq!(
+            resolved,
+            [
+                Feed::Feodo,
+                Feed::Urlhaus,
+                Feed::Threatfox,
+                Feed::Collection
+            ]
+        );
         let dropped: Vec<Feed> = Feed::ALL
             .into_iter()
             .filter(|feed| feed.dropped())
             .collect();
-        assert_eq!(dropped, [Feed::Feodo, Feed::Drop]);
+        assert_eq!(dropped, [Feed::Feodo, Feed::Drop, Feed::Collection]);
+    }
+
+    #[test]
+    fn the_project_s_collection_is_its_own_and_asked_at_the_url_it_names() {
+        let feed = Feed::Collection;
+        assert_eq!(feed.format(), Format::Indicators);
+        assert_eq!(feed.terms(), Terms::Organisation);
+        assert_eq!(
+            Terms::Organisation.published(),
+            "the project's own collection"
+        );
+        assert_eq!(
+            Terms::Organisation.to_string(),
+            "the organisation's own, for its own machines"
+        );
+        assert_eq!(feed.host(), None);
+        assert_eq!(feed.urls("key", 0), Vec::<String>::new());
+        assert_eq!(feed.address(), "the project's collection");
+        assert_eq!(feed.credential(), Some(crate::collection::CREDENTIAL));
+        assert!(!feed.keyed());
+        assert_eq!(
+            Feed::Urlhaus.credential(),
+            Some(crate::settings::CREDENTIAL)
+        );
+        assert_eq!(Feed::Feodo.credential(), None);
+        assert_eq!(feed.interval(), 0);
+        assert_eq!(feed.most(), 50_000);
+        assert_eq!(feed.most_reach(), 5 << 20);
+        assert_eq!(feed.oldest(), 7 * 24 * 3600);
+        assert_eq!(feed.zone(), "collection.threats.atomos.ts13.de");
     }
 
     #[test]

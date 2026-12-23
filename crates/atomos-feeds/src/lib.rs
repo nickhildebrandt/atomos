@@ -13,6 +13,10 @@
 //!   readers of what a feed publishes -- a name, a provider's own response
 //!   policy zone, a list of addresses, a list of networks, a database of
 //!   countries -- each pure and fuzzed (§7).
+//! - [`collection`] and [`stix`]: the project's own TAXII 2.1 collection
+//!   (roadmap M5.175) -- where it is and how it is asked, and the reader of
+//!   its pages, pure and fuzzed, which takes the indicators a resolver and a
+//!   firewall can refuse and names every other.
 //! - [`zone`]: a response policy zone (RPZ) as Unbound reads one.
 //! - [`sets`]: the firewall's sets, and the transaction that fills them.
 //! - [`settings`]: what the build tells the program.
@@ -31,6 +35,7 @@
 
 pub mod addresses;
 pub mod asked;
+pub mod collection;
 pub mod conntrack;
 pub mod countries;
 pub mod feed;
@@ -45,4 +50,5 @@ pub mod rpz;
 pub mod sets;
 pub mod settings;
 pub mod settling;
+pub mod stix;
 pub mod zone;

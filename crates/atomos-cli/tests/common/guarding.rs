@@ -3,8 +3,9 @@
 //! The gateway that refuses what the DNS threat feeds list (decision 0089)
 //! and narrows a page to countries (decision 0092), as the acceptance tests
 //! change the gateway fixture into it: the name it lets through, the page,
-//! its operator's tests of the threat protection, and the pool it keeps its
-//! state on (decision 0094) -- what `tests/validate.rs` validates too.
+//! its organisation's TAXII 2.1 collection (roadmap M5.175), its operator's
+//! tests of the threat protection, and the pool it keeps its state on
+//! (decision 0094) -- what `tests/validate.rs` validates too.
 
 /// The name let through, which the world answers at the address the feed
 /// lists, and why.
@@ -33,8 +34,35 @@ services:
 /// The set of [`NARROWED`]'s countries.
 const NARROWED_SET: &str = "countries.au.br.ca.de.es.fr.gb.hk.in.jp.nl.pl.ru.sg.us";
 
+/// The organisation's TAXII 2.1 collection the gateway fetches beside the
+/// public feeds (roadmap M5.175), at a host the world serves it at.
+pub(crate) const COLLECTION_URL: &str =
+    "https://cti.example.org/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/";
+
+/// The vault entry the collection's credentials are in, and the account
+/// and password they are, as HTTP Basic sends them -- which the world asks
+/// for none of.
+pub(crate) const COLLECTION_ENTRY: (&str, &str) = ("cti", "atomos:the test's own password");
+
+/// The collection first among the project's threats, its credentials in
+/// [`COLLECTION_ENTRY`]'s vault entry.
+pub(crate) fn collection() -> String {
+    format!(
+        "  - collection: {COLLECTION_URL}  # the organisation's own indicators\n    key: vault:{}\n",
+        COLLECTION_ENTRY.0
+    )
+}
+
 /// What the fetcher knows of Feodo Tracker's kept version.
 const KEPT: &str = "/var/lib/atomos-feeds/feodo.kept";
+
+/// What the fetcher knows of the collection's kept version.
+const COLLECTION_KEPT: &str = "/var/lib/atomos-feeds/collection.kept";
+
+/// Until the fetcher has kept the collection's first version, a minute at
+/// the most.
+const COLLECTED_YET: &str = "n=0; until [ -s /var/lib/atomos-feeds/collection.rpz ]; do \
+                             n=$((n + 1)); [ $n -lt 60 ] || exit 1; sleep 1; done";
 
 /// Until the fetcher has kept its first version, a minute at the most.
 const FETCHED: &str = "n=0; until [ -s /var/lib/atomos-feeds/feodo.rpz ]; do n=$((n + 1)); \
@@ -71,7 +99,24 @@ const LOADED: &str = "n=0; until nft get element inet atomos blocked.drop '{ 192
 /// feed's failed fetch -- its own, not the other's -- and that the version
 /// before is kept, the command asks of what still refuses: the name still
 /// answered NXDOMAIN, the address still in the firewall's set.
+///
+/// The collection's tests come after Feodo Tracker's and before DROP's: a
+/// feed whose host was made unreachable is retried alone for a minute
+/// ([`atomos_feeds::program`]'s retries), and each failed fetch is followed
+/// by a test that asks that feed alone -- so the next feed's failed fetch
+/// is asked of every feed again (the self-review of 2026-12-23: after
+/// DROP's, the collection's fetch would not have been asked at all).
 pub(crate) fn tests() -> String {
+    format!(
+        "{}{}{}",
+        feodo_tests(),
+        collection_tests(),
+        firewall_tests()
+    )
+}
+
+/// The tests of Feodo Tracker's refusals and its kept versions.
+fn feodo_tests() -> String {
     let (listed, address) = atomos_config::expectations::world::LISTED;
     let address = std::net::Ipv4Addr::from(address);
     format!(
@@ -128,8 +173,16 @@ pub(crate) fn tests() -> String {
          n=$((n + 1)); [ $n -lt 60 ] || break; sleep 1; done; exit $r\"]\n\
          \x20   logged_by: atomos-feeds.service\n\
          \x20   contains: \"feodo: it lists {address}, an address of ptbtime1.ptb.de, which the \
-         machine never refuses, which is never dropped: the rest of the version is kept\"\n\
-         \x20 # The world's DROP list, the listed address a network of its: in the\n\
+         machine never refuses, which is never dropped: the rest of the version is kept\"\n"
+    )
+}
+
+/// The tests of the firewall's sets: DROP's list in its set, a failed
+/// fetch of DROP keeping it, and the ruleset loading the floor in time.
+fn firewall_tests() -> String {
+    let address = std::net::Ipv4Addr::from(atomos_config::expectations::world::LISTED.1);
+    format!(
+        "\x20 # The world's DROP list, the listed address a network of its: in the\n\
          \x20 # firewall's set, beside the canary, and Feodo Tracker's too.\n\
          \x20 - name: the-drop-list-is-in-the-firewall\n\
          \x20   timeout: 90s\n\
@@ -160,6 +213,48 @@ pub(crate) fn tests() -> String {
          nft get element inet atomos {NARROWED_SET} \\\"{{ 8.8.8.8 }}\\\" >/dev/null && ! nft get \
          element inet atomos {NARROWED_SET} \\\"{{ 255.255.255.254 }}\\\" 2>/dev/null && [ $m -lt \
          90000 ]' || exit 1; done\"]\n"
+    )
+}
+
+/// The tests of the organisation's TAXII 2.1 collection (roadmap M5.175):
+/// the name it lists refused under its word, and the version before kept
+/// where a fetch of it fails and where a version would empty it.
+fn collection_tests() -> String {
+    let collected = atomos_config::expectations::world::COLLECTED;
+    let host = COLLECTION_URL
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or_default();
+    format!(
+        "\x20 # The name the organisation's TAXII 2.1 collection lists: refused,\n\
+         \x20 # NXDOMAIN, and the refusal logged under the collection's word.\n\
+         \x20 - name: a-collected-name-is-refused\n\
+         \x20   timeout: 120s\n\
+         \x20   command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; dig +time=3 +tries=1 {collected} | \
+         grep -q 'status: NXDOMAIN'\"]\n\
+         \x20   logged_by: unbound.service\n\
+         \x20   contains: \"rpz: applied [collection] {collected}. rpz-nxdomain\"\n\
+         \x20 # The collection's host made unreachable and the fetcher started: its\n\
+         \x20 # fetch fails, the version before is kept, and still refuses.\n\
+         \x20 - name: a-failed-collection-fetch-keeps-the-version-before\n\
+         \x20   timeout: 120s\n\
+         \x20   command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; a=$(getent ahostsv4 {host} | head -n \
+         1 | cut -d ' ' -f 1) && ip rule add to $a unreachable priority 1 && {FETCH}; ip rule \
+         del to $a unreachable priority 1; dig +time=3 +tries=1 {collected} | grep -q 'status: \
+         NXDOMAIN'\"]\n\
+         \x20   logged_by: atomos-feeds.service\n\
+         \x20   contains: \"collection: fetching {COLLECTION_URL}: \"\n\
+         \x20 # The collection's kept version said to be large: the world's two\n\
+         \x20 # indicators are half of it vanished at once, refused, and the version\n\
+         \x20 # before still refuses.\n\
+         \x20 - name: a-vanished-collection-is-refused\n\
+         \x20   timeout: 120s\n\
+         \x20   command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; sed -i 's/^entries .*/entries 4000/' \
+         {COLLECTION_KEPT} && {FETCH}; sed -i 's/^entries 4000$/entries 2/' {COLLECTION_KEPT}; \
+         dig +time=3 +tries=1 {collected} | grep -q 'status: NXDOMAIN'\"]\n\
+         \x20   logged_by: atomos-feeds.service\n\
+         \x20   contains: \"collection: what was fetched is refused: 2 entries where the version \
+         kept has 4000: half or more vanished at once\"\n"
     )
 }
 

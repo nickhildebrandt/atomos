@@ -107,8 +107,10 @@ pub enum Kind {
     /// A WLAN the machine joins: the network, the name it is broadcast under
     /// and the vault entry its passphrase is in.
     Radio,
-    /// A DNS threat feed the machine fetches: its word and the vault entry
-    /// the feed's key is in, or `-`.
+    /// A DNS threat feed the machine fetches: its word, the vault entry the
+    /// feed's key or the collection's credentials are in, or `-`, and the
+    /// URL of the project's TAXII 2.1 collection, or `-` for every other
+    /// feed.
     Feed,
     /// The backup hub that pulls the machine: the hub's name, a machine of
     /// its project, and the machine's own.
@@ -183,13 +185,8 @@ impl Kind {
     pub const fn fields(self) -> usize {
         match self {
             Self::Clock | Self::Vault | Self::Telemetry | Self::Screen => 1,
-            Self::Resolver
-            | Self::Gateway
-            | Self::Name
-            | Self::Feed
-            | Self::Partition
-            | Self::Hub => 2,
-            Self::Provider | Self::Pool | Self::Radio => 3,
+            Self::Resolver | Self::Gateway | Self::Name | Self::Partition | Self::Hub => 2,
+            Self::Provider | Self::Pool | Self::Radio | Self::Feed => 3,
             Self::Tunnel | Self::Mount | Self::Fixture => 4,
             Self::Page => 5,
             Self::Dyndns => 6,

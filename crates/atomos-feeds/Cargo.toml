@@ -34,6 +34,9 @@ atomos-version = { workspace = true }
 # by Debian's zlib, linked dynamically (decision 0039), as atomos-oci's
 # layers are.
 flate2 = { workspace = true }
+# A page of the project's TAXII 2.1 collection, JSON (roadmap M5.175), read
+# as every JSON document of atomos's is.
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 ureq = { workspace = true }
 

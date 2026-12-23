@@ -989,7 +989,7 @@ mod tests {
                  tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
-                 gateway\tuplink\t198.51.100.1\nfeed\turlhaus\tabuse-ch\n\
+                 gateway\tuplink\t198.51.100.1\nfeed\turlhaus\tabuse-ch\t-\n\
                  hub\tkeeper\tfiles\nvault\thypervisor\n"
             )
             .expect("read"),
@@ -1094,7 +1094,7 @@ mod tests {
                     "-",
                 ],
                 Kind::Radio => &["shop", "Shop Floor", "shop_wifi"],
-                Kind::Feed => &["urlhaus", "abuse-ch"],
+                Kind::Feed => &["urlhaus", "abuse-ch", "-"],
                 Kind::Hub => &["keeper", "gw"],
                 Kind::Telemetry => &["https://telemetry.example.com:4318"],
                 Kind::Fixture => &["tests:imported", "/srv/import/readings.csv", "-", "root"],

@@ -48,7 +48,8 @@ domain: reference.example.com
 # choice, written where a machine of the project takes one; every free feed
 # is recommended, and one left out is acknowledged as threat-feed-left-out.
 threats:
-  # The feed, by its word in the catalogue. Required.
+  # The feed, by its word in the catalogue. Required, but beside a
+  # collection, which an entry names instead.
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
   - feed: urlhaus  # abuse.ch URLhaus, not-for-profit use, or Spamhaus's licence: the hosts that serve malware
@@ -57,6 +58,15 @@ threats:
     key: vault:feeds-key
   - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
     key: vault:feeds-key
+  # Or the organisation's own TAXII 2.1 collection (roadmap M5.175), by its
+  # URL: its API root, `collections/` and its id. One a project, taken only
+  # where declared; an entry is a feed or a collection, never both. Its
+  # indicators of one address, network, domain or URL each are refused and
+  # dropped as every feed's lists.
+  - collection: https://cti.example.org/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/
+    # The vault entry of an account of the collection's server, its user
+    # and password as `<user>:<password>`. Required.
+    key: vault:cti
 
 # Where the machines keep time from, each asked over NTS alone. A choice,
 # written where a machine of the project reaches the internet; PTB's and

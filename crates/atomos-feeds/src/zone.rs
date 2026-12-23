@@ -68,6 +68,8 @@ pub enum Trigger {
     Below(Name),
     /// An answer that names this address.
     Address(IpAddr),
+    /// An answer that names an address of this IPv4 network.
+    Network(crate::networks::Network),
 }
 
 /// A zone's text: its origin `origin`, a comment line for each of `about`,
@@ -86,6 +88,14 @@ pub fn written(origin: &str, about: &[String], action: Action, triggers: &[Trigg
             }
             Trigger::Address(address) => {
                 let _ = writeln!(body, "{}.rpz-ip CNAME {target}", reversed(*address));
+            }
+            Trigger::Network(network) => {
+                let [a, b, c, d] = network.first().octets();
+                let _ = writeln!(
+                    body,
+                    "{}.{d}.{c}.{b}.{a}.rpz-ip CNAME {target}",
+                    network.length()
+                );
             }
         }
     }
@@ -294,6 +304,21 @@ mod tests {
                 "@ NS localhost.\nfeodo.versions.threats.atomos.ts13.de TXT \"since=5 entries=1\"\n"
             ),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn a_network_is_written_reversed_after_its_prefix_length() {
+        let network = crate::networks::Network::new([58, 246, 0, 0].into(), 15).expect("a network");
+        let zone = written(
+            "feed.test",
+            &[],
+            Action::Blocked,
+            &[Trigger::Network(network)],
+        );
+        assert!(
+            zone.ends_with("@ NS localhost.\n15.0.0.246.58.rpz-ip CNAME .\n"),
+            "{zone}"
         );
     }
 

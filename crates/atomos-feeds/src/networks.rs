@@ -113,7 +113,7 @@ impl Network {
     /// Whether it holds any address the internet does not route, at either
     /// end or within: `172.0.0.0/8` holds RFC 1918's `172.16.0.0/12`, of
     /// which neither its first nor its last address is.
-    fn unrouted(self) -> bool {
+    pub(crate) fn unrouted(self) -> bool {
         crate::addresses::UNROUTED_V4
             .iter()
             .any(|&(address, length)| {

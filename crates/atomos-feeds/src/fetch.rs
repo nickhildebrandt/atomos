@@ -18,10 +18,16 @@
 //! A keyed feed's address holds abuse.ch's key, which is a secret: what
 //! fails is said with the address as [`Feed::address`] writes it, and the
 //! key taken out of whatever the client says.
+//!
+//! The project's own collection is asked a page at a time ([`page`]), with
+//! TAXII 2.1's media type and its credentials, which travel in the
+//! request's `Authorization` alone and are never said; TAXII has no
+//! validators of a version, and each run asks it whole.
 
 use std::io::Read as _;
 use std::time::Duration;
 
+use crate::collection::{self, Collection};
 use crate::feed::{Feed, Format, HEAVIEST, UNPACKED};
 use crate::kept::{self, Kept};
 
@@ -189,13 +195,111 @@ pub fn fetched(
             )),
         },
         404 => Ok(Answer::Absent),
-        429 | 503 => Ok(Answer::Waiting(
-            now + said("retry-after")
-                .and_then(|after| atomos_https::retry_after(&after, now))
-                .unwrap_or(PATIENCE)
-                .min(LONGEST_WAIT),
-        )),
+        429 | 503 => Ok(Answer::Waiting(until(said("retry-after"), now))),
         status => Err(refused(format!("the publisher answered {status}"))),
+    }
+}
+
+/// Until when a publisher that answered 429 or 503 at `now`, saying
+/// `retry_after`, is left alone: what it said, an hour where it said
+/// nothing it can be read by, a day at the most.
+fn until(retry_after: Option<String>, now: u64) -> u64 {
+    now + retry_after
+        .and_then(|after| atomos_https::retry_after(&after, now))
+        .unwrap_or(PATIENCE)
+        .min(LONGEST_WAIT)
+}
+
+/// What a collection's server answered asked for a page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Paged {
+    /// The page, its text whole, and when the last object of it was added
+    /// to the collection, where the server said it in
+    /// `X-TAXII-Date-Added-Last` as a STIX timestamp (TAXII 2.1, section
+    /// 3.7).
+    Page {
+        /// Its text.
+        text: String,
+        /// When its last object was added.
+        added_last: Option<String>,
+    },
+    /// Nothing at the collection's address (404).
+    Absent,
+    /// The server asks to be left alone until this moment, in seconds since
+    /// 1970.
+    Waiting(u64),
+}
+
+/// The longest moment `X-TAXII-Date-Added-Last` may say: a STIX timestamp
+/// to the nanosecond is 30 characters.
+const LONGEST_MOMENT: usize = 64;
+
+/// What the server of `collection` answers asked for the page of its
+/// indicators `continued` -- the first where it is none -- with
+/// `authorization`, the request's `Authorization`
+/// ([`collection::authorization`]), at `now`, within `within`.
+///
+/// # Errors
+///
+/// [`Error`] where the server cannot be asked, refuses the credentials
+/// (401, 403), answers anything but a page, 404, 429 or 503, does not
+/// answer within `within`, or sends more than
+/// [`collection::HEAVIEST_PAGE`] bytes or no text.
+pub fn page(
+    agent: &ureq::Agent,
+    (collection, authorization): (&Collection, &str),
+    continued: Option<&collection::Continued>,
+    now: u64,
+    within: Duration,
+) -> Result<Paged, Error> {
+    let refused = |why: String| Error {
+        address: collection.url().to_owned(),
+        why,
+        reached: true,
+    };
+    let mut answer = agent
+        .get(collection.objects(continued))
+        .header("Accept", collection::MEDIA_TYPE)
+        .header("Authorization", authorization)
+        .config()
+        .timeout_global(Some(within))
+        .build()
+        .call()
+        .map_err(|error| Error {
+            reached: false,
+            ..refused(atomos_error::said(&error))
+        })?;
+    match answer.status().as_u16() {
+        200 => {
+            let added_last = answer
+                .headers()
+                .get("x-taxii-date-added-last")
+                .and_then(|value| value.to_str().ok())
+                .filter(|moment| {
+                    moment.len() <= LONGEST_MOMENT && crate::stix::timestamp(moment).is_some()
+                })
+                .map(str::to_owned);
+            let text = answer
+                .body_mut()
+                .with_config()
+                .limit(collection::HEAVIEST_PAGE)
+                .read_to_string()
+                .map_err(|error| refused(atomos_error::said(&error)))?;
+            Ok(Paged::Page { text, added_last })
+        }
+        404 => Ok(Paged::Absent),
+        status @ (401 | 403) => Err(refused(format!(
+            "the server refused the collection's credentials ({status})"
+        ))),
+        429 | 503 => Ok(Paged::Waiting(until(
+            answer
+                .headers()
+                .get("retry-after")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned),
+            now,
+        ))),
+        status => Err(refused(format!("the server answered {status}"))),
     }
 }
 
@@ -245,6 +349,8 @@ mod tests {
             entries,
             tag: tag.map(str::to_owned),
             modified: modified.map(str::to_owned),
+            until: None,
+            ends: Vec::new(),
         }
     }
 

@@ -193,7 +193,8 @@ with one.
   address in their place (Q-271).
 - **Where a thing comes from one of several sources, each source is a field of
   its own, and exactly one is written**: a variable's `value`, `file` or
-  `command`; a mount's `uuid` or `label`; a test's kind. Two are refused, and so is none, naming both.
+  `command`; a mount's `uuid` or `label`; a test's kind; a threat entry's
+  `feed` or `collection`. Two are refused, and so is none, naming both.
 - **A rate held each way alike is `rate`; held apart, `upload` and
   `download`** — each a field of its own, never `rate` as a map.
 - **A reserved word inside a field's own domain** is not a second type: a

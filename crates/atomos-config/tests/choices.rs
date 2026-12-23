@@ -376,7 +376,7 @@ fn every_line_the_refusal_proposes_pasted_where_it_says_validates() {
         .threats
         .iter()
         .flat_map(|threats| &threats.value)
-        .map(|threat| threat.feed.value.as_str())
+        .filter_map(|threat| threat.feed.as_ref().map(|feed| feed.value.as_str()))
         .collect();
     assert_eq!(feeds, ["feodo", "drop"]);
     let servers: Vec<&str> = gw

@@ -11,6 +11,10 @@
 //! and `304 Not Modified` to a request that names either -- gzip-encoded
 //! where the request takes it and the document has that form -- or the
 //! status and the place it was published with: a redirect, a failure.
+//! A document may ask what a TAXII 2.1 server asks of a request (OASIS
+//! TAXII 2.1, sections 1.6.8 and 1.6.8.1): its credentials, refused 401
+//! without them, and its media type, refused 406 where the request does not
+//! accept it -- and is answered as that type ([`Published::collection`]).
 //! Every request is heard, with how it was answered. One request per
 //! connection; it stops when it is dropped.
 
@@ -24,11 +28,12 @@ use std::thread::JoinHandle;
 use std::time::SystemTime;
 
 use atomos_cryptography::tls::{Server, Uninterrupted};
+use atomos_secret::SecretString;
 
 use crate::timeout::Timeout;
 
 /// A document as a path publishes it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Document {
     /// What a request is answered with.
     pub body: Vec<u8>,
@@ -51,6 +56,15 @@ pub struct Document {
     /// connection closed halfway through its body, as a connection lost on
     /// the way ends one.
     pub cut: bool,
+    /// The `Authorization` a request has to say to be answered: one that
+    /// says another, or none, is answered 401, as HTTP Basic has it
+    /// (RFC 7617). A secret, never printed.
+    pub authorization: Option<SecretString>,
+    /// The media type a request has to accept, which the answer is of: one
+    /// that accepts another is answered 406 (RFC 9110, 15.5.7).
+    pub media_type: Option<String>,
+    /// The headers an answer of 200 says besides its own.
+    pub headers: Vec<(String, String)>,
 }
 
 /// A request, as it was heard and answered.
@@ -71,8 +85,26 @@ pub struct Heard {
     pub resumed: bool,
 }
 
+/// How many objects a page of a collection [`Published::collection`]
+/// publishes holds at the most, as a TAXII server's own limit has it.
+pub const PAGE: usize = 10;
+
 /// The years of NVD's feeds [`Published::feeds`] publishes.
 pub const YEARS: [u16; 3] = [2008, 2024, 2026];
+
+/// The media type of TAXII 2.1's answers (section 1.6.8).
+pub const TAXII: &str = "application/taxii+json;version=2.1";
+
+/// How the pages of a collection say the next is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Paging {
+    /// By its number, in `next`.
+    Next,
+    /// After the moment the page before's last object was added.
+    Dated,
+    /// After a moment that never moves on.
+    Circling,
+}
 
 /// Documents published on the loopback, until this is dropped.
 #[derive(Debug)]
@@ -279,6 +311,97 @@ impl Published {
                 Document {
                     body: archive,
                     entity_tag: Some(format!("\"{tag}\"")),
+                    ..Document::default()
+                },
+            );
+        }
+    }
+
+    /// A TAXII 2.1 collection at `collection`, the path of its URL --
+    /// `/<api root>/collections/<id>/` -- holding `objects`, each the JSON of
+    /// a STIX object, answered to a request that says `authorization` and
+    /// accepts TAXII 2.1's media type alone: its indicators, as the request
+    /// for them asks (`objects/?match[type]=indicator`), in envelopes of
+    /// [`PAGE`] objects each, every page but the last saying there is more
+    /// and naming the next by its number (section 3.7). What a page holds
+    /// is published as it is: an object of another type, which a server
+    /// that filters by type would not send, is left in, so that the reader's
+    /// own handling of it is what a test sees.
+    pub fn collection(&self, collection: &str, objects: &[String], authorization: &str) {
+        self.paged(collection, objects, authorization, Paging::Next);
+    }
+
+    /// [`Published::collection`], paged as a server pages that names no
+    /// `next` (section 3.7): every page but the last saying there is more
+    /// and when its last object was added (`X-TAXII-Date-Added-Last`), the
+    /// next page asked after that moment (`added_after`). `circling`: each
+    /// page says the same moment, as a server that pages in a circle would.
+    pub fn collection_by_date(
+        &self,
+        collection: &str,
+        objects: &[String],
+        (authorization, circling): (&str, bool),
+    ) {
+        let paging = if circling {
+            Paging::Circling
+        } else {
+            Paging::Dated
+        };
+        self.paged(collection, objects, authorization, paging);
+    }
+
+    /// The collection's pages, as `paging` says.
+    fn paged(&self, collection: &str, objects: &[String], authorization: &str, paging: Paging) {
+        let pages: Vec<&[String]> = if objects.is_empty() {
+            vec![&[]]
+        } else {
+            objects.chunks(PAGE).collect()
+        };
+        let asked = format!("{collection}objects/?match%5Btype%5D=indicator");
+        // When the last object of page `index` was added: a second a page.
+        let moment = |index: usize| match paging {
+            Paging::Circling => "2026-12-23T00:00:00.000Z".to_owned(),
+            Paging::Next | Paging::Dated => {
+                format!("2026-12-23T00:{:02}:{:02}.000Z", index / 60, index % 60)
+            }
+        };
+        for (index, page) in pages.iter().enumerate() {
+            // A circling server's pages after the first are all asked at
+            // one place, which keeps the second: it says there is more.
+            if paging == Paging::Circling && index > 1 {
+                break;
+            }
+            let more = index + 1 < pages.len();
+            let next = if more && paging == Paging::Next {
+                format!(r#", "next": "{}""#, index + 1)
+            } else {
+                String::new()
+            };
+            let path = match (index, paging) {
+                (0, _) => asked.clone(),
+                (_, Paging::Next) => format!("{asked}&next={index}"),
+                // Only `:` of a STIX timestamp is no unreserved character.
+                (_, Paging::Dated | Paging::Circling) => format!(
+                    "{asked}&added_after={}",
+                    moment(index - 1).replace(':', "%3A")
+                ),
+            };
+            let headers = if more && paging != Paging::Next {
+                vec![("X-TAXII-Date-Added-Last".to_owned(), moment(index))]
+            } else {
+                Vec::new()
+            };
+            self.publish(
+                &path,
+                Document {
+                    body: format!(
+                        r#"{{"more": {more}{next}, "objects": [{}]}}"#,
+                        page.join(",")
+                    )
+                    .into_bytes(),
+                    authorization: Some(SecretString::from(authorization)),
+                    media_type: Some(TAXII.to_owned()),
+                    headers,
                     ..Document::default()
                 },
             );
@@ -518,6 +641,8 @@ struct Request {
     path: String,
     gzip: bool,
     validators: Option<(Option<String>, Option<String>)>,
+    authorization: Option<String>,
+    accept: Option<String>,
 }
 
 /// The request `stream` brings, its head read to its end.
@@ -527,6 +652,7 @@ fn request(stream: &mut impl Read) -> Option<Request> {
     reader.read_line(&mut line).ok()?;
     let path = line.split_whitespace().nth(1)?.to_owned();
     let (mut gzip, mut tag, mut modified) = (false, None, None);
+    let (mut authorization, mut accept) = (None, None);
     loop {
         let mut header = String::new();
         if reader.read_line(&mut header).ok()? == 0 || header.trim().is_empty() {
@@ -540,6 +666,8 @@ fn request(stream: &mut impl Read) -> Option<Request> {
             "accept-encoding" => gzip = value.contains("gzip"),
             "if-none-match" => tag = Some(value),
             "if-modified-since" => modified = Some(value),
+            "authorization" => authorization = Some(value),
+            "accept" => accept = Some(value),
             _ => {}
         }
     }
@@ -548,6 +676,8 @@ fn request(stream: &mut impl Read) -> Option<Request> {
         path,
         gzip,
         validators,
+        authorization,
+        accept,
     })
 }
 
@@ -571,7 +701,29 @@ fn answered(request: &Request, published: Option<&Document>) -> (u16, Vec<u8>) {
             .collect();
         return (status, wire(status, &headers, b""));
     }
-    let mut headers = Vec::new();
+    if document
+        .authorization
+        .as_ref()
+        .is_some_and(|wanted| request.authorization.as_deref() != Some(wanted.expose_secret()))
+    {
+        return (
+            401,
+            wire(401, &[("WWW-Authenticate", "Basic realm=\"taxii\"")], b""),
+        );
+    }
+    if let Some(media_type) = &document.media_type
+        && request.accept.as_ref() != Some(media_type)
+    {
+        return (406, wire(406, &[], b""));
+    }
+    let mut headers: Vec<(&str, &str)> = document
+        .headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    if let Some(media_type) = &document.media_type {
+        headers.push(("Content-Type", media_type.as_str()));
+    }
     if let Some(tag) = &document.entity_tag {
         headers.push(("ETag", tag.as_str()));
     }
@@ -629,7 +781,32 @@ mod tests {
             gzip,
             validators: (tag.is_some() || modified.is_some())
                 .then(|| (tag.map(str::to_owned), modified.map(str::to_owned))),
+            authorization: None,
+            accept: None,
         }
+    }
+
+    #[test]
+    fn a_collection_s_page_asks_its_credentials_and_media_type_and_says_its_type() {
+        let page = Document {
+            body: b"{}".to_vec(),
+            authorization: Some(atomos_secret::SecretString::from("Basic YTpi")),
+            media_type: Some(super::TAXII.to_owned()),
+            ..Document::default()
+        };
+        let mut request = asked(false, None, None);
+        assert_eq!(answered(&request, Some(&page)).0, 401);
+        request.authorization = Some("Basic YTpi".to_owned());
+        assert_eq!(answered(&request, Some(&page)).0, 406);
+        request.accept = Some("application/json".to_owned());
+        assert_eq!(answered(&request, Some(&page)).0, 406);
+        request.accept = Some(super::TAXII.to_owned());
+        let (status, wire) = answered(&request, Some(&page));
+        assert_eq!(status, 200);
+        assert!(
+            String::from_utf8_lossy(&wire)
+                .contains("Content-Type: application/taxii+json;version=2.1\r\n")
+        );
     }
 
     #[test]
