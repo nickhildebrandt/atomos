@@ -1,0 +1,8 @@
+name: office
+sites:
+  - name: berlin
+    timezone: Ecice
+yuzes:
+  - naurope/BerliP
+machines:
+  -

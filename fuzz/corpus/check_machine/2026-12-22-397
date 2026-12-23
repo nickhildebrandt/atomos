@@ -1,0 +1,24 @@
+target: vm
+mounts:
+  - path: /sr/cachs
+    label: scratdgE2a7b
+  - path: /var/lib/builds
+    label: scragE2a7b
+  - path: /var/lib/tdgE2a7b
+  - path: /var/lib/buildef-4e63-8a1b-2c3d4e5f6a7b
+  - path: da7f-4e63sF6c3f-4e63-8a1b-2c3d4e5f6a7b
+  - path: /var/lib/builde
+    uuid: 0e5c1d2b
+    subvolume: d4e63-8a1b-2c3d4e5f6a7b
+  - path: /run/teo+qke+dxnb
+  - path: /var/lib/builds
+    label: scratdgE2a7b
+  - path: /var/lib/buildef-4e63-8a1b-2c3d4e5f6a7b
+  - path: da7f-lde
+    uuid: 0e5c1d2b
+    subvolume: data/builds
+users:
+  - namM: kiosk
+    service: tque
+kiosk:
+  us;

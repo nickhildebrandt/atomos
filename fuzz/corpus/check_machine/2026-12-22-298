@@ -1,0 +1,12 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: k an unt.
+ssh:
+  reachable_from: [private]
+  users:
+    - user: nick
+      keys:
+        - ssh-bf44807	
+        - ssh.bf44807	FBECF4https:[]//cdn.example.0xm]

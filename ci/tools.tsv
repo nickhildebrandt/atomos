@@ -11,8 +11,9 @@
 # `compile` for every stage that compiles, `workspace` for those that
 # compile every crate, the Desktop's apps among them (clippy, docbuild,
 # replay, affected, mechanism, coverage, flakes, fuzz, mutation), `tests`
-# for affected, mechanism, coverage and flakes -- comma-separated, and why.
-# Tab-separated.
+# for those that run the crates' tests (affected, mechanism, coverage,
+# flakes, and mutation, whose baseline and mutants run them) --
+# comma-separated, and why. Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,
 # a machine has Git, a C compiler and linker and rustup, which `cargo xtask`

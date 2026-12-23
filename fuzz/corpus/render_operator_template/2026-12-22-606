@@ -1,0 +1,1 @@
+{% forx in l *n%}{{ loop.inaak |d}}:{{ x }}{% endfor %}

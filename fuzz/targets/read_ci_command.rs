@@ -17,6 +17,7 @@
 //! runtime files under `/run/` alone, or is a usage error.
 
 use atomos_ci::bless;
+use atomos_ci::continuous::{self, is_name, is_revision};
 use atomos_ci::fold;
 use atomos_ci::frametrace::{self, Asked, Task};
 use atomos_ci::hardware::{self, CLAIMS};
@@ -114,6 +115,15 @@ fn exercise(data: &[u8]) {
             );
         }
         Ok(hardware::Task::Help) | Err(_) => {}
+    }
+    if let Ok(continuous::Command::Record {
+        target, revision, ..
+    }) = continuous::read_command(&words)
+    {
+        assert!(
+            is_name(&target) && is_revision(&revision),
+            "a campaign is recorded only for a target's name and a revision: {target:?} {revision:?}"
+        );
     }
 }
 

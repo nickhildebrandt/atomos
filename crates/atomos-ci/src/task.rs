@@ -33,6 +33,9 @@
 //! - `cargo xtask release build|compare|request|sign ...` -- a release
 //!   built by each of two builders, compared, and signed only where they
 //!   agree ([`crate::release`], decision 0115);
+//! - `cargo xtask continuous import <results>` and `continuous record
+//!   ...` -- the router's finds brought back ([`crate::continuous`]), with
+//!   its own exit codes;
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
 //! - `cargo xtask hardware <command> ...` -- the hardware test harness on
@@ -108,6 +111,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
+        "continuous" => crate::continuous::main(rest),
         "frametrace" => crate::frametrace::main(rest),
         "hardware" => crate::hardware::main(rest),
         "release" => crate::release::main(rest),
@@ -157,6 +161,9 @@ fn usage() -> String {
          \x20 release build|compare|request|sign ...\n\
          \x20                    a release built by each of two builders, compared byte for byte,\n\
          \x20                    and signed only where they agree (decision 0115)\n\
+         \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
+         \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
+         \x20                    and a campaign recorded (0 nothing new, 4 something found)\n\
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\

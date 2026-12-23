@@ -1,0 +1,8 @@
+xcme: {{ s }}
+pwos: {{ n }}
+yng@:
+{% for x in l %}?-: {{ s }}
+pwos: {{ n }}
+yng@:
+  #	|~}
+{% endfor %}vd	~|	x,q	~{

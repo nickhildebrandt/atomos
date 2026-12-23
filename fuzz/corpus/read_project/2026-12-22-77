@@ -1,0 +1,5 @@
+name:                          			  
+   !timezone: Ed+Dejmx]
+machines:
+  -	name: gs
+    instances: one

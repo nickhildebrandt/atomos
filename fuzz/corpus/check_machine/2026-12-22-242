@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https://intr@net.Wxample.com/lobby
+  allow: [https://@dn.example.com]

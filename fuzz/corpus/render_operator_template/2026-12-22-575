@@ -1,0 +1,3 @@
+{{ i|di|map('
+join', ':')|joictsort|map('
+join', $$$)|

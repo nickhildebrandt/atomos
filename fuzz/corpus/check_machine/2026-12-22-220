@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https://inqlbybj-dybtymd-fncfhqeby
+  allow: [https://c/amwud,com]

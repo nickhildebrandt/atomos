@@ -1,0 +1,4 @@
+address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdn_fwev,hame,state,usontext,pool_id
+1,0,0,laptop,0,,0
+192100,,41080,0,0,,0,,0
+192101,02:00:00:00:00:02,,4,4RRRRRRRRRRRRRRR0,0,0,p,0,,1

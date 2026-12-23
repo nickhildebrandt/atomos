@@ -1,0 +1,11 @@
+# What each of the router's continuous jobs last did well, and what it did
+# last (decision 0059): the job; when its last good run ended -- a fuzzing
+# campaign that ran its time, a mutation run whose baseline passed -- or
+# -, none; the revision that run tested; what it did; when the job's newest
+# run ended, or -; and why that run is or is not good. Written by `cargo
+# xtask continuous import` alone, from the results it imports. A job whose
+# last good run is old has stopped working, whatever it found.
+# kind: data
+# columns:	job	good	revision	done	newest	why
+fuzzing	-	-	-	-	the results hold no campaign (fuzzing.tsv)
+mutation	2026-12-13T06:47:20Z	669a2bc2	shard 27: 752 mutant(s) tested, 39 survived	2026-12-22T12:32:19Z	shard 0: its baseline failed (Failure): the unchanged workspace did not build or pass its tests, so it tested no mutant

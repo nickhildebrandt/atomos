@@ -43,6 +43,26 @@ fn listed() -> Vec<Tool> {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// Requirement (decision 0059; archreview r6, R6-1): the mutation stage
+/// runs the crates' tests -- cargo-mutants' baseline and every mutant -- so
+/// every tool a stage that runs the tests needs, it needs too. Oracle: the
+/// repository's own list, row by row.
+#[test]
+fn the_mutation_stage_needs_every_tool_running_the_tests_needs() {
+    let tests: Vec<Tool> = listed()
+        .into_iter()
+        .filter(|tool| tool.stages.contains(&Stage::Affected))
+        .collect();
+    assert!(!tests.is_empty(), "no tool the tests need");
+    for tool in tests {
+        assert!(
+            tool.stages.contains(&Stage::Mutation),
+            "{} is needed by the tests and not by the mutants",
+            tool.name
+        );
+    }
+}
+
 #[test]
 fn the_list_reads_and_names_every_kind_a_stage_needs() {
     let tools = listed();

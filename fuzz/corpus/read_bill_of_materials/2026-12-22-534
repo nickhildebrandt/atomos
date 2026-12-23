@@ -1,0 +1,224 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuiab-abab-8bab-abab-abababababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-13T12:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operating-sy.57+1",
+            "purl": "e",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "abababababababababababababababab"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "filw2",
+      "name": "gw as qcow2"
+    },
+    {
+      "type": "lib-openssh-server",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openssh-server",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/debjan/openssh-server@1%3A9.2p1-2?arch=amd64&distro=trixif",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkg:deb/debian/openssh@1%3A9.2p1-2?arch=source&distro=trixie",
+            "properties": [
+      {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "age-openssh-client",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "openssh-client",
+      "version": "1:9.2p1-2",
+      "purl": "pkg:deb/debian/openssh-client@1%3A9.2p1-2?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssh",
+            "version": "1:9.2p1-2",
+            "purl": "pkg:deb/debian/openssh@1%3A9.2p1-2?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-libssl3t64",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "libssl3t64",
+      "version": "3.5.1-1",
+      "purl": "pkg:deb/debian/libssl3t64@3.5.1-1?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "openssl",
+            "version": "3.5.1-1",
+            "purl": "pkg:deb/debian/openssl@3.5.1-1?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-linux-image-6.12.57+deb13-amd64",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "linux-image-6.12.57+deb13-amd64",
+      "version": "6.12.57-1",
+      "purl": "pkg:deb/debian/linux-ima?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "linux-signed-amd64",
+            "version": "6.12.57+1",
+            "purl": "pkg:deb/debian/linux-]]]]]]]]]]]]signed-amd64@6.12.57%2B1?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          },
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "linux",
+            "version": "6.12.57-1",
+            "purl": "pkg:deb/debian/linux@6.12.57-%?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "built-using"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-zlib1g",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "zlib1g",
+      "version": "1:1.3.dfsg+really1.3.1-1+b1",
+      "purl": "pkg:deb/debian/zlib1gb1?arch=amd64&distro=trixie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "zlib",
+            "version": "1:1.3.dfsg+really1.3.1-1",
+            "purl": "tro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "package-busybox-static",
+      "supplier": {
+        "name": "Debian"
+      },
+      "name": "busybox-static",
+      "version": "1:1.37.0-6+b9",
+      "purl": "pkg:deie",
+      "pedigree": {
+        "ancestors": [
+          {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "busybox",
+            "version": "1:1.37.0-6+b9",
+            "purl": "pe",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }
+            ]
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "atomos:part",
+          "value": "initramfs"
+        }
+      ]
+    }
+  ]
+}

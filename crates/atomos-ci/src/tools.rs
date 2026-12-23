@@ -221,12 +221,16 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Mutation,
         ]),
         // The stages that run the crates' tests, the oracles among them:
-        // the flakes stage runs them in rounds.
+        // the flakes stage runs them in rounds, and the mutation stage once
+        // on the unchanged workspace -- cargo-mutants' baseline, which
+        // fails every mutant of the run where one test fails -- and again
+        // for every mutant.
         "tests" => Some(vec![
             Stage::Affected,
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Mutation,
         ]),
         _ => None,
     }
@@ -830,7 +834,8 @@ mod tests {
                 Stage::Affected,
                 Stage::Mechanism,
                 Stage::Coverage,
-                Stage::Flakes
+                Stage::Flakes,
+                Stage::Mutation
             ]
         );
         assert!(
@@ -977,7 +982,8 @@ mod tests {
                 Stage::Affected,
                 Stage::Mechanism,
                 Stage::Coverage,
-                Stage::Flakes
+                Stage::Flakes,
+                Stage::Mutation
             ])
         );
         assert_eq!(super::scope("all"), Ok(Stage::ALL.to_vec()));
@@ -1205,7 +1211,8 @@ mod tests {
                 Stage::Affected,
                 Stage::Mechanism,
                 Stage::Coverage,
-                Stage::Flakes
+                Stage::Flakes,
+                Stage::Mutation
             ]
         );
         let directory = tempfile::tempdir().expect("a directory of the test's own");

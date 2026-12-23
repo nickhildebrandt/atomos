@@ -1,0 +1,1 @@
+BOOT_IMAGE=/vmlinuz root=/dea1 ro quiet atomos.upper_size=5P%

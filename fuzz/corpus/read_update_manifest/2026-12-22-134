@@ -1,0 +1,12 @@
+atomos-proof 1
+project jbevec
+machine gm
+version 21780507T0800Z
+requires none
+root-hash 7e32a140886d9c683b2bade1e77ab103b3eb7d0e9d1a799dc08b9f07c1b11c08
+system 96911 3a86a77e69bfc79eb96d847e0f51809508294f318563ecc1d27d2a238469a3fa
+verity 9846806 deff4f3befa64fa813510ba340bd7d3c599e01da785fc16bac8500e94bfc5bc3
+uki 90423121 aeb5f1428d3271dee1f8b794041738e7303bc58ac5fb1932127716d286658175
+hardware-minimum boot 142455216 memory 1388026330 cores 1 disks 5111100 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 143375708 memory 1857066820 cores 1 disks 611111111,1 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+expires 4187-09-02

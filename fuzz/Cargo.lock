@@ -120,6 +120,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-output",
  "atomos-syscall-process",
+ "jiff",
  "jobserver",
  "serde",
  "serde_json",
