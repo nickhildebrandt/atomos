@@ -55,6 +55,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The supplicant's name a test plays, named as wpa_supplicant's (decision
+# 0319).
+atomos-namespace = { workspace = true }
 # The program run to its end, and what it is linked against (decision
 # 0039).
 atomos-testkit = { workspace = true }

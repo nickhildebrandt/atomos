@@ -33,9 +33,9 @@ const ZONES: [&str; 8] = [
 
 /// The interface's errors, and one it does not declare.
 const ERRORS: [&str; 4] = [
-    "org.atomos.Forecasts.NotHeld",
-    "org.atomos.Forecasts.Unavailable",
-    "org.atomos.Forecasts.TooMany",
+    "de.ts13.atomos.Forecasts.NotHeld",
+    "de.ts13.atomos.Forecasts.Unavailable",
+    "de.ts13.atomos.Forecasts.TooMany",
     "org.varlink.service.InvalidParameter",
 ];
 

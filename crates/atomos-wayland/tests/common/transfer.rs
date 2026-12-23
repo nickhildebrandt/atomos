@@ -297,7 +297,7 @@ pub(crate) fn partitions() -> [(Access, bool); 3] {
         (Access::Shell(ShellRole::Lock), false),
         (
             Access::Sandboxed(SandboxIdentity {
-                engine: Some("org.atomos.sandbox".to_owned()),
+                engine: Some("de.ts13.atomos.sandbox".to_owned()),
                 app_id: Some("org.example.Editor".to_owned()),
                 instance_id: Some("1".to_owned()),
             }),

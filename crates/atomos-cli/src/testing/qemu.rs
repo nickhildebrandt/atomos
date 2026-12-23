@@ -196,7 +196,7 @@ pub(crate) struct Machine<'a> {
     /// Its cards, in the order QEMU names them `card<n>` in.
     pub(crate) cards: Vec<Card>,
     /// Files handed to it through QEMU's firmware configuration device, by
-    /// the name it finds each under `opt/org.atomos/`.
+    /// the name it finds each under `opt/de.ts13.atomos/`.
     pub(crate) handed: Vec<(&'static str, PathBuf)>,
     /// How the vault it opens at boot is opened, where it has one.
     pub(crate) vault: Option<Opened<'a>>,
@@ -1326,7 +1326,7 @@ mod tests {
                 credentials: Vec::new(),
                 // A line to its daemon.
                 ports: vec![Port {
-                    name: "org.atomos.testd".to_owned(),
+                    name: "de.ts13.atomos.testd".to_owned(),
                     socket: PathBuf::from("/run/gw.asked.sock")
                 }],
                 display: Display::None,

@@ -123,7 +123,7 @@ fn place_shown() {
         fake()
             .seen()
             .iter()
-            .all(|method| method == "org.atomos.Forecasts.Held"),
+            .all(|method| method == "de.ts13.atomos.Forecasts.Held"),
         "the date menu asks the service nothing but Held: {:?}",
         fake().seen()
     );
@@ -287,7 +287,7 @@ fn overtaken() {
             .is_some_and(|entry| entry.subtitle.is_none())
     });
     drop(menu);
-    let missing = atomos_desktop_kit::settings::open("org.atomos.Nowhere")
+    let missing = atomos_desktop_kit::settings::open("de.ts13.atomos.Nowhere")
         .err()
         .unwrap_or_else(|| panic!("a schema nobody installed opened"));
     for places in [

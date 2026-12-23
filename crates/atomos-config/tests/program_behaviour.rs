@@ -382,21 +382,21 @@ fn the_catalogue_observes_the_bus_names_a_program_takes_on_either_bus() {
         files: &[
             (
                 "usr/lib/systemd/system/fixture-system-bus.service",
-                &unit(&request("system", "org.atomos.FixtureSystem")),
+                &unit(&request("system", "de.ts13.atomos.FixtureSystem")),
             ),
             (
                 "usr/lib/systemd/user/fixture-session-bus.service",
-                &unit(&request("session", "org.atomos.FixtureSession")),
+                &unit(&request("session", "de.ts13.atomos.FixtureSession")),
             ),
         ],
     });
     assert_eq!(
         said.of("fixture-system-bus.service", "bus"),
-        BTreeSet::from(["system org.atomos.FixtureSystem".to_owned()])
+        BTreeSet::from(["system de.ts13.atomos.FixtureSystem".to_owned()])
     );
     assert_eq!(
         said.of("user:fixture-session-bus.service", "bus"),
-        BTreeSet::from(["session org.atomos.FixtureSession".to_owned()])
+        BTreeSet::from(["session de.ts13.atomos.FixtureSession".to_owned()])
     );
 }
 
@@ -421,12 +421,12 @@ fn the_catalogue_observes_a_required_unit_started_first_and_each_unit_s_own_name
     };
     let required = unit(&format!(
         "Type=oneshot\nExecStart=/bin/sh -c '{} && touch /run/fixture-required'",
-        request("org.atomos.Fixture")
+        request("de.ts13.atomos.Fixture")
     ));
     let requiring = format!(
         "[Unit]\nRequires=fixture-required.service\nAfter=fixture-required.service\n\n\
          [Service]\nType=oneshot\nExecStart=/bin/sh -c 'test -e /run/fixture-required && {}'\n",
-        request("org.atomos.Fixture.Requiring")
+        request("de.ts13.atomos.Fixture.Requiring")
     );
     let said = observed_over_debian(&Package {
         name: "fixture-required",
@@ -441,11 +441,11 @@ fn the_catalogue_observes_a_required_unit_started_first_and_each_unit_s_own_name
     });
     assert_eq!(
         said.of("fixture-requiring.service", "bus"),
-        BTreeSet::from(["system org.atomos.Fixture.Requiring".to_owned()])
+        BTreeSet::from(["system de.ts13.atomos.Fixture.Requiring".to_owned()])
     );
     assert_eq!(
         said.of("fixture-required.service", "bus"),
-        BTreeSet::from(["system org.atomos.Fixture".to_owned()])
+        BTreeSet::from(["system de.ts13.atomos.Fixture".to_owned()])
     );
 }
 
@@ -808,18 +808,18 @@ fn the_catalogue_reads_each_criterion_a_package_is_selected_by() {
                 "[Socket]\nListenStream=/run/fixture.sock\n",
             ),
             (
-                "usr/share/dbus-1/system-services/org.atomos.Activated.service",
-                "[D-BUS Service]\nName=org.atomos.Activated\nExec=/bin/false\n\
+                "usr/share/dbus-1/system-services/de.ts13.atomos.Activated.service",
+                "[D-BUS Service]\nName=de.ts13.atomos.Activated\nExec=/bin/false\n\
                  SystemdService=fixture-root.service\n",
             ),
             (
-                "usr/share/dbus-1/system.d/org.atomos.Owned.conf",
-                "<busconfig><policy user=\"root\"><allow own=\"org.atomos.Owned\"/>\
-                 <allow own_prefix=\"org.atomos.Prefixed\"/></policy></busconfig>\n",
+                "usr/share/dbus-1/system.d/de.ts13.atomos.Owned.conf",
+                "<busconfig><policy user=\"root\"><allow own=\"de.ts13.atomos.Owned\"/>\
+                 <allow own_prefix=\"de.ts13.atomos.Prefixed\"/></policy></busconfig>\n",
             ),
             (
-                "usr/share/dbus-1/services/org.atomos.Session.service",
-                "[D-BUS Service]\nName=org.atomos.Session\nExec=/bin/false\n\
+                "usr/share/dbus-1/services/de.ts13.atomos.Session.service",
+                "[D-BUS Service]\nName=de.ts13.atomos.Session\nExec=/bin/false\n\
                  SystemdService=fixture-session.service\n",
             ),
             (
@@ -833,10 +833,10 @@ fn the_catalogue_reads_each_criterion_a_package_is_selected_by() {
         said.of("-", "selected"),
         BTreeSet::from(
             [
-                "bus-name session org.atomos.Session",
-                "bus-name system org.atomos.Activated",
-                "bus-name system org.atomos.Owned",
-                "bus-name system org.atomos.Prefixed.*",
+                "bus-name session de.ts13.atomos.Session",
+                "bus-name system de.ts13.atomos.Activated",
+                "bus-name system de.ts13.atomos.Owned",
+                "bus-name system de.ts13.atomos.Prefixed.*",
                 "capabilities fixture-ambient.service NET_ADMIN",
                 "capabilities fixture-bounded.service NET_RAW",
                 "role-virtual time-daemon",
@@ -1011,9 +1011,9 @@ fn the_catalogue_reads_a_malformed_file_as_an_error_naming_where() {
         ),
         (
             "fixture-execless",
-            "usr/share/dbus-1/system-services/org.atomos.Fixture.service",
-            "[D-BUS Service]\nName=org.atomos.Fixture\n",
-            "usr/share/dbus-1/system-services/org.atomos.Fixture.service",
+            "usr/share/dbus-1/system-services/de.ts13.atomos.Fixture.service",
+            "[D-BUS Service]\nName=de.ts13.atomos.Fixture\n",
+            "usr/share/dbus-1/system-services/de.ts13.atomos.Fixture.service",
         ),
     ] {
         let said = read_without_root(&Package {

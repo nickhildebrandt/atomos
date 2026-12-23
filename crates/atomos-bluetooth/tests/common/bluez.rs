@@ -17,6 +17,7 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
 use super::bus::{Bus, connected};
@@ -171,7 +172,11 @@ impl Mock {
             let mut state = state;
             assert_eq!(
                 connection
-                    .request_name("org.bluez", 4, PATIENCE)
+                    .request_name(
+                        const { ReverseDomainName::standard(Standard::BlueZ, "org.bluez") },
+                        4,
+                        PATIENCE,
+                    )
                     .expect("the name"),
                 1
             );

@@ -4,7 +4,7 @@
 # acknowledgements; and why each object is as it is. Nothing on this
 # interface changes the machine's configuration (A-10): that changes by
 # version alone.
-interface org.atomos.NetworkManager
+interface de.ts13.atomos.NetworkManager
 
 # A kind of the model's objects.
 type Kind (network, link, lease, servedLease, enforcement, learntRoute)

@@ -291,7 +291,7 @@ mod tests {
         });
         let reply = glib::MainContext::new().block_on(call(
             &path,
-            "org.atomos.Test.Ask",
+            "de.ts13.atomos.Test.Ask",
             serde_json::Map::new(),
             Timeout::Answer.duration(),
         ));
@@ -317,7 +317,10 @@ mod tests {
                 .join()
                 .unwrap_or_else(|_| panic!("the test's service panicked"));
             connection
-                .send(&Call::new("org.atomos.Test.Ask", serde_json::Map::new()))
+                .send(&Call::new(
+                    "de.ts13.atomos.Test.Ask",
+                    serde_json::Map::new(),
+                ))
                 .await
         });
         assert!(matches!(sent, Err(Error::Socket(_))), "{sent:?}");
@@ -347,7 +350,7 @@ mod tests {
 
     #[test]
     fn a_call_where_a_reply_belongs_is_refused() {
-        let reply = answered(b"{\"method\": \"org.atomos.Test.Back\"}\0".to_vec());
+        let reply = answered(b"{\"method\": \"de.ts13.atomos.Test.Back\"}\0".to_vec());
         assert!(matches!(reply, Err(Error::NoReply)), "{reply:?}");
     }
 
@@ -403,7 +406,7 @@ mod tests {
                 let following = glib::spawn_future_local(follow(
                     path,
                     Call {
-                        method: String::from("org.atomos.Test.Follow"),
+                        method: String::from("de.ts13.atomos.Test.Follow"),
                         more: true,
                         ..Call::default()
                     },
