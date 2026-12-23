@@ -8,12 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Weather of the atomos Desktop: GNOME Weather ported to Rust on GTK 4 and libadwaita, its forecasts from the machine's forecast service and its search provider answering from what that service holds"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 carried = false
 data = ["entry", "icons", "schema", "catalogue", "activation"]
+domain = "desktop/apps/weather"
 identifier = "de.ts13.atomos.Weather"
 role = "app"
 
