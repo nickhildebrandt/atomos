@@ -88,6 +88,13 @@ says so (§19).
   drops upstream's pages for them and its porting record says so (§19).
 - **R1.7** The shell and Settings are held to the acceptance criteria of
   §21, and everything that draws to the fluidity rules of §20.
+- **R1.8 GNOME's customisability is the upper bound** *(extends §11b,
+  which states the rule: Nick, 2026-12-23 02:51, D-20261223-0251-3; of
+  the look only the background picture, 07:42, D-20261223-0742).* A
+  change that adds a setting -- a key of an app's schema (R8.1), a row
+  of Settings -- names the way people differ that it serves and the
+  setting of GNOME's it matches, in GNOME's Settings or the GNOME app's
+  own preferences; a change without both adds none.
 
 ## 2. Targets and bindings
 
@@ -1779,6 +1786,10 @@ own test.
   Preferences: how a view draws what it shows -- a graph's scale, its
   curves, a chart stacked -- is the view's, in its view options. The
   dialog is `Program::preferences`, shown by `app.preferences` (`Ctrl+,`).
+  *Note, 2026-12-23:* of the look, the system's Settings set only the
+  background picture (R1.8; Nick, 2026-12-23 07:42, D-20261223-0742).
+  The style, the accent colour and the interface's font are fixed, not
+  settings the system's Settings own; an app still offers none of them.
 - **R23.11 Help** (the owner, 2026-12-20). There is no Help app. The one
   atomos manual is the only documentation, and each app has its page,
   `manual/src/desktop/<app>.md`, named by `Program::manual`. F1 and the
@@ -1874,6 +1885,7 @@ own test.
 | R1.2 | §11 | the GPL boundary of the desktop crates (decision 0103) |
 | R1.4 | §8 | later work (isolation, screen capture, audio, displays, power) constrains today's design |
 | R1.5-R1.7 | §7, §8 | accessibility as GTK and libadwaita give it; digital wellbeing, parental controls and night light out; the shell's acceptance criteria and fluidity bind |
+| R1.8 | §11b | GNOME's customisability the upper bound: a new setting names the way people differ that it serves and the GNOME setting it matches |
 | R3.1-R3.5 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs` |
 | R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; no Relm4 |
 | R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test |
