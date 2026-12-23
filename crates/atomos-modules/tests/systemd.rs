@@ -294,7 +294,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
             unswapped: true,
         },
         after: vec!["network-online.target".to_owned()],
-        before: vec!["chrony.service".to_owned()],
+        before: vec!["unbound.service".to_owned()],
         wants: vec!["network-online.target".to_owned()],
         requires: vec!["nginx.service".to_owned()],
         part_of: vec!["nginx.service".to_owned()],
@@ -333,7 +333,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["MemorySwapMax"], "0");
     assert_eq!(rendered["MemoryZSwapMax"], "0");
     assert_eq!(rendered["After"], "network-online.target");
-    assert_eq!(rendered["Before"], "chrony.service");
+    assert_eq!(rendered["Before"], "unbound.service");
     assert_eq!(rendered["ConditionVirtualization"], "kvm");
     assert_eq!(rendered["Requires"], "nginx.service");
     assert_eq!(rendered["PartOf"], "nginx.service");
@@ -1406,7 +1406,7 @@ fn conditioned_shapes() -> Vec<Service> {
     vec![
         Service {
             conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
-            before: vec!["chrony.service".to_owned()],
+            before: vec!["unbound.service".to_owned()],
             ..program("conditioned")
         },
         Service {

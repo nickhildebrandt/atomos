@@ -266,6 +266,7 @@ impl KalmanClockController {
             snapshot.state = snapshot.state.process_offset_steering(-change);
         }
         self.timedata.accumulated_steps -= NtpDuration::from_seconds(change).abs();
+        self.timedata.root_variance_base_time -= NtpDuration::from_seconds(change);
     }
 
     /// A step whose outcome is not known -- the steerer was asked and never
@@ -416,23 +417,24 @@ impl KalmanClockController {
             StateUpdate::default()
         };
 
+        // A step taken now: the clock reads `stepped` seconds more from now.
+        let stepped = match update.source_message {
+            Some(KalmanControllerMessage::Step { steer }) => steer,
+            _ => 0.0,
+        };
         self.timedata.root_delay = combined.delay;
-        self.timedata.root_variance_base_time = time;
+        // The estimate's moment is a reading of the clock: it moves with a
+        // step, as every source's does, or the step would count as time
+        // elapsed since it.
+        self.timedata.root_variance_base_time = time + NtpDuration::from_seconds(stepped);
         self.timedata.root_variance_base = combined.estimate.uncertainty.entry(0, 0);
-        self.timedata.root_variance_linear = combined.estimate.uncertainty.entry(0, 1);
-        self.timedata.root_variance_quadratic = combined.estimate.uncertainty.entry(1, 1);
-        self.timedata.root_variance_cubic = selection
-            .iter()
-            .map(|snapshot| snapshot.wander)
-            .fold(self.algorithm.initial_wander, f64::max);
         // What the clock is still off by: the estimate, less a step taken
         // now; a slew begun has all of it yet to take away.
-        let remaining = match update.source_message {
-            Some(KalmanControllerMessage::Step { steer }) => offset_delta - steer,
-            _ => offset_delta,
-        };
+        let remaining = offset_delta - stepped;
         update.clock.push(ClockAction::ErrorEstimates {
-            dispersion: self.timedata.root_dispersion(time),
+            dispersion: self
+                .timedata
+                .root_dispersion(self.timedata.root_variance_base_time),
             delay: self.timedata.root_delay,
             offset: NtpDuration::from_seconds(remaining.abs()),
         });

@@ -42,6 +42,57 @@ impl Prober {
         }
     }
 
+    /// Whether the machine's clock, at its own address on `network`, serves
+    /// a client there over NTS as a client takes it, asked by this daemon in
+    /// the network's namespace (`ask-nts`, [`crate::nts`]) for `name`, its
+    /// keys agreed on `port`, trusting the roots `roots` writes out: its key
+    /// exchange's certificate verified for the name, its answer
+    /// authenticated, and that answer judged against the prober's own
+    /// clock, which is the true one within [`super::clock::KEPT_WITHIN`]
+    /// ([`crate::nts::judged`]). The asking is run by `run`, which says what
+    /// it printed or why it failed.
+    pub(super) fn served_over_nts(
+        &self,
+        (network, name, port): (&str, &str, &str),
+        roots: &dyn Fn() -> Result<String, String>,
+        run: &dyn Fn(&[&str]) -> Result<String, String>,
+    ) -> Answer {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let (from, address) = match self.approach(network, network) {
+            Ok(approached) => approached,
+            Err(why) => return unasked(why),
+        };
+        let (roots, program) = match roots().and_then(|roots| Ok((roots, itself()?))) {
+            Ok(both) => both,
+            Err(why) => return unasked(why),
+        };
+        let at = address.to_string();
+        let argv = [
+            "ip",
+            "netns",
+            "exec",
+            &from.namespace,
+            &program,
+            "ask-nts",
+            &at,
+            name,
+            port,
+            &roots,
+        ];
+        let asked = format!("the clock of {name} at {address} from {network}");
+        match run(&argv) {
+            Ok(printed) => match crate::nts::Heard::read(printed.trim()) {
+                Some(heard) => crate::nts::judged(
+                    &heard,
+                    i64::try_from(super::clock::KEPT_WITHIN.as_nanos()).unwrap_or(i64::MAX),
+                    &asked,
+                ),
+                None => Answer::Failed(format!("{asked} said {:?}", printed.trim())),
+            },
+            Err(why) => Answer::Failed(format!("{asked}: {why}")),
+        }
+    }
+
     /// Whether a connection to `port` at the machine's address on `on`,
     /// made from `network`, is made `within` milliseconds -- the middle of
     /// five -- and whether it should be (Q-256): timed as this daemon again
@@ -170,6 +221,11 @@ fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::net::Ipv4Addr;
+
+    use super::super::tests::standing;
+    use super::super::{Address, Internet, Network, Prober, Side, Stand};
     use crate::answer::Answer;
 
     #[test]
@@ -215,6 +271,103 @@ mod tests {
                 "0.150 ms".to_owned()
             )
         );
+    }
+
+    /// A prober that is a client on `lan`, in the namespace `probe0`, where
+    /// the machine is at 192.0.2.1.
+    fn on_lan() -> Prober {
+        let mut prober = standing(vec![Side {
+            network: Network {
+                name: "lan".to_owned(),
+                provider: false,
+                address: Address::Dhcp,
+                vlan: None,
+                internet: Internet::None,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: "probe0".to_owned(),
+            stand: Stand::Client,
+            named: None,
+            another: None,
+        }]);
+        prober
+            .targets
+            .insert("lan".to_owned(), Ipv4Addr::new(192, 0, 2, 1));
+        prober
+    }
+
+    #[test]
+    fn a_clock_served_over_nts_is_asked_in_the_network_s_namespace_and_judged() {
+        let prober = on_lan();
+        let roots = || Ok("/run/atomos-probe/page-roots.pem".to_owned());
+        let ran = RefCell::new(Vec::new());
+        let ran = &ran;
+        let printing = |printed: &'static str| {
+            move |argv: &[&str]| {
+                ran.borrow_mut().push(argv.join(" "));
+                Ok(printed.to_owned())
+            }
+        };
+        let asked = |run: &dyn Fn(&[&str]) -> Result<String, String>| {
+            prober.served_over_nts(("lan", "gw.home.arpa", "4460"), &roots, run)
+        };
+        // Within its bound: measured, and said with what it was held to.
+        assert!(matches!(
+            asked(&printing(
+                "leap 0 stratum 3 offset 120000 delay 400000 root-delay 2000000 \
+                 root-dispersion 1000000\n"
+            )),
+            Answer::Measured(said)
+                if said.starts_with("the clock of gw.home.arpa at 192.0.2.1 from lan: LI 0, \
+                                     stratum 3, offset 120000 ns, within 12200000 ns")
+        ));
+        let program = super::super::itself().expect("this test's program");
+        assert_eq!(
+            ran.borrow().first().map(String::as_str),
+            Some(
+                format!(
+                    "ip netns exec probe0 {program} ask-nts 192.0.2.1 gw.home.arpa 4460 \
+                     /run/atomos-probe/page-roots.pem"
+                )
+                .as_str()
+            )
+        );
+        // The alarm, the stale record's: failed.
+        assert!(matches!(
+            asked(&printing(
+                "leap 3 stratum 0 offset 0 delay 0 root-delay 0 root-dispersion 0"
+            )),
+            Answer::Failed(said) if said.ends_with("answers with the alarm, LI 3: a clock no client takes")
+        ));
+        // A line it does not read, and an asking that failed.
+        assert_eq!(
+            asked(&printing("nothing")),
+            Answer::Failed(
+                "the clock of gw.home.arpa at 192.0.2.1 from lan said \"nothing\"".to_owned()
+            )
+        );
+        assert_eq!(
+            asked(&|_: &[&str]| Err("no connection".to_owned())),
+            Answer::Failed(
+                "the clock of gw.home.arpa at 192.0.2.1 from lan: no connection".to_owned()
+            )
+        );
+        // No roots to trust, and no wire on the network: not asked.
+        assert_eq!(
+            prober.served_over_nts(
+                ("lan", "gw.home.arpa", "4460"),
+                &|| Err("no root".to_owned()),
+                &printing("")
+            ),
+            Answer::Failed("not asked: no root".to_owned())
+        );
+        assert_eq!(
+            prober.served_over_nts(("wan", "gw.home.arpa", "4460"), &roots, &printing("")),
+            Answer::Failed("not asked: no wire is on wan".to_owned())
+        );
+        assert_eq!(ran.borrow().len(), 3);
     }
 
     #[test]

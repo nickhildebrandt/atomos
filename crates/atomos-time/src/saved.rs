@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The time the clock was last saved at: systemd's clock file,
+//! `/var/lib/systemd/timesync/clock`, in systemd-timesyncd's format -- an
+//! empty file whose modification time is the time (decision 0207).
+//!
+//! systemd's PID 1 applies it only as it starts (`clock-warp.c`), in the
+//! initrd and right after switching root, when atomos's `/var` is the
+//! layer in memory and no pool is imported yet (decision 0094): it never
+//! sees a saved time. So the time service applies it, as
+//! systemd-timesyncd does as it starts: `synchronise` reads it ([`read`])
+//! and asks the steerer to raise the clock to it
+//! ([`crate::steering::Request::Raise`]), and while the clock is
+//! synchronised it saves the time again ([`Saver`]) -- every
+//! [`SAVED_EVERY`], timesyncd's `SaveIntervalSec=` default, and once more as
+//! it stops -- only ever a time within the image's dates
+//! ([`Bounds::hold`]), so that a clock that ran past the horizon is never
+//! made the next boot's.
+//!
+//! A write needs no file written beside and renamed over it, as the status
+//! record does: the file holds no bytes, and the time is its modification
+//! time, which `utimensat(2)` replaces whole -- a reader sees the time
+//! before or the time after, never a part of either. A file the write
+//! creates has the moment of its creation for its time until the time is
+//! set, a moment as good as the one set. A write lost to a power cut leaves
+//! the time saved before, earlier, which raises the clock less: the safe
+//! side.
+
+use std::fs::{FileTimes, OpenOptions, Permissions};
+use std::io::Write;
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use atomos_error::said;
+use atomos_journal::Priority;
+
+use crate::program::say;
+use crate::steering::{Bounds, Moment, Refusal};
+
+/// Where the time is saved on the machine: systemd-timesyncd's file.
+pub const FILE: &str = "/var/lib/systemd/timesync/clock";
+
+/// How often the time is saved while the clock is synchronised:
+/// systemd-timesyncd's `SaveIntervalSec=` default, a minute.
+pub const SAVED_EVERY: Duration = Duration::from_secs(60);
+
+/// Why the time saved could not be read or saved.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The file could not be looked at.
+    #[error("{path} could not be read")]
+    Unread {
+        /// The file.
+        path: PathBuf,
+        /// What the system said.
+        source: std::io::Error,
+    },
+    /// The path names no file: a directory, a link, a device.
+    #[error("{path} is no file")]
+    NoFile {
+        /// The path.
+        path: PathBuf,
+    },
+    /// The file could not be made or its time set.
+    #[error("{path} could not be written")]
+    Unwritten {
+        /// The file.
+        path: PathBuf,
+        /// What the system said.
+        source: std::io::Error,
+    },
+    /// The time lies outside the image's dates, and is not saved.
+    #[error("the time {at} is not saved")]
+    Unbounded {
+        /// The time.
+        at: Moment,
+        /// Which of the dates it lies beyond.
+        source: Refusal,
+    },
+}
+
+/// The time saved at `path`: none where there is no file.
+///
+/// # Errors
+///
+/// [`Error::Unread`] where it cannot be looked at, [`Error::NoFile`] where
+/// the path names something else -- never followed, so that a link names
+/// no other file's time.
+pub fn read(path: &Path) -> Result<Option<Moment>, Error> {
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(Error::Unread {
+                path: path.to_owned(),
+                source,
+            });
+        }
+    };
+    if !metadata.file_type().is_file() {
+        return Err(Error::NoFile {
+            path: path.to_owned(),
+        });
+    }
+    Ok(Some(Moment {
+        seconds: metadata.mtime(),
+        nanoseconds: u32::try_from(metadata.mtime_nsec()).unwrap_or(0),
+    }))
+}
+
+/// `at` saved at `path`, where it lies within `bounds`: the file made where
+/// there is none, everyone's to read (0644), as systemd-timesyncd makes it,
+/// and its modification time set.
+///
+/// # Errors
+///
+/// [`Error::Unbounded`] for a time outside the image's dates, which is not
+/// written; [`Error::Unwritten`] where the file cannot be made or its time
+/// set.
+pub fn write(path: &Path, at: SystemTime, bounds: Bounds) -> Result<(), Error> {
+    let moment = moment(at);
+    bounds
+        .hold(moment)
+        .map_err(|source| Error::Unbounded { at: moment, source })?;
+    let unwritten = |source| Error::Unwritten {
+        path: path.to_owned(),
+        source,
+    };
+    // A link is never followed, as `read` follows none: the service's mode
+    // and time are never set on another file through one.
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o644)
+        .custom_flags(atomos_syscall::fs::OFlags::NOFOLLOW.bits().cast_signed())
+        .open(path)
+        .map_err(unwritten)?;
+    // The mode set on the file itself: the one it is made with is masked
+    // by the service's UMask=0077, and one made before is kept.
+    file.set_permissions(Permissions::from_mode(0o644))
+        .map_err(unwritten)?;
+    file.set_times(FileTimes::new().set_modified(at))
+        .map_err(unwritten)
+}
+
+/// `at` as a moment of the clock, before 1970 as after it.
+#[must_use]
+pub fn moment(at: SystemTime) -> Moment {
+    let nanoseconds = match at.duration_since(UNIX_EPOCH) {
+        Ok(since) => i64::try_from(since.as_nanos()).unwrap_or(i64::MAX),
+        Err(before) => i64::try_from(before.duration().as_nanos()).map_or(i64::MIN, |n| -n),
+    };
+    Moment::of_nanoseconds_since_1970(nanoseconds)
+}
+
+/// The time saved, as `synchronise` saves it: while the clock is
+/// synchronised, every [`SAVED_EVERY`] at most, and once more as it stops.
+#[derive(Debug)]
+pub struct Saver {
+    path: PathBuf,
+    bounds: Bounds,
+    /// When it was saved last, or tried.
+    last: Option<Instant>,
+    /// Whether the last try failed: a failure is said once, not every
+    /// minute it lasts.
+    failing: bool,
+}
+
+impl Saver {
+    /// A saver of the time at `path`, within `bounds`, that has saved
+    /// nothing yet.
+    #[must_use]
+    pub const fn new(path: PathBuf, bounds: Bounds) -> Self {
+        Self {
+            path,
+            bounds,
+            last: None,
+            failing: false,
+        }
+    }
+
+    /// The time `at` saved where the clock is `synchronised` and the last
+    /// time was saved [`SAVED_EVERY`] or more before `now`.
+    pub fn kept(
+        &mut self,
+        synchronised: bool,
+        at: SystemTime,
+        now: Instant,
+        journal: &mut dyn Write,
+    ) {
+        if !synchronised
+            || self
+                .last
+                .is_some_and(|last| now.saturating_duration_since(last) < SAVED_EVERY)
+        {
+            return;
+        }
+        self.save(at, now, journal);
+    }
+
+    /// How long a round may wait at most `now` so that the time is saved
+    /// on time: while the clock is `synchronised`, no longer than until the
+    /// next save falls due -- none where it is due already, or was never
+    /// made -- and never longer than `longest`, the round's own bound. A
+    /// round that waited its whole bound -- up to 1024 s on a steady clock
+    /// -- would otherwise save every quarter of an hour, and a power cut
+    /// would cost the next boot that much.
+    #[must_use]
+    pub fn within(&self, synchronised: bool, now: Instant, longest: Duration) -> Duration {
+        if !synchronised {
+            return longest;
+        }
+        self.last
+            .map_or(Duration::ZERO, |last| {
+                SAVED_EVERY.saturating_sub(now.saturating_duration_since(last))
+            })
+            .min(longest)
+    }
+
+    /// The time `at` saved as the process stops, where the clock is
+    /// `synchronised`, however short a while ago it was saved last.
+    pub fn stopped(
+        &mut self,
+        synchronised: bool,
+        at: SystemTime,
+        now: Instant,
+        journal: &mut dyn Write,
+    ) {
+        if synchronised {
+            self.save(at, now, journal);
+        }
+    }
+
+    /// The time `at` saved, and a failure said where the one before did
+    /// not fail.
+    fn save(&mut self, at: SystemTime, now: Instant, journal: &mut dyn Write) {
+        self.last = Some(now);
+        match write(&self.path, at, self.bounds) {
+            Ok(()) => self.failing = false,
+            Err(error) => {
+                if !self.failing {
+                    say(
+                        journal,
+                        Priority::Warning,
+                        format_args!(
+                            "the clock's time could not be saved, and the next boot raises the \
+                             clock to an earlier one: {}",
+                            said(&error)
+                        ),
+                    );
+                }
+                self.failing = true;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    use super::{Error, SAVED_EVERY, Saver, moment, read, write};
+    use crate::steering::{Bounds, IMAGE_LIFETIME, Moment, Refusal};
+
+    /// The image's date, 2026-12-01, and a moment three weeks after it.
+    const EPOCH: i64 = 1_796_083_200;
+    const TODAY: i64 = 1_797_897_600;
+
+    fn at(seconds: i64, nanoseconds: u32) -> SystemTime {
+        UNIX_EPOCH
+            + Duration::from_secs(u64::try_from(seconds).expect("after 1970"))
+            + Duration::from_nanos(u64::from(nanoseconds))
+    }
+
+    fn said(journal: &[u8]) -> String {
+        String::from_utf8(journal.to_vec()).expect("text")
+    }
+
+    #[test]
+    fn a_time_saved_reads_back_to_the_nanosecond() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("clock");
+        // No file: no time saved, and no error.
+        assert_eq!(read(&path).expect("nothing to read"), None);
+        let bounds = Bounds::of_the_image(EPOCH);
+        write(&path, at(TODAY, 123_456_789), bounds).expect("saved");
+        assert_eq!(
+            read(&path).expect("read"),
+            Some(Moment {
+                seconds: TODAY,
+                nanoseconds: 123_456_789
+            })
+        );
+        // An empty file, everyone's to read, as systemd-timesyncd makes it.
+        let metadata = std::fs::metadata(&path).expect("the file");
+        assert_eq!(metadata.len(), 0);
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o644);
+        // Saved again, the time moves; the file is the same.
+        write(&path, at(TODAY + 60, 0), bounds).expect("saved again");
+        assert_eq!(
+            read(&path).expect("read"),
+            Some(Moment {
+                seconds: TODAY + 60,
+                nanoseconds: 0
+            })
+        );
+    }
+
+    #[test]
+    fn the_file_is_everyone_s_to_read_whatever_mode_it_was_made_with() {
+        // Made under the service's UMask=0077, or by another hand: 0600.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("clock");
+        std::fs::write(&path, "").expect("made");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("0600");
+        write(&path, at(TODAY, 0), Bounds::of_the_image(EPOCH)).expect("saved");
+        let mode = std::fs::metadata(&path)
+            .expect("the file")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o644);
+    }
+
+    #[test]
+    fn a_time_outside_the_image_s_dates_is_not_saved() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("clock");
+        let bounds = Bounds::of_the_image(EPOCH);
+        let horizon = EPOCH + IMAGE_LIFETIME;
+        // At either end: saved.
+        for seconds in [EPOCH, horizon] {
+            write(&path, at(seconds, 0), bounds).expect("saved");
+            assert_eq!(read(&path).expect("read").map(|m| m.seconds), Some(seconds));
+        }
+        // Past the horizon by a nanosecond, or before the date: neither
+        // written nor made.
+        std::fs::remove_file(&path).expect("removed");
+        for (time, refusal) in [
+            (at(horizon, 1), Refusal::PastTheHorizon),
+            (at(EPOCH - 1, 0), Refusal::BeforeTheEpoch),
+        ] {
+            let error = write(&path, time, bounds).expect_err("not saved");
+            assert!(
+                matches!(error, Error::Unbounded { source, .. } if source == refusal),
+                "{}",
+                atomos_error::said(&error)
+            );
+            assert_eq!(read(&path).expect("read"), None);
+        }
+        let error = write(&path, at(horizon + 1, 0), bounds).expect_err("not saved");
+        assert_eq!(
+            atomos_error::said(&error),
+            format!(
+                "the time {} is not saved: a step to after the image's horizon, which it is not \
+                 built to run at",
+                Moment {
+                    seconds: horizon + 1,
+                    nanoseconds: 0
+                }
+            )
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_read_or_written_is_said_by_what_it_is() {
+        let directory = tempfile::tempdir().expect("a directory");
+        // A directory, and a link to a file, are no file of the time's.
+        let error = read(directory.path()).expect_err("a directory");
+        assert!(
+            matches!(error, Error::NoFile { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        let file = directory.path().join("file");
+        std::fs::write(&file, "").expect("written");
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink(&file, &link).expect("linked");
+        let error = read(&link).expect_err("a link");
+        assert!(
+            error.to_string().ends_with("link is no file"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // Nor is one written through: the file it names keeps its mode and
+        // its time.
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("set");
+        let before = std::fs::metadata(&file)
+            .expect("there")
+            .modified()
+            .expect("a time");
+        let error = write(&link, at(TODAY, 0), Bounds::of_the_image(EPOCH)).expect_err("a link");
+        assert!(
+            matches!(error, Error::Unwritten { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        let after = std::fs::metadata(&file).expect("there");
+        assert_eq!(after.permissions().mode() & 0o777, 0o600);
+        assert_eq!(after.modified().expect("a time"), before);
+        // A path under a file cannot be looked at, nor written.
+        let under = file.join("clock");
+        let error = read(&under).expect_err("under a file");
+        assert!(
+            matches!(error, Error::Unread { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(
+            error.to_string().ends_with("could not be read"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        let error =
+            write(&under, at(TODAY, 0), Bounds::of_the_image(EPOCH)).expect_err("under a file");
+        assert!(
+            error.to_string().ends_with("clock could not be written"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    #[test]
+    fn a_moment_is_read_from_the_system_s_time_either_side_of_1970() {
+        assert_eq!(
+            moment(at(5, 7)),
+            Moment {
+                seconds: 5,
+                nanoseconds: 7
+            }
+        );
+        assert_eq!(
+            moment(UNIX_EPOCH - Duration::from_nanos(1)),
+            Moment {
+                seconds: -1,
+                nanoseconds: 999_999_999
+            }
+        );
+        // Further than an i64 of nanoseconds reaches: the furthest it does.
+        // Some 35,000 years either way, which the system's time holds.
+        let far = Duration::from_secs(1 << 40);
+        let late = UNIX_EPOCH.checked_add(far).expect("a time it holds");
+        assert_eq!(moment(late), Moment::of_nanoseconds_since_1970(i64::MAX));
+        let early = UNIX_EPOCH.checked_sub(far).expect("a time it holds");
+        assert_eq!(moment(early), Moment::of_nanoseconds_since_1970(i64::MIN));
+    }
+
+    #[test]
+    fn the_time_is_saved_while_synchronised_every_minute_and_as_it_stops() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("clock");
+        let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
+        let mut journal = Vec::new();
+        let start = Instant::now();
+        let seconds = |path| {
+            read(path)
+                .expect("read")
+                .map(|moment: Moment| moment.seconds)
+        };
+        // Not synchronised: nothing saved, as long as it lasts.
+        saver.kept(false, at(TODAY, 0), start, &mut journal);
+        saver.stopped(false, at(TODAY, 0), start, &mut journal);
+        assert_eq!(seconds(&path), None);
+        // Synchronised: saved at once ...
+        saver.kept(true, at(TODAY, 0), start, &mut journal);
+        assert_eq!(seconds(&path), Some(TODAY));
+        // ... not again within the minute ...
+        let later = |by| start + by;
+        saver.kept(
+            true,
+            at(TODAY + 59, 0),
+            later(Duration::from_secs(59)),
+            &mut journal,
+        );
+        assert_eq!(seconds(&path), Some(TODAY));
+        // ... again once it is up ...
+        saver.kept(true, at(TODAY + 60, 0), later(SAVED_EVERY), &mut journal);
+        assert_eq!(seconds(&path), Some(TODAY + 60));
+        // ... and as it stops, however soon after.
+        saver.stopped(true, at(TODAY + 61, 0), later(SAVED_EVERY), &mut journal);
+        assert_eq!(seconds(&path), Some(TODAY + 61));
+        assert_eq!(said(&journal), "");
+    }
+
+    #[test]
+    fn a_synchronised_round_waits_no_longer_than_until_the_next_save() {
+        // Requirement: the time saved every minute while synchronised
+        // (decision 0207), however long a steady clock's round may wait.
+        // Technique: boundary values on a model clock. Oracle: the wait.
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut saver = Saver::new(directory.path().join("clock"), Bounds::of_the_image(EPOCH));
+        let longest = crate::synchronise::LAST_RETRY;
+        let start = Instant::now();
+        // Not synchronised: the round's own bound, nothing to save.
+        assert_eq!(saver.within(false, start, longest), longest);
+        // Synchronised and never saved: due at once.
+        assert_eq!(saver.within(true, start, longest), Duration::ZERO);
+        saver.kept(true, at(TODAY, 0), start, &mut Vec::new());
+        // Saved: the rest of the minute, then nothing once it is up.
+        assert_eq!(saver.within(true, start, longest), SAVED_EVERY);
+        let later = start + Duration::from_secs(50);
+        assert_eq!(saver.within(true, later, longest), Duration::from_secs(10));
+        assert_eq!(
+            saver.within(true, start + SAVED_EVERY, longest),
+            Duration::ZERO
+        );
+        assert_eq!(saver.within(true, start + longest, longest), Duration::ZERO);
+        // And never past the round's own bound.
+        let short = Duration::from_secs(4);
+        assert_eq!(saver.within(true, start, short), short);
+    }
+
+    #[test]
+    fn a_time_that_cannot_be_saved_is_said_once_until_it_is_saved_again() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("missing").join("clock");
+        let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
+        let mut journal = Vec::new();
+        let start = Instant::now();
+        // The directory not there: said once, however many minutes.
+        for minute in 0..3 {
+            saver.kept(
+                true,
+                at(TODAY + 60 * minute, 0),
+                start + SAVED_EVERY * u32::try_from(minute).expect("few"),
+                &mut journal,
+            );
+        }
+        let lines = said(&journal);
+        assert_eq!(lines.matches("could not be saved").count(), 1, "{lines}");
+        assert!(
+            lines.starts_with(
+                "<4>atomos-time: the clock's time could not be saved, and the next boot raises \
+                 the clock to an earlier one: "
+            ),
+            "{lines}"
+        );
+        // Once it can be, it is; and a failure after that is said again.
+        std::fs::create_dir(directory.path().join("missing")).expect("made");
+        saver.stopped(true, at(TODAY, 0), start, &mut journal);
+        assert_eq!(
+            read(&path).expect("read").map(|moment| moment.seconds),
+            Some(TODAY)
+        );
+        saver.stopped(true, at(TODAY + EPOCH, 0), start, &mut journal);
+        assert_eq!(said(&journal).matches("could not be saved").count(), 2);
+    }
+}
