@@ -33,8 +33,9 @@ pub struct Agreed {
     pub server: String,
     /// The port to ask it on.
     pub port: u16,
-    /// How the server's certificate was taken: lapsed only while the
-    /// clock is not set (decision 0207).
+    /// How the server's certificate was taken: by the clock, or, while it
+    /// is not set, within the window its chain's dates leave (decision
+    /// 0207).
     pub validity: Validity,
 }
 

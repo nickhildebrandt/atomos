@@ -7,7 +7,9 @@
 //! The records NTS's key exchange is made of (RFC 8915 section 4): a type
 //! whose top bit says it is critical, a length, and a body.
 
-use super::Error;
+use std::net::IpAddr;
+
+use super::{Error, host_name};
 
 /// The critical bit of a record's type.
 const CRITICAL: u16 = 0x8000;
@@ -64,7 +66,7 @@ impl Record {
             6 => Self::Server(
                 std::str::from_utf8(body)
                     .ok()
-                    .filter(|name| name.is_ascii())
+                    .filter(|name| name.parse::<IpAddr>().is_ok() || host_name(name))
                     .ok_or(Error::Server)?
                     .to_owned(),
             ),
@@ -185,5 +187,57 @@ mod tests {
         }
         let error = Record::read(&[0x80, 6, 0, 2, 0xC3, 0xA4]).expect_err("not ASCII");
         assert!(matches!(error, Error::Server));
+    }
+
+    /// A type 6 record naming `name`.
+    fn server(name: &str) -> Vec<u8> {
+        let mut bytes = vec![0x80, 6];
+        bytes.extend_from_slice(&u16::try_from(name.len()).expect("short").to_be_bytes());
+        bytes.extend_from_slice(name.as_bytes());
+        bytes
+    }
+
+    #[test]
+    fn a_server_is_taken_only_by_a_host_name_or_an_ip_address() {
+        // Checked where it is read: what a key exchange names its NTP
+        // server by reaches the journal and the resolver, so a name with a
+        // line break, a control character, a space or a shell's or a
+        // path's characters in it is refused (RFC 8915 section 4.1.7).
+        for refused in [
+            "ptbtime1.ptb.de\n<0>atomos-time: forged",
+            "ptbtime1.ptb.de\r",
+            "ptb\u{1b}[2Jtime1.ptb.de",
+            "ptb\0time1.ptb.de",
+            "ptbtime1 ptb.de",
+            "../../etc/passwd",
+            "$(reboot).ptb.de",
+            "ptbtime1.ptb.de.",
+            ".ptb.de",
+            "-ptbtime1.ptb.de",
+            "ptbtime1-.ptb.de",
+            "ptbtime1..ptb.de",
+            "",
+            &"a".repeat(64),
+            &["a"; 128].join("."),
+            "fe80::1%eth0",
+        ] {
+            let error = Record::read(&server(refused)).expect_err(refused);
+            assert!(matches!(error, Error::Server), "{refused:?}");
+        }
+        // The breaker: what RFC 8915 lets a server be named by is taken.
+        for taken in [
+            "ptbtime1.ptb.de",
+            "sth1.nts.netnod.se",
+            "time-1.example",
+            "localhost",
+            &"a".repeat(63),
+            &["a"; 127].join("."),
+            "192.0.2.1",
+            "2001:db8::1",
+            "::1",
+        ] {
+            let (record, _) = Record::read(&server(taken)).expect(taken).expect("whole");
+            assert_eq!(record, Record::Server(taken.to_owned()));
+        }
     }
 }
