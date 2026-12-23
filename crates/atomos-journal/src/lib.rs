@@ -37,6 +37,9 @@ pub mod notify;
 /// program of atomos says; the others are added when one does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Priority {
+    /// `SD_ALERT`: something a person has to act on at once, and that
+    /// nothing else will say again.
+    Alert = 1,
     /// `SD_CRIT`: something a person has to act on, now.
     Critical = 2,
     /// `SD_ERR`: something did not work.
@@ -73,6 +76,7 @@ mod tests {
     #[test]
     fn each_priority_is_the_prefix_sd_daemon_names() {
         let written: Vec<String> = [
+            Priority::Alert,
             Priority::Critical,
             Priority::Error,
             Priority::Warning,
@@ -82,7 +86,7 @@ mod tests {
         .iter()
         .map(ToString::to_string)
         .collect();
-        assert_eq!(written, ["<2>", "<3>", "<4>", "<5>", "<6>"]);
+        assert_eq!(written, ["<1>", "<2>", "<3>", "<4>", "<5>", "<6>"]);
         assert_eq!(Priority::Warning.level(), 4);
     }
 }

@@ -156,13 +156,13 @@ fn resolved(chronyc: &str, settable: bool) -> String {
         RAISE,
         HARDWARE,
         BRAKE_CLOCK,
+        REBOOT,
     ]
     .into_iter()
     .map(str::to_owned)
     .chain([RECEIVER.replace("@.", "@claim.")])
     .chain(SLOTS.map(push_socket))
     .chain(SLOTS.map(|slot| writer(slot).replace("@.", "@claim.")))
-    .chain(SLOTS.map(|slot| REBOOT.replace("@.", &format!("@atomos-update-push-{slot}-claim."))))
     .collect();
     // Where nothing the machine reaches can set its clock, nothing is
     // asked of chrony: the claims of the minimum hold it to what it does
@@ -470,8 +470,9 @@ const CLOCK_SET: &str = "/usr/bin/chronyc -n waitsync 1 1 0 1 >/dev/null || { ec
      (updates:units)\" >&2; exit 1; }";
 
 /// Slot A's writer, standing for both: a oneshot, what held ending as a
-/// refusal does -- a success, which the reboot the writer's success starts
-/// reads and starts nothing for. Where nothing the machine reaches can set
+/// refusal does -- a success, which leaves no reason to start the machine
+/// again, so that the reboot the writer's success starts is skipped by its
+/// condition. Where nothing the machine reaches can set
 /// its clock (`settable` false), the clock's unit asks chrony once and
 /// answers at once, and nothing is asked first.
 fn the_writer(template: &str, settable: bool) -> Sandboxed<'_> {
@@ -857,12 +858,11 @@ mod tests {
             "atomos-update-raise.service",
             "atomos-update-hardware.service",
             "atomos-update-brake-clock.service",
+            "atomos-update-reboot.service",
             "atomos-update-push-a.socket",
             "atomos-update-push-b.socket",
             "atomos-update-push-a@claim.service",
             "atomos-update-push-b@claim.service",
-            "atomos-update-reboot@atomos-update-push-a-claim.service",
-            "atomos-update-reboot@atomos-update-push-b-claim.service",
             "sysinit.target",
             "system-atomos\\x2dupdate\\x2dpush\\x2da.slice",
         ];
@@ -1068,11 +1068,9 @@ mod tests {
                  atomos-update-fallback.timer atomos-update-fallback.service \
                  atomos-update-floor.service atomos-update-raise.service \
                  atomos-update-hardware.service atomos-update-brake-clock.service \
-                 atomos-update-receive@claim.service atomos-update-push-a.socket \
-                 atomos-update-push-b.socket atomos-update-push-a@claim.service \
-                 atomos-update-push-b@claim.service \
-                 atomos-update-reboot@atomos-update-push-a-claim.service \
-                 atomos-update-reboot@atomos-update-push-b-claim.service; do "
+                 atomos-update-reboot.service atomos-update-receive@claim.service \
+                 atomos-update-push-a.socket atomos-update-push-b.socket \
+                 atomos-update-push-a@claim.service atomos-update-push-b@claim.service; do "
             ),
             "{}",
             argv[4]

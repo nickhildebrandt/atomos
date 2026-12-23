@@ -76,30 +76,19 @@ impl Command {
 /// A closed list, as [`super::Root`] is (§12b).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outside {
-    /// It asks systemd, over its private socket, which a confined `/run`
-    /// and its address families keep from the unit: `systemctl reboot`.
-    AsksTheManager,
     /// It asks chrony whether it set the clock: `ProtectClock=` refuses even
     /// reading the kernel's state of the clock, and chronyc reaches chrony
     /// over a socket of `/run` alone.
     AsksTheClock,
-    /// It reads the firmware's variables and the ESP, which
-    /// `ProtectKernelTunables=` and the device policy keep from the unit:
-    /// whether the version that runs is marked good, or on trial.
-    ReadsTheBootLoader,
 }
 
 impl Outside {
     /// Why, in the unit, for whoever reads it there.
     fn because(self) -> &'static str {
         match self {
-            Self::AsksTheManager => "it asks systemd, which nothing in the sandbox reaches",
             Self::AsksTheClock => {
                 "it asks chrony whether it set the clock, which ProtectClock= and the sandbox's \
                  /run keep from it"
-            }
-            Self::ReadsTheBootLoader => {
-                "it reads the firmware's variables and the ESP, which the sandbox keeps from it"
             }
         }
     }
@@ -121,11 +110,11 @@ mod tests {
             plain.clone().may_fail().said("ExecStart"),
             "ExecStart=-/usr/bin/true\n"
         );
-        let outside = plain.clone().outside(Outside::AsksTheManager);
+        let outside = plain.outside(Outside::AsksTheClock);
         assert_eq!(
             outside.said("ExecCondition"),
-            "# Outside the sandbox (+): it asks systemd, which nothing in the sandbox \
-             reaches.\nExecCondition=+/usr/bin/true\n"
+            "# Outside the sandbox (+): it asks chrony whether it set the clock, which \
+             ProtectClock= and the sandbox's /run keep from it.\nExecCondition=+/usr/bin/true\n"
         );
         assert!(
             outside
@@ -133,11 +122,6 @@ mod tests {
                 .said("ExecStart")
                 .ends_with("\nExecStart=-+/usr/bin/true\n")
         );
-        for why in [Outside::AsksTheClock, Outside::ReadsTheBootLoader] {
-            let said = plain.clone().outside(why).said("ExecStart");
-            assert!(said.starts_with("# Outside the sandbox (+): it "), "{said}");
-            assert!(said.ends_with(".\nExecStart=+/usr/bin/true\n"), "{said}");
-        }
     }
 
     #[test]
