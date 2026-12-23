@@ -511,6 +511,8 @@ mod tests {
             staged(root, path, text);
         }
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
+        // The accuracy statement's list, which its rule reads: it holds no crate.
+        staged(root, "ci/accuracy.tsv", "# No crate held.\n");
         // A list of `ci/`, which the rules over a change read.
         staged(
             root,

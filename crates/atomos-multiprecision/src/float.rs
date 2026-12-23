@@ -34,6 +34,7 @@ use crate::{Float, Integer, Rational};
 impl Float {
     /// Positive zero of `precision` bits; a precision below one is one,
     /// MPFR's least.
+    /// Accuracy: exact: a zero.
     #[must_use]
     pub fn new(precision: u32) -> Self {
         Self::made(precision, FloatValue::Unsigned(0))
@@ -47,18 +48,21 @@ impl Float {
     }
 
     /// The integer, to the nearest of `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn with_integer(precision: u32, value: &Integer) -> Self {
         Self::made(precision, FloatValue::Integer(value))
     }
 
     /// The fraction, to the nearest of `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn with_rational(precision: u32, value: &Rational) -> Self {
         Self::made(precision, FloatValue::Rational(value))
     }
 
     /// \u{3c0}, to the nearest of `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn pi(precision: u32) -> Self {
         Self::made(precision, FloatValue::Pi)
@@ -66,25 +70,11 @@ impl Float {
 
     /// `2^exponent`, exact at any precision but beyond MPFR's exponent
     /// range, where it is an infinity or zero.
+    /// Accuracy: correctly rounded (nearest, ties to even): exact within the
+    /// exponent range, an infinity or zero beyond it.
     #[must_use]
     pub fn power_of_two(precision: u32, exponent: i64) -> Self {
         Self::made(precision, FloatValue::PowerOfTwo(exponent))
-    }
-
-    /// Positive infinity.
-    #[must_use]
-    pub fn infinity(precision: u32) -> Self {
-        let mut float = Self::not_a_number(precision);
-        raw::float_set_infinity(&mut float, false);
-        float
-    }
-
-    /// NaN, "not a number".
-    #[must_use]
-    pub fn nan(precision: u32) -> Self {
-        let mut float = Self::not_a_number(precision);
-        raw::float_set_not_a_number(&mut float);
-        float
     }
 
     /// The float a hexadecimal text writes, to the nearest of `precision`
@@ -92,22 +82,30 @@ impl Float {
     /// exactly at the precision it was written at. The text is an optional
     /// sign, then `@inf@` or `@nan@` of either case, or hexadecimal digits
     /// with an optional point among them and an optional exponent of
-    /// sixteen, `@` and a decimal integer.
+    /// sixteen, `@` and a decimal integer. A text of digits that are not
+    /// all zero names a finite number other than zero, and is read only
+    /// where MPFR's exponent range holds it: never as the infinity or the
+    /// zero it would round to beyond either end.
+    /// Accuracy: correctly rounded (nearest, ties to even), as `mpfr_strtofr`
+    /// reads.
     ///
     /// # Errors
     ///
-    /// The text is no such number.
+    /// [`Error::Float`]: the text is no such number. [`Error::FloatRange`]:
+    /// it names a finite number other than zero beyond the exponent range.
     pub fn read(text: &str, precision: u32) -> Result<Self, Error> {
         if !is_in_the_hexadecimal_alphabet(text) {
             return Err(Error::Float);
         }
         let written = CString::new(text).map_err(|_| Error::Float)?;
         let mut float = Self::not_a_number(precision);
-        if raw::float_read_hexadecimal(&mut float, &written) {
-            Ok(float)
-        } else {
-            Err(Error::Float)
+        if !raw::float_read_hexadecimal(&mut float, &written) {
+            return Err(Error::Float);
         }
+        if names_a_finite_nonzero_number(text) && (float.is_zero() || !float.is_finite()) {
+            return Err(Error::FloatRange);
+        }
+        Ok(float)
     }
 
     /// The text [`Float::read`] reads back to exactly this float at its
@@ -135,6 +133,8 @@ impl Float {
     }
 
     /// The same value rounded to the nearest of `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even); exact at a
+    /// precision not below its own.
     #[must_use]
     pub fn rounded(&self, precision: u32) -> Self {
         Self::made(precision, FloatValue::Float(self))
@@ -235,12 +235,15 @@ impl Float {
     }
 
     /// `|x|`.
+    /// Accuracy: correctly rounded (nearest, ties to even); exact at a
+    /// precision not below its own.
     #[must_use]
     pub fn absolute(&self, precision: u32) -> Self {
         self.applied(FloatFunction::Absolute, precision)
     }
 
     /// `\u{221a}x`; NaN below zero.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn square_root(&self, precision: u32) -> Self {
         self.applied(FloatFunction::SquareRoot, precision)
@@ -248,6 +251,7 @@ impl Float {
 
     /// The real `degree`-th root, of the radicand's sign for an odd degree;
     /// NaN of a negative radicand for an even one, and for degree zero.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn root(&self, degree: u32, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
@@ -256,30 +260,63 @@ impl Float {
     }
 
     /// `e^x`.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn exponential(&self, precision: u32) -> Self {
         self.applied(FloatFunction::Exponential, precision)
     }
 
     /// `ln x`; NaN below zero, negative infinity at zero.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn natural_logarithm(&self, precision: u32) -> Self {
         self.applied(FloatFunction::NaturalLogarithm, precision)
     }
 
     /// `log\u{2082} x`.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn binary_logarithm(&self, precision: u32) -> Self {
         self.applied(FloatFunction::BinaryLogarithm, precision)
     }
 
+    /// `log\u{2081}\u{2080} x`; exact where `x` is a power of ten whose
+    /// exponent the precision holds, as MPFR proves before its loop.
+    /// Accuracy: correctly rounded (nearest, ties to even).
+    #[must_use]
+    pub fn decimal_logarithm(&self, precision: u32) -> Self {
+        self.applied(FloatFunction::DecimalLogarithm, precision)
+    }
+
+    /// `ln(1 + x)`, without first rounding `1 + x`: of an `x` near zero
+    /// as accurate as of any other.
+    /// Accuracy: correctly rounded (nearest, ties to even).
+    #[must_use]
+    pub fn logarithm_of_one_plus(&self, precision: u32) -> Self {
+        self.applied(FloatFunction::LogarithmOfOnePlus, precision)
+    }
+
+    /// Whether this float, an approximation within
+    /// `2^(exponent - error)` of a value -- its error of either sign,
+    /// `exponent` its own [`Float::exponent`] -- decides that value's
+    /// rounding to the nearest of `precision` bits, ties to even: Ziv's
+    /// test (`mpfr_can_round`), which every loop of MPFR's own functions
+    /// ends on. Never for zero, an infinity or NaN, which say nothing of
+    /// a value beside them.
+    #[must_use]
+    pub fn decides_rounding(&self, error: i64, precision: u32) -> bool {
+        raw::float_can_round(self, error, precision)
+    }
+
     /// `\u{393}(x)`; NaN at a negative integer.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn gamma(&self, precision: u32) -> Self {
         self.applied(FloatFunction::Gamma, precision)
     }
 
     /// `ln |\u{393}(x)|`; positive infinity at a pole.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn logarithm_of_absolute_gamma(&self, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
@@ -288,30 +325,39 @@ impl Float {
     }
 
     /// The greatest integer not above it.
+    /// Accuracy: correctly rounded (nearest, ties to even): the integer
+    /// rounded to the precision, exact where it holds it.
     #[must_use]
     pub fn floor(&self, precision: u32) -> Self {
         self.applied(FloatFunction::Floor, precision)
     }
 
     /// The least integer not below it.
+    /// Accuracy: correctly rounded (nearest, ties to even): the integer
+    /// rounded to the precision, exact where it holds it.
     #[must_use]
     pub fn ceiling(&self, precision: u32) -> Self {
         self.applied(FloatFunction::Ceiling, precision)
     }
 
     /// The nearest integer, a half away from zero.
+    /// Accuracy: correctly rounded (nearest, ties to even): the integer
+    /// rounded to the precision, exact where it holds it.
     #[must_use]
     pub fn nearest_integer(&self, precision: u32) -> Self {
         self.applied(FloatFunction::NearestInteger, precision)
     }
 
     /// The integer part, toward zero.
+    /// Accuracy: correctly rounded (nearest, ties to even): the integer
+    /// rounded to the precision, exact where it holds it.
     #[must_use]
     pub fn truncation(&self, precision: u32) -> Self {
         self.applied(FloatFunction::Truncation, precision)
     }
 
     /// What is left of it after its integer part, of its sign.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn fractional_part(&self, precision: u32) -> Self {
         self.applied(FloatFunction::FractionalPart, precision)
@@ -325,42 +371,50 @@ impl Float {
     }
 
     /// `x + y`.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn sum(&self, other: &Self, precision: u32) -> Self {
         self.combined(FloatOperation::Sum, other, precision)
     }
 
     /// `x - y`.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn difference(&self, other: &Self, precision: u32) -> Self {
         self.combined(FloatOperation::Difference, other, precision)
     }
 
     /// `x \u{d7} y`.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn product(&self, other: &Self, precision: u32) -> Self {
         self.combined(FloatOperation::Product, other, precision)
     }
 
     /// `x \u{f7} y`; an infinity or NaN for a zero `y`.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn quotient(&self, other: &Self, precision: u32) -> Self {
         self.combined(FloatOperation::Quotient, other, precision)
     }
 
     /// `1 \u{f7} x`.
+    /// Accuracy: correctly rounded (nearest, ties to even): one quotient of an
+    /// exact one.
     #[must_use]
     pub fn reciprocal(&self, precision: u32) -> Self {
         Self::from(1u32).quotient(self, precision)
     }
 
     /// `x^y`, as ISO C's `pow` treats the special values.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn power(&self, exponent: &Self, precision: u32) -> Self {
         self.combined(FloatOperation::Power, exponent, precision)
     }
 
     /// `x^n` for an integer `n`.
+    /// Accuracy: correctly rounded (nearest, ties to even).
     #[must_use]
     pub fn power_by_integer(&self, exponent: i64, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
@@ -370,6 +424,8 @@ impl Float {
 
     /// `x \u{d7} 2^exponent`: exact at the float's own precision, but
     /// beyond MPFR's exponent range.
+    /// Accuracy: correctly rounded (nearest, ties to even); exact at a
+    /// precision not below its own within the exponent range.
     #[must_use]
     pub fn scaled_by_power_of_two(&self, exponent: i64, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
@@ -391,6 +447,16 @@ fn is_in_the_hexadecimal_alphabet(text: &str) -> bool {
         || text
             .bytes()
             .all(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'.' | b'@' | b'+' | b'-'))
+}
+
+/// Whether a text MPFR read whole names a finite number other than zero:
+/// a digit other than zero before its exponent's `@`. A special value,
+/// `@inf@` or `@nan@`, begins with its `@` and has no such digit.
+fn names_a_finite_nonzero_number(text: &str) -> bool {
+    let significand = text.split('@').next().unwrap_or_default();
+    significand
+        .bytes()
+        .any(|byte| byte.is_ascii_hexdigit() && byte != b'0')
 }
 
 impl fmt::Debug for Float {
