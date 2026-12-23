@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # atomos's one Unicode version, which the General Category table is
 # generated for and held to as it is built.

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # A refusal, a library's error, said once (§5d rule 22).
 thiserror = { workspace = true }

@@ -40,6 +40,7 @@ mod desktop;
 mod digests;
 mod direction;
 pub mod documents;
+pub mod domains;
 mod errors;
 mod form;
 pub mod generated;
@@ -371,6 +372,7 @@ pub const RULES: &[Rule] = &[
     direction::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
+    domains::DECLARED,
     licences::RULE,
     form::MANIFESTS,
     form::ROOTS,
@@ -593,6 +595,7 @@ mod tests {
                 "\u{a7}5 direction",
                 "\u{a7}5d.1",
                 "\u{a7}5d.2",
+                "\u{a7}5d.2 domain",
                 "\u{a7}11",
                 "C-CRYPTO-1",
                 "C-CRYPTO-2"
