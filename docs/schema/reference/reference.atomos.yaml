@@ -28,7 +28,8 @@ variables:
     # `yaml`: the output read as YAML, a table or a list. Default: text.
     parse: yaml
 
-# For a human reader, on one line: the image's PRETTY_NAME. Default: none.
+# For a human reader, on one line: the machine's name for a person,
+# PRETTY_HOSTNAME in /etc/machine-info. Default: none.
 description: "Reference gateway {{ release }} ({{ revision }}), its intranet on port {{ listen.port }}"
 
 # The machine's own -- its host name is its entry's, its clock and country its

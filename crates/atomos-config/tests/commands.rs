@@ -34,6 +34,7 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("findmnt", "util-linux"),
     ("getent", "libc-bin"),
     ("grep", "grep"),
+    ("hostnamectl", "systemd"),
     ("ip", "iproute2"),
     ("iw", "iw"),
     ("journalctl", "systemd"),
@@ -43,6 +44,9 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("nmcli", "network-manager"),
     ("passwd", "passwd"),
     ("ping", "iputils-ping"),
+    // A terminal for agetty, which shows the console's login only on one
+    // (`identity:issue`, M24.56): Debian's essential `bsdutils`.
+    ("script", "bsdutils"),
     ("sh", "dash"),
     ("su", "util-linux"),
     ("sysctl", "procps"),

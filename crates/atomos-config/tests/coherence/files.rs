@@ -89,8 +89,8 @@ fn an_ordinary_file_copy_is_accepted() {
         files:
           - from: ./motd
             to: /etc/motd
-          - from: ./issue
-            to: /etc/issue
+          - from: ./notice.issue
+            to: /etc/issue.d/notice.issue
             mode: \"0644\"
             owner: root
             group: root
@@ -106,10 +106,23 @@ fn every_generated_path_is_recognised() {
         ("/etc/localtime", "timezone"),
         ("/etc/default/keyboard", "keyboard"),
         ("/etc/locale.conf", "locale"),
+        ("/usr/lib/os-release", "name"),
+        ("/etc/os-release", "name"),
     ] {
         let c = expect_contradiction(&format!("files:\n  - from: ./f\n    to: {to}\n"));
         assert!(c.problem.contains(field), "for {to}: {}", c.problem);
     }
+}
+
+#[test]
+fn the_machine_s_name_for_a_person_is_the_description_s_where_there_is_one() {
+    // M24.56: `description` writes /etc/machine-info, and a copy there is a
+    // second answer; without one, nothing writes it and a copy is the only.
+    let c = expect_contradiction(
+        "description: The office's gateway\nfiles:\n  - from: ./f\n    to: /etc/machine-info\n",
+    );
+    assert!(c.problem.contains("description"), "{}", c.problem);
+    accepts("files:\n  - from: ./f\n    to: /etc/machine-info\n");
 }
 
 #[test]

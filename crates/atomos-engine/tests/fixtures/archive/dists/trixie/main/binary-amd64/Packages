@@ -21,8 +21,8 @@ Installed-Size: 1
 Description: base-files, for a build that reaches no network
  Made by make-fixtures.sh beside it.
 Filename: pool/main/b/base-files/base-files_13.8_amd64.deb
-Size: 1064
-SHA256: 218fa03a39c5f13b00adb4649be6f55824d331a640ba824d8ca5595cf941aab5
+Size: 1116
+SHA256: 7485e5f26dd8159cf918d9c3f95f5eab4bebf78720316b32b010441e316170b8
 
 Package: busybox
 Version: 1:1.37.0-6
