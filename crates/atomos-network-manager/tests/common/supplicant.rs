@@ -153,7 +153,8 @@ pub(crate) enum Order {
     Return,
     /// Scans refused as already running.
     Busy(bool),
-    /// A signal sent as it is.
+    /// A signal sent as it is, and routed by the bus once the order is
+    /// carried out ([`routed`]).
     Send(Box<Message>),
     /// The card unplugged (its interface removed, and none made for it
     /// until it is back) or plugged in again.
@@ -274,6 +275,8 @@ impl Card for TestCard {
 
 /// The simulated supplicant, running.
 pub(crate) struct Simulated {
+    /// The unique name its connection was given.
+    pub(crate) name: String,
     orders: Sender<(Order, Sender<()>)>,
     /// What it was asked.
     pub(crate) asked: Arc<Mutex<Asked>>,
@@ -299,6 +302,7 @@ impl Simulated {
                 .expect("the supplicant's name"),
             1
         );
+        let name = connection.unique_name().to_string();
         let (orders, received) = mpsc::channel();
         let asked = Arc::new(Mutex::new(Asked::default()));
         let cycles = Arc::new(Mutex::new(0));
@@ -320,6 +324,7 @@ impl Simulated {
         };
         let thread = std::thread::spawn(move || state.serve(&received));
         Self {
+            name,
             orders,
             asked,
             cycles,
@@ -359,6 +364,17 @@ impl Simulated {
     /// The calls it was asked of `member`.
     pub(crate) fn asked_of(&self, member: &str) -> Vec<Vec<Value>> {
         self.asked.lock().expect("the record").of(member)
+    }
+
+    /// The method of each call it was asked, in order.
+    pub(crate) fn members(&self) -> Vec<String> {
+        self.asked
+            .lock()
+            .expect("the record")
+            .calls
+            .iter()
+            .map(|(member, _)| member.clone())
+            .collect()
     }
 }
 
@@ -440,14 +456,7 @@ impl World {
                 self.interface = false;
                 self.known.clear();
                 self.networks.clear();
-                let release = Message::method_call("/org/freedesktop/DBus", "ReleaseName")
-                    .and_then(|call| call.with_interface("org.freedesktop.DBus"))
-                    .and_then(|call| call.with_destination("org.freedesktop.DBus"))
-                    .and_then(|call| call.with_body(vec![SERVICE.into()]))
-                    .expect("a call");
-                self.connection
-                    .call(&release, PATIENCE)
-                    .expect("the name given up");
+                released(&mut self.connection);
             }
             Order::Return => {
                 self.connection
@@ -459,11 +468,7 @@ impl World {
                     .expect("the name taken again");
             }
             Order::Busy(busy) => self.busy = busy,
-            Order::Send(signal) => {
-                self.connection
-                    .send(&signal, PATIENCE)
-                    .expect("a signal sent");
-            }
+            Order::Send(signal) => routed(&mut self.connection, &signal),
             Order::Unplug(unplugged) => {
                 self.unplugged = unplugged;
                 if unplugged {
@@ -839,6 +844,34 @@ fn set(call: &Message, body: &[Value]) -> Message {
             "no such property",
         )
     }
+}
+
+/// `message` sent on `connection`, and routed by the bus once this
+/// returns: the bus answers a call of its own made after it. The broker
+/// handles each connection's messages in the order they come, on its one
+/// thread, and queues each receiver's in the order it handled them
+/// (`atomos_bus::event_loop`, `atomos_bus::broker::outbox`), so a message
+/// another connection sends after this returns reaches a receiver of both
+/// after this one -- the order a test of who is heard sets, rather than
+/// the order the bus happens to read two sockets in.
+pub(crate) fn routed(connection: &mut Connection, message: &Message) {
+    connection.send(message, PATIENCE).expect("a message sent");
+    connection
+        .name_owner(SERVICE, PATIENCE)
+        .expect("the bus's answer after it");
+}
+
+/// The supplicant's name given up by `connection`, which holds it, once
+/// this returns: the bus said so to everyone before it answered.
+pub(crate) fn released(connection: &mut Connection) {
+    let release = Message::method_call("/org/freedesktop/DBus", "ReleaseName")
+        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+        .and_then(|call| call.with_body(vec![SERVICE.into()]))
+        .expect("a call");
+    connection
+        .call(&release, PATIENCE)
+        .expect("the name given up");
 }
 
 /// `call` answered with `values`.
