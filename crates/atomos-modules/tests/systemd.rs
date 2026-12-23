@@ -9,6 +9,7 @@
 
 mod common;
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Content, Rootfs};
@@ -1498,6 +1499,7 @@ fn keygen_changed() -> Changed<'static> {
     Changed {
         unit: "sshd-keygen.service",
         name: "20-atomos-test",
+        slice: Some(Layer::Agent),
         because: &["Made otherwise.", "", "And handed over."],
         description: Some("Make it, 100% sure"),
         requires: &["atomos-keyring.service"],
@@ -1558,6 +1560,8 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "Wants=atomos-keyring.service",
             "After=atomos-keyring.service",
             "[Service]",
+            // Where it stands (decision 0152), first.
+            "Slice=base-agent.slice",
             // Each run before the command, which none resets.
             "ExecStartPre=/usr/lib/atomos/atomos-keyring ready k",
             // The package's command reset first: a drop-in's is otherwise
@@ -1578,6 +1582,7 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
 #[test]
 fn a_change_of_one_part_writes_that_part_alone() {
     let written = changed(&Changed {
+        slice: None,
         description: None,
         requires: &[],
         after: &[],
@@ -1600,6 +1605,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
     );
     // And one of the description alone has no service part at all.
     let written = changed(&Changed {
+        slice: None,
         requires: &[],
         after: &[],
         bound_to: &[],
@@ -1618,6 +1624,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
     assert!(!written.contains("[Service]"), "{written}");
     // And one that only requires has a unit part that says so.
     let written = changed(&Changed {
+        slice: None,
         description: None,
         after: &[],
         bound_to: &[],
@@ -1644,6 +1651,7 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
     // Kea speaks to Unbound's control socket, which Unbound gives its group:
     // the group is the whole of the change, and a service part says it.
     let written = changed(&Changed {
+        slice: None,
         description: None,
         requires: &[],
         after: &[],
@@ -1723,6 +1731,14 @@ fn a_binding_or_a_command_before_that_a_change_cannot_say_is_refused() {
                 ..keygen_changed()
             },
             "is not a unit's name",
+        ),
+        // A slice is a service's (`[Service]`), never a socket's here.
+        (
+            Changed {
+                unit: "sshd-keygen.socket",
+                ..keygen_changed()
+            },
+            "a layer said of no service",
         ),
         (
             Changed {

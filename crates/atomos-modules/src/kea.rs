@@ -72,6 +72,7 @@ use std::fmt::Write as _;
 use atomos_config::expectations::{
     NEVER_GIVEN, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
 };
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -336,6 +337,7 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
             kea_unit(network).trim_end_matches(".service"),
             format!("Hand addresses out on {network}"),
         )
+        .in_layer(Layer::Network)
         .reaching(systemd::Network::Link)
     }
 }
@@ -376,6 +378,7 @@ fn naming() -> systemd::Service {
             NAMING,
             "Tell the resolver the names of the addresses DHCP hands out",
         )
+        .in_layer(Layer::Network)
     }
 }
 

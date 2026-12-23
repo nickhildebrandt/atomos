@@ -42,6 +42,7 @@
 //! ships for the target, beside the keyring, and the build puts it into the
 //! image with the vault it needs.
 
+use atomos_config::layers::Layer;
 use atomos_config::project::Trust;
 use atomos_config::schema::journal::GROUP;
 use atomos_config::schema::telemetry::{AUTHORITY, PROGRAM, UNIT, entry};
@@ -136,6 +137,7 @@ fn unit(journal: &str) -> Service {
             UNIT.trim_end_matches(".service"),
             "Ship the machine's journal to the project's telemetry receiver",
         )
+        .in_layer(Layer::Agent)
         .running(&[PROGRAM, "ship-journal"])
         .reaching(Network::Internet)
         .wanted_by("multi-user.target")

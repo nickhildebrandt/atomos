@@ -81,6 +81,7 @@
 //!   `atomos-time` as every program of atomos's that asks the world over TLS
 //!   is, in a drop-in of the test's over its unit (`SSL_CERT_DIR`).
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::time::{
     ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, PROGRAM, SAVED_TIME, SERVER_ACCOUNT, SERVER_TABLE,
@@ -437,6 +438,7 @@ fn steerer(places: &Context) -> Service {
             STEERER_UNIT.trim_end_matches(".service"),
             "Set the clock as the time service asks, within the image's bounds",
         )
+        .in_layer(Layer::Clock)
         .running(&[PROGRAM, "steer"])
         .reaching(Network::Unix)
     }
@@ -492,6 +494,7 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
             SYNCHRONISER_UNIT.trim_end_matches(".service"),
             "Keep the clock over NTS from servers that prove who they are",
         )
+        .in_layer(Layer::Network)
         .running(&[PROGRAM, "synchronise"])
         .reaching(Network::Internet)
         .wanted_by("multi-user.target")
@@ -534,6 +537,7 @@ fn waiter() -> Service {
             WAITER_UNIT.trim_end_matches(".service"),
             "Wait until the kernel says the clock is set",
         )
+        .in_layer(Layer::Network)
         .running(&[PROGRAM, "wait", WAITED])
         .wanted_by("multi-user.target")
     }
@@ -591,6 +595,7 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
             SERVER_UNIT.trim_end_matches(".service"),
             "Serve the clock over NTS and NTP to the networks this machine runs",
         )
+        .in_layer(Layer::Network)
         .running(&[PROGRAM, "serve"])
         .reaching(Network::Unix)
         .wanted_by("multi-user.target")
