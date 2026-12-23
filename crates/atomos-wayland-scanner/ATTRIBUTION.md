@@ -9,9 +9,10 @@ restructured and held to atomos's standard, as roadmap row M22.74 and the
 owner's decision of 2026-12-21 record. It is atomos code: held to every
 rule of atomos's own, not offered back, and not kept compatible with
 wayland-scanner. Its upstream is watched all the same, as decision 0125
-watches adopted code (`ci/adopted.tsv`, `ci/adopted.py`): the code follows
-wayland-scanner 0.31.11, read on 2026-12-21, and a later release that
-changes a file named below fails the `deps` stage until it is read.
+watches adopted code (`ci/adopted.tsv`, `cargo xtask adopted`, `ci/adopted.py
+watch`): the code follows wayland-scanner 0.31.11, read on 2026-12-21, and a
+later release that changes a file named below is a dated work item until it
+is read.
 
 ## Licence
 

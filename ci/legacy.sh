@@ -509,6 +509,11 @@ BREAKERS=(
     "check_machine_figures|breaker_machine_figures_no_base|ATOMOS_AFFECTED_BASE=nowhere|the base nowhere is no commit"
     "check_machine_figures|breaker_machine_figures_moved|-|ci/coverage-machines.tsv is not there"
     "check_manual|breaker_manual_moved|-|manual/book.toml is not there"
+    "check_adopted|breaker_adopted_unattributed|-|upstream's src/a.rs is kept and crates/atomos-a/ATTRIBUTION.md does not name it"
+    "check_adopted_advisories|breaker_adopted_advisory|-|crates/atomos-a follows upstream 1.0.0, which RUSTSEC-2099-0001 names"
+    "check_adopted_advisories|breaker_adopted_no_database|-|the driver's adopted advisories could not read what it judges"
+    "check_adopted_advisories|breaker_adopted_row_unlanded|-|ci/adopted-advisories.tsv's row for RUSTSEC-2099-0001 and crates/atomos-a does not hold: 0123456789abcdef0123456789abcdef01234567 is no commit of this history"
+    "check_adopted_advisories|breaker_adopted_row_followed|-|ci/adopted-advisories.tsv's row for RUSTSEC-2099-0001 and crates/atomos-a does not hold: crates/atomos-a follows upstream's src/a.rs"
     "check_manual_in_a_browser|breaker_manual_browser_unbuilt|-|target/manual/check/first is not there"
     "check_manual_in_a_browser|breaker_manual_browser_stale|-|was built before this run's check, which built nothing"
     "check_sockets_out_of_reach|breaker_sockets_within_reach|LC_ALL=C|a socket's address holds a path below it"
@@ -565,7 +570,7 @@ ask_breakers() {
 # check whose helper asks its own FIXED cases is here all the same: its
 # shell half -- the call, and the reading of what was said -- has none.
 AWAITING_BREAKERS=(
-    check_adopted check_allow_comments check_anyhow check_attributes
+    check_allow_comments check_anyhow check_attributes
     check_bounded_programs check_build_sweep check_cache_epoch check_core_paths
     check_cryptography_dependents check_data_places
     check_desktop_conformance check_documented_examples
@@ -7379,65 +7384,173 @@ stage_clippy() {
 # Stage: deps — the adopted code, until it is ported
 # ---------------------------------------------------------------------------
 
-# Adopted code (decision 0125): another project's code taken into a crate of
-# atomos's own, held to the whole standard and compatible with nothing
-# upstream -- but watched, so that a fix upstream makes is never missed.
-# ci/adopted.py holds the list to itself offline, asks crates.io for every
-# release after the version followed and fails on one that changes a file the
-# code follows, until it is read and the version followed moved on; cargo
-# audit says every advisory against the version followed. crates.io out of
-# reach fails the stage: a watch that passes on an outage watches nothing.
+# Adopted code (decision 0125, changed 2026-12-22): another project's code
+# taken into a crate of atomos's own, held to the whole standard and
+# compatible with nothing upstream -- but watched, so that a fix upstream
+# makes is never missed. The stage judges the tree as it records itself, and
+# offline, so that a tree read against the same advisory snapshot has the
+# same verdict on any day. The driver judges both, a job of its own
+# (crates/atomos-ci/src/adopted.rs, decision 0200: a new check is written in
+# Rust), which asks nothing of the network: the record held to itself (this
+# check), and the advisories against the versions followed
+# (check_adopted_advisories). A new upstream release is no failure of the
+# tree: ci/adopted.py watch, a scheduled job outside the stages, makes it a
+# dated work item.
 check_adopted() {
-    have_python "the adopted code" || return
-    local mode said kind text status
-    for mode in check watch; do
-        status=0
-        # Bounded whole: the watch asks crates.io once for the index and once
-        # for each release after the one followed.
-        said="$(timeout 600 python3 -I "$REPO_ROOT/ci/adopted.py" "$mode" "$REPO_ROOT")" || status=$?
-        if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
-            fail "ci/adopted.py $mode could not read the adopted code or ask crates.io within 600 s (exit $status; decision 0125); its error is above"
-            continue
-        fi
-        while IFS=$'\t' read -r kind text; do
-            case "$kind" in
-                FAIL)
-                    fail "$text (decision 0125)"
-                    action "read what upstream changed in each file named, take over what matters into the adopting crate, then write the release's version and checksum into ci/adopted.tsv and run python3 -I ci/adopted.py record . <crate>-<version>.crate" ;;
-                NOTE) note "$text" ;;
-            esac
-        done <<<"$said"
-        if [ "$status" -eq 1 ] && ! grep -q '^FAIL' <<<"$said"; then
-            fail "ci/adopted.py $mode ended in failure and said no finding (decision 0125)"
-        fi
-    done
-    local lock home index name
+    ask_breakers check_adopted || return
+    local said status=0
+    said="$("$ATOMOS_CI_DRIVER" adopted check "$REPO_ROOT")" || status=$?
+    adopted_findings check "$status" "$said" \
+        "make ci/adopted.tsv, ci/adopted/<upstream>.sha256 and the crate's ATTRIBUTION.md say the same version and files: python3 -I ci/adopted.py record . <crate>-<version>.crate"
+}
+
+# The advisories against the versions adopted code follows (decision 0125
+# §6, changed 2026-12-22), read from the run's advisory snapshot by cargo
+# audit, offline: --no-fetch reads the copy as it is, and a version followed
+# that upstream yanked is read from crates.io's index entries the snapshot's
+# refresh keeps (atomos_ci::snapshot::adopted) -- the same verdict for the
+# same snapshot on any day; the watch makes it an urgent work item besides. A vulnerability or an unsound
+# advisory fails at once, unless a row of ci/adopted-advisories.tsv says how
+# it was read and holds: its fix taken over in a commit of this history that
+# changes the adopting crate, or its file not among those the crate follows.
+# An unmaintained advisory or a notice is said, not failed: adopted code is
+# atomos's own and maintained here. The tool is asked for before the
+# breakers, which without it could only say that the check cannot fail.
+check_adopted_advisories() {
+    if ! command -v cargo-audit >/dev/null 2>&1; then
+        skip "cargo audit (the versions adopted code follows): cargo-audit is not installed"
+        return
+    fi
+    ask_breakers check_adopted_advisories || return
+    if [ -z "$ADVISORY_DB" ]; then
+        note "the advisories against adopted code: not judged, the advisory snapshot is not current"
+        return
+    fi
+    local said status=0 revision lock report home index name
+    if revision="$(git -C "$ADVISORY_DB" log -1 --format='%H of %cs' 2>/dev/null)"; then
+        note "the advisories against adopted code read from $ADVISORY_DB at $revision"
+    else
+        note "the advisories against adopted code read from $ADVISORY_DB, no Git checkout: its revision unknown"
+    fi
     lock="$(mktemp)"
-    if python3 -I "$REPO_ROOT/ci/adopted.py" lock "$REPO_ROOT" >"$lock"; then
+    report="$(mktemp)"
+    if "$ATOMOS_CI_DRIVER" adopted lock "$REPO_ROOT" >"$lock"; then
         # The yanked check reads crates.io's index entries of these crates,
-        # which no fetch of the workspace's brings: those the advisory
-        # snapshot's refresh keeps (atomos_ci::snapshot::adopted, atomos-index),
-        # linked into a cargo home of this run's own, where cargo audit takes
-        # its lock -- read-only, the same for every user of the machine.
+        # which no fetch of the workspace's brings: those the snapshot's
+        # refresh keeps (atomos-index), linked into a cargo home of this
+        # run's own, where cargo audit takes its lock -- read-only, the same
+        # for every user of the machine.
         home="$(mktemp -d)"
         index="${ADVISORY_DB%/*}/atomos-index/registry"
-        if [ -n "$ADVISORY_DB" ] && [ -d "$index" ]; then
+        if [ -d "$index" ]; then
             ln -s "$index" "$home/registry"
             while read -r name; do
                 compgen -G "$index/index/*/.cache/*/*/$name" >/dev/null \
                     || compgen -G "$index/index/*/.cache/*/$name" >/dev/null \
                     || note "the advisory snapshot keeps no index entry of $name: its yanked versions are not judged; the refresh of the snapshot's owner keeps it once given this checkout (cargo xtask schedule run advisory-snapshot ., as that user; a gate host does so before a gate)"
             done < <(sed -n 's/^name = "\(.*\)"$/\1/p' "$lock")
-        elif [ -n "$ADVISORY_DB" ]; then
+        else
             note "the advisory snapshot keeps no index entries: the yanked versions adopted code may follow are not judged; cargo xtask schedule run advisory-snapshot ., run by the snapshot's owner, keeps them"
         fi
-        CARGO_HOME="$home" audited "cargo audit (the versions adopted code follows)" --file "$lock" \
-            --deny warnings || true
-        rm -rf "$home"
+        # Its exit says only whether it found any, and its error goes above:
+        # what it found, and a report it could not write, the driver reads.
+        # Bounded: it reads a directory of some thousand files and asks
+        # nothing of the network, in about a second.
+        CARGO_HOME="$home" timeout 600 cargo audit --db "$ADVISORY_DB" --no-fetch --deny warnings --json \
+            --file "$lock" >"$report" || true
+        rm -rf -- "$home"
+        said="$("$ATOMOS_CI_DRIVER" adopted advisories "$REPO_ROOT" "$report")" || status=$?
+        adopted_findings advisories "$status" "$said" \
+            "take the advisory's fix over into the adopting crate and follow a patched release (ci/adopted.tsv, python3 -I ci/adopted.py record . <crate>-<version>.crate), or record in ci/adopted-advisories.tsv the commit that took the fix over or the upstream file the crate does not follow"
     else
-        fail "ci/adopted.py could not write the versions adopted code follows (decision 0125)"
+        fail "the driver's adopted lock could not write the versions adopted code follows (decision 0125); its error is above"
     fi
-    rm -f "$lock"
+    rm -f -- "$lock" "$report"
+}
+
+# What the driver's `adopted <mode>` said, exiting <status>: each FAIL line a
+# finding with <action>, each NOTE a note. 1 is findings said; anything else
+# but 0 -- a record or a report it could not read, a usage error -- is a job
+# that could not judge, and a 1 with no FAIL line is no pass either.
+adopted_findings() {
+    local mode="$1" status="$2" said="$3" act="$4" kind text
+    if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+        fail "the driver's adopted $mode could not read what it judges (exit $status; decision 0125); its error is above"
+        return
+    fi
+    while IFS=$'\t' read -r kind text; do
+        case "$kind" in
+            FAIL) fail "$text (decision 0125)"; action "$act" ;;
+            NOTE) note "$text" ;;
+        esac
+    done <<<"$said"
+    if [ "$status" -eq 1 ] && ! grep -q '^FAIL' <<<"$said"; then
+        fail "the driver's adopted $mode ended in failure and said no finding (decision 0125)"
+    fi
+}
+
+# The adopted-code breakers' tree: crates/atomos-a adopting src/a.rs of a
+# crate named upstream, at 1.0.0, recorded whole -- <attributed> what its
+# ATTRIBUTION.md names -- with <rows> as ci/adopted-advisories.tsv's lines,
+# and the run's advisory snapshot a directory of the tree's own, holding
+# <advisory>'s text as crates/upstream/RUSTSEC-2099-0001.md where one is
+# given. The toolchain's file, so that cargo is the pinned one.
+adopted_breakers_tree() {
+    local root="$1" attributed="$2" advisory="${3:-}" rows="${4:-}"
+    mkdir -p "$root/ci/adopted" "$root/crates/atomos-a" "$root/advisory-db/crates/upstream"
+    cp "$PIPELINE_ROOT/rust-toolchain.toml" "$root/"
+    printf 'crates/atomos-a\tupstream\t1.0.0\t1.0.0\t%064d\n' 0 >"$root/ci/adopted.tsv"
+    printf '%064d  src/a.rs\n' 1 >"$root/ci/adopted/upstream.sha256"
+    printf '# Attribution\n\nFrom upstream 1.0.0: %s.\n' "$attributed" >"$root/crates/atomos-a/ATTRIBUTION.md"
+    printf '%s' "$rows" >"$root/ci/adopted-advisories.tsv"
+    [ -z "$advisory" ] || printf '%s\n' "$advisory" >"$root/advisory-db/crates/upstream/RUSTSEC-2099-0001.md"
+    ADVISORY_DB="$root/advisory-db"
+}
+# The planted advisory: a vulnerability of upstream before 1.0.1.
+ADOPTED_PLANTED_ADVISORY='```toml
+[advisory]
+id = "RUSTSEC-2099-0001"
+package = "upstream"
+date = "2026-12-22"
+url = "https://rustsec.org/"
+
+[versions]
+patched = [">= 1.0.1"]
+```
+
+# A planted advisory'
+# A kept file the crate's ATTRIBUTION.md does not name: the record
+# disagrees with itself.
+breaker_adopted_unattributed() {
+    adopted_breakers_tree "$1" '`src/b.rs`'
+    check_adopted
+}
+# An advisory against the version followed, in the snapshot the stage read
+# -- offline, the record otherwise whole.
+breaker_adopted_advisory() {
+    adopted_breakers_tree "$1" '`src/a.rs`' "$ADOPTED_PLANTED_ADVISORY"
+    check_adopted_advisories
+}
+# No advisory database where the snapshot says: the advisories could not be
+# read, which is no pass.
+breaker_adopted_no_database() {
+    adopted_breakers_tree "$1" '`src/a.rs`'
+    rm -r -- "$1/advisory-db"
+    check_adopted_advisories
+}
+# A row that says the fix was taken over in a commit this history does not
+# hold: no ignore by a row's word alone.
+breaker_adopted_row_unlanded() {
+    adopted_breakers_tree "$1" '`src/a.rs`' "$ADOPTED_PLANTED_ADVISORY" \
+        $'RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\ttaken\t1.0.1\t0123456789abcdef0123456789abcdef01234567\tthe length checked as 1.0.1 does\n'
+    check_adopted_advisories
+}
+# A row that says the advisory's file is not in the copy, naming a file the
+# crate follows.
+breaker_adopted_row_followed() {
+    adopted_breakers_tree "$1" '`src/a.rs`' "$ADOPTED_PLANTED_ADVISORY" \
+        $'RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\tabsent\tsrc/a.rs\t-\tthe trim left the function out\n'
+    check_adopted_advisories
 }
 
 # The local advisory snapshot the adopted code's audit reads (Q-625, the
@@ -7447,21 +7560,12 @@ check_adopted() {
 # and the audit does not run, the deps stage's own audit job saying why.
 ADVISORY_DB="${ATOMOS_CI_ADVISORY_DB:-}"
 
-# `cargo audit` of what its arguments name, against the snapshot alone.
-audited() {
-    local what="$1"; shift
-    if [ -z "$ADVISORY_DB" ]; then
-        note "$what: not run, the advisory snapshot is not current"
-        return 1
-    fi
-    cargo_step "$what" cargo-audit cargo audit --no-fetch --db "$ADVISORY_DB" "$@"
-}
-
 # The deps stage is the driver's (atomos_ci::deps, decision 0200's slice
-# CI-4); the adopted code's watch stays here until it is ported with the
-# watch's offline form (decision 0125 §6, adoptedwatch).
+# CI-4); adopted code's record and its advisories, judged offline by the
+# driver's own `adopted` job (decision 0125 §6), are asked from here.
 stage_deps() {
     check_adopted
+    check_adopted_advisories
 }
 
 # The breakers of the checks that read a place the tree may move (D8): each
