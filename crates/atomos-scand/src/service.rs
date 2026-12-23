@@ -2,7 +2,7 @@
 
 //! What the service answers (decision 0224): the scanners found, what one
 //! can do, a scan streamed page by page, and a key confirmed -- each call
-//! of `org.atomos.Scanner` made into the eSCL a scanner speaks, and each
+//! of `de.ts13.atomos.Scanner` made into the eSCL a scanner speaks, and each
 //! failure into the error the interface names for it.
 //!
 //! - **One owner** (SC-19): a scanner scans for one connection at a time.
@@ -1216,7 +1216,7 @@ mod tests {
             let reply = refusal.reply();
             assert_eq!(
                 reply.error.as_deref(),
-                Some(format!("org.atomos.Scanner.{name}").as_str())
+                Some(format!("de.ts13.atomos.Scanner.{name}").as_str())
             );
             assert_eq!(serde_json::Value::Object(reply.parameters), parameters);
             // Every error is the interface's own.

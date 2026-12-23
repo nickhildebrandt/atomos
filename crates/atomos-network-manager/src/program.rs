@@ -75,9 +75,10 @@ pub const CONTAINER: &str = "/run/systemd/container";
 /// What exists while udev has events to handle (`udev_queue_is_empty`).
 pub const UDEV_QUEUE: &str = "/run/udev/queue";
 
-/// The model's socket, `org.atomos.NetworkManager` (research section 4.7),
+/// The model's socket, `de.ts13.atomos.NetworkManager` (research section 4.7),
 /// in the service's runtime directory.
-pub const SOCKET: &str = "/run/atomos-network-manager/org.atomos.NetworkManager";
+pub const SOCKET: &str =
+    atomos_namespace::varlink_socket!("atomos-network-manager", "NetworkManager");
 
 /// The machine's accounts.
 pub const PASSWD: &str = "/etc/passwd";

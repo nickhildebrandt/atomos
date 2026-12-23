@@ -2,7 +2,7 @@
 # what each can do, and scans, each page handed over as a descriptor the
 # app reads to its end. Only this service speaks to a scanner; an app never
 # opens a device or a scanner's address (rulebook R22.23, SC-9).
-interface org.atomos.Scanner
+interface de.ts13.atomos.Scanner
 
 # Where a page is scanned from.
 type Input (platen, feeder)

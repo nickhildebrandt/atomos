@@ -6,7 +6,7 @@
 # the portal Watch, which asks the person and says which application asks;
 # the shell Uses. Within one person that is a hurdle, not a boundary: an
 # application is kept from the socket by its confinement.
-interface org.atomos.Location
+interface de.ts13.atomos.Location
 
 # A level of accuracy, coarsest first: the portal's 0 to 5.
 type Accuracy (none, country, city, neighbourhood, street, exact)

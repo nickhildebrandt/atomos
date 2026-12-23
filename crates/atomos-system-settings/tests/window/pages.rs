@@ -107,9 +107,9 @@ fn power_state(profile: &str) -> Reply {
 /// as `refusing` says.
 fn power_service(profile: &'static str, refusing: bool) -> Service {
     Service::start(move |call| match call.method.as_str() {
-        "org.atomos.Power.Subscribe" => vec![power_state(profile)],
-        "org.atomos.Power.SetProfile" if refusing => vec![Reply::failed(
-            "org.atomos.Power.ProfileNotOffered",
+        "de.ts13.atomos.Power.Subscribe" => vec![power_state(profile)],
+        "de.ts13.atomos.Power.SetProfile" if refusing => vec![Reply::failed(
+            "de.ts13.atomos.Power.ProfileNotOffered",
             serde_json::Map::new(),
         )],
         _ => vec![reply("{}", false)],
@@ -200,7 +200,7 @@ fn power_chosen() {
         service
             .asked()
             .iter()
-            .any(|(method, _)| method == "org.atomos.Power.SetProfile")
+            .any(|(method, _)| method == "de.ts13.atomos.Power.SetProfile")
     });
     let asked = service.asked();
     assert_eq!(
@@ -209,7 +209,7 @@ fn power_chosen() {
             .filter(|(method, _)| method.ends_with("SetProfile"))
             .collect::<Vec<_>>(),
         [&(
-            String::from("org.atomos.Power.SetProfile"),
+            String::from("de.ts13.atomos.Power.SetProfile"),
             serde_json::json!({"profile": "performance"})
         )]
     );
@@ -246,7 +246,7 @@ pub(crate) const SHORT: Duration = Duration::from_millis(200);
 /// stream it never begins is said on the page.
 fn silent() {
     let service = Service::start(|call| match call.method.as_str() {
-        "org.atomos.Power.Subscribe" => vec![power_state("balanced")],
+        "de.ts13.atomos.Power.Subscribe" => vec![power_state("balanced")],
         _ => Vec::new(),
     });
     let (_directory, mut answered) = sources(Some(&service), None);
@@ -353,7 +353,7 @@ fn network_resynchronised() {
             vec![
                 reply(SNAPSHOT, true),
                 Reply::failed(
-                    "org.atomos.NetworkManager.ResyncRequired",
+                    "de.ts13.atomos.NetworkManager.ResyncRequired",
                     serde_json::Map::from_iter([(
                         String::from("generation"),
                         serde_json::json!(9),
@@ -807,7 +807,7 @@ fn unreachable() {
     );
     drawn_and_named(&window, "unreachable");
     let _service = Service::start_at(place, |call| match call.method.as_str() {
-        "org.atomos.Power.Subscribe" => vec![power_state("power-saver")],
+        "de.ts13.atomos.Power.Subscribe" => vec![power_state("power-saver")],
         _ => vec![reply("{}", false)],
     });
     until("the service that started is followed", || {

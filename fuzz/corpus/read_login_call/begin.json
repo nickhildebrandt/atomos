@@ -1,1 +1,1 @@
-{"method":"io.atomos.Login.Begin","parameters":{"account":"alice"}}
+{"method":"de.ts13.atomos.Login.Begin","parameters":{"account":"alice"}}

@@ -99,7 +99,7 @@ fn served(failures: Failures) {
     assert_eq!(
         serving,
         format!(
-            "<6>atomos-login: serving io.atomos.Login on {}",
+            "<6>atomos-login: serving de.ts13.atomos.Login on {}",
             socket.display()
         )
     );
@@ -121,7 +121,7 @@ fn served(failures: Failures) {
         stream
             .set_read_timeout(Some(Timeout::Answer.duration()))
             .expect("a timeout");
-        let _ = stream.write_all(b"{\"method\":\"io.atomos.Login.ListPeople\"}\0");
+        let _ = stream.write_all(b"{\"method\":\"de.ts13.atomos.Login.ListPeople\"}\0");
         let mut answer = Vec::new();
         let _ = stream.read_to_end(&mut answer);
         assert_eq!(answer, Vec::<u8>::new());
