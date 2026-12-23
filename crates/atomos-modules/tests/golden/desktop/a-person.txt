@@ -125,7 +125,7 @@ Environment=XDG_SESSION_CLASS=user
 Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 RuntimeDirectory=atomos-desktop
-LimitNOFILE=66560
+LimitNOFILE=154624
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
