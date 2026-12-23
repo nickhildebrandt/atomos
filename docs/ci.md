@@ -633,3 +633,164 @@ the router's own.
 
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.
+
+## The router's finds
+
+Fuzzing and mutation run on the router's VM around the clock, in no stage
+(decision 0059). What they find comes back through one task, which reads
+the jobs' results directory and writes the repository's own files:
+
+```sh
+cargo xtask continuous import <results>
+```
+
+It exits 0 when nothing new was found, 4 when something was -- each find
+said as an error, as loudly as a red test -- 1 when it failed, and 3 on a
+usage error. It reads the results and writes only into the checkout; where
+the results come from -- a copy of the VM's, read over SSH -- is its
+schedule's. A results directory that is not there fails it: read as
+empty, it would say that both jobs ran nothing.
+
+**The results directory.** What the two jobs keep, and the one place its
+layout is defined (`crates/atomos-ci/src/continuous/results.rs`):
+
+| Path | What |
+| --- | --- |
+| `corpus/<target>/<input>` | each target's corpus as its last campaign left it, minimised |
+| `crashes/<target>/<input>` | every input a campaign saved as a crash, once, its name a file's name (lower-case letters, digits, `_`, `-`, `.`) |
+| `fuzzing.tsv` | a line a campaign that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the revision, the target, `completed` or `failed`, a tab between -- written by `cargo xtask continuous record <results> <target> <revision> completed\|failed` |
+| `mutants/<shard>-<revision>-<YYYYMMDDTHHMM>/` | a part of every mutant, two digits: cargo-mutants' `outcomes.json` and its `caught.txt`, `missed.txt`, `timeout.txt`, `unviable.txt` |
+| `mutants/diff-<from>-<to>-<YYYYMMDDTHHMM>/` | the mutants of the code a move of `develop` changed, the same files |
+
+What is not of this layout is passed over and said. No file of the results
+is read through a link: the tables are mirrored in public, and a link
+planted among the results would read a file of the machine the import runs
+on into them. A link anywhere in the layout -- an input, a target's
+directory, `corpus/`, `crashes/`, `mutants/`, a run's directory, its
+`outcomes.json` or a list, `fuzzing.tsv` -- ends the import, naming it, and
+a file is opened only where it is a plain file; one put in its place between
+that look and the opening is refused once opened, by its device and inode,
+before a byte of it is read. That holds against a copy that brings links
+along; one who can write the results directory while the import runs is
+another matter, as the directory is the import's own.
+
+**What the import does.**
+
+- *Crashes.* The fuzz targets are built as the `fuzz` stage builds them for
+  AFL (`cargo afl build`, into `fuzz/target-afl`), and each crash input is
+  run through its target, on the checkout as it is. One that still crashes
+  it -- or hangs it past a minute of the clock -- is a row of
+  `ci/fuzz-crashes.tsv`: a task. Its input stays where the router keeps
+  it, `crashes/<target>/<input>` of the results: a regression test that
+  fails is no regression test, so the input joins the repository once it
+  passes. One that no longer crashes it joins the target's corpus as
+  `fuzz/corpus/<target>/crash-<input>` (each character of the name that no
+  file's name of the repository holds a `-`), the regression stage 2
+  replays -- if the corpus can hold it (below). An open row whose input no
+  longer crashes goes the same way at the next import. A row whose input
+  this import did not try -- the results no longer hold it -- is kept as it
+  was, but for one of a corpus: an input of a corpus the results hold of
+  its target that is gone from it goes with its row, as the `fuzz` stage
+  fuzzes no target one of whose seeds fails it, so that a campaign
+  minimised it away only once it passed. A row of a target gone goes. An
+  input whose bytes the corpus holds already is not imported again, said.
+  What a crash `says` is Rust's panic, its place and the message Rust
+  writes on the line after it.
+- *What the corpus can hold.* A seed runs within §7's budget, as the stage
+  measures it: the import runs `ci/fuzz-seeds.py measure` on the inputs
+  that pass, the stage's own measurement of the processor's time and of
+  waiting, so that the import and the stage take one input for a seed
+  alike -- all of them at once, and only where it refuses one, each
+  alone, as its status says only whether it refused any. And §1 refuses
+  a text in UTF-8 that holds a character beyond ASCII anywhere, a corpus
+  too; bytes that are no UTF-8, or hold a nought byte, are a parser's
+  input and join. And §5c: a text names no component atomos removed, a
+  seed's neither -- the import asks the contract stage's own guard
+  (`ci/stale-components.py`) once it wrote its seeds, and takes out again
+  each it names, said (13 of the router's on 2026-12-22, configurations
+  of what atomos removed in December). A crash fixed whose input the
+  corpus cannot hold has a unit test of its target's crate for its
+  regression, its bytes escaped (`b"\xd4\x87"`), which
+  `ci/fuzz-regressions.tsv` names: the input's file among the results, the
+  test as `<file>::<function>`, and what the input is. Its row stays, a
+  task, saying so, until the test that table names is there -- its file
+  is, and defines the function as a test, under `#[test]`; then the import
+  says it is held, and the row goes.
+- *Seeds.* Of each target's corpus on the router, the inputs of open rows
+  first, each run through its target as a crash is: one that passes now
+  closes its row as above. A text beyond ASCII is never a candidate, but
+  is run through its target all the same: one that crashes it is a row
+  and a find as any crash is. Of the inputs the committed corpus does not
+  hold and can hold, the import takes those that add coverage over it, as
+  fuzz/README.md's rule asks, by AFL's own minimisation as
+  `afl-cmin.bash -e` makes it: the edges each reaches (`cargo afl
+  showmap` in `afl-cmin`'s mode, `-Z`, counts left out, `-e`, each input
+  run by a process of its own), against the edges of the committed
+  corpus's files mapped alike, smallest first, each taken only where it
+  reaches an edge the corpus and those taken before it do not. An edge is
+  a new shape; the class of an edge's count, which AFL tells apart too,
+  is how often, and would take 40,656 of the router's 49,755 new inputs
+  (2026-12-22), its queue nearly whole, which fuzz/README.md refuses. An
+  input that crashes or hangs the target has no map: it is set apart, and
+  run as a crash is. `cargo afl cmin` itself is not used: the Python
+  `afl-cmin` of AFL++ 4.40c, which it runs, finds no edge at all on most
+  targets and sets every input apart as a crash (measured on the router's
+  corpora, 2026-12-22). Each
+  taken runs through the stage's measurement: within the budget, it joins
+  named by the day it joined (`YYYY-MM-DD`, then `-2`, `-3`); past it, it
+  stays out, said. How many of how many joined is said for each target.
+  The same results imported again at the same revision change no table
+  (at another, an open row is tried again there, and says so), and the
+  corpora only
+  where a target's coverage varies from run to run: `judge_journal_file`,
+  a target removed since, reached 1983 to 1990 edges on one input over five runs, so that an
+  input's edges, or those of the corpus it is held against, differ from
+  one import to the next. The router's results of 2026-12-22, imported a
+  second time, added 10 of the 34,755 inputs left, of six such targets.
+  What the seeds cost: the 15,052 files that import added held 51.9 MB,
+  and the `fuzz` stage's measurement of them, 13 more then, took 68.7 s of the clock on
+  atomos-build8 (35.1 s of the processor, 30.9 s of the system), and of
+  the whole corpus after it, 16,050 files, 55.3 s; AFL's `-t` stayed
+  between 40 and 820 ms, the slowest seed 66.3 ms. The 238 of them in the
+  corpora of `judge_journal_file`, `read_journal_file` and
+  `read_verification_key` went with those targets, as an import at the
+  newer revision would have left them out: 14,814 files, 44.3 MB, stay.
+  The `replay` stage runs each once in stages 2 and 3: 16,059 inputs in
+  69.4 and 76.2 s of the clock on atomos-build8 (2026-12-23), against 11.6
+  and 12.7 s for the 1,245 without them -- about a minute a gate.
+- *Survivors.* Each part's newest run whose baseline passed counts the
+  instances of each mutation -- its file and its text, as cargo-mutants
+  writes it -- that it tested, and a mutation's row sums the parts'
+  counts. The code moves among the parts as it grows: an instance may count
+  twice, in a part that ran before it moved and in one that ran after, until
+  the first runs again; how many of a listed mutation survive is therefore
+  no find and no figure -- no sum of it is held to fall -- and a mutation
+  the table did not list is one: a new row is the find, and each row a
+  task. A mutation a part
+  tested and none found surviving goes. A row no part tested stays -- it
+  may sit in a part not yet run again -- until every part has run since the
+  revision it was found at: then no part holds the mutation, and the row
+  goes. A survivor of code that is gone is no row, whichever run found it:
+  its file is no longer the checkout's, or no longer names the function the
+  mutation was made in, as cargo-mutants names it (`in Store::get`, or the
+  function a body replacement replaces) -- runs at older revisions find
+  such code. A run of the changed code alone is no part: what it tested,
+  its part's next run tests again.
+- *The jobs.* Each job's last good run -- a campaign that ran its time, a
+  mutation run whose baseline passed -- and its newest run, with why.
+
+**The tables.** Tracked in `ci/`, the first three written by the import
+alone, the fourth by whoever writes a regression's unit test; each with its
+kind and columns in its header, a row a line, a tab between two columns.
+They are the interface the finds are read by. Two readers are to come, and
+neither reads them yet: the dashboard (the coordinator's `gen.py`) and a
+release's `outstanding` (01-cirust7). The rule that holds every list of
+`ci/` to such a header (01-standardsdebt's C-LISTS-2) has not landed
+either; until it does, the tables' own readers refuse a row out of form.
+
+| Table | Columns |
+| --- | --- |
+| `ci/mutants-survived.tsv` | `path`, `mutation` (as cargo-mutants names it), `mutants` (how many instances the parts' newest runs found surviving; no figure), `at` (each `<line>:<column>`, a space between, at `revision`), `seen` (`YYYY-MM-DD`, the first day), `revision` |
+| `ci/fuzz-crashes.tsv` | `target`, `input` (its file among the router's results, `crashes/<target>/<input>` or `corpus/<target>/<input>`), `seen` (`YYYY-MM-DD`), `revision` (where it was last tried), `says` (the panic -- its place and message -- the hang, or why the corpus cannot hold the input and which test is to hold it; at most 200 characters) |
+| `ci/continuous-jobs.tsv` | `job` (`fuzzing`, `mutation`), `good` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `revision` (or `-`), `done` (or `-`), `newest` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `why` |
+| `ci/fuzz-regressions.tsv` | `input` (its file among the router's results, as in `ci/fuzz-crashes.tsv`), `test` (`<file>::<function>`, the file from the repository's root), `why` (what the input is) |

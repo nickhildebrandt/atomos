@@ -42,7 +42,8 @@ atomos-output = { workspace = true }
 # (decisions 0059 and 0200).
 atomos-syscall-process = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
-# judged against the clock (decision 0200, Q3).
+# judged against the clock (decision 0200, Q3), and the times and days the
+# router's results and the tables of its finds write (`continuous`).
 jiff = { workspace = true }
 # The GNU make jobserver every cargo the driver starts draws its cores from.
 jobserver = { workspace = true }

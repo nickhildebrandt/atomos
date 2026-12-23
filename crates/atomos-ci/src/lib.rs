@@ -53,6 +53,11 @@
 //! Beside the pipeline, the driver writes down what cargo resolves for the
 //! cache epochs, which no build script may ask cargo for ([`features`]).
 //!
+//! Beside the pipeline, the program brings the router's continuous
+//! testing's finds back into the repository ([`continuous`], decision
+//! 0059): crashes as regressions and tasks, seeds, surviving mutants and
+//! the jobs' state as tracked tables.
+//!
 //! Beside the pipeline, the program also gives the desktop's fluidity harness,
 //! `atomos-frametrace`, its grammar ([`frametrace`], decision 0225): every
 //! tool of the project lives in the CI folder. The harness is no crate of
@@ -68,6 +73,7 @@
 pub mod adopted;
 pub mod bless;
 pub mod commits;
+pub mod continuous;
 pub mod control_groups;
 pub mod deadline;
 pub mod deps;
