@@ -101,7 +101,6 @@ settled() {
 }
 $P/ip link set lo up
 sh -c "$PRISTINE"
-echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose
 echo 1 > /proc/sys/net/ipv4/ip_forward
 settled "$3"
 namespaced world unshare --net sleep 60
@@ -127,6 +126,12 @@ C="nsenter --net=/proc/$client/ns/net"
 $W sh -c "$P/ip link set lo up; $P/ip addr add ${GATEWAY:-5.1.0.1}/24 dev wire0; $P/ip link set wire0 up; $P/ip route add default via ${ADDRESS:-5.1.0.20}"
 $C sh -c "$P/ip link set lo up; $P/ip addr add 192.168.10.7/24 dev wire1; $P/ip link set wire1 up; $P/ip route add default via 192.168.10.1"
 $P/nft -f "$1"
+# The connection tracker's own settings exist only once its module is
+# loaded, which the ruleset's `ct` expressions have the kernel do, as the
+# image's modules-load.d does before its sysctl.d is applied: before it, a
+# host just booted -- a gate machine after an eviction, the release VM --
+# has no /proc/sys/net/netfilter. Set before the first packet is sent.
+echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose
 ROUTER=${ADDRESS:-5.1.0.20}
 # A program "$@" started in the background and handed, as its last
 # argument, a file to say it is ready in -- a listener once it is bound,

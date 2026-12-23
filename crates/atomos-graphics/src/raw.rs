@@ -19,8 +19,8 @@
 //!
 //! - **GR-1** An `EGLDisplay` handed to EGL is the one `eglGetPlatformDisplay`
 //!   returned for a native display that outlives it -- none for the
-//!   surfaceless platform, the GBM device the [`crate::Display`] owns for the
-//!   GBM platform -- and on which `eglInitialize` succeeded: a
+//!   surfaceless platform, for the GBM platform the GBM device the
+//!   [`crate::Display`] holds and its surfaces share -- and on which `eglInitialize` succeeded: a
 //!   [`DisplayHandle`], which only [`display`] makes, after both. The
 //!   surfaceless display is never terminated: EGL keeps one display per
 //!   native display and process, and termination is not counted, so a second
@@ -67,12 +67,18 @@
 //!   the EGL surface made on it, and its front buffer is locked once after
 //!   each successful `eglSwapBuffers` on it, never before one; a locked
 //!   buffer keeps both surfaces alive until it is given back, since GBM's
-//!   release of it calls back into the EGL surface.
+//!   release of it calls back into the EGL surface. The GBM objects are
+//!   held by the types this module makes of them, each keeping alive what
+//!   it is made on: a [`GbmSurface`] its [`GbmDevice`], a [`GbmBuffer`]
+//!   its surface, which it is given back to exactly once, when it is
+//!   dropped; and a device is destroyed before the node it was made on is
+//!   closed.
 //! - **GR-11** Each foreign function, and each extension entry point's type,
-//!   is declared as the Khronos headers (`egl.h`, `eglext.h`, `gl2.h`) give
-//!   it for this platform's C ABI: `EGLint` and `GLint` are `i32`,
-//!   `EGLBoolean`, `GLenum` and `GLuint` are `u32`, `EGLAttrib` is `isize`,
-//!   and every handle is a pointer.
+//!   is declared as the Khronos headers (`egl.h`, `eglext.h`, `gl2.h`) and
+//!   Mesa's `gbm.h` give it for this platform's C ABI: `EGLint`, `GLint`
+//!   and `int` are `i32`, `EGLBoolean`, `GLenum`, `GLuint` and `uint32_t`
+//!   are `u32`, `EGLAttrib` is `isize`, `union gbm_bo_handle` is the union
+//!   of its five members, and every handle is a pointer.
 //! - **GR-12** (tests only) The tests' counting allocator hands every call on
 //!   to the system's allocator unchanged, and counts in a thread-local cell
 //!   that needs no allocation of its own.
@@ -97,7 +103,9 @@
 //!   DRI backend writes it to for a buffer on a DRM device; the union holds
 //!   plain integers and a pointer, each a value whatever its bytes. The
 //!   handle is GBM's: valid while the buffer lives, and never closed by
-//!   this crate or the caller it is handed to.
+//!   this crate or the caller it is handed to. A buffer's DMA-BUF
+//!   descriptor, which `gbm_bo_get_fd` returns, is the opposite: a new one
+//!   each call, the caller's to own and close, which GBM keeps no copy of.
 //! - **GR-15** An EGL image of a client's DMA-BUF is made from an attribute
 //!   list ([`ImageAttributes`]) that only the `dmabuf` module makes: every
 //!   descriptor it names is borrowed by the list for as long as it lives, so
@@ -107,6 +115,13 @@
 //!   texture is the image's sibling, and keeps the buffer's storage as long
 //!   as it lives (`EGL_KHR_image_base`), so nothing of the image outlives
 //!   the function that made it.
+//! - **GR-16** The descriptor `gbm_create_device` is handed is a DRM node's:
+//!   a character device of DRM's major number, a [`DrmNode`], which only
+//!   [`DrmNode::new`] makes, after it checked the file. GBM refuses only a
+//!   descriptor that is no character device and makes a device of any
+//!   other -- of `/dev/null`, with Mesa 25.0.7, a device, a surface and an
+//!   EGL display, and a crash at the surface's first use -- so it is no
+//!   check of its own.
 
 // The one place this crate lifts the lint, and the reason §3 names this file.
 #![expect(
@@ -115,8 +130,10 @@
 )]
 #![allow(unsafe_code)] // §3, decision 0113: the calls into Mesa, and nothing beyond them.
 
-use std::ffi::{CStr, CString, c_char, c_void};
-use std::ptr;
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
+use std::ptr::{self, NonNull};
+use std::rc::Rc;
 
 use crate::error::Error;
 
@@ -414,6 +431,45 @@ unsafe extern "C" {
     fn glFinish();
 }
 
+/// `GBM_BO_USE_SCANOUT`: a buffer the display controller can scan out.
+const GBM_BO_USE_SCANOUT: u32 = 1 << 0;
+/// `GBM_BO_USE_RENDERING`: a buffer GL can draw into.
+const GBM_BO_USE_RENDERING: u32 = 1 << 2;
+
+/// `union gbm_bo_handle`, as `gbm_bo_get_handle` returns it (GR-13).
+#[repr(C)]
+#[derive(Clone, Copy)]
+union GbmBufferHandle {
+    pointer: *mut c_void,
+    s32: i32,
+    u32: u32,
+    s64: i64,
+    u64: u64,
+}
+
+#[link(name = "gbm")]
+// SAFETY: GR-11, as gbm.h declares them.
+unsafe extern "C" {
+    fn gbm_create_device(fd: c_int) -> *mut c_void;
+    fn gbm_device_destroy(device: *mut c_void);
+    fn gbm_surface_create(
+        device: *mut c_void,
+        width: u32,
+        height: u32,
+        format: u32,
+        flags: u32,
+    ) -> *mut c_void;
+    fn gbm_surface_destroy(surface: *mut c_void);
+    fn gbm_surface_has_free_buffers(surface: *mut c_void) -> c_int;
+    fn gbm_surface_lock_front_buffer(surface: *mut c_void) -> *mut c_void;
+    fn gbm_surface_release_buffer(surface: *mut c_void, buffer: *mut c_void);
+    fn gbm_bo_get_width(buffer: *mut c_void) -> u32;
+    fn gbm_bo_get_height(buffer: *mut c_void) -> u32;
+    fn gbm_bo_get_stride(buffer: *mut c_void) -> u32;
+    fn gbm_bo_get_handle(buffer: *mut c_void) -> GbmBufferHandle;
+    fn gbm_bo_get_fd(buffer: *mut c_void) -> c_int;
+}
+
 /// `eglQueryDmaBufFormatsEXT` (`EGL_EXT_image_dma_buf_import_modifiers`).
 // SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDMABUFFORMATSEXTPROC`.
 type Formats = unsafe extern "C" fn(EglPointer, EglInt, *mut EglInt, *mut EglInt) -> EglBoolean;
@@ -499,6 +555,101 @@ impl Spare {
 /// A window surface made on a display (GR-10).
 #[derive(Debug)]
 pub(crate) struct SurfaceHandle(EglPointer);
+
+/// A DRM node: the descriptor of a character device of DRM's major number,
+/// which only [`DrmNode::new`] makes, once the file is checked -- the one
+/// file `gbm_create_device` may be handed (GR-16).
+#[derive(Debug)]
+pub(crate) struct DrmNode {
+    node: OwnedFd,
+    number: u64,
+}
+
+impl DrmNode {
+    /// `node` where it is a DRM node, as [`crate::gbm::drm_number`] decides,
+    /// and none where it is any other file or cannot be asked.
+    pub(crate) fn new(node: OwnedFd) -> Option<Self> {
+        let number = crate::gbm::drm_number(&node)?;
+        Some(Self { node, number })
+    }
+
+    /// Its device number, of DRM's major number.
+    pub(crate) fn number(&self) -> u64 {
+        self.number
+    }
+}
+
+/// A GBM device and the DRM node it is made on, destroyed before the node
+/// is closed (GR-10).
+#[derive(Debug)]
+struct DeviceOwner {
+    device: NonNull<c_void>,
+    // Declared after the device, so closed after it is destroyed.
+    _node: OwnedFd,
+}
+
+impl Drop for DeviceOwner {
+    fn drop(&mut self) {
+        // SAFETY: GR-1, the EGL display made on the device was terminated
+        // by its owner first; GR-10, no surface made on it is left, as each
+        // holds this owner; the device is destroyed once, here.
+        unsafe { gbm_device_destroy(self.device.as_ptr()) };
+    }
+}
+
+/// A GBM device made on a DRM node (`gbm_create_device`). A copy is the
+/// same device: every surface made on it holds one (GR-10).
+#[derive(Debug, Clone)]
+pub(crate) struct GbmDevice(Rc<DeviceOwner>);
+
+impl GbmDevice {
+    /// The device as EGL's GBM platform takes its native display (GR-1).
+    pub(crate) fn native(&self) -> NativeDisplay {
+        NativeDisplay {
+            platform: EGL_PLATFORM_GBM_KHR,
+            pointer: self.0.device.as_ptr(),
+        }
+    }
+}
+
+/// A GBM surface and the device it is made on, which it keeps (GR-10).
+#[derive(Debug)]
+struct SurfaceOwner {
+    surface: NonNull<c_void>,
+    _device: GbmDevice,
+}
+
+impl Drop for SurfaceOwner {
+    fn drop(&mut self) {
+        // SAFETY: GR-10, the EGL surface made on it is destroyed and every
+        // buffer locked from it given back, as each holds this owner; the
+        // surface is destroyed once, here, while its device lives.
+        unsafe { gbm_surface_destroy(self.surface.as_ptr()) };
+    }
+}
+
+/// A GBM surface of scanout buffers GL draws into (`gbm_surface_create`):
+/// the native window of an EGL window surface (GR-10).
+#[derive(Debug)]
+pub(crate) struct GbmSurface(Rc<SurfaceOwner>);
+
+/// A GBM surface's front buffer, locked for scanout; given back to its
+/// surface when dropped (GR-10).
+#[derive(Debug)]
+pub(crate) struct GbmBuffer {
+    buffer: NonNull<c_void>,
+    surface: Rc<SurfaceOwner>,
+}
+
+impl Drop for GbmBuffer {
+    fn drop(&mut self) {
+        // SAFETY: GR-10, the buffer was locked from this surface, which
+        // lives, and is given back once, here; the EGL surface the release
+        // calls back into lives too, as the one owner of a buffer,
+        // crate::gbm's ScanoutBuffer, drops it before its window.
+        unsafe { gbm_surface_release_buffer(self.surface.surface.as_ptr(), self.buffer.as_ptr()) };
+    }
+}
 
 /// The two queries of `EGL_EXT_image_dma_buf_import_modifiers`, found by
 /// their names (GR-7).
@@ -968,9 +1119,8 @@ impl ImageTargets {
 pub(crate) fn create_window_surface(
     display: &DisplayHandle,
     config: ConfigHandle,
-    window: &gbm::Surface<()>,
+    window: &GbmSurface,
 ) -> Result<SurfaceHandle, Error> {
-    use gbm::AsRaw as _;
     let attributes: [EglAttribute; 1] = [EGL_NONE as EglAttribute];
     // SAFETY: GR-1; GR-2; GR-10, the window is a GBM surface its target owns
     // for longer than the EGL surface made on it.
@@ -978,7 +1128,7 @@ pub(crate) fn create_window_surface(
         eglCreatePlatformWindowSurface(
             display.0,
             config.0,
-            window.as_raw_mut().cast(),
+            window.0.surface.as_ptr(),
             attributes.as_ptr(),
         )
     };
@@ -1012,11 +1162,12 @@ pub(crate) fn query_surface(
 
 /// `gbm_bo_get_handle(bo).u32`: the GEM handle of `buffer` on the DRM device
 /// its display was made on (GR-13).
-pub(crate) fn buffer_handle(buffer: &gbm::BufferObject<()>) -> u32 {
-    let handle = buffer.handle();
+pub(crate) fn buffer_handle(buffer: &GbmBuffer) -> u32 {
+    // SAFETY: GR-10, the buffer is locked and its surface lives.
+    let handle = unsafe { gbm_bo_get_handle(buffer.buffer.as_ptr()) };
     // SAFETY: GR-13, the u32 member is the one GBM writes the GEM handle to,
     // and every member of the union is a plain value.
-    unsafe { handle.u32_ }
+    unsafe { handle.u32 }
 }
 
 /// `eglSwapBuffers`, then the GBM surface's front buffer locked: the two in
@@ -1025,14 +1176,96 @@ pub(crate) fn buffer_handle(buffer: &gbm::BufferObject<()>) -> u32 {
 pub(crate) fn swap_and_lock(
     display: &DisplayHandle,
     surface: &SurfaceHandle,
-    window: &gbm::Surface<()>,
-) -> Result<gbm::BufferObject<()>, Error> {
+    window: &GbmSurface,
+) -> Result<GbmBuffer, Error> {
     // SAFETY: GR-1; the surface was made on this display, on `window`.
     let swapped = unsafe { eglSwapBuffers(display.0, surface.0) };
     succeeded(swapped, |code| Error::Swap { code })?;
     // SAFETY: GR-10, a swap has just succeeded on the EGL surface made on
     // this GBM surface, and its front buffer is locked once for it.
-    unsafe { window.lock_front_buffer() }.map_err(|_| Error::FrontBuffer)
+    let buffer = unsafe { gbm_surface_lock_front_buffer(window.0.surface.as_ptr()) };
+    let buffer = NonNull::new(buffer).ok_or(Error::FrontBuffer)?;
+    Ok(GbmBuffer {
+        buffer,
+        surface: Rc::clone(&window.0),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// GBM. Each object is held by a type of this module that keeps alive what
+// it is made on (GR-10).
+// ---------------------------------------------------------------------------
+
+/// `gbm_create_device`: the GBM device of the DRM node `node`, which it
+/// keeps open; its refusal with the error the C library was left with.
+pub(crate) fn create_device(node: DrmNode) -> Result<GbmDevice, Error> {
+    // SAFETY: GR-16, the descriptor is a DRM node's, as only DrmNode::new
+    // makes one; it is open, and stays open as long as the device, which
+    // holds it.
+    let device = unsafe { gbm_create_device(node.node.as_raw_fd()) };
+    let device =
+        NonNull::new(device).ok_or_else(|| Error::Device(std::io::Error::last_os_error()))?;
+    Ok(GbmDevice(Rc::new(DeviceOwner {
+        device,
+        _node: node.node,
+    })))
+}
+
+/// `gbm_surface_create`: a surface of `width` by `height` XRGB8888 pixels on
+/// `device`, of buffers GL draws into and the display controller scans
+/// out; its refusal as the error the C library was left with.
+pub(crate) fn create_surface(
+    device: &GbmDevice,
+    width: u32,
+    height: u32,
+    format: u32,
+) -> Result<GbmSurface, std::io::Error> {
+    let flags = GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING;
+    let native = device.0.device.as_ptr();
+    // SAFETY: GR-10, the device lives, and the surface made on it keeps it.
+    let surface = unsafe { gbm_surface_create(native, width, height, format, flags) };
+    let surface = NonNull::new(surface).ok_or_else(std::io::Error::last_os_error)?;
+    Ok(GbmSurface(Rc::new(SurfaceOwner {
+        surface,
+        _device: device.clone(),
+    })))
+}
+
+/// `gbm_surface_has_free_buffers`: whether a buffer of `surface` is free
+/// to draw into, none held for scanout.
+pub(crate) fn has_free_buffers(surface: &GbmSurface) -> bool {
+    // SAFETY: GR-10, the surface lives.
+    unsafe { gbm_surface_has_free_buffers(surface.0.surface.as_ptr()) != 0 }
+}
+
+/// `gbm_bo_get_width`: the width of `buffer` in pixels.
+pub(crate) fn buffer_width(buffer: &GbmBuffer) -> u32 {
+    // SAFETY: GR-10, the buffer is locked and its surface lives.
+    unsafe { gbm_bo_get_width(buffer.buffer.as_ptr()) }
+}
+
+/// `gbm_bo_get_height`: the height of `buffer` in pixels.
+pub(crate) fn buffer_height(buffer: &GbmBuffer) -> u32 {
+    // SAFETY: GR-10, the buffer is locked and its surface lives.
+    unsafe { gbm_bo_get_height(buffer.buffer.as_ptr()) }
+}
+
+/// `gbm_bo_get_stride`: the bytes from one row of `buffer` to the next.
+pub(crate) fn buffer_stride(buffer: &GbmBuffer) -> u32 {
+    // SAFETY: GR-10, the buffer is locked and its surface lives.
+    unsafe { gbm_bo_get_stride(buffer.buffer.as_ptr()) }
+}
+
+/// `gbm_bo_get_fd`: `buffer` as a DMA-BUF of its own descriptor.
+pub(crate) fn buffer_fd(buffer: &GbmBuffer) -> Result<OwnedFd, Error> {
+    // SAFETY: GR-10, the buffer is locked and its surface lives.
+    let fd = unsafe { gbm_bo_get_fd(buffer.buffer.as_ptr()) };
+    if fd < 0 {
+        return Err(Error::Share);
+    }
+    // SAFETY: GR-13, a descriptor gbm_bo_get_fd returned is a new one, the
+    // caller's to own and close.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
 // ---------------------------------------------------------------------------

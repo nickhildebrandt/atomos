@@ -14,8 +14,8 @@
 //! 0113): every call into libEGL, libGLESv2 and libgbm is in its `raw`
 //! module, one call to a function, each under the preconditions that module
 //! names and its tests hold; everything else here is safe Rust that decides
-//! what those calls are given. libEGL and libGLESv2 are Debian's, linked
-//! (never `dlopen`ed), and no C is compiled.
+//! what those calls are given. libEGL, libGLESv2 and libgbm are Debian's,
+//! linked (never `dlopen`ed) and declared by hand, and no C is compiled.
 //!
 //! ```
 //! use atomos_graphics::{Colour, Display, Format, Rect, Renderer, Size};
