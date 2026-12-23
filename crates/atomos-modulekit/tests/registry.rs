@@ -258,3 +258,110 @@ fn each_module_is_paired_with_what_the_derivation_says_of_its_name() {
     asked.sort_unstable();
     assert_eq!(asked, ["apt", "files"], "each name asked once");
 }
+
+/// The programs [`Running`] and [`Naming`] name: the keyring, everyone's,
+/// and the journal's shipper, root's alone.
+const NAMED: &[atomos_modulekit::module::Runs] = &[
+    atomos_modulekit::module::Runs {
+        program: &atomos_programs::KEYRING,
+        mode: 0o755,
+    },
+    atomos_modulekit::module::Runs {
+        program: &atomos_programs::NODE,
+        mode: 0o700,
+    },
+];
+
+/// A module that names [`NAMED`] and runs each of them for every
+/// configuration.
+struct Running;
+
+impl Module for Running {
+    fn id(&self) -> &'static str {
+        "everything"
+    }
+    fn programs(&self) -> &'static [atomos_modulekit::module::Runs] {
+        NAMED
+    }
+    fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
+        true
+    }
+    fn steps(
+        &self,
+        _: &Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, ModuleError> {
+        Ok(Vec::new())
+    }
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+/// A module that names [`NAMED`] and says nothing of when it runs them:
+/// it runs none, as a module's condition is by default.
+struct Naming;
+
+impl Module for Naming {
+    fn id(&self) -> &'static str {
+        "nothing"
+    }
+    fn programs(&self) -> &'static [atomos_modulekit::module::Runs] {
+        NAMED
+    }
+    fn steps(
+        &self,
+        _: &Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, ModuleError> {
+        Ok(Vec::new())
+    }
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_programs_run_are_of_those_a_module_names_and_no_others() {
+    // Requirement: what the modules run for a configuration is a part of
+    // what they name they run for some configuration -- never a program a
+    // module does not name, which a release would not put beside the
+    // command line. Technique: a module whose condition holds of every
+    // program, one that names programs and leaves its condition as it is by
+    // default, and one that names none. Oracle: the programs the first
+    // names, with their modes, in order.
+    let config =
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
+    let registry = Registry::new(
+        vec![
+            Box::new(Running) as Box<dyn Module>,
+            Box::new(Naming),
+            Box::new(Fixture {
+                id: "none",
+                after: &[],
+            }),
+        ],
+        |_| Derived::new(1, false),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let run: Vec<(&str, u32)> = registry
+        .runs(&config)
+        .into_iter()
+        .map(|runs| (runs.program.name, runs.mode))
+        .collect();
+    assert_eq!(run, [("atomos-keyring", 0o755), ("atomos-node", 0o700)]);
+    let named: Vec<&str> = registry
+        .programs()
+        .into_iter()
+        .map(|program| program.name)
+        .collect();
+    assert_eq!(
+        named,
+        [
+            "atomos-keyring",
+            "atomos-node",
+            "atomos-keyring",
+            "atomos-node"
+        ]
+    );
+}

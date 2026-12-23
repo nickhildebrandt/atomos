@@ -22,9 +22,8 @@ fn main() -> std::process::ExitCode {
     let _ = atomos_journal::keep_the_stream();
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&words) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return std::process::ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+        return std::process::ExitCode::from(status);
     }
     let journal = &mut atomos_journal::Process;
     let context = Context::of_the_machine();

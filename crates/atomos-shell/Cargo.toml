@@ -8,6 +8,15 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process the compositor starts"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+carried = false
+data = ["schema", "catalogue"]
+identifier = "de.ts13.atomos.Shell"
+role = "service"
+
 # The three components on a headless display: GTK on one thread, the
 # harness's (decision 0104).
 [[test]]

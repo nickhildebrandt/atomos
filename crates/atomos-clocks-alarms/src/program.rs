@@ -28,9 +28,8 @@ pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
 )]
 pub fn run() -> glib::ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&arguments) {
-        println!("{}", atomos_version::Identity::of("atomos-clocks-alarms"));
-        return glib::ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&arguments, "atomos-clocks-alarms") {
+        return glib::ExitCode::from(status);
     }
     translate_from(Path::new(LOCALE_DIRECTORY));
     let zone = zone_or_utc(TimeZone::try_system());

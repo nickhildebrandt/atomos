@@ -26,9 +26,8 @@ use atomos_syscall_process::process::Signal;
 fn main() -> ExitCode {
     // Which atomos made it (decision 0068), or what it reflects.
     let words: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&words) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
     }
     let journal = &mut std::io::stderr().lock();
     let (Some(protocol), Some(path)) = (

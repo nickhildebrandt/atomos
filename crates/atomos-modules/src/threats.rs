@@ -57,7 +57,7 @@ use atomos_feeds::settings::{FILE, Needed, Settings};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
@@ -139,6 +139,20 @@ impl Module for Threats {
             account::ID,
             unbound::ID,
         ]
+    }
+
+    /// `atomos-feeds`, everyone's to run.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::FEEDS,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a machine that fetches feeds (decisions 0089 and 0092): the
+    /// condition its units are written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        atomos_config::threats::fetched(config).is_some()
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
