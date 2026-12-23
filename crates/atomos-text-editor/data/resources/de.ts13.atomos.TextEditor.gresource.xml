@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The Text Editor's own data, compiled by make-resource.sh into
+     text-editor.gresource (decision 0109): GtkSourceView language
+     definitions of nftables, systemd's units and OpenSSH's configuration,
+     which GtkSourceView 5.16 lacks (roadmap M12.22), and upstream's
+     printing style scheme. The program puts language-specs/ and styles/
+     under the prefix first on GtkSourceView's search paths. -->
+<gresources>
+  <gresource prefix="/de/ts13/atomos/TextEditor">
+    <file preprocess="xml-stripblanks">language-specs/nftables.lang</file>
+    <file preprocess="xml-stripblanks">language-specs/ssh-config.lang</file>
+    <file preprocess="xml-stripblanks">language-specs/systemd.lang</file>
+    <file preprocess="xml-stripblanks">styles/printing.xml</file>
+  </gresource>
+</gresources>

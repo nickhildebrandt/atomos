@@ -133,5 +133,25 @@
       <summary>Highlight Matching Brackets</summary>
       <description>Highlight matching brackets and braces.</description>
     </key>
+    <key name="trim-trailing-whitespace" type="b">
+      <default>false</default>
+      <summary>Trim Trailing Whitespace on Save</summary>
+      <description>Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files.</description>
+    </key>
+    <key name="autosave" type="b">
+      <default>false</default>
+      <summary>Save Automatically</summary>
+      <description>Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way.</description>
+    </key>
+    <key name="folder-show-hidden" type="b">
+      <default>false</default>
+      <summary>Show Hidden Files</summary>
+      <description>Whether the folder pane shows hidden files.</description>
+    </key>
+    <key name="folder-show-ignored" type="b">
+      <default>false</default>
+      <summary>Show Ignored Files</summary>
+      <description>Whether the folder pane shows the files that .gitignore files ignore.</description>
+    </key>
   </schema>
 </schemalist>

@@ -1,0 +1,871 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The folder pane (roadmap M12.22): a folder opened in a window shows as a
+//! tree beside the text, folders first and names in the order a person
+//! reads numbers; hidden entries and those the folder's `.gitignore` files
+//! ignore are left out until the pane's menu shows them, and the menu's
+//! choice is the person's for every window; the tree follows the folder as
+//! files and rules change; a file activated opens in the window, a FIFO
+//! does not; the pane is toggled by its key and leaves with its folder;
+//! and the folder opens in Files through the file manager's interface.
+//!
+//! The oracles are gitignore(5) for what is ignored (each case's rule named
+//! beside it), GLib's file name collation for the order, and the
+//! freedesktop.org file manager interface for what Files is asked.
+
+use std::cell::RefCell;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::layout;
+use atomos_testkit::timeout::Timeout;
+use atomos_text_editor::folder_pane::{FILE_MANAGER, FolderPane};
+use atomos_text_editor::messages::{self, translated};
+use atomos_text_editor::settings::keys;
+use atomos_text_editor::window::Window;
+
+use super::{activate, descendants, fresh_settings, page, said, scratch, settled, until, window};
+
+/// The tests of this part.
+pub(super) fn folder_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "a_folder_shows_folders_first_and_hides_what_is_ignored_or_hidden",
+            tree_shown,
+        ),
+        Test::new(
+            "the_pane_s_toggles_show_ignored_and_hidden_entries_for_every_window",
+            toggles,
+        ),
+        Test::new(
+            "a_nearer_gitignore_re_includes_and_an_excluded_folder_stays_excluded",
+            nested_rules,
+        ),
+        Test::new("symbolic_links_are_weighed_and_read_as_git_does", linked),
+        Test::new("the_tree_follows_files_and_rules_as_they_change", followed),
+        Test::new(
+            "a_large_folder_shows_every_entry_its_rules_leave_while_rules_and_files_change",
+            large_folder,
+        ),
+        Test::new(
+            "a_gitignore_past_the_bound_of_the_rules_in_force_is_not_taken",
+            rules_in_force_bounded,
+        ),
+        Test::new(
+            "a_file_that_becomes_a_folder_the_rules_ignore_leaves_the_tree",
+            file_became_folder,
+        ),
+        Test::new(
+            "a_folder_listed_while_its_rules_are_made_shows_its_entries_once_weighed",
+            slow_rules,
+        ),
+        Test::new(
+            "names_and_rules_beyond_utf_8_are_weighed_by_their_bytes",
+            foreign_bytes,
+        ),
+        Test::new(
+            "a_file_activated_opens_in_the_window_and_a_fifo_does_not",
+            activated,
+        ),
+        Test::new(
+            "the_pane_is_toggled_by_its_key_and_leaves_with_its_folder",
+            toggled,
+        ),
+        Test::new(
+            "a_narrow_window_s_folder_pane_fits_and_closes_once_a_file_opens",
+            narrow_folder,
+        ),
+        Test::new("a_folder_that_cannot_be_read_says_why", unreadable_folder),
+        Test::new(
+            "a_folder_without_a_path_is_listed_by_its_address",
+            without_path,
+        ),
+        Test::new("the_folder_opens_in_files_or_says_it_cannot", in_files),
+        Test::new(
+            "open_folder_asks_for_a_folder_beginning_in_the_one_shown",
+            chosen_folder,
+        ),
+    ]
+}
+
+/// The window's folder pane.
+fn pane_of(window: &Window) -> FolderPane {
+    window.folder_pane()
+}
+
+/// The rows the tree shows, each its name indented two spaces a level.
+fn rows(pane: &FolderPane) -> Vec<String> {
+    let Some(model) = pane.list_view().model() else {
+        return Vec::new();
+    };
+    (0..model.n_items())
+        .filter_map(|position| model.item(position).and_downcast::<gtk::TreeListRow>())
+        .filter_map(|row| {
+            let info = row.item().and_downcast::<gio::FileInfo>()?;
+            let depth = usize::try_from(row.depth()).unwrap_or(0);
+            Some(format!("{}{}", "  ".repeat(depth), info.display_name()))
+        })
+        .collect()
+}
+
+/// The name the pane's bar gives its folder.
+fn heading(pane: &FolderPane) -> String {
+    descendants(pane.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .find(|label| label.has_css_class("heading"))
+        .unwrap_or_else(|| panic!("the pane names no folder"))
+        .label()
+        .to_string()
+}
+
+/// Waits until the tree shows `expected`, within an answer's bound, and
+/// says what it showed where it did not.
+fn until_rows(pane: &FolderPane, what: &str, expected: &[&str]) {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let context = glib::MainContext::default();
+    while rows(pane) != expected {
+        assert!(
+            Instant::now() < deadline,
+            "{what} did not happen within {:?}: the tree shows {:?}",
+            Timeout::Answer.duration(),
+            rows(pane)
+        );
+        if !context.iteration(false) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    settled();
+}
+
+/// The position of the row named `name`, indentation included.
+fn position_of(pane: &FolderPane, name: &str) -> u32 {
+    let found = rows(pane)
+        .iter()
+        .position(|row| row == name)
+        .unwrap_or_else(|| panic!("no row {name} in {:?}", rows(pane)));
+    u32::try_from(found).unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// Activates the row named `name` as a click or Enter does.
+fn activate_row(pane: &FolderPane, name: &str) {
+    let position = position_of(pane, name);
+    pane.list_view()
+        .emit_by_name::<()>("activate", &[&position]);
+    settled();
+}
+
+/// Writes `contents` to `name` under `root`, its directories made first.
+fn place(root: &Path, name: &str, contents: &str) {
+    let path = root.join(name);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    std::fs::write(&path, contents).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// A folder of every kind of entry: folders and files whose names hold
+/// numbers, a hidden file, and what its `.gitignore` ignores.
+fn project(root: &Path) {
+    place(root, "b.txt", "b\n");
+    place(root, "a10.txt", "a10\n");
+    place(root, "a2.txt", "a2\n");
+    place(root, "src/main.rs", "fn main() {}\n");
+    place(root, "build/out.o", "object\n");
+    place(root, "debug.log", "log\n");
+    place(root, ".hidden", "hidden\n");
+    // gitignore(5): "*.log" matches at any level; "build/" only a
+    // directory.
+    place(root, ".gitignore", "*.log\nbuild/\n");
+}
+
+/// The window with `root` opened in its pane, the settings fresh.
+fn folder_opened(root: &Path) -> (Window, FolderPane) {
+    fresh_settings();
+    let window = window();
+    window.open_folder(&gio::File::for_path(root));
+    settled();
+    let pane = pane_of(&window);
+    (window, pane)
+}
+
+/// A folder's tree: folders first, names by GLib's collation (`a2` before
+/// `a10`), with the hidden file, the ignored log and the ignored build
+/// folder left out (requirement M12.22: "ignored and hidden files hidden";
+/// technique: partition of entries by kind; oracle: gitignore(5) and
+/// GLib's `g_utf8_collate_key_for_filename`).
+fn tree_shown() {
+    let root = scratch();
+    project(root.path());
+    let (window, pane) = folder_opened(root.path());
+    until_rows(
+        &pane,
+        "the tree read",
+        &["src", "a2.txt", "a10.txt", "b.txt"],
+    );
+    assert!(window.show_folder(), "a folder opened shows the pane");
+    let expected = root
+        .path()
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned());
+    assert_eq!(Some(heading(&pane)), expected);
+    window.destroy();
+}
+
+/// Each toggle of the pane's menu shows what it names and nothing else,
+/// and is kept in the settings, so that the next window's pane shows the
+/// same (requirement: "two toggles ... remembered per app"; technique:
+/// state transition over the two toggles; oracle: the specification's
+/// partition of entries).
+fn toggles() {
+    let root = scratch();
+    project(root.path());
+    let (window, pane) = folder_opened(root.path());
+    until_rows(
+        &pane,
+        "the tree read",
+        &["src", "a2.txt", "a10.txt", "b.txt"],
+    );
+    activate(&pane, "folder.show-ignored");
+    until_rows(
+        &pane,
+        "the ignored entries shown",
+        &["build", "src", "a2.txt", "a10.txt", "b.txt", "debug.log"],
+    );
+    activate(&pane, "folder.show-hidden");
+    until_rows(
+        &pane,
+        "the hidden entries shown",
+        &[
+            "build",
+            "src",
+            ".gitignore",
+            ".hidden",
+            "a2.txt",
+            "a10.txt",
+            "b.txt",
+            "debug.log",
+        ],
+    );
+    let settings = fresh_settings_kept();
+    assert!(settings.boolean(keys::FOLDER_SHOW_HIDDEN));
+    assert!(settings.boolean(keys::FOLDER_SHOW_IGNORED));
+    activate(&pane, "folder.show-ignored");
+    until_rows(
+        &pane,
+        "the ignored entries hidden again",
+        &["src", ".gitignore", ".hidden", "a2.txt", "a10.txt", "b.txt"],
+    );
+    window.destroy();
+    fresh_settings();
+}
+
+/// The settings as they are, not reset.
+fn fresh_settings_kept() -> gio::Settings {
+    gio::Settings::new(atomos_text_editor::settings::SCHEMA)
+}
+
+/// A nearer `.gitignore` takes back what a farther one ignored, and a
+/// folder the farther one excludes keeps everything in it ignored
+/// (requirement: "every .gitignore from the opened folder down; negation;
+/// the nearer file wins"; technique: boundary between two levels of rules;
+/// oracle: gitignore(5): "patterns in lower level files ... override those
+/// in higher level files" and "It is not possible to re-include a file if
+/// a parent directory of that file is excluded").
+fn nested_rules() {
+    let root = scratch();
+    place(root.path(), ".gitignore", "*.log\nvendor/\n");
+    place(root.path(), "logs/.gitignore", "!keep.log\n");
+    place(root.path(), "logs/keep.log", "kept\n");
+    place(root.path(), "logs/drop.log", "dropped\n");
+    place(root.path(), "vendor/.gitignore", "!*\n");
+    place(root.path(), "vendor/lib.rs", "\n");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the tree read", &["logs"]);
+    activate_row(&pane, "logs");
+    until_rows(&pane, "the nearer rule applied", &["logs", "  keep.log"]);
+    activate(&pane, "folder.show-ignored");
+    until_rows(
+        &pane,
+        "everything shown",
+        &["logs", "  drop.log", "  keep.log", "vendor"],
+    );
+    activate_row(&pane, "vendor");
+    until_rows(
+        &pane,
+        "the excluded folder's entries shown while ignored ones are",
+        &["logs", "  drop.log", "  keep.log", "vendor", "  lib.rs"],
+    );
+    activate(&pane, "folder.show-ignored");
+    until_rows(
+        &pane,
+        "the excluded folder hidden whatever its own rules say",
+        &["logs", "  keep.log"],
+    );
+    window.destroy();
+    fresh_settings();
+}
+
+/// A symbolic link to a folder is weighed as no folder, so that a pattern
+/// for folders alone leaves it shown, and a `.gitignore` that is a link is
+/// not read (requirement: "our own gitignore(5) matcher" with Git's
+/// semantics; technique: equivalence classes of an entry's kind and of a
+/// rules file's kind; oracle: gitignore(5): a trailing slash matches "only
+/// directories" -- a link is none to Git -- and "Git does not follow
+/// symbolic links when accessing a .gitignore file in the working tree").
+fn linked() {
+    let root = scratch();
+    place(
+        root.path(),
+        ".gitignore",
+        "build/
+out/
+",
+    );
+    place(
+        root.path(),
+        "out/object.o",
+        "object
+",
+    );
+    place(
+        root.path(),
+        "sub/notes.txt",
+        "notes
+",
+    );
+    place(
+        root.path(),
+        "rules",
+        "*.txt
+",
+    );
+    let link = |target: &str, at: &str| {
+        std::os::unix::fs::symlink(target, root.path().join(at))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    link("out", "build");
+    link("../rules", "sub/.gitignore");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the tree read", &["build", "sub", "rules"]);
+    activate_row(&pane, "sub");
+    until_rows(
+        &pane,
+        "the linked rules not read",
+        &["build", "sub", "  notes.txt", "rules"],
+    );
+    window.destroy();
+}
+
+/// A folder of many entries, listed in GIO's batches, shows every entry its
+/// rules leave once listed, and keeps showing every one when its rules
+/// change while entries are made: an entry listed while every entry is
+/// weighed again is weighed against the new rules once that ends, never
+/// lost to it (requirement: "a lazy `GtkTreeListModel` with a file
+/// monitor", review finding 1 of 2026-12-22; technique: state transition
+/// -- the rules read in the middle of a listing of several batches, and
+/// rewritten while files are made -- with rules made slow to weigh, a
+/// thousand wildcard patterns that match nothing, so that the files are
+/// made while the whole weighing runs; oracle: gitignore(5) applied to the
+/// folder as it is, every `.txt` shown and every `.log` hidden).
+fn large_folder() {
+    let root = scratch();
+    let names = |prefix: &str, count: usize| -> Vec<String> {
+        (0..count)
+            .map(|index| format!("{prefix}{index:04}"))
+            .collect()
+    };
+    let slow = "*q*z*\n".repeat(1000);
+    for name in names("f", 500) {
+        place(root.path(), &format!("{name}.txt"), "");
+        place(root.path(), &format!("{name}.log"), "");
+    }
+    place(root.path(), ".gitignore", &format!("{slow}*.log\n"));
+    let (window, pane) = folder_opened(root.path());
+    let shown = |prefixes: &[(&str, usize)]| -> Vec<String> {
+        prefixes
+            .iter()
+            .flat_map(|(prefix, count)| names(prefix, *count))
+            .map(|name| format!("{name}.txt"))
+            .collect()
+    };
+    let expected = shown(&[("f", 500)]);
+    let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+    until_rows(&pane, "every entry the rules leave", &expected);
+    // The rules rewritten, and files made at once: their listing and the
+    // weighing of every entry again run side by side.
+    place(
+        root.path(),
+        ".gitignore",
+        &format!("# rewritten\n{slow}*.log\n"),
+    );
+    for name in names("g", 200) {
+        place(root.path(), &format!("{name}.txt"), "");
+        place(root.path(), &format!("{name}.log"), "");
+    }
+    let expected = shown(&[("f", 500), ("g", 200)]);
+    let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+    until_rows(&pane, "every entry made shown beside the rest", &expected);
+    window.destroy();
+}
+
+/// A file the rules leave shown that becomes a folder they ignore goes
+/// from the tree (requirement: ignoring follows gitignore(5) as the folder
+/// changes, M12.22; technique: state transition of one entry's kind, a
+/// file replaced by a folder of its name; oracle: gitignore(5): a trailing
+/// slash matches "only directories").
+fn file_became_folder() {
+    let root = scratch();
+    place(root.path(), ".gitignore", "build/\n");
+    place(root.path(), "build", "");
+    place(root.path(), "keep.txt", "");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(
+        &pane,
+        "a file of the folder's name shown",
+        &["build", "keep.txt"],
+    );
+    std::fs::remove_file(root.path().join("build"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::create_dir(root.path().join("build"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_rows(&pane, "the folder of that name ignored", &["keep.txt"]);
+    window.destroy();
+}
+
+/// A folder listed while the rules in force for it are still being made
+/// shows its entries once they are weighed against them: making them asks
+/// the rules above whether the folder itself is ignored, which a folder's
+/// rules at the matcher's bounds make slow, on GIO's pool, while the
+/// folder's listing ends long before (requirement: no matcher call holds
+/// the window, and no entry listed meanwhile is lost, review of
+/// 2026-12-22; technique: state transition with the rules made slow --
+/// patterns of `*a` repeated against a folder's name of 255 bytes that
+/// each almost matches; oracle: gitignore(5) applied to the folder: its
+/// `.txt` shown and its `.log` ignored).
+fn slow_rules() {
+    let root = scratch();
+    let pattern = "*a".repeat(127);
+    let slow = format!("{pattern}\n").repeat(256);
+    place(root.path(), ".gitignore", &format!("{slow}*.log\n"));
+    let folder = format!("{}b", "a".repeat(254));
+    place(root.path(), &format!("{folder}/x.txt"), "");
+    place(root.path(), &format!("{folder}/y.log"), "");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the folder weighed", &[folder.as_str()]);
+    activate_row(&pane, &folder);
+    let entry = "  x.txt".to_owned();
+    until_rows(
+        &pane,
+        "the entry listed while its rules were made shown",
+        &[folder.as_str(), entry.as_str()],
+    );
+    window.destroy();
+}
+
+/// A folder's `.gitignore` that would take the rules in force beyond their
+/// bounds is not taken, and the rules above it stand there (requirement:
+/// answering for an entry is bounded however deep a folder nests, review
+/// finding 2 of 2026-12-22; technique: boundary value analysis, one
+/// pattern past the bound of the rules in force; oracle: the matcher's
+/// `MAXIMUM_PATTERNS` and gitignore(5) for the rules that stand).
+fn rules_in_force_bounded() {
+    let root = scratch();
+    let half = "a\n".repeat(atomos_text_editor_model::gitignore::MAXIMUM_PATTERNS / 2);
+    place(root.path(), ".gitignore", &format!("{half}top.txt\n"));
+    place(root.path(), "sub/.gitignore", &format!("{half}below.txt\n"));
+    place(root.path(), "top.txt", "");
+    place(root.path(), "sub/below.txt", "");
+    place(root.path(), "sub/top.txt", "");
+    place(root.path(), "sub/kept.txt", "");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the folder's rules applied", &["sub"]);
+    activate_row(&pane, "sub");
+    until_rows(
+        &pane,
+        "the file past the bound not taken, the rules above standing",
+        &["sub", "  below.txt", "  kept.txt"],
+    );
+    window.destroy();
+}
+
+/// A `.gitignore` that is no UTF-8 is read, and names are weighed by their
+/// bytes, as Git reads and weighs them (requirement: "our own gitignore(5)
+/// matcher" with Git's semantics, review finding 5 of 2026-12-22;
+/// technique: equivalence partitioning by encoding; oracle: gitignore(5):
+/// `?` matches one byte of a name, here a Latin-1 one, and a comment's
+/// bytes are passed over).
+fn foreign_bytes() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let root = scratch();
+    std::fs::write(
+        root.path().join(".gitignore"),
+        b"# \xfcber\ncaf?.txt\n*.log\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let named = |name: &[u8]| {
+        std::fs::write(root.path().join(std::ffi::OsStr::from_bytes(name)), b"")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    };
+    named(b"caf\xe9.txt");
+    named(b"caf\xc3\xa9.txt");
+    named(b"debug.log");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(
+        &pane,
+        "the Latin-1 name ignored, the UTF-8 one of two bytes kept",
+        &["caf\u{e9}.txt"],
+    );
+    window.destroy();
+}
+
+/// A file made appears, one renamed shows by its new name, a rule written
+/// hides what it names -- in the folder and in an open folder below it --
+/// a change of the rules file's mode alone changes nothing, a rule removed
+/// shows what it hid again, a file made, changed and removed at once
+/// leaves the folder followed, and one removed goes (requirement: "a lazy
+/// `GtkTreeListModel` with a file monitor"; technique: state transition
+/// over the folder's changes; oracle: gitignore(5) applied to the folder
+/// as it now is).
+fn followed() {
+    let root = scratch();
+    place(root.path(), "a.txt", "a\n");
+    place(root.path(), "sub/inner.txt", "inner\n");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the tree read", &["sub", "a.txt"]);
+    activate_row(&pane, "sub");
+    until_rows(
+        &pane,
+        "the folder expanded",
+        &["sub", "  inner.txt", "a.txt"],
+    );
+    place(root.path(), "b.txt", "b\n");
+    until_rows(
+        &pane,
+        "a file made shown",
+        &["sub", "  inner.txt", "a.txt", "b.txt"],
+    );
+    std::fs::rename(root.path().join("a.txt"), root.path().join("d.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_rows(
+        &pane,
+        "a file renamed shown by its new name",
+        &["sub", "  inner.txt", "b.txt", "d.txt"],
+    );
+    std::fs::rename(root.path().join("d.txt"), root.path().join("a.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_rows(
+        &pane,
+        "a file renamed back",
+        &["sub", "  inner.txt", "a.txt", "b.txt"],
+    );
+    place(root.path(), ".gitignore", "b.txt\ninner.txt\n");
+    until_rows(&pane, "a rule written applied below too", &["sub", "a.txt"]);
+    let rules = root.path().join(".gitignore");
+    std::fs::set_permissions(&rules, std::fs::Permissions::from_mode(0o600))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert_eq!(rows(&pane), ["sub", "a.txt"], "a mode changed the rules");
+    std::fs::remove_file(&rules).unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_rows(
+        &pane,
+        "a rule removed taken back",
+        &["sub", "  inner.txt", "a.txt", "b.txt"],
+    );
+    // A file made, changed and removed at once -- a build's temporary
+    // file -- leaves the folder followed (GTK 4.18.6's own directory list
+    // stopped here, which is why the pane lists directories itself).
+    {
+        let temporary = root.path().join("temporary");
+        std::fs::write(&temporary, "1").unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::remove_file(&temporary).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    place(root.path(), "c.txt", "c\n");
+    until_rows(
+        &pane,
+        "a file made after a temporary one shown",
+        &["sub", "  inner.txt", "a.txt", "b.txt", "c.txt"],
+    );
+    std::fs::remove_file(root.path().join("c.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_rows(
+        &pane,
+        "a file removed gone",
+        &["sub", "  inner.txt", "a.txt", "b.txt"],
+    );
+    window.destroy();
+}
+
+/// A folder without a path -- here the program's own resources -- is
+/// listed as any other, named by its address, with no rules of its own
+/// (requirement: the pane shows any folder GIO lists; technique: boundary
+/// of GIO's file kinds; oracle: the resource bundle's own directories).
+fn without_path() {
+    let folder = gio::File::for_uri("resource:///de/ts13/atomos/TextEditor");
+    fresh_settings();
+    let window = window();
+    window.open_folder(&folder);
+    let pane = pane_of(&window);
+    until("the resource listed", || !rows(&pane).is_empty());
+    assert!(
+        rows(&pane).iter().all(|row| !row.starts_with(' ')),
+        "{:?}",
+        rows(&pane)
+    );
+    assert_eq!(heading(&pane), folder.uri().to_string());
+    window.destroy();
+}
+
+/// A regular file activated opens as a page of the window; a folder
+/// activated expands and collapses; a FIFO activated opens nothing, as
+/// reading one would wait for a writer for good (requirement: the pane
+/// opens files in the window; technique: partition of entry types;
+/// oracle: the window's pages).
+fn activated() {
+    let root = scratch();
+    place(root.path(), "notes.txt", "notes\n");
+    place(root.path(), "folder/inner.txt", "inner\n");
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
+        root.path().join("pipe"),
+        atomos_syscall::fs::FileType::Fifo,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
+        0,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the tree read", &["folder", "notes.txt", "pipe"]);
+    activate_row(&pane, "pipe");
+    assert_eq!(window.pages().len(), 1, "a FIFO was opened");
+    activate_row(&pane, "folder");
+    until_rows(
+        &pane,
+        "the folder expanded",
+        &["folder", "  inner.txt", "notes.txt", "pipe"],
+    );
+    activate_row(&pane, "folder");
+    until_rows(
+        &pane,
+        "the folder collapsed",
+        &["folder", "notes.txt", "pipe"],
+    );
+    activate_row(&pane, "notes.txt");
+    until("the file opened", || {
+        page(&window)
+            .document()
+            .file()
+            .is_some_and(|file| file.equal(&gio::File::for_path(root.path().join("notes.txt"))))
+    });
+    for page in window.pages() {
+        page.document().set_modified(false);
+    }
+    window.destroy();
+}
+
+/// The pane follows its toggle while there is a folder; without one the
+/// toggle is off and its header button gone; the folder shown opened again,
+/// or none closed again, changes nothing; closing the folder hides the
+/// pane (requirement: "a start-side utility pane on F9"; technique: state
+/// transition; oracle: the window's `show-folder`, the action's state and
+/// the pane's `folder` told changed once a change).
+fn toggled() {
+    let window = window();
+    assert!(
+        !window.is_action_enabled("win.toggle-folder"),
+        "the pane toggles without a folder"
+    );
+    let root = scratch();
+    let changes = Rc::new(std::cell::Cell::new(0));
+    let counted = Rc::clone(&changes);
+    pane_of(&window).connect_folder_notify(move |_| counted.set(counted.get() + 1));
+    window.open_folder(&gio::File::for_path(root.path()));
+    window.open_folder(&gio::File::for_path(root.path()));
+    settled();
+    assert_eq!(changes.get(), 1, "the folder shown opened again");
+    assert!(window.show_folder());
+    activate(&window, "win.toggle-folder");
+    assert!(!window.show_folder(), "the toggle hides the pane");
+    activate(&window, "win.toggle-folder");
+    assert!(window.show_folder(), "the toggle shows the pane again");
+    activate(&pane_of(&window), "folder.close");
+    pane_of(&window).set_folder(None::<&gio::File>);
+    assert_eq!(pane_of(&window).folder(), None);
+    assert_eq!(changes.get(), 2, "no folder closed again");
+    assert!(!window.show_folder(), "the pane stays without its folder");
+    assert!(!window.is_action_enabled("win.toggle-folder"));
+    window.destroy();
+}
+
+/// "Open Folder" asks for a folder in the file chooser, beginning in the
+/// folder shown; closed, it changes nothing, and a folder chosen is shown
+/// (requirement: "Open Folder (Shift+Ctrl+O)", M12.22; technique: state
+/// transition through the chooser, closed and answered; oracle: the
+/// chooser's own folder and the pane's).
+#[expect(
+    deprecated,
+    reason = "GTK's own file chooser, which the file dialog shows where no portal is, is read only through its deprecated interface"
+)]
+fn chosen_folder() {
+    let root = scratch();
+    let [first, second] = ["first", "second"].map(|name| root.path().join(name));
+    for folder in [&first, &second] {
+        std::fs::create_dir(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let (window, pane) = folder_opened(&first);
+    activate(&window, "win.open-folder");
+    let shown = super::shell::chooser(&window);
+    let begun = shown
+        .clone()
+        .downcast::<gtk::FileChooserDialog>()
+        .ok()
+        .and_then(|chooser| chooser.current_folder());
+    assert!(
+        begun.is_some_and(|folder| folder.equal(&gio::File::for_path(&first))),
+        "the chooser begins elsewhere"
+    );
+    shown.close();
+    until("the chooser closing", || !shown.is_visible());
+    assert!(
+        pane.folder()
+            .is_some_and(|folder| folder.equal(&gio::File::for_path(&first)))
+    );
+    activate(&window, "win.open-folder");
+    let chooser = super::shell::chooser(&window)
+        .downcast::<gtk::FileChooserDialog>()
+        .unwrap_or_else(|_| panic!("not GTK's file chooser"));
+    let chosen = gio::File::for_path(&second);
+    chooser
+        .set_current_folder(Some(&chosen))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the chooser in the folder", || {
+        chooser
+            .current_folder()
+            .is_some_and(|folder| folder.equal(&chosen))
+    });
+    // A folder chooser answers its own folder where nothing in it is
+    // selected.
+    chooser.response(gtk::ResponseType::Accept);
+    until("the chooser closing", || !chooser.is_visible());
+    until("the chosen folder shown", || {
+        pane.folder()
+            .is_some_and(|folder| folder.equal(&gio::File::for_path(&second)))
+    });
+    window.destroy();
+}
+
+/// At the smallest size, 360 by 294, the folder pane lies over the text
+/// with nothing warned of, and closes once it has opened a file, the text
+/// then the window's again (requirement: "a start-side utility pane",
+/// overlaying below the narrow width, R23.7; technique: boundary at the
+/// smallest size; oracle: the rulebook's widths and the testkit's layout
+/// check).
+fn narrow_folder() {
+    let root = scratch();
+    place(root.path(), "notes.txt", "notes\n");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(&pane, "the tree read", &["notes.txt"]);
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert!(window.show_folder(), "the pane is shown over the text");
+    activate_row(&pane, "notes.txt");
+    until("the pane closed after the file opened", || {
+        !window.show_folder()
+    });
+    for page in window.pages() {
+        page.document().set_modified(false);
+    }
+    window.destroy();
+}
+
+/// A folder that cannot be listed shows why in the pane, in GIO's words
+/// (requirement: a failure is said, R13; technique: error guessing;
+/// oracle: the error GIO gives for a missing directory).
+fn unreadable_folder() {
+    let root = scratch();
+    let missing = root.path().join("missing");
+    let (window, pane) = folder_opened(&missing);
+    until("the failure said", || {
+        descendants(pane.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<adw::StatusPage>().ok())
+            .any(|status| status.is_mapped() && status.description().is_some())
+    });
+    window.destroy();
+}
+
+/// The file manager's interface, its one method the pane calls.
+const FILE_MANAGER_INTERFACE: &str = r#"<node>
+  <interface name="org.freedesktop.FileManager1">
+    <method name="ShowFolders">
+      <arg type="as" name="uris" direction="in"/>
+      <arg type="s" name="startup_id" direction="in"/>
+    </method>
+  </interface>
+</node>"#;
+
+/// "Open in Files" asks the file manager to show the folder; with no file
+/// manager on the bus a toast says it could not (requirement: "Open in
+/// Files is in the pane's menu"; technique: partition by the file
+/// manager's presence; oracle: the freedesktop.org file manager
+/// interface's `ShowFolders` and the program's message).
+fn in_files() {
+    let root = scratch();
+    let (window, pane) = folder_opened(root.path());
+    activate(&pane, "folder.open-in-files");
+    let toast = translated(messages::FOLDER_NOT_SHOWN);
+    until("a toast saying Files was not reached", || {
+        descendants(window.upcast_ref())
+            .into_iter()
+            .filter(|widget| widget.ancestor(adw::ToastOverlay::static_type()).is_some())
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .any(|label| label.label() == toast)
+    });
+
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let node = gio::DBusNodeInfo::for_xml(FILE_MANAGER_INTERFACE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let interface = node
+        .lookup_interface(FILE_MANAGER)
+        .unwrap_or_else(|| panic!("no {FILE_MANAGER} interface"));
+    let asked: Rc<RefCell<Vec<String>>> = Rc::default();
+    let heard = Rc::clone(&asked);
+    let registration = bus
+        .register_object("/org/freedesktop/FileManager1", &interface)
+        .method_call(move |_, _, _, _, method, parameters, invocation| {
+            if method == "ShowFolders"
+                && let Some((uris, _)) = parameters.get::<(Vec<String>, String)>()
+            {
+                heard.borrow_mut().extend(uris);
+            }
+            invocation.return_value(None);
+        })
+        .build()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let on_bus = Rc::new(std::cell::Cell::new(false));
+    let acquired = Rc::clone(&on_bus);
+    let name_owner = gio::bus_own_name_on_connection(
+        &bus,
+        FILE_MANAGER,
+        gio::BusNameOwnerFlags::NONE,
+        move |_, _| acquired.set(true),
+        |_, _| {},
+    );
+    until("the file manager on the bus", || on_bus.get());
+    activate(&pane, "folder.open-in-files");
+    until("the file manager asked", || !asked.borrow().is_empty());
+    assert_eq!(
+        *asked.borrow(),
+        [gio::File::for_path(root.path()).uri().to_string()]
+    );
+    window.destroy();
+    gio::bus_unown_name(name_owner);
+    bus.unregister_object(registration)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}

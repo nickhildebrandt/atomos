@@ -114,7 +114,9 @@ impl Windows {
         });
     }
 
-    /// A command line: its files opened, in a new window where asked, and
+    /// A command line: its files opened -- a folder in the window's folder
+    /// pane, the last folder named where it names several -- in a new
+    /// window where asked, and
     /// standard input read into a new document; without either, a new
     /// window where asked (the desktop entry's New Window, upstream's
     /// `new-window` action), else an activation. The window shows before
@@ -147,7 +149,11 @@ impl Windows {
                 _ => windows.empty_window(),
             };
             for file in &files {
-                windows.open(&window, file, None);
+                if is_folder(file).await {
+                    window.open_folder(file);
+                } else {
+                    windows.open(&window, file, None);
+                }
             }
             let reading = standard_input.map(|stream| windows.read_standard_input(&window, stream));
             if window.pages().is_empty() {
@@ -198,6 +204,9 @@ impl Windows {
         }
         if kept.maximised {
             window.maximize();
+        }
+        if let Some(folder) = &kept.folder {
+            window.open_folder(&gio::File::for_uri(folder.as_str()));
         }
         let restored = self.0.session.restored_documents(kept).await;
         let mut raised = None;
@@ -418,8 +427,8 @@ impl Windows {
 }
 
 /// The state the session reads of `window`, bound to it: its tabs'
-/// documents in their order, the one it shows, its size, and whether it is
-/// maximised and in front.
+/// documents in their order, the one it shows, its size, whether it is
+/// maximised and in front, and the folder it shows.
 fn state_of(window: &Window) -> WindowState {
     let documents = gtk::MapListModel::new(Some(window.tab_view().pages()), |tab| {
         document_of(tab).map_or_else(|| tab.clone(), Cast::upcast)
@@ -437,6 +446,11 @@ fn state_of(window: &Window) -> WindowState {
             .build();
     }
     window
+        .folder_pane()
+        .bind_property("folder", &state, "folder")
+        .sync_create()
+        .build();
+    window
         .bind_property("visible-page", &state, "visible-document")
         .transform_to(|_, page: Option<Page>| Some(page.map(|page| page.document()).to_value()))
         .sync_create()
@@ -449,6 +463,20 @@ fn document_of(tab: &glib::Object) -> Option<Document> {
     tab.downcast_ref::<adw::TabPage>()
         .and_then(|tab| tab.child().downcast::<Page>().ok())
         .map(|page| page.document())
+}
+
+/// Whether `file` is a folder, a link to one followed: what the command
+/// line names is opened in the folder pane then, and as a document
+/// otherwise -- where it cannot be asked too, so that the document says
+/// why it could not be read.
+async fn is_folder(file: &gio::File) -> bool {
+    file.query_info_future(
+        gio::FILE_ATTRIBUTE_STANDARD_TYPE,
+        gio::FileQueryInfoFlags::NONE,
+        glib::Priority::DEFAULT,
+    )
+    .await
+    .is_ok_and(|info| info.file_type() == gio::FileType::Directory)
 }
 
 /// Gives `window` the size `size` as the one it opens with.

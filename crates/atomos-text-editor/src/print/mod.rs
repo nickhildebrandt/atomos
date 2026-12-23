@@ -30,18 +30,27 @@
 //!   (upstream made it with mode 0770, #99), read and written without
 //!   blocking. Every key of GTK's settings is kept, the job's own (page
 //!   ranges, copies) included, as upstream keeps them (#98, kept).
+//! - A preview is shown in a dialog of the program's own ([`Preview`]),
+//!   drawn by GTK's print operation from the same handlers as the print;
+//!   upstream left it to GTK, which hands a PDF to the program its setting
+//!   `gtk-print-preview-command` names (R22.16: an app starts no other
+//!   program).
 
-use std::cell::RefCell;
+mod preview;
+
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
+use adw::prelude::*;
 use atomos_gettext::Message;
-use gtk::prelude::*;
 use sourceview5::prelude::*;
 
 use crate::document::Document;
 use crate::messages::{self, filled, translated};
 use crate::page::Page;
+
+pub use preview::Preview;
 
 /// The footer of every printed page, `%N` the page and `%Q` the pages.
 pub const PAGE_OF_PAGES: Message = Message::new("Page %N of %Q");
@@ -58,13 +67,29 @@ pub const PRINT_SETTINGS_UNKEPT: Message =
 /// the port).
 pub const PRINT_NO_REASON: Message = Message::new("The printing system gave no reason");
 
+/// The title of the print preview (new in the port: upstream left the
+/// preview to another program).
+pub const PRINT_PREVIEW: Message = Message::new("Print Preview");
+
+/// The preview's button to the page before, its tooltip and name (new in
+/// the port).
+pub const PREVIOUS_PAGE: Message = Message::new("Previous Page");
+
+/// The preview's button to the page after (new in the port).
+pub const NEXT_PAGE: Message = Message::new("Next Page");
+
+/// The page the preview shows, `%u` its place among the pages to be
+/// printed and then their number (new in the port).
+pub const PAGE_SHOWN: Message = Message::new("Page %u of %u");
+
 /// The name of the file the print settings are kept in.
 const PRINT_SETTINGS: &str = "print-settings";
 
 /// The name of the file the page setup is kept in.
 const PAGE_SETUP: &str = "page-setup";
 
-/// The style the printed text is highlighted with (`data/styles/printing.xml`).
+/// The style the printed text is highlighted with
+/// (`data/resources/styles/printing.xml`, in the program's resource).
 const PRINTING_SCHEME: &str = "printing";
 
 /// A print that failed.
@@ -113,6 +138,8 @@ impl Error {
 pub enum Outcome {
     /// The document was handed to the printer.
     Printed,
+    /// The document's pages were shown in the preview, which was closed.
+    Previewed,
     /// The dialog was cancelled.
     Cancelled,
 }
@@ -125,9 +152,31 @@ pub enum Outcome {
 /// [`Error::Print`] where GTK's operation failed, [`Error::Keep`] where the
 /// settings could not be written after the document was printed.
 pub async fn print(window: &gtk::Window, page: &Page) -> Result<Outcome, Error> {
+    run(
+        &gtk::PrintOperation::new(),
+        window,
+        page,
+        gtk::PrintOperationAction::PrintDialog,
+    )
+    .await
+}
+
+/// Runs `operation` for `page`'s document as `action` asks -- GTK's print
+/// dialog, a preview, a print without the dialog or an export -- over
+/// `window`, and keeps the settings it ends with. A preview, asked for or
+/// chosen in GTK's dialog, is shown in the program's own [`Preview`].
+///
+/// # Errors
+///
+/// As [`print()`]'s.
+pub async fn run(
+    operation: &gtk::PrintOperation,
+    window: &gtk::Window,
+    page: &Page,
+    action: gtk::PrintOperationAction,
+) -> Result<Outcome, Error> {
     let directory = crate::application::data_directory();
     let (settings, setup) = kept(&directory).await;
-    let operation = gtk::PrintOperation::new();
     operation.set_allow_async(true);
     operation.set_print_settings(Some(&settings));
     operation.set_default_page_setup(Some(&setup));
@@ -149,12 +198,31 @@ pub async fn print(window: &gtk::Window, page: &Page) -> Result<Outcome, Error> 
             });
         }
     ));
-    match finished(&operation, window).await? {
+    // GTK's own preview would hand a PDF to another program: the pages are
+    // shown in the program's dialog, which the handler's true keeps GTK's
+    // from running.
+    let previewed = Rc::new(Cell::new(false));
+    operation.connect_preview(glib::clone!(
+        #[strong]
+        previewed,
+        #[strong]
+        window,
+        move |operation, _, context, _| {
+            previewed.set(true);
+            Preview::new(operation, context).present(Some(&window));
+            true
+        }
+    ));
+    match finished(operation, window, action).await? {
         gtk::PrintOperationResult::Apply => {
-            keep(&operation, &directory, settings)
+            keep(operation, &directory, settings)
                 .await
                 .map_err(Error::Keep)?;
-            Ok(Outcome::Printed)
+            Ok(if previewed.get() {
+                Outcome::Previewed
+            } else {
+                Outcome::Printed
+            })
         }
         // GTK's operation holds its error once it failed, and is asked for
         // it then alone.
@@ -163,11 +231,13 @@ pub async fn print(window: &gtk::Window, page: &Page) -> Result<Outcome, Error> 
     }
 }
 
-/// Runs `operation` over `window` and waits for its end: the result `run`
-/// gives where the operation ended at once, else the one `done` gives.
+/// Runs `operation` as `action` asks over `window` and waits for its end:
+/// the result `run` gives where the operation ended at once, else the one
+/// `done` gives.
 async fn finished(
     operation: &gtk::PrintOperation,
     window: &gtk::Window,
+    action: gtk::PrintOperationAction,
 ) -> Result<gtk::PrintOperationResult, Error> {
     let window = window.clone();
     gio::GioFuture::new(operation, move |operation, _, send| {
@@ -181,7 +251,7 @@ async fn finished(
                 }
             }
         ));
-        let ran = operation.run(gtk::PrintOperationAction::PrintDialog, Some(&window));
+        let ran = operation.run(action, Some(&window));
         // Asynchronous, the operation ends through `done`, but for one
         // case: where the print portal cannot be reached, GTK keeps the
         // error and `run` answers it without ever emitting `done` (GTK 4.18
@@ -362,6 +432,10 @@ pub(crate) fn messages() -> Vec<Message> {
         PRINT_SETTINGS_NOT_KEPT,
         PRINT_SETTINGS_UNKEPT,
         PRINT_NO_REASON,
+        PRINT_PREVIEW,
+        PREVIOUS_PAGE,
+        NEXT_PAGE,
+        PAGE_SHOWN,
     ]
 }
 
@@ -376,6 +450,9 @@ pub(crate) fn note(message: Message) -> Option<&'static str> {
         PRINT_SETTINGS_UNKEPT => {
             Some("translators: %s is replaced with why the settings could not be written")
         }
+        PAGE_SHOWN => Some(
+            "translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number",
+        ),
         _ => None,
     }
 }
@@ -383,8 +460,8 @@ pub(crate) fn note(message: Message) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Error, PAGE_OF_PAGES, PRINT_NO_REASON, PRINT_SETTINGS_NOT_KEPT, PRINT_SETTINGS_UNKEPT,
-        literal, messages, note, shown_address,
+        Error, NEXT_PAGE, PAGE_OF_PAGES, PAGE_SHOWN, PREVIOUS_PAGE, PRINT_NO_REASON, PRINT_PREVIEW,
+        PRINT_SETTINGS_NOT_KEPT, PRINT_SETTINGS_UNKEPT, literal, messages, note, shown_address,
     };
     use crate::messages::{PRINT_FAILED, filled, translated};
 
@@ -413,7 +490,9 @@ mod tests {
     fn the_footer_names_its_placeholders_to_the_translator() {
         assert!(note(PAGE_OF_PAGES).is_some_and(|note| note.contains("%N")));
         assert!(note(PRINT_SETTINGS_UNKEPT).is_some_and(|note| note.contains("%s")));
+        assert!(note(PAGE_SHOWN).is_some_and(|note| note.matches("%u").count() == 2));
         assert_eq!(note(PRINT_SETTINGS_NOT_KEPT), None);
+        assert_eq!(note(PRINT_PREVIEW), None);
         assert_eq!(note(messages::DRAFT), None);
         assert_eq!(
             messages(),
@@ -421,7 +500,11 @@ mod tests {
                 PAGE_OF_PAGES,
                 PRINT_SETTINGS_NOT_KEPT,
                 PRINT_SETTINGS_UNKEPT,
-                PRINT_NO_REASON
+                PRINT_NO_REASON,
+                PRINT_PREVIEW,
+                PREVIOUS_PAGE,
+                NEXT_PAGE,
+                PAGE_SHOWN,
             ]
         );
     }

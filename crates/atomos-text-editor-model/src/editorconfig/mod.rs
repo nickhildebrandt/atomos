@@ -63,10 +63,23 @@
 //!
 //! Upstream's provider took `indent_style`, `indent_size`, `tab_width`,
 //! `max_line_length` and `insert_final_newline` (editor-page-editorconfig.c);
-//! it ignored `end_of_line`, `charset`, `trim_trailing_whitespace` and
-//! `spelling_language`, which [`Properties`] answers for a later use.
-//! [`Properties::layer`] corrects how upstream took them, each a defect of
-//! its:
+//! it ignored `end_of_line`, `charset` and `trim_trailing_whitespace`. The
+//! port honours every property of the specification's core but
+//! `spelling_language`, which [`Properties`] answers for a later use:
+//!
+//! - [`Properties::layer`] gives the settings a page layers: the
+//!   indentation, the tab width, the right margin at `max_line_length`, the
+//!   final newline, and whether trailing blanks are trimmed on saving
+//!   (`trim_trailing_whitespace`, a setting of the port's own,
+//!   [`crate::settings`]);
+//! - [`Properties::end_of_line`] and [`Properties::character_set`] are
+//!   what the document is written with, which are no settings of a page
+//!   but the document's own: the program sets the document's line ends and
+//!   encoding to them once its file is read, and whenever the files are
+//!   read again.
+//!
+//! [`Properties::layer`] corrects how upstream took its properties, each a
+//! defect of its:
 //!
 //! - `indent_size = tab` is [`IndentWidth::TabWidth`]; upstream read it as
 //!   the number 0, an indentation of no width.
@@ -706,7 +719,8 @@ impl Properties {
     /// The settings they give the Text Editor: the tab width, the indent
     /// width, whether spaces are inserted, the right margin, and whether
     /// the last newline is implicit (editor-page-editorconfig.c), each
-    /// only for a value within the setting's range.
+    /// only for a value within the setting's range; and, the port's own,
+    /// whether trailing blanks are trimmed on saving.
     #[must_use]
     pub fn layer(&self) -> Layer {
         Layer {
@@ -724,6 +738,7 @@ impl Properties {
                 Some(MaximumLineLength::Off) | None => None,
             },
             implicit_trailing_newline: self.insert_final_newline(),
+            trim_trailing_whitespace: self.trim_trailing_whitespace(),
             ..Layer::default()
         }
     }

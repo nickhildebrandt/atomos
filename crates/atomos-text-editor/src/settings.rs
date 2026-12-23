@@ -56,6 +56,16 @@ pub mod keys {
     pub const LINE_HEIGHT: &str = "line-height";
     /// Whether matching brackets are highlighted, `b`.
     pub const HIGHLIGHT_MATCHING_BRACKETS: &str = "highlight-matching-brackets";
+    /// Whether the blanks lines end in are trimmed when a document is
+    /// saved, `b`; an `.editorconfig` answers it for its files.
+    pub const TRIM_TRAILING_WHITESPACE: &str = "trim-trailing-whitespace";
+    /// Whether a document with a file is saved to it by itself, `b`.
+    pub const AUTOSAVE: &str = "autosave";
+    /// Whether the folder pane shows hidden files, `b` (new in the port).
+    pub const FOLDER_SHOW_HIDDEN: &str = "folder-show-hidden";
+    /// Whether the folder pane shows the files its `.gitignore` files
+    /// ignore, `b` (new in the port).
+    pub const FOLDER_SHOW_IGNORED: &str = "folder-show-ignored";
 }
 
 /// Tabs or spaces (`indent-style`).
@@ -141,4 +151,14 @@ where
 {
     let class = glib::EnumClass::with_type(T::static_type())?;
     class.value_by_nick(nick)?.to_value(&class).get::<T>().ok()
+}
+
+/// How long a document's text rests after an edit before its draft is
+/// written and, where `autosave` is on, before it saves itself to its file:
+/// `auto-save-delay`, in seconds, at least one. One pause for both, so that
+/// the file is never written before its draft is due.
+#[must_use]
+pub fn auto_save_delay(settings: &gio::Settings) -> std::time::Duration {
+    let seconds = gio::prelude::SettingsExt::uint(settings, keys::AUTO_SAVE_DELAY).max(1);
+    std::time::Duration::from_secs(u64::from(seconds))
 }

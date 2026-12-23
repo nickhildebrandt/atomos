@@ -389,7 +389,8 @@ fn placed(document: &Document, text: &str, offset: i32) {
 
 /// Selecting a line takes it whole, then one more; deleting lines puts
 /// them on the primary selection and the cursor on the next line's text;
-/// duplicating copies the selection, or the cursor's line above it.
+/// duplicating copies the lines of the selection, or the cursor's line,
+/// below them.
 fn line_actions() {
     let window = window();
     let page = page(&window);
@@ -437,7 +438,12 @@ fn line_actions() {
     placed(&document, "ab cd", 0);
     document.select_range(&document.iter_at_offset(0), &document.iter_at_offset(2));
     act("buffer.duplicate-line");
-    assert_eq!(text_of(&document), "abab cd");
+    assert_eq!(
+        text_of(&document),
+        "ab cd\nab cd",
+        "the selection's whole line"
+    );
+    assert_eq!(selection_of(&document), Some((6, 8)), "the copy selected");
     placed(&document, "ab cd", 1);
     act("buffer.duplicate-line");
     assert_eq!(text_of(&document), "ab cd\nab cd");

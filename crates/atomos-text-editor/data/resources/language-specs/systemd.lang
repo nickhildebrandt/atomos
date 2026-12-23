@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+  systemd's unit files and systemd-networkd's files, as systemd 257 defines
+  them: systemd.syntax(7) (sections, Key=value, lines starting with "#" or
+  ";" are comments and no other "#" is one, a trailing backslash continues
+  the line, double and single quotes with C escapes), systemd.unit(5)'s
+  "SPECIFIERS", systemd.service(5)'s environment variables in command
+  lines ($NAME, ${NAME}), systemd.time(7)'s time spans and the booleans
+  parse_boolean takes. The atomos Text Editor's own (roadmap M12.22):
+  GtkSourceView 5.16 reads these files as ".ini".
+
+  Files: every unit type systemd.unit(5) lists, and systemd.network(5)'s,
+  systemd.netdev(5)'s and systemd.link(5)'s. GtkSourceView matches a glob
+  against the base name only: a drop-in's *.conf (foo.service.d/limits.conf)
+  is not claimed, since "*.conf" would take every configuration file of the
+  system; nor are *.nspawn and *.dnssd. The language dialog chooses it
+  there.
+
+  No MIME type: the globs decide. GtkSourceView's ".ini" claims
+  text/x-systemd-unit and is listed first, so a guess by that type alone
+  would give ".ini" whatever this file said; no file name of a unit takes
+  that way.
+-->
+<language id="systemd" name="systemd" version="2.0" _section="Other">
+  <metadata>
+    <property name="globs">*.service;*.socket;*.device;*.mount;*.automount;*.swap;*.target;*.path;*.timer;*.slice;*.scope;*.network;*.netdev;*.link</property>
+    <property name="line-comment-start">#</property>
+  </metadata>
+
+  <styles>
+    <style id="comment" name="Comment" map-to="def:comment"/>
+    <style id="section" name="Section" map-to="def:keyword"/>
+    <style id="key" name="Key" map-to="def:type"/>
+    <style id="specifier" name="Specifier" map-to="def:special-char"/>
+    <style id="variable" name="Environment Variable" map-to="def:identifier"/>
+    <style id="string" name="String" map-to="def:string"/>
+    <style id="boolean" name="Boolean" map-to="def:boolean"/>
+    <style id="time-span" name="Time Span" map-to="def:number"/>
+    <style id="number" name="Number" map-to="def:decimal"/>
+  </styles>
+
+  <definitions>
+    <!-- A comment is a whole line: a "#" after a value is part of it. -->
+    <context id="comment" style-ref="comment" end-at-line-end="true" class="comment" class-disabled="no-spell-check">
+      <start>^\s*[#;]</start>
+      <include>
+        <context ref="def:in-comment"/>
+      </include>
+    </context>
+
+    <context id="section" style-ref="section">
+      <match>^\s*\[[^\]]+\]</match>
+    </context>
+
+    <context id="specifier" style-ref="specifier">
+      <match>%[aAbBCdDEfgGhHiIjJlLmMnNopPqsStTuUvVwWyY%]</match>
+    </context>
+
+    <context id="variable" style-ref="variable">
+      <match>\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)</match>
+    </context>
+
+    <!-- A quote opens at the value's start or after whitespace and closes
+         before whitespace or the line's end (systemd.syntax(7),
+         "Quoting"). -->
+    <context id="double-quoted-string" style-ref="string" end-at-line-end="true" class="string" class-disabled="no-spell-check">
+      <start>(?&lt;=[\s=])"</start>
+      <end>"(?=\s|$)</end>
+      <include>
+        <context ref="def:escape"/>
+        <context ref="specifier"/>
+        <context ref="variable"/>
+      </include>
+    </context>
+
+    <context id="single-quoted-string" style-ref="string" end-at-line-end="true" class="string" class-disabled="no-spell-check">
+      <start>(?&lt;=[\s=])'</start>
+      <end>'(?=\s|$)</end>
+      <include>
+        <context ref="def:escape"/>
+        <context ref="specifier"/>
+        <context ref="variable"/>
+      </include>
+    </context>
+
+    <!-- A boolean is a whole value, in any case. -->
+    <context id="boolean" style-ref="boolean">
+      <match>(?&lt;==)\s*(?i:yes|y|true|t|on|no|n|false|f|off)\s*$</match>
+    </context>
+
+    <!-- 1h 30min, 1h30min, 2.5s, infinity. -->
+    <context id="time-span" style-ref="time-span">
+      <match>\b(?:[0-9]+(?:\.[0-9]+)?\s?(?:usec|us|msec|ms|nsec|ns|seconds|second|sec|s|minutes|minute|min|m|hours|hour|hr|h|days|day|d|weeks|week|w|months|month|M|years|year|y))+\b|\binfinity\b</match>
+    </context>
+
+    <context id="number" style-ref="number">
+      <match>\b[0-9]+(?:\.[0-9]+)?\b</match>
+    </context>
+
+    <!-- Key=value, the value going on past a line that ends in a
+         backslash. -->
+    <context id="assignment">
+      <start>^\s*([A-Za-z0-9_-]+)\s*=</start>
+      <end>$</end>
+      <include>
+        <context sub-pattern="1" where="start" style-ref="key"/>
+        <context ref="def:line-continue"/>
+        <context ref="comment"/>
+        <context ref="double-quoted-string"/>
+        <context ref="single-quoted-string"/>
+        <context ref="specifier"/>
+        <context ref="variable"/>
+        <context ref="boolean"/>
+        <context ref="time-span"/>
+        <context ref="number"/>
+      </include>
+    </context>
+
+    <context id="systemd" class="no-spell-check">
+      <include>
+        <context ref="comment"/>
+        <context ref="section"/>
+        <context ref="assignment"/>
+      </include>
+    </context>
+  </definitions>
+</language>

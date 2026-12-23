@@ -39,8 +39,9 @@ licensed LGPL-2.1-or-later, which lets a port carry it under the GPL
 
 Files under another licence than the crate's:
 
-- `data/styles/printing.xml`: LGPL-2.1-or-later, as its header says
-  (`LICENSES/LGPL-2.1-or-later.txt`). The e-mail address of its copyright
+- `data/resources/styles/printing.xml`, and its compiled copy in
+  `data/resources/text-editor.gresource`: LGPL-2.1-or-later, as its header
+  says (`LICENSES/LGPL-2.1-or-later.txt`). The e-mail address of its copyright
   line is left out; the name and year are kept.
 - `data/de.ts13.atomos.TextEditor.metainfo.xml.in`: CC0-1.0, as upstream's
   `<metadata_license>` declares (`LICENSES/CC0-1.0.txt`).
@@ -59,7 +60,8 @@ therefore taken under the project's GPL-3.0-or-later.
 - **Interface definitions**: `src/*.ui`, as GtkBuilder XML in `data/ui/`.
 - **Assets**: the stylesheet `src/style.css` with the dialogs' and the
   view's rules as `data/style.css`; the printing scheme of `src/styles/`
-  in `data/styles/`; the app icons `org.gnome.TextEditor.svg` and
+  in `data/resources/styles/`, compiled into the program's resource; the
+  app icons `org.gnome.TextEditor.svg` and
   `org.gnome.TextEditor-symbolic.svg` under `data/icons/`.
 - **Data**: the settings schema, the desktop entry and the AppStream
   metainfo, in `data/`.

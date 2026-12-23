@@ -29,6 +29,7 @@
 //!       "size": { "width": 900, "height": 700 },
 //!       "maximised": false,
 //!       "active": true,
+//!       "folder": "file:///home/ada/project",
 //!       "pages": [
 //!         {
 //!           "uri": "file:///home/ada/notes.md",
@@ -491,7 +492,8 @@ impl State {
     /// drafts of a crash are found again (src/editor-session.c:1808); and
     /// the size a new window is given, which a window without pages sets,
     /// as upstream's did, since such a window held nothing but an empty
-    /// draft (src/editor-session.c:1870).
+    /// draft (src/editor-session.c:1870). A window with a folder and no
+    /// pages holds its folder, and is restored.
     #[must_use]
     pub fn restoration(&self, restore_session: bool) -> Restoration<'_> {
         if !restore_session && self.shutdown {
@@ -503,7 +505,7 @@ impl State {
         let (mut windows, pageless): (Vec<&Window>, Vec<&Window>) = self
             .windows
             .iter()
-            .partition(|window| !window.pages.is_empty());
+            .partition(|window| !window.pages.is_empty() || window.folder.is_some());
         if let Some(front) = windows.iter().position(|window| window.active) {
             let window = windows.remove(front);
             windows.push(window);

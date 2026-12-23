@@ -9,54 +9,56 @@ Window AtomosTextEditorWindow [named]
                 Group AdwToolbarView
                   Group AdwOverlaySplitView
                     Generic AdwBin
-                      Group AdwLayoutSlot
-                        Group AdwViewStack
-                          TabPanel AdwViewStackPage
-                            Generic GtkBox
-                              Group AdwTabView
-                                TabPanel AdwTabPage [named]
-                                  Generic AdwBin
-                                    Group AtomosTextEditorPage
-                                      Generic GtkBox
-                                        Group GtkRevealer
-                                        Group AdwToolbarView
-                                          Generic GtkOverlay
-                                            Generic GtkBox
-                                              Generic GtkScrolledWindow
-                                                TextBox AtomosTextEditorSourceView [named]
-                                                  Generic GtkTextViewChild
-                                                    Generic GtkSourceGutter
-                                          Group GtkRevealer
-                                            Generic GtkWindowHandle
-                                              Generic GtkBox
-                                          Group GtkRevealer
-                                            Generic GtkWindowHandle
-                                              Generic GtkBox
+                      Group AdwOverlaySplitView
+                        Generic AdwBin
+                          Group AdwLayoutSlot
+                            Group AdwViewStack
+                              TabPanel AdwViewStackPage
+                                Generic GtkBox
+                                  Group AdwTabView
+                                    TabPanel AdwTabPage [named]
+                                      Generic AdwBin
+                                        Group AtomosTextEditorPage
+                                          Generic GtkBox
+                                            Group GtkRevealer
+                                            Group AdwToolbarView
+                                              Generic GtkOverlay
                                                 Generic GtkBox
-                                                  Group GtkRevealer
-                                                  Group GtkRevealer
-                                                    Group AdwClamp
-                                                      Search AtomosTextEditorSearchBar
-                                                        Generic GtkGrid
-                                                          Group AtomosTextEditorSearchEntry
-                                                            Presentation GtkImage
-                                                            TextBox GtkText "beta" [named] [described]
-                                                            Presentation GtkLabel "1 of 3"
-                                                            Button GtkImage [named]
-                                                          Generic GtkBox
-                                                            Button GtkButton [named]
-                                                              Presentation GtkImage
-                                                            Button GtkButton [named]
-                                                              Presentation GtkImage
-                                                          ToggleButton GtkToggleButton [named]
-                                                            Presentation GtkImage
-                                                          Button GtkMenuButton [named]
-                                                            ToggleButton GtkToggleButton [named]
-                                                              Generic GtkBox
+                                                  Generic GtkScrolledWindow
+                                                    TextBox AtomosTextEditorSourceView [named]
+                                                      Generic GtkTextViewChild
+                                                        Generic GtkSourceGutter
+                                              Group GtkRevealer
+                                                Generic GtkWindowHandle
+                                                  Generic GtkBox
+                                              Group GtkRevealer
+                                                Generic GtkWindowHandle
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Group GtkRevealer
+                                                      Group GtkRevealer
+                                                        Group AdwClamp
+                                                          Search AtomosTextEditorSearchBar
+                                                            Generic GtkGrid
+                                                              Group AtomosTextEditorSearchEntry
                                                                 Presentation GtkImage
-                                                          Button GtkButton [named]
-                                                            Presentation GtkImage
-                          TabPanel AdwViewStackPage
+                                                                TextBox GtkText "beta" [named] [described]
+                                                                Presentation GtkLabel "1 of 3"
+                                                                Button GtkImage [named]
+                                                              Generic GtkBox
+                                                                Button GtkButton [named]
+                                                                  Presentation GtkImage
+                                                                Button GtkButton [named]
+                                                                  Presentation GtkImage
+                                                              ToggleButton GtkToggleButton [named]
+                                                                Presentation GtkImage
+                                                              Button GtkMenuButton [named]
+                                                                ToggleButton GtkToggleButton [named]
+                                                                  Generic GtkBox
+                                                                    Presentation GtkImage
+                                                              Button GtkButton [named]
+                                                                Presentation GtkImage
+                              TabPanel AdwViewStackPage
                   Group GtkRevealer
                     Generic GtkWindowHandle
                       Generic GtkBox

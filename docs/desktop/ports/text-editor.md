@@ -90,15 +90,15 @@ per rules §4):
 | editor-language-dialog.c (447), .ui, editor-language-row.c, .ui | choose the syntax | `language_dialog` (`mod`, `imp`, `query`, `row`) | ported; the search's text and rows folded by the desktop's one folding (`atomos_matching::folded`, decision 0205) where upstream lowers them, the GLib pattern kept, its wildcards only the ASCII `*` and `?` and white space typed -- any white space a run, the ideographic space too (2026-12-22) |
 | editor-encoding-dialog.c (338), .ui, editor-encoding-row.c, .ui, editor-encoding-model.c | choose the encoding to reopen in | `encoding_dialog` (`mod`, `imp`, `row`) | ported; its search is the language dialog's `query`, folded alike (2026-12-22) |
 | editor-save-changes-dialog.c (391) | ask before closing unsaved documents | `save_changes` | ported; a draft is saved through the save dialog (item 28) |
-| editor-print-operation.c (360) | printing | `print` | ported |
+| editor-print-operation.c (360) | printing | `print` | ported; the preview is the program's own, not GTK's external program (`print::Preview`, section 11.7) |
 | editor-statusbar.c (318), .ui | the Vim command and mode bar | `statusbar` (`mod`, `imp`) | ported; shown only while Vim's keys are on, as upstream (`Window::bind_session`) |
 | editor-recoloring.c (397) | window colours from the style scheme | dropped | section 9 |
-| styles/*.xml | Builder and Peninsula schemes, printing scheme | `style`, `data/styles/printing.xml` | the printing scheme ported, installed at `/usr/share/atomos-text-editor/styles`; Builder and Peninsula dropped (section 9) |
+| styles/*.xml | Builder and Peninsula schemes, printing scheme | `resources`, `data/resources/styles/printing.xml` | the printing scheme ported, compiled into the program's resource (decision 0109); Builder and Peninsula dropped (section 9) |
 | style.css (168) | the app's CSS | `data/style.css` | ported without the selector's and the schemes' rules; window selectors use `window.text-editor` |
 | editor-animation.c (1187), editor-frame-source.c (173) | a frame-clock animation engine | dropped | libadwaita's `AdwTimedAnimation` replaces it (`position_label`'s fade) |
 | editor-file-manager.c (210) | "Show in Files" over the FileManager1 D-Bus interface | replaced by `gtk::FileLauncher::open_containing_folder` in `properties` (the panel's location row) | no D-Bus of the app's own; a failure is said in a toast |
 | editor-utils.c (433) | binding transforms, date formatting, font CSS | spread over the modules that use them | ported; dates in `recent`, font CSS in `source_view` and `preferences` |
-| editor-types.h, *-private.h, build-ident.h.in, org.gnome.TextEditor.gresource.xml, win32.rc.in, data/macos/ | build and platform files | dropped | no GResource (R5.1), no macOS or Windows |
+| editor-types.h, *-private.h, build-ident.h.in, org.gnome.TextEditor.gresource.xml, win32.rc.in, data/macos/ | build and platform files | dropped | upstream's resource bundle replaced by the program's own GResource of language definitions and the printing scheme (section 2.4, decision 0109), no macOS or Windows |
 
 ## 2. Formats
 
@@ -114,7 +114,9 @@ per rules §4):
 - **EditorConfig** (specification commit `f5805131`): section globs with
   `*`, `**`, `?`, `[...]`, `[!...]`, `{a,b}` and `{n..m}`; properties
   `indent_style`, `indent_size`, `tab_width`, `insert_final_newline`,
-  `max_line_length`, with `unset` honoured (items 72, 73). Files are read by
+  `max_line_length`, and since roadmap M12.22 `trim_trailing_whitespace`,
+  `end_of_line` and `charset` (section 2.5), with `unset` honoured (items
+  72, 73, 76). Files are read by
   the program off the main thread (`page_settings`, item 74) and parsed by
   the model.
 - **Precedence** (`editor-page-settings.c:231-240`): per-page override,
@@ -212,16 +214,141 @@ outlives the session's own switches (item 48). No earlier format is read
   document's location only on success (item 31), with
   `IGNORE_MODIFICATION_TIME | IGNORE_INVALID_CHARS` as upstream (items 6,
   7).
-- A file of 1 MiB or more is large: syntax and bracket highlighting are off
-  (upstream's `IS_LARGE_FILE`, `document::LARGE`).
+- The large-file mode (roadmap M12.22, measurement 0202) replaces
+  upstream's `IS_LARGE_FILE` (a file of 1 MiB or more, its highlighting
+  off). Every read weighs the text (`Document::weigh`): a document of
+  `document::LARGE` characters or more (10 MiB), or with a line of more
+  than `document::LONG_LINE` characters (5,000) -- found by one walk over
+  the lines, 24 ms at most below 10 MiB --, is shown with its language set
+  aside, its matching brackets not highlighted and the overview map hidden,
+  and an `adw::Banner` over the text says why. Highlighting off is not
+  enough: GtkSourceView's context engine analyses a buffer with a language
+  whether its syntax is highlighted or not -- with C set and the
+  highlighting off, a keystroke on a line of 30,000 characters took 567 ms,
+  without the language 18 ms, and a line of 100,000 stalled the page's
+  opening 2.1 s until the engine gave up with a critical. The language set
+  aside is kept for the session and the save's suggested name, and set
+  again as the mode is left: by the banner's button, Highlight Anyway, or a
+  language chosen, the person asking for what it costs; the next read
+  weighs again. The map is hidden in the mode because its first frame grows
+  with the text (56 ms over 10 MiB of C). A file of more than
+  `document::LARGEST` bytes (400 MB) is refused before it is read, with
+  GtkSourceView's own `TOO_BIG` error naming its size and the largest,
+  which the info bar shows.
 
 ### 2.4 Style schemes
 
 The page draws in GtkSourceView's own schemes, following the desktop's
 style: Adwaita, Adwaita-dark, and in high contrast classic and
-classic-dark (`style::scheme`). Upstream's `printing` scheme is installed
-at `/usr/share/atomos-text-editor/styles` (`style::SCHEMES_DIRECTORY`) and
-prepended to the scheme manager's path; tests prepend `data/styles`.
+classic-dark (`style::scheme`). Upstream's `printing` scheme is compiled
+into the program's GResource (`data/resources/text-editor.gresource`,
+decision 0109), whose `resource:///de/ts13/atomos/TextEditor/styles` the
+start prepends to the scheme manager's path (`resources`), the tests'
+start as the program's: the image lays no file of it. The same resource
+holds the program's own language definitions -- nftables, systemd's
+units, OpenSSH's configuration (roadmap M12.22) -- prepended to the
+language manager's path as `resource:///de/ts13/atomos/TextEditor/language-specs`.
+
+### 2.5 Editing and saving (new in the port)
+
+The owner's wishes of 2026-12-20 (roadmap M12.22; desktop unification
+§5.5, its quality-of-life table; Q13):
+
+- **Duplicating lines** (`buffer.duplicate-line`, Shift+Ctrl+D, and
+  upstream's Ctrl+Alt+D beside it). Upstream's "Copy current line down"
+  inserted a copy of the selected text before it, or of the cursor's line
+  above it. The port duplicates whole lines: the cursor's, or every line
+  the selection touches -- a selection that ends at a line's first column
+  does not take that line -- the copy below them, the selection or the
+  cursor moved onto the copy at the same place, one step to undo. Which
+  lines and where everything goes is the model's
+  (`atomos_text_editor_model::editing::touched`, `duplicated`), property
+  tested; Ctrl+D stays Delete Line.
+- **Trimming trailing whitespace.** Upstream trims nothing. The port has a
+  command, "Trim Trailing Whitespace", in the text view's context menu
+  (`buffer.trim-trailing-whitespace`), and trims on saving where the page's
+  setting `trim-trailing-whitespace` says so: the preference "Trim Trailing
+  Whitespace on Save" (GSettings `trim-trailing-whitespace`), off by
+  default, for Markdown's hard line break is two trailing spaces; an
+  `.editorconfig`'s `trim_trailing_whitespace` answers it for its files
+  (Q13), and what the person chose for the page answers it before both, as
+  for every setting (section 2.1). A line's trailing whitespace is its
+  trailing spaces and tabs (`editing::trailing_blanks`): the specification
+  does not define whitespace, and Visual Studio Code, Vim's EditorConfig
+  support and the JetBrains editors take those two alone; a no-break space
+  or a form feed is kept. Trimming is one step to undo, the last line first;
+  the cursor stays, or goes to its line's new end where it stood among the
+  blanks. A save by hand trims every line, as every editor does; a save by
+  itself trims every line but those the cursor and the selection occupy
+  (`editing::occupied`: from the selection's first line to its last, the
+  last held where the selection ends at its first column), one step to undo
+  that moves no cursor, as Visual Studio Code spares the cursor's lines on
+  its own saves (the coordinator, 2026-12-22, on the review's decision 4):
+  without it, a person who never saves by hand would leave the blanks a
+  project's `.editorconfig` forbids. The cost is stated: an undo that takes
+  a trim back changes the text, which the next save by itself trims again,
+  and the step to redo goes with it. A draft is never trimmed: it keeps the
+  text as typed. A text read in part is written as read (item 862's
+  lock).
+- **`end_of_line` and `charset`**, which upstream ignored (item 76), are
+  what the document is written with: once its file is read, and whenever
+  its `.editorconfig` files are read again, the document's line ends and
+  encoding are set to those the files name (`PageSettings`), so that the
+  properties show them and the save writes them; a choice of the person's
+  after that, in the properties or the save dialog, stands until the files
+  are read again. `latin1` is ISO 8859-1, which GtkSourceView's loader,
+  trying ISO 8859-15 first, never detects by itself; `utf-16be` and
+  `utf-16le` are GtkSourceView's encodings of those names, written without
+  a byte order mark. GtkSourceView 5.16's loader keeps a UTF-8 file's byte
+  order mark as the text's first character, U+FEFF, and its saver writes it
+  as any other (measured on a build machine, 2026-12-22): the port writes
+  `utf-8-bom` by putting the mark there before the save where it is
+  missing, and `utf-8` and `latin1` by taking it away -- ISO 8859-1 has no
+  character for it -- one step to undo, and on a save by hand alone, as
+  trimming; with `utf-16be` and `utf-16le`, of which the
+  specification says nothing, a mark read is kept. The encoding is not used
+  to read the file: the loader detects it from the bytes, and a declared
+  set that contradicts them would read them wrongly without a word, where
+  the loader falls back visibly. One exception keeps a Latin-1 file's
+  bytes: a file of `latin1` the loader read as ISO 8859-15 -- its fallback
+  for text of eight bits that is no UTF-8, which reads eight of Latin-1's
+  bytes (`A4 A6 A8 B4 B8 BC BD BE`) as the euro sign, S, s, Z and z with
+  caron, OE, oe and Y with diaeresis, none of which ISO 8859-1 can write
+  back -- or with a conversion's fallback is read again as ISO 8859-1,
+  where every byte is a character, before the person edits it. All of this
+  applies only while the preferences discover settings, as the other
+  properties; without, the document is written as it was read, its byte
+  order mark too.
+- **Saving automatically** (`page::autosave`; upstream saves drafts alone).
+  "Save Automatically" (GSettings `autosave`), off by default: a document
+  that has a file is saved to it as long after its last edit as its draft
+  waits (`auto-save-delay`, `settings::auto_save_delay`, one pause for both,
+  so that the file is never written before its draft is due) and at once
+  when its window loses the focus with a save due. It saves itself only
+  where a save by hand would write what the person sees over what they opened and no decision of theirs is open:
+  its file read whole and reached without the administrator (whose save
+  asks a password), no draft restored over it (the info bar asks the
+  person about that), no read running, its file system not read-only, no
+  question about its changes open -- the window's or the tab's "Save
+  changes?", Discard Changes's -- whose Discard would find them written
+  (the save due is dropped as the question opens, and made a pause after
+  a Cancel), its page in a window that is shown -- a window closed, its
+  changes perhaps discarded, saves nothing -- and its file not changed by
+  another program since it was read or written. The watch tells that late
+  (a monitor's event, then a query), so the document asks the file's
+  entity tag itself just before it writes: a file found changed is not
+  written over, and the info bar asks the person; once they answer it --
+  the file read again, or saved by hand -- the document saves itself
+  again. GtkSourceView's saver could compare the file's modification time
+  instead, but keeps it only for a file its loader read, not for one read
+  in an encoding the person chose. A save by itself trims as above, beside
+  the lines the cursor and the selection occupy, and only once the file is
+  known to be the one it read; it puts or takes no byte order mark, a save
+  by hand's, and is never made again as the administrator. One that fails
+  otherwise is said once, in a banner over the text and in the journal,
+  and the document saves itself no more until a save by hand succeeds, so
+  that no failure repeats at every pause. Drafts are kept as before (R22.13):
+  the draft keeps the text as typed, the file what was saved.
 
 ## 3. Windows and dialogs
 
@@ -274,8 +401,108 @@ reached as the administrator as its indicator, as upstream's
 `window::Window::add_page`). Upstream's own and missing ones are substituted:
 `emblem-system-symbolic` by `preferences-system-symbolic`,
 `document-modified-symbolic` by `document-edit-symbolic`,
-`document-admin-symbolic` by `dialog-warning-symbolic`; no GResource is
-needed.
+`document-admin-symbolic` by `dialog-warning-symbolic`; no icon of the
+app's own is needed, and its GResource holds only its language
+definitions and printing scheme (section 2.4).
+
+### 3.1 The folder pane (new in the port)
+
+The owner's wish of 2026-12-20 (roadmap M12.22; desktop unification
+§5.5): a window opens a folder -- "Open Folder" in the open popover,
+Shift+Ctrl+O, or a folder named on the command line or handed over by the
+desktop -- and shows it as a tree in a utility pane at the start of the
+window, below the header bar, beside the text in the wide layout and over
+it in the narrow one, where it closes once it has opened a file. F9
+toggles it, as the HIG's side-pane key; the properties moved from F9 to
+Alt+Return, the HIG's Properties key. One folder per window; the session
+keeps it with the window and restores it (`folder` of a window in the
+session file).
+
+The pane is an `AdwOverlaySplitView` of the window's own, not the kit's
+`kit::sidebar`, which roadmap M12.22's change of 2026-12-20 named:
+`kit::sidebar` is `AdwSidebar`'s flat list of places with one selection,
+and a folder is a tree (the coordinator's amendment of 2026-12-22, as
+M12.19 found for the Calculator's history). The pane's content is a widget
+of its own (`FolderPane`, in a layout slot), apart from the split view, so
+that it moves without a rewrite into the kit's one utility pane, with a
+bottom sheet below the narrow width (R23.7), which the block `utilitypane`
+builds for the Calculator and the Text Editor; until then it overlays the
+text there.
+
+- **The tree** (`folder_pane`) is a `GtkListView` over a `GtkTreeListModel`
+  whose every level is a directory's own listing (below): listed without
+  waiting, a directory only when it is expanded, and followed by GIO's
+  file monitor, so that a file made, removed or renamed shows by itself.
+  Folders come first, then files, each by GLib's file name collation (`a2` before
+  `a10`). A collapsed directory lets its listing, monitors and rules go.
+- **Hidden and ignored entries** are left out, each shown by a toggle of
+  the pane's menu ("Show Hidden Files", "Show Ignored Files"), remembered
+  for the application (`folder-show-hidden`, `folder-show-ignored`).
+  Ignoring is gitignore(5)'s, read by the model's own matcher
+  (`atomos_text_editor_model::gitignore`, gitignore(5) as Git 2.47 has it,
+  read as dir.c reads lines and matched as wildmatch.c matches, byte by
+  byte, its quirks included): every `.gitignore` from the opened folder
+  down, the last matching pattern of the nearest file deciding, and
+  nothing below an excluded directory taken back. Files and names are
+  bytes, as Git reads them: a `.gitignore` need not be UTF-8, and a name
+  is matched by its bytes on the disk, so that `?` is one byte of a
+  Latin-1 name. Matching never backtracks: a pattern of m bytes against a
+  path of n takes at most n(m+1) steps, within the bounds of 64 KiB a file,
+  16,384 patterns and 4,096 bytes a pattern; the rules in force for a
+  directory, every file's from the opened folder down, are bounded as one
+  file is (16,384 patterns, 64 KiB of patterns), so that a folder nested
+  deep with a hostile file at every level costs an entry no more than one
+  file at the bounds: a file that would take them past is not taken, the
+  rules above it stand, and the journal says why. `git check-ignore` is
+  the tests' differential oracle, on a table of hard cases, on names and
+  files beyond UTF-8 and on generated folders; the reader is fuzzed as
+  `read_gitignore`. No Git program is asked
+  and no `.git` directory, `info/exclude` or `core.excludesFile` read
+  (the owner, 2026-12-20, "no Git at all"). Each directory's `.gitignore`
+  is read on GIO's pool, bounded, and only where it is a regular file and
+  no symbolic link, as Git reads it since 2.32 (`worker::regular_file`,
+  which the `.editorconfig` reader shares, links followed there and the
+  bytes required to be UTF-8, as its specification says), and
+  read again when the directory's monitor says it changed. A symbolic
+  link to a directory is weighed as no directory, as Git weighs it, so
+  that `build/` leaves a link named `build` shown. Entries are
+  weighed against the rules on GIO's pool, as the matcher's worst case at
+  its bounds is tens of milliseconds an entry; until a directory's entries
+  have been weighed against the rules read it shows none of them while
+  ignored ones are hidden, so that none shows for a moment and goes. When
+  the rules change, the rules in force are made anew -- which asks the
+  rules above whether the directory itself is ignored, as costly as an
+  entry -- and every entry weighed against them, both on the pool, so that
+  no matcher call holds the window; an entry listed or changed meanwhile
+  waits for that weighing's end and is weighed against the rules it made,
+  so that a folder listed in several of GIO's batches while its rules are
+  read loses no entry and keeps none weighed by rules replaced. A weighing
+  begun again, or of a directory collapsed, stops at its next entry. A
+  weighing whose worker panicked is said in the journal and its entries
+  stay as they were filtered (R12.2).
+- **Listing**: the pane lists directories itself (`folder_pane::listing`,
+  GIO's enumeration and one directory monitor) rather than through
+  `GtkDirectoryList`, which in GTK 4.18.6 stops following a directory for
+  good once an entry made or changed is gone before GTK has asked about it
+  (a file made, its mode changed and removed at once, as a build's
+  temporary files are), and from then on shows nothing made or removed
+  there; the pane's test `the_tree_follows_files_and_rules_as_they_change`
+  holds the case. What the monitor says of a name is newer than what the
+  enumeration, begun earlier, found of it, and decides it; an answer about
+  a name is taken only where no later event about it came meanwhile.
+- **Activating** a regular file opens it in the window; a folder expands or
+  collapses; a FIFO or a device is passed over, as reading one would wait
+  for good.
+- **Not here**: making, renaming, moving and removing files are Files's
+  work; the pane's menu opens the folder there, through the file
+  manager's interface on the session bus (`ShowFolders`), and says in a
+  toast where it cannot. Project search across files, symbols and Git are
+  an IDE's (the owner).
+- **Not yet**: typing into the tree to filter it by name (desktop
+  unification §5.5) waits for the central matching of nested lists
+  (`atomos-matching` over a tree, 23-onematching); the window does not
+  show the folder's name as its subtitle, the subtitle being the visible
+  document's place.
 
 ## 4. Settings
 
@@ -287,8 +514,11 @@ Schema `de.ts13.atomos.TextEditor`, path `/de/ts13/atomos/TextEditor/`,
 
 - enumerations `IndentStyle` (tab, space), `Keybindings` (default, vim);
   flags `DrawSpaces`;
-- `auto-save-delay` stays 3 s, upstream's default. R22.13's draft within
-  2 s is `[pending DQ-5]` and not decided here.
+- `auto-save-delay` stays 3 s, upstream's default, and times the save by
+  itself too (section 2.5). R22.13's draft within 2 s is `[pending DQ-5]`
+  and not decided here.
+- the port's own `trim-trailing-whitespace` and `autosave`, both off
+  (section 2.5).
 
 Each setting is written when it changes (rules §8); upstream does the
 same. A compiled fixture for the window tests is
@@ -301,8 +531,8 @@ section and title:
 
 - **Application**: accelerators on the application;
 - **Page** and **View**: widget-class bindings, active only where the page
-  or the view has focus (Escape, Ctrl+I, Ctrl+D, Ctrl+L, Ctrl+Alt+D,
-  Ctrl+G and Ctrl+Shift+G);
+  or the view has focus (Escape, Ctrl+I, Ctrl+D, Ctrl+L, Shift+Ctrl+D and
+  Ctrl+Alt+D, Ctrl+G and Ctrl+Shift+G);
 - **Built**: keys GtkSourceView, GtkTextView or `AdwTabView` bind
   themselves, listed so that the dialog shows them.
 
@@ -343,7 +573,7 @@ Upstream has none beyond validating the desktop entry and metainfo. The
 port's:
 
 - model: unit tests per module and the targets `tests/defaults.rs`,
-  `editorconfig.rs`, `modeline.rs`, `path.rs`, `session.rs`,
+  `editing.rs`, `editorconfig.rs`, `modeline.rs`, `path.rs`, `session.rs`,
   `settings.rs` and `statistics.rs`, with table fixtures under
   `tests/fixtures/`; `editorconfig` against the EditorConfig core test
   suite (`editorconfig-core-test` commit `895b3a65`, BSD-2-Clause) as the
@@ -364,7 +594,15 @@ port's:
   the mechanism stage); documents typed, opened at a position, opened
   twice, saved with their encoding and line ends, saved as, changed on
   disk, gone through by line, closed and reopened, set by a modeline and an
-  `.editorconfig` file, read from standard input, and unreadable; a draft
+  `.editorconfig` file, read from standard input, and unreadable; lines
+  duplicated by their key, trailing blanks trimmed by the context menu and
+  on saving as the preference and an `.editorconfig` decide, every
+  `EditorConfig` property's values from the file to the view and the bytes
+  written, a Latin-1 file's bytes kept, and documents saving themselves,
+  after a pause, on losing the focus, in a new window, not when off, once
+  only when it fails, never over a file another program changed, a
+  restored draft, a file of the administrator's, or while a closing
+  question is open (`tests/window/editing.rs`); a draft
   kept and restored, and the recent documents; and the session's
   ViewModel without a window, in its unit tests (`session::tests`: the
   session file deciding the windows restored and the drafts kept, a refused
@@ -882,7 +1120,12 @@ departs from upstream.
 75. **F** stale values after a reload. Port: every read starts empty
     (`editorconfig`, `PageSettings::read_editorconfig`).
 76. **D** `end_of_line`, `charset` and `trim_trailing_whitespace` ignored
-    (`max_line_length` is read, as upstream). Kept.
+    (`max_line_length` is read, as upstream). Port (roadmap M12.22): all
+    three honoured -- the line ends and the encoding a document is written
+    with, a byte order mark among them, and the trimming of trailing
+    blanks on saving by hand (section 2.5), a Latin-1 file read as ISO
+    8859-1 so that its bytes are written back unchanged; `max_line_length`
+    the right margin's column, as upstream.
 77. **D** lookup by the opened path, not the symlink target. Kept; the
     rule is documented in `editorconfig`.
 
@@ -932,9 +1175,13 @@ Found while the window tests were written:
 
 ### 11.6 Start-up and performance
 
-88. **D** no long-line guard. Kept (only the 1 MiB rule,
-    `document::LARGE`); recommendation: a large-file mode also for single
-    long lines.
+88. **D** no long-line guard. Port: fixed (M12.22, measurement 0202): a
+    line of more than 5,000 characters puts the document in the large-file
+    mode (section 2.3), its language set aside; a keystroke on a line of
+    10,000 characters of C is answered in 6.7 ms instead of 189 ms
+    highlighted. Lines past 30,000 characters still cost GTK's own layout
+    beyond R20.2's 8 ms a frame (33 ms at 100,000), which no mode of the
+    editor's changes.
 89. **F** #879 memory not returned after closing tabs. Port: **open**: not
     measured, no `malloc_trim`.
 90. **F** #533 hangs on some files [GSV]. Port: **open**, not checked yet.
@@ -1027,6 +1274,26 @@ Found while the window tests were written:
      location naming `/dev/stdin`, which a stream load otherwise ignores
      (`Document::load_stream`). To be reported to GtkSourceView.
 
+The print preview is the program's own (`print::Preview`, M12.22).
+Upstream left the preview to GTK, whose own writes the pages to a PDF
+and starts the program its setting `gtk-print-preview-command` names,
+Evince by default: an app that starts another program, which R22.16
+forbids. The port answers the operation's `preview` signal itself and
+shows the pages in a libadwaita dialog over the window, drawn by GTK's
+`GtkPrintOperationPreview` from the same `begin-print`, `paginate` and
+`draw-page` handlers as the print, so that there is one drawing for
+both: the print context is given a cairo context at 72 dots an inch,
+the resolution GTK prints and exports at, so that GtkSourceView's
+compositor lays the document out as for the print, and only the drawing
+is scaled to the dialog. The pages shown are those the print settings
+select, one at a time on white paper, turned by the buttons under them
+or Page Up, Page Down, Home and End, "Page N of M" in the bar and as the
+page's accessible name. Closing the dialog ends the preview (a preview
+closed before its pages are laid out ends once they are), and a preview
+the operation ends closes the dialog. The dialog has no Print button:
+an operation is spent once its preview ends, and the window's Print
+starts the print again with the settings the preview kept.
+
 ## 12. Product questions
 
 - Spell checking: decided (section 9); it comes with step 4.
@@ -1051,11 +1318,11 @@ release (R23.14).
 
 | Pattern | Upstream `main` | The port now | Departure, and why |
 |---|---|---|---|
-| Header bar (R23.1) | start: the labelled Open menu button with the recent documents, New Tab; centre: the two-line title with the modified mark and the path; end: Leave Fullscreen while fullscreen, the main menu, the properties' toggle (F9) | the same; below the narrow width the tab button joins the end, below the compact width Open is its icon and New Tab and the properties' toggle leave the header, both kept in the menu or by their keys | The labelled Open stays: the app's single defining action, which R23.1 allows |
+| Header bar (R23.1) | start: the labelled Open menu button with the recent documents, New Tab; centre: the two-line title with the modified mark and the path; end: Leave Fullscreen while fullscreen, the main menu, the properties' toggle (F9) | the same, the properties' toggle on Alt+Return, and at the start the folder pane's toggle (F9) while the window has a folder; below the narrow width the tab button joins the end, below the compact width Open is its icon and New Tab and the properties' toggle leave the header, both kept in the menu or by their keys | The labelled Open stays: the app's single defining action, which R23.1 allows |
 | Window layout (R23.1, R23.3) | `AdwTabBar` under the header; `AdwTabOverview` from the menu's "Show Open Tabs" | `AdwTabOverview` is the window's content, as libadwaita asks, and the toast overlay the root of what it shows closed; below the narrow width the tab bar gives way to `AdwTabButton`, which opens the overview; the overview's own new-tab button is off, a new document coming from the menu, the header and Ctrl+T | R23.1 names the toast overlay as the root; a tabbed app's root is the overview, written into R23.1 |
 | Primary menu (R23.2) | the style selector, the zoom row, New Window, Show Open Tabs, Save, Save As, Discard Changes, Find/Replace, Print, Fullscreen, then Preferences, Keyboard Shortcuts, About (no Help) | the zoom row; _New Window, New _Tab; _Save, Save _As…, _Discard Changes…, _Find/Replace…, _Print…, F_ullscreen (hidden in fullscreen, where the header's button leaves it); the kit's _Preferences, _Keyboard Shortcuts, _Help, _About Text Editor | The style selector is gone (R23.10). Show Open Tabs gives way to the tab button. The zoom row is a custom row the rulebook now names (R23.2). _Print keeps upstream's P beside the kit's _Preferences in another group |
 | Tab menu (R23.3) | Move Left, Move Right, Move to New Window, Close Other Tabs, Close | Move to New Window, Close Other Tabs, Close | Move Left and Right dropped: no "left" or "right" (R23.3); `AdwTabView`'s keys move a tab |
-| Keys (R7.3, R23.9) | an accelerator per action; F1 still opens help | the app's table (`keys::TABLE`), from which the kit is handed its rows (`keys::PROGRAM_TABLE`, the kit's `Shortcut` type), the common keys with the kit's: Ctrl+N New Window, Ctrl+T a document, Ctrl+W the tab and the window with its last, F1 Help, Ctrl+, Preferences, F9 the properties, F11 fullscreen, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H find and replace | Ctrl+L keeps upstream's Select Line: the editor has no location to edit |
+| Keys (R7.3, R23.9) | an accelerator per action; F1 still opens help | the app's table (`keys::TABLE`), from which the kit is handed its rows (`keys::PROGRAM_TABLE`, the kit's `Shortcut` type), the common keys with the kit's: Ctrl+N New Window, Ctrl+T a document, Ctrl+W the tab and the window with its last, F1 Help, Ctrl+, Preferences, F9 the folder pane and Alt+Return the properties (the HIG's side-pane and Properties keys, roadmap M12.22), Shift+Ctrl+O Open Folder, F11 fullscreen, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H find and replace | Ctrl+L keeps upstream's Select Line: the editor has no location to edit |
 | Breakpoints (R23.7) | narrow at 650sp: the properties in a bottom sheet; compact at 400sp | the kit's widths: narrow at `600sp` (the properties in a bottom sheet, the tab button), compact at `400sp` (Open as an icon, New Tab and the properties' toggle out of the header) | Fixed. The wide layout's hidden properties are scrolled sideways where libadwaita lays them out narrower than themselves while a breakpoint changes (R23.7) |
 | Smallest size (R23.7) | 360 by 294 | 360 by 294 with one document and with two and the search bar, nothing warned of; pictures at 360 by 294 and at 1280 by 800 (`tests/golden/one-document`, `two-documents`) | Fixed |
 | Search (R23.4) | a find and replace bar in the page | the same, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H | None |
@@ -1065,4 +1332,4 @@ release (R23.14).
 | Preferences (R23.10) | the style scheme previews, the font, the editor's behaviour and view | the font and the editor's behaviour and view; the sample of the page follows the desktop's scheme | Fixed: the schemes, the recolouring and the grid are gone (section 9) |
 | Help (R23.11) | Help left the menu in 2025; F1 opens the GNOME manual in Yelp | F1 and the menu's Help open the manual's page `desktop/text-editor`, installed with atomos, offline | Fixed |
 | About (R23.12) | upstream's dialog, with diagnostic data | the kit's dialog: Nick Hildebrandt, upstream's developers, designers and documenters, upstream's copyright and GPL-3.0-or-later beside the port's, GtkSourceView among the libraries | Fixed |
-| Window state (R23.13) | each window's size and maximised state in the session | the same, in the session file | The session restores several windows, each with its size: one mechanism, written into R23.13, rather than the kit's single window state |
+| Window state (R23.13) | each window's size and maximised state in the session | the same, in the session file, with the folder its pane shows | The session restores several windows, each with its size: one mechanism, written into R23.13, rather than the kit's single window state |

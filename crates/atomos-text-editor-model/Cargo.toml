@@ -26,6 +26,8 @@ atomos-error = { workspace = true }
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
+# The gitignore oracle's tree, which `git check-ignore` reads (§5d rule 31).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

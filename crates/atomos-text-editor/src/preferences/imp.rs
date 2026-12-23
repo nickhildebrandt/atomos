@@ -72,6 +72,12 @@ pub struct Preferences {
     /// Settings discovered from the document.
     #[template_child]
     pub(super) discover_settings: TemplateChild<adw::SwitchRow>,
+    /// Trailing blanks trimmed on saving.
+    #[template_child]
+    pub(super) trim_trailing_whitespace: TemplateChild<adw::SwitchRow>,
+    /// Documents with a file saved by themselves.
+    #[template_child]
+    pub(super) autosave: TemplateChild<adw::SwitchRow>,
     /// The session restored at start.
     #[template_child]
     pub(super) restore_session: TemplateChild<adw::SwitchRow>,

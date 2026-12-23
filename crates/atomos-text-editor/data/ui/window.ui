@@ -12,6 +12,10 @@
      button and the tab overview (R23.3); below the compact width the Open
      button is an icon, and New Tab and the properties' toggle leave the
      header, New Tab being in the primary menu and both having their keys.
+     The folder a window opened is a utility pane at the start, below the
+     header bar (new in the port, roadmap M12.22): beside the text in the
+     wide layout, over it in the narrow one; its toggle in the header shows
+     while the window has a folder.
      Upstream's style selector at the top of the primary menu is dropped:
      no app of the atomos Desktop sets its own colour scheme (the owner,
      2026-12-20). The kit adds the menu's last group (R23.2). -->
@@ -57,6 +61,9 @@
           <object class="AdwToastOverlay">
             <property name="child">
               <object class="AdwMultiLayoutView" id="multi_layout">
+                <child type="folder">
+                  <object class="AtomosTextEditorFolderPane" id="folder_pane"/>
+                </child>
                 <child type="properties">
                   <object class="GtkBox" id="properties_box">
                     <property name="orientation">vertical</property>
@@ -162,6 +169,14 @@
                         </child>
                       </object>
                     </property>
+                    <child type="start">
+                      <object class="GtkToggleButton" id="folder_button">
+                        <property name="visible">false</property>
+                        <property name="icon-name">sidebar-show-symbolic</property>
+                        <property name="action-name">win.toggle-folder</property>
+                        <property name="tooltip-text" translatable="yes">Show Folder</property>
+                      </object>
+                    </child>
                     <child type="start">
                       <object class="GtkMenuButton" id="open_button">
                         <accessibility>
@@ -287,22 +302,13 @@
                           </object>
                         </child>
                         <property name="content">
-                          <object class="AdwOverlaySplitView" id="split_view">
-                            <property name="sidebar-position">end</property>
+                          <object class="AdwOverlaySplitView" id="folder_split">
+                            <property name="sidebar-position">start</property>
                             <property name="show-sidebar">false</property>
-                            <property name="min-sidebar-width">350</property>
-                            <property name="content">
-                              <object class="AdwLayoutSlot">
-                                <property name="id">content</property>
-                              </object>
-                            </property>
-                            <!-- libadwaita lays the wide layout out once
-                                 at the size a narrower breakpoint takes
-                                 over at, giving the hidden sidebar what the
-                                 content leaves (as little as 26 pixels at
-                                 the smallest size): the properties are
-                                 scrolled sideways there, not squeezed
-                                 below their own width. -->
+                            <property name="min-sidebar-width">220</property>
+                            <!-- Scrolled sideways where libadwaita lays
+                                 the hidden pane out narrower than itself,
+                                 as the properties are below. -->
                             <property name="sidebar">
                               <object class="GtkScrolledWindow">
                                 <property name="hscrollbar-policy">external</property>
@@ -310,7 +316,38 @@
                                 <property name="propagate-natural-width">true</property>
                                 <property name="child">
                                   <object class="AdwLayoutSlot">
-                                    <property name="id">properties</property>
+                                    <property name="id">folder</property>
+                                  </object>
+                                </property>
+                              </object>
+                            </property>
+                            <property name="content">
+                              <object class="AdwOverlaySplitView" id="split_view">
+                                <property name="sidebar-position">end</property>
+                                <property name="show-sidebar">false</property>
+                                <property name="min-sidebar-width">350</property>
+                                <property name="content">
+                                  <object class="AdwLayoutSlot">
+                                    <property name="id">content</property>
+                                  </object>
+                                </property>
+                                <!-- libadwaita lays the wide layout out once
+                                     at the size a narrower breakpoint takes
+                                     over at, giving the hidden sidebar what the
+                                     content leaves (as little as 26 pixels at
+                                     the smallest size): the properties are
+                                     scrolled sideways there, not squeezed
+                                     below their own width. -->
+                                <property name="sidebar">
+                                  <object class="GtkScrolledWindow">
+                                    <property name="hscrollbar-policy">external</property>
+                                    <property name="vscrollbar-policy">never</property>
+                                    <property name="propagate-natural-width">true</property>
+                                    <property name="child">
+                                      <object class="AdwLayoutSlot">
+                                        <property name="id">properties</property>
+                                      </object>
+                                    </property>
                                   </object>
                                 </property>
                               </object>
@@ -339,8 +376,20 @@
                               </object>
                             </child>
                             <property name="content">
-                              <object class="AdwLayoutSlot">
-                                <property name="id">content</property>
+                              <object class="AdwOverlaySplitView" id="narrow_folder_split">
+                                <property name="sidebar-position">start</property>
+                                <property name="show-sidebar">false</property>
+                                <property name="collapsed">true</property>
+                                <property name="sidebar">
+                                  <object class="AdwLayoutSlot">
+                                    <property name="id">folder</property>
+                                  </object>
+                                </property>
+                                <property name="content">
+                                  <object class="AdwLayoutSlot">
+                                    <property name="id">content</property>
+                                  </object>
+                                </property>
                               </object>
                             </property>
                           </object>

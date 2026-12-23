@@ -35,6 +35,12 @@ then. The search matches by the desktop's one matching, `atomos-matching`
 (Apache-2.0, atomos's own); only upstream's two keywords and its stable
 order are taken, into `search`.
 
+Not ported: Git's own matching of `.gitignore` files (`dir.c`,
+`wildmatch.c`, GPL-2.0-only). The `gitignore` module is atomos's own,
+written from the gitignore(5) manual page of Git 2.47 and from the
+behaviour of `git check-ignore`, which the tests ask as their oracle; no
+Git code is taken (the owner, 2026-12-20: "no Git at all").
+
 Files under another licence than the crate's:
 
 - `tests/fixtures/editorconfig/core/`: the EditorConfig core test suite,
