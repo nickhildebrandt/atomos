@@ -50,7 +50,13 @@ How the keys are made: with OpenSSL (Q-163) -- the db key by `atomos init`
 3. **systemd-boot**, signed with the UKIs, when the ESP holds more than one
    version (an update, decision 0061) and boot counting picks between them.
 4. **Enrolment**, by the installer on a machine in setup mode: PK, KEK and db,
-   with Microsoft's KEK and db beside them by default.
+   with Microsoft's KEK and db beside them by default. **Changed 2026-12-22
+   ~22:54** (the owner, Q-323 as changed; decided, not built, block
+   bootkeysets): foreign boot media are blocked wherever Microsoft's
+   third-party UEFI CA is gone -- `db` composed from what the machine has, its
+   option ROMs enrolled by their own Authenticode hashes from the TPM event
+   log, the CA only where no hash can be had or a declared second system
+   needs it.
 5. **The certificate on every medium** (Q-323): the db certificate on each
    ESP atomos writes, beside the UKI -- `.cer` (DER) and `.crt` (PEM) and a
    short text on enrolling it -- so that a machine not in setup mode, an
