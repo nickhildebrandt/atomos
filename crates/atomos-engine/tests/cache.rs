@@ -982,6 +982,7 @@ fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
     // The record names a package atomos built by what its step noted (Q-084):
     // a step from the cache notes it again, as the step that ran did, and a
     // later step's note of the same package is the one that stands.
+    use atomos_engine::miss::Outcome;
     use atomos_engine::{plan, run};
 
     let workspace = common::directory("noted-build");
@@ -1006,11 +1007,18 @@ fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
         assert_eq!(image.built(), [], "taken out of the image, step by step");
         report
     };
+    let from_the_cache = |report: &run::Report| -> Vec<bool> {
+        report
+            .outcomes
+            .iter()
+            .map(Outcome::from_the_cache)
+            .collect()
+    };
     let ran = built();
-    assert_eq!(ran.from_cache, [false, false]);
+    assert_eq!(from_the_cache(&ran), [false, false]);
     assert_eq!(ran.built, [noted("2")]);
     let again = built();
-    assert_eq!(again.from_cache, [true, true]);
+    assert_eq!(from_the_cache(&again), [true, true]);
     assert_eq!(again.built, ran.built);
 }
 
