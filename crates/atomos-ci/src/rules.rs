@@ -163,6 +163,20 @@ mod tests {
         git(root, &["add", path]);
     }
 
+    /// The records the rules read (§8), each at its least: a repository
+    /// without them is one the records' rule fails.
+    const RECORDS: [(&str, &str); 5] = [
+        ("CONTRIBUTING.md", "# Contributing\n"),
+        ("docs/QUESTIONS.md", "| Q-1 | a |\n"),
+        ("docs/planning/roadmap.md", "# Roadmap\n"),
+        ("docs/measurements/README.md", "# Measurements\n"),
+        (
+            "docs/decisions/README.md",
+            "# Decisions\n\n## Shape\n\n**Status:** proposed | accepted | amended | superseded \
+             in part | superseded | absorbed | withdrawn\n\n## Index\n",
+        ),
+    ];
+
     /// Verifies: REQ-CI-24. Technique: fault-injection. Oracle: specification.
     /// The job never passes what it could not read (D8): a directory that is no
     /// repository fails it, saying why.
@@ -227,9 +241,6 @@ mod tests {
                  in the index",
                 "  FAIL  the rule of \u{a7}5d.48 read no file: none of crates/ is in the index",
                 "  FAIL  the rule of \u{a7}5d.49 read no file: none of crates/ is in the index",
-                "  FAIL  the rule of \u{a7}8 index ids read no file: none of docs/QUESTIONS.md, \
-                 docs/decisions/README.md, docs/measurements/README.md, \
-                 docs/planning/roadmap.md is in the index",
             ],
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
@@ -245,7 +256,11 @@ mod tests {
         let root = directory.path();
         git(root, &["init", "-q"]);
         staged(root, "crates/atomos-ci/src/plan.rs", "fn f() {}\n");
-        staged(root, "docs/QUESTIONS.md", "| Q-1 | a question |\n");
+        // The records at their least, which the records' rule (\u{a7}8 records)
+        // reads and finds level.
+        for (path, text) in RECORDS {
+            staged(root, path, text);
+        }
         let log = root.join("clean.log");
         assert_eq!(
             run(
@@ -258,7 +273,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("7 rule(s) over 2 file(s) of the index: 0 finding(s)"),
+            said.contains("7 rule(s) over 6 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");

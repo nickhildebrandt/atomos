@@ -1,10 +1,14 @@
 # 0027 — Every disk format from one layout, written at once
 
-**Date:** 2026-10-07
-**Status:** accepted (Q-085, Q-110); the disks a build wrote are the
-installer's since [0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md),
-the one layout and the formats' writers kept
-**Paragraphs:** §4, §7, §13, §14
+**Date:** 2026-10-07 · **Status:** amended; accepted (Q-085, Q-110); the disks
+a build wrote are the installer's since
+[0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md), the one layout
+and the formats' writers kept · **Paragraphs:** §4, §7, §13, §14 · **Amended
+by:** [0063](0063-one-machine-type.md);
+[0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md);
+[0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md); Q-427 (vmdk and
+vhd taken away, one raw image for every hypervisor) and Q-324 (its
+`live_installer` dropped)
 
 > **Superseded in part** (marked 2026-12-20, reconciliation R-53): **one
 > image for every hypervisor** -- the owner, voice 2026-12-13 (Q-427):

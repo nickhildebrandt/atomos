@@ -44,9 +44,13 @@
 //!   libadwaita's animations or easings or a curve of its own, and no
 //!   stylesheet but the kit's sets a transition or an animation
 //!   ([`motion`](self));
-//! - **§8 index ids**, an index's id names one row: no two rows of the questions,
-//!   the decisions' and the measurements' indices or the roadmap's
-//!   milestones begin with one id ([`ids`](self));
+//! - **§8 records**, the records are level: no two rows of the questions, the
+//!   decisions' and the measurements' indices or the roadmap's milestones
+//!   begin with one id; one number a rule of each of the rulebook's
+//!   paragraphs; the decisions agree with their index and with one
+//!   another; every reference to a decision or a numbered rule resolves;
+//!   and a record that is not there or is no UTF-8 is a finding
+//!   ([`records`](self));
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
 //!   one Git or a fold leaves where it could not resolve
 //!   ([`markers`](self));
@@ -85,11 +89,11 @@
 pub mod commits;
 pub mod documents;
 mod gtk;
-mod ids;
 mod markers;
 mod motion;
 pub mod order;
 mod programs;
+mod records;
 pub mod secret_scan;
 mod secrets;
 pub mod syntax;
@@ -296,7 +300,7 @@ pub const RULES: &[Rule] = &[
     secrets::PRINTED,
     motion::RULE,
     markers::RULE,
-    ids::RULE,
+    records::RULE,
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
@@ -395,7 +399,7 @@ mod tests {
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
                 "\u{a7}9",
-                "\u{a7}8 index ids"
+                "\u{a7}8 records"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5"]);
@@ -505,6 +509,8 @@ mod tests {
         tree.insert("theirs/c", "x");
         assert_eq!(tree.len(), 3);
         assert!(!tree.is_empty() && Tree::new().is_empty());
+        assert_eq!(tree.file("ours/b"), Some(&b"x"[..]));
+        assert_eq!(tree.file("ours"), None);
         let mut linked = Tree::new();
         linked.insert_link("ours/link");
         linked.insert_link("theirs/link");
@@ -594,11 +600,15 @@ mod tests {
             // The gtk-rs macros' list, which R6.5 finds absent otherwise.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
             // A finding is in a file read, or names a place of the docs
-            // rules this tree does not hold (D8).
+            // rules this tree does not hold (D8), or is the records rule's
+            // saying that a record it reads is not there.
             for finding in super::check(RULES, &tree) {
                 prop_assert!(
                     finding.path.starts_with("crates/")
-                        || finding.path.starts_with("docs/"),
+                        || finding.path.starts_with("docs/")
+                        || (finding.rule == "\u{a7}8 records"
+                            && finding.line == 0
+                            && finding.path == "CONTRIBUTING.md"),
                     "{}",
                     finding
                 );

@@ -1,11 +1,11 @@
 # 0076 -- The names of the leases, read from Kea's own file
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the builder, as
-the answer to the review of roadmap M5.4; amended the same day by the
-coordinator, secure by default: names nobody can take, and every lease's
-name in its network's own subdomain; amended 2026-12-17 by the builder
-(stage 3's long run): told again at a reload of Unbound's, never on a
-clock · **Amended by:**
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+builder, as the answer to the review of roadmap M5.4; amended the same day
+by the coordinator, secure by default: names nobody can take, and every
+lease's name in its network's own subdomain; amended 2026-12-17 by the
+builder (stage 3's long run): told again at a reload of Unbound's, never on
+a clock · **Amended by:**
 [0128](0128-a-router-pair-shares-its-leases-through-kea.md) (2026-12-20): on
 a member of a router pair, each network's Kea loads ISC's High Availability
 hook and its lease commands, and speaks to its partner's alone ·

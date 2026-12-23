@@ -1,13 +1,16 @@
 # 0067 -- atomos writes its own updates: a fetcher with the network, a writer with the slot
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by voice (Q-406);
-the privilege split, the formats and the order of writing the builder's ·
-built, part 1 (M9.1) · **superseded in part** by
+**Date:** 2026-12-13 · **Status:** superseded in part; accepted 2026-12-13,
+by voice (Q-406); the privilege split, the formats and the order of writing
+the builder's · built, part 1 (M9.1) · **superseded in part** by
 [0098](0098-versions-pushed-without-a-management-server.md) (2026-12-16):
 `update.from`, the update address, `atomos release`, the timer and the
 fetcher's units are gone -- a version is pushed into the same writer, and
 the fetcher stays in `atomos-update` for a Management Server's machines
-(M9.2) · **Paragraphs:** §3, §4, §5, §12
+(M9.2) · **Paragraphs:** §3, §4, §5, §12 · **Superseded in part by:**
+[0098](0098-versions-pushed-without-a-management-server.md) · **Amended
+by:** Q-585 (2026-12-20: every boot disk written; on a PIN machine updates
+staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot

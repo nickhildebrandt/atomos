@@ -1,9 +1,9 @@
 # 0062 -- An OVMF variable store of our own, and a test run's own key
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13 · **Amended:** by
-[0063](0063-one-machine-type.md) (2026-12-13): no machine starts on plain
-OVMF, the harness's own boots included · **Paragraphs:** §3, §5, §7, §15.9 ·
-roadmap M0.47
+**Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13 · **Amended
+by:** [0063](0063-one-machine-type.md) (2026-12-13): no machine starts on
+plain OVMF, the harness's own boots included · **Paragraphs:** §3, §5, §7,
+§15.9 · roadmap M0.47
 
 ## Context
 

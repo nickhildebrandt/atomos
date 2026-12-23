@@ -5,14 +5,14 @@
 principle of acknowledgements and the dependency model's Q1); the kinds of
 each entry, the subjects and the stop's machinery the builder's, within
 them; built (roadmap M3.52), the operational findings in doctor and
-monitoring not yet (M3.113) · **Supersedes:**
+monitoring not yet (M3.113) · **Supersedes in part:**
 [0042](0042-the-warnings-catalogue.md)'s two flags, `acknowledgeable` and
 `weakens`, and its rule that only a weakening stops the build; the risk
 analysis's weighing of warnings (M3.30, Q-338's "a warning, or an
 acknowledgement required") · **Amends:**
 [0084](0084-the-continuity-model.md): a site's `people` is required, not
-estimated · **Research:** atomos-coordination
-`research/finding-kinds.md` · **Paragraphs:** §6a, §12
+estimated · **Research:** atomos-coordination `research/finding-kinds.md` ·
+**Paragraphs:** §6a, §12
 
 ## Context
 

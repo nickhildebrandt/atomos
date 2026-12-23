@@ -1,14 +1,16 @@
 # 0084 -- The continuity model: objectives on workloads, context on sites, recommendations derived
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
-(Q-441 to Q-443); the derivation's formula and its sourced inputs are the
-research's, as the owner asked ("researched, not invented"); not built
-(roadmap M5.23, M5.24, M5.38-M5.41, M10.22) · **Amends:** Q-361 (a
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+owner's voice (Q-441 to Q-443); the derivation's formula and its sourced
+inputs are the research's, as the owner asked ("researched, not invented");
+not built (roadmap M5.23, M5.24, M5.38-M5.41, M10.22) · **Amends:** Q-361 (a
 standby site is warm by continuous replication by default, no longer
 restored from the newest backup alone), M5.23's written `survives:` (now
 derived), [0058](0058-the-backup-role.md) · **Research:**
 atomos-coordination `research/continuity-model.md` · **Paragraphs:** §12,
-§14
+§14 · **Amended by:** [0127](0127-volumes-replicated-by-atomos.md);
+[0154](0154-one-taxonomy-of-findings.md); the owner, 2026-12-18 to 20 (Ceph
+struck)
 
 > **Amended 2026-12-20** by [decision 0127](0127-volumes-replicated-by-atomos.md)
 > (reconciliation R-44, R-51): **no synchronous replication across sites**

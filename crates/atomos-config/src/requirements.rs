@@ -183,12 +183,6 @@ pub static CONTRIBUTORS: &[Contributor] = &[
         contributes: nothing,
     },
     Contributor {
-        name: "Ceph",
-        basis: "Three machines, each OSD's disk and memory: measured when Rook/Ceph is built",
-        waits: Waits::Building("M5.10"),
-        contributes: nothing,
-    },
-    Contributor {
         name: "monitoring",
         basis: "VictoriaMetrics', VictoriaLogs' and Grafana's memory, by what they keep: \
                 measured when they are built",

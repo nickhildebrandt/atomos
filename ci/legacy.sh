@@ -6226,7 +6226,7 @@ check_temporary_exceptions() {
     note "$held temporary coverage exception(s) read, each to say its last day, no later than $horizon, and the row that removes it"
 }
 
-# §5d rule 44 (the owner's decision of 2026-12-21): a macro is for generated
+# §5d rule 46 (the owner's decision of 2026-12-21): a macro is for generated
 # code and for clear repetition alone, never a language of its own inside
 # logic. ci/macros.py reads every crate's Rust files and the fuzz targets for
 # `macro_rules!` and the manifests for a crate of procedural macros, and holds
@@ -6247,7 +6247,7 @@ check_macros() {
         while IFS= read -r line; do
             [[ "$line" == FAIL$'\t'* ]] && fail "macros: ${line#FAIL$'\t'}"
         done <<<"$found"
-        fail "the macros could not be read: ci/macros.py failed (§5d rule 44)"
+        fail "the macros could not be read: ci/macros.py failed (§5d rule 46)"
         action "its FIXED cases say what it must answer; mend the reading, not the case"
         return
     fi
@@ -6258,14 +6258,14 @@ check_macros() {
             "inspected "*) count="${kind#inspected }" ;;
             NEW)
                 refused=$((refused + 1))
-                fail "$where $what (§5d rule 44)"
+                fail "$where $what (§5d rule 46)"
                 action "write it as functions, or give it a row of ci/macros.tsv: generated or repetition, and why" ;;
             PROC)
                 refused=$((refused + 1))
-                fail "$where is $what: the workspace writes none (§5d rule 44)" ;;
+                fail "$where is $what: the workspace writes none (§5d rule 46)" ;;
             *)
                 refused=$((refused + 1))
-                fail "ci/macros.tsv: $where $what (§5d rule 44)"
+                fail "ci/macros.tsv: $where $what (§5d rule 46)"
                 action "a row names its file, its count and its reason; a macro gone lowers its row, and the list only shrinks" ;;
         esac
     done <<<"$found"
@@ -7649,12 +7649,6 @@ for node in metadata["resolve"]["nodes"]:
         done <<<"$found"
         return
     fi
-    if grep -q '^name = "ring"$' "$REPO_ROOT/Cargo.lock"; then
-        # Not a -sys crate, and C of its own all the same: under rustls, until
-        # HTTPS is OpenSSL's (Q-237).
-        note "no -sys crate compiles a copy of its library; ring still compiles its own C, under rustls until Q-237"
-        return
-    fi
     note "no -sys crate compiles a copy of its library; every C library is Debian's"
 }
 
@@ -7920,7 +7914,7 @@ check_published_or_adopted() {
         case "$kind" in
             FAIL)
                 fail "$text"
-                action "depend on the crate as published, or adopt it under crates/ as a member (CONTRIBUTING §5d rule 4)" ;;
+                action "depend on the crate as published, or adopt it under crates/ as a member (CONTRIBUTING §5d rule 47)" ;;
             NOTE) note "$text" ;;
         esac
     done <<<"$said"

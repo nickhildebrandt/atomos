@@ -1,8 +1,9 @@
 # 0018 — What a template error says
 
-**Date:** 2026-10-05
-**Status:** accepted, confirmed by the owner (Q-108) — supersedes the errors
-bullet of [0017](0017-the-whole-template-language.md)
+**Date:** 2026-10-05 · **Status:** accepted, confirmed by the owner (Q-108) —
+supersedes the errors bullet of [0017](0017-the-whole-template-language.md)
+· **Supersedes in part:** [0017](0017-the-whole-template-language.md) (its
+bullet on errors)
 
 ## Context
 

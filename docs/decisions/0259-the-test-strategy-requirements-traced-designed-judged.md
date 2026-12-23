@@ -23,7 +23,7 @@ fuzzing and mutation outside the stages; endurance is Q-266's long run
 (M0.78), its resources judged by their slope, on a build VM as Q-516 has
 every machine booted; and §5c's guard that what is removed stays
 removed (roadmap M1.8), which section 14 reverses, subject to the
-owner's confirmation (his list's item 1.1; [0279](0279-the-rules-and-checks-of-the-test-strategy.md)) · **Measured:**
+owner's confirmation (his list's item 1.1; 0279) · **Measured:**
 [0182](../measurements/0182-the-tests-sampled-region-coverage-and-asan-on-stable.md) ·
 **Part:** [0279](0279-the-rules-and-checks-of-the-test-strategy.md),
 the rules and checks that hold the project's standards: one registry of

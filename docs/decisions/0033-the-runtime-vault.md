@@ -1,8 +1,11 @@
 # 0033 — The runtime vault
 
-**Date:** 2026-10-16 · **Status:** accepted; the HKDF OpenSSL's since 2026-10-19
-([0040](0040-openssl-everywhere.md)), the key the same · **Questions:** Q-016, Q-128 ·
-**Plan:** [the vault at boot](../planning/the-vault-at-boot.md), pieces 4 and 5
+**Date:** 2026-10-16 · **Status:** superseded in part; accepted; the HKDF
+OpenSSL's since 2026-10-19 ([0040](0040-openssl-everywhere.md)), the key the
+same · **Questions:** Q-016, Q-128 · **Plan:** [the vault at
+boot](../planning/the-vault-at-boot.md), pieces 4 and 5 · **Superseded in
+part by:** [0040](0040-openssl-everywhere.md);
+[0125](0125-atomos-syscall.md)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

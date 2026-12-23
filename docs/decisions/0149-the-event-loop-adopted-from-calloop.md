@@ -3,10 +3,10 @@
 **Date:** 2026-12-20 · **Status:** accepted (the owner's rule, by voice,
 2026-12-20 ~20:20: "forks/ makes no sense; we don't fork -- we take
 repositories in, change them heavily and remove a lot"; Q-596) ·
-**Paragraphs:** §3, §4, §5, §5d, §7, §10 · amends
-[decision 0112](0112-atomos-s-own-smithay-fork.md) (its point 5 ends) and
-[decision 0125](0125-atomos-syscall.md) (two files more followed) ·
-[measurement 0137](../measurements/0137-the-adopted-event-loop.md)
+**Paragraphs:** §3, §4, §5, §5d, §7, §10 · **Amends:** [decision
+0112](0112-atomos-s-own-smithay-fork.md) (its point 5 ends) and [decision
+0125](0125-atomos-syscall.md) (two files more followed) · [measurement
+0137](../measurements/0137-the-adopted-event-loop.md)
 
 ## Context
 

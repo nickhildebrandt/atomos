@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Another's code is a dependency as published, or adopted under crates/:
-there is no third way (CONTRIBUTING §5d rule 4, decision 0149).
+there is no third way (CONTRIBUTING §5d rule 47, decision 0149).
 
 Read: the repository root, then the metadata Cargo resolves for the
 workspace and for the fuzz targets (`cargo metadata --format-version 1`), as

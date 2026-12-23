@@ -1,6 +1,6 @@
 # 0260 -- atomos Setup, the UKI's second profile
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22: Setup as profile
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22: Setup as profile
 `@1` of every image's UKI is the owner's (Q-370 as amended, the night of
 2026-12-18; storage design §9.1); the layout of the profiles, `.pcrsig` in
 the system's profile alone, the target and the one parameter `atomos-init`
@@ -10,7 +10,8 @@ coordinator's (2026-12-22) · **Amends:**
 first profile alone; `.pcrsig` one of its sections),
 [0102](0102-the-image-s-own-command-line.md) (the one parameter the
 kernel's line may end in beyond the image's); confirms storage design §9.4
-(PCR 12 at Setup's start, measured) · **Paragraphs:** §6a, §7, §12 · roadmap M8.24
+(PCR 12 at Setup's start, measured) · **Paragraphs:** §6a, §7, §12 · roadmap M8.24 ·
+**Amended by:** [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md)
 
 ## Context
 

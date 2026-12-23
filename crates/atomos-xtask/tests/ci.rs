@@ -81,6 +81,10 @@ case " $ATOMOS_FIXTURE_SKIP " in *" $stage "*) echo "no tool for $stage" >> "$AT
 exit 0
 "#;
 
+/// The decisions' index at its least: its Shape, and no record.
+const DECISIONS: &str = "# Decisions\n\n## Shape\n\n**Status:** proposed | accepted | amended | \
+                         superseded in part | superseded | absorbed | withdrawn\n\n## Index\n";
+
 /// The build directories' holder: `HELD` once it holds them, and held
 /// while the driver lives.
 const SWEEP: &str = r#"import os, sys, time
@@ -130,6 +134,22 @@ const CONFORMANT: &[(&str, &str)] = &[
     (
         "rust-toolchain.toml",
         include_str!("../../../rust-toolchain.toml"),
+    ),
+    // The record the toolchain's file cites (decision 0069), and its
+    // index's row: the records' rule resolves every citation (\u{a7}8 records).
+    (
+        "docs/decisions/README.md",
+        concat!(
+            "# Decisions\n\n## Shape\n\n**Status:** proposed | accepted | amended | superseded \
+             in part | superseded | absorbed | withdrawn\n\n## Index\n\n",
+            "| Document | Decision |\n| --- | --- |\n",
+            "| [0069](0069-a-debian-package-for-debian-13.md) | A Debian package for Debian 13 |\n",
+        ),
+    ),
+    (
+        "docs/decisions/0069-a-debian-package-for-debian-13.md",
+        "# 0069 -- A Debian package for Debian 13\n\n**Date:** 2026-12-13 \u{b7} **Status:** \
+         accepted\n\n## Context\n",
     ),
     (
         "ci/gtk-macros.tsv",
@@ -206,7 +226,12 @@ impl Fixture {
             ("ci/revision.py", REVISION),
             ("ci/tools.tsv", tools),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
+            // The records the rules read (§8), each at its least.
+            ("CONTRIBUTING.md", "# Contributing\n"),
             ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
+            ("docs/planning/roadmap.md", "# Roadmap\n"),
+            ("docs/decisions/README.md", DECISIONS),
+            ("docs/measurements/README.md", "# Measurements\n"),
         ] {
             fixture.write(path, text);
         }

@@ -1,7 +1,8 @@
 # 0071 -- The command reference from the grammar
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by the builder, as
-the implementation of roadmap M14.6 · **Paragraphs:** §4, §5d rule 4, §8a
+**Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13, by the
+builder, as the implementation of roadmap M14.6 · **Paragraphs:** §4, §5d
+rule 4, §8a · **Amended by:** [0285](0285-the-command-line-standard.md)
 
 > **Amended 2026-12-22** ([decision 0285](0285-the-command-line-standard.md)):
 > the grammar is `atomos_cli::command_line` -- `atomos_cli::command_line::arguments`,

@@ -158,8 +158,8 @@ docs/planning/roadmap.md	forks	every fork is kept as published (`forks/<crate>/`
 docs/planning/roadmap.md	forks	`ci/forks.tsv` gains `security-critical` and `exit` columns	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	forks	`forks/`, `ci/forks.tsv`, `ci/forks/`, `ci/forks.py`, `check_forks` and the patch tables removed	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	forks	recorded in `ci/forks.tsv`, ported from 0.17.0	the roadmap's record, in a row that keeps its history, of what was removed
-ci/published-or-adopted.py	forks	("patch.crates-io.a.path = \"x\"\n", MANIFEST_KEYS, ["patch"]),	the refusal: a case the check of rule 4 must refuse (decision 0149)
-ci/legacy.sh	forks	sources_breakers_workspace "$1" '' '' '' '[patch.crates-io]	the refusal: the breaker that proves the check of rule 4 fails a patch Cargo's configuration holds (decision 0149)
+ci/published-or-adopted.py	forks	("patch.crates-io.a.path = \"x\"\n", MANIFEST_KEYS, ["patch"]),	the refusal: a case the check of rule 47 must refuse (decision 0149)
+ci/legacy.sh	forks	sources_breakers_workspace "$1" '' '' '' '[patch.crates-io]	the refusal: the breaker that proves the check of rule 47 fails a patch Cargo's configuration holds (decision 0149)
 crates/atomos-epoch/src/manifest.rs	forks	"[package]\n\n[patch.crates-io]\na = { path = \"forks/a\" }\n",	the refusal: a manifest the reader refuses (decision 0149)
 crates/atomos-epoch/src/manifest.rs	forks	"[[patch.crates-io]]\n",	the refusal: a manifest the reader refuses (decision 0149)
-ci/published-or-adopted.py	forks	("[patch.crates-io]\na = { path = \"x\" }\n", MANIFEST_KEYS, ["patch"]),	the refusal: a case the check of rule 4 must refuse (decision 0149)
+ci/published-or-adopted.py	forks	("[patch.crates-io]\na = { path = \"x\" }\n", MANIFEST_KEYS, ["patch"]),	the refusal: a case the check of rule 47 must refuse (decision 0149)

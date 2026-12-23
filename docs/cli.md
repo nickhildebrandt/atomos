@@ -849,7 +849,8 @@ tagged network names the socket it sits on top of, which is what a VLAN's parent
 is and the thing somebody is usually checking.
 
 This exists before the installer does for one reason: a settings file written by
-hand is how a PXE-booted machine gets its bindings, and a file nobody can check
+hand is how a machine built for its wiring gets its bindings -- a virtual
+machine's, a test's -- and a file nobody can check
 is a machine that does not come up. What it refuses is in
 [the settings file](settings.md).
 

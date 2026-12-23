@@ -14,7 +14,7 @@ boot path.
 | **Every boot disk at least 20 GB** | 17.5 GiB is fixed for the system -- an ESP of 1 GiB and two slots of 8 GiB with 256 MiB of verity each ([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)) -- and the rest is for data. Several boot disks carry identical copies, for parity and availability. A `journal.size` set by hand raises it: the first pool's partition keeps the journal's reservation (Q-287), up to 1285 MiB for 1 GiB, and `atomos install` refuses a disk that cannot |
 | **Every boot disk of 512-byte or 4096-byte logical sectors** | The installer lays a disk out in the logical sectors the disk answers in, 512 bytes or 4096 (4Kn): its partition table counted in them and its ESP's FAT built in them, from one path ([decision 0133](decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)). A device says its sectors itself (`BLKSSZGET`); a disk that is a file is laid out in 512 unless `--sector-size 4096` says the disk it stands for has native 4096-byte sectors. A disk of other sectors, or one whose sectors the kernel does not say, is refused before a byte. A virtual machine's disk is laid out in 512, as a hypervisor presents one unless it is told otherwise, or in 4096 where `--sector-size 4096` says its hypervisor is told to present them ([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)) |
 
-Storage is ZFS, Ceph or neither, as the machine's configuration needs
+Storage is ZFS, where the machine's configuration declares a pool
 ([decision 0054](decisions/0054-zfs-the-one-filesystem.md)). A virtual
 machine is the same PC, delivered as a disk image the installer writes in
 its hypervisor's format (the `vm` target); the installer medium is a boot disk like any
@@ -80,5 +80,4 @@ Every build derives what its image needs of a machine from the machine's configu
 | the IDS | Suricata's memory and processors, per network it watches: measured on the router's hardware when it is built | not built yet: roadmap M5.58 |
 | containers | k3s's memory and processors: measured when the module is built | not built yet: roadmap M5.1 |
 | virtual machines | VT-x or AMD-V and an IOMMU the kernel uses at the minimum, and each guest's memory and processors: KubeVirt in k3s | not built yet: roadmap M11.1 |
-| Ceph | Three machines, each OSD's disk and memory: measured when Rook/Ceph is built | not built yet: roadmap M5.10 |
 | monitoring | VictoriaMetrics', VictoriaLogs' and Grafana's memory, by what they keep: measured when they are built | not built yet: roadmap M7.6 |

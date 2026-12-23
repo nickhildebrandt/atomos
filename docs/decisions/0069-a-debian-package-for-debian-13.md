@@ -2,10 +2,12 @@
 
 **Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by the owner; built
 -- the package, its checks and its stage -- and waiting for stage 3 on the
-test laptop · **Paragraphs:** §3,
-§4, §5, §10 · supersedes [0045](0045-a-static-cli-and-image-programs-built-on-trixie.md)
-for the host command line and its release; restores
-[0039](0039-linked-against-debian.md) and [0020](0020-jemalloc.md) for it
+test laptop · **Paragraphs:** §3, §4, §5, §10 ·  for the host command line
+and its release; restores [0039](0039-linked-against-debian.md) and
+[0020](0020-jemalloc.md) for it · **Supersedes in part:**
+[0045](0045-a-static-cli-and-image-programs-built-on-trixie.md) (the host
+command line and its release) · **Amends:**
+[0039](0039-linked-against-debian.md) (its host command line restored)
 
 ## Context
 

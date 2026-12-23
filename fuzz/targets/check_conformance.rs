@@ -6,8 +6,9 @@
 //! rules can read a finding of its own -- the gtk-rs macros' list, and a
 //! module's page, read as CommonMark by the docs rules. Whoever changes the
 //! checkout writes them. Whatever they are, the rules answer with findings,
-//! each in a file of the tree or at a place of the docs rules it does not
-//! hold (D8), and never stop.
+//! each in a file of the tree, at a place of the docs rules it does not
+//! hold (D8), or at a record the records' rule reads and it does not hold,
+//! and never stop.
 //!
 //! Under AFL, which builds with `--cfg fuzzing`, proc-macro2 places every
 //! token at the start of the file, so what the order rules make of a
@@ -39,8 +40,14 @@ fn exercise(data: &[u8]) {
                     .iter()
                     .any(|place| !place.is_empty() && finding.path.starts_with(place))
             });
+        // The records' rule says each record it reads that the tree does
+        // not hold, at no line of it (\u{a7}8 records).
+        let unrecorded = finding.rule == "\u{a7}8 records" && finding.line == 0;
         assert!(
-            PATHS.contains(&finding.path.as_str()) || absent || finding.path.starts_with("crates/"),
+            PATHS.contains(&finding.path.as_str())
+                || absent
+                || unrecorded
+                || finding.path.starts_with("crates/"),
             "{finding}"
         );
     }

@@ -1,8 +1,8 @@
 # 0113 -- The graphics exception crate: Mesa called from one module, behind a safe interface
 
-**Date:** 2026-12-18 · **Status:** accepted (the owner's graphics exception
-of 2026-12-18 for the desktop's compositor, DESK-2) · **Paragraphs:** §3,
-§5, §7, §15 · **Amended:** by [decision
+**Date:** 2026-12-18 · **Status:** amended; accepted (the owner's graphics
+exception of 2026-12-18 for the desktop's compositor, DESK-2) ·
+**Paragraphs:** §3, §5, §7, §15 · **Amended by:** [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the scanout
 buffer's dmabuf and modifier gone, and `libdrm-dev`; on 2026-12-22, clients'
 DMA-BUFs imported ([below](#amended-2026-12-22-clients-dma-bufs-imported))

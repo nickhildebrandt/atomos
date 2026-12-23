@@ -3,7 +3,10 @@
 **Date:** 2026-12-22 · **Status:** accepted 2026-12-22 at the
 coordinator's intake (the standardscli block; R12-3) · **Amends:**
 [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)'s `install`
-clause: `--yes=<machine>` (CLI-056) · **Paragraphs:** §5d "A crate" rule 4,
+clause: `--yes=<machine>` (CLI-056);
+[0071](0071-the-command-reference-from-the-grammar.md): the grammar is
+`atomos_cli::command_line`, and the library holds the whole run ·
+**Paragraphs:** §5d "A crate" rule 4,
 §6b, §10 · roadmap M3.39, M3.40 · **Relates:** Q-422, Q-501, Q-452, decision 0028,
 decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft)
 

@@ -1,12 +1,15 @@
 # 0094 -- One state model: kept on the pool, in memory by design, or anchored in the TPM
 
-**Date:** 2026-12-16 · **Status:** accepted 2026-12-16, by the integration
-review (IR-1, S6); built 2026-12-16 on `feat/state-model`, corrected the same
-day after its review (findings 1 to 12), and again the same day by the
-coordinator's decision on a record of none, its QEMU tests booted here,
-stage 3 to confirm · **Corrects:** decision 0078, "In
-its place, the last version proven and marked good" · **Amends:** Q-399 (the
-kept places in the early key's domain) · **Paragraphs:** §5, §7, §12b, §13
+**Date:** 2026-12-16 · **Status:** amended; accepted 2026-12-16, by the
+integration review (IR-1, S6); built 2026-12-16 on `feat/state-model`,
+corrected the same day after its review (findings 1 to 12), and again the
+same day by the coordinator's decision on a record of none, its QEMU tests
+booted here, stage 3 to confirm · **Amends:**
+[0078](0078-the-tpm-anchored-minimum-version.md) (corrected: "In its place,
+the last version proven and marked good"); Q-399 (the kept places in the
+early key's domain) · **Paragraphs:** §5, §7, §12b, §13 · **Amended by:**
+[0250](0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)
+(systemd-pstore's directory no named gap any more)
 
 **Amended 2026-12-17 (coordinator, on the analysis of `fix/state-kiosk`), in "no tmpfiles rule":** systemd gives a `StateDirectory=` its owner only as the unit starts, and since Kea runs once per network (decision 0086) no Kea starts on a machine whose served networks' cards are all absent -- the flagship in QEMU -- so its place stayed root's and `storage:owned/var/lib/kea` and `state:outlived/var/lib/kea` failed. Each kept place's owner and mode are now also a `d` rule of `tmpfiles.d(5)`, `/etc/tmpfiles.d/atomos-state.conf`, written by the storage module from the model's own `Place` -- one source, nothing copied by hand -- and applied by `systemd-tmpfiles-setup.service` at every start after `local-fs.target`, before which each place's dataset is mounted (the early key's datasets are among the local filesystems): as systemd's own rule gives the journal's dataset its owner. The alternative, the two claims holding only once a Kea started, was not chosen: it would excuse a place that is wrong rather than make it right, and a place's owner is the image's property, not the hardware's. Still nothing lies between the dataset and the service.
 

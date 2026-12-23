@@ -1,14 +1,16 @@
 # 0020 — jemalloc as the allocator
 
-**Date:** 2026-10-06
-**Status:** accepted (Q-098); since 2026-10-19 Debian's `libjemalloc2`, linked
-dynamically by `crates/atomos-cli/build.rs` rather than `tikv-jemallocator`
-([decision 0039](0039-linked-against-debian.md)), and worth about 7 % of the
-peak rather than half ([measurement 0047](../measurements/0047-the-allocator-again.md));
-kept so for the Debian package by [0069](0069-a-debian-package-for-debian-13.md),
-whose research measured it at 24 % less peak than glibc's malloc in a full build,
-and mimalloc 3.3.2 no longer equal in time (2.7 times the system time)
-**Paragraphs:** §3, §4, §13
+**Date:** 2026-10-06 · **Status:** amended; accepted (Q-098); since 2026-10-19
+Debian's `libjemalloc2`, linked dynamically by `crates/atomos-cli/build.rs`
+rather than `tikv-jemallocator` ([decision
+0039](0039-linked-against-debian.md)), and worth about 7 % of the peak
+rather than half ([measurement
+0047](../measurements/0047-the-allocator-again.md)); kept so for the Debian
+package by [0069](0069-a-debian-package-for-debian-13.md), whose research
+measured it at 24 % less peak than glibc's malloc in a full build, and
+mimalloc 3.3.2 no longer equal in time (2.7 times the system time) ·
+**Paragraphs:** §3, §4, §13 · **Amended by:** reconciliation R-51
+(2026-12-20: mimalloc no longer equal in time, so no ready fallback)
 
 ## Context
 
