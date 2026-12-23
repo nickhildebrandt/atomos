@@ -1016,6 +1016,10 @@ fn turned_until(world: &mut World<Typist>, home: &Path, until: &dyn Fn(&Typist) 
             "fcitx5 did not answer; it said:\n{}",
             std::fs::read_to_string(home.join("fcitx5.log")).unwrap_or_default()
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): fcitx5's answer, the world turned every 10 ms; the event it should wait on instead: the world's display socket readable, polled with the remaining bound"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
         world.pump();
     }

@@ -216,6 +216,12 @@ fn run() -> Result<Infallible, Error> {
                     .map_err(|why| Error::Unwaited { why })?;
             }
             (Source::Asked { every, .. }, _) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "an address asked of a service outside is asked again after its \
+                              period, or the provider's retry, whichever is sooner: no event \
+                              on this machine says the address seen from outside changed"
+                )]
                 std::thread::sleep(until_retry.map_or(*every, |wait| wait.min(*every)));
             }
             (Source::Interface(_), None) => unreachable!("an interface is watched"),

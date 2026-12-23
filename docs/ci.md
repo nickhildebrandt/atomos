@@ -330,8 +330,17 @@ been judged then.
   A finding names the form the rule computed. Each Rust file a rule reads
   is parsed once for all of them, so a file none can read is one finding.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
-  the rules' reading of Rust and of the lists of `ci/`, the command lines,
-  a fold's sides and locks, and a bless's list each have a fuzz target.
+  the rules' reading of Rust and of the lists of `ci/` (`ci/pauses.tsv`
+  and `ci/polls.tsv` among them), the command lines, a fold's sides and
+  locks, and a bless's list each have a fuzz target.
+- **A wait is written on its event, never for a while** (C-TEST-44 and
+  C-CODE-44, CONTRIBUTING §5d rule 44). clippy refuses
+  `std::thread::sleep` in every crate; a pause the code keeps says why in
+  its `expect`. A test's pause kept as a debt has its row in
+  `ci/pauses.tsv` (C-TEST-44); a program's own poll kept as a debt has
+  its row in `ci/polls.tsv` with its owner, whose roadmap row and last
+  day it carries (C-CODE-44). Each conformance rule holds its list to the
+  marked pauses both ways.
 
 ## Folding a batch
 

@@ -322,6 +322,11 @@ pub(crate) fn disturbed(
 /// claim again -- the world keeping its clock all along, as the prober
 /// keeps the machine's time on the virtual clock (decision 0132).
 fn lived(image: &mut Running) -> Result<(), Error> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the long run itself: the machine left to itself for LIVED, the time that passes \
+                  being the disturbance, which no event ends"
+    )]
     std::thread::sleep(LIVED);
     image.tell("ask")
 }
@@ -374,21 +379,22 @@ fn once(
         Disturbance::Delay | Disturbance::Loss => image.tell("ask")?,
         Disturbance::Air => {
             aired(image, false)?;
+            #[expect(clippy::disallowed_methods, reason = "the outage is this while")]
             std::thread::sleep(SILENT);
             aired(image, true)?;
             image.tell("ask")?;
         }
         Disturbance::Dhcp | Disturbance::Dns => {
-            let (service, gone) = if what == Disturbance::Dhcp {
-                ("dhcp", LEASELESS)
-            } else {
-                ("dns", UNANSWERED)
+            let (service, gone) = match what {
+                Disturbance::Dhcp => ("dhcp", LEASELESS),
+                _ => ("dns", UNANSWERED),
             };
             let prober = machines
                 .prober
                 .as_deref_mut()
                 .ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
             served(prober, "gone", service)?;
+            #[expect(clippy::disallowed_methods, reason = "the outage is this while")]
             std::thread::sleep(gone);
             served(prober, "back", service)?;
             image.tell("ask")?;
@@ -621,6 +627,11 @@ fn hung_up(dialled: &[(&str, &Concentrator)]) {
         provider.hang_up();
         provider.go_silent();
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the providers' lines kept dead for DEAD, the length of the disturbance, which no \
+                  event ends"
+    )]
     std::thread::sleep(DEAD);
     for (_, provider) in dialled {
         provider.speak_again();
@@ -631,6 +642,11 @@ fn hung_up(dialled: &[(&str, &Concentrator)]) {
         .any(|(_, provider)| provider.machine_at().is_none())
         && started.elapsed() < RECOVERING
     {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of each concentrator's session; the event would be the concentrator's \
+                      word that a session came up, a condition variable beside its state"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -684,6 +700,12 @@ fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Resu
             match provider.machine_at() {
                 Some(at) => break Some(at),
                 None if started.elapsed() < A_TEST => {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/polls.tsv): a poll of the concentrator's session; the event would be its \
+                                  word that the session came up, a condition variable beside its \
+                                  state"
+                    )]
                     std::thread::sleep(Duration::from_secs(1));
                 }
                 None => break None,
@@ -772,6 +794,12 @@ impl failing_over::Wire for Running {
     }
 
     fn pause(&mut self, how_long: Duration) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the while the failover's scenario lets pass: the cables kept out, the length \
+                      of the disturbance, or the second between two questions to a guest that \
+                      says nothing when its links change"
+        )]
         std::thread::sleep(how_long);
     }
 }

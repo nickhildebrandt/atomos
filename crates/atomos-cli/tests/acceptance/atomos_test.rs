@@ -485,6 +485,10 @@ pub(crate) fn provider_saw(provider: &Concentrator, step: &str, patience: Durati
             "the provider did not see {step:?} within {patience:?}: {:?}",
             provider.seen()
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the stand-in provider's record of a PPP step, read again every second; the event it should wait on instead: the step itself, a condition variable atomos_provider_simulator's Concentrator signals as it records one"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }

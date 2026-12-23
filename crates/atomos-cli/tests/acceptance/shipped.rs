@@ -243,6 +243,10 @@ pub(crate) fn taken_until(
             received.refused(),
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): what the receiver took, until it is enough, read again every half second; the event it should wait on instead: the receiver's own word of each request it takes, a condition variable atomos_testkit::received signals as it records one"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
 }
@@ -261,6 +265,10 @@ pub(crate) fn refused_within(
             "no connection refused within {patience:?}\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): a connection the receiver refused, its count read again every half second; the event it should wait on instead: the receiver's own word of each refusal, a condition variable atomos_testkit::received signals as it records one"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
     started.elapsed()
@@ -280,10 +288,22 @@ pub(crate) fn away_and_back(
 ) -> (Duration, Duration) {
     let away_at = SystemTime::now();
     received.away();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): ten seconds with the receiver away before the cable is pulled, for the shipper to be refused and warn while it is away; the event it should wait on instead: the receiver's refusal of the shipper's connection and the shipper's warning after it -- a condition variable atomos_testkit::received signals as it records a refusal, and the serial log's IN_MODIFY"
+    )]
     std::thread::sleep(PULLED_AFTER);
     machine.cable(0, false).expect("the cable pulled");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): three seconds with the cable out, for NetworkManager to say the carrier is lost; the event it should wait on instead: NetworkManager's carrier-lost line on the serial console, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+    )]
     std::thread::sleep(PULLED);
     machine.cable(0, true).expect("the cable plugged in again");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): twenty-seven seconds more with the receiver away, for the shipper to ask it several times, its backoff doubling from a second; the event it should wait on instead: the receiver's count of refused connections reaching those asks, a condition variable atomos_testkit::received signals as it records each"
+    )]
     std::thread::sleep(AWAY_AFTER);
     let back_at = SystemTime::now();
     received.back();
@@ -427,6 +447,10 @@ pub(crate) fn as_the_journal_holds(
             "root could not log in:\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): root's login over ssh, asked again every three seconds; the event it should wait on instead: sshd's readiness as the guest says it -- `Started ssh.service`, its unit's READY=1, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once) -- after which the login is asked once"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     }
     let records = records(received);

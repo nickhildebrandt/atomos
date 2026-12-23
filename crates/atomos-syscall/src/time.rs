@@ -322,6 +322,10 @@ mod tests {
         let own = ClockId::ThreadCpuTime(crate::thread::gettid().expect("own"));
         let before = read(own);
         let resting = std::time::Instant::now();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the case's subject: a thread's processor clock standing still while it sleeps"
+        )]
         std::thread::sleep(Duration::from_millis(20));
         let rested = resting.elapsed();
         let used = read(own).saturating_sub(before);
@@ -376,6 +380,12 @@ mod tests {
                 .expect("the call it is in");
             let sleeping = call.split_whitespace().next() == Some(asleep.as_str());
             if !sleeping {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the sleeper's entry into clock_nanosleep(2) is \
+                              looked for every 10 ms; the event it should wait on instead: its entry into \
+                              the call, which a ptrace(2) PTRACE_SYSCALL stop says"
+                )]
                 std::thread::sleep(Duration::from_millis(10));
             }
             sleeping
@@ -405,6 +415,10 @@ mod tests {
         assert!(off_its_processor(waiting_pid), "the sleeper never slept");
         let slept = processor_time(waiting_pid);
         // A pause that is the subject: time the sleeper does not run in.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the case's subject: a window of 50 ms the sleeper does not run in, its processor clock not to move within it"
+        )]
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(processor_time(waiting_pid), slept);
         waiting.kill().expect("killed");

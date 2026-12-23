@@ -2514,6 +2514,32 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     0170). The `flakes` stage of stage 3 runs the tests under varied
     threads, zones, umasks and networks, beside each other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
+    **A pause is refused by construction** (C-TEST-44, roadmap M0.170):
+    clippy's `disallowed-methods` (`clippy.toml`) refuses
+    `std::thread::sleep`, `sleep_until` and `park_timeout` in every crate,
+    so a wait is written on its event -- a channel's `recv_timeout`, a
+    process's end on its pidfd (`atomos_testkit::processes::ended_within`),
+    a program's word on a named pipe (`atomos_testkit::told`), a state of
+    the file system as inotify says its directory changed
+    (`atomos_testkit::watched`), a server's readiness, a GLib main context
+    blocked in `iteration(true)` (`atomos_desktop_testkit::main_loop`). A pause that is no wait says
+    why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
+    statement: a product's backoff or pacing, a window or a slow start that
+    is the case's subject, the test kit's own timed wait where the kernel
+    says nothing (a socket starting to listen). A pause that waits for a
+    while where an event exists, and is not converted yet, is a debt with
+    a row of its function -- named by its inline modules, its type
+    (`<Type as Trait>` in a trait's implementation) and, inside another
+    function, that one's name -- saying what it waits for and the event
+    to wait on instead. A test's pause (in `tests/`, under `#[cfg(test)]`
+    or `#[test]`, or in a test kit) begins its reason
+    `debt (ci/pauses.tsv): ` and is listed there (C-TEST-44, roadmap
+    M0.171); a program's own poll of a state the kernel or a peer says
+    when it changes begins it `debt (ci/polls.tsv): ` and is listed there
+    with its owner (C-CODE-44): the work that converts it is the owner's
+    roadmap row, and its last day that row's, so that no poll fails the
+    gates on a day its owner does not keep. atomos-conformance holds each
+    list and its marks to each other, both ways.
 45. **A performance budget in a gate is counted in what the code
     controls, never on the wall clock alone.** A gate shares its machine
     with other gates, and the wall clock counts every wait in their run

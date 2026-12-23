@@ -275,6 +275,10 @@ pub(crate) fn root_logs_in(machine: &Machine, port: u16, key: &Path) {
             "root could not log in:\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): root's login over ssh, asked again every three seconds; the event it should wait on instead: sshd's readiness as the guest says it -- `Started ssh.service`, its unit's READY=1, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once) -- after which the login is asked once"
+        )]
         std::thread::sleep(std::time::Duration::from_secs(3));
     }
 }

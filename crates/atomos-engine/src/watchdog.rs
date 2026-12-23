@@ -432,13 +432,16 @@ fn arguments_of(process: u32) -> Option<Vec<String>> {
 mod tests {
     use std::collections::BTreeMap;
     use std::process::{Command, Stdio};
-    use std::sync::Mutex;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, mpsc};
     use std::time::{Duration, Instant};
 
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Refusal, Sandbox};
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    use atomos_syscall::process::PidfdFlags;
+    use atomos_syscall::time::Timespec;
+    use atomos_syscall_process::process::Pid;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Bound, Overran, Running, end, found, held_to, script, within};
@@ -588,7 +591,9 @@ mod tests {
             .unwrap();
         let sandbox = Helper(Mutex::new(vec![helper.id()]));
         // The script, under its name, is there before the limit passes.
-        std::thread::sleep(Duration::from_millis(300));
+        once_settled(helper.id(), |running| {
+            matches!(running, Running::Script { .. })
+        });
         let bounds = [bound("step \"Install demo\" (module demo)", 1)];
         let started = Instant::now();
         let (status, overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
@@ -625,6 +630,12 @@ mod tests {
         let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
             progress.allows(0, Duration::from_secs(1));
             progress.began(0);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the stage's run past its limit and within what \
+                          it is allowed besides; the event would be the watchdog's look past the \
+                          limit, which it says to no one"
+            )]
             std::thread::sleep(Duration::from_millis(1500));
             progress.ended(0, Ended::Ran);
         });
@@ -636,20 +647,21 @@ mod tests {
     fn a_stage_with_nothing_to_end_is_ended_by_the_build() {
         let bounds = [bound("stage \"Compress\"", 1)];
         let sandbox = Helper(Mutex::new(Vec::new()));
-        let told = Mutex::new(None);
-        let ends = |overran: &Overran| *told.lock().unwrap() = Some(overran.clone());
+        let (telling, hearing) = mpsc::channel();
+        let ends = |overran: &Overran| {
+            let _ = telling.send(overran.clone());
+        };
         let started = Instant::now();
-        let ((), overran) = within(&bounds, (&Silent, &sandbox), Some(&ends), |progress| {
+        let (told, overran) = within(&bounds, (&Silent, &sandbox), Some(&ends), |progress| {
             progress.began(0);
             // Stuck, until the build is told to end.
-            while told.lock().unwrap().is_none() {
-                assert!(started.elapsed() < Duration::from_secs(20));
-                std::thread::sleep(Duration::from_millis(20));
-            }
+            hearing
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the build told to end")
         });
         let overran = overran.expect("past its limit");
         assert_eq!(overran.running, Running::Itself);
-        assert_eq!(told.lock().unwrap().as_ref(), Some(&overran));
+        assert_eq!(told, overran);
         assert!(started.elapsed() >= Duration::from_secs(1));
     }
 
@@ -696,6 +708,12 @@ mod tests {
                 started.elapsed() < Timeout::Start.duration(),
                 "never settled: {running:?}"
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the helper's programs started under their own \
+                          names; the event would be their exec, which reaches the test by no \
+                          descriptor it can wait on"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -751,22 +769,30 @@ mod tests {
 
     #[test]
     fn a_program_that_has_ended_and_is_not_yet_reaped_names_nothing() {
+        use std::io::BufRead as _;
         // The helper's child ends; the helper, `sleep` by then, never reaps
-        // it: it stays a process without a command line.
+        // it: it stays a process without a command line, its ID its own.
         let mut helper = Command::new("sh")
             .arg("-c")
-            .arg("true & exec sleep 600")
+            .arg("true & echo $!; exec sleep 600")
+            .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        let ended = |process: &u32| {
-            std::fs::read_to_string(format!("/proc/{process}/stat"))
-                .is_ok_and(|stat| stat.contains(") Z "))
-        };
-        let started = Instant::now();
-        while !super::children_of(helper.id()).iter().any(ended) {
-            assert!(started.elapsed() < Timeout::Start.duration(), "never ended");
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        let mut said = String::new();
+        std::io::BufReader::new(helper.stdout.take().expect("its output"))
+            .read_line(&mut said)
+            .expect("the child's ID");
+        let child = said.trim().parse().expect("an ID");
+        // Its end, as its pidfd says it: ready to read once it has ended,
+        // reaped or not.
+        let pidfd = atomos_syscall::process::pidfd_open(
+            Pid::from_raw(child).expect("a process"),
+            PidfdFlags::empty(),
+        )
+        .expect("its pidfd");
+        let waited = Timespec::from(Timeout::Start.duration());
+        let ready = poll(&mut [PollFd::new(&pidfd, PollFlags::IN)], Some(&waited)).expect("polled");
+        assert!(ready > 0, "never ended");
         assert_eq!(found(&[helper.id()]), Running::Itself);
         helper.kill().unwrap();
         helper.wait().unwrap();
@@ -780,31 +806,32 @@ mod tests {
         // 2^22): there is something to end, and the stage goes on in this
         // process.
         let sandbox = Helper(Mutex::new(vec![u32::MAX]));
-        let told = Mutex::new(None);
-        let ends = |overran: &Overran| *told.lock().unwrap() = Some(overran.clone());
+        let (telling, hearing) = mpsc::channel();
+        let ends = |overran: &Overran| {
+            let _ = telling.send(overran.clone());
+        };
         let grace = Duration::from_millis(100);
         let started = Instant::now();
-        let ((), overran) = held_to(
+        let (told, overran) = held_to(
             &bounds,
             (&Silent, &sandbox),
             (Some(&ends), grace),
             |progress| {
                 progress.began(0);
                 // Stuck, until the build is told to end.
-                while told.lock().unwrap().is_none() {
-                    assert!(started.elapsed() < Timeout::Answer.duration());
-                    std::thread::sleep(Duration::from_millis(20));
-                }
+                hearing
+                    .recv_timeout(Timeout::Answer.duration())
+                    .expect("the build told to end")
             },
         );
         let overran = overran.expect("past its limit");
         assert_eq!(overran.running, Running::Itself);
-        assert_eq!(told.lock().unwrap().as_ref(), Some(&overran));
+        assert_eq!(told, overran);
         assert!(started.elapsed() >= Duration::from_secs(1) + grace);
     }
 
     /// A sandbox with no run in progress, which says when it was looked at.
-    struct Looked(AtomicBool);
+    struct Looked(mpsc::Sender<()>);
 
     impl Sandbox for Looked {
         fn run(
@@ -817,7 +844,7 @@ mod tests {
         }
 
         fn running(&self, with: &mut dyn FnMut(&[u32])) {
-            self.0.store(true, Ordering::SeqCst);
+            let _ = self.0.send(());
             with(&[]);
         }
     }
@@ -825,15 +852,14 @@ mod tests {
     #[test]
     fn a_stage_past_its_limit_with_nothing_to_end_it_is_answered() {
         let bounds = [bound("stage \"Compress\"", 1)];
-        let sandbox = Looked(AtomicBool::new(false));
-        let started = Instant::now();
+        let (looking, looked) = mpsc::channel();
+        let sandbox = Looked(looking);
         let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
             progress.began(0);
             // Over once what runs has been looked at.
-            while !sandbox.0.load(Ordering::SeqCst) {
-                assert!(started.elapsed() < Timeout::Answer.duration());
-                std::thread::sleep(Duration::from_millis(20));
-            }
+            looked
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("what runs looked at");
         });
         let overran = overran.expect("past its limit");
         assert_eq!(overran.running, Running::Itself);

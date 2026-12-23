@@ -1462,6 +1462,12 @@ mod tests {
         let project = beside(&project);
         let held = locked(&project, std::time::Duration::ZERO).expect("taken");
         let other = std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the second command waiting on the vault's lock; \
+                          the event would be its refused try, which the lock's poll says to no one \
+                          (a blocking flock(2) would be listed in /proc/locks)"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(300));
             drop(held);
         });

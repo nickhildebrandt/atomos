@@ -88,6 +88,11 @@ pub(crate) fn read_whole(
         if !left_a_file_out(argv, &ran) {
             return Ok(ran);
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a read that left a rotated file out asked again once journald has had the \
+                      time to open the file it rotated to, which it says nowhere"
+        )]
         std::thread::sleep(pause);
         ran = ran_once(argv, patience)?;
     }
@@ -175,6 +180,11 @@ pub(crate) fn says(
                 crate::answer::shorten(ran.said.trim())
             ));
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the journal for the line; the event would be the line as \
+                      `journalctl --follow` prints it once journald has it"
+        )]
         std::thread::sleep(AGAIN);
     }
 }

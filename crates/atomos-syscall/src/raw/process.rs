@@ -202,30 +202,43 @@ pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
         std::process::exit(i32::from(!matches!(passed, Ok(true))));
     }
     assert!(pid > 0, "fork: {}", Errno::last());
+    // Its end told by its pidfd, ready to read once it has ended, and
+    // waited for until the deadline; a signal makes it wait again for what
+    // is left.
+    // The C library's errno says what the kernel answered, as the fork's
+    // assertion above reads it.
+    let process = pidfd_open(pid, 0)
+        .unwrap_or_else(|_| panic!("pidfd_open of the forked child: {}", Errno::last()));
     let deadline = std::time::Instant::now() + FORKED_WITHIN;
-    let mut status = 0;
-    loop {
-        // SAFETY: SC-4 -- the child just forked, and a status the call
-        // writes; not waiting, so that the deadline is kept.
-        let waited = unsafe { libc::waitpid(pid, &raw mut status, libc::WNOHANG) };
-        if waited == pid {
-            return status;
+    let ended = loop {
+        let left = crate::time::Timespec::from(
+            deadline.saturating_duration_since(std::time::Instant::now()),
+        );
+        let mut watched = [crate::event::PollFd::new(
+            &process,
+            crate::event::PollFlags::IN,
+        )];
+        match crate::event::poll(&mut watched, Some(&left)) {
+            Err(Errno::INTR) => {}
+            polled => break polled.map(|ready| ready > 0),
         }
-        assert_eq!(waited, 0, "waitpid: {}", Errno::last());
-        if std::time::Instant::now() >= deadline {
-            // SAFETY: SC-15, SC-4 -- a child of this process, not yet
-            // reaped, so its ID is still its own; then reaped, its status
-            // written into ours.
-            unsafe {
-                libc::kill(pid, libc::SIGKILL);
-                libc::waitpid(pid, &raw mut status, 0);
-            }
-            panic!(
-                "the forked child did not end within {FORKED_WITHIN:?}: a lock held at the fork?"
-            );
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    .unwrap_or_else(|_| panic!("poll of the forked child's pidfd: {}", Errno::last()));
+    let mut status = 0;
+    if !ended {
+        // SAFETY: SC-15, SC-4 -- a child of this process, not yet reaped, so
+        // its ID is still its own; then reaped, its status written into ours.
+        unsafe {
+            libc::kill(pid, libc::SIGKILL);
+            libc::waitpid(pid, &raw mut status, 0);
+        }
+        panic!("the forked child did not end within {FORKED_WITHIN:?}: a lock held at the fork?");
+    }
+    // SAFETY: SC-4 -- the child just forked, ended and not yet reaped, and a
+    // status the call writes; it does not wait, as the child has ended.
+    let waited = unsafe { libc::waitpid(pid, &raw mut status, 0) };
+    assert_eq!(waited, pid, "waitpid: {}", Errno::last());
+    status
 }
 
 /// How long [`forked`] waits for its child: what the slowest child does --

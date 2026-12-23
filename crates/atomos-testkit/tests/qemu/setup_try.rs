@@ -238,9 +238,17 @@ fn chosen_at_the_menu(machine: &Machine) {
             "systemd-boot showed no menu listing atomos Setup:\n{}",
             plain(&machine.said())
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): systemd-boot's menu on the serial line, read again every 200 ms; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        )]
         std::thread::sleep(Duration::from_millis(200));
     }
     machine.press(&["down"]).expect("a key pressed");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the menu's move to the entry below, given 500 ms before the key that starts it; the event it should wait on instead: the menu redrawn with that entry highlighted, on the serial line"
+    )]
     std::thread::sleep(Duration::from_millis(500));
     machine.press(&["ret"]).expect("a key pressed");
 }

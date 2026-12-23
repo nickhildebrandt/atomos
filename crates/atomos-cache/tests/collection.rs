@@ -1167,6 +1167,23 @@ fn a_lease_that_cannot_be_made_leaves_nothing_and_what_is_no_lease_holds_nothing
     assert!(unopened.exists());
 }
 
+/// Whether `path` is gone within `within`: looked at each time the kernel
+/// says a name was taken from its directory or moved out of it (inotify),
+/// never after a pause. The directory is watched before the first look, so
+/// that nothing taken after it goes unsaid; a directory taken away whole
+/// takes the name with it (`atomos_testkit::watched`).
+fn taken(path: &Path, within: atomos_testkit::timeout::Timeout) -> bool {
+    use atomos_syscall::fs::inotify::WatchFlags;
+    use atomos_testkit::watched::until;
+    let directory = path.parent().expect("a directory");
+    until(
+        directory,
+        WatchFlags::DELETE | WatchFlags::MOVED_FROM,
+        within.duration(),
+        || !path.exists(),
+    )
+}
+
 #[test]
 fn a_collection_killed_midway_leaves_every_entry_whole_or_gone() {
     // The child: collect, saying first that it has begun.
@@ -1206,14 +1223,10 @@ fn a_collection_killed_midway_leaves_every_entry_whole_or_gone() {
     // Killed once it has taken the first entry it takes: the one unreached
     // and used longest ago.
     let first = path(&keys[1]);
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-    while first.exists() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the child took nothing"
-        );
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    assert!(
+        taken(&first, atomos_testkit::timeout::Timeout::Start),
+        "the child took nothing"
+    );
     child.kill().expect("killed");
     let _ = child.wait().expect("ended");
     // Every entry is there whole, or gone; every reached one is there. Read

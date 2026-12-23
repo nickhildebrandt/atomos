@@ -42,6 +42,10 @@ mod installed;
 // across reboots, another TPM and none (decision 0065).
 #[path = "qemu/sealed.rs"]
 mod sealed;
+// A machine that asks on its console for its vault's passphrase, and asks
+// again until what is typed opens the vault (Q-115, decision 0031).
+#[path = "qemu/passphrase.rs"]
+mod passphrase;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
 #[path = "qemu/crashed.rs"]
 mod crashed;
@@ -1124,85 +1128,6 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     assert_eq!(early.expose_secret().len(), 32);
 }
 
-#[test]
-fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
-    // Q-115's other way: nobody hands the machine its passphrase, so it asks
-    // on its console -- here the serial line -- through systemd's password
-    // agents, and asks again when what was typed does not open the vault.
-    let at = workspace("built-asking");
-    let configuration = vaulted(&at, |fixture| {
-        let fixture = edited(&fixture, "unlock: hypervisor", "unlock: passphrase");
-        // PAP, chosen, where the other machine negotiates: the provider
-        // takes either, and each profile says what it was told.
-        edited(
-            &fixture,
-            "      password: vault:isp\n",
-            "      password: vault:isp\n      authentication: pap\n",
-        )
-    });
-    let (disk, own) = vaulted_built(&at, &configuration);
-    let file = at.join("asking.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
-
-    // A provider that asks for MS-CHAPv1 first, which no machine may agree
-    // to: declined, and PAP taken where the machine asks for it.
-    let provider = its_provider(&at, Proof::MsChapV1);
-    let behind_the_provider = named(BEHIND_THE_PROVIDER);
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: qemu::failing(&behind_the_provider).into_iter().collect(),
-            ..described(&at)
-        },
-    );
-    let question = "the passphrase of this machine's vault";
-    // Typed once the console's password agent reads: it lets go of what was
-    // typed before it began, as a person would see by waiting for it.
-    let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
-    assert!(said.contains(question), "it did not ask:\n{}", tail(&said));
-    std::thread::sleep(Duration::from_secs(1));
-    machine.type_line("not the passphrase");
-    let said = said_times(&machine, asking, 2, Timeout::Boot.duration());
-    assert!(
-        said.contains("that passphrase does not open the vault; asked again")
-            && said.matches(question).count() >= 2,
-        "a wrong passphrase was not asked again:\n{}",
-        tail(&said)
-    );
-    std::thread::sleep(Duration::from_secs(1));
-    machine.type_line(&own);
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-    for claim in [
-        "vault:held_open/passphrase",
-        "vault:opened_by/passphrase",
-        "vault:not_opened_halts/passphrase",
-    ] {
-        assert!(
-            reported(&said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(&said)
-        );
-    }
-    every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
-    declined_for(&provider.seen(), Proof::MsChapV1, Proof::Pap);
-}
-
 // --- what a login may hold ------------------------------------------------
 
 #[test]
@@ -1385,6 +1310,10 @@ fn an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it() {
             "dora was not let in after them, past the penalty: {state}\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): dora let in once sshd's PerSourcePenalties penalty on 10.0.2.2 has ended, asked again every two seconds; the event it should wait on instead: the penalty's end at the length sshd says in its `activating ipv4 penalty of N seconds` line, read once from the journal, after which the login is asked once"
+        )]
         std::thread::sleep(Duration::from_secs(2));
     };
     assert!(

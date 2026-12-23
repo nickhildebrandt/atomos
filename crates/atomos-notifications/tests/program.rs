@@ -52,20 +52,30 @@ impl Bus {
             .tempdir()
             .expect("a directory of the test's own");
         let socket = directory.path().join("bus");
-        let daemon = Command::new("dbus-daemon")
+        let mut daemon = Command::new("dbus-daemon")
             .arg("--session")
             .arg("--nofork")
             .arg("--nopidfile")
+            .arg("--print-address")
             .arg(format!("--address=unix:path={}", socket.display()))
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
-        let started = Instant::now();
-        while !socket.exists() {
-            assert!(started.elapsed() < PATIENCE, "the bus did not come up");
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        // Listening once it says its address, which it says only then: its
+        // socket's file is there from `bind(2)`, before it listens.
+        let printed = daemon.stdout.take().expect("its output");
+        let (said, heard) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            let _read = BufReader::new(printed).read_line(&mut line);
+            let _sent = said.send(line);
+        });
+        let address = heard.recv_timeout(PATIENCE).unwrap_or_default();
+        assert!(
+            address.starts_with("unix:"),
+            "the bus did not come up: {address:?}"
+        );
         Self {
             daemon,
             _directory: directory,
@@ -230,6 +240,10 @@ fn on_disk(path: &Path, count: usize) {
             "the record holds {} notification(s), not {count}",
             recorded(path)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the daemon's record read every 10 ms until it holds the count; the event would be the record's file replaced, a watch of its directory (inotify) or the daemon's word that it wrote"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -485,6 +499,10 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     assert!(refused.ends_with("; tried again each second"), "{refused}");
     assert_eq!(summaries(&mut shell).len(), 20);
     // A second try or more, each failing unsaid.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): two of the daemon's write intervals let pass, so that a try or more fails unsaid; the event would be each try, which the daemon by design says once only"
+    )]
     std::thread::sleep(2 * INTERVAL);
     // The disk is given back: the next try writes what waited.
     std::fs::remove_file(state.path().join("atomos")).expect("the file removed");

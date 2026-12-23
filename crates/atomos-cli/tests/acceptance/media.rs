@@ -90,6 +90,10 @@ pub(crate) fn the_card_is_hers_by_her_seat(desktop: &Desktop) {
             "the card never became ada's by her seat:\n{said}\n{}",
             desktop.as_root("loginctl list-sessions --no-legend; ls -l /dev/snd")
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the card's device made ada's by her seat, the permissions asked over ssh every second; the event it should wait on instead: the device's change uevent as udev's ACL for the seat is applied, `udevadm monitor` over one ssh session"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -118,6 +122,10 @@ pub(crate) fn the_card_is_the_default(desktop: &Desktop) -> String {
             )),
             the_sound_services_journal(desktop)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the card's sink the default, asked of WirePlumber every second; the event it should wait on instead: PipeWire's own word of the change, `pw-mon` over one ssh session, each event read as it comes"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -189,6 +197,10 @@ pub(crate) fn the_idle_graph_suspends(desktop: &Desktop) {
             Instant::now() < until,
             "the idle graph was not suspended:\n{said}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the idle graph suspended and the playback stream closed, asked every second; the event it should wait on instead: PipeWire's own word of the change, `pw-mon` over one ssh session, each event read as it comes"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -406,6 +418,10 @@ pub(crate) fn a_killed_sound_server_comes_back(desktop: &Desktop) {
     let process = "systemctl --user show -p MainPID --value pipewire.service";
     let before = desktop.as_ada(process);
     desktop.as_ada("systemctl --user kill -s KILL pipewire.service");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): PipeWire killed and two seconds let pass before the card is asked for again; the event it should wait on instead: the unit's restart as ada's service manager says it, the JobRemoved signal on her session bus"
+    )]
     std::thread::sleep(Duration::from_secs(2));
     the_card_is_the_default(desktop);
     let after = desktop.as_ada(process);

@@ -7,17 +7,22 @@
 //! The same bytes stand as a member's manifest, its crate root and its
 //! `raw` module too, so that every rule reads them (decision 0286): the
 //! manifests' keys, a root's attributes, a precondition's definition and
-//! its `SAFETY:` comments. Whatever they are, the rules answer with
-//! findings, each in one of those files, and never stop.
+//! its `SAFETY:` comments. They are a test's file as well, and each list a
+//! rule holds the Rust to -- `ci/pauses.tsv` (C-TEST-44) and
+//! `ci/polls.tsv` (C-CODE-44) -- read row by row. Whatever they are, the
+//! rules answer with findings, each in one of those files, and never stop.
 
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is, each one a rule reads.
 const PATHS: &[&str] = &[
     "crates/atomos-ci/src/fuzzed.rs",
+    "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-fuzzed/Cargo.toml",
     "crates/atomos-fuzzed/src/lib.rs",
     "crates/atomos-fuzzed/src/raw.rs",
+    "ci/pauses.tsv",
+    "ci/polls.tsv",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.

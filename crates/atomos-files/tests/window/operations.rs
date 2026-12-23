@@ -17,6 +17,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::activation::{App, tokens};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::waited;
 use atomos_files::browser::{State, starred_file};
 use atomos_files::history::History;
 use atomos_files::item::Item;
@@ -180,17 +181,17 @@ fn ended() {
 /// where `listed` is false.
 #[track_caller]
 fn listing(window: &Window, name: &str, listed: bool) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while names(window).iter().any(|shown| shown == name) != listed {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{name} listed: {listed} did not happen in time; listed: {:?} in {:?}",
+    if let Err(missed) = waited(Timeout::Answer, || {
+        names(window).iter().any(|shown| shown == name) == listed
+    }) {
+        panic!(
+            "{name} listed: {listed} {}; listed: {:?} in {:?}",
+            atomos_error::said(&missed),
             names(window),
             window.browser().place()
         );
-        settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    settled();
 }
 
 /// Selects `chosen` once the window lists them all.
@@ -1168,23 +1169,25 @@ pub(crate) fn apps() {
             gio::AppInfo::default_for_type("audio/mpeg", false).and_then(|app| app.id()),
         )
     };
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    loop {
+    // GIO says on the main context when it reads the apps and their
+    // defaults again, to whoever holds its monitor.
+    let monitor = gio::AppInfoMonitor::get();
+    let told = monitor.connect_changed(|_| {});
+    if let Err(missed) = waited(Timeout::Answer, || {
         let (plain, sound) = found();
-        if plain.is_some_and(|id| id == format!("{VIEWER}.desktop")) && sound.is_some() {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "GIO knows the apps: {:?}",
+        plain.is_some_and(|id| id == format!("{VIEWER}.desktop")) && sound.is_some()
+    }) {
+        panic!(
+            "GIO knowing the apps {}: {:?}",
+            atomos_error::said(&missed),
             gio::AppInfo::all()
                 .iter()
                 .map(AppInfoExt::id)
                 .collect::<Vec<_>>()
         );
-        settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    monitor.disconnect(told);
+    settled();
 }
 
 /// A folder opened goes there; a file without an app, or whose app is

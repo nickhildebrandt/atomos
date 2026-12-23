@@ -1916,7 +1916,6 @@ dependencies = [
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-shell-model",
- "atomos-testkit",
  "gio",
  "glib",
  "proptest",

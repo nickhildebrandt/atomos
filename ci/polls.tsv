@@ -1,0 +1,52 @@
+# kind: exceptions
+# A program's own polls of a state the kernel or a peer says when it
+# changes, kept as debt (CONTRIBUTING.md §5d rule 44): any code but a
+# test's (ci/pauses.tsv holds those). clippy's disallowed-methods refuses
+# std::thread::sleep in every crate (clippy.toml); a poll kept as a debt
+# says so in its expectation, its reason beginning "debt (ci/polls.tsv): ",
+# and has its function's row here, named as ci/pauses.tsv names them.
+# atomos-conformance's rule C-CODE-44 holds the list and the code to each
+# other, both ways. Each row names its owner, whose work converts it: its
+# roadmap row is the owner's, and its last day that row's -- the CI
+# driver's to cirust6 (M0.87), the testd's to M0.185, the other programs'
+# to M0.186 -- so that no poll fails the gates on a day its owner does not
+# keep. The list only shrinks. Each row's last day and roadmap row (until:,
+# row:) stand before its why, the columns every list of debts has.
+# columns:	path	function	[sites:]	[owner:]	why
+crates/atomos-ci/src/control_groups.rs	end	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the group's emptying every 50 ms until the patience is spent; the event would be the group's cgroup.events file, whose populated line the kernel changes and poll(2) reports as POLLPRI
+crates/atomos-ci/src/hardware/mod.rs	waited	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the remote unit's end over ssh every POLL; the event would be one ssh session waiting on the unit (systemctl --wait), started again only where the machine was lost
+crates/atomos-ci/src/process.rs	Started::stop	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the program's end within the grace; the event would be its pidfd, waited on until the grace is over
+crates/atomos-ci/src/process.rs	Started::wait	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the program's end, a noted signal and the deadline; the event would be the program's pidfd and a signal descriptor, waited on together until the deadline
+crates/atomos-ci/src/reaper.rs	ended_left	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the children's ends and of the orphans handed over since; the event would be SIGCHLD for an end, while an orphan handed over raises none and is found by the next listing
+crates/atomos-ci/src/reaper.rs	reaping	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the driver's end, its orphans' and the signals noted; the event would be SIGCHLD and the noted signals, read from a signal descriptor
+crates/atomos-ci/src/run.rs	execute	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the jobs' ends, the jobserver's tokens and the logs' growth; the events would be SIGCHLD from a signal descriptor, the tokens' channel and an inotify watch on the logs
+crates/atomos-ci/src/task.rs	held	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the holder's log for HELD, of its end and of the signals noted; the events would be the line read from a pipe of its output, its pidfd and a signal descriptor
+crates/atomos-ci/src/task.rs	noted	sites: 1	owner: cirust6	until: 2027-01-31	row: M0.87	a poll of the signals noted; the event would be the signal itself, read from a descriptor the handler writes to
+crates/atomos-cli/src/material.rs	locked	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the lock; the event would be flock(2) waiting for it, ended at the deadline by a timer's signal
+crates/atomos-cli/src/testing/disturbing.rs	hung_up	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of each concentrator's session; the event would be the concentrator's word that a session came up, a condition variable beside its state
+crates/atomos-cli/src/testing/disturbing.rs	told_where	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the concentrator's session; the event would be its word that the session came up, a condition variable beside its state
+crates/atomos-cli/src/testing/qemu.rs	Running::until	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the serial log and of QEMU's end; the events would be the serial line read as QEMU writes it and QEMU's pidfd
+crates/atomos-cli/src/testing/qemu.rs	ended	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the program's end; the event would be its pidfd, waited on until the deadline
+crates/atomos-cli/src/testing/timekeeping.rs	listened	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the port until the prober's QEMU listens on it; the event would be QEMU's own word that it is up, its parent's exit under -daemonize once its character devices listen
+crates/atomos-config/src/edit/journal.rs	found	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the writer's lock; the event would be flock(2) waiting for it, ended at HELD by a timer's signal
+crates/atomos-dbus/src/connection.rs	connect	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the listener's queue of connections, full; the event would be a blocking connect(2), which the kernel wakes when the queue has room, bounded by SO_SNDTIMEO
+crates/atomos-engine/src/sandbox/mod.rs	<Waiting as Read>::read	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the pipe's first writer and of the inside's end; the events would be poll(2) on the pipe, which says nothing until a writer came, beside the inside's pidfd
+crates/atomos-engine/src/variables.rs	ran_within	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the command's end, of its readers' word that it printed too much and of the deadline; the events would be its pidfd and a message from the readers, waited on together until the deadline
+crates/atomos-ingress/src/program.rs	settled	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the bond's cards in sysfs; the event would be rtnetlink's RTM_NEWLINK of each card, its IFLA_MASTER the bond, on RTNLGRP_LINK
+crates/atomos-init/src/machine_id.rs	find	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the partitions and their drivers in sysfs; the event would be the kernel's uevent of a device added, on NETLINK_KOBJECT_UEVENT
+crates/atomos-init/src/machine_id.rs	slot_holding	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the disks and their drivers in sysfs; the event would be the kernel's uevent of a device added, on NETLINK_KOBJECT_UEVENT
+crates/atomos-keyring/src/main.rs	hold	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the system bus's return; the event would be its socket put back in /run/dbus, which inotify(7) says, and systemd listening on it
+crates/atomos-pools/src/lib.rs	decided	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of the disks for the pool's missing members; the event would be the kernel's uevent of a block device added, on NETLINK_KOBJECT_UEVENT
+crates/atomos-qemu/src/monitor.rs	Qmp::connect	sites: 1	owner: programpolls	until: 2027-03-22	row: M0.186	a poll of QEMU's monitor socket while QEMU starts; the event would be none needed: a socket bound and listening, made here and handed to QEMU as its monitor's descriptor, is connected to at once
+crates/atomos-testd/src/answer.rs	ran_once	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the program's end, every 10 ms within its patience; the event would be its pidfd turning readable (pidfd_open(2), poll(2) bounded by the patience)
+crates/atomos-testd/src/asked.rs	serve	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the harness's end of the port coming back; the event would be the SIGIO virtio_console sends when the host opens its end (F_SETOWN, O_ASYNC)
+crates/atomos-testd/src/ingress/stopped/asking.rs	Asking::stop_and_continue	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the process's state until SIGSTOP has stopped it; the event would be waitid(2) with WSTOPPED and WNOWAIT, the stop its parent is told of
+crates/atomos-testd/src/ingress/units.rs	within	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the units' state `look` reads; the event would be systemd's PropertiesChanged signal of the unit on the system bus, where `look` reads a unit's start (a socket a Kea opens has none)
+crates/atomos-testd/src/journal.rs	says	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the journal for the line; the event would be the line as `journalctl --follow` prints it once journald has it
+crates/atomos-testd/src/probe/provider.rs	kept	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the provider's record of the domain; the event would be the record file's write, which inotify(7) reports
+crates/atomos-testd/src/probe/standing.rs	Prober::listening	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the listeners' readiness, by one fixed pause; the event would be each listener's word that it listens, or the kernel accepting a connection to each of its ports
+crates/atomos-testd/src/probe/starvation.rs	card_of_a_client	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the packet socket for a client's message; the event would be poll(2) on the socket, bounded by `until`
+crates/atomos-testd/src/radios.rs	found	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of /sys/class for the entry at the address; the event would be the kernel's uevent of its arrival (a NETLINK_KOBJECT_UEVENT socket)
+crates/atomos-testd/src/radios.rs	moved	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of the card's name after udev renamed it; the event would be the kernel's `move` uevent of the card (a NETLINK_KOBJECT_UEVENT socket)
+crates/atomos-testd/src/radios.rs	off_the_air	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of /proc/<pid> until the access point's process is gone; the event would be its pidfd turning readable (pidfd_open(2), poll(2))
+crates/atomos-testd/src/tunnels.rs	keep	sites: 1	owner: testdpolls	until: 2027-03-22	row: M0.185	a poll of each tunnel's peers; the event would be NetworkManager's StateChanged signal of the tunnel's active connection, after which its peers are set again (WireGuard announces no change of its peers)

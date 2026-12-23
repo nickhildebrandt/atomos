@@ -35,8 +35,11 @@ use atomos_clocks_model::locale::Words;
 use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::layout as widths;
 use atomos_desktop_testkit::harness::{Harness, Test};
+// The app's tests read the state a wait ended on, before what else was
+// ready by then is run.
 use atomos_desktop_testkit::{accessibility, layout, picture};
-use atomos_testkit::timeout::Timeout;
+
+pub(crate) use atomos_desktop_testkit::main_loop::until_unsettled as until;
 
 #[path = "window/alarms.rs"]
 mod alarms;
@@ -502,20 +505,6 @@ pub(crate) fn undo(window: &Window) {
         .unwrap_or_else(|| panic!("no toast offers Undo"));
     button.emit_clicked();
     settled();
-}
-
-/// Runs the main context until `done`, an answer's bound at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{what} did not happen in time"
-        );
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 /// Runs the main context until a toast of the window says `words`.

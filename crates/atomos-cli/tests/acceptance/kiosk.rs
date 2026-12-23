@@ -176,6 +176,10 @@ fn never_on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said: &st
                 tail(&machine.said().replace(said, ""))
             );
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ten seconds of the screen without a picture mostly the colour, sampled once a second; the window is the test's subject; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes, within the window and with no pause between them"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -290,6 +294,10 @@ pub(crate) fn on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said
                 tail(&machine.said().replace(said, ""))
             );
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): most of the screen the colour, a picture taken every two seconds; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
+        )]
         std::thread::sleep(Duration::from_secs(2));
     }
 }

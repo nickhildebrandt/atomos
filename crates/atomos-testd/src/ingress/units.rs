@@ -167,7 +167,15 @@ pub(crate) fn within<T>(
             Ok(None) if started.elapsed() >= pace.patience => {
                 return Err(format!("not within {} s", pace.patience.as_secs()));
             }
-            Ok(None) => std::thread::sleep(pace.look),
+            Ok(None) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/polls.tsv): a poll of the units' state `look` reads; the event would be \
+                              systemd's PropertiesChanged signal of the unit on the system bus, \
+                              where `look` reads a unit's start (a socket a Kea opens has none)"
+                )]
+                std::thread::sleep(pace.look);
+            }
         }
     }
 }

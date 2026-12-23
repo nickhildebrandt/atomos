@@ -19,15 +19,15 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::process::ExitCode;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_kit::location::{Mode, PathBar, ViewOptions};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::{ran_for, settled, until};
 use atomos_desktop_testkit::{accessibility, layout, picture, translations};
-use atomos_testkit::timeout::Timeout;
 use gtk::gdk::{Key, ModifierType};
 
 use common::fixture;
@@ -152,25 +152,6 @@ fn location_app() -> adw::Application {
     application
 }
 
-/// Runs the main loop until nothing is left to do.
-fn settled_loop() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main loop until `done`, within the time something running here
-/// answers in.
-#[track_caller]
-fn iterate_until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-}
-
 /// Every widget under `root` that is a `T`, depth first, shown or not.
 fn found_in<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>) -> Vec<T> {
     let mut found = Vec::new();
@@ -232,7 +213,7 @@ fn key_on(widget: &impl IsA<gtk::Widget>, key: Key) -> bool {
                 .emit_by_name::<bool>("key-pressed", &[&key, &0_u32, &ModifierType::empty()]);
         }
     }
-    settled_loop();
+    settled();
     handled
 }
 
@@ -572,7 +553,7 @@ fn modes_switched() {
     );
     assert!(focus_in(&window, &search));
     search.set_text("report");
-    iterate_until("the query typed", || bar.query() == "report");
+    until("the query typed", || bar.query() == "report");
     // Searching again selects what is searched, so that typing replaces it.
     bar.search();
     assert_eq!(search.selection_bounds(), Some((0, 6)));
@@ -695,7 +676,7 @@ fn typing_searches() {
     assert_eq!(bar.mode(), Mode::Search);
     assert!(focus_in(&window, &search));
     assert_eq!((search.position(), search.selection_bounds()), (1, None));
-    iterate_until("the query typed", || bar.query() == "r");
+    until("the query typed", || bar.query() == "r");
     bar.set_key_capture_widget(None::<&gtk::Widget>);
     assert_eq!(search.key_capture_widget(), None);
     assert_eq!(window.observe_controllers().n_items(), controllers);
@@ -716,7 +697,7 @@ fn query_from_outside() {
     // Typed, the query follows the entry once, and the entry keeps it.
     let mut end = 6;
     search.insert_text(" stack", &mut end);
-    iterate_until("the query typed", || bar.query() == "needle stack");
+    until("the query typed", || bar.query() == "needle stack");
     assert_eq!(
         (search.text().as_str(), notified.get()),
         ("needle stack", 2)
@@ -753,8 +734,7 @@ fn query_replaced() {
     // Ended before GTK's delay passed, the query stays ended past it.
     bar.set_query("");
     agreed("");
-    let past = Instant::now() + Duration::from_millis(u64::from(search.search_delay()) * 2);
-    iterate_until("GTK's delay passed", || Instant::now() >= past);
+    ran_for(Duration::from_millis(u64::from(search.search_delay()) * 2));
     agreed("");
 }
 
@@ -978,13 +958,13 @@ fn modes_drawn() {
 fn dark_drawn() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled_loop();
+    settled();
     assert!(styles.is_dark());
     let Header { window, .. } = header_window(WIDTHS[0]);
     compared_with(&window, "dark-360");
     window.destroy();
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled_loop();
+    settled();
 }
 
 /// The high contrast style, which libadwaita reads from the desktop's own
@@ -994,11 +974,11 @@ fn high_contrast_drawn() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    settled_loop();
+    settled();
     assert!(adw::StyleManager::default().is_high_contrast());
     let Header { window, .. } = header_window(WIDTHS[0]);
     compared_with(&window, "high-contrast-360");
     window.destroy();
     settings.reset("high-contrast");
-    settled_loop();
+    settled();
 }

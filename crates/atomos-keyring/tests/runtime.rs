@@ -536,6 +536,10 @@ fn released(pipe: &Path, group: &str) {
                     std::time::Instant::now() < deadline,
                     "the keyring never read who asks"
                 );
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the keyring's open of the fifo for reading, the open for writing retried every 2 ms on ENXIO; the event it should wait on instead: a blocking open for writing, which returns as the reader opens, on a thread joined within the bound"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(2));
             }
             Err(error) => panic!("{}", atomos_error::said(&error)),

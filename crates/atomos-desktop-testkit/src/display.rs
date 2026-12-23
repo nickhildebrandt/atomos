@@ -423,6 +423,10 @@ fn listening(
                 said: tail(log),
             });
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the kit's timed wait for a program to listen: the kernel says nothing when a socket starts to listen, so whether it accepts is asked again, its program's end with it"
+        )]
         thread::sleep(POLL);
     }
 }

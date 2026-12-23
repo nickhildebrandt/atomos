@@ -591,6 +591,12 @@ fn waited(supervisor: &mut dyn Supervisor, wait: Duration, beat: Duration) {
     let mut left = wait;
     while !left.is_zero() {
         let step = left.min(beat);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the shipper's pauses, cut into the watchdog's beats: a retry's backoff, \
+                      the linger that lets journald write the rest, a look where the journal's \
+                      directory cannot be watched -- each a time chosen, which no event ends"
+        )]
         std::thread::sleep(step);
         left -= step;
         supervisor.tell("WATCHDOG=1");

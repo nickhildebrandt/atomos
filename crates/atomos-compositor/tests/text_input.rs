@@ -87,6 +87,10 @@ impl Typing {
         while !done(&self.told) && start.elapsed() < PATIENCE {
             self.world.pump();
             self.told.extend(self.method.heard());
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the input method's word, the world pumped every millisecond; the event it should wait on instead: the world's display socket or the method's channel readable, polled with the remaining bound"
+            )]
             thread::sleep(Duration::from_millis(1));
         }
         assert!(
@@ -101,6 +105,10 @@ impl Typing {
     fn settle(&mut self) {
         for _ in 0..20 {
             self.world.pump();
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): twenty pumps a millisecond apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
+            )]
             thread::sleep(Duration::from_millis(1));
         }
         self.told.extend(self.method.heard());

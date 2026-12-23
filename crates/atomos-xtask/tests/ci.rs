@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 use std::os::unix::net::UnixListener;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -48,7 +48,8 @@ case " $ATOMOS_FIXTURE_SLEEP " in *" $stage "*)
     # forked shell before its exec holds bash's own for a moment.
     for _ in $(seq 1000); do [ "$(cat "/proc/$!/comm")" = sleep ] && break; sleep 0.01; done
     grep '^SigBlk:' "/proc/$!/status" > "$ATOMOS_FIXTURE_PIDS.blocked"
-    echo "$$ $!" > "$ATOMOS_FIXTURE_PIDS.part" && mv "$ATOMOS_FIXTURE_PIDS.part" "$ATOMOS_FIXTURE_PIDS"
+    # Told through the named pipe the test made, which waits for its read.
+    echo "$$ $!" > "$ATOMOS_FIXTURE_PIDS"
     wait; wait; exit 0 ;;
 esac
 case " $ATOMOS_FIXTURE_LEAK " in *" $stage "*)
@@ -894,24 +895,18 @@ fn the_manual_s_tasks_are_handed_to_their_own_program() {
     }
 }
 
-/// The process `pid`, where it still runs: none, or a zombie no longer.
-fn alive(pid: &str) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
-        stat.rsplit_once(") ")
-            .is_some_and(|(_, rest)| !rest.starts_with('Z'))
-    })
-}
-
-/// Until `holds`, within [`Timeout::Start`].
-fn until(what: &str, holds: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Start.duration();
-    while !holds() {
-        assert!(
-            Instant::now() < deadline,
-            "{what}, not within Timeout::Start"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+/// Until the process `pid` has ended -- a zombie, reaped, or gone before
+/// it was asked -- within [`Timeout::Start`], as its pidfd says it
+/// (`atomos_testkit::processes::ended_within`).
+fn gone(what: &str, pid: &str) {
+    let pid: u32 = pid
+        .parse()
+        .unwrap_or_else(|_| panic!("{what}: no process ID: {pid}"));
+    assert_eq!(
+        atomos_testkit::processes::ended_within(pid, Timeout::Start.duration()),
+        Ok(true),
+        "{what}, not within Timeout::Start"
+    );
 }
 
 /// The driver started on `fixture` with a stage that sleeps until it is
@@ -942,9 +937,9 @@ fn sleeping(
     if deaf {
         command.env("ATOMOS_FIXTURE_DEAF", "1");
     }
+    atomos_testkit::told::pipe(&pids);
     let driver = command.spawn().expect("the driver started");
-    until("the stage sleeps", || pids.is_file());
-    let read = std::fs::read_to_string(&pids).expect("read");
+    let read = atomos_testkit::told::told("the stage sleeps", &pids, Timeout::Start);
     let [stage, child]: [String; 2] = read
         .split_whitespace()
         .map(str::to_owned)
@@ -1011,7 +1006,7 @@ fn a_driver_killed_outright_leaves_no_job_behind() {
         let status = status_of(reaper);
         assert_eq!(status.code(), Some(128 + 9), "deaf: {deaf}");
         for pid in &pids {
-            until("the stage's group is gone", || !alive(pid));
+            gone("the stage's group is gone", pid);
         }
         let errors = std::fs::read_to_string(said.with_extension("errors")).expect("read");
         // The stage's shell at least, and the holder of the build
@@ -1037,7 +1032,7 @@ fn a_reaper_killed_outright_ends_the_run_through_its_driver() {
     // The driver heard its reaper's end as SIGTERM, and ended its jobs
     // and itself.
     for pid in pids.iter().chain(&driver) {
-        until("the run is gone", || !alive(pid));
+        gone("the run is gone", pid);
     }
 }
 
@@ -1065,7 +1060,7 @@ fn what_a_passing_run_left_is_ended_and_said() {
             .contains(&format!("sleep ({}: sleep 600)", daemon.trim())),
         "named by its ID: {said:?}"
     );
-    until("the daemon is gone", || !alive(daemon.trim()));
+    gone("the daemon is gone", daemon.trim());
 }
 
 #[test]
@@ -1088,7 +1083,7 @@ fn a_kill_to_the_reaper_s_group_ends_the_run_through_its_driver() {
         // The driver leads a group of its own, which the signal did not
         // reach: it heard its reaper's end, and ended its jobs and itself.
         for pid in pids.iter().chain(&driver) {
-            until("the run is gone", || !alive(pid));
+            gone("the run is gone", pid);
         }
     }
 }
@@ -1137,8 +1132,9 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
+        atomos_testkit::told::pipe(&marker);
         let mut reaper = command.spawn().expect("the driver started");
-        until("the sweep or the hold waits", || marker.is_file());
+        let _ = atomos_testkit::told::told("the sweep or the hold waits", &marker, Timeout::Start);
         let asked = Instant::now();
         send("-TERM", &reaper.id().to_string());
         let errors = reaper.stderr.take().expect("its errors");
@@ -1165,7 +1161,7 @@ fn a_signal_to_the_driver_ends_every_job_s_group_and_its_status_says_it() {
         let (status, pids) = ended_while_running(&fixture, deaf);
         assert_eq!(status.code(), Some(128 + 15), "deaf: {deaf}");
         for pid in &pids {
-            until("the stage's group is gone", || !alive(pid));
+            gone("the stage's group is gone", pid);
         }
         assert!(
             began.elapsed() < Timeout::Start.duration(),

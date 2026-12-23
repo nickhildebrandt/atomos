@@ -6,9 +6,9 @@
 //! harness runs beside others on threads of one process; this is a program
 //! of its own, run once, that panics on the first claim that fails.
 
-use std::io::{BufRead as _, BufReader};
+use std::io::{BufRead as _, BufReader, Read as _};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{
@@ -34,12 +34,13 @@ fn main() {
 }
 
 /// The role of a grandchild: the end of the shell that started it heard as
-/// `SIGKILL`, said once it is set, and otherwise a minute's sleep that
-/// would fail the claim by its deadline.
+/// `SIGKILL`, said once it is set. Otherwise it runs until the claim lets
+/// go of its standard input, a pipe the claim holds -- the claim failed
+/// by its deadline, or ended -- and ends with 3.
 fn heir() {
     process::set_parent_process_death_signal(Some(Signal::KILL)).expect("set");
     println!("set");
-    std::thread::sleep(Duration::from_secs(60));
+    let _ = std::io::stdin().read_to_end(&mut Vec::new());
     std::process::exit(3);
 }
 
@@ -108,36 +109,43 @@ fn pid_said(line: &str) -> Pid {
 fn an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end() {
     process::set_child_subreaper().expect("made the reaper");
     // A shell that starts this program as the heir and says its ID, then
-    // waits for it: the heir's parent is the shell.
+    // waits for it: the heir's parent is the shell. The heir is handed the
+    // shell's standard input, a pipe this claim holds until it ends, in
+    // place of the `/dev/null` a shell gives a command it runs behind it.
     let program = std::env::current_exe().expect("this program");
     let mut shell = Command::new("/bin/sh")
         .args([
             "-c",
-            "\"$0\" & echo $!; wait",
+            "exec 3<&0; \"$0\" <&3 3<&- & echo $!; wait",
             program.to_str().expect("UTF-8"),
         ])
         .env(ROLE, "heir")
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .expect("started");
+    let _holding = shell.stdin.take().expect("its input");
     let mut lines = BufReader::new(shell.stdout.take().expect("its output")).lines();
     let heir = pid_said(&lines.next().expect("a line").expect("read"));
     assert_eq!(lines.next().expect("a line").expect("read"), "set");
+    // The heir's end, said by the end of its output: the pipe, which the
+    // heir alone holds once the shell is gone, read to its end by a thread
+    // of its own.
+    let (ended, end) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = ended.send(lines.count());
+    });
     // The shell ended: the heir hears it as `SIGKILL`, and it is handed to
-    // this process, which reaps it -- or it sleeps on, and the deadline
+    // this process, which reaps it -- or it runs on, and the deadline
     // fails the claim.
     shell.kill().expect("killed");
     shell.wait().expect("reaped");
-    let deadline = Instant::now() + WITHIN;
-    let ended = loop {
-        let at_once = WaitIdOptions::EXITED | WaitIdOptions::NOHANG;
-        if let Some(ended) = process::waitid(WaitId::All, at_once).expect("waited for") {
-            break ended;
-        }
-        assert!(Instant::now() < deadline, "the heir never ended");
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    assert_eq!(ended, heir, "the orphan was this process's to reap");
+    assert_eq!(end.recv_timeout(WITHIN), Ok(0), "the heir never ended");
+    assert_eq!(
+        process::waitid(WaitId::All, WaitIdOptions::EXITED),
+        Ok(Some(heir)),
+        "the orphan was this process's to reap"
+    );
     // None is left: no child at all.
     assert_eq!(
         process::waitid(WaitId::All, WaitIdOptions::EXITED),

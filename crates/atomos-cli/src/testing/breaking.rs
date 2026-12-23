@@ -265,6 +265,11 @@ fn asked_until(
         if why.is_none() == holding || started.elapsed() >= patience {
             return Ok(why);
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the second between two questions to the prober: a claim's state in the guest \
+                      changes with no event the host hears, so it is asked again"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }

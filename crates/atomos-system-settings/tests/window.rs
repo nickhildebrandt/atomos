@@ -16,7 +16,6 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
@@ -28,6 +27,7 @@ use atomos_system_settings::window::Window;
 use atomos_system_settings_model::system::Release;
 use atomos_testkit::timeout::Timeout;
 
+pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
 pub(crate) use services::{Buses, Place, Service};
 
 #[path = "window/application.rs"]
@@ -177,24 +177,6 @@ pub(crate) static NOW: AtomicI64 = AtomicI64::new(MOMENT);
 /// The tests' clock: [`NOW`], in UTC.
 fn clock() -> Result<glib::DateTime, glib::BoolError> {
     glib::DateTime::from_unix_utc(NOW.load(Ordering::SeqCst))
-}
-
-/// Runs the main context until nothing is pending.
-pub(crate) fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    settled();
 }
 
 /// Every widget under `root`, depth first.

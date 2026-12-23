@@ -82,6 +82,12 @@ pub(crate) fn keep() {
                     );
                 }
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/polls.tsv): a poll of each tunnel's peers; the event would be NetworkManager's \
+                          StateChanged signal of the tunnel's active connection, after which its \
+                          peers are set again (WireGuard announces no change of its peers)"
+            )]
             std::thread::sleep(EVERY);
         }
     });

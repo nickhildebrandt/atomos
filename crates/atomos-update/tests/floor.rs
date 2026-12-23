@@ -40,6 +40,13 @@ impl SoftwareTpm {
         let until = std::time::Instant::now() + Timeout::Start.duration();
         while !atomos_testkit::accepting::accepts(&socket) {
             assert!(std::time::Instant::now() < until, "swtpm did not listen");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): swtpm's command and control sockets, asked of \
+                          the kernel every 20 ms until they accept; the event it should wait on \
+                          instead: sockets the test binds and listens on itself and hands swtpm by \
+                          descriptor (`--server` and `--ctrl` with `fd=`), which then need no wait"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         Self {
@@ -585,6 +592,13 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
             .expect("it reads")
     };
     let first = sensed();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the TPM's clock let move on for 50 ms between two \
+                  readings; the event it should wait on instead: none, a clock is set rather than \
+                  let pass: the TPM's clock set forward by the test (TPM2_ClockSet, tpm2_setclock) \
+                  between the readings"
+    )]
     std::thread::sleep(std::time::Duration::from_millis(50));
     let second = sensed();
     assert_eq!(hex::encode(first.boot), BOOT, "the boot as told");

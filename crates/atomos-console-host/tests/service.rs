@@ -753,6 +753,10 @@ fn a_call_that_comes_while_a_shell_starts_is_answered_after_it() {
     );
     let address = world.bus.address().to_owned();
     let other = std::thread::spawn(move || {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the second client's call put 100 ms into the first shell's start, a job of 300 ms; the event would be the manager's word that it was asked to start the shell, and the job's end held until the call was passed on"
+        )]
         std::thread::sleep(Duration::from_millis(100));
         let mut client = Connection::open(&address, PATIENCE).expect("a second client");
         let call = Message::method_call(interface::PATH, interface::INSPECT)
@@ -1019,11 +1023,8 @@ fn a_busy_manager_keeps_no_idle_service_on() {
             ..Making::default()
         },
     );
-    let started = Instant::now();
-    while !world.service.as_ref().expect("the service").is_finished() {
-        assert!(started.elapsed() < PATIENCE, "the service ends idle");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    // Its name let go as it ends: its thread returns then.
+    assert!(world.let_go(PATIENCE), "the service ends idle");
     let ended = world
         .service
         .take()

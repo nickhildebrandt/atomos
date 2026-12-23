@@ -86,6 +86,11 @@ fn main() {
         report(&problem, rescue, trial);
         setup_try::kept(setup);
         if trial {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the report stays on the screen for whoever stands in front of the \
+                          machine before it starts again: no event says it was read"
+            )]
             std::thread::sleep(RESTART_AFTER);
             sys::restart();
         }

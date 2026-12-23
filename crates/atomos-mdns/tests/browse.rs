@@ -482,6 +482,13 @@ fn the_answers_a_browse_keeps_are_gathered_as_they_come() {
             // A pause now and then, so that the socket's buffer holds
             // what the browse has not read yet.
             if index % 16 == 15 {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the browse's socket read down before the \
+                              responder sends more, assumed after 1 ms every 16 answers; the event \
+                              it should wait on instead: the browse's reads, told to the \
+                              responder, or the socket's queue as SIOCINQ reads it"
+                )]
                 std::thread::sleep(Duration::from_millis(1));
             }
         }

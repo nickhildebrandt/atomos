@@ -76,6 +76,13 @@ impl Thread {
         let deadline = Instant::now() + Timeout::Answer.duration();
         while !self.waits_to_read() && self.task.exists() {
             assert!(Instant::now() < deadline, "{self:?} never came to read");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a fetch's thread blocked in its read, its \
+                          /proc syscall line read again every millisecond; the event it should \
+                          wait on instead: none the kernel sends for a thread that blocks, so the \
+                          look stays until the fetch says it reads"
+            )]
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -485,6 +492,13 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
                 } else if ended {
                     break;
                 } else {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/pauses.tsv): the publisher's next request, its \
+                                  list asked again every millisecond; the event it should wait on \
+                                  instead: the publisher's word of each request it hears, a \
+                                  channel the test kit's Published does not yet offer"
+                    )]
                     std::thread::sleep(Duration::from_millis(1));
                 }
             }

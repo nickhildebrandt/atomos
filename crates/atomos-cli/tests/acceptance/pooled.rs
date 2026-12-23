@@ -352,6 +352,10 @@ fn active_file_sealed(port: u16, root: &Path, active: &str, key: &str) {
             Timeout::Boot.duration()
         );
         // A pause between questions, a tenth of an epoch: no bound.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the next epoch's seal over the active journal file, verification asked again over ssh every tenth of an epoch; the event it should wait on instead: journald's tag appended at the epoch's end, told by inotify's IN_MODIFY on the active file over one ssh session (`journalctl --follow` wakes on it), after which verification is asked once"
+        )]
         std::thread::sleep(sealing::INTERVAL / 10);
     }
 }

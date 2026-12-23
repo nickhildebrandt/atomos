@@ -141,6 +141,10 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
             "nobody could log in:\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     }
     // And root, by the key its build made it (Q-178), kept in the keys

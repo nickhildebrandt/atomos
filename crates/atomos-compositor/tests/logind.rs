@@ -31,16 +31,31 @@ const ANSWER: Duration = Timeout::Answer.duration();
 /// environment.
 const CHILD: &str = "ATOMOS_COMPOSITOR_LOGIND_CHILD";
 
-/// The changes `logind` read, waited for until there are `count`.
+/// The changes `logind` read, waited for until there are `count`: between
+/// reads the test waits for the connection's socket, readable once the bus
+/// brought something -- as the compositor's loop waits for it.
 fn changes(logind: &mut Logind, count: usize) -> Vec<Change> {
     let started = Instant::now();
+    let watched = logind.watch().expect("the socket");
     let mut changes = Vec::new();
-    while changes.len() < count {
-        assert!(started.elapsed() < ANSWER, "only these came: {changes:?}");
+    loop {
         changes.extend(logind.changes().expect("the changes read"));
-        std::thread::sleep(Duration::from_millis(5));
+        if changes.len() >= count {
+            return changes;
+        }
+        assert!(started.elapsed() < ANSWER, "only these came: {changes:?}");
+        let mut polled = [atomos_syscall::event::PollFd::new(
+            &watched,
+            atomos_syscall::event::PollFlags::IN,
+        )];
+        let left = atomos_syscall::time::Timespec::from(ANSWER.saturating_sub(started.elapsed()));
+        match atomos_syscall::event::poll(&mut polled, Some(&left)) {
+            // A signal ends the wait early: the read after it waits again.
+            Ok(_) => {}
+            Err(error) if error == atomos_syscall_process::Errno::INTR => {}
+            Err(error) => panic!("polled: {}", atomos_error::said(&error)),
+        }
     }
-    changes
 }
 
 /// The session on `bus`, by its id.
@@ -380,6 +395,10 @@ fn a_logind_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
     let first = FakeLogind::start(&bus, Keeping::default());
     std::thread::scope(|scope| {
         let second = scope.spawn(|| FakeLogind::start(&bus, Keeping::default()));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the second logind's first refused ask for the name, given 50 ms before the first lets go; the event it should wait on instead: the fake's word of the refused request, a channel received within the bound"
+        )]
         std::thread::sleep(Duration::from_millis(50));
         drop(first);
         let _second = second.join().expect("the second logind started");
@@ -649,6 +668,10 @@ fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
             "still held: {:?}",
             fake.inhibitors()
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the inhibitor's release, the fake's list looked at every 5 ms; the event it should wait on instead: the fake's word as it sees the descriptor's hangup, a channel received within the bound"
+        )]
         std::thread::sleep(Duration::from_millis(5));
     }
     drop(logind);

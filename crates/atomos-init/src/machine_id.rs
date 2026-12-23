@@ -717,6 +717,11 @@ pub(crate) fn slot_holding(
                 Error::NoSlot
             });
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the disks and their drivers in sysfs; the event would be the \
+                      kernel's uevent of a device added, on NETLINK_KOBJECT_UEVENT"
+        )]
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -790,6 +795,11 @@ pub(crate) fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, Error
         if Instant::now() > deadline {
             return Err(Error::NoPartition);
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the partitions and their drivers in sysfs; the event would be \
+                      the kernel's uevent of a device added, on NETLINK_KOBJECT_UEVENT"
+        )]
         std::thread::sleep(Duration::from_millis(100));
     }
 }

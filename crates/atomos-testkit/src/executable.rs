@@ -260,6 +260,10 @@ fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<Locked> {
             Ok(held) => break held,
             Err(Untaken::Held(again)) if began.elapsed() < waited => {
                 lock = again;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): a poll of the lock; the event would be flock(2) waiting for it, ended at the bound by a timer's signal"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             Err(error) => panic!(
@@ -717,6 +721,10 @@ mod tests {
         let until = Instant::now() + Timeout::Start.duration();
         while !stage.join("go").exists() {
             assert!(Instant::now() < until, "never told to go");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a poll for the file that tells a process to go; the event is a byte on a pipe it inherits"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         let under = stage.join("under");
@@ -850,6 +858,10 @@ mod tests {
         let elsewhere = super::held(&path, super::Held::Alone, super::WAITED).expect("held");
         let waited = std::thread::scope(|scope| {
             let waiting = scope.spawn(|| super::held(&path, super::Held::Shared, super::WAITED));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a window whose end the case expects: the waiter must not finish while the lock is held, which load only lengthens"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(200));
             assert!(!waiting.is_finished(), "it waits while the lock is held");
             drop(elsewhere);

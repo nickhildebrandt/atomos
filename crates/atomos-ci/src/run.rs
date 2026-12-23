@@ -204,6 +204,21 @@ struct Slot {
     relayed: u64,
 }
 
+/// A slot for each job of `plan`, none of them started: its log and its
+/// skips under `directory`, named after the job.
+fn slots(plan: &Plan, directory: &Path) -> Vec<Slot> {
+    plan.jobs
+        .iter()
+        .map(|job| Slot {
+            log: directory.join(format!("{}.log", job.id().replace('/', "-"))),
+            skips: directory.join(format!("{}.skips", job.id().replace('/', "-"))),
+            running: None,
+            done: None,
+            relayed: 0,
+        })
+        .collect()
+}
+
 /// Every job of `plan` run as `setting` says: what each did, in the order
 /// of the plan.
 ///
@@ -222,21 +237,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
     });
     let steps: Vec<usize> = plan.jobs.iter().map(|job| route.add(job.id())).collect();
     route.plan();
-    let mut slots: Vec<Slot> = plan
-        .jobs
-        .iter()
-        .map(|job| Slot {
-            log: setting
-                .directory
-                .join(format!("{}.log", job.id().replace('/', "-"))),
-            skips: setting
-                .directory
-                .join(format!("{}.skips", job.id().replace('/', "-"))),
-            running: None,
-            done: None,
-            relayed: 0,
-        })
-        .collect();
+    let mut slots = slots(plan, setting.directory);
     let mut ledger = Ledger::new(plan.machine.cores, plan.machine.memory);
     let mut bank = Bank::new(setting.jobserver)?;
     let mut ending: Option<Instant> = None;
@@ -299,6 +300,12 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
         if let Some(asked) = ending {
             stop_overdue(&mut slots, asked);
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the jobs' ends, the jobserver's tokens and the logs' growth; the \
+                      events would be SIGCHLD from a signal descriptor, the tokens' channel and an \
+                      inotify watch on the logs"
+        )]
         std::thread::sleep(LOOK);
     }
     relay(&mut slots, head, setting.output, true)?;
@@ -829,6 +836,10 @@ mod tests {
         // would give up on it, came out as it did.
         let finished = std::thread::spawn(|| Outcome::Passed);
         while !finished.is_finished() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the spawned work's end, its thread looked at every millisecond; the event it should wait on instead: a channel the work sends on as it ends, received before the look"
+            )]
             std::thread::sleep(Duration::from_millis(1));
         }
         let mut slot = on_a_thread(

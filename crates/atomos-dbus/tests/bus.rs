@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::{Connection, Error};
 use atomos_dbus::marshalling::Endianness;
 use atomos_dbus::matching::MatchRule;
-use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::value::{Array, Value};
@@ -166,19 +166,31 @@ fn a_connection_s_socket_taken_out_ends_the_connection_once_shut_whoever_holds_a
             .expect("asked")
             .is_some()
     );
-    // Shut both ways, the connection ends though a copy stays open.
+    // Shut both ways, the connection ends though a copy stays open: the
+    // bus says the name has no owner.
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .sender("org.freedesktop.DBus")
+        .and_then(|rule| rule.member("NameOwnerChanged"))
+        .and_then(|rule| rule.argument(0, SERVICE))
+        .expect("a rule");
+    asking.add_match(&rule, PATIENCE).expect("listened");
     UnixStream::from(socket)
         .shutdown(Shutdown::Both)
         .expect("shut");
     let start = Instant::now();
-    while asking
-        .name_owner(SERVICE, PATIENCE)
-        .expect("asked")
-        .is_some()
-    {
-        assert!(start.elapsed() < PATIENCE, "the name is still held");
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    let let_go = std::iter::from_fn(|| {
+        asking
+            .receive(PATIENCE.saturating_sub(start.elapsed()))
+            .expect("received")
+    })
+    .any(|message| {
+        message.kind() == Kind::Signal
+            && message.argument(0) == Some(Argument::Text(SERVICE))
+            && message.argument(2) == Some(Argument::Text(""))
+    });
+    assert!(let_go, "the name is still held");
+    assert_eq!(asking.name_owner(SERVICE, PATIENCE).expect("asked"), None);
     drop(copy);
 }
 

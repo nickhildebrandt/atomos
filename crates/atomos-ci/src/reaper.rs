@@ -143,7 +143,15 @@ pub fn reaping(driver: &Program, output: &Output) -> Result<Exit, Error> {
             Some(orphan) => {
                 let _ = waitid(WaitId::Pid(orphan), WaitIdOptions::EXITED);
             }
-            None => std::thread::sleep(LOOK),
+            None => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/polls.tsv): a poll of the driver's end, its orphans' and the signals noted; the \
+                              event would be SIGCHLD and the noted signals, read from a signal \
+                              descriptor"
+                )]
+                std::thread::sleep(LOOK);
+            }
         }
     };
     let left = ended_left();
@@ -197,6 +205,12 @@ fn ended_left() -> Vec<String> {
                 let _ = kill_process(child, signal);
             }
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the children's ends and of the orphans handed over since; the event \
+                      would be SIGCHLD for an end, while an orphan handed over raises none and is \
+                      found by the next listing"
+        )]
         std::thread::sleep(LOOK);
     }
 }

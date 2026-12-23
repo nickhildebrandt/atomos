@@ -24,6 +24,7 @@ use atomos_calculator_model::history::Calculation;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::{settled, until};
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_testkit::timeout::Timeout;
 
@@ -707,12 +708,6 @@ fn window(view: View) -> Window {
     window
 }
 
-/// Runs the main context until nothing is pending.
-fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
 /// Runs the main context until a solve ends, within an answer's bound.
 fn solved(equation: &Equation) {
     let deadline = Instant::now() + Timeout::Answer.duration();
@@ -1209,18 +1204,6 @@ fn toasted(window: &Window, words: &str) {
         );
         context.iteration(true);
     }
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    settled();
 }
 
 /// Every widget under `root`, depth first.

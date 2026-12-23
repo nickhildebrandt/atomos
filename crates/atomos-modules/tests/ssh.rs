@@ -1618,6 +1618,13 @@ fn stopped(pid: &str, socket: &std::path::Path) {
     let _ = std::process::Command::new("kill").arg(pid).status();
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while socket.exists() && std::time::Instant::now() < deadline {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ssh-agent's socket gone after its kill, looked \
+                      for every 10 ms; the event it should wait on instead: the agent's end, a \
+                      pidfd of it ready (pidfd_open), which needs atomos-syscall among the crate's \
+                      test dependencies"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }

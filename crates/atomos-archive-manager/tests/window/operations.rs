@@ -25,7 +25,9 @@ use atomos_archive_manager_model::path::EntryPath;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::{Indicator, Operation, Operations, Scope, State};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_testkit::timeout::Timeout;
 
 use super::{
     act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, enabled, laid_out,
@@ -1027,11 +1029,9 @@ fn unopened_members() {
         }
     });
     dismiss_toasts(&window);
-    // Nothing was launched: a launch fails here, and would be said.
-    for _ in 0..50 {
-        settled();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    // Nothing was launched: a launch fails here, and would be said within
+    // the window.
+    ran_for(std::time::Duration::from_millis(500));
     assert!(!toast_says(&window, "could not be opened"));
     // The link stays a link, and the key is untouched.
     let folder = glib::MainContext::default()
@@ -1213,11 +1213,45 @@ fn started<T: Send + 'static>(
     ended
 }
 
+/// A gate work waits at until the test opens it: a flag under a lock, and
+/// the condition variable that wakes the work when the flag is set.
+#[derive(Clone, Default)]
+struct Gate(std::sync::Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>);
+
+impl Gate {
+    /// Opens the gate, waking every work waiting at it.
+    fn open(&self) {
+        let (open, opened) = &*self.0;
+        *open
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+        opened.notify_all();
+    }
+
+    /// Waits until the gate is open, an answer's bound at most.
+    fn passed(&self) {
+        let (open, opened) = &*self.0;
+        let (_held, waited) = opened
+            .wait_timeout_while(
+                open.lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+                Timeout::Answer.duration(),
+                |open| !*open,
+            )
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(!waited.timed_out(), "the gate was not opened in time");
+    }
+}
+
 /// Work waiting until it is cancelled, a quarter of it done.
 fn waiting(control: &atomos_archive_manager_model::control::Control) -> Result<(), Error> {
     control.begin(4);
     control.advance(1);
     while !control.is_cancelled() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the work waits for its cancellation; the event would be the control's cancel waking its waiters, which Control does not offer"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     control.checked()
@@ -1283,21 +1317,19 @@ fn stopped() {
     assert_eq!(body, "An error occurred.");
     respond(&window, "_Close");
     // The engine's failure is said in the operation, in words.
-    let fail = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fail = Gate::default();
     let failing = fail.clone();
     let failed = started(
         &session,
         Scope::View,
         "failing",
         move |_| -> Result<(), Error> {
-            while !failing.load(std::sync::atomic::Ordering::SeqCst) {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
+            failing.passed();
             Err(Error::AddedToItself)
         },
     );
     let operation = shown_operation(&operations, "failing");
-    fail.store(true, std::sync::atomic::Ordering::SeqCst);
+    fail.open();
     until("the work fails", || failed.borrow().is_some());
     assert!(matches!(
         failed.take(),
@@ -1314,21 +1346,19 @@ fn stopped() {
 
 /// Work that panicked fails its operation in the general words.
 fn panicked_said(session: &Session, operations: &Operations) {
-    let gate = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let gate = Gate::default();
     let opened = gate.clone();
     let fell = started(
         session,
         Scope::View,
         "falling",
         move |_| -> Result<(), Error> {
-            while !opened.load(std::sync::atomic::Ordering::SeqCst) {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
+            opened.passed();
             panic!("on purpose")
         },
     );
     let operation = shown_operation(operations, "falling");
-    gate.store(true, std::sync::atomic::Ordering::SeqCst);
+    gate.open();
     until("the work panics", || fell.borrow().is_some());
     assert!(matches!(fell.take(), Some(Err(Failure::Panicked))));
     assert_eq!(operation.state(), State::Failed);
@@ -1346,19 +1376,15 @@ fn closed_with_work() {
     let (window, _root, _path) = operated("project.tar.gz");
     let session = window.session();
     let operations = operations_of_application();
-    let release = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let release = Gate::default();
     let released = release.clone();
     let written = started(&session, Scope::Write, "writing", move |_| {
-        while !released.load(std::sync::atomic::Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        released.passed();
         Ok(7)
     });
     let failing_release = release.clone();
     let failed = started(&session, Scope::Write, "failing", move |_| {
-        while !failing_release.load(std::sync::atomic::Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        failing_release.passed();
         Err::<(), _>(Error::AddedToItself)
     });
     let looked = started(&session, Scope::View, "looking", waiting);
@@ -1400,7 +1426,7 @@ fn closed_with_work() {
     assert_eq!(looking.state(), State::Cancelled);
     assert!(writing.running(), "the write runs on");
     assert!(operations.holds(), "the application waits for it");
-    release.store(true, std::sync::atomic::Ordering::SeqCst);
+    release.open();
     until("the writes end", || {
         written.borrow().is_some() && failed.borrow().is_some()
     });

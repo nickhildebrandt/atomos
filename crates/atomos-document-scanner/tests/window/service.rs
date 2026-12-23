@@ -336,6 +336,10 @@ fn withheld_until_let_go(served: &Mutex<Served>, id: &str) {
             return;
         }
         drop(state);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the withheld page let go, the served state looked at every 2 ms; the event it should wait on instead: a condition variable signalled as the state changes, waited on within the bound"
+        )]
         std::thread::sleep(Duration::from_millis(2));
     }
 }
@@ -423,6 +427,10 @@ fn held(connection: &mut Connection, served: &Mutex<Served>, page: u64) {
     let deadline = Instant::now() + Timeout::Answer.duration();
     while Instant::now() < deadline {
         match connection.fill() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the client's next bytes, the connection filled every 2 ms; the event it should wait on instead: the connection's socket readable, polled with the remaining bound"
+            )]
             Ok(Filled::Waiting) => std::thread::sleep(Duration::from_millis(2)),
             Ok(Filled::Read) => {}
             Ok(Filled::Ended) | Err(_) => break,
@@ -450,6 +458,10 @@ fn next_call(connection: &mut Connection) -> Option<Call> {
         match connection.fill() {
             Ok(Filled::Read) => {}
             Ok(Filled::Waiting) if Instant::now() < deadline => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the client's next call, the connection filled every 2 ms; the event it should wait on instead: the connection's socket readable, polled with the remaining bound"
+                )]
                 std::thread::sleep(Duration::from_millis(2));
             }
             Ok(Filled::Waiting | Filled::Ended) | Err(_) => return None,
@@ -465,6 +477,10 @@ fn sent(connection: &mut Connection, reply: &Reply, descriptors: Vec<OwnedFd>) -
         match connection.flush() {
             Ok(true) => return true,
             Ok(false) if Instant::now() < deadline => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the reply sent whole, the connection flushed every 2 ms; the event it should wait on instead: the connection's socket writable, polled with the remaining bound"
+                )]
                 std::thread::sleep(Duration::from_millis(2));
             }
             Ok(false) | Err(_) => return false,

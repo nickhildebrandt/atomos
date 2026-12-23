@@ -255,6 +255,11 @@ pub fn serve<D: Discovery + 'static>(
                 if let Some((priority, line)) = line {
                     service.say(priority, line);
                 }
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+                              memory it wanted comes back when something is closed, which no event says"
+                )]
                 std::thread::sleep(pause);
                 continue;
             }

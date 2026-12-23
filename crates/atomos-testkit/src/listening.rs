@@ -347,6 +347,10 @@ fn started_by<T>(
                     stop(process);
                     return Err(NotListening::Elsewhere { pid: process });
                 }
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the kit's timed wait for a server to listen on its port: the kernel says nothing when a socket starts to listen, so its socket list is asked again"
+                )]
                 _ if Instant::now() < deadline => std::thread::sleep(BETWEEN_LOOKS),
                 Ok(Holding::NotYet) => {
                     stop(process);
@@ -1327,6 +1331,10 @@ mod tests {
             [4711].into_iter(),
             (
                 |port| {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the case's subject: a server whose start takes twice the looks' time, which only the clock passing makes"
+                    )]
                     std::thread::sleep(patience * 2);
                     Ok(port)
                 },
@@ -1428,15 +1436,20 @@ mod tests {
                 break started;
             }
             assert!(std::time::Instant::now() < until, "sh started nothing");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a poll of the shell's children until it has started one; the event is the child's own word, a line on a pipe it inherits"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         };
         assert!(stop(shell.id()));
         let _ = shell.wait();
         for pid in started {
-            while !ended(pid) {
-                assert!(std::time::Instant::now() < until, "{pid} still runs");
-                std::thread::sleep(Duration::from_millis(10));
-            }
+            assert_eq!(
+                crate::processes::ended_within(pid, Timeout::Answer.duration()),
+                Ok(true),
+                "{pid} still runs"
+            );
         }
         assert!(!stop(std::process::id()), "the test's own process");
         assert!(!stop(NO_PROCESS), "no process has it");

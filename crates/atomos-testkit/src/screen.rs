@@ -414,14 +414,26 @@ pub fn drag(
     size: (u32, u32),
 ) -> Result<(), Error> {
     qmp.execute(&moved_to(from, size))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+    )]
     std::thread::sleep(DRAG_PAUSE);
     qmp.execute(&left_button(true))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+    )]
     std::thread::sleep(DRAG_PAUSE);
     let (start, end) = (
         (from.0.saturating_add(NUDGE), from.1),
         (to.0.saturating_add(NUDGE), to.1),
     );
     qmp.execute(&moved_to(start, size))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+    )]
     std::thread::sleep(NUDGE_REST);
     for step in 1..=DRAG_STEPS {
         let between = |from: u32, to: u32| {
@@ -432,6 +444,10 @@ pub fn drag(
             (between(start.0, end.0), between(start.1, end.1)),
             size,
         ))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+        )]
         std::thread::sleep(DRAG_PAUSE);
     }
     qmp.execute(&left_button(false))?;

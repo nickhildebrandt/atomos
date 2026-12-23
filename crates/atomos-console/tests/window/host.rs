@@ -72,8 +72,9 @@ pub(crate) struct State {
     pub(crate) unit: Unit,
     /// The unique name the service has on the bus now.
     pub(crate) owner: String,
-    /// Whether it is to end and start again, with another unique name.
-    restart: bool,
+    /// Where it is to end and start again, with another unique name: who
+    /// is told once it has.
+    restart: Option<std::sync::mpsc::Sender<()>>,
     /// The shells started, each with its unit.
     children: Vec<(String, Child)>,
     /// The directory a shell starts in where none is asked.
@@ -123,19 +124,21 @@ impl Host {
     /// the shells it started run on, and their ends are said by the new
     /// one, as a restarted service takes them up.
     pub(crate) fn restart(&self) {
+        let (told, restarted) = std::sync::mpsc::channel();
         let before = {
             let mut state = self.state();
-            state.restart = true;
+            state.restart = Some(told);
             state.owner.clone()
         };
-        let started = std::time::Instant::now();
-        while self.state().owner == before {
-            assert!(
-                started.elapsed() < Timeout::Answer.duration(),
-                "the service started again"
-            );
-            std::thread::sleep(POLL);
-        }
+        restarted
+            .recv_timeout(Timeout::Answer.duration())
+            .unwrap_or_else(|error| {
+                panic!(
+                    "the service did not start again: {}",
+                    atomos_error::said(&error)
+                )
+            });
+        assert_ne!(self.state().owner, before, "the service kept its name");
     }
 
     /// Back to answering as at the start: nothing runs, nothing is
@@ -183,9 +186,10 @@ fn start() -> Host {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .restart,
             );
-            if restart {
+            if let Some(told) = restart {
                 drop(connection);
                 connection = named_on(&address, &state);
+                let _ = told.send(());
                 continue;
             }
             let answer = received
@@ -211,19 +215,15 @@ fn start() -> Host {
 fn named_on(address: &str, state: &Mutex<State>) -> Connection {
     let mut connection =
         Connection::open(address, Timeout::Answer.duration()).expect("the service's bus");
-    let started = std::time::Instant::now();
     for name in [interface::NAME, SYSTEMD] {
-        // DBUS_NAME_FLAG_DO_NOT_QUEUE; 1 is DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER.
-        while connection
-            .request_name(name, 4, Timeout::Answer.duration())
+        // No flags: queued behind a service before it that has not let go
+        // yet. 1 is DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER.
+        if connection
+            .request_name(name, 0, Timeout::Answer.duration())
             .expect("the name")
             != 1
         {
-            assert!(
-                started.elapsed() < Timeout::Answer.duration(),
-                "{name} let go"
-            );
-            std::thread::sleep(POLL);
+            acquired(&mut connection, name);
         }
     }
     state
@@ -231,6 +231,38 @@ fn named_on(address: &str, state: &Mutex<State>) -> Connection {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .owner = connection.unique_name().to_string();
     connection
+}
+
+/// Waits, on `connection` queued for `name`, for the bus's word that it
+/// owns it now (`NameAcquired`), given when the owner before it lets go;
+/// what else comes meanwhile is for no one.
+fn acquired(connection: &mut Connection, name: &str) {
+    let started = std::time::Instant::now();
+    loop {
+        let left = Timeout::Answer
+            .duration()
+            .checked_sub(started.elapsed())
+            .unwrap_or_default();
+        let Some(message) = connection.receive(left).expect("the bus") else {
+            panic!(
+                "{name} was not let go within {:?}",
+                Timeout::Answer.duration()
+            );
+        };
+        let acquired = message.kind() == Kind::Signal
+            && message
+                .member()
+                .is_some_and(|member| *member == "NameAcquired")
+            && message
+                .body()
+                .ok()
+                .and_then(|body| body.first())
+                .and_then(Value::string)
+                == Some(name);
+        if acquired {
+            return;
+        }
+    }
 }
 
 /// `Exited` of each shell that has ended since the last look, which is
@@ -303,10 +335,9 @@ fn answer(state: &Mutex<State>, call: &Message) -> Message {
             let terminal = atomos_syscall::pseudo_terminal::open().expect("a terminal");
             let mut child = shell(&terminal.path(), &directory, &request.command, &state.home);
             if state.fault == Fault::AnswerAfterEnd {
-                // Read below, by the look that sends `Exited`.
-                while child.try_wait().ok().flatten().is_none() {
-                    std::thread::sleep(POLL);
-                }
+                // Its status is kept, and read below by the look that
+                // sends `Exited`.
+                let _ = child.wait();
             }
             let unit = format!("app-test-shell-{}.service", state.opened.len());
             state.children.push((unit.clone(), child));

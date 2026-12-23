@@ -8,8 +8,10 @@
 
 use std::ffi::OsString;
 use std::io::Read as _;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::shell::backoff::{FIRST_DELAY_US, RESTARTS};
@@ -18,6 +20,9 @@ use atomos_compositor::shell::supervisor::{
     WAYLAND_SOCKET_NUMBER,
 };
 use atomos_journal::Priority;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 
 /// The tests' roles.
@@ -53,23 +58,52 @@ fn environment() -> Vec<(OsString, OsString)> {
     ]
 }
 
-/// The supervisor reaped until `done` holds of it, or the test fails.
+/// The supervisor reaped until `done` holds of it, or the test fails:
+/// between reaps the test waits for `processes`, the pidfds of the
+/// components started, each readable once its process ended -- as the
+/// compositor's loop waits for them.
 fn reaped_until(
     supervisor: &mut Supervisor<Role>,
     now_us: i64,
+    processes: &[Rc<OwnedFd>],
     done: impl Fn(&[(Priority, String)]) -> bool,
 ) -> Vec<(Priority, String)> {
     let deadline = Instant::now() + Timeout::Start.duration();
+    let mut running: Vec<&OwnedFd> = processes.iter().map(AsRef::as_ref).collect();
     let mut said = Vec::new();
-    while Instant::now() < deadline {
+    loop {
         supervisor.reap(now_us);
         said.extend(supervisor.take_said());
         if done(&said) {
             return said;
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(
+            !left.is_zero() && !running.is_empty(),
+            "not reaped in time: {said:?}"
+        );
+        let mut polled: Vec<PollFd<'_>> = running
+            .iter()
+            .map(|process| PollFd::new(*process, PollFlags::IN))
+            .collect();
+        match atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(left))) {
+            // A signal ends the wait early: the reap after it waits again.
+            Ok(_) => {}
+            Err(error) if error == Errno::INTR => {}
+            Err(error) => panic!("polled: {}", atomos_error::said(&error)),
+        }
+        // A process that ended is waited for no more: its pidfd stays
+        // readable.
+        let ended: Vec<bool> = polled
+            .iter()
+            .map(|process| !process.revents().is_empty())
+            .collect();
+        running = running
+            .into_iter()
+            .zip(ended)
+            .filter_map(|(process, ended)| (!ended).then_some(process))
+            .collect();
     }
-    panic!("not reaped in time: {said:?}");
 }
 
 #[test]
@@ -85,6 +119,10 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
     let mut supervisor = Supervisor::new(&shell, &ROLES, environment());
     let mut started: Vec<Started<Role>> = Vec::new();
     supervisor.start(0, &mut |component| started.push(component));
+    let processes: Vec<Rc<OwnedFd>> = started
+        .iter()
+        .map(|component| Rc::clone(&component.process))
+        .collect();
     assert_eq!(
         supervisor.take_said(),
         [
@@ -125,7 +163,7 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
         components.next().expect("the switcher").sockets;
     assert_eq!(read(&mut switcher_wayland), "w");
     assert_eq!(read(&mut switcher_shell).lines().next(), Some("switcher"));
-    let said = reaped_until(&mut supervisor, 1_000, |said| said.len() == 2);
+    let said = reaped_until(&mut supervisor, 1_000, &processes, |said| said.len() == 2);
     assert!(
         said.iter()
             .all(|(priority, line)| *priority == Priority::Warning
@@ -148,8 +186,24 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
 fn descriptors_once_it_runs(id: &str, program: &str) -> Vec<(i32, String)> {
     let deadline = Instant::now() + Timeout::Start.duration();
     let comm = format!("/proc/{id}/comm");
-    while std::fs::read_to_string(&comm).is_ok_and(|name| name.trim_end() != program) {
+    let stat = format!("/proc/{id}/stat");
+    // The exec names the process after the program before the loader opens
+    // the program's libraries, each a descriptor while it is read: the
+    // program runs, the loader done, once it sleeps in it (its state S,
+    // proc(5)).
+    let running = || {
+        std::fs::read_to_string(&stat).is_ok_and(|stat| {
+            stat.rsplit_once(") ")
+                .is_some_and(|(_, fields)| fields.starts_with('S'))
+        })
+    };
+    while std::fs::read_to_string(&comm).is_ok_and(|name| name.trim_end() != program || !running())
+    {
         assert!(Instant::now() < deadline, "{id} never ran {program}");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the component's exec of the program and its sleep in it, read from its comm and its state every 10 ms; the event would be the exec itself, which nothing the test holds says: the component is handed no descriptor of the test's that the exec would close"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
     let mut held: Vec<(i32, String)> = std::fs::read_dir(format!("/proc/{id}/fd"))
@@ -194,7 +248,8 @@ fn a_component_holds_the_standard_streams_and_its_two_sockets_and_nothing_else()
     let numbers: Vec<i32> = held.iter().map(|(number, _)| *number).collect();
     assert_eq!(
         numbers,
-        [0, 1, 2, SHELL_SOCKET_NUMBER, WAYLAND_SOCKET_NUMBER]
+        [0, 1, 2, SHELL_SOCKET_NUMBER, WAYLAND_SOCKET_NUMBER],
+        "{held:?}"
     );
     assert_eq!(held[0].1, "/dev/null");
     assert!(
@@ -211,12 +266,18 @@ fn an_ending_component_comes_back_with_backoff_and_is_given_up_at_its_sixth_end(
     let mut supervisor = Supervisor::new(&shell, &ROLES[..1], environment());
     let mut starts = 0;
     let mut now = 0;
-    supervisor.start(now, &mut |_| starts += 1);
+    // Each start's pidfd, which the test waits on for its end.
+    let mut processes = Vec::new();
+    supervisor.start(now, &mut |component| {
+        starts += 1;
+        processes.push(component.process);
+    });
     let mut waits = Vec::new();
     for end in 1..=RESTARTS + 1 {
-        let said = reaped_until(&mut supervisor, now, |said| {
+        let said = reaped_until(&mut supervisor, now, &processes, |said| {
             said.iter().any(|(_, line)| line.contains("ended"))
         });
+        processes.clear();
         let line = &said.last().expect("a line").1;
         assert!(
             line.starts_with("the shell's panel ended (exit status: 3)"),
@@ -232,7 +293,10 @@ fn an_ending_component_comes_back_with_backoff_and_is_given_up_at_its_sixth_end(
         supervisor.advance(at - 1, &mut |_| starts += 1);
         assert_eq!(supervisor.deadline(), Some(at));
         now = at;
-        supervisor.advance(now, &mut |_| starts += 1);
+        supervisor.advance(now, &mut |component| {
+            starts += 1;
+            processes.push(component.process);
+        });
         assert_eq!(supervisor.deadline(), None);
     }
     assert_eq!(waits, [100_000, 200_000, 400_000, 800_000, 1_600_000]);

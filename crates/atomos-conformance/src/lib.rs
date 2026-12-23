@@ -47,7 +47,14 @@
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
 //!   one but `atomos_ci::process`, the exception's one module
-//!   ([`programs`](self)).
+//!   ([`programs`](self));
+//! - **C-TEST-44** (§5d rule 44), a test waits for an event, never for a
+//!   while: every pause of a test or a test kit that clippy's
+//!   `disallowed-methods` refuses and the code keeps as a debt has its row
+//!   in `ci/pauses.tsv`, and every row its pauses ([`pauses`](self)).
+//! - **C-CODE-44** (§5d rule 44), a program waits for its event: every
+//!   poll of a program's own that the code keeps as a debt has its row in
+//!   `ci/polls.tsv`, naming the work's owner, and every row its polls.
 //!
 //! Beside them, the rules over a change ([`ChangeRule`]), which read the
 //! tree against its base and the day of the run:
@@ -67,6 +74,7 @@ mod ids;
 pub mod lists;
 mod markers;
 mod motion;
+mod pauses;
 mod preconditions;
 mod programs;
 mod secrets;
@@ -121,6 +129,13 @@ impl Tree {
             .iter()
             .filter(|(path, _)| places.iter().any(|place| path.starts_with(place)))
             .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+    }
+
+    /// The bytes of the file at `path`, found without reading the others;
+    /// none where the tree holds no file there.
+    #[must_use]
+    pub fn file(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
     }
 
     /// Whether a file of the tree lies under `place`, found without
@@ -339,6 +354,8 @@ pub const RULES: &[Rule] = &[
     errors::RULE,
     preconditions::RULE,
     programs::RULE,
+    pauses::RULE,
+    pauses::POLLS_RULE,
 ];
 
 /// Every place in `tree` that breaks a rule of `rules`, in the order of

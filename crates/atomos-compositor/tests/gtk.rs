@@ -187,6 +187,10 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
         if child.try_wait().expect("the client's state").is_some() {
             break;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the GTK client's requests and the session's frames, pumped for every 2 ms; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
+        )]
         thread::sleep(Duration::from_millis(2));
     }
     let _killed = child.kill();
@@ -282,6 +286,10 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
         while !lines.iter().any(|said| said == line) && start.elapsed() < PATIENCE {
             turn(session, &listener);
             lines.extend(heard.try_iter());
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the GTK client's requests and the session's frames, pumped for every 2 ms; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
+            )]
             thread::sleep(Duration::from_millis(2));
         }
         lines.iter().any(|said| said == line)
@@ -317,6 +325,10 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     let start = Instant::now();
     while session.desktop().visible().next().is_none() && start.elapsed() < PATIENCE {
         turn(&mut session, &listener);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the GTK client's requests and the session's frames, pumped for every 2 ms; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
+        )]
         thread::sleep(Duration::from_millis(2));
     }
     // The window, 200x120, is centred at (60, 60); the button is its lower
@@ -581,10 +593,18 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     while !ready && start.elapsed() < PATIENCE {
         turn(&mut session, &listener);
         ready = heard.try_iter().any(|line| line == "ready");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the scene's client's requests and the session's frames, pumped for every 2 ms until it is ready and the screen holds still; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
+        )]
         thread::sleep(Duration::from_millis(2));
     }
     let rgba = steady(|| {
         turn(&mut session, &listener);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the scene's client's requests and the session's frames, pumped for every 2 ms until it is ready and the screen holds still; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
+        )]
         thread::sleep(Duration::from_millis(2));
         session.screen().read().expect("the screen read back")
     });
@@ -620,6 +640,10 @@ fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit
     .any(|line| line == "ready");
     // Mutter draws the frame, and Xvfb takes it into its framebuffer.
     let picture = xwd(&steady(|| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): Xvfb's framebuffer read every 2 ms until it holds still; the event would be Mutter's frame presented, a frame callback the scene's client would pass on"
+        )]
         thread::sleep(Duration::from_millis(2));
         std::fs::read(framebuffer).expect("Xvfb's framebuffer")
     }));
@@ -1012,6 +1036,10 @@ fn turned_until(
     while !done(lines) && start.elapsed() < PATIENCE {
         turn(session, listener);
         lines.extend(heard.try_iter());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the GTK client's lines, the session turned every 2 ms; the event it should wait on instead: the session's display socket, its listener or the client's channel readable, polled with the remaining bound, a turn as either has something"
+        )]
         thread::sleep(Duration::from_millis(2));
     }
     done(lines)
@@ -1162,10 +1190,18 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     while !told.contains(&Told::Activated) && start.elapsed() < PATIENCE {
         turn(&mut session, &listener);
         told.extend(method.heard());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the input method's activation, the session turned every 2 ms; the event it should wait on instead: the session's display socket or its listener readable, polled with the remaining bound, a turn as either has something"
+        )]
         thread::sleep(Duration::from_millis(2));
     }
     for _ in 0..20 {
         turn(&mut session, &listener);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): twenty turns 2 ms apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
+        )]
         thread::sleep(Duration::from_millis(2));
     }
     if ready {
@@ -1190,6 +1226,10 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     }
     for _ in 0..20 {
         turn(&mut session, &listener);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): twenty turns 2 ms apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
+        )]
         thread::sleep(Duration::from_millis(2));
     }
     // p and w, typed into the password field.

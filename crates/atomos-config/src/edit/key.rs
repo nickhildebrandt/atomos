@@ -364,8 +364,6 @@ mod tests {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::{Path, PathBuf};
 
-    use atomos_testkit::timeout::Timeout;
-
     use super::{JournalKey, Keyring, Refusal, checked};
     use crate::edit::Error;
 
@@ -607,17 +605,14 @@ mod tests {
     /// starts makes the key in: set, the test below is that maker.
     const MAKER: &str = "ATOMOS_EDIT_KEY_MAKER";
 
-    /// The key made in `state`, once the file `go` is there, and the
-    /// digest of it written to a file of the process's own there.
+    /// The key made in `state`, once told to go -- the end of its input,
+    /// which the test closes for every maker at once -- and the digest of
+    /// it written to a file of the process's own there.
     fn made_in(state: Option<PathBuf>) {
         let Some(state) = state else {
             return;
         };
-        let until = std::time::Instant::now() + Timeout::Start.duration();
-        while !state.join("go").exists() {
-            assert!(std::time::Instant::now() < until, "never told to go");
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut Vec::new()).expect("told to go");
         let key = Keyring::at(state.join("atomos/journal.key"))
             .made()
             .expect("made");
@@ -637,7 +632,7 @@ mod tests {
     #[test]
     fn commands_that_make_the_key_at_once_end_with_one() {
         let state = state();
-        let makers: Vec<std::process::Child> = (0..8)
+        let mut makers: Vec<std::process::Child> = (0..8)
             .map(|_| {
                 std::process::Command::new(std::env::current_exe().expect("a test"))
                     .args([
@@ -646,13 +641,17 @@ mod tests {
                         "--test-threads=1",
                     ])
                     .env(MAKER, state.path())
+                    .stdin(std::process::Stdio::piped())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
                     .spawn()
                     .expect("a maker")
             })
             .collect();
-        std::fs::write(state.path().join("go"), "").expect("written");
+        // Told to go, every one at once.
+        for maker in &mut makers {
+            drop(maker.stdin.take());
+        }
         for mut maker in makers {
             assert!(maker.wait().expect("ended").success());
         }

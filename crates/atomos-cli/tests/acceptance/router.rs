@@ -134,6 +134,10 @@ pub(crate) fn router_client_and_world_built(
                 "the router's build made no root at {}",
                 root.display()
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the router build's root certificate, made as its first step, looked for every tenth of a second; the event it should wait on instead: its name made in the project's keys directory, told by inotify's IN_MOVED_TO or IN_CLOSE_WRITE on the directory"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         built(
@@ -339,6 +343,10 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             "it did not answer again after its reset:\n{}",
             tail(since)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): testd's summary after the reset, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     };
     every_claim_it_makes_about_itself(&again, &[], 30);

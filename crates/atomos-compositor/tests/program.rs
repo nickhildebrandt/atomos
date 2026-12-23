@@ -245,6 +245,10 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
     .expect("the limit lowered");
     let stream = UnixStream::connect(&socket).expect("a connection, queued");
     // Refusals at 0, 10, 30, 70 and 150 ms.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the program's refusals of the queued connection, at 0, 10, 30, 70 and 150 ms of its backoff, let happen; the event would be its line of the last refusal, read from its error output as it says it"
+    )]
     std::thread::sleep(Duration::from_millis(200));
     prlimit(Some(pid), Resource::Nofile, before).expect("the limit restored");
     let connection = wayland_client::Connection::from_socket(stream).expect("a client");
@@ -472,6 +476,10 @@ fn round_trip_error(client: &mut UnixStream, callback: u32) -> Option<(u32, Stri
             return None;
         }
         assert!(since.elapsed() < Timeout::Answer.duration(), "no answer");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the callback's done or an error, the socket read every 10 ms; the event it should wait on instead: the client's socket readable, polled with the remaining bound"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -531,6 +539,10 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
             since.elapsed() < Timeout::Answer.duration(),
             "never disconnected"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the flooding writer's end, its thread looked at every 10 ms; the event it should wait on instead: a channel the writer sends on as its write fails, received within the bound"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(
@@ -593,6 +605,10 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
         let callback = chunk.last().expect("a region") + 1;
         assert_eq!(round_trip_error(&mut client, callback), None);
         if processor_time(compositor).saturating_sub(busy) >= quota::DISPATCH_TIME / 4 {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the case's pacing: a dispatch window's wait once a quarter of the budget is used, as a client within its quota writes"
+            )]
             std::thread::sleep(quota::DISPATCH_WINDOW);
             busy = processor_time(compositor);
         }

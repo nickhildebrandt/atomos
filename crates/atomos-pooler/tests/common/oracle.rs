@@ -166,6 +166,12 @@ impl Postgres {
                 Timeout::Start.duration(),
                 self.logs()
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): PostgreSQL's ready line, its log file read \
+                          again every 50 ms; the event it should wait on instead: the line read \
+                          from the server's output pipe as it writes it"
+            )]
             std::thread::sleep(Duration::from_millis(50));
         }
     }

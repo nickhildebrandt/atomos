@@ -22,12 +22,11 @@ glib = { workspace = true }
 
 [dev-dependencies]
 # The private bus a test serves a list on (§7: no test reaches the
-# machine's buses).
+# machine's buses), and the main loop turned until what a test waits for
+# holds (§5d rule 44).
 atomos-desktop-testkit = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# How long a test waits for the main loop (§5d rule 35).
-atomos-testkit = { workspace = true }
 # Any item the engine reads, written and read back.
 proptest = { workspace = true }
 

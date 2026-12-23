@@ -546,6 +546,12 @@ impl Waiting<'_> {
                 self.patience.settling.as_secs() / 60
             );
             self.output.note(&format!("Waiting for {version}: {last}"));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the interval between two questions to a machine across the network, which \
+                          restarts into the new version and says nothing when it has: it is asked \
+                          again"
+            )]
             std::thread::sleep(self.patience.every);
         }
     }

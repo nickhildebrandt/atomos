@@ -1169,6 +1169,13 @@ fn a_setting_not_taken_is_written_again_ever_later_until_it_is() {
         }])
     );
     // Written again after 10 ms, 20 ms, 20 ms and on, quietly.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the service's quiet retries of a setting not taken, \
+                  assumed made within 100 ms; the event it should wait on instead: each retry, \
+                  told by inotify's IN_OPEN on the setting's directory or by the service's word of \
+                  a retry"
+    )]
     std::thread::sleep(Duration::from_millis(100));
     std::fs::remove_dir(&place).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::fs::write(&place, "balance_performance\n")

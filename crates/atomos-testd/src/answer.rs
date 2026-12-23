@@ -1096,6 +1096,12 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
                 patience.as_secs()
             ));
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the program's end, every 10 ms within its patience; the event \
+                      would be its pidfd turning readable (pidfd_open(2), poll(2) bounded by the \
+                      patience)"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
 

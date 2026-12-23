@@ -784,6 +784,12 @@ fn connect(unix: &SocketAddrUnix, deadline: Deadline) -> Result<OwnedFd, Errno> 
     loop {
         match retry_on_intr(|| atomos_syscall::net::connect(&socket, unix)) {
             Err(Errno::AGAIN) if deadline.left() > Duration::ZERO => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/polls.tsv): a poll of the listener's queue of connections, full; the event \
+                              would be a blocking connect(2), which the kernel wakes when the \
+                              queue has room, bounded by SO_SNDTIMEO"
+                )]
                 std::thread::sleep(pause.min(deadline.left()));
                 pause = (pause * 2).min(LONGEST_BACKOFF);
             }

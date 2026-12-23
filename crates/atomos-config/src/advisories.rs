@@ -309,13 +309,13 @@ mod tests {
         let at = listener.local_addr().expect("its address");
 
         std::thread::spawn(move || {
-            let Ok((stream, _)) = listener.accept() else {
+            let Ok((mut stream, _)) = listener.accept() else {
                 return;
             };
-            // Held rather than dropped: dropping it would be an answer of
-            // sorts, and this is the one that is not.
-            std::thread::sleep(std::time::Duration::from_secs(3));
-            drop(stream);
+            // Held rather than dropped until the asker hangs up: dropping it
+            // would be an answer of sorts, and this is the one that is not.
+            // What it asks is read and left unanswered.
+            let _ = std::io::copy(&mut stream, &mut std::io::sink());
         });
         at
     }

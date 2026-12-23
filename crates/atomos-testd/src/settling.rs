@@ -66,6 +66,12 @@ impl Clock for Monotonic {
     }
 
     fn pause(&self, pause: Duration) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the pause between two passes over the claims that still fail: a claim's \
+                      answer is the machine's state as a probe reads it, which says nothing when \
+                      it changes; the Clock seam lets the tests move time without it"
+        )]
         std::thread::sleep(pause);
     }
 }

@@ -12,7 +12,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
@@ -21,7 +20,8 @@ use atomos_system_monitor::application;
 use atomos_system_monitor::settings;
 use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::sample::Source;
-use atomos_testkit::timeout::Timeout;
+
+pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -149,24 +149,6 @@ pub(crate) fn scripted_half_minute() -> Window {
 pub(crate) fn read(window: &Window) {
     window.refresh();
     until("the reading is shown", || !window.is_reading());
-}
-
-/// Runs the main context until nothing is pending.
-pub(crate) fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, within an answer's bound.
-pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    settled();
 }
 
 /// Presses `key` with `modifiers` in `window` as GTK 4.18 delivers a key

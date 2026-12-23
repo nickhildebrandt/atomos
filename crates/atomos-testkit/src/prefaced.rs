@@ -142,6 +142,10 @@ mod tests {
         let deadline = std::time::Instant::now() + crate::timeout::Timeout::Answer.duration();
         while TcpStream::connect(("127.0.0.1", port)).is_ok() {
             assert!(std::time::Instant::now() < deadline, "still listening");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a poll of the relay's port until it refuses; the event is the relay's thread ending, joined on its drop"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }

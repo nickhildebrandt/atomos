@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use atomos_oci::fetch::controller::MOST;
 use atomos_oci::fetch::{Error, Fetcher, Scheduler, Settings, Totals, Wanted};
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::hosted::{Fault, Hosted};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
@@ -66,15 +67,21 @@ fn wanted(sources: &[String], cache: &Path, content: &[u8]) -> Wanted {
 /// once the transfers of cuts superseded, which may still be in flight when
 /// a build has its file, have ended and taken their names with them.
 fn held(cache: &Path) -> Vec<(String, Vec<u8>)> {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    loop {
-        let held = listed(cache);
-        let pending = held.iter().any(|(name, _)| name.starts_with('.'));
-        if !pending || std::time::Instant::now() >= deadline {
-            return held;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    let names = WatchFlags::DELETE | WatchFlags::MOVED_FROM | WatchFlags::MOVED_TO;
+    let _ = atomos_testkit::watched::until(cache, names, Timeout::Answer.duration(), || {
+        !listed(cache).iter().any(|(name, _)| name.starts_with('.'))
+    });
+    listed(cache)
+}
+
+/// Whether the file at `path` holds `least` bytes within `within`, looked
+/// at as its directory is written in.
+fn grown(path: &Path, least: u64, within: Timeout) -> bool {
+    let directory = path.parent().expect("a directory");
+    let writes = WatchFlags::MODIFY | WatchFlags::CREATE | WatchFlags::MOVED_TO;
+    atomos_testkit::watched::until(directory, writes, within.duration(), || {
+        std::fs::metadata(path).map_or(0, |metadata| metadata.len()) >= least
+    })
 }
 
 /// What a cache directory holds now: every file's name and bytes, in order.
@@ -384,21 +391,23 @@ fn a_build_killed_halfway_leaves_its_transfer_for_the_next_to_go_on_with() {
     let first = Scheduler::new(quick()).fetcher();
     first.ahead([one.clone()]);
     let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
-    let started = std::time::Instant::now();
-    while std::fs::metadata(&partial).map_or(0, |metadata| metadata.len()) < 40_000 {
-        assert!(
-            started.elapsed() < Timeout::Answer.duration(),
-            "nothing arrived: {:?}, {:?}",
-            std::fs::read_dir(cache.path()).map(|entries| entries
-                .flatten()
-                .map(|entry| entry.file_name())
-                .collect::<Vec<_>>()),
-            host.heard()
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    assert!(
+        grown(&partial, 40_000, Timeout::Answer),
+        "nothing arrived: {:?}, {:?}",
+        std::fs::read_dir(cache.path()).map(|entries| entries
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect::<Vec<_>>()),
+        host.heard()
+    );
     // The build ends: its fetcher dropped, what nobody else wants stops.
     drop(first);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the dropped build's transfer stopped, assumed after \
+                  100 ms; the event it should wait on instead: the transfer's end, which the \
+                  fetcher does not yet say"
+    )]
     std::thread::sleep(Duration::from_millis(100));
     let partly = std::fs::metadata(&partial)
         .expect("the partial file stays")
@@ -1109,6 +1118,13 @@ fn a_small_file_cut_short_every_time_or_stopped_between_attempts_is_not_had() {
         let asking = scope.spawn(move || patient.bytes(&url, 64));
         let deadline = std::time::Instant::now() + Timeout::Answer.duration();
         while host.heard().len() < 5 && std::time::Instant::now() < deadline {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the host's fifth request, its list asked \
+                          again every 10 ms; the event it should wait on instead: the hosted \
+                          server's word of each request it hears, a channel the test kit's Hosted \
+                          does not yet offer"
+            )]
             std::thread::sleep(Duration::from_millis(10));
         }
         // A file the build asked for ahead cannot be had: its fetching stops.
@@ -1433,9 +1449,21 @@ fn a_file_one_build_asked_for_ahead_stops_that_build_alone() {
     assert_eq!(fast.heard().len(), before + 1);
     // The slow file nobody wants any more was let go: its partial file
     // stays, short of the file, for a later build.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the transfer nobody wants stopped, assumed after 200 \
+                  ms; the event it should wait on instead: the transfer's end, which the fetcher \
+                  does not yet say"
+    )]
     std::thread::sleep(Duration::from_millis(200));
     let partial = cache.path().join(format!(".{}.0.partial", slowly.sha256));
     let partly = std::fs::metadata(&partial).map_or(0, |metadata| metadata.len());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): nothing written to the stopped transfer's file within \
+                  300 ms, the window the claim is about; the event it should wait on instead: the \
+                  transfer's end, after which the file's length is read once"
+    )]
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(
         std::fs::metadata(&partial).map_or(0, |metadata| metadata.len()),
@@ -1610,6 +1638,12 @@ fn a_build_killed_with_the_files_lock_leaves_it_for_the_next_to_go_on_with() {
     })
     .fetcher();
     fetcher.ahead([one.clone()]);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): nothing fetched while another holds the file's lock, \
+                  assumed after 300 ms; the event it should wait on instead: the fetcher blocked \
+                  on the lock, the waiter /proc/locks lists, or the fetcher's word that it waits"
+    )]
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(host.heard(), Vec::new(), "held by another");
     // Killed: the lock released, its name left.
@@ -1666,14 +1700,10 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
         .expect("started");
     let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
     let written = || std::fs::metadata(&partial).map_or(0, |metadata| metadata.len());
-    let deadline = std::time::Instant::now() + Timeout::Start.duration();
-    while written() < 40_000 {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the child wrote nothing"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    assert!(
+        grown(&partial, 40_000, Timeout::Start),
+        "the child wrote nothing"
+    );
     child.kill().expect("killed");
     let _ = child.wait().expect("ended");
     let partly = written();
@@ -1843,15 +1873,11 @@ fn aged(path: &Path, ago: Duration) {
 /// Wait until the partial file at `path` holds `least` bytes: a transfer
 /// under way.
 fn written(path: &Path, least: u64) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while std::fs::metadata(path).map_or(0, |metadata| metadata.len()) < least {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{} never grew",
-            path.display()
-        );
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    assert!(
+        grown(path, least, Timeout::Answer),
+        "{} never grew",
+        path.display()
+    );
 }
 
 #[test]

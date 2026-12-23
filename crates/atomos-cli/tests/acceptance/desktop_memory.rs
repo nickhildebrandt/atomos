@@ -157,6 +157,10 @@ fn kills_since(machine: &Machine, before: usize) -> Vec<String> {
     let until = Instant::now() + Timeout::Start.duration();
     let mut kills = read();
     loop {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the kernel's oom-kill lines on the serial console, read again every three seconds until none come; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        )]
         std::thread::sleep(Duration::from_secs(3));
         let now = read();
         if (!now.is_empty() && now.len() == kills.len()) || Instant::now() >= until {
@@ -383,6 +387,10 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
             "the session's program still runs:\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the session's program's unit ended, asked over ssh every two seconds; the event it should wait on instead: the unit's PropertiesChanged on the bus, watched by one busctl monitor over a single ssh session"
+        )]
         std::thread::sleep(Duration::from_secs(2));
     };
     let after = readout(port, root, "after the session's program was stopped");
