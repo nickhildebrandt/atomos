@@ -2016,8 +2016,11 @@ check_dependency_direction() {
         # alone, so that the GTK-free alarm service asks the Clocks by it as
         # Files and the test kit ask an app.
         "atomos-activation:"
-        "atomos-desktop-kit: atomos-gettext atomos-journal atomos-motion atomos-textdomain atomos-version atomos-error"
-        "atomos-desktop-testkit: atomos-activation atomos-desktop-kit atomos-gettext atomos-testkit atomos-error atomos-xml"
+        # The desktop's label colours, which the kit draws, an app's model
+        # keeps and the shell's model reads (decision 0267): a leaf.
+        "atomos-label-colour:"
+        "atomos-desktop-kit: atomos-gettext atomos-journal atomos-motion atomos-label-colour atomos-textdomain atomos-version atomos-error"
+        "atomos-desktop-testkit: atomos-activation atomos-desktop-kit atomos-gettext atomos-label-colour atomos-testkit atomos-error atomos-xml"
         # The Calculator's numbers: GMP, MPFR and MPC behind the fourth
         # unsafe exception crate (§3, decision 0131), a leaf, which the
         # Calculator's model alone depends on.
@@ -2035,10 +2038,10 @@ check_dependency_direction() {
         # matching (decision 0205): which the Clocks', the Weather's and
         # their programs read as one table.
         "atomos-places: atomos-matching"
-        "atomos-clocks-model: atomos-gettext atomos-places"
+        "atomos-clocks-model: atomos-gettext atomos-label-colour atomos-places"
         "atomos-clocks-interface: atomos-clocks-model atomos-gettext"
         "atomos-clocks-alarms: atomos-activation atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version atomos-error atomos-syscall-process atomos-shell-interface atomos-shell-model"
-        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-places atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-shell-interface atomos-shell-model"
+        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-label-colour atomos-places atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-shell-interface atomos-shell-model"
         # The Weather (decision 0206): its model reads the forecast
         # service's answer and the places; the program asks the service
         # over atomos's own Varlink, the protocol of the system layer the
@@ -2123,7 +2126,7 @@ check_dependency_direction() {
         # timer) and the model; the protocol it speaks, atomos_shell_v1, as
         # its client side is generated and checked in with every protocol's
         # (roadmap M22.74).
-        "atomos-shell-model: atomos-gettext"
+        "atomos-shell-model: atomos-gettext atomos-label-colour"
         "atomos-shell-interface: atomos-shell-model"
         "atomos-shell: atomos-activation atomos-shell-model atomos-shell-interface atomos-desktop-kit atomos-gettext atomos-error atomos-journal atomos-syscall atomos-syscall-process atomos-version atomos-wayland-protocols"
         "atomos-notifications: atomos-dbus atomos-event-loop atomos-error atomos-journal atomos-syscall-process atomos-version"

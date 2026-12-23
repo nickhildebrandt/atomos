@@ -20,10 +20,10 @@ mod imp;
 use std::time::Duration;
 
 use atomos_clocks_model::alarm::new_id;
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::stopwatch::{self, Lap, Named, State, Stopwatch};
 use atomos_clocks_model::text::Text;
+use atomos_label_colour::Colour;
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 

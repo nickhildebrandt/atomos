@@ -21,10 +21,9 @@
 mod imp;
 
 use adw::prelude::*;
-use atomos_clocks_model::colour::Colour;
+use atomos_label_colour::Colour;
 use glib::subclass::prelude::*;
 
-use crate::colour;
 use crate::messages;
 use crate::timer_item::TimerItem;
 
@@ -91,7 +90,7 @@ impl TimerRow {
         };
         imp.timer_name.set_label(&title);
         let tint = Colour::of_word(&item.colour());
-        colour::apply(&*imp.content, tint);
+        atomos_desktop_kit::colour::apply(&*imp.content, tint);
         imp.swatch.set_visible(tint.is_some());
         imp.reset_button.set_visible(item.paused());
         imp.start_stack
