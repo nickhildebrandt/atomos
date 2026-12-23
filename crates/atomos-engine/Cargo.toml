@@ -77,6 +77,9 @@ atomos-init = { workspace = true }
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
+# The base line's recipes, whose sources the one verification of a release
+# holds to their pins and their projects' signatures (roadmap M24.2).
+atomos-recipe = { workspace = true }
 # The keys a build makes or is handed -- SSH's, WireGuard's, Secure Boot's
 # and the PCR policy's private halves -- in the one box, wiped and never
 # printed (decision 0156).
