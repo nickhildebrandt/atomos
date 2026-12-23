@@ -1,8 +1,15 @@
 # 0049 -- Modules as WebAssembly components
 
-**Date:** 2026-12-05 · **Status:** accepted, not built ·
+**Date:** 2026-12-05 · **Status:** superseded by
+[0311](0311-no-plugins-and-no-webassembly.md) (2026-12-23), never built ·
 **Paragraphs:** §5 · [round 16](../planning/round-16.md#third-party-modules);
 supersedes the master prompt's "no plugin ABI" (D-23)
+
+> **Superseded.** The owner, 2026-12-23: atomos has no plugins and no
+> WebAssembly; whoever wants more clones atomos and adds a module where
+> atomos's own modules are ([decision 0311](0311-no-plugins-and-no-webassembly.md)).
+> Nothing below was built. "Data in, steps out" -- a module's steps a pure
+> function of its configuration -- still holds, by decision 0275.
 
 ## Context
 

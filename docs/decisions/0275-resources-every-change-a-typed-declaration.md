@@ -11,7 +11,8 @@ its block) · **Amends:** 0264 (proposed) -- an owned object beside its
 interfaces, one table of namespaces, the owner and the writer of a path
 apart (point 5); 0049 -- its WIT interface exchanges resources; 0022 and
 §13's chained key (point 7) · **Amended by:** 0264 (proposed) -- `package`
-an interface only (points 1 and 2) · builds on 0010, 0022, 0049, 0056, 0091,
+an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md)
+(2026-12-23) -- no plugins and no foreign installation program (below) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
 ## Context
@@ -285,3 +286,46 @@ prior decisions and options.
   of resources.
 - 0049's WIT interface exchanges resources, so most third-party modules
   never touch the tree.
+
+## Amended 2026-12-23: no plugins, and what atomos runs of others'
+
+The owner, 2026-12-23 (voice, 06:41, 06:44, 06:46 and 06:53; [decision
+0311](0311-no-plugins-and-no-webassembly.md), Q-649): atomos has no plugins
+and no WebAssembly, and inside atomos everything above stays exactly as
+decided.
+
+- Wherever this record speaks of a third-party module of 0049 or of
+  people's own plugins (points 3 and 4, "One kind of module for everyone",
+  the last consequence), read a module someone added to atomos's own code
+  in a clone of it (06:53): it is a module like atomos's, under every
+  standard here, with nothing between it and the resources, and atomos
+  keeps no separate place for it. A person's reusable bundle is such a
+  module, still never a macro in the YAML.
+- 0049's WIT interface is gone, so nothing exchanges resources across a
+  boundary: a module returns them as Rust values, as atomos's own do.
+- **atomos never runs a foreign installation program** (06:41): among F2's
+  commands at build time there is never a vendor's installer, a package's
+  maintainer scripts or an installer run at lock time to see what it
+  leaves.
+- **F2's "every possibility" is narrowed** (06:53): atomos does not
+  officially support foreign programs in the system itself. Development
+  environments are the recommended way, and on servers containers and
+  virtual machines; whoever installs something else brings and tends its
+  dependencies, unhindered, and the documentation says so. No foreign
+  kernel modules; NVIDIA only with nouveau, the kernel's own open source
+  driver. The project's
+  own files, commands and tests at build time, confined as point 8 says,
+  are unchanged.
+- **No `network` grant for a command** (the coordinator, 2026-12-23, on
+  the above; it withdraws the network from F2's rights granted one by one,
+  for the owner's written report to confirm): a build has no network (W-1: each build in a VM without a
+  network card), and the way a command's fetches were to be recorded at
+  lock time went with the foreign installers it served. Everything a
+  command needs arrives as a pinned download through the lock and the one
+  cache (Q-307); point 8's other rights are still granted one by one.
+- Everything else stands unchanged (06:46, 06:53): resources for every
+  change, modules using modules through Rust, owners and typed
+  contributions, provenance, derived footprints, keys and order, conflicts
+  detected, no function written twice, and F1 (a) -- a person's own
+  resources declared in the project's YAML at the same depth as a
+  module's.

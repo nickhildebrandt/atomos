@@ -493,3 +493,17 @@ it (GitHub's and GitLab's coverage views).
 - Rows M3.149 -- M3.162 and M3.175; M0.30 is widened to people's surface;
   M3.16's "own assertions" part is carried by these rows; M3.19's `result`
   for `atomos test` is M3.149's record.
+
+## Amended 2026-12-23: no plugins
+
+atomos has no plugins ([decision 0311](0311-no-plugins-and-no-webassembly.md),
+the owner, 2026-12-23). "Whoever writes a module, a person or an AI agent,
+is always offered tests for it" stands, for every module of atomos's
+code -- one a person added to their clone of atomos included, which
+atomos's own gates then test by every kind as they test atomos's modules.
+The plugin in use, tested by itself at the person's place, falls with
+plugins. So does the local module of §7 and its table (M3.156, after
+M5.34): roadmap M5.34 is dropped, and a person's software built from its
+source is a module added to a clone of atomos, tested as atomos's own.
+People's own tests in the project's YAML, coverage on request and before a
+publication and the one result record are unchanged.
