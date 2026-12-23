@@ -30,7 +30,6 @@ mod stand_in;
 mod switch;
 mod telling;
 mod timekeeping;
-mod traffic;
 
 use std::collections::BTreeMap;
 use std::io::Read as _;

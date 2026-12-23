@@ -175,10 +175,10 @@ pub fn proxied(config: &Config) -> Vec<Proxied> {
         .into_iter()
         .filter(|opening| is_proxied(config, opening))
         .map(|opening| Proxied {
-            limit: handshake_limit(&opening.from, opening.port),
-            network: opening.from,
-            port: opening.port,
-            because: opening.because,
+            limit: handshake_limit(opening.network(), opening.port()),
+            network: opening.network().to_owned(),
+            port: opening.port(),
+            because: opening.because().to_owned(),
         })
         .collect()
 }
@@ -237,9 +237,9 @@ pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
 /// forger's SYN with a cookie that no rule after it lets through.
 #[must_use]
 pub fn is_proxied(config: &Config, opening: &Opening) -> bool {
-    opening.protocol == Protocol::Tcp
-        && !matches!(opening.of, Of::Backup(_) | Of::Failover(_))
-        && config.is_exposed(&opening.from)
+    opening.protocol() == Protocol::Tcp
+        && !matches!(opening.of(), Of::Backup(_) | Of::Failover(_))
+        && config.is_exposed(opening.network())
 }
 
 /// A port a `WireGuard` access or a link listens on, on a network the
@@ -267,9 +267,9 @@ pub fn untracked(config: &Config) -> Vec<Untracked> {
         .into_iter()
         .filter(|opening| is_untracked(config, opening))
         .map(|opening| Untracked {
-            network: opening.from,
-            port: opening.port,
-            because: opening.because,
+            network: opening.network().to_owned(),
+            port: opening.port(),
+            because: opening.because().to_owned(),
         })
         .collect()
 }
@@ -277,9 +277,9 @@ pub fn untracked(config: &Config) -> Vec<Untracked> {
 /// Whether `opening` is kept from the tracker ([`Untracked`]).
 #[must_use]
 pub fn is_untracked(config: &Config, opening: &Opening) -> bool {
-    opening.protocol == Protocol::Udp
-        && matches!(opening.of, Of::WireGuard(_) | Of::Link(_))
-        && config.is_exposed(&opening.from)
+    opening.protocol() == Protocol::Udp
+        && matches!(opening.of(), Of::WireGuard(_) | Of::Link(_))
+        && config.is_exposed(opening.network())
 }
 
 /// The networks this machine translates connections out of, as the
@@ -341,11 +341,11 @@ pub fn unfragmented(config: &Config) -> Vec<&str> {
         .map(|network| network.name.value.as_str())
         .filter(|name| {
             !openings.iter().any(|opening| {
-                opening.from == *name
+                opening.network() == *name
                     && (is_proxied(config, opening)
-                        || opening.protocol == Protocol::Udp
+                        || opening.protocol() == Protocol::Udp
                             && matches!(
-                                opening.of,
+                                opening.of(),
                                 Of::Service(_) | Of::WireGuard(_) | Of::Link(_)
                             ))
             })
@@ -379,7 +379,7 @@ pub fn connection_share(config: &Config) -> Option<u8> {
     let serves = config.provides_a_network();
     let reached = crate::openings::openings(config)
         .iter()
-        .any(|opening| config.is_exposed(&opening.from));
+        .any(|opening| config.is_exposed(opening.network()));
     (serves || reached).then_some(CONNECTION_SHARE)
 }
 

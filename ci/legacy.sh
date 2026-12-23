@@ -9343,6 +9343,11 @@ oracle_groups() {
         # And what a packet meets in a ruleset: a client's question and echo
         # through it, between two namespaces of the test's own.
         "atomos-modules:/usr/sbin/nft /usr/sbin/ip unshare nsenter python3 ping:a_client_of_a_served_network_is_answered"
+        # And what one source's flood meets in a ruleset: dropped above its
+        # ceiling while another is answered in full, and a tunnel's
+        # handshake begun beside a flood of them through WireGuard's own,
+        # between namespaces of the test's own (STD-SEC-53).
+        "atomos-modules:/usr/sbin/nft /usr/sbin/ip /usr/bin/wg unshare nsenter python3 ping:a_source_flooding_an_opening"
         "atomos-modules:apt-cache network:every_package_a_category_names"
         # And an index apt could not fetch whole, failed as unfetched with
         # apt's reason: a mirror that refuses, no network asked.

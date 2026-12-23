@@ -25,15 +25,28 @@ Linux 6.12 runs each step.
 
 The firewall, nftables, counts each client by its address, and for DHCP by
 its MAC address, and drops what goes over a ceiling. Each service atomos opens
-has one:
+has one, and no service can be opened without one: the limit is part of what
+an opening is. WireGuard keeps its own, in the kernel, because the firewall
+never tracks a tunnel's packets. The table is generated from the code the
+firewall writes its rules from:
 
-| Service | Ceiling per client |
-| --- | --- |
-| DNS | 200 queries a second, bursts of 100 |
-| DHCP | 60 requests a minute, by MAC address |
-| NTP | 60 a minute, bursts of 8 |
-| SSH | 30 new connections a minute |
-| WireGuard | 30 new flows a minute |
+| Service | Counted per | Ceiling per source | Why this number |
+| --- | --- | --- | --- |
+| DNS, the resolver | address, every packet | 200 a second, 100 at once | several times a browser opening a page of fifty hosts, two orders of magnitude below what a reflection attack needs |
+| DNS over TCP | address, every new connection | 200 a second, 100 at once | the resolver's own ceiling, counted by connection: a question over TCP is a handshake and several packets |
+| DHCP | hardware address, every request | 60 a minute, 5 at once | a machine rebooting in a loop is still served, and nowhere near what exhausting a pool takes |
+| NTP, the clock | address, every packet | 60 a minute, 8 at once | sixty times a client's most eager poll, with the burst of a client starting up (iburst) |
+| NTS key exchange | address, every new connection | 30 a minute, 5 at once | a machine restarting its clock in a loop is still served; each exchange is a TLS handshake a flood pays for |
+| SSH | address, every new connection | 30 a minute, 5 at once | a person's few terminals untouched, a guessing run pointless |
+| Pushed versions | address, every new connection | 30 a minute, 5 at once | a report every quarter of a minute while a push waits, never a flood |
+| Backup endpoint | address, every new connection | 30 a minute, 5 at once | a pull is a connection, a dataset and a few listings |
+| DHCP failover of a router pair | address, every new connection | 120 a minute, 30 at once | twice the partner's heartbeats while this member's server is down, and every thread's connection at once when it is back (measurement 0114) |
+| WireGuard access | address, every handshake begun | 60 a second, 256 at once | a hub's 256 peers behind one translated address, each trying again every five seconds when the hub is back, all at once when the line returns; the tunnel's own data is never counted, and WireGuard's own limiter stays behind it |
+| WireGuard link between sites | address, every handshake begun | 60 a second, 256 at once | a hub's 256 peers behind one translated address, each trying again every five seconds when the hub is back, all at once when the line returns; the tunnel's own data is never counted, and WireGuard's own limiter stays behind it |
+| An operator's service over TCP | address, every new connection | 300 a second, 50 at once | far beyond a browser's six connections to a host, or a page of a hundred files |
+| An operator's service over UDP | address, every packet | 300 a second, 50 at once | the operator's service is not known to atomos: the ceiling of one that ordinary use cannot reach |
+| The reflector of multicast DNS and SSDP | address, every packet | 100 a second, 100 at once | five times the reflector's own budget for one sender, so that the reflector's budget is what a chatty device meets and this one a flood |
+| Echo (ping) | address, every packet | 10 a second, 20 at once | ping's one a second and a monitor's few untouched; no use as a reflector |
 
 A client may keep 8192 connections through a router at once, and open 256 new
 ones a second. The firewall checks the ceilings before it lets an established

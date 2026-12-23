@@ -490,15 +490,15 @@ fn own_address(attachment: &crate::schema::networks::Network) -> Option<String> 
 fn reached(machine: &Config, network: &str) -> Vec<Reached> {
     let mut out: Vec<Reached> = crate::openings::openings(machine)
         .into_iter()
-        .filter(|opening| opening.from == network)
+        .filter(|opening| opening.network() == network)
         .map(|opening| Reached {
-            protocol: opening.protocol,
-            port: opening.port,
-            source: match opening.of {
-                Of::Backup(address) | Of::Failover(address) => Some(address),
+            protocol: opening.protocol(),
+            port: opening.port(),
+            source: match opening.of() {
+                Of::Backup(address) | Of::Failover(address) => Some(address.clone()),
                 _ => None,
             },
-            because: opening.because,
+            because: opening.because().to_owned(),
         })
         .collect();
     out.sort();

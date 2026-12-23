@@ -446,7 +446,7 @@ impl Boot<'_> {
                     beyond: &besides.world_cards,
                 },
                 self.memory,
-                breaking || !self.disturbing.is_empty(),
+                asks_its_daemon(breaking, self.disturbing, prober.is_some(), &carried.claims),
                 self.capture && !breaking,
             ),
         )
@@ -745,7 +745,7 @@ fn machines<'a>(
                     network: ours.clone(),
                     capture: capture.then(|| Capture {
                         file: run.join(format!("card{index}.pcap")),
-                        length: super::traffic::KEPT,
+                        length: atomos_config::expectations::traffic::KEPT,
                     }),
                 })
             })
@@ -790,6 +790,15 @@ fn machines<'a>(
         None => None,
     };
     Ok((image, prober))
+}
+
+/// Whether the image is given a line to its daemon: where something asks
+/// on it -- a claim broken, a disturbance, or the count of its connection
+/// table around each flood the prober sends at a SYN proxy
+/// ([`super::flooding`]), which a run that neither breaks nor disturbs asks
+/// too.
+fn asks_its_daemon(breaking: bool, disturbing: &[Disturbance], probed: bool, claims: &str) -> bool {
+    breaking || !disturbing.is_empty() || (probed && !super::flooding::flooded(claims).is_empty())
 }
 
 /// Whether a claim failed of those `said` answers, by lines beginning
@@ -998,6 +1007,22 @@ mod tests {
         assert!(machine.vault.is_none());
         assert!(machine.handed.is_empty() && machine.credentials.is_empty());
         assert!(!machine.lines.asked && machine.lines.timekeeping.is_none());
+    }
+
+    #[test]
+    fn the_image_has_a_line_to_its_daemon_wherever_something_asks_on_it() {
+        // A run that neither breaks nor disturbs still counts the image's
+        // connection table around each flood at a SYN proxy, on that line:
+        // without it, `--leave-out disturbing --leave-out breaking` failed
+        // such a machine with "image has no line to its daemon". Technique:
+        // decision table over break x prober x a synproxied claim (oracle:
+        // the steps that ask on the line).
+        let flooded = "firewall:synproxy/uplink/22\tsomething\tsynproxied\n";
+        let calm = "ssh:closed/lan\tsomething\tport-closed\n";
+        assert!(super::asks_its_daemon(true, &[], false, calm));
+        assert!(super::asks_its_daemon(false, &[], true, flooded));
+        assert!(!super::asks_its_daemon(false, &[], true, calm));
+        assert!(!super::asks_its_daemon(false, &[], false, flooded));
     }
 
     #[test]

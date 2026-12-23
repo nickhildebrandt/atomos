@@ -857,6 +857,14 @@ name = "read_protection"
 path = "targets/read_protection.rs"
 
 [[bin]]
+name = "read_capture"
+path = "targets/read_capture.rs"
+
+[[bin]]
+name = "read_traffic_declaration"
+path = "targets/read_traffic_declaration.rs"
+
+[[bin]]
 name = "read_content_range"
 path = "targets/read_content_range.rs"
 
