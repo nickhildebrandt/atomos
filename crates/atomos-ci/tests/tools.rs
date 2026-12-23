@@ -102,7 +102,7 @@ fn the_list_reads_and_names_every_kind_a_stage_needs() {
 /// The repository's root: the list's path, its own name taken off its
 /// end -- named by the list and the page, never the root, so that a change
 /// to either runs this test (M0.27).
-fn repository() -> &'static Path {
+fn checkout_root() -> &'static Path {
     let root = Path::new(
         LIST.strip_suffix(tools::LIST)
             .expect("the list's path ends with its name"),
@@ -118,7 +118,7 @@ fn repository() -> &'static Path {
 /// Verifies: STD-STRUCT-15.
 #[test]
 fn the_page_is_what_the_list_writes() {
-    let held = atomos_ci::generate::host_tools(repository(), false)
+    let held = atomos_ci::generate::host_tools(checkout_root(), false)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         held,
