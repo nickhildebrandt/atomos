@@ -57,7 +57,7 @@ fn image_with_the_modules(parts: &Parts, at: &Path, modules: Vec<(String, Vec<u8
     let (fs, line, system, written) =
         the_shipped_init_starting_with(parts, &root_named(&parts.busybox, PROBE), modules);
     let image = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
-    slot_disk(parts, at, &image, (&system, &written))
+    slot_disk(parts, at, &image, (&system, &written), &[])
 }
 
 #[test]
