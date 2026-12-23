@@ -592,7 +592,15 @@ mod tests {
         git(root, &["init", "-q", "-b", "develop"]);
         staged(root, "crates/atomos-ci/src/plan.rs", "fn f() {}\n");
         staged(root, "ci/a.tsv", LIST);
+        // The records at their least, which the records' rule (\u{a7}8
+        // records) reads, the roadmap holding the row the list names; and
+        // the lock the catalogue's rule (\u{a7}13) reads -- as the clean
+        // index of the test above holds them.
+        for (path, text) in RECORDS {
+            staged(root, path, text);
+        }
         staged(root, "docs/planning/roadmap.md", ROADMAP);
+        staged(root, "ci/oracles/packages.lock", "# The lock.\n");
         git(
             root,
             &[

@@ -473,6 +473,7 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
         "atomos-wake.service",
         "atomos-kiosk.service",
         "atomos-kiosk-program.service",
+        "atomos-consoles.service",
     ];
     // A pattern run as shipped is a row of its own, or split into rows of
     // the units of it a server runs: `systemd-*.service` into journald's,

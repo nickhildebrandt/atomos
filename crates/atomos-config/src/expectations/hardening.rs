@@ -791,6 +791,14 @@ pub const UNHELD: &[Debt] = &[
         until: "2027-03-22",
     },
     Debt {
+        unit: "atomos-consoles.service",
+        reason: "the desktop module's consoles on the screen, as root, where emergency or rescue mode \
+             starts or the desktop's session failed for good: under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
         unit: "atomos-update-*.service",
         reason: "the updater's units, written by the engine as raw text with a copy of the \
              baseline of their own (the review's F-B5; measured 0.8 for the receiver and 1.1 for a \
@@ -1033,6 +1041,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-node-journal.service"),
     unprofiled("atomos-lease-names.service"),
     unprofiled("atomos-kea@*.service"),
+    unprofiled("atomos-reflect@*.service"),
     unprofiled("chrony.service"),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
