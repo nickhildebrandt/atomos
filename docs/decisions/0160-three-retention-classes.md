@@ -108,3 +108,72 @@ and decide; nothing of it is decided here.
   decision of its own.
 - Built by roadmap M7.51: the schema, the sourced defaults, the legal hold,
   the build's check and the manual's page with the works-council note.
+
+## Amendment of 2026-12-23: as built (roadmap M7.51)
+
+Built by M7.51 (lane retentionclasses); what the row settled within this
+record:
+
+- **The block's words.** `retention` in the project's file, a part, its
+  three periods `personal_detail`, `security_evidence` and
+  `anonymous_aggregates`, each whole days from `1d` to `3650d`. The
+  rulebook's glossary named `retention` a word not to use beside `keep`; it
+  is now the block's word. Where the backup's own `keep` belongs is not
+  settled here: its home is 03-yamlchoices' (roadmap M3.180; the
+  coordinator's ruling of 2026-12-23).
+- **Each period a choice** (Q-518, decision 0100): its home the project,
+  written where the project keeps a kind of data of its class (D7) and
+  refused where it keeps none, a period nothing keeps by doing nothing
+  (§11b). Every project keeps its machines' journals, so
+  `security_evidence` is written in every one; the other two once their
+  keepers are built (M7.69 for the resolver's refusal lines, M7.53 for
+  flows, M7.6 for the stores).
+- **One value for the journal.** The machine's `journal.keep` (0100's
+  choice, per machine) and the security evidence's period were two values
+  for one kind of data. The project's survives -- this record puts the
+  journal in the class, and the owner's answer of 2026-12-22 to evening
+  item 15.3 puts global choices in the project -- and the machine's
+  `journal` block is removed, refused at its line naming this record
+  (decision 0082). `MaxRetentionSec=` is the evidence's period until the
+  sealer applies it by true time (03-sealer, R7).
+- **The defaults, sourced** (the coordinator's, as delegated): personal
+  detail **7 days** -- the BGH held seven days' keeping of users'
+  addresses lawful for finding faults and abuse (III ZR 391/13, 2014), the
+  Federal Commissioner for Data Protection recommends seven days for logs
+  that name addresses, GDPR Art. 5(1)(c) and (e) keep it at that low end;
+  security evidence **90 days** -- the BSI's minimum standard for logging
+  and detection (2.1, 2024), with ISO/IEC 27002:2022 8.15 and OPS.1.1.5
+  asking for a stated period and naming none; the literature runs to a
+  year (PCI DSS 4.0 10.5.1, OMB M-21-31), and ninety days is the German
+  norm and the low end data minimisation favours; anonymous aggregates
+  **397 days** -- a year and the longest month, so that a month compares
+  with the same month a year before; aggregates name nobody (GDPR recital
+  26).
+- **Every kind of data of exactly one class**, by one function
+  (`DataKind::class`): the kinds this record lists, and evening item 7.5's
+  answer (b) -- an application's logs and traces personal detail, its
+  metrics anonymous aggregates unless it says they carry persons.
+- **The hold**: the incident, the kinds of personal detail, whose (every
+  client's or named addresses), from when, open until the incident is
+  closed; a hold of another class cannot be made. Keepers honour every hold
+  through one judgement of an item's age against a true time.
+- **The refusal**: a consumer -- whatever reads a kind over a window -- that
+  reads further back than its class keeps, or reads a class the project
+  keeps no period for, is refused at its window's line
+  (`retention-outlived`).
+- **Not settled here**: how personal detail is kept apart from the journal.
+  The recommendation is a journal namespace of the resolver's, its period
+  the personal detail's, applied by true time as the sealer applies the
+  evidence's; dropping fields after the shorter period cannot work on a
+  sealed or checkpointed journal, whose entries are hashed whole. Measured
+  and decided by M7.69: the coordinator accepted the split of this work out
+  of M7.51 on 2026-12-23. Until M7.69 lands, the refusal lines stay in the
+  journal and are kept for the security evidence's period, and
+  `personal_detail` cannot be written; a works agreement's shorter period
+  for them cannot be set apart from the evidence's.
+- **A copy of the journal is journal** (the coordinator's ruling of
+  2026-12-23): wherever a copy is kept -- a machine's snapshots, its site's
+  backup at the hub -- it is aged by `security_evidence`, one period per
+  class. Not built by M7.51: today the hub keeps a journal's copy for the
+  backup's `keep`. Its carrier is M3.180, which settles the backup's
+  `keep`.

@@ -103,8 +103,10 @@ Each field says one thing about the machine:
   machine, which the installer writes from the image. The other target is
   `installation`, for a computer that atomos installs onto its own disks.
 - `keyboard` and `locale` set the console's keyboard layout and language.
-- `journal` says how long the machine's log keeps what it is told, and `sleep`
-  whether the machine may be suspended.
+- `sleep` says whether the machine may be suspended. How long the machine's
+  log keeps what it is told is the project's to say, once for every machine:
+  `atomos init` wrote it into `atomos.project.yaml` as `retention`
+  ([retention](../concepts/retention.md)).
 
 Everything you leave out has a default. The next step shows which defaults
 atomos took, and why.
@@ -179,7 +181,7 @@ $ atomos validate
 Validate ./first-image.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: ./first-image.atomos.yaml:16:8: expected one of allowed, never here, and found another word
+error[schema-mismatch]: ./first-image.atomos.yaml:12:8: expected one of allowed, never here, and found another word
 ```
 
 The error names the file, the line and the column of the mistake, and what

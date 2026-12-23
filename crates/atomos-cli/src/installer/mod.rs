@@ -542,7 +542,7 @@ mod tests {
     fn office(at: &Path) {
         std::fs::write(
             at.join("atomos.project.yaml"),
-            "name: office\nproprietary: false\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\nmachines:\n  \
+            "name: office\nproprietary: false\nretention:\n  security_evidence: 90d\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\nmachines:\n  \
              - name: laptop\n    instances: one\n  - name: desk\n    instances: one\n  - name: \
              runner\n    instances: one\n",
         )
@@ -555,7 +555,7 @@ mod tests {
             std::fs::write(
                 at.join(format!("{machine}.atomos.yaml")),
                 format!(
-                    "{target}keyboard: us\nlocale: C.UTF-8\njournal: {{ keep: 90d }}\nsleep: \
+                    "{target}keyboard: us\nlocale: C.UTF-8\nsleep: \
                      allowed\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n"
                 ),
             )
@@ -1005,15 +1005,14 @@ mod tests {
         // each one's disk written by naming it.
         std::fs::write(
             at.join("atomos.project.yaml"),
-            "name: lab\nproprietary: false\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\nmachines:\n  - \
+            "name: lab\nproprietary: false\nretention:\n  security_evidence: 90d\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\nmachines:\n  - \
              name: runner\n    instances: one\n  - name: builder\n    instances: one\n",
         )
         .expect("a project");
         for machine in ["runner", "builder"] {
             std::fs::write(
                 at.join(format!("{machine}.atomos.yaml")),
-                "target: vm\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d \
-                 }\nsleep: allowed\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n",
+                "target: vm\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n",
             )
             .expect("a machine");
         }

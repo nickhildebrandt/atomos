@@ -195,8 +195,22 @@ machines:
 /// what a project's test names, in a machine's file, whose tests are its
 /// own -- read into the one type a test of either file is; and a key the
 /// language once had whose function left it, in any file, refused as it is
-/// read with the decision that took it ([`removed`]).
+/// read with the decision that took it ([`removed`]); and a period of a
+/// class of `retention` nothing the project builds keeps yet, refused where
+/// it is written (decision 0160).
 const UNWRITTEN: &[Unwritten] = &[
+    Unwritten {
+        kind: Kind::Project,
+        field: "retention.personal_detail",
+        refused: "retention.personal_detail",
+        text: "retention:\n  personal_detail: 7d\n  security_evidence: 90d\n",
+    },
+    Unwritten {
+        kind: Kind::Project,
+        field: "retention.anonymous_aggregates",
+        refused: "retention.anonymous_aggregates",
+        text: "retention:\n  security_evidence: 90d\n  anonymous_aggregates: 397d\n",
+    },
     Unwritten {
         kind: Kind::Machine,
         field: "tests.on",
@@ -257,9 +271,9 @@ const UNWRITTEN: &[Unwritten] = &[
     },
     Unwritten {
         kind: Kind::Machine,
-        field: "journal.size",
+        field: "journal",
         refused: "syntax",
-        text: "journal:\n  keep: 90d\n  size: 1GiB\n",
+        text: "journal:\n  keep: 90d\n",
     },
     Unwritten {
         kind: Kind::Machine,
@@ -314,15 +328,17 @@ fn unwritten(kind: Kind, field: &[String]) -> bool {
 
 /// How the reader says `text`, a file of `kind`: its refusal, or nothing.
 fn said(kind: Kind, text: &str) -> Result<(), Error> {
-    if kind == Kind::Project {
-        return project::read(project::FILE, &format!("{PROJECT}{text}")).map(drop);
-    }
     // Every choice the evidence leaves out written as recommended, so that
-    // what refuses it is the field it shows.
+    // what refuses it is the field it shows -- a project's choice written
+    // where it does not apply among them.
+    let (project_source, machine) = match kind {
+        Kind::Project => (format!("{PROJECT}{text}"), ""),
+        Kind::Machine => (PROJECT.to_owned(), text),
+    };
     atomos_config::recommended::assembled(
         project::FILE,
-        PROJECT,
-        &[("evidence", "evidence.atomos.yaml", text)],
+        &project_source,
+        &[("evidence", "evidence.atomos.yaml", machine)],
     )
     .map(drop)
 }

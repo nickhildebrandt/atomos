@@ -76,6 +76,8 @@ networks:
           key: generate
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
 # Each machine once; its name is its host name. The desks are a class: any
 # number of PCs alike, given this image and told apart when they are

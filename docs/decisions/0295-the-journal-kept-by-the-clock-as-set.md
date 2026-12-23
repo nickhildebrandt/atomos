@@ -311,3 +311,13 @@ made, and ends well; and that `journalctl --verify` passes after it.
 - journald's own guard of its share of the disk (`SystemMaxUse=`,
   `SystemKeepFree=`) still removes the oldest archives when the disk
   fills; that is size, and stays.
+
+> **Amended 2026-12-24** (retentionclasses, laid on this decision by the
+> fold of line K; [decision 0160](0160-three-retention-classes.md) as
+> built, [decision 0100](0100-no-implicit-choices.md) as amended
+> 2026-12-23): `journal.keep` is gone. The days this decision keeps the
+> journal for, `retain-journal`'s and [decision
+> 0207](0207-the-time-service.md)'s sixth role's among them, are the
+> security evidence's, the project's `retention.security_evidence`; every
+> text the journal module and the time service write names that class.
+> The mechanism stays as decided.

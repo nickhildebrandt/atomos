@@ -827,7 +827,7 @@ mod tests {
                     "name: office\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
                      Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
                      vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
-                     one\nproprietary: true\nadministrators:\n{}",
+                     one\nproprietary: true\nretention:\n  security_evidence: 90d\nadministrators:\n{}",
                     entry(&record, &key, "full")
                 ),
             )

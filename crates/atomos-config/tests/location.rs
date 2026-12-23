@@ -26,8 +26,7 @@ const VAULTED: &str = "users:\n  - name: ada\n    service: false\n    shell: /bi
                        users: [ada]\nvault: { unlock: tpm }\n";
 
 /// Every choice of a machine's own written, as `init` writes it.
-const CHOSEN: &str =
-    "target: installation\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n";
+const CHOSEN: &str = "target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n";
 
 /// The project file `source`'s one machine, its own file `machine`, as
 /// `validate` reads it: nothing left out written for it.
@@ -45,7 +44,7 @@ fn assembled_only(source: &str, machine: &str) -> Result<Config, Error> {
 fn assembled_gw(blocks: &str, machine: &str) -> Result<Config, Error> {
     assembled_only(
         &format!(
-            "{blocks}name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n"
+            "{blocks}name: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    instances: one\n"
         ),
         machine,
     )
@@ -149,7 +148,7 @@ fn a_machine_read_without_the_desktop_takes_the_block_its_lookup_unwritten() {
     // The desktop is another machine's, not read: the lookup is asked where
     // it is, and the machine read takes the block as the project writes it.
     let source = format!(
-        "{}location:\n  key: vault:google-geolocation\nname: gw\nproprietary: true\nmachines:\n  \
+        "{}location:\n  key: vault:google-geolocation\nname: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  \
          - name: gw\n    instances: one\n  - name: desk\n    instances: one\n",
         site("")
     );
@@ -263,7 +262,7 @@ fn google_warns_of_its_terms_where_a_desktop_asks_it() {
 fn at_berlin(more: &str, room: Option<&str>) -> String {
     let room = room.map_or_else(String::new, |room| format!("    room: {room}\n"));
     format!(
-        "{}location:\n  lookup: none\nname: gw\nproprietary: true\nmachines:\n  - name: gw\n    \
+        "{}location:\n  lookup: none\nname: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    \
          instances: one\n{room}",
         site(more)
     )
@@ -329,7 +328,7 @@ fn a_position_off_the_earth_or_wider_than_a_site_is_refused() {
         assert!(problem.starts_with("no "), "{problem}");
     }
     let edge = format!(
-        "{}name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n",
+        "{}name: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    instances: one\n",
         site("    position: { latitude: -90, longitude: 180, radius: 1000km }\n")
     );
     let read = project::read(project::FILE, &edge).expect("the edge of the Earth taken");
@@ -372,7 +371,7 @@ fn a_machine_names_a_room_its_site_has() {
 #[test]
 fn a_room_at_a_site_without_rooms_is_refused_and_rooms_are_named_once() {
     let source = format!(
-        "{}name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n    room: \
+        "{}name: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    instances: one\n    room: \
          attic\n",
         site("")
     );
@@ -399,7 +398,7 @@ fn a_room_at_a_site_without_rooms_is_refused_and_rooms_are_named_once() {
 
 #[test]
 fn a_room_in_a_project_of_no_site_is_refused() {
-    let source = "name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n    \
+    let source = "name: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    instances: one\n    \
                   room: attic\n";
     let Err(Error::Invalid(invalid)) = project::read(project::FILE, source) else {
         panic!("a room of no site taken");

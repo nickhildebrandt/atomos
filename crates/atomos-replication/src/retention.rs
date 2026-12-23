@@ -5,11 +5,13 @@
 //! A volume is snapshotted at every replication interval, as each send
 //! needs a snapshot of its own; the history kept is thinner
 //! (replication-review §3.11, catch 1: "every 15 minutes" is the grid's,
-//! not a second cadence). [`GRID`] keeps every snapshot of the last hour,
+//! not a second cadence). [`grid`] keeps every snapshot of the last hour,
 //! one of each quarter of an hour of the last day, and one of each day of
-//! the last fortnight -- the two weeks a machine keeps its own snapshots
-//! ([`backup`](../../../../docs/modules/backup.md)), which the continuity
-//! table offers as "data damaged".
+//! the window a machine keeps its own snapshots for -- a fact of the
+//! backup's, `atomos_config::schema::backup::LOCAL_KEEP_DAYS`, which the
+//! caller passes and this crate never states a second time
+//! ([`backup`](../../../../docs/modules/backup.md)); the continuity table
+//! offers it as "data damaged".
 //!
 //! The grid's buckets are fixed to the clock, not to the snapshots -- a
 //! quarter of an hour from :00, :15, :30, :45 UTC, a day from midnight UTC
@@ -44,21 +46,26 @@ pub struct Tier {
     pub every: Duration,
 }
 
-/// The grid a replicated volume's holder and copies thin by.
-pub const GRID: [Tier; 3] = [
-    Tier {
-        within: Duration::from_hours(1),
-        every: Duration::ZERO,
-    },
-    Tier {
-        within: Duration::from_hours(24),
-        every: Duration::from_mins(15),
-    },
-    Tier {
-        within: Duration::from_hours(14 * 24),
-        every: Duration::from_hours(24),
-    },
-];
+/// The grid a replicated volume's holder and copies thin by, its last tier
+/// reaching back `local`: the window a machine keeps its own snapshots for,
+/// as the backup states it (`atomos_config::schema::backup::LOCAL_KEEP_DAYS`).
+#[must_use]
+pub const fn grid(local: Duration) -> [Tier; 3] {
+    [
+        Tier {
+            within: Duration::from_hours(1),
+            every: Duration::ZERO,
+        },
+        Tier {
+            within: Duration::from_hours(24),
+            every: Duration::from_mins(15),
+        },
+        Tier {
+            within: local,
+            every: Duration::from_hours(24),
+        },
+    ]
+}
 
 /// Which of the snapshots taken at `taken` -- seconds since 1970, UTC, in
 /// any order -- `grid` keeps at `now`: one answer per snapshot, in the
@@ -108,7 +115,38 @@ mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
     use proptest::sample::Index;
 
-    use super::{GRID, Tier, kept};
+    use super::{Tier, grid, kept};
+
+    /// The window a machine keeps its own snapshots for, as a test passes
+    /// it: two weeks, the backup's today.
+    const LOCAL: Duration = Duration::from_hours(14 * 24);
+
+    /// The grid of [`LOCAL`].
+    const GRID: [Tier; 3] = grid(LOCAL);
+
+    #[test]
+    fn the_grid_reaches_back_the_window_it_is_given_and_no_further() {
+        // One fact once (archreview-r21 F-4): the daily tier ends where the
+        // backup's window does, whatever it is. Technique: boundary value;
+        // oracle: the window passed.
+        // Past the day the quarter-hour tier covers, so that the daily tier
+        // alone keeps the one inside: the oldest of the last day the window
+        // reaches whole (its midnight, half a day within it), and one an
+        // hour past the window's end, the oldest of a day before.
+        let now = MIDNIGHT + 12 * HOUR;
+        for days in [2, 14, 30] {
+            let window = Duration::from_hours(days * 24);
+            assert_eq!(grid(window)[2].within, window);
+            let days = i64::try_from(days).expect("a few days");
+            let inside = now - days * DAY + 12 * HOUR;
+            let outside = now - days * DAY - HOUR;
+            assert_eq!(
+                kept(&[inside, outside, now], now, &grid(window)),
+                vec![true, false, true],
+                "{days} days"
+            );
+        }
+    }
 
     /// Midnight UTC of 2026-12-20, in seconds since 1970.
     const MIDNIGHT: i64 = 1_797_724_800;

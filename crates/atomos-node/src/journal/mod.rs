@@ -9,7 +9,8 @@
 //! **The journal is the buffer.** Nothing is copied aside while the
 //! receiver is away: the entries wait in journald's files, and are read
 //! again from the cursor once it is back. What a
-//! machine keeps of its journal -- the days `journal.keep` says, journald's
+//! machine keeps of its journal -- the security evidence's days, which the
+//! project's `retention` says (decision 0160), journald's
 //! share of the pool, 64 MiB in memory -- is how long an outage can last
 //! before journald removes an entry nobody shipped; that loss is counted
 //! and said ([`Batch::lost`]), never silent.

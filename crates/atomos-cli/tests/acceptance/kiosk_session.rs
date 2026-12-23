@@ -110,7 +110,6 @@ fn configuration() -> String {
          '--override=colors.background={red:02x}{green:02x}{blue:02x}', --, /usr/bin/sleep, \
          infinity]\n  display: graphical\n  administrator_key: {key}\n  blank_after: {blank}\n\
          target: installation\n\
-         journal: {{ keep: 90d }}\n\
          sleep: allowed\n\
          {ROOT_OVER_SSH}"
     )

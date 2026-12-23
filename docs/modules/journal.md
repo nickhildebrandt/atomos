@@ -6,44 +6,54 @@ Everything an atomos machine runs logs to the journal — atomos's own services,
 every service a module enables, the kernel, everything — and nothing keeps a log
 file of its own beside it. That is the owner's rule (2026-10-17), and no field
 turns it off. This module decides where journald keeps what it is told and for
-how long: on the first pool, in a dataset of its own, where the machine has a
+how long: for the security evidence's period of the project's `retention`
+(decision 0160), on the first pool, in a dataset of its own, where the machine has a
 pool; in memory, at most 64 MiB, where it has none. Nothing is forwarded to a
 syslog daemon, because there is none, and a build that would bring one — or
 `logrotate` — stops.
 
 ## Parameters
 
+A machine's file has no `journal` block; one written is refused at its line
+(decision 0160). The journal is security evidence, and how long it keeps an
+entry is that class's period, which the project's file writes once for
+every machine of it:
+
 ```
-journal:
-  keep: 90d       # how long an entry is kept; a whole number of days
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 ```
 
 | Field | Type | Default | What it means |
 | --- | --- | --- | --- |
-| `keep` | days, `1d` to `3650d` | a choice, written on every machine; `90d` recommended | Entries older than this are removed, in memory as on the pool, by the clock as the time service set it ([kept for its days](#kept-for-its-days)) |
+| `retention.security_evidence` (project) | days, `1d` to `3650d` | a choice, written in every project; the class's recommendation | Entries older than this are removed, in memory as on the pool, by the clock as the time service set it ([kept for its days](#kept-for-its-days)) |
 
 How much the journal takes is no field (decision 0100): journald's own bound,
 a tenth of the pool that holds the state, at most 4 GiB, always 15 % of it
 free; in memory, at most 64 MiB.
 
-Ninety days because the BSI's minimum standard for logging and detection (2.1,
-November 2024) names that period: long enough to look back at an attack found
-weeks after it began, and what the journal knows about people — addresses,
-account names — is kept no longer than that unless somebody decides otherwise
-for the law they operate under.
+The journal is security evidence (decision 0160), and keeps an entry for that
+class's period: long enough to look back at an attack found weeks after it
+began, and what the journal knows about people — addresses, account names —
+is kept no longer than that unless the project's `retention` says otherwise
+for the law, or the works agreement, it operates under. The classes, their
+recommended periods with their sources and the works council's part are the
+manual's [retention](../../manual/src/concepts/retention.md).
 
 | What decides | What follows |
 | --- | --- |
 | A pool in `pools` | The journal on the first pool, in the dataset `<pool>/atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent` |
 | No pool | `Storage=volatile`: in memory, lost at every boot |
-| Every machine | `RuntimeMaxUse=64M`; `Compress=yes`; `ForwardToSyslog=no`; `SplitMode=uid` ([who reads it](#who-reads-the-journal)); `Seal=no` ([not sealed](#not-sealed-not-tamper-evident)); `MaxRetentionSec=0`, `MaxFileSec=` a tenth of `journal.keep` at most a month, and `atomos-time-retain-journal.service` hourly from its timer ([kept for its days](#kept-for-its-days)) |
+| Every machine | `RuntimeMaxUse=64M`; `Compress=yes`; `ForwardToSyslog=no`; `SplitMode=uid` ([who reads it](#who-reads-the-journal)); `Seal=no` ([not sealed](#not-sealed-not-tamper-evident)); `MaxRetentionSec=0`, `MaxFileSec=` a tenth of `retention.security_evidence` at most a month, and `atomos-time-retain-journal.service` hourly from its timer ([kept for its days](#kept-for-its-days)) |
 
 The build says which, among the decisions at the end of every build:
 
 ```
-journal      kept on the pool system, 90 days,   because it is the first pool, and the journal has a
-             a tenth of the pool at most          dataset of its own there; the 90 days are atomos's
-                                                  own, as `journal.keep` is not written
+journal      kept on the pool system, a tenth of   because it is the pool that holds the machine's
+             it at most, 90 days                  state, and the journal has a dataset of its own
+                                                  there, which atomos's standard bounds; the journal
+                                                  is security evidence, and the project's
+                                                  `retention.security_evidence` says 90 days
 ```
 
 ## Who reads the journal
@@ -101,7 +111,7 @@ explains the principle and what holds until then.
 
 ## Kept for its days
 
-`journal.keep` is kept by `atomos-time retain-journal`, not by journald
+`retention.security_evidence` is kept by `atomos-time retain-journal`, not by journald
 ([decision 0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)).
 journald judges an archive's age by its oldest entry's stamp, which a clock
 that started wrong -- a dead battery, a clock systemd raised only to its
@@ -217,7 +227,7 @@ What was decided:
 | Security | Nothing forwarded to syslog | There is no syslog daemon and none may be installed (§12d); CIS 6.1.1.1.4 |
 | Security | The pool's dataset `noexec`, `nodev`, `nosuid`, its mount point atomos's | Nothing in the journal is run, and nobody mounts over it |
 | Security | The journal's files as systemd's own rules make them: readable by `root`, `adm` and `systemd-journal`, and a person's own file on a pool by that person too (`SplitMode=uid`, Q-557) | CIS 6.1.1.1.2 asks for exactly that, and atomos changes nothing of it |
-| Security | `keep` a choice written on every machine, ninety days the recommendation (decision 0100) | Long enough to look back at an attack found weeks later; what the journal knows about people is not kept longer than the file says |
+| Security | `retention.security_evidence` a choice written in every project, the security evidence's recommendation (decisions 0100, 0160) | Long enough to look back at an attack found weeks later; what the journal knows about people is not kept longer than the project says |
 | Stability | At most 64 MiB in memory; on a pool journald's share, 15 % always free | A machine never runs out of memory or of its pool for its own log; CIS 6.1.1.1.3 leaves the numbers to the site, and these are atomos's |
 | Stability | The journal's dataset keeps room of its own, a ZFS `reservation` of a tenth of the pool at most 4 GiB ([storage](storage.md), Q-287) | A pool another writer filled once left journald unable to make a new file, and the rest of the boot unkept; now the journal's share is the journal's |
 | Stability | Kept on the first pool where there is one, in memory where not | CIS 6.1.1.1.5 asks for persistent storage; a machine without a pool has nowhere persistent, and says so in its summary |
@@ -271,14 +281,14 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 
 | Assertion | Why it is there |
 | --- | --- |
-| Without a pool: `Storage=volatile`, `RuntimeMaxUse=64M`, `Compress=yes`, `MaxRetentionSec=0`, `MaxFileSec=777600s`, `SystemMaxFiles=1100`, `RuntimeMaxFiles=1100`, and no mount; the retention's unit and timer, `atomos-time retain-journal 90 unsettable /run/log/journal`; with a pool, the pool's directory required and memory's `-` optional; `MaxFileSec=` and `SystemMaxFiles=` at a day, a week, 304, 305 and 3650 days; the keeper `steered` on a machine whose clock the time service sets, `unsettable` on one nothing can set; the steerer's unit the retention reads is the time module's (`crates/atomos-modules/tests/journal.rs`) | Memory, bounded, ninety days by the clock as set; a file per tenth of the days |
+| Without a pool: `Storage=volatile`, `RuntimeMaxUse=64M`, `Compress=yes`, `MaxRetentionSec=0`, `MaxFileSec=777600s`, `SystemMaxFiles=1100`, `RuntimeMaxFiles=1100`, and no mount; the retention's unit and timer, `atomos-time retain-journal 90 unsettable /run/log/journal`; with a pool, the pool's directory required and memory's `-` optional; `MaxFileSec=` and `SystemMaxFiles=` at a day, a week, 304, 305 and 3650 days; the keeper `steered` on a machine whose clock the time service sets, `unsettable` on one nothing can set; the steerer's unit the retention reads is the time module's (`crates/atomos-modules/tests/journal.rs`) | Memory, bounded, for the security evidence's period by the clock as set; a file per tenth of the days |
 | `atomos_time::retention` and `tests/retention.rs`: journal files journald's format holds (a boot set right, a boot a year behind stepped forward 253 days, a boot nothing set and one set after it in one file, written by systemd-journal-remote with their stamps, `atomos_testkit::stepped`; journald's own) -- the boot a year behind kept ten minutes after its step, removed two days after; each file dated by its newest entry (a file begun by a boot never set kept by its newest of a set boot); a boot never set dated by the first record that follows it in its sequence, never by one in another sequence or before it, and never earlier than written (property); such a file with none after it, or stamped after the set clock, held and named with its bytes, exit 4, also where no running boot is named; an active file of an earlier boot past its days named and kept, the running boot's own not; the running boot taken from the last directory holding a `system.journal`, none where it cannot be read; exactly the archives older than the days removed (property); a line of another unit saying a step no record; a step recorded in one of journald's directories dating the boot's beginning archived in the other; the state after a step dating the boot where the step's line was lost; a suspend dating an entry later, never earlier; an unreadable file never dated by its name -- kept where it could not be opened, under either dating, and where damaged dated only by the first record after the next file of its kind (unit partition and property, never early); the moment judged by read only after the clock is known set, and nothing removed where the clock was stepped either way since the judgement (slewed, the round goes on; property: every step beyond a slew seen); a boot recorded set judged however long the kernel has not called its clock synchronised; a clock not set holding everything and naming what its stamps would remove, with room, bound and what to do; the running boot's setting said, stepped or found right; a required directory missing warned of; a file unread said and kept; boundary at exactly the days kept; dating of entries before, in the window after and after a step's record, forward and back (properties for any step) | The days kept, by the clock as set; what cannot be judged held and said |
 | The QEMU tests `a_machine_started_with_its_clock_a_year_behind_is_stepped_forward_once_and_slewed_after` and `..._days_ahead_is_stepped_back_once_...`: after the step the journal still begins with the boot's first line, the kernel's; journald's `MaxRetentionSec=` is 0, `MaxFileSec=` nine days, and the retention's timer active; the journal of a boot the time service set on 2026-12-01 (`atomos_testkit::stepped::SET`, journald's format, its record in it) put in the journal's directory is kept by the build's unit, its timer stopped meanwhile and started after, its days changed by a drop-in in `/run`, told as many days as it is old and thirty more, and removed -- alone, said -- by it told a day; that run says the running boot's clock was stepped by the steerer's step and ends `success`, as does the unit as built; `journalctl --verify` passes after it; the journal's files with their bytes kept as evidence | The record of a step survives it, on the machine as built, removed by the unit in its own sandbox |
 | With a pool: `Storage=persistent`, the mount of `atomos-journal` from the first pool's label at `/var/log/journal`, `nodev,nosuid,noexec` | The first pool, and nothing run from it |
-| `keep` and the bound in memory are written as journald reads them | `64MiB` is `64M` to journald |
+| The evidence's period and the bound in memory are written as journald reads them | `64MiB` is `64M` to journald |
 | `/etc/systemd/journald.conf.d/syslog.conf` says `ForwardToSyslog=no` | Debian's file of that name is taken the place of, not changed |
 | The first pool holds the dataset, the second does not | Made where the pool is made |
-| `keep` that is not days, `size` (removed: journald's share is the standard's bound, decision 0100), a mount over `/var/log/journal` are refused | Each says what it would have taken |
+| A machine's `journal` block, `keep` or `size` (removed: the project's `retention` says the period, decision 0160, and journald's share is the standard's bound, decision 0100), a period that is not whole days, a mount over `/var/log/journal` are refused | Each says what it would have taken |
 | An installed log daemon or `logrotate` stops the build, naming what depends on it; one removed, recommended or suggested does not | The rule, and nothing a package merely mentions |
 | After a real install, `dpkg.log` and `alternatives.log` are links to `/dev/null`, `wtmp`, `btmp` and `lastlog` are gone, and nothing under `/var/log` is a file no package ships | The package step keeps to the rule |
 | A machine with a pool: `SplitMode=uid` and `Seal=no` under their comments (`crates/atomos-modules/tests/journal.rs`) | Each person reads their own entries (Q-557); nothing sealed, said rather than inherited (Q-439 as amended) |
@@ -309,7 +319,7 @@ reservation keeps its room, so `journal:boot_kept` holds after it — journald
 wrote the boot to the pool throughout.
 
 Stopped short of, on purpose: journald does not say how long it keeps anything,
-and waiting ninety days is not a test; and the limit it does say is the smaller
+and waiting out the security evidence's period is not a test; and the limit it does say is the smaller
 of the one it was given and what the filesystem leaves, so on a machine with
 little memory it reports less than 64 MiB — which is the bound, and not the
 number it was told. Both are asked of systemd's own view of the configuration
@@ -375,15 +385,17 @@ person only on a disk.
 ## Example
 
 The smallest configuration there is: no pool, so the journal is in memory for
-the boot, 64 MiB at most, ninety days for a machine that runs that long.
+the boot, 64 MiB at most, for the security evidence's period on a machine that
+runs that long.
 
 ```yaml
 # kiosk01.atomos.yaml
 description: Display in the entrance hall
 ```
 
-A machine with a pool: the journal on `system`, kept a year, and never more than
-4 GiB of it.
+A machine with a pool: the journal on `system`, kept for the security
+evidence's period of its project's `retention`, and never more than 4 GiB of
+it.
 
 ```yaml
 # archive.atomos.yaml
@@ -393,8 +405,6 @@ pools:
     datasets:
       - name: srv
         path: /srv
-journal:
-  keep: 365d
 
 acknowledge:
   - warning: data-without-backup

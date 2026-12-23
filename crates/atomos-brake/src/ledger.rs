@@ -49,6 +49,15 @@
 //! last decision of a statement still blocked, and the publish of the
 //! version that runs, are carried forward first (`carried`), never counted
 //! again -- so that waiting is no release, even past compaction.
+//!
+//! **Security evidence.** Its entries are of that retention class (decision
+//! 0160: the ledgers' records, `DataKind::LedgerRecords` in atomos-config).
+//! What it keeps is set by compaction alone, not by the class's period of
+//! the project: at least its last [`KEPT`] entries however old they are,
+//! and beyond them none older than a day. Both depart from the class's one
+//! period; the block 02-brakeledger ends that, keeping the brake's
+//! decisions as leaves of an atomos-ledger log for the evidence's period by
+//! authenticated time (the coordinator's ruling of 2026-12-23).
 
 use std::fmt::Write as _;
 

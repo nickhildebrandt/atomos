@@ -1,0 +1,4 @@
+atomos.project.yaml:12:13: dashboards.window: the dashboard "flows" reads flow records back 30 days, and personal detail is kept 7 days (decision 0160)
+  expected: at most 7d, the period of personal detail
+  found:    30d
+  read no further back than personal detail is kept, or keep it longer in the project's `retention` (retention-outlived)

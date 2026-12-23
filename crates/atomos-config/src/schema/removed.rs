@@ -16,8 +16,8 @@
 //! a key nobody knows that is near a removed key its block refuses says that
 //! key's refusal too ([`meant`]). A removal is a key of the blocks that
 //! refuse it alone: a block that takes the same word as a key of its own --
-//! the project's cache its `size`, as the journal's `size` is removed -- is
-//! told apart by the keys a refusing block takes beside it
+//! the project's `backup` its `every`, as the dynamic DNS's `every` is
+//! removed -- is told apart by the keys a refusing block takes beside it
 //! ([`Removal::BESIDE`]), and `docs/schema/fields.md` holds each row of a
 //! removal's path to its kind, a test reading it.
 
@@ -48,7 +48,7 @@ pub trait Removal {
 pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<Postgres>(),
     Refusal::of::<ClientGroups>(),
-    Refusal::of::<JournalSize>(),
+    Refusal::of::<Journal>(),
     Refusal::of::<DyndnsEvery>(),
     Refusal::of::<UseOfFeeds>(),
     Refusal::of::<FeedsKey>(),
@@ -188,20 +188,24 @@ impl Removal for ClientGroups {
     ];
 }
 
-/// `journal.size`, how much of its pool the journal may take: removed on
-/// 2026-12-17 (Q-518, decision 0100). A bound of atomos's standard -- a
-/// tenth of the pool, at most 4 GiB -- not a policy; written, it could keep
-/// fewer days than `journal.keep` says, in silence.
+/// `journal`, the machine's block of how long its journal keeps (`keep`)
+/// and how much of its pool it takes (`size`): removed on 2026-12-23
+/// (decision 0160, Q-562). The journal is security evidence, kept for that
+/// class's period, which the project's `retention` writes once for every
+/// machine (the owner's answer of 2026-12-22 to evening item 15.3: what is
+/// global stands in the project); its share of the pool is atomos's
+/// standard (Q-518). Nothing is left for the machine's file to say.
 #[derive(Debug, Clone, Copy)]
-pub enum JournalSize {}
+pub enum Journal {}
 
-impl Removal for JournalSize {
-    const KEY: &'static str = "size";
-    const WHY: &'static str = "journal.size is no key any more: how much of its pool the \
-         journal takes is a bound of atomos's standard, a tenth of the pool and at most 4 GiB, \
-         and `journal.keep` alone says how long it keeps (Q-518, decision 0100). Take it out";
-    const BESIDE: &'static [&'static str] = &["keep"];
-    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "journal.size")];
+impl Removal for Journal {
+    const KEY: &'static str = "journal";
+    const WHY: &'static str = "journal is no key of a machine's file any more: the journal is \
+         security evidence, kept for the period the project's `retention` writes once for every \
+         machine -- `retention: { security_evidence: 90d }` in atomos.project.yaml (decision \
+         0160) -- and how much of its pool it takes is atomos's standard, a tenth of the pool and \
+         at most 4 GiB (Q-518). Take it out";
+    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "journal")];
 }
 
 /// `dyndns.every`, how often the public address is asked: removed on

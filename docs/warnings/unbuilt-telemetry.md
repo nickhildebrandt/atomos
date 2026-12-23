@@ -19,8 +19,8 @@ opens at boot ([`telemetry`](../modules/telemetry.md)); a machine with no
 vault has nowhere to keep it. A class's devices would share one certificate
 between them, and one device stolen would give it away for every other;
 what ends that is the device key each machine's TPM makes for itself
-(roadmap M18.10). Until then the machine keeps its journal as
-`journal.keep` says and ships none of it, and a receiver that hears from
+(roadmap M18.10). Until then the machine keeps its journal for the
+project's `retention.security_evidence` and ships none of it, and a receiver that hears from
 every machine but this one is a decision made silently unless it is said.
 
 ## What to do

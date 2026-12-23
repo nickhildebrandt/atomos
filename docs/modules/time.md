@@ -41,7 +41,7 @@ registrable domain is its operator. `atomos-time wait` is how a unit that
 judges by the clock asks the kernel whether it is set -- the updater's
 among them ([updates](updates.md)).
 And on every machine the [journal](journal.md) module runs `atomos-time
-retain-journal` hourly, which keeps the journal for `journal.keep` days by
+retain-journal` hourly, which keeps the journal for `retention.security_evidence` days by
 the clock as the steerer set it: the steerer's own lines of its steps,
 `atomos-time: the clock stepped by N nanoseconds`, date what journald
 stamped before them ([decision

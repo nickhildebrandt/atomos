@@ -14,13 +14,13 @@ and why -- or, where nothing is recommended, what each answer costs --
 and the command that writes it:
 
 ```text
-error[choice-not-written]: gw01.atomos.yaml: `journal.keep` is not written
+error[choice-not-written]: gw01.atomos.yaml: `keyboard` is not written
   --> gw01.atomos.yaml, after line 14
    |
-   | journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+   | keyboard: us  # the console's layout, for a passphrase typed at boot
    |
-   = every choice is written where it applies (rules.md, D7); 90d is recommended: ...
-   = or run, once the assistant is built (M3.61): atomos machine set gw01 journal.keep=90d
+   = every choice is written where it applies (rules.md, D7); us is recommended: ...
+   = or run, once the assistant is built (M3.61): atomos machine set gw01 keyboard=us
 ```
 
 Where a choice applies is itself a consequence of the files: `file_cache`

@@ -409,6 +409,11 @@ entries! {
     /// repetition, with no bearing on security, reliability or correctness.
     TEST_REPEATS_A_CLAIM = "test-repeats-a-claim", Sense, Information, Configuration, None,
         "A test asks exactly what a claim atomos derives asks";
+    /// A consumer that reads a kind of data further back than its class's
+    /// period keeps it (decision 0160): it would read what is no longer
+    /// there, or keep it past what the project agreed.
+    RETENTION_OUTLIVED = "retention-outlived", Sense, Refused, Configuration, None,
+        "A consumer reads data further back than its class keeps it";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never
