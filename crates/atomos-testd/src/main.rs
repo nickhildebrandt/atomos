@@ -107,10 +107,10 @@ mod written;
 
 use std::process::ExitCode;
 
+use atomos_monotonic::Monotonic;
 use atomos_test_world::answer::THE_ATTACK_ROUND;
 
 use self::fixtures::ask;
-use self::settling::Monotonic;
 
 /// Where the build puts the claims.
 const CLAIMS: &str = "/usr/lib/atomos/expectations";
@@ -626,7 +626,7 @@ const NOTHING_ASKED: &str =
 fn first_round(
     claims: &[claim::Claim],
     (unreadable, failing, attacking, unasked): (&[claim::Unreadable], &str, bool, bool),
-    clock: &impl settling::Clock,
+    clock: &impl atomos_monotonic::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
@@ -661,7 +661,7 @@ fn first_round(
 fn round(
     claims: &[claim::Claim],
     (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
-    clock: &impl settling::Clock,
+    clock: &impl atomos_monotonic::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
@@ -977,9 +977,10 @@ fn answering_told(arguments: &[String]) -> Option<(std::net::Ipv4Addr, String, C
 mod tests {
     use std::cell::RefCell;
 
+    use atomos_monotonic::{Clock as _, Moved};
+
     use crate::answer::Answer;
-    use crate::settling::tests::Moved;
-    use crate::settling::{Clock as _, DAEMON_PAUSE, SETTLING};
+    use crate::settling::{DAEMON_PAUSE, SETTLING};
 
     /// Verifies: M3.152 (decision 0277 §3). Technique: partition -- each act
     /// of a test's step, one refused, a mark the journal cannot give, and a
