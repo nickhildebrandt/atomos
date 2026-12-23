@@ -455,7 +455,7 @@ fn a_caller_that_ends_while_it_is_identified_is_refused() {
         let mut connection = Connection::open(address, PATIENCE).expect("the bus");
         let call = Message::method_call(interface::PATH, interface::OPEN)
             .and_then(|call| call.with_interface(interface::INTERFACE))
-            .and_then(|call| call.with_destination(interface::NAME))
+            .and_then(|call| call.with_destination(interface::NAME.word()))
             .and_then(|call| call.with_body(vec![dictionary(Vec::new())]))
             .expect("a call");
         let _ = connection.call(&call, PATIENCE);
@@ -757,7 +757,7 @@ fn a_call_that_comes_while_a_shell_starts_is_answered_after_it() {
         let mut client = Connection::open(&address, PATIENCE).expect("a second client");
         let call = Message::method_call(interface::PATH, interface::INSPECT)
             .and_then(|call| call.with_interface(interface::INTERFACE))
-            .and_then(|call| call.with_destination(interface::NAME))
+            .and_then(|call| call.with_destination(interface::NAME.word()))
             .and_then(|call| call.with_body(vec![shell::unit_name([1; 16]).into()]))
             .expect("a call");
         client
@@ -838,7 +838,7 @@ fn what_is_no_method_of_the_service_s_is_refused_and_signals_are_passed_over() {
     );
     let elsewhere = Message::method_call("/elsewhere", interface::OPEN)
         .and_then(|call| call.with_interface(interface::INTERFACE))
-        .and_then(|call| call.with_destination(interface::NAME))
+        .and_then(|call| call.with_destination(interface::NAME.word()))
         .expect("a call");
     let refused = world
         .client
@@ -850,12 +850,12 @@ fn what_is_no_method_of_the_service_s_is_refused_and_signals_are_passed_over() {
     // A signal to the service, and a call that wants no answer, get none;
     // the next call is answered as before.
     let signal = Message::signal(interface::PATH, interface::INTERFACE, "Ping")
-        .and_then(|signal| signal.with_destination(interface::NAME))
+        .and_then(|signal| signal.with_destination(interface::NAME.word()))
         .expect("a signal");
     world.client.send(&signal, PATIENCE).expect("sent");
     let quiet = Message::method_call(interface::PATH, interface::INSPECT)
         .and_then(|call| call.with_interface(interface::INTERFACE))
-        .and_then(|call| call.with_destination(interface::NAME))
+        .and_then(|call| call.with_destination(interface::NAME.word()))
         .and_then(|call| call.with_body(vec![shell::unit_name([3; 16]).into()]))
         .map(|call| call.with_flags(Flags::NO_REPLY_EXPECTED))
         .expect("a call");
@@ -928,7 +928,7 @@ fn a_shell_s_end_another_sender_says_is_not_taken() {
     terminal.showing("waiting");
     let service_name = world
         .client
-        .name_owner(interface::NAME, PATIENCE)
+        .name_owner(interface::NAME.word(), PATIENCE)
         .expect("asked")
         .expect("an owner")
         .to_string();
@@ -1076,7 +1076,7 @@ fn a_ping_is_answered_whoever_calls() {
     );
     let ping = Message::method_call("/", interface::PING)
         .and_then(|call| call.with_interface(interface::PEER))
-        .and_then(|call| call.with_destination(interface::NAME))
+        .and_then(|call| call.with_destination(interface::NAME.word()))
         .expect("a call");
     let answer = world.client.call(&ping, PATIENCE).expect("answered");
     assert_eq!(answer.body().expect("a body"), []);

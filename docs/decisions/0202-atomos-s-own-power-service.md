@@ -3,6 +3,11 @@
 **Date:** 2026-12-21
 **Status:** accepted
 
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the interface, now `de.ts13.atomos.Power`, its errors and its socket's name -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
+
 ## Context
 
 The owner decided on 2026-12-20 (Q-631, P-5 to P-8) that power management is thorough where it matters -- laptops and mobile devices first, then desktops, then servers -- and driven by what the hardware has, never by a machine's role:
@@ -73,7 +78,7 @@ How the rows are made:
   - The batteries are one: their energies summed, as UPower's composite. A device's battery (`POWER_SUPPLY_SCOPE=Device`) does not count.
   - The machine is on battery only where a battery discharges and no supply from outside is on line, as UPower decides: a battery charging behind a charger the kernel does not list (some USB-C ones) says mains.
 
-**The interface** is `org.atomos.Power` over Varlink (decision 0136), at `/run/atomos-power/org.atomos.Power`.
+**The interface** is `de.ts13.atomos.Power` over Varlink (decision 0136), at `/run/atomos-power/de.ts13.atomos.Power`.
 
 - `GetState` and `Subscribe` give the profile in force and the chosen one, the profiles offered, the holds with their applications and reasons (not their users, which ppd does not show either), `lowBattery`, what holds performance back (`lap-detected`, `high-operating-temperature`), the supply, and every setting of the row in force that did not read back as written.
 - `SetProfile` makes a choice. `HoldProfile` places a hold.
@@ -91,7 +96,7 @@ How the rows are made:
   - What it sends meanwhile is held, up to four messages' length (`AHEAD` of `atomos-varlink`); past that the connection is ended.
   - A subscriber that far behind is cut off.
 
-**No `org.freedesktop.UPower.PowerProfiles`.** Its consumers on Debian are GNOME's shell, settings daemon and Settings, which the atomos Desktop replaces, and unconfined GIO. The portal front end (M22.10) serves `PowerProfileMonitor` from `org.atomos.Power`.
+**No `org.freedesktop.UPower.PowerProfiles`.** Its consumers on Debian are GNOME's shell, settings daemon and Settings, which the atomos Desktop replaces, and unconfined GIO. The portal front end (M22.10) serves `PowerProfileMonitor` from `de.ts13.atomos.Power`.
 
 **Servers.** A server's processor offers what a laptop's does, and gets the same rows once someone chooses or holds a profile; until then its defaults stand. No caps, no BMC setpoints, no budgets (Q-631).
 

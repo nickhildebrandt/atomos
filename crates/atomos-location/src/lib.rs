@@ -13,7 +13,7 @@
 //! - [`ranking`]: which source a position comes from.
 //! - [`coarsening`]: an approximate position, as no averaging undoes it.
 //! - [`settings`]: what the build tells the service.
-//! - [`interface`]: `org.atomos.Location`, the Varlink interface the
+//! - [`interface`]: `de.ts13.atomos.Location`, the Varlink interface the
 //!   desktop's portal and shell call.
 //! - [`service`]: the sessions, the uses and the lookups, decided.
 //! - [`asking`]: a lookup asked over HTTPS.

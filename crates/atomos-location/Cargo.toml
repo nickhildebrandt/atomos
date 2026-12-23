@@ -20,6 +20,9 @@ atomos-https = { workspace = true }
 # A line for the journal, at its priority, and a failure to accept a
 # connection waited out.
 atomos-journal = { workspace = true }
+# Its interface's name, its socket's and its errors', built from atomos's
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # Who may call, judged by the peer's pidfd: a logged-in person's process in
 # a unit the settings name (rulebook R22.35, decision 0216).
 atomos-peer = { workspace = true }
@@ -30,7 +33,7 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number the wait fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
-# Its interface, org.atomos.Location, on atomos's own Varlink (one protocol
+# Its interface, de.ts13.atomos.Location, on atomos's own Varlink (one protocol
 # for the system layer, the owner, 2026-12-20).
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).

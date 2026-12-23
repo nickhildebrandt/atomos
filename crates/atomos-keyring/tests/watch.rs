@@ -20,6 +20,7 @@ use atomos_keyring::credentials::Table;
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::watch::Watch;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_secret::SecretBox;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
@@ -93,7 +94,11 @@ fn systemd(bus: &Bus, restarted: mpsc::Sender<(String, String)>) {
         // Replacing whoever holds it, and not queued: the primary owner.
         assert_eq!(
             connection
-                .request_name("org.freedesktop.systemd1", 2 | 4, PATIENCE)
+                .request_name(
+                    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1"),
+                    2 | 4,
+                    PATIENCE,
+                )
                 .expect("the name"),
             1
         );

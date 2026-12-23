@@ -13,7 +13,7 @@
 //! and links nothing of the session's.
 //!
 //! The protocol is Varlink (decision 0136), interface
-//! `org.atomos.SearchFeed` (`data/org.atomos.SearchFeed.varlink`): one
+//! `de.ts13.atomos.SearchFeed` (`data/de.ts13.atomos.SearchFeed.varlink`): one
 //! call, `Grant`, the home its one descriptor, answered with the datasets
 //! beneath the home that are marked with it or with a typed refusal
 //! ([`grant`]); asked with `upgrade`, the connection then carries the
@@ -40,22 +40,34 @@ use std::time::Duration;
 
 use atomos_syscall::fs::fanotify::{self, EventFlags, InitFlags};
 use atomos_syscall_process::Errno;
+use atomos_varlink::service::Interface;
 
 pub mod client;
 pub mod grant;
 pub mod service;
 
 /// The socket the feed's service listens on, as its socket unit names it.
-pub const SOCKET: &str = "/run/atomos-search/feed";
+pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-search-feed", "SearchFeed");
+
+/// The interface: its name, atomos's own (decision 0319), and its
+/// description, which declares it.
+pub const DEFINITION: Interface = Interface::new(
+    atomos_namespace::name!("SearchFeed"),
+    include_str!(concat!(
+        "../data/",
+        atomos_namespace::reverse_domain!("SearchFeed"),
+        ".varlink"
+    )),
+);
 
 /// The interface's name.
-pub const INTERFACE: &str = "org.atomos.SearchFeed";
+pub const INTERFACE: &str = DEFINITION.name().word();
 
 /// The interface's description, as `varlinkctl introspect` shows it.
-pub const DESCRIPTION: &str = include_str!("../data/org.atomos.SearchFeed.varlink");
+pub const DESCRIPTION: &str = DEFINITION.description();
 
 /// The one method's name, whole.
-pub const GRANT: &str = "org.atomos.SearchFeed.Grant";
+pub const GRANT: &str = atomos_namespace::reverse_domain!("SearchFeed", "Grant");
 
 /// The longest Varlink message either side takes: a call without
 /// parameters, a reply that names the datasets beneath a home.

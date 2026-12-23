@@ -6,6 +6,11 @@ brief named the direction, Q-533 logs it) · **Measured by:**
 [the prober](../boot/testd.md#the-worlds-clock), [the long
 run](../planning/the-long-run.md)
 
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the clock's port, now `de.ts13.atomos.clock` -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
+
 ## Context
 
 The long run boots the router on QEMU's virtual clock (`-icount
@@ -32,7 +37,7 @@ machine's hypervisor at every moment it is needed.**
    time is the host's real-time clock less that, read anew at every request:
    the host's time at the machine's start plus the machine's time since. The
    harness asks the machine's own monitor socket (`atomos_qemu::monitor::
-   behind`) and answers on a port of the prober's, `org.atomos.clock`, a
+   behind`) and answers on a port of the prober's, `de.ts13.atomos.clock`, a
    numbered question `now <n>` with `<n>` and the nanoseconds since the
    epoch (`atomos-cli`'s `testing::timekeeping`). The number tells a late
    answer -- to a question the prober gave up on -- from the one it awaits,

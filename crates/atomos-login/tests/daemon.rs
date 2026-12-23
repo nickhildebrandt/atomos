@@ -57,14 +57,14 @@ fn the_right_password_starts_the_session_of_that_person_only() {
     // Asked before anybody is authenticated: refused.
     assert_eq!(
         greeter.refused("StartSession", &json!({})),
-        "io.atomos.Login.NotAuthenticated"
+        "de.ts13.atomos.Login.NotAuthenticated"
     );
     let asked = step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(asked["prompt"]["style"], "secret");
     // Not yet answered: no session.
     assert_eq!(
         greeter.refused("StartSession", &json!({})),
-        "io.atomos.Login.NotAuthenticated"
+        "de.ts13.atomos.Login.NotAuthenticated"
     );
     let done = step(greeter.call("Answer", &json!({"answer": "right"})));
     assert_eq!(done, json!({"notes": []}));
@@ -73,7 +73,7 @@ fn the_right_password_starts_the_session_of_that_person_only() {
     // Once: a second start needs a second authentication.
     assert_eq!(
         greeter.refused("StartSession", &json!({})),
-        "io.atomos.Login.NotAuthenticated"
+        "de.ts13.atomos.Login.NotAuthenticated"
     );
     assert_eq!(bed.attempts(), "");
 }
@@ -86,13 +86,13 @@ fn a_wrong_password_fails_counts_and_starts_nothing() {
     assert_eq!(
         greeter.call("Answer", &json!({"answer": "wrong"})),
         Err((
-            "io.atomos.Login.AuthenticationFailed".to_owned(),
+            "de.ts13.atomos.Login.AuthenticationFailed".to_owned(),
             json!({"notes": []})
         ))
     );
     assert_eq!(
         greeter.refused("StartSession", &json!({})),
-        "io.atomos.Login.NotAuthenticated"
+        "de.ts13.atomos.Login.NotAuthenticated"
     );
     assert!(bed.started.accounts.lock().expect("held").is_empty());
     assert_eq!(bed.attempts(), format!("bob 1 {}\n", common::NOW));
@@ -104,7 +104,7 @@ fn wrong(client: &mut common::Client, account: &str, count: u32) {
         step(client.call("Begin", &json!({"account": account})));
         assert_eq!(
             client.refused("Answer", &json!({"answer": "wrong"})),
-            "io.atomos.Login.AuthenticationFailed"
+            "de.ts13.atomos.Login.AuthenticationFailed"
         );
     }
 }
@@ -119,14 +119,14 @@ fn five_failures_make_that_account_wait_and_no_other() {
     assert_eq!(
         greeter.call("Begin", &json!({"account": "alice"})),
         Err((
-            "io.atomos.Login.LockedOut".to_owned(),
+            "de.ts13.atomos.Login.LockedOut".to_owned(),
             json!({"seconds": FIRST_WAIT})
         ))
     );
     let mut lock = bed.connect(alice());
     assert_eq!(
         lock.refused("Begin", &json!({})),
-        "io.atomos.Login.LockedOut"
+        "de.ts13.atomos.Login.LockedOut"
     );
     // Bob is not held by her failures: nobody locks another out.
     step(greeter.call("Begin", &json!({"account": "bob"})));
@@ -166,7 +166,7 @@ fn the_greeter_the_lock_screen_and_root_count_against_one_account() {
         greeter.refused("Begin", &json!({"account": "alice"})),
         lock.refused("Begin", &json!({})),
     ] {
-        assert_eq!(refused, "io.atomos.Login.LockedOut");
+        assert_eq!(refused, "de.ts13.atomos.Login.LockedOut");
     }
     assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
 }
@@ -182,22 +182,22 @@ fn root_authenticates_any_person_and_starts_no_session() {
         // The program that asked opens its own session.
         assert_eq!(
             root.refused("StartSession", &json!({})),
-            "io.atomos.Login.NotPermitted"
+            "de.ts13.atomos.Login.NotPermitted"
         );
     }
     // It names a person; the list of people is the greeter's alone; an
     // account that is no person's is none.
     assert_eq!(
         root.refused("Begin", &json!({})),
-        "io.atomos.Login.NotPermitted"
+        "de.ts13.atomos.Login.NotPermitted"
     );
     assert_eq!(
         root.refused("ListPeople", &json!({})),
-        "io.atomos.Login.NotPermitted"
+        "de.ts13.atomos.Login.NotPermitted"
     );
     assert_eq!(
         root.refused("Begin", &json!({"account": "atomos-greeter"})),
-        "io.atomos.Login.NoSuchPerson"
+        "de.ts13.atomos.Login.NoSuchPerson"
     );
     assert!(bed.started.accounts.lock().expect("held").is_empty());
 }
@@ -247,7 +247,7 @@ fn a_right_password_on_the_list_of_compromised_passwords_is_said_to_be_changed()
     assert_eq!(
         lock.call("Answer", &json!({"answer": "wrong"})),
         Err((
-            "io.atomos.Login.AuthenticationFailed".to_owned(),
+            "de.ts13.atomos.Login.AuthenticationFailed".to_owned(),
             json!({"notes": []})
         ))
     );
@@ -263,11 +263,11 @@ fn an_authentication_given_up_spends_no_guess() {
     }
     assert_eq!(
         greeter.refused("Cancel", &json!({})),
-        "io.atomos.Login.NotAuthenticating"
+        "de.ts13.atomos.Login.NotAuthenticating"
     );
     assert_eq!(
         greeter.refused("Answer", &json!({"answer": "right"})),
-        "io.atomos.Login.NotAuthenticating"
+        "de.ts13.atomos.Login.NotAuthenticating"
     );
     // Begun again while one is under way, and on a connection that closes.
     for _ in 0..2 * FREE {
@@ -281,7 +281,7 @@ fn an_authentication_given_up_spends_no_guess() {
     assert_eq!(greeter.call("Cancel", &json!({})), Ok(json!({})));
     assert_eq!(
         greeter.refused("StartSession", &json!({})),
-        "io.atomos.Login.NotAuthenticated"
+        "de.ts13.atomos.Login.NotAuthenticated"
     );
     assert_eq!(bed.attempts(), "");
 }
@@ -292,11 +292,11 @@ fn a_lock_screen_authenticates_its_own_person_and_nobody_else() {
     let mut lock = bed.connect(alice());
     assert_eq!(
         lock.refused("ListPeople", &json!({})),
-        "io.atomos.Login.NotPermitted"
+        "de.ts13.atomos.Login.NotPermitted"
     );
     assert_eq!(
         lock.refused("Begin", &json!({"account": "bob"})),
-        "io.atomos.Login.NotPermitted"
+        "de.ts13.atomos.Login.NotPermitted"
     );
     step(lock.call("Begin", &json!({})));
     assert_eq!(
@@ -306,7 +306,7 @@ fn a_lock_screen_authenticates_its_own_person_and_nobody_else() {
     // Unlocked, not logged in: a lock screen starts no session.
     assert_eq!(
         lock.refused("StartSession", &json!({})),
-        "io.atomos.Login.NotPermitted"
+        "de.ts13.atomos.Login.NotPermitted"
     );
     step(lock.call("Begin", &json!({"account": "alice"})));
     lock.refused("Answer", &json!({"answer": "wrong"}));
@@ -319,13 +319,13 @@ fn the_greeter_names_a_person_of_this_machine() {
     let mut greeter = bed.connect(Caller::Greeter);
     assert_eq!(
         greeter.refused("Begin", &json!({})),
-        "io.atomos.Login.NotPermitted"
+        "de.ts13.atomos.Login.NotPermitted"
     );
     for account in ["root", "atomos-greeter", "mallory"] {
         assert_eq!(
             greeter.call("Begin", &json!({"account": account})),
             Err((
-                "io.atomos.Login.NoSuchPerson".to_owned(),
+                "de.ts13.atomos.Login.NoSuchPerson".to_owned(),
                 json!({"account": account})
             ))
         );
@@ -351,7 +351,7 @@ fn a_module_that_cannot_reach_what_it_needs_fails_closed_and_counts_nothing() {
     for _ in 0..2 * FREE {
         assert_eq!(
             greeter.refused("Begin", &json!({"account": "alice"})),
-            "io.atomos.Login.Unavailable"
+            "de.ts13.atomos.Login.Unavailable"
         );
     }
     assert_eq!(bed.attempts(), "");
@@ -367,7 +367,7 @@ fn an_expired_account_is_refused_without_a_guess_spent() {
     let mut greeter = bed.connect(Caller::Greeter);
     assert_eq!(
         greeter.refused("Begin", &json!({"account": "alice"})),
-        "io.atomos.Login.AuthenticationFailed"
+        "de.ts13.atomos.Login.AuthenticationFailed"
     );
     assert_eq!(bed.attempts(), "");
 }
@@ -397,7 +397,7 @@ fn a_module_that_takes_too_long_fails_closed() {
     let mut greeter = bed.connect(Caller::Greeter);
     assert_eq!(
         greeter.refused("Begin", &json!({"account": "alice"})),
-        "io.atomos.Login.Unavailable"
+        "de.ts13.atomos.Login.Unavailable"
     );
 }
 
@@ -412,7 +412,7 @@ fn an_answer_that_comes_too_late_fails_closed() {
     std::thread::sleep(Duration::from_secs(1));
     assert_eq!(
         greeter.refused("Answer", &json!({"answer": "right"})),
-        "io.atomos.Login.Unavailable"
+        "de.ts13.atomos.Login.Unavailable"
     );
     assert_eq!(bed.attempts(), "");
 }
@@ -428,7 +428,7 @@ fn a_session_systemd_did_not_take_is_said() {
     step(greeter.call("Answer", &json!({"answer": "right"})));
     assert_eq!(
         greeter.refused("StartSession", &json!({})),
-        "io.atomos.Login.SessionFailed"
+        "de.ts13.atomos.Login.SessionFailed"
     );
 }
 
@@ -444,7 +444,7 @@ fn a_guess_that_cannot_be_counted_is_not_made() {
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(
         greeter.refused("Answer", &json!({"answer": "right"})),
-        "io.atomos.Login.Unavailable"
+        "de.ts13.atomos.Login.Unavailable"
     );
     assert!(bed.started.accounts.lock().expect("held").is_empty());
 }
@@ -485,7 +485,7 @@ fn varlink_s_own_interface_is_answered() {
     );
     let description = raw(
         &mut greeter,
-        r#"{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"io.atomos.Login"}}"#,
+        r#"{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"de.ts13.atomos.Login"}}"#,
     );
     assert_eq!(
         description.expect("answered").expect("a description")["description"],
@@ -500,16 +500,19 @@ fn varlink_s_own_interface_is_answered() {
         "org.varlink.service.InterfaceNotFound"
     );
     // A call refused goes on; a oneway call is not answered.
-    let refused = raw(&mut greeter, r#"{"method":"io.atomos.Login.Nothing"}"#);
+    let refused = raw(&mut greeter, r#"{"method":"de.ts13.atomos.Login.Nothing"}"#);
     assert_eq!(
         refused.expect("answered").expect_err("refused").0,
         "org.varlink.service.MethodNotFound"
     );
-    greeter.send(b"{\"method\":\"io.atomos.Login.Cancel\",\"oneway\":true}\0");
+    greeter.send(b"{\"method\":\"de.ts13.atomos.Login.Cancel\",\"oneway\":true}\0");
     assert_eq!(
-        raw(&mut greeter, r#"{"method":"io.atomos.Login.ListPeople"}"#)
-            .expect("answered")
-            .expect("people")["people"][0]["account"],
+        raw(
+            &mut greeter,
+            r#"{"method":"de.ts13.atomos.Login.ListPeople"}"#
+        )
+        .expect("answered")
+        .expect("people")["people"][0]["account"],
         "alice"
     );
     // What is no call at all ends the connection.
@@ -541,7 +544,7 @@ fn no_more_transactions_run_than_the_most() {
     for _ in 0..=atomos_login::authentication::MOST_RUNNING {
         assert_eq!(
             greeter.refused("Begin", &json!({"account": "alice"})),
-            "io.atomos.Login.Unavailable"
+            "de.ts13.atomos.Login.Unavailable"
         );
     }
     // The last was not begun: as many run as the most, no more.
@@ -600,7 +603,7 @@ fn the_greeter_keeps_a_place_that_lock_screens_cannot_take() {
         // Answered: the connection is served.
         assert_eq!(
             lock.refused("ListPeople", &json!({})),
-            "io.atomos.Login.NotPermitted"
+            "de.ts13.atomos.Login.NotPermitted"
         );
         held.push(lock);
     }
@@ -632,7 +635,7 @@ fn a_verdict_that_never_comes_keeps_the_guess_counted() {
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(
         greeter.refused("Answer", &json!({"answer": "right"})),
-        "io.atomos.Login.Unavailable"
+        "de.ts13.atomos.Login.Unavailable"
     );
     assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
 }
@@ -716,11 +719,11 @@ fn an_expired_password_is_refused_and_spends_no_guess() {
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(
         greeter.refused("Answer", &json!({"answer": "right"})),
-        "io.atomos.Login.AuthenticationFailed"
+        "de.ts13.atomos.Login.AuthenticationFailed"
     );
     assert_eq!(
         greeter.refused("StartSession", &json!({})),
-        "io.atomos.Login.NotAuthenticated"
+        "de.ts13.atomos.Login.NotAuthenticated"
     );
     assert_eq!(bed.attempts(), "");
 }
@@ -735,11 +738,11 @@ fn an_answer_after_its_account_began_to_wait_is_refused() {
     // Begun before, answered after: the right password is not judged.
     assert_eq!(
         waiting.refused("Answer", &json!({"answer": "right"})),
-        "io.atomos.Login.LockedOut"
+        "de.ts13.atomos.Login.LockedOut"
     );
     assert_eq!(
         waiting.refused("StartSession", &json!({})),
-        "io.atomos.Login.NotAuthenticated"
+        "de.ts13.atomos.Login.NotAuthenticated"
     );
 }
 
@@ -804,7 +807,7 @@ fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
     let mut greeter = bed.connect(Caller::Greeter);
     assert_eq!(
         greeter.refused("Begin", &json!({"account": "alice"})),
-        "io.atomos.Login.LockedOut"
+        "de.ts13.atomos.Login.LockedOut"
     );
     assert_eq!(
         verified(&bed, Some("alice"), "right"),

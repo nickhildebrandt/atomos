@@ -22,6 +22,7 @@ use atomos_dbus::connection::{Connection, Error, NAME_HAS_NO_OWNER, QUEUED_BYTES
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::value::Value;
+use atomos_namespace::name;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
@@ -42,7 +43,7 @@ fn opened(fake: &Fake) -> Connection {
 
 /// A signal `member` carrying the descriptor of index `index`.
 fn handing(member: &str, index: u32) -> Message {
-    Message::signal("/a", "org.atomos.Test", member)
+    Message::signal("/a", "de.ts13.atomos.Test", member)
         .and_then(|signal| signal.with_body(vec![Value::UnixFd(index)]))
         .expect("a signal")
 }
@@ -150,7 +151,7 @@ fn a_message_that_breaks_the_protocol_ends_the_connection() {
         assert!(matches!(ended, Error::Message(_)), "{name}: {ended:?}");
         // The stream lost its framing: the connection is used no more.
         assert!(matches!(connection.receive(PATIENCE), Err(Error::Broken)));
-        let signal = Message::signal("/a", "org.atomos.Test", "After").expect("a signal");
+        let signal = Message::signal("/a", "de.ts13.atomos.Test", "After").expect("a signal");
         assert!(matches!(
             connection.send(&signal, PATIENCE),
             Err(Error::Broken)
@@ -169,7 +170,7 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
         going.recv_timeout(SILENCE).expect("the client is open");
         // Two signals in one write, and the last one's first half.
         let signal = |serial| {
-            Message::signal("/a", "org.atomos.Test", "Together")
+            Message::signal("/a", "de.ts13.atomos.Test", "Together")
                 .expect("a signal")
                 .encode(NonZeroU32::new(serial).expect("a serial"))
                 .expect("written")
@@ -257,7 +258,7 @@ fn a_message_declaring_descriptors_it_does_not_carry_is_not_sent() {
 
 /// A signal `member` of `length` bytes of text, written with `serial`.
 fn spoken(member: &str, length: usize, serial: u32) -> Vec<u8> {
-    Message::signal("/a", "org.atomos.Test", member)
+    Message::signal("/a", "de.ts13.atomos.Test", member)
         .and_then(|signal| signal.with_body(vec!["a".repeat(length).into()]))
         .expect("a signal")
         .encode(NonZeroU32::new(serial).expect("a serial"))
@@ -267,7 +268,7 @@ fn spoken(member: &str, length: usize, serial: u32) -> Vec<u8> {
 /// The call the flood tests make.
 fn asking() -> Message {
     Message::method_call("/a", "Ask")
-        .and_then(|call| call.with_destination("org.atomos.Asked"))
+        .and_then(|call| call.with_destination("de.ts13.atomos.Asked"))
         .expect("a call")
 }
 
@@ -327,7 +328,7 @@ fn what_comes_during_a_call_past_its_bound_is_let_go_and_counted() {
 fn a_stranger_s_flood_during_a_call_is_discarded_where_only_some_senders_are_kept() {
     let longer = QUEUED_BYTES + 1;
     let from = |sender: &str, member: &str, length: usize, serial: u32| {
-        Message::signal("/a", "org.atomos.Test", member)
+        Message::signal("/a", "de.ts13.atomos.Test", member)
             .and_then(|signal| signal.with_sender(sender))
             .and_then(|signal| signal.with_body(vec!["a".repeat(length).into()]))
             .expect("a signal")
@@ -438,6 +439,8 @@ fn a_connection_that_does_not_pass_descriptors_sends_none() {
     fake.ended();
 }
 
+/// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
+/// asked for. Oracle: observation, the bus's answer.
 #[test]
 fn answers_of_the_wrong_shape_are_refused_by_each_method() {
     let fake = Fake::serve(|peer| {
@@ -472,7 +475,7 @@ fn answers_of_the_wrong_shape_are_refused_by_each_method() {
         })
     ));
     assert!(matches!(
-        connection.request_name("org.a.b", 0, PATIENCE),
+        connection.request_name(name!("a", "b"), 0, PATIENCE),
         Err(Error::Unexpected {
             method: "RequestName"
         })
@@ -518,7 +521,7 @@ fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
     });
     let mut connection = opened(&fake);
     // Far more than a socket's buffer holds.
-    let large = Message::signal("/a", "org.atomos.Test", "Large")
+    let large = Message::signal("/a", "de.ts13.atomos.Test", "Large")
         .and_then(|signal| signal.with_body(vec!["a".repeat(4 << 20).into()]))
         .expect("a signal");
     let given = Duration::from_millis(200);
@@ -529,7 +532,7 @@ fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
     ));
     assert!(started.elapsed() >= given);
     // Half of it written, and the rest not: the stream lost its framing.
-    let small = Message::signal("/a", "org.atomos.Test", "Small").expect("a signal");
+    let small = Message::signal("/a", "de.ts13.atomos.Test", "Small").expect("a signal");
     assert!(matches!(
         connection.send(&small, PATIENCE),
         Err(Error::Broken)
@@ -557,7 +560,7 @@ fn a_peer_that_resets_the_connection_ends_it() {
         assert_eq!(ready, 1);
     });
     let mut connection = opened(&fake);
-    let signal = Message::signal("/a", "org.atomos.Test", "Unread").expect("a signal");
+    let signal = Message::signal("/a", "de.ts13.atomos.Test", "Unread").expect("a signal");
     connection.send(&signal, PATIENCE).expect("sent");
     fake.ended();
     // The reset the kernel says is the bus's end, as its end of file is.

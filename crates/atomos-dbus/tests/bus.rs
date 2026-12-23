@@ -22,12 +22,13 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::name;
 
 use common::bus::{Bus, PATIENCE, connected};
 use common::fake::{contents, file};
 
 /// The name the serving connection holds.
-const SERVICE: &str = "org.atomos.Test";
+const SERVICE: &str = "de.ts13.atomos.Test";
 
 /// `RequestName`'s `DO_NOT_QUEUE`.
 const DO_NOT_QUEUE: u32 = 4;
@@ -45,7 +46,7 @@ fn every_type() -> Vec<Value> {
         Value::Uint64(8),
         Value::Double(0.25),
         Value::from("text"),
-        ObjectPath::read("/org/atomos/a").expect("good").into(),
+        ObjectPath::read("/de/ts13/atomos/a").expect("good").into(),
         Signature::read("a{sv}").expect("good").into(),
         Array::dictionary(
             Type::String,
@@ -73,7 +74,7 @@ fn service(bus: &Bus) -> Connection {
     let mut service = connected(bus);
     assert_eq!(
         service
-            .request_name(SERVICE, DO_NOT_QUEUE, PATIENCE)
+            .request_name(name!("Test"), DO_NOT_QUEUE, PATIENCE)
             .expect("asked"),
         1
     );
@@ -96,12 +97,14 @@ fn next_call(service: &mut Connection) -> Message {
 /// A call of `member` on `/a` of [`SERVICE`], of `body`.
 fn call(member: &str, body: Vec<Value>) -> Message {
     Message::method_call("/a", member)
-        .and_then(|call| call.with_interface("org.atomos.Test"))
+        .and_then(|call| call.with_interface("de.ts13.atomos.Test"))
         .and_then(|call| call.with_destination(SERVICE))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
 
+/// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
+/// asked for. Oracle: observation, the bus's answer.
 #[test]
 fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
     let bus = Bus::start("dbus");
@@ -110,7 +113,7 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
     assert!(first.unix_fds());
     assert_eq!(
         first
-            .request_name(SERVICE, DO_NOT_QUEUE, PATIENCE)
+            .request_name(name!("Test"), DO_NOT_QUEUE, PATIENCE)
             .expect("asked"),
         1
     );
@@ -118,7 +121,7 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
     assert_ne!(second.unique_name(), first.unique_name());
     assert_eq!(
         second
-            .request_name(SERVICE, DO_NOT_QUEUE, PATIENCE)
+            .request_name(name!("Test"), DO_NOT_QUEUE, PATIENCE)
             .expect("asked"),
         3
     );
@@ -131,14 +134,21 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
     );
     assert_eq!(
         second
-            .name_owner("org.atomos.Nobody", PATIENCE)
+            .name_owner("de.ts13.atomos.Nobody", PATIENCE)
             .expect("asked"),
         None
     );
     // A name of no grammar's is the bus's to refuse, and is said as it
     // refused it.
     let refused = second
-        .request_name("not a name", DO_NOT_QUEUE, PATIENCE)
+        .call(
+            &Message::method_call("/org/freedesktop/DBus", "RequestName")
+                .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+                .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+                .and_then(|call| call.with_body(vec!["not a name".into(), DO_NOT_QUEUE.into()]))
+                .expect("a call"),
+            PATIENCE,
+        )
         .expect_err("refused");
     assert!(
         matches!(&refused, Error::Refused { name, .. }
@@ -147,12 +157,14 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
     );
 }
 
+/// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
+/// asked for. Oracle: observation, the bus's answer.
 #[test]
 fn a_connection_s_socket_taken_out_ends_the_connection_once_shut_whoever_holds_a_copy() {
     let bus = Bus::start("dbus");
     let mut held = connected(&bus);
     assert_eq!(
-        held.request_name(SERVICE, DO_NOT_QUEUE, PATIENCE)
+        held.request_name(name!("Test"), DO_NOT_QUEUE, PATIENCE)
             .expect("asked"),
         1
     );
@@ -245,13 +257,13 @@ fn a_signal_reaches_the_connection_whose_rule_matches_it_alone() {
     let mut listener = connected(&bus);
     let rule = MatchRule::new()
         .kind(Kind::Signal)
-        .interface("org.atomos.Test")
+        .interface("de.ts13.atomos.Test")
         .and_then(|rule| rule.argument(0, "wanted"))
         .expect("a rule");
     listener.add_match(&rule, PATIENCE).expect("asked for");
     let mut emitter = connected(&bus);
     let signal = |argument: &str| {
-        Message::signal("/a", "org.atomos.Test", "Changed")
+        Message::signal("/a", "de.ts13.atomos.Test", "Changed")
             .and_then(|signal| signal.with_body(vec![argument.into()]))
             .expect("a signal")
     };
@@ -331,7 +343,7 @@ fn a_property_is_read_out_of_its_variant() {
         );
         assert_eq!(
             asked.body().expect("its body"),
-            [Value::from("org.atomos.Test"), Value::from("Active")]
+            [Value::from("de.ts13.atomos.Test"), Value::from("Active")]
         );
         let answer = Message::method_return(&asked)
             .and_then(|answer| {
@@ -342,7 +354,7 @@ fn a_property_is_read_out_of_its_variant() {
     });
     assert_eq!(
         client
-            .property(SERVICE, "/a", "org.atomos.Test", "Active", PATIENCE)
+            .property(SERVICE, "/a", "de.ts13.atomos.Test", "Active", PATIENCE)
             .expect("read"),
         Value::Boolean(true)
     );
@@ -365,7 +377,7 @@ fn what_arrives_while_a_call_waits_is_kept_in_order_and_said_pending() {
     let answering = std::thread::spawn(move || {
         let asked = next_call(&mut server);
         for number in [1_u32, 2] {
-            let signal = Message::signal("/a", "org.atomos.Test", "Before")
+            let signal = Message::signal("/a", "de.ts13.atomos.Test", "Before")
                 .and_then(|signal| signal.with_destination(&unique))
                 .and_then(|signal| signal.with_body(vec![number.into()]))
                 .expect("a signal");

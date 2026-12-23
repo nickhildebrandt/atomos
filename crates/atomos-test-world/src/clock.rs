@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The world's clock as a line (decision 0132): on the virtual clock the
-//! prober asks the world's time on a port of its own, `org.atomos.clock`, a
+//! prober asks the world's time on a port of its own, `de.ts13.atomos.clock`, a
 //! numbered question ([`question`]), and `atomos test` answers it a line
 //! ([`answer`]) -- the question's number, then the nanoseconds since the
 //! Unix epoch or `!` and why there are none -- which the prober reads

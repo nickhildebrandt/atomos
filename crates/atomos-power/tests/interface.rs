@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The calls of `org.atomos.Power`, read before anything acts on them
+//! The calls of `de.ts13.atomos.Power`, read before anything acts on them
 //! (decision 0202): each method into its request, every parameter held to
 //! its type and its bounds, and every other message refused with the
 //! protocol's error.
@@ -27,7 +27,7 @@ fn refusal(message: &str) -> Failure {
 #[test]
 fn each_method_is_read_into_its_request() {
     assert_eq!(
-        read(br#"{"method":"org.atomos.Power.GetState"}"#).ok(),
+        read(br#"{"method":"de.ts13.atomos.Power.GetState"}"#).ok(),
         Some(Called {
             request: Request::State,
             more: false,
@@ -35,20 +35,20 @@ fn each_method_is_read_into_its_request() {
         })
     );
     assert_eq!(
-        read(br#"{"method":"org.atomos.Power.Subscribe","more":true}"#)
+        read(br#"{"method":"de.ts13.atomos.Power.Subscribe","more":true}"#)
             .ok()
             .map(|called| (called.request, called.more)),
         Some((Request::Subscribe, true))
     );
     assert_eq!(
-        read(br#"{"method":"org.atomos.Power.SetProfile","parameters":{"profile":"power-saver"},"oneway":true}"#)
+        read(br#"{"method":"de.ts13.atomos.Power.SetProfile","parameters":{"profile":"power-saver"},"oneway":true}"#)
             .ok()
             .map(|called| (called.request, called.oneway)),
         Some((Request::SetProfile(Profile::PowerSaver), true))
     );
     assert_eq!(
         read(
-            br#"{"method":"org.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"org.gnome.Builder","reason":"building"}}"#
+            br#"{"method":"de.ts13.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"org.gnome.Builder","reason":"building"}}"#
         )
         .ok()
         .map(|called| called.request),
@@ -67,53 +67,53 @@ fn each_method_is_read_into_its_request() {
 #[test]
 fn every_other_message_is_refused_with_the_protocol_s_error() {
     assert_eq!(
-        refusal(r#"{"method":"org.atomos.Power.GetState","parameters":{"x":1}}"#),
+        refusal(r#"{"method":"de.ts13.atomos.Power.GetState","parameters":{"x":1}}"#),
         Failure::InvalidParameter("x".to_owned())
     );
     assert_eq!(
-        refusal(r#"{"method":"org.atomos.Power.Subscribe","parameters":{"x":1}}"#),
+        refusal(r#"{"method":"de.ts13.atomos.Power.Subscribe","parameters":{"x":1}}"#),
         Failure::InvalidParameter("x".to_owned())
     );
     assert_eq!(
-        refusal(r#"{"method":"org.atomos.Power.SetProfile","parameters":{"profile":"turbo"}}"#),
+        refusal(r#"{"method":"de.ts13.atomos.Power.SetProfile","parameters":{"profile":"turbo"}}"#),
         Failure::InvalidParameter("profile".to_owned())
     );
     assert_eq!(
-        refusal(r#"{"method":"org.atomos.Power.SetProfile","parameters":{"profile":3}}"#),
+        refusal(r#"{"method":"de.ts13.atomos.Power.SetProfile","parameters":{"profile":3}}"#),
         Failure::InvalidParameter("profile".to_owned())
     );
     assert_eq!(
         refusal(
-            r#"{"method":"org.atomos.Power.HoldProfile","parameters":{"profile":"performance","application":"a","reason":"b"}}"#
+            r#"{"method":"de.ts13.atomos.Power.HoldProfile","parameters":{"profile":"performance","application":"a","reason":"b"}}"#
         ),
         Failure::ExpectedMore
     );
     assert_eq!(
         refusal(
-            r#"{"method":"org.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"a b","reason":"b"}}"#
+            r#"{"method":"de.ts13.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"a b","reason":"b"}}"#
         ),
         Failure::InvalidParameter("application".to_owned())
     );
     assert_eq!(
         refusal(
-            r#"{"method":"org.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"a","reason":""}}"#
+            r#"{"method":"de.ts13.atomos.Power.HoldProfile","more":true,"parameters":{"profile":"performance","application":"a","reason":""}}"#
         ),
         Failure::InvalidParameter("reason".to_owned())
     );
     assert_eq!(
-        refusal(r#"{"method":"org.atomos.Power.Overclock"}"#),
-        Failure::MethodNotFound("org.atomos.Power.Overclock".to_owned())
+        refusal(r#"{"method":"de.ts13.atomos.Power.Overclock"}"#),
+        Failure::MethodNotFound("de.ts13.atomos.Power.Overclock".to_owned())
     );
     assert_eq!(
         refusal(r#"{"method":"org.example.Other.Call"}"#),
         Failure::InterfaceNotFound("org.example.Other".to_owned())
     );
     assert_eq!(
-        refusal(r#"{"method":"org.atomos.Power.GetState","upgrade":true}"#),
+        refusal(r#"{"method":"de.ts13.atomos.Power.GetState","upgrade":true}"#),
         Failure::InvalidParameter("upgrade".to_owned())
     );
     assert_eq!(
-        refusal(r#"{"method":"org.atomos.Power.Subscribe","more":true,"oneway":true}"#),
+        refusal(r#"{"method":"de.ts13.atomos.Power.Subscribe","more":true,"oneway":true}"#),
         Failure::InvalidParameter("more".to_owned())
     );
     let reply = read(br#"{"parameters":{}}"#);
@@ -190,7 +190,7 @@ proptest! {
         reason in "\\PC{0,300}",
     ) {
         let message = json!({
-            "method": "org.atomos.Power.HoldProfile",
+            "method": "de.ts13.atomos.Power.HoldProfile",
             "more": true,
             "parameters": {"profile": "power-saver", "application": application, "reason": reason},
         })
@@ -209,4 +209,28 @@ proptest! {
             other => prop_assert!(false, "{other:?}"),
         }
     }
+}
+
+/// Verifies: REQ-NAMESPACE-6. Technique: partition, the interface's name,
+/// its errors and its socket. Oracle: specification, decision 0319's
+/// names.
+#[test]
+fn every_interface_atomos_serves_is_named_within_its_namespace_at_its_socket() {
+    assert_eq!(
+        atomos_power::interface::DEFINITION.name(),
+        "de.ts13.atomos.Power"
+    );
+    assert_eq!(INTERFACE, "de.ts13.atomos.Power");
+    assert_eq!(
+        atomos_power::program::SOCKET,
+        "/run/atomos-power/de.ts13.atomos.Power"
+    );
+    assert_eq!(
+        atomos_power::interface::NOT_OFFERED,
+        "de.ts13.atomos.Power.ProfileNotOffered"
+    );
+    assert_eq!(
+        atomos_power::interface::NOT_HELD,
+        "de.ts13.atomos.Power.ProfileNotHeld"
+    );
 }

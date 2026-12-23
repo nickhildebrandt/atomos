@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use atomos_dbus::connection::Connection;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::dconf;
 use atomos_portal::say;
 use atomos_portal::service::{NAME, PATIENCE, Places, Portal};
@@ -57,7 +58,11 @@ fn main() -> std::process::ExitCode {
         );
         return std::process::ExitCode::FAILURE;
     }
-    match connection.request_name(NAME, DO_NOT_QUEUE, PATIENCE) {
+    match connection.request_name(
+        const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
+        DO_NOT_QUEUE,
+        PATIENCE,
+    ) {
         Ok(PRIMARY_OWNER) => {}
         Ok(_) => {
             say(

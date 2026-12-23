@@ -57,7 +57,7 @@ const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
 
 /// The name the keyring is known by: what NetworkManager allows one, three to
 /// 255 letters, digits, dots, dashes and underscores.
-pub const IDENTIFIER: &str = "org.atomos.vault";
+pub const IDENTIFIER: &str = atomos_namespace::reverse_domain!("vault");
 
 /// How long a question to the bus or to NetworkManager is waited on.
 const PATIENCE: Duration = Duration::from_secs(25);

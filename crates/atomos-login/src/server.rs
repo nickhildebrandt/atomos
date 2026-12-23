@@ -738,7 +738,7 @@ mod tests {
         // A call padded with spaces, its NUL one byte past the longest. The
         // reads fall where a first short one left them: the read that
         // passes the longest brings the NUL with it.
-        let call = br#"{"method":"io.atomos.Login.Cancel"}"#;
+        let call = br#"{"method":"de.ts13.atomos.Login.Cancel"}"#;
         let short = 100;
         let mut sent = vec![b' '; crate::protocol::LONGEST - short];
         sent[..call.len()].copy_from_slice(call);

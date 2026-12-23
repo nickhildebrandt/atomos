@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The service end to end (decision 0224): an app's calls over
-//! `org.atomos.Scanner` on a connection the service answers, against the
+//! `de.ts13.atomos.Scanner` on a connection the service answers, against the
 //! eSCL scanners of `atomos_testkit::escl` -- over TLS, its key confirmed
 //! or not, and over plain HTTP -- found by a discovery that hands their
 //! instances over as a browse would.
@@ -144,7 +144,7 @@ impl<D: Discovery + 'static> Served<D> {
 /// The reply to `method` with `parameters`, asking for more where `more`.
 fn ask(client: &mut Client, method: &str, parameters: &Value, more: bool) -> Answer {
     let mut call = Call::new(
-        &format!("org.atomos.Scanner.{method}"),
+        &format!("de.ts13.atomos.Scanner.{method}"),
         parameters.as_object().expect("an object").clone(),
     );
     call.more = more;
@@ -246,7 +246,7 @@ fn a_scanner_whose_key_nobody_confirmed_is_not_spoken_to_until_a_person_does() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.KeyUnconfirmed"),
+            Some("de.ts13.atomos.Scanner.KeyUnconfirmed"),
             shown_by(&tls, &json!({ "scanner": id(SECURE) }))
         )
     );
@@ -293,7 +293,7 @@ fn a_key_the_scanner_does_not_show_is_not_confirmed() {
     );
     assert_eq!(
         failed(&answer),
-        (Some("org.atomos.Scanner.KeyChanged"), expected)
+        (Some("de.ts13.atomos.Scanner.KeyChanged"), expected)
     );
     assert_eq!(tls.requests(), Vec::<String>::new(), "nothing was asked");
     let answer = ask(&mut client, "ListScanners", &json!({}), false);
@@ -332,7 +332,7 @@ fn a_scanner_that_shows_another_key_than_the_one_confirmed_is_refused() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.KeyChanged"),
+            Some("de.ts13.atomos.Scanner.KeyChanged"),
             shown_by(&tls, &json!({ "scanner": id(SECURE), "confirmed": was }))
         )
     );
@@ -450,7 +450,7 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
     assert_eq!(
         failed(&busy),
         (
-            Some("org.atomos.Scanner.Busy"),
+            Some("de.ts13.atomos.Scanner.Busy"),
             json!({ "scanner": id(SECURE), "user": user() })
         )
     );
@@ -468,10 +468,10 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
             true,
         );
         // Free, the scan goes as far as the setting the scanner lacks.
-        if failed(&answer).0 == Some("org.atomos.Scanner.Unsupported") {
+        if failed(&answer).0 == Some("de.ts13.atomos.Scanner.Unsupported") {
             break;
         }
-        assert_eq!(failed(&answer).0, Some("org.atomos.Scanner.Busy"));
+        assert_eq!(failed(&answer).0, Some("de.ts13.atomos.Scanner.Busy"));
         assert!(std::time::Instant::now() < deadline, "still busy");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
@@ -507,7 +507,7 @@ fn an_app_that_stops_reading_a_page_ends_the_scan_once_the_service_s_patience_is
     let stalled = next(&mut client);
     assert_eq!(
         failed(&stalled),
-        (Some("org.atomos.Scanner.ReaderStalled"), json!({}))
+        (Some("de.ts13.atomos.Scanner.ReaderStalled"), json!({}))
     );
     assert!(tls.wait_deleted(1, Timeout::Answer), "the job was stopped");
     drop(begun);
@@ -546,7 +546,7 @@ fn a_page_the_scanner_cuts_off_is_no_page_and_the_job_is_stopped() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.Unreachable"),
+            Some("de.ts13.atomos.Scanner.Unreachable"),
             json!({ "scanner": id(SECURE) })
         ),
         "{}",
@@ -593,7 +593,7 @@ fn keys_that_cannot_be_read_or_kept_are_said_and_nothing_is_confirmed() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.KeysUnavailable"),
+            Some("de.ts13.atomos.Scanner.KeysUnavailable"),
             json!({ "scanner": id(SECURE) })
         )
     );
@@ -608,7 +608,7 @@ fn keys_that_cannot_be_read_or_kept_are_said_and_nothing_is_confirmed() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.KeysUnavailable"),
+            Some("de.ts13.atomos.Scanner.KeysUnavailable"),
             json!({ "scanner": id(SECURE) })
         )
     );
@@ -722,7 +722,10 @@ fn one_user_s_apps_hold_a_bounded_number_of_connections() {
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     let mut again = loop {
         let mut client = Client::connect(&path, 1024 * 1024).expect("connected");
-        let call = Call::new("org.atomos.Scanner.ListScanners", serde_json::Map::new());
+        let call = Call::new(
+            "de.ts13.atomos.Scanner.ListScanners",
+            serde_json::Map::new(),
+        );
         if let Ok(answer) = client.call(&call, Vec::new(), Timeout::Answer.duration()) {
             assert_eq!(answer.reply.error, None);
             break client;
@@ -763,7 +766,7 @@ fn an_app_that_closes_a_page_ends_the_scan_and_the_job() {
     let ended = next(&mut client);
     assert_eq!(
         failed(&ended),
-        (Some("org.atomos.Scanner.Cancelled"), json!({}))
+        (Some("de.ts13.atomos.Scanner.Cancelled"), json!({}))
     );
     assert_eq!(tls.deleted(), 1);
 }
@@ -782,7 +785,7 @@ fn a_scanner_without_tls_is_listed_and_refused() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.Unencrypted"),
+            Some("de.ts13.atomos.Scanner.Unencrypted"),
             json!({ "scanner": id(PLAIN) })
         )
     );
@@ -795,7 +798,7 @@ fn a_scanner_without_tls_is_listed_and_refused() {
     );
     assert_eq!(
         answer.reply.error.as_deref(),
-        Some("org.atomos.Scanner.Unencrypted")
+        Some("de.ts13.atomos.Scanner.Unencrypted")
     );
     assert_eq!(plain.requests(), Vec::<String>::new());
 }
@@ -813,7 +816,7 @@ fn a_scanner_not_found_or_gone_is_said_so() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.NoSuchScanner"),
+            Some("de.ts13.atomos.Scanner.NoSuchScanner"),
             json!({ "scanner": id(SECURE) })
         )
     );
@@ -825,7 +828,7 @@ fn a_scanner_not_found_or_gone_is_said_so() {
     );
     assert_eq!(
         answer.reply.error.as_deref(),
-        Some("org.atomos.Scanner.NoSuchScanner")
+        Some("de.ts13.atomos.Scanner.NoSuchScanner")
     );
     // Found, then gone: nobody answers at its address.
     let gone = {
@@ -843,7 +846,7 @@ fn a_scanner_not_found_or_gone_is_said_so() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.Unreachable"),
+            Some("de.ts13.atomos.Scanner.Unreachable"),
             json!({ "scanner": id(SECURE) })
         )
     );
@@ -907,7 +910,7 @@ fn a_device_that_answers_as_no_escl_scanner_does_is_said_to_have_failed() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.DeviceFailed"),
+            Some("de.ts13.atomos.Scanner.DeviceFailed"),
             json!({ "scanner": id(SECURE) })
         )
     );
@@ -924,7 +927,7 @@ fn a_device_that_answers_as_no_escl_scanner_does_is_said_to_have_failed() {
     );
     assert_eq!(
         failed(&answer).0,
-        Some("org.atomos.Scanner.KeyUnconfirmed"),
+        Some("de.ts13.atomos.Scanner.KeyUnconfirmed"),
         "nothing was kept"
     );
 }
@@ -940,7 +943,7 @@ fn the_service_says_what_it_is_and_refuses_what_is_no_call() {
     let info = next(&mut client);
     assert_eq!(
         info.reply.parameters["interfaces"],
-        json!(["org.varlink.service", "org.atomos.Scanner"])
+        json!(["org.varlink.service", "de.ts13.atomos.Scanner"])
     );
     let answer = ask(&mut client, "Print", &json!({}), false);
     assert_eq!(
@@ -948,7 +951,10 @@ fn the_service_says_what_it_is_and_refuses_what_is_no_call() {
         Some("org.varlink.service.MethodNotFound")
     );
     // A call that wants no reply gets none; the next one is answered.
-    let mut oneway = Call::new("org.atomos.Scanner.ListScanners", serde_json::Map::new());
+    let mut oneway = Call::new(
+        "de.ts13.atomos.Scanner.ListScanners",
+        serde_json::Map::new(),
+    );
     oneway.oneway = true;
     client
         .send(&oneway, Vec::new(), Timeout::Answer.duration())
@@ -1055,7 +1061,7 @@ fn a_feeder_scans_both_sides_where_it_can_and_says_where_it_cannot() {
             assert_eq!(
                 failed(&answer),
                 (
-                    Some("org.atomos.Scanner.Unsupported"),
+                    Some("de.ts13.atomos.Scanner.Unsupported"),
                     json!({ "setting": "duplex" })
                 )
             );
@@ -1122,7 +1128,7 @@ fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full()
     for _ in 0..asked {
         let call = Call::new(
             "org.varlink.service.GetInterfaceDescription",
-            json!({ "interface": "org.atomos.Scanner" })
+            json!({ "interface": "de.ts13.atomos.Scanner" })
                 .as_object()
                 .expect("an object")
                 .clone(),
@@ -1185,7 +1191,7 @@ fn a_device_whose_status_does_not_read_is_said_to_have_failed_before_its_job() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.DeviceFailed"),
+            Some("de.ts13.atomos.Scanner.DeviceFailed"),
             json!({ "scanner": id(SECURE) })
         )
     );
@@ -1207,7 +1213,7 @@ fn an_app_that_goes_while_the_scanner_is_not_ready_for_its_job_ends_the_waiting(
     confirmed(&served, &mut first, &tls);
     let call = {
         let mut call = Call::new(
-            "org.atomos.Scanner.Scan",
+            "de.ts13.atomos.Scanner.Scan",
             json!({ "scanner": id(SECURE), "input": "platen" })
                 .as_object()
                 .expect("an object")
@@ -1237,7 +1243,7 @@ fn an_app_that_goes_while_the_scanner_is_not_ready_for_its_job_ends_the_waiting(
             &json!({ "scanner": id(SECURE), "input": "platen", "mode": "rgb48" }),
             true,
         );
-        if failed(&answer).0 == Some("org.atomos.Scanner.Unsupported") {
+        if failed(&answer).0 == Some("de.ts13.atomos.Scanner.Unsupported") {
             break;
         }
         assert!(std::time::Instant::now() < deadline, "still busy");
@@ -1333,7 +1339,7 @@ fn an_app_that_takes_no_reply_within_the_service_s_patience_is_let_go() {
     for _ in 0..100 {
         let call = Call::new(
             "org.varlink.service.GetInterfaceDescription",
-            json!({ "interface": "org.atomos.Scanner" })
+            json!({ "interface": "de.ts13.atomos.Scanner" })
                 .as_object()
                 .expect("an object")
                 .clone(),

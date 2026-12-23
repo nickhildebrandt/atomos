@@ -11,6 +11,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
 use atomos_login::session::{Sessions as _, Systemd};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
@@ -21,7 +22,11 @@ fn systemd(address: &str, started: mpsc::Sender<(String, String)>) {
     let mut connection = Connection::open(address, patience).expect("connected");
     assert_eq!(
         connection
-            .request_name("org.freedesktop.systemd1", 2 | 4, patience)
+            .request_name(
+                ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1"),
+                2 | 4,
+                patience,
+            )
             .expect("the name"),
         1
     );

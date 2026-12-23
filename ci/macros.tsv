@@ -24,6 +24,7 @@ crates/atomos-keyring/src/lib.rs	1	repetition: say! forwards format!'s arguments
 crates/atomos-login/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-multiprecision/src/integer.rs	1	repetition: the four forms of each binary operator of integers
 crates/atomos-multiprecision/src/rational.rs	1	repetition: the four forms of each binary operator of rationals
+crates/atomos-namespace/src/lib.rs	3	repetition: the reverse domain as one literal, which concat! joins into every name atomos coins and takes from a macro alone, the same name typed in a constant, and a Varlink service's socket at that name in its program's runtime directory
 crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-syscall/src/drm.rs	1	repetition: the test that holds each ioctl structure's fields to the kernel's header lists every field's name, offset and size, offset_of! taking a field by name alone
 crates/atomos-wayland/src/activation.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-activation's interfaces

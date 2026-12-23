@@ -16,10 +16,11 @@ use std::path::PathBuf;
 use atomos_system_settings_model::system::Release;
 
 /// The power service's socket (`atomos-power`, decision 0202).
-pub const POWER: &str = "/run/atomos-power/org.atomos.Power";
+pub const POWER: &str = atomos_namespace::varlink_socket!("atomos-power", "Power");
 
 /// The atomos Network Manager's socket (decision 0136).
-pub const NETWORK: &str = "/run/atomos-network-manager/org.atomos.NetworkManager";
+pub const NETWORK: &str =
+    atomos_namespace::varlink_socket!("atomos-network-manager", "NetworkManager");
 
 /// How long a service is given to answer a call, or to begin a stream: a
 /// local service answers in milliseconds; ten seconds is a service that

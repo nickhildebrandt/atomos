@@ -9,6 +9,11 @@ standard SearchProvider2 -- and the rule "one protocol per layer" of
 ~23:17) · **Paragraphs:** §3, §4, §5, §7, §11, §14 ·
 [porting specification](../desktop/ports/weather.md)
 
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the forecast service's interface, now `de.ts13.atomos.Forecasts`, its errors and its socket's name -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
+
 > **Amended 2026-12-22** (block weathercache; decided by the coordinator
 > under the owner's rule "best by default": privacy is never weakened
 > for a saving): **each person's forecasts are that person's own.** The
@@ -80,7 +85,7 @@ desktop and its apps on D-Bus.
 1. **Four crates and one taken over.**
    - `atomos-forecasts` (Apache-2.0, outside the desktop's family): the
      system service that fetches MET Norway's forecasts and serves them over
-     Varlink, `org.atomos.Forecasts`. It derives from nothing of GNOME's.
+     Varlink, `de.ts13.atomos.Forecasts`. It derives from nothing of GNOME's.
    - `atomos-places` (GPL-3.0-or-later, libgweather's data): the table of
      places, its reader and its search, moved whole out of
      `atomos-clocks-model` (decision 0108), so that the Clocks and the

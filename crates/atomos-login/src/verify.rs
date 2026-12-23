@@ -289,7 +289,7 @@ mod tests {
         let atomos_varlink::message::Message::Call(call) = read else {
             panic!("no call: {read:?}");
         };
-        assert_eq!(call.method, "io.atomos.Login.Answer");
+        assert_eq!(call.method, "de.ts13.atomos.Login.Answer");
         assert_eq!(
             call.parameters.get("answer"),
             Some(&Value::from("a \"quoted\" \u{E9} password"))
@@ -302,24 +302,28 @@ mod tests {
         let notes = json!({"notes": [{"kind": "error", "text": "Wrong."}]});
         let notes = notes.as_object().expect("an object");
         assert_eq!(
-            refused("io.atomos.Login.AuthenticationFailed", notes, &mut said),
+            refused(
+                "de.ts13.atomos.Login.AuthenticationFailed",
+                notes,
+                &mut said
+            ),
             Verdict::Refused
         );
         let waits = json!({"seconds": 30});
         assert_eq!(
             refused(
-                "io.atomos.Login.LockedOut",
+                "de.ts13.atomos.Login.LockedOut",
                 waits.as_object().expect("an object"),
                 &mut said
             ),
             Verdict::Waits(30)
         );
         assert_eq!(
-            refused("io.atomos.Login.NoSuchPerson", &Map::new(), &mut said),
+            refused("de.ts13.atomos.Login.NoSuchPerson", &Map::new(), &mut said),
             Verdict::Refused
         );
         for unavailable in [
-            "io.atomos.Login.Unavailable",
+            "de.ts13.atomos.Login.Unavailable",
             "org.varlink.service.MethodNotFound",
             "",
         ] {
@@ -330,12 +334,12 @@ mod tests {
         }
         // An error without its parameters is still read.
         assert_eq!(
-            refused("io.atomos.Login.LockedOut", &Map::new(), &mut said),
+            refused("de.ts13.atomos.Login.LockedOut", &Map::new(), &mut said),
             Verdict::Waits(0)
         );
         assert_eq!(
             refused(
-                "io.atomos.Login.AuthenticationFailed",
+                "de.ts13.atomos.Login.AuthenticationFailed",
                 &Map::new(),
                 &mut said
             ),
@@ -410,13 +414,13 @@ mod tests {
             assert_eq!(verdict, Verdict::Refused);
             let calls = daemon.join().expect("the daemon");
             assert!(
-                calls[cancelled_after].contains("io.atomos.Login.Cancel"),
+                calls[cancelled_after].contains("de.ts13.atomos.Login.Cancel"),
                 "{calls:?}"
             );
         }
         // What is no reply, and no step: the daemon failed, closed.
         for replies in [
-            vec![r#"{"method":"io.atomos.Login.Begin"}"#],
+            vec![r#"{"method":"de.ts13.atomos.Login.Begin"}"#],
             vec!["{}"],
             vec!["not json"],
         ] {

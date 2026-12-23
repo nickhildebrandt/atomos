@@ -31,6 +31,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
 /// The person's service manager's name.
@@ -212,7 +213,10 @@ fn named_on(address: &str, state: &Mutex<State>) -> Connection {
     let mut connection =
         Connection::open(address, Timeout::Answer.duration()).expect("the service's bus");
     let started = std::time::Instant::now();
-    for name in [interface::NAME, SYSTEMD] {
+    for name in [
+        interface::NAME,
+        ReverseDomainName::standard(Standard::FreeDesktop, SYSTEMD),
+    ] {
         // DBUS_NAME_FLAG_DO_NOT_QUEUE; 1 is DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER.
         while connection
             .request_name(name, 4, Timeout::Answer.duration())
@@ -276,7 +280,7 @@ fn answer(state: &Mutex<State>, call: &Message) -> Message {
     // the service's name could reach whoever took it since.
     let by_name = call
         .destination()
-        .is_some_and(|destination| *destination == interface::NAME);
+        .is_some_and(|destination| *destination == interface::NAME.word());
     let answered = match member.as_str() {
         interface::PING => Message::method_return(call),
         interface::OPEN | interface::INSPECT if by_name => Message::error(

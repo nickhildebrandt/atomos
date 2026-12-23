@@ -19,6 +19,9 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # Its journal lines' priorities (§5d rule 27).
 atomos-journal = { workspace = true }
+# Its name asked of the bus, the Secret Service specification's, named as
+# the standard's (decision 0319).
+atomos-namespace = { workspace = true }
 # Who asks: every caller told by the unit its pidfd's process runs in
 # (decisions 0216, 0227).
 atomos-peer = { workspace = true }

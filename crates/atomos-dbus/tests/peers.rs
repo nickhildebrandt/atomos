@@ -24,16 +24,17 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::ReverseDomainName;
 use atomos_testkit::run::Run;
 
 use common::bus::{Bus, PATIENCE, connected};
 use common::fake::{Fake, Peer, UNIQUE};
 
 /// The name the object is served under, and its interface.
-const NAME: &str = "org.atomos.Test";
+const NAME: &str = "de.ts13.atomos.Test";
 
 /// Its path.
-const PATH: &str = "/org/atomos/Test";
+const PATH: &str = "/de/ts13/atomos/Test";
 
 /// The arguments of every type `busctl` and `gdbus` send, as `busctl`
 /// takes them.
@@ -237,7 +238,7 @@ fn gdbus_call(address: &str) -> String {
         "--object-path",
         PATH,
         "--method",
-        "org.atomos.Test.Echo",
+        "de.ts13.atomos.Test.Echo",
         "--",
     ];
     arguments.extend(GDBUS);
@@ -254,7 +255,7 @@ fn dbus_send_call(address: &str) -> String {
         "--print-reply",
         destination.as_str(),
         PATH,
-        "org.atomos.Test.Echo",
+        "de.ts13.atomos.Test.Echo",
     ];
     arguments.extend(DBUS_SEND);
     let said = said("dbus-send", &arguments);
@@ -270,7 +271,7 @@ fn serve(bus: &Bus) -> JoinHandle<Vec<Vec<Value>>> {
     let mut connection = connected(bus);
     assert_eq!(
         connection
-            .request_name(NAME, 4, PATIENCE)
+            .request_name(const { ReverseDomainName::atomos(NAME) }, 4, PATIENCE)
             .expect("the name"),
         1,
         "the primary owner"
@@ -425,7 +426,7 @@ fn gdbus_signals_this_crate_receives() {
         "--object-path",
         PATH,
         "--signal",
-        "org.atomos.Test.Said",
+        "de.ts13.atomos.Test.Said",
         "--",
     ];
     arguments.extend(GDBUS);
@@ -447,7 +448,7 @@ fn libdbus_signals_this_crate_receives() {
         address.as_str(),
         "--type=signal",
         PATH,
-        "org.atomos.Test.Said",
+        "de.ts13.atomos.Test.Said",
     ];
     arguments.extend(DBUS_SEND);
     said("dbus-send", &arguments);

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 use atomos_testkit::timeout::Timeout;
 
 use super::bus::Bus;
@@ -42,11 +43,11 @@ pub(crate) struct Peer {
 impl Peer {
     /// The service owning `names` on `bus`, answering by `answer`; serving
     /// once this returns.
-    pub(crate) fn start(bus: &Bus, names: &[&str], mut answer: Answerer) -> Self {
+    pub(crate) fn start(bus: &Bus, names: &[ReverseDomainName], mut answer: Answerer) -> Self {
         let mut connection = bus.connect();
         for name in names {
             let owned = connection
-                .request_name(name, 4, Timeout::Answer.duration())
+                .request_name(*name, 4, Timeout::Answer.duration())
                 .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
             assert_eq!(owned, 1, "{name} owned");
         }

@@ -56,7 +56,7 @@ serves on the daemon's own connection alone (M22.71).
 | `js/ui/unlockDialog.js` `Clock` (328-400) | time (`GnomeWallClock`, time only), date `%A %B %-d`, the hint after `HINT_TIMEOUT` (4 s) | model `lock.rs` (`HINT`), `atomos-shell`'s `lock_screen` | the time by `atomos-shell-model::clock` |
 | `unlockDialog.js` `UnlockDialog` (486-929) | clock and prompt pages, a key or click shows the prompt (`vfunc_key_press_event`, the tap action), Escape and `IDLE_TIMEOUT` (2 min) back to the clock, `CROSSFADE_TIME` 300 ms | model `lock.rs` (`Page`, `PROMPT_IDLE`), `lock_screen` (a `GtkStack` crossfade of 300 ms) | |
 | `js/gdm/authPrompt.js` (unlock mode) | the user widget, the password entry with the cancel button and the spinner, the caps-lock warning, the message line, the wiggle on failure, the preemptive answer | model `lock.rs` (`Effect`, `Notice`), `lock_screen` | F4, F5 |
-| `js/gdm/util.js` `ShellUserVerifier` | GDM's reauthentication channel; `allowed-failures` (3); "Authentication error" | the login daemon over `io.atomos.Login`; model `ALLOWED_FAILURES` | |
+| `js/gdm/util.js` `ShellUserVerifier` | GDM's reauthentication channel; `allowed-failures` (3); "Authentication error" | the login daemon over `de.ts13.atomos.Login`; model `ALLOWED_FAILURES` | |
 | `gnome-shell-dark.css`: `.unlock-dialog-clock*`, `.login-dialog-prompt-entry`, `.user-widget`, `.caps-lock-warning-label`, `.login-dialog-message` | sizes, weights, colours | `atomos-shell`'s `data/style.css` | |
 
 ## 3. Behaviour

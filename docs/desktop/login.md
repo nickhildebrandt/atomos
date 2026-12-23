@@ -58,9 +58,9 @@ What is built and what still waits is said at the end, plainly.
 
 ## The daemon's interface
 
-`io.atomos.Login`, spoken in Varlink -- a JSON object per message, ended by
-a NUL -- on `/run/atomos-login/io.atomos.Login`. Its description is
-[`io.atomos.Login.varlink`](../../crates/atomos-login/data/io.atomos.Login.varlink),
+`de.ts13.atomos.Login`, spoken in Varlink -- a JSON object per message, ended by
+a NUL -- on `/run/atomos-login/de.ts13.atomos.Login`. Its description is
+[`de.ts13.atomos.Login.varlink`](../../crates/atomos-login/data/de.ts13.atomos.Login.varlink),
 which `varlinkctl introspect` reads from the daemon itself. The messages are
 read and written by `atomos-varlink` (decision 0136), which also answers
 `org.varlink.service`; the daemon adds only its interface's methods, their
@@ -182,7 +182,7 @@ nothing set-user-ID on an atomos machine, as elevation is `run0` and polkit
 (Q-364) -- has its `auth` handed to it by one line of its PAM stack:
 
 ```text
-auth  required  pam_exec.so  expose_authtok seteuid stdout quiet /usr/libexec/atomos-login verify --socket /run/atomos-login/io.atomos.Login
+auth  required  pam_exec.so  expose_authtok seteuid stdout quiet /usr/libexec/atomos-login verify --socket /run/atomos-login/de.ts13.atomos.Login
 ```
 
 `pam_exec` asks the password through the program's own conversation and

@@ -5,6 +5,11 @@
 synchronous, and §15.8 is withdrawn · **Questions:** Q-115, Q-120 ·
 **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 2
 
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the keyring's identifier as NetworkManager's secret agent, now `de.ts13.atomos.vault` -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
+
 ## Context
 
 A network's secret — a PPPoE password, a WLAN's passphrase — is a vault
@@ -33,7 +38,7 @@ this secret by taking its name.
 and systemd told so, the keyring, with a table, connects to the system bus, serves
 `org.freedesktop.NetworkManager.SecretAgent` at
 `/org/freedesktop/NetworkManager/SecretAgent`, and registers with
-NetworkManager's agent manager as `org.atomos.vault` — again whenever
+NetworkManager's agent manager as `de.ts13.atomos.vault` — again whenever
 NetworkManager comes back, as the bus says it does. `GetSecrets` is answered
 only when it comes from the name NetworkManager holds at that moment
 (`PermissionDenied` otherwise), only for a uuid and setting in the table

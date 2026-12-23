@@ -369,7 +369,7 @@ mod tests {
     #[test]
     fn names_are_held_to_the_protocol_s_grammar() {
         assert!(is_interface("org.varlink.service"));
-        assert!(is_interface("org.atomos.NetworkManager"));
+        assert!(is_interface("de.ts13.atomos.NetworkManager"));
         assert!(is_interface("io.systemd.a-b"));
         assert!(!is_interface("org"));
         assert!(!is_interface("org..x"));

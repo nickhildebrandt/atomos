@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the settings daemon reads of the machine's power service,
-//! `org.atomos.Power` (decision 0202), and the battery's warning levels it
+//! `de.ts13.atomos.Power` (decision 0202), and the battery's warning levels it
 //! derives (decision 0215). The reader is the daemon's own, as the product
 //! links no crate of the service's; its tests hold it to the replies the
 //! service's own code writes, and run the service itself.
@@ -24,13 +24,13 @@
 use serde_json::{Map, Value};
 
 /// The interface's name.
-pub const INTERFACE: &str = "org.atomos.Power";
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Power");
 
 /// Where the power service listens.
-pub const SOCKET: &str = "/run/atomos-power/org.atomos.Power";
+pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-power", "Power");
 
 /// The method that answers the state, and again at each change.
-pub const SUBSCRIBE: &str = "org.atomos.Power.Subscribe";
+pub const SUBSCRIBE: &str = atomos_namespace::reverse_domain!("Power", "Subscribe");
 
 /// The charge at and below which a battery is low, in percent.
 pub const LOW: u8 = 20;

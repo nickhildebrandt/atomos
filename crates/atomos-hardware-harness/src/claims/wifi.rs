@@ -194,6 +194,7 @@ mod tests {
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::value::Value;
+    use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
 
@@ -224,7 +225,11 @@ mod tests {
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("connected");
         assert_eq!(
             connection
-                .request_name(SUPPLICANT, 2 | 4, PATIENCE)
+                .request_name(
+                    const { ReverseDomainName::standard(Standard::WpaSupplicant, SUPPLICANT) },
+                    2 | 4,
+                    PATIENCE,
+                )
                 .expect("the name"),
             1
         );
@@ -360,7 +365,11 @@ mod tests {
         let machine = machine(directory.path(), &bus);
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("connected");
         connection
-            .request_name(SUPPLICANT, 2 | 4, PATIENCE)
+            .request_name(
+                const { ReverseDomainName::standard(Standard::WpaSupplicant, SUPPLICANT) },
+                2 | 4,
+                PATIENCE,
+            )
             .expect("the name");
         let answering = std::thread::spawn(move || {
             let mut asked = 0;

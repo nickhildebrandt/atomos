@@ -7,6 +7,11 @@ brightness, idle and suspend, one Rust user daemon on `atomos-dbus`) ·
 R22.34, R22.35, R22.39 · Q-629 · roadmap M22.19, M22.71, M22.72, M22.73,
 M12.69
 
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the power service's interface it reads, now `de.ts13.atomos.Power` -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
+
 ## Context
 
 GNOME's session is kept by gnome-settings-daemon: one process per plugin on
@@ -19,7 +24,7 @@ logind.
 
 The atomos Desktop has its own compositor, no Mutter interface, no GLib
 outside the apps (R14.2: `atomos-dbus` for every process that links no
-GLib), and a power service of its own (`org.atomos.Power`, the power
+GLib), and a power service of its own (`de.ts13.atomos.Power`, the power
 lane's Varlink service) in place of UPower and power-profiles-daemon. A
 port must therefore keep GNOME's policy and its numbers, and take each of
 its inputs from where atomos has it.
@@ -118,7 +123,7 @@ everything it listens to.**
    session's -- and `sleep` by anyone's, as the machine's suspend is not
    the person's to override. The daemon holds no capability and no
    privileged method.
-4. **The battery is the power service's.** `org.atomos.Power.Subscribe`
+4. **The battery is the power service's.** `de.ts13.atomos.Power.Subscribe`
    over its Varlink socket, the state read by the daemon's own client of
    the interface, no link to the power service's crate. Where the service
    is not there, ends, answers an error or ends the subscription, the
@@ -201,7 +206,7 @@ everything it listens to.**
   way), or declared unprivileged.** The first needs a socket and a check
   where a handed connection needs neither; the second lets any
   application watch whether the person is at the machine.
-- **The shell reads `org.atomos.Power` over Varlink for its indicator, or
+- **The shell reads `de.ts13.atomos.Power` over Varlink for its indicator, or
   the daemon serves a UPower subset.** The first gives the session two
   readers of the power service and the indicator a second protocol beside
   the session bus; the second serves an interface whose callers atomos

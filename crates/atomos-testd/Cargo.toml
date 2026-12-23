@@ -38,6 +38,9 @@ atomos-ingress = { workspace = true }
 # the provider's zone server the prober runs.
 atomos-journal = { workspace = true }
 atomos-mounts = { workspace = true }
+# Its port and the firmware's files, named from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # A process of the machine's own placed in the unit that holds it by the one
 # reader of its control group, by its pidfd (decision 0216 amended
 # 2026-12-22): `bpf-unheld`, that no process of atomos's units holds a right

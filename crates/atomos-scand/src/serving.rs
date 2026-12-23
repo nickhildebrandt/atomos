@@ -39,7 +39,7 @@ use crate::service::{Answering, Discovery, Service};
 
 /// Where the service's socket is: systemd's, `atomos-scand.socket`, and
 /// the one place an app connects to.
-pub const SOCKET: &str = "/run/atomos-scand/org.atomos.Scanner";
+pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-scand", "Scanner");
 
 /// Where the build puts the service, beside atomos's other programs.
 pub const PROGRAM: &str = "/usr/lib/atomos/atomos-scand";
@@ -370,10 +370,7 @@ pub fn converse<D: Discovery>(
         product: "atomos-scand".to_owned(),
         version: atomos_version::Identity::of("atomos-scand").to_string(),
         url: "https://atomos.ts13.de".to_owned(),
-        interfaces: vec![(
-            interface::INTERFACE.to_owned(),
-            interface::DESCRIPTION.to_owned(),
-        )],
+        interfaces: vec![interface::DEFINITION],
     };
     loop {
         let Some(received) = conversation.connection.received()? else {

@@ -798,7 +798,13 @@ questions, records and a transaction signature's framing -- one leaf,
 `atomos-dns`, in place of the six readers multicast DNS, the dynamic DNS
 client, the threat feeds, DHCP's option 119, the test world and the test
 daemon each kept, so that every message the machine reads is held to RFC
-1035's and RFC 9267's bounds by one reader.
+1035's and RFC 9267's bounds by one reader; and [decision
+0319](docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+which made the owner's one namespace of Q-417 -- `atomos.ts13.de` and
+`de.ts13.atomos`, spelled once -- a leaf on nothing, `atomos-namespace`,
+whose typed name is what a Varlink service serves and a program asks a
+bus for, so that a name atomos coins is built from it and a standard's
+names its standard.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -840,7 +846,7 @@ can test.
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
-| `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, and the profiles served over Varlink as org.atomos.Power |
+| `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, and the profiles served over Varlink as de.ts13.atomos.Power |
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
@@ -882,6 +888,7 @@ can test.
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, and the one launcher of apps by D-Bus activation, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
+| `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for; a leaf on nothing |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
@@ -912,7 +919,7 @@ can test.
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
-| `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
+| `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
@@ -944,7 +951,7 @@ can test.
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
-| `atomos-scanner-interface` | The Document Scanner's client of the scan service: org.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over |
+| `atomos-scanner-interface` | The Document Scanner's client of the scan service: de.ts13.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over |
 | `atomos-document-scanner` | The Document Scanner of the atomos Desktop: GNOME Document Scanner ported to Rust on GTK 4 and libadwaita, scanning through the scan service alone |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 | `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
@@ -1019,8 +1026,9 @@ inherited from the workspace, each by the crate it is:
   one function each, and a successor, the holder and a copy weigh a
   generation alike (decision 0127).
 - `atomos-dbus` depends on `atomos-syscall`, whose sockets carry its
-  messages and their descriptors, and on `atomos-syscall-process`, whose
-  error number they fail with. It holds no `unsafe`, starts no process
+  messages and their descriptors, on `atomos-syscall-process`, whose
+  error number they fail with, and on `atomos-namespace`, whose typed
+  name is what a program asks the bus for (decision 0319). It holds no `unsafe`, starts no process
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
@@ -1080,6 +1088,9 @@ inherited from the workspace, each by the crate it is:
   (decision 0257).
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
+- `atomos-namespace` depends on nothing: the one namespace, which every
+  crate that coins a name, serves an interface or owns a bus name reaches,
+  PID 1's side and the build's alike (decision 0319).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
@@ -1166,7 +1177,7 @@ inherited from the workspace, each by the crate it is:
   a machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
-  `org.atomos.Location`, on `atomos-peer`, by which it judges a caller
+  `de.ts13.atomos.Location`, on `atomos-peer`, by which it judges a caller
   (decision 0216), on `atomos-syscall` and `atomos-syscall-process`, the
   socket and the loop's wait, on `atomos-https`, the one way a lookup
   leaves the machine, on `atomos-cryptography`, whose randomness draws the
@@ -1191,9 +1202,10 @@ inherited from the workspace, each by the crate it is:
   nothing through it; `atomos-testd` depends on it for the server a
   breaker or the prober stands for and the frames the prober floods with.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
-  the descriptors beside them, and on
+  the descriptors beside them, on
   `atomos-syscall-process`, the error number they fail with (decision
-  0136). The Network Manager serves over it, and its engines, the firewall's
+  0136), and on `atomos-namespace`, whose typed name every interface a
+  service serves is named by (decision 0319). The Network Manager serves over it, and its engines, the firewall's
   writer and the agents that read the model call over it; the forecast
   service serves over it, and the Weather calls over it (decision 0206); it
   knows no interface but Varlink's own service interface, and names no
@@ -1203,7 +1215,7 @@ inherited from the workspace, each by the crate it is:
   error with its causes, on `atomos-syscall` and `atomos-syscall-process`,
   the kernel's announcements of its devices, the poll its loop waits in and
   the error number they fail with, on
-  `atomos-varlink`, over which it serves `org.atomos.Power`, on
+  `atomos-varlink`, over which it serves `de.ts13.atomos.Power`, on
   `atomos-peer`, by which it names who connected (decision 0216), and on
   `atomos-version` (decision 0202). It runs on the target, the one writer
   of the knobs its profiles set, and nothing from the build side reaches

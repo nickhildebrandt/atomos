@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers"
 
 [dependencies]
+# An interface a service serves is named within atomos's namespace or by a
+# standard's, by construction (decision 0319).
+atomos-namespace = { workspace = true }
 # The socket's messages with the descriptors beside them, without unsafe
 # code of its own (§3, decision 0125).
 atomos-syscall = { workspace = true }

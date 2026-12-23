@@ -55,7 +55,7 @@ On each wire it stands for what the network is:
   ([the world's provider of the domain](../boot/testd.md#the-worlds-provider-of-the-domain)).
 
 What it needs it is handed through QEMU's firmware configuration device, four
-files under `opt/org.atomos/`: the target's claims, its networks and the world
+files under `opt/de.ts13.atomos/`: the target's claims, its networks and the world
 it expects, as the build writes them into a test image ([the networks beside
 the claims](../boot/testd.md#the-networks-beside-it)), and the wires — which of the
 prober's cards is on which network, by its hardware address, tagged or not. It

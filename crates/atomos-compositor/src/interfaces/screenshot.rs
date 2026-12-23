@@ -35,7 +35,7 @@ use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use crate::capture::{Asked, Picture};
 
 /// The interface's name.
-pub const INTERFACE: &str = "de.ts13.atomos.Compositor.Screenshot";
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Compositor", "Screenshot");
 
 /// The method that takes the whole output.
 pub const SCREEN: &str = "Screen";

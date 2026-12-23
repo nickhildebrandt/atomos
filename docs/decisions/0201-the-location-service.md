@@ -7,6 +7,11 @@ source of an application's position -- see the amendment below) ·
 **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/location-and-power.md` sections 1 to 3 and 8
 
+**Amended 2026-12-23** by [decision
+0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+(Q-417): the interface, now `de.ts13.atomos.Location`, and its socket, now `/run/atomos-location/de.ts13.atomos.Location` -- built from atomos's one namespace, `de.ts13.atomos`, and
+the former name read nowhere (decision 0082).
+
 ## Context
 
 A desktop's applications ask where the machine is: a map, the weather, a
@@ -44,7 +49,7 @@ The owner's decisions (follow-ups, "location P-"):
 1. **One system service, `atomos-location`**, a crate of its own outside
    the desktop's family: no GTK, the one process that holds the access
    points, the lookup's key and the true position. It serves
-   `org.atomos.Location` over Varlink on a socket systemd hands it
+   `de.ts13.atomos.Location` over Varlink on a socket systemd hands it
    (`LISTEN_FDS`), ends after 60 s with no connection, and starts again at
    the next. Who may call is judged twice: the socket is a group's, the
    portal's and the shell's (mode 0660), and each connection, as it is

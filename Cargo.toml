@@ -43,6 +43,7 @@ members = [
     "crates/atomos-revision",
     "crates/atomos-version",
     "crates/atomos-motion",
+    "crates/atomos-namespace",
     "crates/atomos-xtask",
     "crates/atomos-ci",
     "crates/atomos-conformance",
@@ -366,6 +367,7 @@ atomos-camera-model = { path = "crates/atomos-camera-model", version = "0.1.0" }
 atomos-archive-manager-model = { path = "crates/atomos-archive-manager-model", version = "0.1.0" }
 atomos-console-host = { path = "crates/atomos-console-host", version = "0.1.0" }
 atomos-console-model = { path = "crates/atomos-console-model", version = "0.1.0" }
+atomos-bus = { path = "crates/atomos-bus", version = "0.1.0" }
 atomos-dbus = { path = "crates/atomos-dbus", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
@@ -440,6 +442,7 @@ atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
 atomos-motion = { path = "crates/atomos-motion", version = "0.1.0" }
+atomos-namespace = { path = "crates/atomos-namespace", version = "0.1.0" }
 atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
 atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version = "0.1.0", default-features = false }

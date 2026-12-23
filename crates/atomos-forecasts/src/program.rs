@@ -173,10 +173,7 @@ fn info() -> Info {
         product: "atomos-forecasts".to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
         url: "https://atomos.ts13.de".to_owned(),
-        interfaces: vec![(
-            interface::INTERFACE.to_owned(),
-            interface::DESCRIPTION.to_owned(),
-        )],
+        interfaces: vec![interface::DEFINITION],
     }
 }
 
@@ -578,7 +575,7 @@ mod tests {
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
         theirs
             .write_all(
-                b"{\"method\":\"org.atomos.Forecasts.Held\",\"parameters\":{\"latitude\":0,\
+                b"{\"method\":\"de.ts13.atomos.Forecasts.Held\",\"parameters\":{\"latitude\":0,\
                   \"longitude\":0}}\0",
             )
             .expect("written");
@@ -671,7 +668,7 @@ mod tests {
             &Journal::new(said.clone()),
             |_| Err(std::io::Error::from_raw_os_error(11)),
         );
-        assert!(answer_of(theirs).contains("org.atomos.Forecasts.TooMany"));
+        assert!(answer_of(theirs).contains("de.ts13.atomos.Forecasts.TooMany"));
         said.clone().flush().expect("flushed");
         assert_eq!(
             said.lines(),
@@ -774,6 +771,6 @@ mod tests {
             &Journal::new(Vec::new()),
             |_| panic!("no thread past the bound"),
         );
-        assert!(answer_of(theirs).contains("org.atomos.Forecasts.TooMany"));
+        assert!(answer_of(theirs).contains("de.ts13.atomos.Forecasts.TooMany"));
     }
 }

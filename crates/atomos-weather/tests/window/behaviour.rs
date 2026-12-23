@@ -223,7 +223,7 @@ fn refreshed() {
     assert_eq!(shown.refresh_face(), "spinner");
     until("the forecast again", || !shown.busy());
     assert_eq!(shown.refresh_face(), "icon");
-    assert_eq!(fake().seen(), vec!["org.atomos.Forecasts.Forecast"]);
+    assert_eq!(fake().seen(), vec!["de.ts13.atomos.Forecasts.Forecast"]);
     shown.destroy();
     // A forecast that expires a moment after it arrives is asked again.
     fake().answer(Answer::Forecast { age: 300, left: 1 }, Answer::CURRENT);

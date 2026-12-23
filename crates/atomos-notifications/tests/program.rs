@@ -20,6 +20,7 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_notifications::pacing::{INTERVAL, TURN};
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
@@ -81,7 +82,12 @@ impl Bus {
     /// A connection that owns the shell's name, as the shell's does.
     fn shell(&self) -> Connection {
         let mut shell = self.connect();
-        assert_eq!(shell.request_name(SHELL, 4, PATIENCE).expect("the name"), 1);
+        assert_eq!(
+            shell
+                .request_name(const { ReverseDomainName::atomos(SHELL) }, 4, PATIENCE)
+                .expect("the name"),
+            1
+        );
         shell
     }
 }
@@ -569,7 +575,11 @@ fn another_owner_of_its_name_ends_it() {
     let mut other = bus.connect();
     assert_eq!(
         other
-            .request_name(FREEDESKTOP, 4, PATIENCE)
+            .request_name(
+                const { ReverseDomainName::standard(Standard::FreeDesktop, FREEDESKTOP) },
+                4,
+                PATIENCE,
+            )
             .expect("the name"),
         1
     );

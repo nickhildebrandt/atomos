@@ -14,7 +14,7 @@
 //! own person's password is right, and so does every other service of the
 //! machine's through PAM (`verify`): the console's `login` and polkit's
 //! helper; nobody else is answered (`caller`). The interface is Varlink,
-//! `io.atomos.Login` (`protocol`).
+//! `de.ts13.atomos.Login` (`protocol`).
 //!
 //! A library beside the program so that the fuzz target reads calls as the
 //! daemon does, and a test can serve the daemon on a socket and a bus of

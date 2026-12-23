@@ -3,7 +3,7 @@
 //! atomos's power service (decision 0202, Q-631): the power profiles a
 //! person chooses in the quick settings -- `power-saver`, `balanced`,
 //! `performance` -- written to what the machine's hardware has, a low
-//! battery's hold of `power-saver`, and the interface `org.atomos.Power`
+//! battery's hold of `power-saver`, and the interface `de.ts13.atomos.Power`
 //! the shell, Settings and programs ask over. The program is
 //! `src/main.rs`; this library is what its tests and the fuzz targets
 //! `read_power_supply` and `read_power_call` link.
@@ -15,7 +15,7 @@
 //! - [`policy`]: which profile is in force -- choices, holds and the low
 //!   battery -- decided, nothing done;
 //! - [`seat`]: who may change it;
-//! - [`interface`]: the calls of `org.atomos.Power`, read, and the state
+//! - [`interface`]: the calls of `de.ts13.atomos.Power`, read, and the state
 //!   it carries;
 //! - [`server`]: the socket and its connections;
 //! - [`program`]: the service's loop.

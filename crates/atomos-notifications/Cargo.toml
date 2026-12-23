@@ -20,6 +20,9 @@ atomos-error = { workspace = true }
 atomos-event-loop = { workspace = true }
 # The priority of a line the journal is told.
 atomos-journal = { workspace = true }
+# Its names asked of the bus -- the specification's, GLib's and its own,
+# built from atomos's namespace -- each by construction (decision 0319).
+atomos-namespace = { workspace = true }
 # The stop signals, by the type the loop hands them in (decision 0200).
 atomos-syscall-process = { workspace = true }
 # The version GetServerInformation and --version say (decision 0068).

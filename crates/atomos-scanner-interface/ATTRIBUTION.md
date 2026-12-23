@@ -22,7 +22,7 @@ Upstream reaches a scanner through SANE, in a thread of its own
 (`src/scanner.vala`, Copyright (C) 2009-2015 Canonical Ltd., author
 Robert Ancell): the devices listed, their
 options set, and the scan lines read. Here the atomos scan service
-(`org.atomos.Scanner`, decision 0224) does that work, and this crate is
+(`de.ts13.atomos.Scanner`, decision 0224) does that work, and this crate is
 its client:
 
 - `reply`: the calls the app makes and each reply read into the model's

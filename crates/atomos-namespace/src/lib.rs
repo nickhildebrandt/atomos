@@ -1,0 +1,555 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! One namespace for every name atomos coins
+//! ([decision 0319](../../../docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+//! the owner's Q-417): the project's domain, `atomos.ts13.de`, where a
+//! format writes a name forward, and the same domain reversed,
+//! `de.ts13.atomos`, where a format writes it in reverse-domain notation
+//! -- a D-Bus name, a Varlink interface, a port of a virtual machine, an
+//! item of its firmware's configuration.
+//!
+//! Both are spelled here once. A name of atomos's own is built from them
+//! rather than written: [`reverse_domain!`] makes the text of one as a
+//! `&'static str` -- for a constant, a pattern, a file's name -- and
+//! [`name!`] the typed [`ReverseDomainName`] the interfaces that serve or
+//! own a name take, checked as it is compiled. A name a standard defines
+//! (`org.varlink.service`, `org.freedesktop.login1`) is a
+//! [`ReverseDomainName`] too, made by [`ReverseDomainName::standard`],
+//! which names the standard and holds the name to its namespace. So an
+//! interface atomos serves, and a name it asks a bus for, is within one of
+//! the two by construction: there is no third way to make one.
+//!
+//! ```
+//! use atomos_namespace::{REVERSE_DOMAIN, ReverseDomainName, Standard};
+//!
+//! const POWER: ReverseDomainName = atomos_namespace::name!("Power");
+//! const SUBSCRIBE: &str = atomos_namespace::reverse_domain!("Power", "Subscribe");
+//! const SERVICE: ReverseDomainName =
+//!     ReverseDomainName::standard(Standard::Varlink, "org.varlink.service");
+//!
+//! assert_eq!(POWER.word(), "de.ts13.atomos.Power");
+//! assert_eq!(SUBSCRIBE, "de.ts13.atomos.Power.Subscribe");
+//! assert!(POWER.word().starts_with(REVERSE_DOMAIN));
+//! assert_eq!(SERVICE.to_string(), "org.varlink.service");
+//! ```
+//!
+//! A name outside its namespace, or not of the grammar, is no program:
+//!
+//! ```compile_fail
+//! const BROKEN: atomos_namespace::ReverseDomainName = atomos_namespace::name!("9Power");
+//! ```
+//!
+//! ```compile_fail
+//! use atomos_namespace::{ReverseDomainName, Standard};
+//!
+//! const BORROWED: ReverseDomainName =
+//!     ReverseDomainName::standard(Standard::FreeDesktop, "org.atomos.Power");
+//! ```
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use std::fmt;
+
+/// The project's domain, where its website is: the namespace of a name a
+/// format writes forward, a URI's host or a mailbox's domain.
+pub const DOMAIN: &str = "atomos.ts13.de";
+
+/// [`DOMAIN`] in reverse-domain notation, its labels in the other order:
+/// the namespace of a D-Bus name, a Varlink interface, a virtual machine's
+/// port and its firmware's configuration item.
+pub const REVERSE_DOMAIN: &str = crate::reverse_domain!();
+
+/// The text of a name of atomos's own in reverse-domain notation:
+/// [`REVERSE_DOMAIN`] and each part after a dot, a `&'static str` made as
+/// the program is compiled -- for a constant, a `match` arm, a file
+/// `include_str!` reads. Without a part it is the namespace itself, the
+/// reverse domain's one spelling: `concat!` takes a literal or a macro
+/// that expands to one, never a constant.
+///
+/// ```
+/// assert_eq!(
+///     atomos_namespace::reverse_domain!("Power", "ProfileNotOffered"),
+///     "de.ts13.atomos.Power.ProfileNotOffered"
+/// );
+/// assert_eq!(
+///     concat!("opt/", atomos_namespace::reverse_domain!(), "/claims"),
+///     "opt/de.ts13.atomos/claims"
+/// );
+/// ```
+#[macro_export]
+macro_rules! reverse_domain {
+    ($($part:literal),* $(,)?) => {
+        concat!("de.ts13.atomos" $(, ".", $part)*)
+    };
+}
+
+/// A [`ReverseDomainName`] of atomos's own: [`REVERSE_DOMAIN`] and each
+/// part after a dot, checked by [`ReverseDomainName::atomos`] as the
+/// program is compiled, so that a name the grammar refuses is no program.
+///
+/// ```
+/// const LOCATION: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Location");
+/// assert_eq!(LOCATION, "de.ts13.atomos.Location");
+/// ```
+#[macro_export]
+macro_rules! name {
+    ($($part:literal),+ $(,)?) => {
+        const { $crate::ReverseDomainName::atomos($crate::reverse_domain!($($part),+)) }
+    };
+}
+
+/// Where a Varlink service of atomos's own listens: the interface's name,
+/// [`reverse_domain!`] of the parts after the program, in the program's
+/// runtime directory -- `/run/<program>/<interface>`, as systemd's own
+/// services listen at `/run/systemd/io.systemd.Hostname` -- the one path
+/// the service binds or its socket unit listens at, and every client
+/// connects to.
+///
+/// ```
+/// assert_eq!(
+///     atomos_namespace::varlink_socket!("atomos-power", "Power"),
+///     "/run/atomos-power/de.ts13.atomos.Power"
+/// );
+/// ```
+#[macro_export]
+macro_rules! varlink_socket {
+    ($program:literal, $($part:literal),+ $(,)?) => {
+        concat!("/run/", $program, "/", $crate::reverse_domain!($($part),+))
+    };
+}
+
+/// The longest name, in bytes: the D-Bus specification's bound on a bus
+/// and an interface name.
+pub const LONGEST: usize = 255;
+
+/// A standard whose names atomos serves, owns or asks for but does not
+/// coin -- a specification, or the project that defines an interface
+/// atomos implements or speaks to -- by the namespace its names are
+/// within.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Standard {
+    /// The Varlink specification: the service interface every Varlink
+    /// service answers, `org.varlink.service`.
+    Varlink,
+    /// freedesktop.org's specifications and the services that implement
+    /// them -- the bus itself, the notifications, the portals, the Secret
+    /// Service, systemd's manager and logind -- `org.freedesktop`.
+    FreeDesktop,
+    /// GTK's and GLib's interfaces, the notifications GLib's
+    /// applications send: `org.gtk`.
+    Gtk,
+    /// dconf's, the settings' store GLib's applications write to:
+    /// `ca.desrt`.
+    Dconf,
+    /// `wpa_supplicant`'s, the wireless supplicant's: `fi.w1`.
+    WpaSupplicant,
+}
+
+impl Standard {
+    /// Every standard, in the order of their declarations.
+    pub const EVERY: [Self; 5] = [
+        Self::Varlink,
+        Self::FreeDesktop,
+        Self::Gtk,
+        Self::Dconf,
+        Self::WpaSupplicant,
+    ];
+
+    /// The namespace the standard's names are within.
+    #[must_use]
+    pub const fn namespace(self) -> &'static str {
+        match self {
+            Self::Varlink => "org.varlink",
+            Self::FreeDesktop => "org.freedesktop",
+            Self::Gtk => "org.gtk",
+            Self::Dconf => "ca.desrt",
+            Self::WpaSupplicant => "fi.w1",
+        }
+    }
+}
+
+/// Why a text is not a name within a namespace: what a name made
+/// otherwise panics with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Refusal {
+    /// It is longer than [`LONGEST`] bytes.
+    Long,
+    /// It does not begin with the namespace and a dot.
+    Outside,
+    /// An element between its dots is empty, begins with other than an
+    /// ASCII letter or an underscore, or holds other than ASCII letters,
+    /// digits and underscores.
+    Element,
+}
+
+impl Refusal {
+    /// What the refusal says, as a panic of the compiler's or a test's
+    /// message.
+    const fn said(self) -> &'static str {
+        match self {
+            Self::Long => "a reverse-domain name is at most 255 bytes long",
+            Self::Outside => "a reverse-domain name begins with its namespace and a dot",
+            Self::Element => {
+                "a reverse-domain name's every element is a letter or an underscore, then \
+                 letters, digits and underscores"
+            }
+        }
+    }
+}
+
+/// Whether `name` is a name within `namespace`: at most [`LONGEST`]
+/// bytes, the namespace, a dot and at least one element more, each
+/// element an ASCII letter or an underscore followed by ASCII letters,
+/// digits and underscores -- the D-Bus specification's interface name,
+/// which is a bus name too. A protocol whose names are narrower holds its
+/// own to its rule beside this: a Varlink interface's has no underscore.
+/// Where it is not, the [`Refusal`] of the first rule `name` breaks, in
+/// that order.
+const fn check(name: &str, namespace: &str) -> Result<(), Refusal> {
+    let name = name.as_bytes();
+    if name.len() > LONGEST {
+        return Err(Refusal::Long);
+    }
+    if !begins_with_namespace(name, namespace.as_bytes()) {
+        return Err(Refusal::Outside);
+    }
+    if !elements(name) {
+        return Err(Refusal::Element);
+    }
+    Ok(())
+}
+
+/// Whether `text` is a name within `namespace`, as [`ReverseDomainName`]
+/// takes one: how a name is read where it is no constant of a program but
+/// a file's -- a Varlink description a crate ships, a socket unit's path --
+/// and so cannot be made one as the program is compiled.
+#[must_use]
+pub const fn is_within(text: &str, namespace: &str) -> bool {
+    check(text, namespace).is_ok()
+}
+
+/// Whether `name` begins with `namespace` and a dot.
+const fn begins_with_namespace(name: &[u8], namespace: &[u8]) -> bool {
+    if name.len() <= namespace.len() || name[namespace.len()] != b'.' {
+        return false;
+    }
+    let mut index = 0;
+    while index < namespace.len() {
+        if name[index] != namespace[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+/// Whether every element of `name` between its dots is an ASCII letter or
+/// an underscore followed by ASCII letters, digits and underscores.
+const fn elements(name: &[u8]) -> bool {
+    let mut index = 0;
+    let mut first = true;
+    while index < name.len() {
+        let byte = name[index];
+        if byte == b'.' {
+            if first {
+                return false;
+            }
+            first = true;
+        } else if first {
+            if !byte.is_ascii_alphabetic() && byte != b'_' {
+                return false;
+            }
+            first = false;
+        } else if !byte.is_ascii_alphanumeric() && byte != b'_' {
+            return false;
+        }
+        index += 1;
+    }
+    !first
+}
+
+/// A name in reverse-domain notation that atomos serves, owns or asks
+/// for: one of atomos's own, within [`REVERSE_DOMAIN`] ([`name!`]), or
+/// one a [`Standard`] defines, within its namespace
+/// ([`ReverseDomainName::standard`]). Each is checked as it is made: at
+/// most [`LONGEST`] bytes, its namespace, a dot and at least one element
+/// more, each element an ASCII letter or an underscore followed by ASCII
+/// letters, digits and underscores -- the D-Bus specification's interface
+/// name, which is a bus name too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ReverseDomainName(&'static str);
+
+impl ReverseDomainName {
+    /// `name`, one of atomos's own. [`name!`] makes `name` from
+    /// [`REVERSE_DOMAIN`] and calls this in a constant.
+    ///
+    /// # Panics
+    ///
+    /// Where `name` is not a name within [`REVERSE_DOMAIN`]: a programming
+    /// error, which in a constant is the compiler's error.
+    #[must_use]
+    pub const fn atomos(name: &'static str) -> Self {
+        Self::within(name, REVERSE_DOMAIN)
+    }
+
+    /// `name`, one `standard` defines.
+    ///
+    /// # Panics
+    ///
+    /// Where `name` is not a name within the standard's namespace: a
+    /// programming error, which in a constant is the compiler's error.
+    #[must_use]
+    pub const fn standard(standard: Standard, name: &'static str) -> Self {
+        Self::within(name, standard.namespace())
+    }
+
+    /// `name`, where [`check`] takes it within `namespace`.
+    const fn within(name: &'static str, namespace: &str) -> Self {
+        match check(name, namespace) {
+            Ok(()) => Self(name),
+            Err(refusal) => panic!("{}", refusal.said()),
+        }
+    }
+
+    /// The name's text, its word as the wire carries it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        self.0
+    }
+}
+
+impl fmt::Display for ReverseDomainName {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.0)
+    }
+}
+
+impl AsRef<str> for ReverseDomainName {
+    fn as_ref(&self) -> &str {
+        self.0
+    }
+}
+
+impl PartialEq<str> for ReverseDomainName {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for ReverseDomainName {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{
+        DOMAIN, LONGEST, REVERSE_DOMAIN, Refusal, ReverseDomainName, Standard, check, is_within,
+    };
+
+    /// An element of the grammar: a letter or an underscore, then
+    /// letters, digits and underscores.
+    fn element() -> impl Strategy<Value = String> {
+        "[A-Za-z_][A-Za-z0-9_]{0,15}"
+    }
+
+    /// Any text, or any text after the namespace, with its dot or without:
+    /// every class of what begins a name.
+    fn text() -> impl Strategy<Value = String> {
+        prop_oneof![
+            ".{0,64}",
+            ".{0,64}".prop_map(|rest| format!("{REVERSE_DOMAIN}.{rest}")),
+            ".{0,64}".prop_map(|rest| format!("{REVERSE_DOMAIN}{rest}")),
+        ]
+    }
+
+    /// Verifies: REQ-NAMESPACE-1. Technique: partition, the one valid class.
+    /// Oracle: specification, reverse-domain notation is the domain's labels
+    /// in the other order.
+    #[test]
+    fn the_reverse_domain_is_the_domain_s_labels_in_the_other_order() {
+        let reversed: Vec<&str> = DOMAIN.split('.').rev().collect();
+        assert_eq!(reversed.join("."), REVERSE_DOMAIN);
+        assert_eq!(REVERSE_DOMAIN, "de.ts13.atomos");
+        assert_eq!(DOMAIN, "atomos.ts13.de");
+    }
+
+    /// Verifies: REQ-NAMESPACE-2. Technique: partition, each macro and the
+    /// type's views of a name. Oracle: specification, the names decision
+    /// 0319 lists.
+    #[test]
+    fn a_name_of_atomos_s_own_is_the_reverse_domain_and_its_parts() {
+        const POWER: ReverseDomainName = name!("Power");
+        assert_eq!(POWER.word(), "de.ts13.atomos.Power");
+        assert_eq!(POWER, "de.ts13.atomos.Power");
+        assert_eq!(&POWER, &ReverseDomainName::atomos("de.ts13.atomos.Power"));
+        assert_eq!(POWER, *"de.ts13.atomos.Power");
+        assert_eq!(POWER.to_string(), "de.ts13.atomos.Power");
+        assert_eq!(POWER.as_ref(), "de.ts13.atomos.Power");
+        assert_eq!(
+            name!("SettingsDaemon", "Power").word(),
+            "de.ts13.atomos.SettingsDaemon.Power"
+        );
+        assert_eq!(
+            reverse_domain!("Login", "Begin"),
+            "de.ts13.atomos.Login.Begin"
+        );
+        assert_eq!(reverse_domain!("testd"), "de.ts13.atomos.testd");
+    }
+
+    /// Verifies: REQ-NAMESPACE-3. Technique: exhaustive, every standard.
+    /// Oracle: specification, each standard's own names.
+    #[test]
+    fn a_standard_s_name_is_within_its_namespace() {
+        let mut every = Vec::new();
+        for (standard, namespace, name) in [
+            (Standard::Varlink, "org.varlink", "org.varlink.service"),
+            (
+                Standard::FreeDesktop,
+                "org.freedesktop",
+                "org.freedesktop.login1",
+            ),
+            (Standard::Gtk, "org.gtk", "org.gtk.Notifications"),
+            (Standard::Dconf, "ca.desrt", "ca.desrt.dconf"),
+            (Standard::WpaSupplicant, "fi.w1", "fi.w1.wpa_supplicant1"),
+        ] {
+            assert_eq!(standard.namespace(), namespace);
+            assert_eq!(ReverseDomainName::standard(standard, name).word(), name);
+            assert!(is_within(name, namespace) && !is_within(name, REVERSE_DOMAIN));
+            every.push(standard);
+        }
+        assert_eq!(every, Standard::EVERY);
+    }
+
+    /// Verifies: REQ-NAMESPACE-6. Technique: partition, a program's
+    /// directory and an interface of one part and of two. Oracle:
+    /// specification, decision 0319's sockets.
+    #[test]
+    fn a_varlink_socket_is_the_interface_s_name_in_the_program_s_runtime_directory() {
+        assert_eq!(
+            varlink_socket!("atomos-power", "Power"),
+            "/run/atomos-power/de.ts13.atomos.Power"
+        );
+        assert_eq!(
+            varlink_socket!("atomos-scand", "Scanner", "Printer"),
+            "/run/atomos-scand/de.ts13.atomos.Scanner.Printer"
+        );
+    }
+
+    /// Verifies: REQ-NAMESPACE-2. Technique: partition, a name read where
+    /// no constant is, within and without. Oracle: specification, the
+    /// rules [`check`] holds a constant to.
+    #[test]
+    fn a_name_read_at_run_time_is_within_as_a_constant_is() {
+        assert!(is_within("de.ts13.atomos.Forecasts", REVERSE_DOMAIN));
+        assert!(!is_within("org.atomos.Forecasts", REVERSE_DOMAIN));
+        assert!(!is_within("de.ts13.atomos.9Forecasts", REVERSE_DOMAIN));
+        assert!(!is_within(
+            &format!("{REVERSE_DOMAIN}.{}", "a".repeat(LONGEST)),
+            REVERSE_DOMAIN
+        ));
+    }
+
+    /// Verifies: REQ-NAMESPACE-2. Technique: partition, boundary, every
+    /// invalid class once and the longest name. Oracle: specification, the
+    /// D-Bus specification's rule for an interface name.
+    #[test]
+    fn each_rule_refuses_its_own_class() {
+        let long = format!("{REVERSE_DOMAIN}.{}", "a".repeat(LONGEST));
+        for (text, refusal) in [
+            (long.as_str(), Refusal::Long),
+            ("org.atomos.Power", Refusal::Outside),
+            ("de.ts13.atomos", Refusal::Outside),
+            ("de.ts13.atomosPower", Refusal::Outside),
+            ("de.ts13.atomic.Power", Refusal::Outside),
+            ("de.ts13.atomos.", Refusal::Element),
+            ("de.ts13.atomos..Power", Refusal::Element),
+            ("de.ts13.atomos.9Power", Refusal::Element),
+            ("de.ts13.atomos.Power-Profiles", Refusal::Element),
+            ("de.ts13.atomos.Power.", Refusal::Element),
+        ] {
+            assert_eq!(check(text, REVERSE_DOMAIN), Err(refusal), "{text}");
+        }
+        let longest = format!("{REVERSE_DOMAIN}.{}", "a".repeat(LONGEST - 15));
+        assert_eq!(longest.len(), LONGEST);
+        for text in [
+            longest.as_str(),
+            "de.ts13.atomos.power_profiles",
+            "de.ts13.atomos._Power2",
+        ] {
+            assert_eq!(check(text, REVERSE_DOMAIN), Ok(()), "{text}");
+        }
+    }
+
+    /// Verifies: REQ-NAMESPACE-2. Technique: exhaustive, every refusal.
+    /// Oracle: specification, the rule each names.
+    #[test]
+    fn each_refusal_says_its_rule() {
+        assert_eq!(
+            Refusal::Long.said(),
+            "a reverse-domain name is at most 255 bytes long"
+        );
+        assert_eq!(
+            Refusal::Outside.said(),
+            "a reverse-domain name begins with its namespace and a dot"
+        );
+        assert_eq!(
+            Refusal::Element.said(),
+            "a reverse-domain name's every element is a letter or an underscore, then letters, \
+             digits and underscores"
+        );
+    }
+
+    /// Verifies: REQ-NAMESPACE-2. Technique: partition, a name outside the
+    /// namespace made where no constant is. Oracle: specification, Q-417's
+    /// namespace.
+    #[test]
+    #[should_panic(expected = "a reverse-domain name begins with its namespace and a dot")]
+    fn a_name_outside_the_namespace_is_a_programming_error() {
+        let text: &'static str = "org.atomos.Power";
+        let _ = ReverseDomainName::atomos(std::hint::black_box(text));
+    }
+
+    /// Verifies: REQ-NAMESPACE-3. Technique: partition, atomos's name given
+    /// as a standard's. Oracle: specification, freedesktop.org's namespace.
+    #[test]
+    #[should_panic(expected = "a reverse-domain name begins with its namespace and a dot")]
+    fn atomos_s_name_is_no_standard_s() {
+        let text: &'static str = "de.ts13.atomos.Power";
+        let _ = ReverseDomainName::standard(Standard::FreeDesktop, std::hint::black_box(text));
+    }
+
+    proptest! {
+        /// Verifies: REQ-NAMESPACE-2. Technique: property, every suffix of
+        /// the grammar. Oracle: invariant, the name is the namespace and the
+        /// suffix.
+        #[test]
+        fn every_suffix_of_the_grammar_is_a_name_within_the_namespace(
+            elements in prop::collection::vec(element(), 1..5)
+        ) {
+            let text = format!("{REVERSE_DOMAIN}.{}", elements.join("."));
+            prop_assert_eq!(check(&text, REVERSE_DOMAIN), Ok(()));
+            prop_assert!(is_within(&text, REVERSE_DOMAIN));
+            let leaked: &'static str = Box::leak(text.clone().into_boxed_str());
+            prop_assert_eq!(ReverseDomainName::atomos(leaked).word(), text.as_str());
+        }
+
+        /// Verifies: REQ-NAMESPACE-2. Technique: property, arbitrary text.
+        /// Oracle: invariant, a text is within the namespace only where it
+        /// begins with it and a dot.
+        #[test]
+        fn a_text_is_within_the_namespace_only_where_it_begins_with_it(text in text()) {
+            let begins = text
+                .strip_prefix(REVERSE_DOMAIN)
+                .is_some_and(|rest| rest.starts_with('.'));
+            prop_assert_eq!(
+                check(&text, REVERSE_DOMAIN) != Err(Refusal::Outside),
+                begins || text.len() > LONGEST
+            );
+        }
+    }
+}
