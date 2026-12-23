@@ -778,7 +778,7 @@ fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
     ];
     service.wants = vec!["network-online.target".to_owned()];
     service.requires = vec![DELEGATION_UNIT.to_owned()];
-    systemd::install(build.image, &service)
+    systemd::install(build.image, ID, &service)
 }
 
 /// The unit of root's that grants the backup's accounts their powers, as the
@@ -811,7 +811,7 @@ fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Re
         }
         service.after.push(EARLY_KEY_UNIT.to_owned());
     }
-    systemd::install(build.image, &service)
+    systemd::install(build.image, ID, &service)
 }
 
 /// The units that snapshot one pool: the one its timer starts, as the
@@ -839,9 +839,10 @@ fn snapshotted(build: &mut Build<'_>, listed: &Listed<'_>, every: u64) -> Result
         mark_unit(pool),
         atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
-    systemd::install(build.image, &service)?;
+    systemd::install(build.image, ID, &service)?;
     systemd::timer(
         build.image,
+        ID,
         &Timer {
             service: name,
             description: &format!("Snapshot the pool {pool} every {every} d"),
@@ -870,7 +871,7 @@ fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), E
     service.capabilities = vec![Capability::OverridePermissions];
     service.writable = marked.to_vec();
     service.mounts = marked.to_vec();
-    systemd::install(build.image, &service)
+    systemd::install(build.image, ID, &service)
 }
 
 /// A fetch of one pool's backups (Q-454): as the restore's account, reaching
@@ -935,11 +936,12 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
     service.devices = vec![Device::Zfs];
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![DELEGATION_UNIT.to_owned()];
-    systemd::install(build.image, &service)?;
+    systemd::install(build.image, ID, &service)?;
 
     let fetch = fetch_unit(pool);
     systemd::install(
         build.image,
+        ID,
         &fetching(
             fetch.trim_end_matches(".service"),
             format!("Fetch the pool {pool}'s newest backups back from the hub"),
@@ -953,7 +955,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         &[CHECK_PROGRAM, pool, "asked"],
     );
     service.after = vec![fetch, atomos_config::schema::vault::KEYRING_UNIT.to_owned()];
-    systemd::install(build.image, &service)?;
+    systemd::install(build.image, ID, &service)?;
 
     let Some(order) = order else {
         return Ok(());
@@ -967,7 +969,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         )
         .wanted_by("multi-user.target");
         service.after.push(release);
-        systemd::install(build.image, &service)?;
+        systemd::install(build.image, ID, &service)?;
 
         let checked = order_check_unit(pool);
         let mut service = checking(
@@ -984,7 +986,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
             ordered,
             atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
         ];
-        systemd::install(build.image, &service)?;
+        systemd::install(build.image, ID, &service)?;
 
         let restart = order_restart_unit(pool);
         let mut service = Service::new(
@@ -997,7 +999,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         service.succeeding = Succeeding::Restarts;
         service.conditions = vec![("ConditionPathExists".to_owned(), format!("{MARKED}/{pool}"))];
         service.after = vec![checked];
-        systemd::install(build.image, &service)?;
+        systemd::install(build.image, ID, &service)?;
     }
 
     let restore = restore_unit(pool);
@@ -1018,7 +1020,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
     service.requires = vec![import_unit(pool)];
     service.after = vec![import_unit(pool)];
     service.before = vec![key_unit(pool)];
-    systemd::install(build.image, &service)
+    systemd::install(build.image, ID, &service)
 }
 
 /// The unit by which a hub pulls the machine `source`, and its timer: as the
@@ -1047,9 +1049,10 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
         atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
-    systemd::install(build.image, &service)?;
+    systemd::install(build.image, ID, &service)?;
     systemd::timer(
         build.image,
+        ID,
         &Timer {
             service: name,
             description: &format!("Pull the backups of {machine} every {every} d"),
@@ -1071,9 +1074,10 @@ fn thinned(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
     service.devices = vec![Device::Zfs];
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![DELEGATION_UNIT.to_owned()];
-    systemd::install(build.image, &service)?;
+    systemd::install(build.image, ID, &service)?;
     systemd::timer(
         build.image,
+        ID,
         &Timer {
             service: name,
             description: &format!("Thin the backups the pool {pool} holds, daily"),

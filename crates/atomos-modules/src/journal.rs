@@ -163,7 +163,9 @@ impl Module for Journal {
         ] {
             step = step.writes(Place::path(format!("{}/{timer}", systemd::DIRECTORY)));
         }
-        Ok(vec![step])
+        // The timer's line in the preset, added to the preset as the steps
+        // before it left it (Q-106).
+        Ok(vec![systemd::presets::deciding(step)])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -251,9 +253,10 @@ impl Module for Journal {
                     .to_owned(),
             },
         )?;
-        systemd::install(build.image, &retention(keep, keeper, !pool.is_empty()))?;
+        systemd::install(build.image, ID, &retention(keep, keeper, !pool.is_empty()))?;
         systemd::timer(
             build.image,
+            ID,
             &Timer {
                 service: RETENTION,
                 description: "Keep the journal for journal.keep by the clock the time service set, \

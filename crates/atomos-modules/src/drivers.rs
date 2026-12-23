@@ -263,10 +263,6 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
     lifted: &[],
 };
 
-/// The name the bus starts BlueZ by, which its unit's `Alias=` gives it and
-/// its bus activation file's `SystemdService=` names.
-const BLUEZ_ON_THE_BUS: &str = "dbus-org.bluez.service";
-
 /// Where the system bus is told that `bluetoothd`'s user may hold BlueZ's
 /// name (roadmap M22.104).
 pub const BLUEZ_POLICY: &str = "/etc/dbus-1/system.d/atomos-bluetoothd.conf";
@@ -326,11 +322,6 @@ KERNEL==\"uhid\", GROUP=\"atomos-bluetoothd\", MODE=\"0660\", OPTIONS+=\"static_
 KERNEL==\"uinput\", GROUP=\"atomos-bluetoothd\", MODE=\"0660\", OPTIONS+=\"static_node=uinput\"
 KERNEL==\"rfkill\", SUBSYSTEM==\"misc\", GROUP=\"atomos-bluetoothd\", MODE=\"0664\"
 ";
-
-/// The target udev pulls in when a Bluetooth controller appears
-/// (`99-systemd.rules`), and the one `bluetooth.service` is wanted by, as
-/// its unit's `[Install]` says.
-const BLUETOOTH_TARGET: &str = "bluetooth.target";
 
 /// BlueZ's configuration: one file of its daemon's, read whole, with no
 /// directory of fragments beside it -- so atomos's to write whole (§12a).
@@ -480,16 +471,10 @@ fn wireless(build: &mut Build<'_>, country: &str) -> Result<(), Error> {
         },
     )?;
     // Started at every boot, a network to join or not, and by its name on
-    // the bus, as wpasupplicant's script enables it -- which the package
-    // facility took back: a service runs only through a module (Q-398).
-    systemd::enable(build.image, SUPPLICANT.unit, "multi-user.target")?;
-    // The name the bus starts it by, `dbus-<name>.service`, which its unit's
-    // `Alias=` gives it: NetworkManager asks for it there.
-    systemd::alias(
-        build.image,
-        SUPPLICANT.unit,
-        &format!("dbus-{SUPPLICANT_BUS_NAME}.service"),
-    )?;
+    // the bus -- `dbus-fi.w1.wpa_supplicant1.service`, its unit's `Alias=`,
+    // which NetworkManager asks for -- decided here: a service runs only
+    // through a module (Q-398).
+    systemd::presets::enable(build.image, ID, SUPPLICANT.unit)?;
     systemd::harden(build.image, &SUPPLICANT)?;
     // Its own user, given the name on the bus and the two capabilities its
     // hardening keeps; its group stays Debian's `netdev`, its control
@@ -533,11 +518,12 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
             },
         )?;
     }
-    // Wanted by the target udev starts with a controller, as its package's
-    // script enables it, and by its name on the bus -- which the package
-    // facility took back: a service runs only through a module (Q-398).
-    systemd::enable(build.image, BLUEZ.unit, BLUETOOTH_TARGET)?;
-    systemd::alias(build.image, BLUEZ.unit, BLUEZ_ON_THE_BUS)?;
+    // Wanted by the target udev starts with a controller, `bluetooth.target`
+    // (`99-systemd.rules`), and started by its name on the bus,
+    // `dbus-org.bluez.service`, which its bus activation file's
+    // `SystemdService=` names -- its unit's `[Install]` section, decided
+    // here: a service runs only through a module (Q-398).
+    systemd::presets::enable(build.image, ID, BLUEZ.unit)?;
     systemd::harden(build.image, &BLUEZ)?;
     // Its own user (roadmap M22.104), as ChromeOS runs BlueZ: given the
     // two capabilities its hardening keeps, BlueZ's name on the bus, and
