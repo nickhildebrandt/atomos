@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the daemon's tests stand up around it: two buses of their own,
-//! logind and systemd and a notification server played on them, the power
+//! logind and systemd and a notification server played on them
+//! (atomos-testkit's stand-ins), the power
 //! service played on a socket, a compositor played over a socket pair, and
 //! a backlight laid out as the kernel lists one.
 
@@ -14,7 +15,6 @@ pub(crate) mod bus;
 pub(crate) mod compositor;
 pub(crate) mod logind;
 pub(crate) mod machine;
-pub(crate) mod peer;
 pub(crate) mod power;
 
 use std::path::{Path, PathBuf};

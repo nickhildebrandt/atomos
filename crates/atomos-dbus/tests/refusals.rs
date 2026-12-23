@@ -9,9 +9,13 @@
 //! that name nothing to connect to.
 //! Each ends the call or the connection with what went wrong, in time.
 
+#[expect(
+    dead_code,
+    reason = "the crate's test programs share the helpers, and this one uses some of them"
+)]
 mod common;
 
-use std::io::{ErrorKind, Write as _};
+use std::io::ErrorKind;
 use std::num::NonZeroU32;
 use std::os::fd::AsFd as _;
 use std::sync::mpsc;
@@ -26,18 +30,19 @@ use atomos_namespace::name;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
+use atomos_testkit::bus::Scripted;
 
 use common::bus::PATIENCE;
-use common::fake::{Fake, SILENCE, UNIQUE, file};
+use common::descriptors::file;
 
 /// The error opening a connection to `fake` ends in.
-fn refused_open(fake: &Fake) -> Error {
-    Connection::open(&fake.address, PATIENCE).expect_err("refused")
+fn refused_open(fake: &Scripted) -> Error {
+    Connection::open(fake.address(), PATIENCE).expect_err("refused")
 }
 
 /// A connection to `fake`, authenticated and greeted.
-fn opened(fake: &Fake) -> Connection {
-    Connection::open(&fake.address, PATIENCE)
+fn opened(fake: &Scripted) -> Connection {
+    Connection::open(fake.address(), PATIENCE)
         .unwrap_or_else(|error| panic!("opened: {}", atomos_error::said(&error)))
 }
 
@@ -50,29 +55,27 @@ fn handing(member: &str, index: u32) -> Message {
 
 #[test]
 fn a_connection_to_the_fake_bus_is_greeted_with_its_name() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         assert!(peer.authenticate(true).unix_fds);
         peer.welcome();
     });
     // Past an address of a transport this does not speak, and an empty
     // one, to the bus's; given longer than a clock counts.
     let connection = Connection::open(
-        &format!("tcp:host=localhost,port=1;;{}", fake.address),
+        &format!("tcp:host=localhost,port=1;;{}", fake.address()),
         Duration::MAX,
     )
     .expect("opened");
-    assert_eq!(connection.unique_name().as_ref(), UNIQUE);
+    assert_eq!(connection.unique_name().as_ref(), Scripted::UNIQUE);
     assert!(connection.unix_fds());
     fake.ended();
 }
 
 #[test]
 fn an_authentication_rejected_is_said_as_the_server_said_it() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         assert_eq!(peer.read_some().first(), Some(&0));
-        peer.stream
-            .write_all(b"REJECTED DBUS_COOKIE_SHA1\r\n")
-            .expect("rejected");
+        peer.write(b"REJECTED DBUS_COOKIE_SHA1\r\n");
     });
     let refused = refused_open(&fake);
     assert!(
@@ -88,7 +91,7 @@ fn an_authentication_rejected_is_said_as_the_server_said_it() {
 
 #[test]
 fn a_bus_that_never_answers_the_authentication_is_waited_for_in_time() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         // The greeting read, and nothing said until the client gives up.
         assert_ne!(peer.read_some(), b"");
         assert_eq!(peer.read_some(), b"");
@@ -96,7 +99,7 @@ fn a_bus_that_never_answers_the_authentication_is_waited_for_in_time() {
     let given = Duration::from_millis(200);
     let started = Instant::now();
     assert!(matches!(
-        Connection::open(&fake.address, given),
+        Connection::open(fake.address(), given),
         Err(Error::TimedOut(within)) if within == given
     ));
     assert!(started.elapsed() >= given);
@@ -105,7 +108,7 @@ fn a_bus_that_never_answers_the_authentication_is_waited_for_in_time() {
 
 #[test]
 fn a_bus_that_closes_during_the_authentication_ends_it() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         assert_ne!(peer.read_some(), b"");
     });
     assert!(matches!(refused_open(&fake), Error::Closed));
@@ -114,7 +117,7 @@ fn a_bus_that_closes_during_the_authentication_ends_it() {
 
 #[test]
 fn a_greeting_that_names_nobody_is_refused() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         peer.authenticate(true);
         let hello = peer.message();
         let welcome = Message::method_return(&hello)
@@ -141,10 +144,10 @@ fn a_message_that_breaks_the_protocol_ends_the_connection() {
             *b"l\x02\x00\x02\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00",
         ),
     ] {
-        let fake = Fake::serve(move |peer| {
+        let fake = Scripted::serve(move |peer| {
             peer.authenticate(true);
             peer.welcome();
-            peer.stream.write_all(&broken).expect("sent");
+            peer.write(&broken);
         });
         let mut connection = opened(&fake);
         let ended = connection.receive(PATIENCE).expect_err(name);
@@ -164,10 +167,12 @@ fn a_message_that_breaks_the_protocol_ends_the_connection() {
 fn messages_that_came_together_are_handed_on_without_waiting() {
     let (go, going) = mpsc::channel::<()>();
     let (done, waiting) = mpsc::channel::<()>();
-    let fake = Fake::serve(move |peer| {
+    let fake = Scripted::serve(move |peer| {
         peer.authenticate(true);
         peer.welcome();
-        going.recv_timeout(SILENCE).expect("the client is open");
+        going
+            .recv_timeout(Scripted::SILENCE)
+            .expect("the client is open");
         // Two signals in one write, and the last one's first half.
         let signal = |serial| {
             Message::signal("/a", "de.ts13.atomos.Test", "Together")
@@ -178,8 +183,8 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
         let mut bytes = [signal(1), signal(2)].concat();
         let third = signal(3);
         bytes.extend_from_slice(&third[..third.len() / 2]);
-        peer.stream.write_all(&bytes).expect("sent");
-        let _ = waiting.recv_timeout(SILENCE);
+        peer.write(&bytes);
+        let _ = waiting.recv_timeout(Scripted::SILENCE);
     });
     let mut connection = opened(&fake);
     assert!(!connection.pending(), "nothing sent yet");
@@ -194,7 +199,7 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
 
 #[test]
 fn descriptors_declared_and_never_sent_end_the_connection() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         peer.authenticate(true);
         peer.welcome();
         // The message alone goes: the fake bus writes bytes, never
@@ -215,7 +220,7 @@ fn descriptors_declared_and_never_sent_end_the_connection() {
 
 #[test]
 fn a_message_declaring_descriptors_it_does_not_carry_is_not_sent() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         peer.authenticate(true);
         peer.welcome();
         // The one that is whole, and nothing before it.
@@ -275,22 +280,20 @@ fn asking() -> Message {
 #[test]
 fn what_comes_during_a_call_past_its_bound_is_let_go_and_counted() {
     let longer = QUEUED_BYTES + 1;
-    let fake = Fake::serve(move |peer| {
+    let fake = Scripted::serve(move |peer| {
         peer.authenticate(true);
         peer.welcome();
         // One message longer than the bound, alone in the queue: kept.
         let asked = peer.message();
-        peer.stream
-            .write_all(&spoken("Long", longer, 1))
-            .expect("sent");
+        peer.write(&spoken("Long", longer, 1));
         peer.send(&Message::method_return(&asked).expect("an answer"));
         // Again, and one more, which would take the queue past its bound;
         // and one after the answer, which no wait holds.
         let asked = peer.message();
         let flood = [spoken("Long", longer, 2), spoken("More", 0, 3)].concat();
-        peer.stream.write_all(&flood).expect("sent");
+        peer.write(&flood);
         peer.send(&Message::method_return(&asked).expect("an answer"));
-        peer.stream.write_all(&spoken("After", 0, 4)).expect("sent");
+        peer.write(&spoken("After", 0, 4));
         // The connection goes on.
         let asked = peer.message();
         peer.send(&Message::method_return(&asked).expect("an answer"));
@@ -335,7 +338,7 @@ fn a_stranger_s_flood_during_a_call_is_discarded_where_only_some_senders_are_kep
             .encode(NonZeroU32::new(serial).expect("a serial"))
             .expect("written")
     };
-    let fake = Fake::serve(move |peer| {
+    let fake = Scripted::serve(move |peer| {
         peer.authenticate(true);
         peer.welcome();
         // While the call waits: a stranger's message past the bound, one
@@ -349,12 +352,10 @@ fn a_stranger_s_flood_during_a_call_is_discarded_where_only_some_senders_are_kep
             from("org.freedesktop.DBus", "OfTheBus", 0, 4),
         ]
         .concat();
-        peer.stream.write_all(&flood).expect("sent");
+        peer.write(&flood);
         peer.send(&Message::method_return(&asked).expect("an answer"));
         // With no call waiting, a stranger's is read all the same.
-        peer.stream
-            .write_all(&from(":1.99", "Read", 0, 5))
-            .expect("sent");
+        peer.write(&from(":1.99", "Read", 0, 5));
     });
     let mut connection = opened(&fake);
     connection.keep_only_from(vec![":1.7".to_owned(), "org.freedesktop.DBus".to_owned()]);
@@ -438,7 +439,7 @@ fn a_call_to_a_unique_name_is_answered_by_that_connection_or_the_bus_alone() {
 
 #[test]
 fn descriptors_that_come_during_a_call_past_their_bound_are_let_go() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         peer.authenticate(true);
         peer.welcome();
         let asked = peer.message();
@@ -450,7 +451,7 @@ fn descriptors_that_come_during_a_call_past_their_bound_are_let_go() {
                 .encode(NonZeroU32::new(u32::try_from(serial).expect("few")).expect("a serial"))
                 .expect("written");
             atomos_syscall::net::sendmsg(
-                &peer.stream,
+                peer.stream(),
                 &bytes,
                 &[handed.as_fd()],
                 atomos_syscall::net::SendFlags::NOSIGNAL,
@@ -478,7 +479,7 @@ fn descriptors_that_come_during_a_call_past_their_bound_are_let_go() {
 
 #[test]
 fn a_connection_that_does_not_pass_descriptors_sends_none() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         assert!(!peer.authenticate(false).unix_fds);
         peer.welcome();
     });
@@ -504,7 +505,7 @@ fn a_connection_that_does_not_pass_descriptors_sends_none() {
 /// asked for. Oracle: observation, the bus's answer.
 #[test]
 fn answers_of_the_wrong_shape_are_refused_by_each_method() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         peer.authenticate(true);
         peer.welcome();
         // GetNameOwner, RequestName and Get answered with nothing.
@@ -574,11 +575,11 @@ fn answers_of_the_wrong_shape_are_refused_by_each_method() {
 #[test]
 fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
     let (done, waiting) = mpsc::channel::<()>();
-    let fake = Fake::serve(move |peer| {
+    let fake = Scripted::serve(move |peer| {
         peer.authenticate(true);
         peer.welcome();
         // Nothing read again until the client gave up.
-        let _ = waiting.recv_timeout(SILENCE);
+        let _ = waiting.recv_timeout(Scripted::SILENCE);
     });
     let mut connection = opened(&fake);
     // Far more than a socket's buffer holds.
@@ -604,17 +605,17 @@ fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
 
 #[test]
 fn a_peer_that_resets_the_connection_ends_it() {
-    let fake = Fake::serve(|peer| {
+    let fake = Scripted::serve(|peer| {
         peer.authenticate(true);
         peer.welcome();
         // The client's next message waited for and left unread: a socket
         // closed with bytes unread resets the other end.
         let patience = Timespec {
-            tv_sec: i64::try_from(SILENCE.as_secs()).expect("seconds"),
+            tv_sec: i64::try_from(Scripted::SILENCE.as_secs()).expect("seconds"),
             tv_nsec: 0,
         };
         let ready = atomos_syscall::event::poll(
-            &mut [PollFd::new(&peer.stream, PollFlags::IN)],
+            &mut [PollFd::new(peer.stream(), PollFlags::IN)],
             Some(&patience),
         )
         .expect("waited");

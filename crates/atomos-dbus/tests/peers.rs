@@ -12,6 +12,10 @@
 //! Oracles (§5d rule 33): they need the programs, and the mechanism stage
 //! runs them (their oracle group, in `ci/oracles.tsv`).
 
+#[expect(
+    dead_code,
+    reason = "the crate's test programs share the helpers, and this one uses some of them"
+)]
 mod common;
 
 use std::process::Output;
@@ -25,10 +29,10 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
+use atomos_testkit::bus::{Client, Scripted};
 use atomos_testkit::run::Run;
 
 use common::bus::{Bus, PATIENCE, connected};
-use common::fake::{Fake, Peer, UNIQUE};
 
 /// The name the object is served under, and its interface.
 const NAME: &str = "de.ts13.atomos.Test";
@@ -349,7 +353,7 @@ fn heard(connection: &mut Connection) -> Vec<Value> {
 /// A fake bus's script: the program's `Hello` answered, every other call
 /// refused but `Echo`, answered with what it was given -- `expected` --
 /// which ends it.
-fn echo_once(peer: &mut Peer, expected: &[Value]) {
+fn echo_once(peer: &mut Client, expected: &[Value]) {
     assert!(peer.authenticate(true).unix_fds);
     loop {
         let call = peer.message();
@@ -358,7 +362,7 @@ fn echo_once(peer: &mut Peer, expected: &[Value]) {
         }
         let answer = match call.member().map(AsRef::as_ref) {
             Some("Hello") => Message::method_return(&call)
-                .and_then(|answer| answer.with_body(vec![UNIQUE.into()])),
+                .and_then(|answer| answer.with_body(vec![Scripted::UNIQUE.into()])),
             Some("Echo") => Message::method_return(&call)
                 .and_then(|answer| answer.with_body(call.body().expect("its body").to_vec())),
             _ => Message::error(&call, "org.freedesktop.DBus.Error.UnknownMethod", "no"),
@@ -458,23 +462,23 @@ fn libdbus_signals_this_crate_receives() {
 #[test]
 #[ignore = "an oracle: needs busctl, and the mechanism stage runs it"]
 fn sd_bus_authenticates_against_this_crate_s_server() {
-    let fake = Fake::serve(|peer| echo_once(peer, &what_sd_bus_and_gdbus_send()));
-    assert_eq!(busctl_call(&fake.address), BUSCTL_SAID);
+    let fake = Scripted::serve(|peer| echo_once(peer, &what_sd_bus_and_gdbus_send()));
+    assert_eq!(busctl_call(fake.address()), BUSCTL_SAID);
     fake.ended();
 }
 
 #[test]
 #[ignore = "an oracle: needs gdbus, and the mechanism stage runs it"]
 fn gdbus_authenticates_against_this_crate_s_server() {
-    let fake = Fake::serve(|peer| echo_once(peer, &what_sd_bus_and_gdbus_send()));
-    assert_eq!(gdbus_call(&fake.address), GDBUS_SAID);
+    let fake = Scripted::serve(|peer| echo_once(peer, &what_sd_bus_and_gdbus_send()));
+    assert_eq!(gdbus_call(fake.address()), GDBUS_SAID);
     fake.ended();
 }
 
 #[test]
 #[ignore = "an oracle: needs dbus-send, and the mechanism stage runs it"]
 fn libdbus_authenticates_against_this_crate_s_server() {
-    let fake = Fake::serve(|peer| echo_once(peer, &what_dbus_send_sends()));
-    assert_eq!(dbus_send_call(&fake.address), DBUS_SEND_SAID);
+    let fake = Scripted::serve(|peer| echo_once(peer, &what_dbus_send_sends()));
+    assert_eq!(dbus_send_call(fake.address()), DBUS_SEND_SAID);
     fake.ended();
 }

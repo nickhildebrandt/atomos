@@ -41,7 +41,7 @@ use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Played, Queued};
 use common::keyboard::us;
 use common::logind::{
-    Calls, FakeLogind, Keeping, Say, said_by_logind, seat, seat_with, system_bus,
+    Calls, LogindStandIn, Keeping, Say, said_by_logind, seat, seat_with, system_bus,
 };
 use common::screen::headless;
 use common::world::{Feedback, Window, World, background, covers, cursor_drawn, near};
@@ -193,7 +193,7 @@ impl Mastered {
 
     /// One that reads what `logind` was asked whenever it is told to let
     /// go of the picture.
-    fn reading(logind: &FakeLogind) -> Self {
+    fn reading(logind: &LogindStandIn) -> Self {
         Self {
             logind: Some(logind.record()),
             ..Self::new()
@@ -508,7 +508,7 @@ impl wayland_client::Dispatch<wl_callback::WlCallback, ()> for Synced {
 #[test]
 fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let screen = Flipping {
         inner: headless(),
         busy: false,
@@ -524,7 +524,7 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
         (false, "the session left the front"),
         (true, "the session is in front again"),
     ] {
-        fake.say(Say::Active(active, !active));
+        stand_in.say(Say::Active(active, !active));
         let started = std::time::Instant::now();
         loop {
             session
@@ -547,7 +547,7 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
 #[test]
 fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_back() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let session = Session::new(Mastered::new(), us(), Some(seat(&bus))).expect("a session");
     let mut world = World::serving(session);
     let window = world.shown(30, 20, 0xffff_0000);
@@ -582,13 +582,13 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     // Nothing is drawn, nor answered, until the session is back.
     world.pump();
     assert_eq!(world.told.done.len(), frames);
-    fake.say(Say::Active(false, true));
+    stand_in.say(Say::Active(false, true));
     assert_eq!(
         said_by_logind(&mut world.session),
         [(Priority::Notice, "the session left the front".to_owned())]
     );
     world.session.screen().master = true;
-    fake.say(Say::Active(true, false));
+    stand_in.say(Say::Active(true, false));
     assert_eq!(
         said_by_logind(&mut world.session),
         [(Priority::Notice, "the session is in front again".to_owned())]
@@ -614,7 +614,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
 /// Whether a session on `seat` starts away from the front: it draws
 /// nothing and lets its devices go until logind says it is in front, and
 /// then draws. `played` is what its devices were asked.
-fn starts_away(seat: Seat, fake: &FakeLogind, played: &Rc<RefCell<Played>>) {
+fn starts_away(seat: Seat, stand_in: &LogindStandIn, played: &Rc<RefCell<Played>>) {
     let mut session = Session::new(Mastered::new(), us(), Some(seat)).expect("a session");
     assert!(!session.is_in_front());
     assert_eq!(session.screen().told, [false]);
@@ -654,7 +654,7 @@ fn starts_away(seat: Seat, fake: &FakeLogind, played: &Rc<RefCell<Played>>) {
         ),
         Err(capture::Error::Away)
     ));
-    fake.say(Say::Active(true, true));
+    stand_in.say(Say::Active(true, true));
     assert_eq!(
         said_by_logind(&mut session),
         [(Priority::Notice, "the session is in front again".to_owned())]
@@ -676,7 +676,7 @@ fn starts_away(seat: Seat, fake: &FakeLogind, played: &Rc<RefCell<Played>>) {
 #[test]
 fn a_session_started_on_a_terminal_not_in_front_is_away_until_logind_says_otherwise() {
     let bus = system_bus();
-    let fake = FakeLogind::start(
+    let stand_in = LogindStandIn::start(
         &bus,
         Keeping {
             active: false,
@@ -685,16 +685,16 @@ fn a_session_started_on_a_terminal_not_in_front_is_away_until_logind_says_otherw
     );
     let devices = FakeDevices::holding(vec![Queued::Found("keyboard")]);
     let played = Rc::clone(&devices.played);
-    starts_away(seat_with(&bus, devices), &fake, &played);
+    starts_away(seat_with(&bus, devices), &stand_in, &played);
 }
 
 #[test]
 fn a_session_switched_away_while_it_started_is_away_from_its_first_turn() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = Logind::connect_to_session(Some(bus.address()), Some("31")).expect("logind");
     // The switch is said while the screen's device is taken.
-    fake.say(Say::Active(false, true));
+    stand_in.say(Say::Active(false, true));
     let started = std::time::Instant::now();
     while logind.is_active() {
         let (device, _) = logind
@@ -708,7 +708,7 @@ fn a_session_switched_away_while_it_started_is_away_from_its_first_turn() {
     }
     let devices = FakeDevices::holding(vec![Queued::Found("keyboard")]);
     let played = Rc::clone(&devices.played);
-    starts_away(Seat::with_devices(logind, devices), &fake, &played);
+    starts_away(Seat::with_devices(logind, devices), &stand_in, &played);
 }
 
 #[test]
@@ -1293,9 +1293,9 @@ fn a_switch_logind_refuses_changes_nothing_and_one_it_accepts_lets_go_of_the_pic
     // was -- no dark flash, no mode set again; once logind said yes, the
     // picture goes before anything else is read.
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let session =
-        Session::new(Mastered::reading(&fake), us(), Some(seat(&bus))).expect("a session");
+        Session::new(Mastered::reading(&stand_in), us(), Some(seat(&bus))).expect("a session");
     let mut world = World::serving(session);
     let _window = world.shown(30, 20, 0xffff_0000);
     let invalidated = world.session.screen().invalidated;
@@ -1324,12 +1324,12 @@ fn a_switch_logind_refuses_changes_nothing_and_one_it_accepts_lets_go_of_the_pic
     let renders = world.session.screen().renders;
     world.pump();
     assert_eq!(world.session.screen().renders, renders);
-    fake.say(Say::Active(false, true));
+    stand_in.say(Say::Active(false, true));
     assert_eq!(
         said_by_logind(&mut world.session),
         [(Priority::Notice, "the session left the front".to_owned())]
     );
-    fake.say(Say::Active(true, false));
+    stand_in.say(Say::Active(true, false));
     assert_eq!(
         said_by_logind(&mut world.session),
         [(Priority::Notice, "the session is in front again".to_owned())]
@@ -1345,7 +1345,7 @@ fn a_session_with_no_terminal_of_its_own_keeps_its_picture_and_logind_is_not_ask
     // picture go, and a session with no virtual terminal -- one logind
     // gave none -- is refused before logind is asked.
     let bus = system_bus();
-    let fake = FakeLogind::start(
+    let stand_in = LogindStandIn::start(
         &bus,
         Keeping {
             terminal: 0,
@@ -1353,7 +1353,7 @@ fn a_session_with_no_terminal_of_its_own_keeps_its_picture_and_logind_is_not_ask
         },
     );
     let session =
-        Session::new(Mastered::reading(&fake), us(), Some(seat(&bus))).expect("a session");
+        Session::new(Mastered::reading(&stand_in), us(), Some(seat(&bus))).expect("a session");
     let mut world = World::serving(session);
     let _window = world.shown(30, 20, 0xffff_0000);
     let invalidated = world.session.screen().invalidated;
@@ -1363,9 +1363,9 @@ fn a_session_with_no_terminal_of_its_own_keeps_its_picture_and_logind_is_not_ask
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);
     assert!(
-        !fake.calls().iter().any(|call| call.starts_with("SwitchTo")),
+        !stand_in.calls().iter().any(|call| call.starts_with("SwitchTo")),
         "{:?}",
-        fake.calls()
+        stand_in.calls()
     );
     assert_eq!(world.session.screen().told, Vec::<bool>::new());
     assert_eq!(world.session.screen().invalidated, invalidated);
@@ -1385,9 +1385,9 @@ fn a_switch_logind_accepts_but_never_makes_shows_the_session_again() {
     // never says the session left -- a kernel that keeps the consoles where
     // they are -- leaves the screen dark for `SWITCH_WAIT_US` alone.
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let session =
-        Session::new(Mastered::reading(&fake), us(), Some(seat(&bus))).expect("a session");
+        Session::new(Mastered::reading(&stand_in), us(), Some(seat(&bus))).expect("a session");
     let mut world = World::serving(session);
     let _window = world.shown(30, 20, 0xffff_0000);
     world.key(KEY_LEFTCTRL, true);
@@ -1395,9 +1395,9 @@ fn a_switch_logind_accepts_but_never_makes_shows_the_session_again() {
     let asked = std::time::Instant::now();
     world.tap(KEY_F3);
     assert!(
-        fake.calls().contains(&"SwitchTo 3".to_owned()),
+        stand_in.calls().contains(&"SwitchTo 3".to_owned()),
         "{:?}",
-        fake.calls()
+        stand_in.calls()
     );
     assert_eq!(world.session.screen().told, [false]);
     let renders = world.session.screen().renders;
