@@ -370,11 +370,11 @@ mod tests {
                  crates/atomos-config/data/program-behaviour.py, \
                  crates/atomos-config/data/program-behaviour.tab, ci/oracles/packages.lock is in \
                  the index",
+                "  FAIL  the rule of \u{a7}10 read no file: none of ci/bench-accepted.tsv, \
+                 crates/atomos-ci/src/bench/scenario.rs, docs/planning/roadmap.md is in the index",
                 "  FAIL  the rule of C-FORM-1 read no file: none of crates/ is in the index",
                 "  FAIL  the rule of C-FORM-2 read no file: none of crates/ is in the index",
                 "  FAIL  the rule of C-ERROR-1 read no file: none of crates/ is in the index",
-                "  FAIL  the rule of \u{a7}10 read no file: none of ci/bench-accepted.tsv, \
-                 crates/atomos-ci/src/bench/scenario.rs, docs/planning/roadmap.md is in the index",
             ],
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
@@ -402,7 +402,11 @@ mod tests {
             "ci/a.tsv",
             "# kind: data\n# columns:\tpath\twhy\na.rs\ta fact\n",
         );
-        staged(root, "ci/bench-accepted.tsv", "# none\n");
+        staged(
+            root,
+            "ci/bench-accepted.tsv",
+            "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
+        );
         let log = root.join("clean.log");
         assert_eq!(
             run(

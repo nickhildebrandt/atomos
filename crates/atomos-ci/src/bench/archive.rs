@@ -207,7 +207,7 @@ struct Refused {
 impl Served {
     /// One client's requests, one after another, until it closes, asks
     /// what no answer serves, or cannot be written to.
-    fn connection(&self, stream: &TcpStream) -> std::io::Result<()> {
+    fn connection(&self, stream: &TcpStream) -> Result<(), std::io::Error> {
         let mut writer = stream.try_clone()?;
         let mut reader = BufReader::new(stream.try_clone()?);
         let ended = loop {
@@ -229,7 +229,11 @@ impl Served {
 
     /// The kept file `request` asks for: whole, or the one range it names
     /// (RFC 9110 section 14), as the fetcher asks a large file in ranges.
-    fn answer(&self, writer: &mut impl std::io::Write, request: &Request) -> std::io::Result<()> {
+    fn answer(
+        &self,
+        writer: &mut impl std::io::Write,
+        request: &Request,
+    ) -> Result<(), std::io::Error> {
         let mut file = File::open(self.store.join(&request.kept))?;
         let size = file.metadata()?.len();
         let (status, first, length) = match (request.from, request.to) {
@@ -449,7 +453,7 @@ fn gateway(what: &Path, error: &dyn std::error::Error) -> Refused {
 }
 
 /// An answer that is no file, its why its body.
-fn refuse(writer: &mut TcpStream, refused: &Refused) -> std::io::Result<()> {
+fn refuse(writer: &mut TcpStream, refused: &Refused) -> Result<(), std::io::Error> {
     write!(
         writer,
         "HTTP/1.1 {}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}",

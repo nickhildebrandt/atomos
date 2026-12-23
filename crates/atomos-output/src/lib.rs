@@ -152,7 +152,7 @@ impl Output {
     /// # Errors
     ///
     /// The file could not be made.
-    pub fn timed_into(&self, path: &Path) -> std::io::Result<()> {
+    pub fn timed_into(&self, path: &Path) -> Result<(), std::io::Error> {
         if self.shared.timeline.get().is_some() {
             return Ok(());
         }

@@ -82,7 +82,7 @@ pub trait Link: Send + Sync + 'static {
     /// [`ErrorKind::NotConnected`] where the device went,
     /// [`ErrorKind::TimedOut`] where it took them too slowly, any other
     /// error as it is.
-    fn send(&mut self, bytes: &[u8], deadline: Option<Instant>) -> std::io::Result<()>;
+    fn send(&mut self, bytes: &[u8], deadline: Option<Instant>) -> Result<(), std::io::Error>;
 
     /// At least one byte the device sent, into `buffer` and at most its
     /// length, by `deadline`.
@@ -90,7 +90,11 @@ pub trait Link: Send + Sync + 'static {
     /// # Errors
     ///
     /// As [`Link::send`]: [`ErrorKind::TimedOut`] where nothing came.
-    fn receive(&mut self, buffer: &mut [u8], deadline: Option<Instant>) -> std::io::Result<usize>;
+    fn receive(
+        &mut self,
+        buffer: &mut [u8],
+        deadline: Option<Instant>,
+    ) -> Result<usize, std::io::Error>;
 
     /// The device's end of the link made ready for a new exchange by
     /// `deadline`, whatever it was in.
@@ -98,7 +102,7 @@ pub trait Link: Send + Sync + 'static {
     /// # Errors
     ///
     /// As [`Link::send`].
-    fn reset(&mut self, deadline: Option<Instant>) -> std::io::Result<()>;
+    fn reset(&mut self, deadline: Option<Instant>) -> Result<(), std::io::Error>;
 }
 
 /// Where a link given back stands.
@@ -181,7 +185,7 @@ impl Links {
 
     /// A free link, ready for an exchange, by `deadline`: one that is
     /// ready taken before one that is first to be made so.
-    fn take(&self, deadline: Option<Instant>) -> std::io::Result<Box<dyn Link>> {
+    fn take(&self, deadline: Option<Instant>) -> Result<Box<dyn Link>, std::io::Error> {
         let mut pool = self.locked();
         let held = loop {
             if let Some(ready) = pool
@@ -241,7 +245,7 @@ impl Links {
 
 /// `link`, standing where `left` says, made ready for another exchange by
 /// `until`.
-fn made_ready(link: &mut dyn Link, left: Left, until: Instant) -> std::io::Result<()> {
+fn made_ready(link: &mut dyn Link, left: Left, until: Instant) -> Result<(), std::io::Error> {
     match left {
         Left::Ready => Ok(()),
         Left::Abandoned(abandoned) => drained(link, abandoned, until),
@@ -272,7 +276,11 @@ impl Drop for Links {
 /// What is left of the response `abandoned` stands in, read from `link`
 /// and thrown away within [`DRAINED_WITHIN`]; `link` reset by `until`
 /// where it did not end by then, or where its end cannot be known.
-fn drained(link: &mut dyn Link, mut abandoned: Framing, until: Instant) -> std::io::Result<()> {
+fn drained(
+    link: &mut dyn Link,
+    mut abandoned: Framing,
+    until: Instant,
+) -> Result<(), std::io::Error> {
     let drained_by = Instant::now() + DRAINED_WITHIN;
     let mut received = vec![0; RECEIVED];
     let mut thrown = Vec::new();

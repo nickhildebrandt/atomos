@@ -8,3 +8,5 @@
 # it fails the bench until it is taken out -- nothing is accepted for good.
 # Held by the repository's rule §10 (atomos-conformance's accepted, the lint
 # stage's lint/rules job) and by the bench itself.
+# kind: data
+# columns:	scenario	factor	base	why	row

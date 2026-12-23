@@ -94,7 +94,7 @@ fn said(errno: Errno) -> std::io::Error {
 
 /// What is left before `deadline`, where one is named; a time run out
 /// where it passed.
-fn left(deadline: Option<Instant>) -> std::io::Result<Duration> {
+fn left(deadline: Option<Instant>) -> Result<Duration, std::io::Error> {
     let Some(deadline) = deadline else {
         return Ok(UNBOUNDED);
     };
@@ -127,7 +127,11 @@ impl<P: Pipe> Channel<P> {
     /// [`ErrorKind::TimedOut`] where it took too little in time,
     /// [`ErrorKind::WriteZero`] where a transfer took none of them, and any
     /// other error usbfs answered.
-    pub fn send(&mut self, mut bytes: &[u8], deadline: Option<Instant>) -> std::io::Result<()> {
+    pub fn send(
+        &mut self,
+        mut bytes: &[u8],
+        deadline: Option<Instant>,
+    ) -> Result<(), std::io::Error> {
         while !bytes.is_empty() {
             let taken = self.pipe.send(bytes, left(deadline)?).map_err(said)?;
             if taken == 0 {
@@ -151,7 +155,7 @@ impl<P: Pipe> Channel<P> {
         &mut self,
         buffer: &mut [u8],
         deadline: Option<Instant>,
-    ) -> std::io::Result<usize> {
+    ) -> Result<usize, std::io::Error> {
         if self.kept.is_empty() {
             let asked = buffer.len().clamp(1, RECEIVED).div_ceil(self.packet) * self.packet;
             let mut pause = FIRST_PAUSE;
@@ -180,7 +184,7 @@ impl<P: Pipe> Channel<P> {
     /// # Errors
     ///
     /// As [`Channel::send`].
-    pub fn reset(&mut self, deadline: Option<Instant>) -> std::io::Result<()> {
+    pub fn reset(&mut self, deadline: Option<Instant>) -> Result<(), std::io::Error> {
         self.kept = 0..0;
         self.pipe.reset(left(deadline)?).map_err(said)
     }

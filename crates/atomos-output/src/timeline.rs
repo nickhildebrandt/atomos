@@ -128,7 +128,7 @@ impl Timeline {
     /// A timeline in the file at `path`, made anew -- an earlier one there
     /// replaced -- its times counted from `began`. The array is opened with
     /// its first event: a command that timed nothing leaves the file empty.
-    pub(crate) fn create(path: &Path, began: Instant) -> std::io::Result<Self> {
+    pub(crate) fn create(path: &Path, began: Instant) -> Result<Self, std::io::Error> {
         let file = std::fs::File::create(path)?;
         Ok(Self {
             file: Mutex::new(Written {
