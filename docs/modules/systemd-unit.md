@@ -69,12 +69,53 @@ module that needs it -- [dyndns](dyndns.md), [services](services.md), the
 | `generator(rootfs, program)` | A generator of atomos's own (`systemd.generator(7)`), the program the image carries at the absolute path `program`, linked into `/etc/systemd/system-generators` under its file's name, so that systemd runs it at every start and reload before it loads a unit; noted as the builder's. A path that is not absolute or names no file refused. The [updates](updates.md) module's `atomos-trial-generator`, which lays `on-trial.conf` and `rescued-on-trial.conf` on a counted boot |
 | `deadline(rootfs, &Deadline)` | A `.timer` of the service's name that starts it once, a span after the timer started (`OnActiveSec=`, `AccuracySec=1min`), after the units given and `sysinit.target`, with no default dependencies, stopped at `shutdown.target` (`Conflicts=`, `Before=`), enabled for `multi-user.target` -- a deadline a boot has to meet, which holds the boot back for nothing; `written_by_deadline` names its places. A part that is empty, not one line or holds a `%`, and a unit waited for that is no unit's name, refused. The updater's fallback, fifteen minutes after the keyring |
 
-`Service::new(name, description)` starts at the closed end of everything: it
-runs as a dynamic user, reaches no network, writes nowhere, is granted nothing
-and is pulled in by nothing. A caller then says what the service needs:
+A unit is a `Service`: the program it runs, as its manifest describes it
+([decision 0323](../decisions/0323-one-description-per-program-on-systemd.md)),
+and beside it only what a unit alone says. The leaf `atomos-program-manifest`
+holds the manifest, `ProgramManifest`, and the vocabulary below -- `User`,
+`Root`, `Kind`, `Restart`, `Stopped`, `Network`, `Capability`, `Device`,
+`SystemCalls`, `Exception`, `Directories`, `Limits`, `Session`, `Command` and
+the baseline -- which callers name by that crate. `ProgramManifest::new(name,
+description)` starts at the closed end of everything: it runs as a dynamic
+user, reaches no network, writes nowhere and is granted nothing; a caller then
+says what the program needs, in the fields below. `Service::declared(program)`
+takes the manifest once -- `service.program` reads it and nothing changes it
+after (`Declared`) -- and leaves the unit's own facts at the closed end: ordered
+by nothing, pulled in by nothing, started by nothing but itself.
+
+The unit's own facts are where it stands among the other units and what
+activates it: `after`, `before`, `wants`, `requires`, `bound_to`, `part_of`,
+`reloaded_with`, `mounts` (`RequiresMountsFor=`), `conditions`, `run_if`
+(`ExecCondition=`), `listening`, `accepting` and `serving` (its socket unit:
+a socket of records, the connections it accepts, or sockets on the network
+systemd binds for it, whose networks it says on the service's unit too,
+`IPAddressAllow=`), `starts` (its start limit), `then_starts` (`OnSuccess=`),
+`early` and `wanted_by`. Every other field is the program's: what it may
+reach of the clock (`clock`) among them.
+
+A program of atomos's own is named by its entry in the one table of its
+programs (`atomos_programs`): `ProgramManifest::program(&atomos_programs::TIME,
+&["serve"])` sets `own`, and its unit's `ExecStart=` begins with the entry's
+path, never one the manifest says (`argv()`). Any other program -- a package's,
+or a command of the system's -- is named by its path (`running`).
+
+The manifest's compiler, `Walls`, made from the manifest alone, writes every
+unit's walls: what it reaches (`PrivateNetwork=`, `IPAddressDeny=`, the
+families, capabilities and devices), its session's console and screen, and the
+baseline with each case's lifts and additions. A unit whose text says a
+directive the shipped systemd does not know in its section is refused as it is
+written, naming it: systemd would read past it with a warning, and the wall it
+says would be missing with no error. What the shipped systemd knows is its own
+`systemd --dump-configuration-items`, recorded in the leaf beside its
+`systemctl --version` line (`facts::SYSTEMD`, `facts::systemd_knows`) until
+the recipe that builds it says both. `atomos-dyndns`, atomos-node's shipper and
+the keyring's two units are declared by manifest functions of their own; the
+other units move to theirs by domain (roadmap M4.143).
 
 | Field | What a caller can say |
 | --- | --- |
+| `own` | Which of atomos's own programs it runs, by its entry in `atomos_programs`, which says where it lies; `None` for any other, which `start` names by its path |
+| `clock` | `Closed` (the baseline's `ProtectClock=yes`), or `Read`: the kernel's discipline of the clock read -- `ProtectClock=` left out, said why, `SystemCallFilter=@clock` added, and no `CAP_SYS_TIME` to change it. `SetClock` among the capabilities leaves it out too and adds the same calls |
 | `start`, `start_before`, `start_after`, `stop_after` | The program, what runs to completion before it (`ExecStartPre=`), what runs to completion once it is up, before anything ordered after it starts (`ExecStartPost=`) -- the [ssh](ssh.md) host key agent's key added to it, and its public half written -- and what runs after it has ended, however it ended (`ExecStopPost=`): what a run leaves behind let go even where it failed or was stopped -- the [backup](backup.md)'s snapshots |
 | `kind` | `Simple`, `Exec`, `Oneshot`, `Standing` (a oneshot that stays active once it has exited, `RemainAfterExit=yes`), `Held` (a standing one that systemd stops once nothing that needs it runs, `StopWhenUnneeded=yes`: what a service holds for another -- the backup's snapshots -- let go as soon as that one has ended, however it ended), `Notify`, or `Forking` (up once the program systemd started has handed itself to a child and exited: the readiness of a daemon with no other way to say it -- `ssh-agent`, which binds its socket before it forks) |
 | `user` | `Dynamic`, `Fixed(name)` for an account another module created -- never `root` or `0`, refused -- or `Root(case)`, one of the closed list of cases that cannot run as anybody else (below) |
@@ -93,11 +134,12 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ReachHardware`, `ReadEverything`, `LoadPrograms` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH`, `CAP_BPF` |
 | `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`), `Zfs` (`/dev/zfs`), `Disks` (`block-sd`, `block-virtblk` and `block-blkext`, read and written: what a ZFS import opens), `Slot(slot)` (one update slot's root and verity partitions, by the names udev links them under, `/dev/disk/atomos/<slot>` and `<slot>-verity`: not the other slot, nor the disk, whose table no update writes -- [decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md)), `SerialLine` (`/dev/ttyS0`, where a passphrase is asked beside the console) |
 | `refused_calls` | A closed list of the groups of system calls a service is refused by name, beside the baseline's `@system-service`: `Mount` (`@mount`), beyond the baseline's list, for what reaches the network and reads what a remote sends -- the [backup](backup.md)'s endpoint, pull and fetch; `Privileged` (`@privileged`) and `Resources` (`@resources`), taken out of it, for a service of root's that holds keys and was granted no capability -- the [keyring](keyring.md)'s. Sorted and deduplicated, a `SystemCallFilter=~` line each right after the baseline's, and none unless asked for |
+| `helpers` | `None`, or `Confined`: the service starts helpers that confine themselves ([decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md)), each laying its own Landlock domain and seccomp filter, and its unit allows the calls that do it, systemd's `@sandbox`, after the baseline's `@system-service` and before any group refused -- without it a helper is refused them and ends before its work (the init study's F-I1) |
 | `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner; and `group_access`, what the members of its group may do, one of a closed list: `None` (the baseline), `Read` -- what the service writes is its group's to read as well, its state and runtime directories 0750, its files under `UMask=0027` in place of the baseline's `0077`, for a service another reads as a member of its group: Kea's leases -- or `RuntimeRequests` -- its runtime directory 0770, where services of other accounts in its group take away the requests it leaves: the threat feeds' fetcher -- or `Connect` -- its runtime directory 0750, the group's to enter, every file it makes still its own (`UMask=0077`) and the socket it serves opened to the group by the program itself, which `connect(2)` asks write permission on: a kiosk's compositor, whose program runs as another account in its group, and Unbound, whose control socket the services that drive it reach as members of its group; each refused for a user of the moment, whose group is its own; and `private_runtime`, its runtime directory its own alone to enter (`RuntimeDirectoryMode=0700`) where it keeps what nobody else may list -- the keyring's -- refused beside any group access but none |
 | `hidden` | Paths it may not reach at all (`InaccessiblePaths=`, each prefixed `-`: one not there yet, as another service's runtime directory before its start, is nothing to hide, where systemd would refuse to start the unit), though the baseline would let it read them: another service's configuration and runtime it has no business with |
 | `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
 | `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end; `files`, `LimitNOFILE=` soft and hard alike, refused at or below systemd's own 1024, which it would raise nothing above -- the [ssh](ssh.md) host key agent's, a connection for each of `sshd`'s; and `unswapped`, `MemorySwapMax=0`, `MemoryZSwapMax=0` and `LimitCORE=0`, for a service whose memory holds a secret a swapped page or a core dump would leave on a device root reads -- the same agent's key, the keyring's vault |
-| `after`, `wants`, `requires`, `wanted_by` | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
+| `after`, `wants`, `requires`, `wanted_by` (the unit's) | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
 | `early` | `DefaultDependencies=no`: a unit that runs before the local file systems are mounted, as what they are mounted from has to — a pool's import — ordered by `after` and `before`, and by the two of systemd's default dependencies it keeps, `Conflicts=` and `Before=shutdown.target` (`systemd.special(7)`): a shutdown ends it where it runs and cancels it where it is still to start, so that none starts while the machine stops |
 | `conditions` | What systemd asks before it starts it, each a condition's directive and the value it checks, said as it is, a `%` doubled so that no specifier is read. A directive that is no condition, or a value systemd would read otherwise, is refused |
 | `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- why the [SSH host key](ssh.md) is not kept sealed to the TPM. A unit that halts the machine says its reason there in any case |

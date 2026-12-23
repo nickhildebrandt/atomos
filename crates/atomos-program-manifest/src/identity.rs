@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Who a program runs as: a user of the moment, an account of its own, or
+//! root for one of a closed list of cases.
+
+/// Who a service runs as.
+///
+/// `root` is not a name a caller may give. Running as `root` is the decision
+/// that makes every other hardening decision smaller, so it is a **closed
+/// list of cases** ([`Root`]), each argued once in this file, as
+/// [`crate::Exception`] is ([§12b]: never as `root` unless there is no other way) --
+/// and never with the network, and with a local socket only where its case
+/// says why (the unit writer refuses any other): systemd and D-Bus take any
+/// process of root's for an administrator, whatever its capabilities.
+///
+/// A user of the moment, [`User::Dynamic`], **leaves nothing behind**: its
+/// uid is handed to the next service that starts once it stops, so anything
+/// it left would be that service's. One that reaches ZFS, or may write a
+/// path beside the directories systemd makes and hands to it, says so
+/// positively, as [`crate::ProgramManifest::leaves_nothing`]; the unit writer refuses one that
+/// does not, and one that makes a dataset whatever it says.
+///
+/// [§12b]: ../../../CONTRIBUTING.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum User {
+    /// A user systemd makes up for the life of the service and takes away
+    /// afterwards. Nothing in `/etc/passwd`, nothing to clean up, and nothing
+    /// for a later service to inherit.
+    Dynamic,
+    /// A named account, for a service that has to own files between boots.
+    /// The account is another module's business; this only runs as it.
+    /// Never `root`, which is [`User::Root`]'s.
+    Fixed(String),
+    /// `root`, for one of the cases that cannot be done as anybody else --
+    /// with only the capabilities the service is granted, under the whole
+    /// baseline, and no network.
+    Root(Root),
+}
+
+/// Why a service runs as `root`: a closed list of cases, each one where a
+/// user of the moment would leave what it makes to whoever is given its uid
+/// next, and a named account would be the wrong owner.
+///
+/// What `root` adds to a confined service is ownership: what it makes is
+/// root's. Its powers stay the capabilities it is granted -- the bounding
+/// set is the grant, as for every other unit -- `ProtectSystem=strict` still
+/// makes everything but its own paths read-only, and it opens no socket of
+/// any family -- root reaching `/run/systemd/private` or D-Bus is root --
+/// but a local one where its case answers or asks over one, and never the
+/// network (`Root::local_sockets`).
+///
+/// And it signals nobody: each process it runs is the first of a PID
+/// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
+/// process signal every one whose real or saved uid is its own, capability
+/// or none -- for root, the keyring, journald and PID 1, which takes
+/// `SIGINT` for the console's three keys and reboots. In its own namespace
+/// `kill(-1)` reaches nothing and no other process has a number. A user of
+/// the moment and a service account of its own share their uid with nobody,
+/// so against `kill(-1)` the namespace is root's alone -- an account's unit
+/// has one where it is asked for what else it hides ([`Pids::Own`]): as the
+/// first of one, a program is given
+/// no signal it has no handler for, which would change how a service that
+/// keeps running is stopped -- so root runs only what runs to its end. The
+/// cases that tell who asks them by the asking process's number -- the
+/// keyring and systemd's password agent -- cannot see the machine's
+/// processes from a namespace of their own: they run among them, keep
+/// running, and say why in their unit (`Root::shares_processes`), which
+/// the build's audit reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Root {
+    /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
+    /// root directory of a filesystem it makes to the user that made it, and
+    /// mounts nothing for a user but `root`: made by a user of the moment,
+    /// `/srv/home` or the runtime vault's directory would belong to a uid
+    /// systemd hands to the next service it starts.
+    Storage,
+    /// What removes the journal's files once `retention.security_evidence` has passed by
+    /// the clock the time service set (decision 0295): journald's
+    /// directories are root's, which systemd's own rule of `tmpfiles.d`
+    /// gives them, and a file is removed only by who may write its
+    /// directory -- a user of the moment could not, and one granted that
+    /// would be the uid the next service is given.
+    JournalRetention,
+    /// What keeps a machine's SSH host key sealed to its TPM on the ESP --
+    /// its directory made, the key opened and sealed (decision 0065): the key
+    /// and its sealed copy are root's; `systemd-creds` works as root alone.
+    HostKey,
+    /// The keyring, which opens the vault at boot and holds it (Q-115,
+    /// decision 0031): the vault's keys are root's, and NetworkManager,
+    /// which asks it for two of them, is root (Q-120). It keeps running, and
+    /// it tells who asks it by the unit the asking process runs in, read
+    /// from `/proc/<pid>`, the process the kernel names by its pidfd (decision
+    /// 0216): so it runs among
+    /// the machine's processes, said in its unit, and opens local sockets
+    /// alone -- the one it answers on, and the system bus.
+    Vault,
+    /// The keyring's early half, which opens the key of the first pool's
+    /// encrypted datasets before the local filesystems are mounted (Q-399):
+    /// as [`Root::Vault`], it holds a key and tells who asks it by
+    /// `/proc/<pid>`.
+    EarlyKey,
+    /// systemd's own agent that asks for a passphrase on the serial line
+    /// beside the console (Q-115): it answers the question of a unit of
+    /// root's -- the keyring's -- on the socket the question names, and asks
+    /// whether the process behind a question is still there by the number
+    /// the question gives.
+    PasswordAgent,
+    /// The updater's units of root's (decisions 0067, 0078, 0097, 0098):
+    /// what writes a pushed version into the free slot's partitions and the
+    /// ESP, which are root's, says the machine's report from them, keeps the
+    /// minimum version and the velocity brake's anchor in the TPM, reads the
+    /// firmware's variables, and starts the machine again. Each runs to its
+    /// end and opens no socket: the machine started again systemd does as
+    /// one succeeds, the boot loader's variables it reads in its sandbox,
+    /// and a connection
+    /// systemd accepted for it is handed in. Of `/run` the writer and the
+    /// reporter see an empty one of their own.
+    Update,
+    /// What keeps the vault's passphrase sealed to the TPM on the ESP -- its
+    /// directory made, the passphrase opened before `sysinit.target` and
+    /// sealed again in full (decision 0258): the passphrase and its sealed
+    /// copy are root's, as the keyring that opens the vault is;
+    /// `systemd-creds` works as root alone.
+    VaultPassphrase,
+    /// What puts every virtual console back on the screen of a desktop
+    /// machine, whose kernel line keeps them off it until the compositor
+    /// shows the session (decision 0269), where a failure would leave the
+    /// firmware's logo standing: emergency and rescue mode, and a session
+    /// failed for good. The framebuffer's device is root's until udev
+    /// gives it to the video group, and emergency mode runs where the boot
+    /// failed -- before udev did, it may be --, where no user of the moment
+    /// opens it. The one call it makes asks no capability, and it runs to
+    /// its end.
+    Consoles,
+    /// What sizes one of the kernel's tables by the machine's memory at
+    /// every start -- the ARC's most (decision 0054), the connection table
+    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
+    /// parameter is a file of root's, as are the files of the image's that
+    /// `systemd-sysctl` and the ruleset read, each written in place. None
+    /// asks a capability of root -- the parameter's file is the kernel's
+    /// grant, root's to write -- so the unit holds none, and may write those
+    /// files and nothing else.
+    Sizing,
+    /// What lays a site's cluster's authorities down where k3s finds them
+    /// (decision 0148): k3s, which is root, reads them beside the data it
+    /// keeps, and nobody else may -- made by a user of the moment they
+    /// would belong to a uid systemd hands the next service, which could
+    /// then sign a certificate the API server takes for any of its users.
+    ClusterAuthorities,
+    /// k3s, the container host of a member of a site's cluster (decision
+    /// 0148, Q-550): the one case of root that keeps running, reaches the
+    /// network and shares the machine's process numbers -- the kubelet and
+    /// containerd start every container's processes, and signal and wait
+    /// for them, by them -- held to [`crate::Exception::ContainerHost`], and
+    /// refused without it.
+    ContainerHost,
+}
+
+impl Root {
+    /// Why it needs the machine's process numbers -- no PID namespace of its
+    /// own -- said in its unit as `X-AtomosMachinePIDs=`, which the build's
+    /// audit reads; `None` for a case that runs each process the first of a
+    /// namespace of its own.
+    #[must_use]
+    pub fn shares_processes(self) -> Option<&'static str> {
+        match self {
+            Self::Vault => Some(
+                "it reads which unit asks it from /proc/<pid>, the process the kernel names by \
+                 its pidfd",
+            ),
+            Self::EarlyKey => Some(
+                "it reads which unit asks it for the early key from /proc/<pid>, the process \
+                 the kernel names by its pidfd",
+            ),
+            Self::PasswordAgent => Some(
+                "it asks whether the process behind a question is still there, by the number \
+                 the question gives",
+            ),
+            Self::ContainerHost => Some(
+                "it starts every container's processes, and signals and waits for them by their \
+                 numbers",
+            ),
+            Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::Sizing
+            | Self::ClusterAuthorities => None,
+        }
+    }
+
+    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
+    /// that answers or asks over one, argued above. Never the network.
+    #[must_use]
+    pub fn local_sockets(self) -> bool {
+        match self {
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
+            // The container host reaches the network by its exception, and
+            // by nothing of its case (Q-550).
+            Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::Sizing
+            | Self::ClusterAuthorities
+            | Self::ContainerHost => false,
+        }
+    }
+
+    /// Why, in the unit, for whoever reads it there.
+    #[must_use]
+    pub fn because(self) -> &'static str {
+        match self {
+            Self::Vault => {
+                "opens the machine's vault and holds its keys, which are root's, and answers \
+                 NetworkManager, which is root"
+            }
+            Self::EarlyKey => {
+                "opens the early key of the first pool's encrypted datasets, which is root's, \
+                 before the local filesystems are mounted"
+            }
+            Self::PasswordAgent => {
+                "answers a question for a passphrase of a unit of root's, on the socket the \
+                 question names"
+            }
+            Self::Update => {
+                "keeps the machine's versions: the slots' partitions, the ESP, the TPM and the \
+                 firmware's variables are root's"
+            }
+            Self::Storage => {
+                "makes pools and datasets, whose root directories ZFS gives to the user that \
+                 makes them: they are root's, never a user's of the moment, whose uid the next \
+                 service is given"
+            }
+            Self::JournalRetention => {
+                "removes the journal's files once the security evidence's period has passed, from journald's \
+                 directories, which are root's: never a user's of the moment, whose uid the next \
+                 service is given"
+            }
+            Self::HostKey => {
+                "keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its \
+                 sealed copy are root's, never a user's of the moment, whose uid the next service \
+                 is given"
+            }
+            Self::VaultPassphrase => {
+                "keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the \
+                 passphrase and its sealed copy are root's, as the keyring's, never a user's of \
+                 the moment, whose uid the next service is given"
+            }
+            Self::Consoles => {
+                "puts the consoles back on the screen where a failure would leave the \
+                 firmware's logo there: the framebuffer's device is root's until udev gives it \
+                 to its group, which a failed boot may not have reached"
+            }
+            Self::Sizing => {
+                "sizes what the kernel holds by the machine's memory: what it writes -- a \
+                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
+                 and none asks a capability"
+            }
+            Self::ClusterAuthorities => {
+                "lays the cluster's authorities down, which k3s reads and nobody else may: \
+                 root's, never a user's of the moment, whose uid the next service is given"
+            }
+            Self::ContainerHost => {
+                "is k3s, which starts every container of the machine's and is root to make \
+                 each one's namespaces, mounts and control groups (Q-550)"
+            }
+        }
+    }
+}
+
+/// Whose PID namespace a service account's processes run in
+/// ([`crate::ProgramManifest::pids`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pids {
+    /// The machine's.
+    Machine,
+    /// Each process the first of one of its own (`PrivatePIDs=yes`), for a
+    /// service of an account whose instances -- one for each connection --
+    /// must not signal one another: one taken over cannot signal another's
+    /// away; and for a program a person stands in front of and could lead
+    /// astray -- a kiosk's -- which then sees no process but its own, and
+    /// has no number to signal another by. It keeps running only where it
+    /// handles `SIGTERM`, which no other signal than `SIGKILL` reaches it as
+    /// the first of one.
+    Own,
+    /// The machine's, and the processes of other accounts that ask it read
+    /// by number -- which unit asks, from `/proc/<pid>` of the process its
+    /// socket names -- for the reason given: `ProtectProc=invisible`, which
+    /// hides from it every process of another uid (`hidepid=`, proc(5)), is
+    /// left out, its `/proc` still the processes alone (`ProcSubset=pid`),
+    /// and the reason said in its unit as `X-AtomosMachinePIDs=`, as root's
+    /// cases say theirs.
+    Callers(&'static str),
+}
+
+/// The slice a service's control group is in
+/// ([`crate::ProgramManifest::slice`]): what the kernel counts its memory
+/// with, and what bounds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slice {
+    /// Its layer's -- the layer its unit stands in, the base's or the
+    /// workload's (decision 0152) --, among the machine's services.
+    Layer,
+    /// The slice of the account of this id that it runs as,
+    /// `user-<uid>.slice` under `user.slice` (`systemd.special(7)`): a
+    /// program a seat session runs as its account -- a kiosk's -- or a
+    /// unit of a person's session run by the system manager -- the session
+    /// manager's --, which is that account's work, counted and bounded with
+    /// everything else of it, as a person's programs live in the person's
+    /// user slice (D-20261223-0720-3). Where that bound kills a process of it, the
+    /// kernel kills every other process of it in the same act
+    /// (`OOMPolicy=kill`, the unit's `memory.oom.group`): a program of many
+    /// processes -- a browser's -- otherwise allocates on with its remains
+    /// while the killed one's memory is still being given back, and the
+    /// bound, which every login shares, kills again among the others' -- a
+    /// service manager first, by its `OOMScoreAdjust=100`. Only for a
+    /// service of a fixed account, and never beside a session, whose leader
+    /// logind moves into a scope of its own.
+    Account(u32),
+    /// The session slice of the account of this id,
+    /// `user-<uid>-session.slice` inside that account's own slice
+    /// (`atomos_peer::unit::session_slice`): a program of a person's
+    /// session the system's manager starts as the person -- the shell's
+    /// parts -- held as the person's work with the rest of it
+    /// (D-20261223-0720-3, D-20261223-0822).
+    Session(u32),
+}

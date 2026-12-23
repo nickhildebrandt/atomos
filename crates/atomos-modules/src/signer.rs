@@ -21,7 +21,7 @@
 //! that reach the TPM early
 //! ([`systemd::EARLY_TPM_UNITS`]), with decision 0065's barrier. It sees the
 //! machine's processes, since it reads who asks it from `/proc/<pid>`
-//! ([`systemd::Pids::Callers`]: `ProtectProc=` left out, which would hide
+//! ([`atomos_program_manifest::Pids::Callers`]: `ProtectProc=` left out, which would hide
 //! every caller), and the boot it runs as systemd says it
 //! ([`atomos_signer::BOOT`]), since `ProcSubset=pid` hides the kernel's.
 
@@ -31,12 +31,11 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{Kind, Network, Pids, ProgramManifest, Restart, User};
 use atomos_signer::admission::{ADMISSIONS, Admissions};
 
 use crate::account::{self, Account};
-use crate::systemd::{
-    self, Framing, Kind, Listening, Network, Pids, Restart, Service, TpmRole, User,
-};
+use crate::systemd::{self, Framing, Listening, Service, TpmRole};
 
 /// The name the build log uses.
 pub const ID: ModuleId = ModuleId::new("signer");
@@ -67,39 +66,41 @@ const TPM_DEVICE: &str = "dev-tpmrm0.device";
 /// TPM through its role, its socket before `sysinit.target`.
 #[must_use]
 pub fn service() -> Service {
-    let mut service = TpmRole::Signer.granted(Service {
-        user: User::Fixed(atomos_signer::USER.to_owned()),
-        // Up once its program runs; it ends when idle, and its socket
-        // starts it again.
-        kind: Kind::Exec,
-        restart: Restart::Never,
-        listening: Some(Listening {
-            path: atomos_signer::SOCKET.to_owned(),
-            // Whoever connects is judged by the signer itself, by its pidfd
-            // against the admissions.
-            mode: 0o666,
-            // Root's, as the socket of every caller is.
-            owner: None,
-            // A request and its answer each one record.
-            framing: Framing::Records,
-        }),
-        early: true,
-        // It judges each caller by the unit `/proc/<pid>/cgroup` names, of
-        // a process of another account's (`atomos_peer::Caller`).
-        pids: Pids::Callers(
-            "it reads which unit asks it from /proc/<pid>, the process the kernel names by its \
+    let mut service = Service::declared(
+        TpmRole::Signer.granted(ProgramManifest {
+            user: User::Fixed(atomos_signer::USER.to_owned()),
+            // Up once its program runs; it ends when idle, and its socket
+            // starts it again.
+            kind: Kind::Exec,
+            restart: Restart::Never,
+            // It judges each caller by the unit `/proc/<pid>/cgroup` names, of
+            // a process of another account's (`atomos_peer::Caller`).
+            pids: Pids::Callers(
+                "it reads which unit asks it from /proc/<pid>, the process the kernel names by its \
              pidfd",
-        ),
-        // The boot it signs a start for is this one, as systemd says it:
-        // the kernel's word, under /proc/sys, is hidden by ProcSubset=pid.
-        boot_in: Some(atomos_signer::BOOT.to_owned()),
-        ..Service::new(
-            NAME,
-            "Sign with the keys this machine's TPM keeps, for the units admitted",
-        )
-        .running(&[atomos_signer::PROGRAM])
-        .reaching(Network::Unix)
+            ),
+            // The boot it signs a start for is this one, as systemd says it:
+            // the kernel's word, under /proc/sys, is hidden by ProcSubset=pid.
+            boot_in: Some(atomos_signer::BOOT.to_owned()),
+            ..ProgramManifest::new(
+                NAME,
+                "Sign with the keys this machine's TPM keeps, for the units admitted",
+            )
+            .running(&[atomos_signer::PROGRAM])
+            .reaching(Network::Unix)
+        }),
+    );
+    service.listening = Some(Listening {
+        path: atomos_signer::SOCKET.to_owned(),
+        // Whoever connects is judged by the signer itself, by its pidfd
+        // against the admissions.
+        mode: 0o666,
+        // Root's, as the socket of every caller is.
+        owner: None,
+        // A request and its answer each one record.
+        framing: Framing::Records,
     });
+    service.early = true;
     // After the TPM's device, which udev makes the TPM group's (tpm-udev's
     // rule): before it, as the kernel made it, it is root's alone, and
     // `tpm2.target` does not wait for it where the driver was loaded before

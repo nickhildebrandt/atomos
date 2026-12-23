@@ -40,26 +40,21 @@ mod drop_ins;
 mod mounts;
 pub mod person;
 pub mod presets;
-mod reaching;
 mod record;
 mod sealing;
 mod serving;
-mod session;
 pub mod slices;
 mod sockets;
 mod targets;
 mod timers;
 mod user;
 
-mod clock;
 mod escaping;
 mod sayable;
 // A package's services of a person's, confined by a drop-in.
 mod user_daemon;
 
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::num::NonZeroU8;
 
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
 use atomos_config::layers::Layer;
@@ -70,19 +65,21 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
-use atomos_programs::HomePlace;
+// The vocabulary a unit is described in, the baseline and the compiler of
+// its walls: one manifest per program's (decision 0323). Callers name
+// them by the crate that owns them (§5d rule 11).
+use atomos_program_manifest::{
+    AddressFamily, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits, Output,
+    Patience, Pids, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice, Stopped,
+    Succeeding, User, facts,
+};
 
 use crate::systemfile::{self, SystemFile};
-use clock::protect_clock_left_out;
 use drop_ins::unloadable;
 use escaping::{command_line, listed, quoted};
-use reaching::families;
 use sayable::{left_behind, unlisted_makeshift, unsayable};
-use session::{SESSION_UNSET, session_and_bus_confined};
 
 pub use accepting::{Accepting, Address, Answers};
-pub use clock::ClockAccess;
-pub use commands::Command;
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
     PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition,
@@ -90,15 +87,11 @@ pub use drop_ins::{
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
-pub use reaching::Network;
 pub use record::placed_by_the_builder;
 pub use sealing::{
     EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
 };
 pub use serving::Serving;
-pub use session::{
-    MESA_ENVIRONMENT, PersonBus, RENDER_NODES, SOFTWARE_RASTERISER, Screen, Session,
-};
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{Deadline, First, Timer, Watch, deadline, timer, watch, written_by_deadline};
@@ -120,144 +113,32 @@ const GENERATORS: &str = "/etc/systemd/system-generators";
 
 // --- what a caller describes -------------------------------------------
 
-/// A service, as richly as a caller may need one.
+/// A service: the program it runs, as its manifest describes it, and what
+/// its unit alone says -- where it stands among the other units, and what
+/// activates it or decides whether it runs.
+///
+/// The program's facts are its manifest's (decision 0323): handed in once,
+/// as [`Service::declared`] takes it, and never changed after ([`Declared`]).
+/// Its walls are compiled from the manifest alone
+/// ([`ProgramManifest::walls`]).
 #[derive(Debug, Clone)]
 pub struct Service {
-    /// The unit's name, without `.service`.
-    pub name: String,
-    /// One line, shown by `systemctl status`.
-    ///
-    /// Written as it is, with `%` escaped. A line break or a backslash at the
-    /// end would make it more than one line, and nothing here can write
-    /// that: the check step refuses such a kiosk program (`kiosk.command`),
-    /// which the kiosk's names, and every other caller writes its own
-    /// literal.
-    pub description: String,
-    /// The program and its arguments, as the program is to receive them.
-    ///
-    /// Each word is escaped on the way into the unit, so whatever a word says
-    /// reaches the program as that word. The program is an
-    /// absolute path, because a first word that began with `-`, `@`, `+`, `:`
-    /// or `!` would be read as a prefix rather than as the program.
-    pub start: Vec<String>,
-    /// What to run before it, in order. Each runs to completion first.
-    pub start_before: Vec<Vec<String>>,
-    /// What to run once it is up, in order (`ExecStartPost=`): each runs to
-    /// completion, and the service counts as started -- what is ordered after
-    /// it waits -- only once the last has. One that fails fails the start.
-    pub start_after: Vec<Vec<String>>,
-    /// What to run once it has stopped, in order -- however it stopped:
-    /// finished, failed, stopped or killed at its time limit. What a run
-    /// leaves that must not outlive it is taken away here, where nothing
-    /// the run did can keep it from happening.
-    pub stop_after: Vec<Vec<String>>,
-    /// What a reload runs (`ExecReload=`), word by word, as the service
-    /// does; empty where it has none.
-    pub reload: Vec<String>,
-    /// How systemd decides the service is up.
-    pub kind: Kind,
-    /// Who it runs as.
-    pub user: User,
-    /// Why a user of the moment that reaches ZFS, or may write a path beside
-    /// its own directories, makes nothing that outlasts it -- one line, said
-    /// in its unit as `X-AtomosLeavesNothing=`, which systemd reads past and
-    /// the build's audit of the finished image reads (§12b). Nothing for any
-    /// other service, which has nothing to declare.
-    pub leaves_nothing: Option<String>,
-    /// The layer it stands in, and so the slice it runs in (decision 0152):
-    /// [`Layer::Workload`] unless the caller declares it in the base --
-    /// protection is a privilege, and a privilege is declared, as a
-    /// capability is.
+    /// The program it runs: every fact of the program's, its walls among
+    /// them.
+    pub program: Declared,
+    /// The layer it stands in, and so the slice it runs in where its
+    /// program runs in its layer's (decision 0152): [`Layer::Workload`]
+    /// unless the caller declares it in the base -- protection is a
+    /// privilege, and a privilege is declared, as a capability is.
     pub layer: Layer,
-    /// What it does when it stops.
-    pub restart: Restart,
-    /// How long it may go without telling systemd it is alive
-    /// (`WatchdogSec=`), as systemd reads a span: past it, systemd takes it
-    /// for hung, kills it and starts it again as [`Service::restart`] says.
-    /// For a [`Kind::Notify`] service alone, which says it is alive over the
-    /// same socket it says it is ready on.
-    pub watchdog: Option<String>,
-    /// How many descriptors systemd keeps for it across a restart, in its
-    /// file descriptor store (`FileDescriptorStoreMax=`): what the program
-    /// hands systemd over `sd_notify` (`FDSTORE=1`) is handed back to the
-    /// program systemd starts in its place -- a crash's restart, or one
-    /// asked for -- and let go once the unit has stopped for good. Its main
-    /// process alone may then tell systemd (`NotifyAccess=main`), whatever
-    /// its [`Kind`]. What a restart must know of the run before it: the
-    /// compositor's lock, which a crash must never undo.
-    pub kept_descriptors: Option<NonZeroU8>,
-    /// How it is told to stop.
-    pub stopped: Stopped,
-    /// The directory it starts in, if it cares.
-    pub working_directory: Option<String>,
-    /// Variables it is started with.
-    pub environment: BTreeMap<String, String>,
-    /// A file of variables systemd reads as it starts it
-    /// (`EnvironmentFile=`), after [`Service::environment`]: one another
-    /// unit writes for it, which must be there -- without it the service
-    /// does not start, and its unit says why.
-    pub environment_file: Option<String>,
-    /// What systemd reads into the unit's own credential directory as it
-    /// starts it: the credential's name, and where it is read from -- a file,
-    /// or a socket that answers with it, as the keyring does (decision
-    /// 0033). In memory, the service's alone, and gone when it stops.
-    pub credentials: Vec<(String, String)>,
-    /// The names among [`Self::credentials`] it starts without: each given
-    /// empty where its source does not answer (`SetCredential=` with
-    /// nothing, which systemd takes as the default of a credential it cannot
-    /// load) -- for a service whose own start decides what it does without
-    /// them, rather than one systemd does not start.
-    pub optional_credentials: Vec<String>,
-    /// What it may reach over the network.
-    pub network: Network,
-    /// Whether it asks the kernel over netlink (rtnetlink(7)): an interface's
-    /// addresses, and the announcement of each one added or taken away. A
-    /// family of its own rather than a [`Network`], because what it reaches is
-    /// the kernel, whatever the service reaches beside it.
-    pub netlink: bool,
-    /// Capabilities it was granted, which is a positive act and never a
-    /// default.
-    pub capabilities: Vec<Capability>,
-    /// What it may do with the kernel's discipline of the clock, short of
-    /// setting it, which is [`Capability::SetClock`]'s.
-    pub clock: ClockAccess,
-    /// Groups it is in besides its own (`SupplementaryGroups=`): what it may
-    /// read or reach of another service's, by that service's group -- a
-    /// positive act, as a capability is.
-    pub groups: Vec<String>,
-    /// Devices it may reach, which is the same kind of act (§12).
-    pub devices: Vec<Device>,
-    /// Groups of system calls it is refused by name, beside the baseline's
-    /// list of what it may make: said in the unit, so that a reader -- and a
-    /// claim -- sees that a service which reaches the network and reads what
-    /// a remote sends can never mount anything (Q-454).
-    pub refused_calls: Vec<SystemCalls>,
-    /// A `/dev` of its own, with the pseudo devices in it and nothing else:
-    /// for a service granted no device, which then cannot even see what the
-    /// machine has plugged in. Never beside a grant or a session, whose
-    /// devices it would hide.
-    pub private_devices: bool,
-    /// Directories systemd creates, owns and hands to it, by kind.
-    pub directories: Directories,
-    /// Paths it may write that are not its own directories.
-    ///
-    /// The escape from `ProtectSystem=strict`, and deliberately a list of
-    /// exceptions rather than a switch: each one is visible in the unit and
-    /// in review. A path another service makes, which may not be there yet
-    /// as this one starts, is written with systemd's `-` before it: left
-    /// out where it is not there, where systemd would refuse to start.
-    pub writable: Vec<String>,
-    /// Paths it reads that it cannot start without: a path missing is a unit
-    /// that does not start and says why, rather than a service that answers
-    /// with nothing. Read-only, as everything outside its own directories is
-    /// under `ProtectSystem=strict`.
-    pub readable: Vec<String>,
-    /// Paths it may not reach at all, though the baseline would let it read
-    /// them (`InaccessiblePaths=`, each where it is): another service's
-    /// configuration and runtime, which it has no business with.
-    pub hidden: Vec<String>,
-    /// How much of the machine it may use.
-    pub limits: Limits,
+    /// What decides whether it runs at all, in order (`ExecCondition=`):
+    /// one that ends 1 to 254 skips the start, which is no failure; one that
+    /// ends 255 fails it.
+    pub run_if: Vec<Command>,
+    /// What systemd asks before it starts it, each a condition's directive
+    /// and its value: `("ConditionVirtualization", "kvm")`. One
+    /// that does not hold skips the start, which is no failure.
+    pub conditions: Vec<(String, String)>,
     /// Units it starts after.
     pub after: Vec<String>,
     /// Units that start after it: each waits until it has started, or
@@ -282,7 +163,7 @@ pub struct Service {
     /// neither their start nor their failure.
     pub part_of: Vec<String>,
     /// Units whose reload it follows (`ReloadPropagatedFrom=`): reloaded,
-    /// by [`Service::reload`], each time one of them is, while it runs.
+    /// by its program's reload, each time one of them is, while it runs.
     pub reloaded_with: Vec<String>,
     /// Units started when it fails for good (`OnFailure=`): once it is
     /// `failed` -- a restart's start limit reached among the ways --, not
@@ -293,25 +174,6 @@ pub struct Service {
     /// mounted there is, and not on the layer underneath. A state directory
     /// kept on a dataset is the case (Q-093).
     pub mounts: Vec<String>,
-    /// What systemd asks before it starts it, each a condition's directive
-    /// and its value: `("ConditionVirtualization", "kvm")`. One
-    /// that does not hold skips the start, which is no failure.
-    pub conditions: Vec<(String, String)>,
-    /// Where what it says on its standard error goes: the journal, or the
-    /// machine's console as well -- for a word that has to leave the machine
-    /// as it is said, where somebody at the console, or the host of a
-    /// virtual machine that keeps its console's log, reads it. A service
-    /// that halts the machine says its reason there in any case.
-    pub standard_error: Output,
-    /// The one case, if any, in which this unit cannot run under the
-    /// baseline. A closed list, decided here rather than by the caller.
-    pub exception: Option<Exception>,
-    /// A login session on a console of the machine's, for a service that
-    /// puts something on its screen.
-    pub session: Option<Session>,
-    /// The person's own bus, for a unit of the person's session that serves
-    /// on it or calls over it: `None` for one that speaks to none.
-    pub person_bus: Option<PersonBus>,
     /// The socket systemd listens on for it, for a service its first
     /// connection starts: a `.socket` unit of the service's name written
     /// beside it and enabled for `sockets.target`, the socket handed to the
@@ -331,48 +193,6 @@ pub struct Service {
     /// [`Service::listening`] or [`Service::accepting`], whose socket units
     /// have the same name.
     pub serving: Option<Serving>,
-    /// The steps of a oneshot that runs several, in order, each run to its
-    /// end before the next (`ExecStart=`, a line each): for a start one of
-    /// whose steps runs outside the sandbox, or may fail without failing
-    /// the start ([`Command`]). With them [`Service::start`] is empty: one
-    /// way to say a start.
-    pub commands: Vec<Command>,
-    /// What decides whether it runs at all, in order (`ExecCondition=`):
-    /// one that ends 1 to 254 skips the start, which is no failure; one that
-    /// ends 255 fails it.
-    pub run_if: Vec<Command>,
-    /// Credentials systemd imports for it from what the machine was handed
-    /// at boot -- a hypervisor's SMBIOS among it -- by name
-    /// (`ImportCredential=`): in memory, the service's alone.
-    pub imported_credentials: Vec<String>,
-    /// The environment variable its processes find the boot's identifier
-    /// in, as systemd says it (`%b`): where the kernel says it, `/proc/sys`,
-    /// is hidden from a unit by `ProcSubset=pid`.
-    pub boot_in: Option<String>,
-    /// Of `/run`, an empty one of its own (`TemporaryFileSystem=/run`), and
-    /// in it these alone, read-only ([`Shown`]): no socket of systemd's or
-    /// of another daemon's is there for it to reach, and none a later
-    /// systemd adds. `None` leaves it the machine's.
-    pub own_run: Option<Vec<Shown>>,
-    /// How it sees `/dev` ([`DevSeen`]).
-    pub dev: DevSeen,
-    /// Whose PID namespace a service account's processes run in
-    /// ([`Pids`]). Root's is its case's (`Root::shares_processes`).
-    pub pids: Pids,
-    /// The slice of the system's manager its control group is in
-    /// (`Slice=`, [`Slice`]): its layer's, the slice of the account it runs
-    /// as, or that account's session slice.
-    pub slice: Slice,
-    /// The exit status a run ends with that refused what it was handed and
-    /// said so, or whose wait ran out on what is the world's doing and not
-    /// the machine's -- `atomos-time wait`'s 3, a clock no server set within
-    /// it, which a boot's assessment, failing on any unit failed, would
-    /// otherwise count against the version that runs: no failure of the
-    /// unit (`SuccessExitStatus=`).
-    pub refused_status: Option<u8>,
-    /// How long its start may take, for one whose start is not its run --
-    /// a oneshot's is its [`Limits::time`] (`TimeoutStartSec=`).
-    pub start_patience: Option<Patience>,
     /// How often it may be started ([`Starts`]).
     pub starts: Starts,
     /// The service, by its name without `.service`, systemd starts once
@@ -393,176 +213,20 @@ pub struct Service {
     /// order after it: the waiter that provides `time-sync.target`, as
     /// systemd's own `systemd-time-wait-sync`.
     pub early: bool,
-    /// What its failing does to the machine.
-    pub failing: Failing,
-    /// What its succeeding does to the machine.
-    pub succeeding: Succeeding,
-    /// Whether it mounts a filesystem ([`Mounting`]).
-    pub mounting: Mounting,
-    /// How much the kernel weighs it, in thousandths of the bound met, when
-    /// it picks what to kill for memory (`OOMScoreAdjust=`, `oom_score_adj`
-    /// of proc(5)): `None` leaves it the system manager's own, 0; a person's
-    /// session's units say theirs, below what the person's service manager
-    /// gives the person's apps.
-    pub oom_score_adjust: Option<i16>,
-    /// What of a person's own a program of the person's session sees
-    /// ([`PersonsOwn`]): `None` for every other service.
-    pub persons_own: Option<PersonsOwn>,
 }
 
-/// What of a person's own a program of the person's session -- a system
-/// unit that runs as the person, the shell's parts among them -- sees,
-/// where the baseline hides the person's runtime directory and home from
-/// it (`ProtectHome=`): the runtime directory, bound in below the unit's
-/// own (`BindPaths=`), which holds the person's bus and the settings'
-/// notification file; and the places of the home it reads or writes
-/// ([`PersonsOwn::places`]), each bound in below the unit's own -- read-only
-/// where it only reads (`BindReadOnlyPaths=`) -- and made, the person's,
-/// before the session starts (the storage module's rule from the same
-/// list). Its processes are told each by the variables a program of a
-/// session reads them by ([`PersonsOwn::environment`]), and nothing else of
-/// the home is there.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PersonsOwn {
-    /// The person's user id, whose runtime directory is
-    /// `/run/user/<uid>`.
-    pub uid: u32,
-    /// The person's home.
-    pub home: String,
-    /// The places of the home it sees.
-    pub places: &'static [HomePlace],
-}
+/// A program's manifest as a service declared it ([`Service::program`]):
+/// read through, and never changed -- nothing hands it out to be changed,
+/// and [`Service::declared`] alone makes one.
+#[derive(Debug, Clone)]
+pub struct Declared(ProgramManifest);
 
-impl PersonsOwn {
-    /// The variables a program of the session finds what it sees by, below
-    /// `at`, the unit's own runtime directory: its runtime directory, its
-    /// bus, and the base directory of each place's, once.
-    #[must_use]
-    pub fn environment(&self, at: &str) -> Vec<(String, String)> {
-        let mut variables = vec![
-            ("XDG_RUNTIME_DIR".to_owned(), format!("{at}/runtime")),
-            (
-                "DBUS_SESSION_BUS_ADDRESS".to_owned(),
-                format!("unix:path={at}/runtime/bus"),
-            ),
-        ];
-        for place in self.places {
-            let variable = (
-                place.base.variable().to_owned(),
-                format!("{at}/{}", place.base.word()),
-            );
-            if !variables.contains(&variable) {
-                variables.push(variable);
-            }
-        }
-        variables
+impl std::ops::Deref for Declared {
+    type Target = ProgramManifest;
+
+    fn deref(&self) -> &ProgramManifest {
+        &self.0
     }
-
-    /// The binds, below `at`, the unit's own runtime directory: each place
-    /// left out where it is not there (systemd's `-`). systemd binds a
-    /// place as root and follows a link of the person's on its path, so
-    /// the program judges the object bound, not the path, before it reads
-    /// it (`atomos_syscall::fs::handed`, docs/modules/desktop.md).
-    fn binds(&self, at: &str) -> Vec<String> {
-        std::iter::once(format!("BindPaths=/run/user/{}:{at}/runtime", self.uid))
-            .chain(self.places.iter().map(|place| {
-                format!(
-                    "{}=-{}:{at}/{}/{}",
-                    if place.writes {
-                        "BindPaths"
-                    } else {
-                        "BindReadOnlyPaths"
-                    },
-                    place.path(&self.home),
-                    place.base.word(),
-                    place.name
-                )
-            }))
-            .collect()
-    }
-}
-
-/// A path of the machine's `/run` a service with a `/run` of its own is
-/// shown, read-only ([`Service::own_run`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Shown {
-    /// The path, under `/run`.
-    pub path: String,
-    /// Whether the service cannot start without it: a path another service
-    /// makes, which may not be there yet, is left out where it is not
-    /// (systemd's `-`).
-    pub needed: bool,
-}
-
-/// How a service sees `/dev` ([`Service::dev`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DevSeen {
-    /// As its devices allow: the machine's, or a private one
-    /// ([`Service::private_devices`]), each node opened as the device
-    /// policy allows.
-    AsItsDevicesAllow,
-    /// Read-only, bound so (`BindReadOnlyPaths=/dev`): no link udev made is
-    /// replaced, and a device node opens as the device policy allows. Not
-    /// `ReadOnlyPaths=/dev`, which the API filesystems' own mounts leave
-    /// writable (measured on systemd 257, 2026-12-14).
-    ReadOnly,
-}
-
-/// Whose PID namespace a service account's processes run in
-/// ([`Service::pids`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pids {
-    /// The machine's.
-    Machine,
-    /// Each process the first of one of its own (`PrivatePIDs=yes`), for a
-    /// service of an account whose instances -- one for each connection --
-    /// must not signal one another: one taken over cannot signal another's
-    /// away; and for a program a person stands in front of and could lead
-    /// astray -- a kiosk's -- which then sees no process but its own, and
-    /// has no number to signal another by. It keeps running only where it
-    /// handles `SIGTERM`, which no other signal than `SIGKILL` reaches it as
-    /// the first of one.
-    Own,
-    /// The machine's, and the processes of other accounts that ask it read
-    /// by number -- which unit asks, from `/proc/<pid>` of the process its
-    /// socket names -- for the reason given: `ProtectProc=invisible`, which
-    /// hides from it every process of another uid (`hidepid=`, proc(5)), is
-    /// left out, its `/proc` still the processes alone (`ProcSubset=pid`),
-    /// and the reason said in its unit as
-    /// [`atomos_config::accounts::MACHINE_PIDS`], as root's cases say theirs.
-    Callers(&'static str),
-}
-
-/// The slice a service's control group is in ([`Service::slice`]): what the
-/// kernel counts its memory with, and what bounds it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Slice {
-    /// Its layer's ([`Service::layer`]): the base's or the workload's
-    /// (decision 0152), among the machine's services.
-    Layer,
-    /// The slice of the account of this id that it runs as,
-    /// `user-<uid>.slice` under `user.slice` (`systemd.special(7)`): a
-    /// program a seat session runs as its account -- a kiosk's -- or a
-    /// unit of a person's session run by the system manager -- the session
-    /// manager's --, which is that account's work, counted and bounded with
-    /// everything else of it, as a person's programs live in the person's
-    /// user slice (D-20261223-0720-3). Where that bound kills a process of it, the
-    /// kernel kills every other process of it in the same act
-    /// (`OOMPolicy=kill`, the unit's `memory.oom.group`): a program of many
-    /// processes -- a browser's -- otherwise allocates on with its remains
-    /// while the killed one's memory is still being given back, and the
-    /// bound, which every login shares, kills again among the others' -- a
-    /// service manager first, by its `OOMScoreAdjust=100`. Only for a
-    /// service of a fixed account, and never beside a session, whose leader
-    /// logind moves into a scope of its own.
-    Account(u32),
-    /// The session slice of the account of this id,
-    /// `user-<uid>-session.slice` inside that account's own slice
-    /// (`atomos_peer::unit::session_slice`): a program of a person's
-    /// session the system's manager starts as the person -- the shell's
-    /// parts -- held as the person's work with the rest of it
-    /// (D-20261223-0720-3, D-20261223-0822).
-    Session(u32),
 }
 
 /// How often a service may be started ([`Service::starts`]).
@@ -575,998 +239,24 @@ pub enum Starts {
     Unlimited,
 }
 
-/// How long a service's start may take ([`Service::start_patience`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Patience {
-    /// As systemd writes a span: `1min`.
-    Span(&'static str),
-    /// As long as a person at the console takes to type: no limit.
-    APerson,
-    /// Until the program says it is ready, whatever it waits for first: no
-    /// limit, for a unit whose wait no span bounds -- the keyring handed its
-    /// passphrase by the hypervisor or the TPM, which waits for the runtime
-    /// vault's pool beside the derivation of its key, and the early key,
-    /// which stops the machine where it fails; k3s, whose start ends once its cluster answers, which takes as
-    /// long as too few of the other members are there, and which, stopped
-    /// at a time, would only start over (decision 0148).
-    ItsReadiness,
-}
-
-/// Whether a service mounts a filesystem.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mounting {
-    /// It mounts nothing.
-    Never,
-    /// In a mount namespace of its own (`PrivateMounts=yes`), so that nothing
-    /// it mounts is the machine's, with `@mount` added to the calls the
-    /// baseline allows: for a check that reads a snapshot whole (Q-454),
-    /// root's alone: a service of any other account that mounts is refused
-    /// as it is installed.
-    OwnNamespace,
-}
-
-/// What a service succeeding does to the machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Succeeding {
-    /// Nothing: it is done.
-    Said,
-    /// The machine starts again (`SuccessAction=reboot`): for what is put in
-    /// place only as the machine starts, once what it needs is ready -- a
-    /// restore (Q-300), a version written or fallen back to (decisions 0067
-    /// and 0098). Only a oneshot with no command at all, started on a
-    /// condition of systemd's alone, which a unit that decided left for it:
-    /// any end of a command but a failure -- an `ExecCondition=` that skips
-    /// among them -- is a success, and would start the machine again
-    /// whatever it said, where a condition of systemd's does not start the
-    /// unit at all (measurement 0234, systemd 257).
-    Restarts,
-}
-
-/// Where what a service says goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Output {
-    /// The journal: systemd's own default.
-    Journal,
-    /// The journal, and the machine's console (`journal+console`).
-    JournalAndConsole,
-}
-
 /// What a condition checks, `value`, as the unit says it: a `%` the value
 /// holds doubled, so that systemd reads it as it is and no specifier.
 fn literal(value: &str) -> String {
     value.replace('%', "%%")
 }
 
-/// What a service failing does to the machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Failing {
-    /// Nothing but the unit failed, said in the journal: what depends on it
-    /// does not start, and the rest of the machine runs on.
-    Said,
-    /// The machine stops (`FailureAction=halt`), the reason on its console:
-    /// for what nothing may be worked around, as a vault that does not open
-    /// is not (decision 0031) -- the early key that does not load (Q-399).
-    Halts,
-    /// As [`Failing::Said`], and the updater's fallback started
-    /// (`OnFailure=` it): a version on trial starts the version before, and
-    /// one marked good runs on (decisions 0067, 0078) -- for a unit whose
-    /// failure leaves the base serving and only what needs it down: the
-    /// vault that does not open (decision 0152 §7).
-    FallsBack,
-}
-
-/// How systemd decides a service has started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    /// It is up as soon as it is forked. The usual answer.
-    Simple,
-    /// As `Simple`, but up only once the program has been executed, so a
-    /// failure to start is reported as one.
-    Exec,
-    /// It runs once and exits. Ordering waits for it.
-    Oneshot,
-    /// As `Oneshot`, and it stays active once it has exited
-    /// (`RemainAfterExit`): what it set up -- its runtime directory among
-    /// it -- lasts until the unit is stopped, and is gone with it.
-    Standing,
-    /// As `Standing`, and stopped once nothing that needs it runs
-    /// (`StopWhenUnneeded=`): what it holds for another -- a backup's
-    /// snapshots -- let go as soon as that one has ended, however it ended.
-    Held,
-    /// It tells systemd itself, over `sd_notify`.
-    Notify,
-    /// As `Notify`, and stopped once nothing that needs it runs
-    /// (`StopWhenUnneeded=`), its start alone bounded (`TimeoutStartSec=`):
-    /// what it holds for another until that one takes it over -- a GPU's
-    /// render node, open until the session's compositor has the card --
-    /// let go as soon as that one has ended for good, however it ended.
-    Holding,
-    /// It is up once the program systemd started has handed itself to a
-    /// child and exited (`Type=forking`): a daemon's own way of saying it is
-    /// ready, for one with no other -- `ssh-agent`, which binds its socket
-    /// before it forks, so that what is ordered after it finds the socket
-    /// there.
-    Forking,
-}
-
-/// Who a service runs as.
-///
-/// `root` is not a name a caller may give. Running as `root` is the decision
-/// that makes every other hardening decision smaller, so it is a **closed
-/// list of cases** ([`Root`]), each argued once in this file, as
-/// [`Exception`] is ([§12b]: never as `root` unless there is no other way) --
-/// and never with the network, and with a local socket only where its case
-/// says why ([`install`] refuses any other): systemd and D-Bus take any
-/// process of root's for an administrator, whatever its capabilities.
-///
-/// A user of the moment, [`User::Dynamic`], **leaves nothing behind**: its
-/// uid is handed to the next service that starts once it stops, so anything
-/// it left would be that service's. One that reaches ZFS, or may write a
-/// path beside the directories systemd makes and hands to it, says so
-/// positively, as [`Service::leaves_nothing`]; [`install`] refuses one that
-/// does not, and one that makes a dataset whatever it says.
-///
-/// [§12b]: ../../../CONTRIBUTING.md
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum User {
-    /// A user systemd makes up for the life of the service and takes away
-    /// afterwards. Nothing in `/etc/passwd`, nothing to clean up, and nothing
-    /// for a later service to inherit.
-    Dynamic,
-    /// A named account, for a service that has to own files between boots.
-    /// The account is another module's business; this only runs as it.
-    /// Never `root`, which is [`User::Root`]'s.
-    Fixed(String),
-    /// `root`, for one of the cases that cannot be done as anybody else --
-    /// with only the capabilities the service is granted, under the whole
-    /// baseline, and no network.
-    Root(Root),
-}
-
-/// Why a service runs as `root`: a closed list of cases, each one where a
-/// user of the moment would leave what it makes to whoever is given its uid
-/// next, and a named account would be the wrong owner.
-///
-/// What `root` adds to a confined service is ownership: what it makes is
-/// root's. Its powers stay the capabilities it is granted -- the bounding
-/// set is the grant, as for every other unit -- `ProtectSystem=strict` still
-/// makes everything but its own paths read-only, and it opens no socket of
-/// any family -- root reaching `/run/systemd/private` or D-Bus is root --
-/// but a local one where its case answers or asks over one, and never the
-/// network (`Root::local_sockets`).
-///
-/// And it signals nobody: each process it runs is the first of a PID
-/// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
-/// process signal every one whose real or saved uid is its own, capability
-/// or none -- for root, the keyring, journald and PID 1, which takes
-/// `SIGINT` for the console's three keys and reboots. In its own namespace
-/// `kill(-1)` reaches nothing and no other process has a number. A user of
-/// the moment and a service account of its own share their uid with nobody,
-/// so against `kill(-1)` the namespace is root's alone -- an account's unit
-/// has one where it is asked for what else it hides ([`Pids::Own`]): as the
-/// first of one, a program is given
-/// no signal it has no handler for, which would change how a service that
-/// keeps running is stopped -- so root runs only what runs to its end. The
-/// cases that tell who asks them by the asking process's number -- the
-/// keyring and systemd's password agent -- cannot see the machine's
-/// processes from a namespace of their own: they run among them, keep
-/// running, and say why in their unit (`Root::shares_processes`), which
-/// the build's audit reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Root {
-    /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
-    /// root directory of a filesystem it makes to the user that made it, and
-    /// mounts nothing for a user but `root`: made by a user of the moment,
-    /// `/srv/home` or the runtime vault's directory would belong to a uid
-    /// systemd hands to the next service it starts.
-    Storage,
-    /// What removes the journal's files once `retention.security_evidence` has passed by
-    /// the clock the time service set (decision 0295): journald's
-    /// directories are root's, which systemd's own rule of `tmpfiles.d`
-    /// gives them, and a file is removed only by who may write its
-    /// directory -- a user of the moment could not, and one granted that
-    /// would be the uid the next service is given.
-    JournalRetention,
-    /// What keeps a machine's SSH host key sealed to its TPM on the ESP --
-    /// its directory made, the key opened and sealed (decision 0065): the key
-    /// and its sealed copy are root's; `systemd-creds` works as root alone.
-    HostKey,
-    /// The keyring, which opens the vault at boot and holds it (Q-115,
-    /// decision 0031): the vault's keys are root's, and NetworkManager,
-    /// which asks it for two of them, is root (Q-120). It keeps running, and
-    /// it tells who asks it by the unit the asking process runs in, read
-    /// from `/proc/<pid>`, the process the kernel names by its pidfd (decision
-    /// 0216): so it runs among
-    /// the machine's processes, said in its unit, and opens local sockets
-    /// alone -- the one it answers on, and the system bus.
-    Vault,
-    /// The keyring's early half, which opens the key of the first pool's
-    /// encrypted datasets before the local filesystems are mounted (Q-399):
-    /// as [`Root::Vault`], it holds a key and tells who asks it by
-    /// `/proc/<pid>`.
-    EarlyKey,
-    /// systemd's own agent that asks for a passphrase on the serial line
-    /// beside the console (Q-115): it answers the question of a unit of
-    /// root's -- the keyring's -- on the socket the question names, and asks
-    /// whether the process behind a question is still there by the number
-    /// the question gives.
-    PasswordAgent,
-    /// The updater's units of root's (decisions 0067, 0078, 0097, 0098):
-    /// what writes a pushed version into the free slot's partitions and the
-    /// ESP, which are root's, says the machine's report from them, keeps the
-    /// minimum version and the velocity brake's anchor in the TPM, reads the
-    /// firmware's variables, and starts the machine again. Each runs to its
-    /// end and opens no socket: the machine started again systemd does as
-    /// one succeeds, the boot loader's variables it reads in its sandbox,
-    /// and a connection
-    /// systemd accepted for it is handed in. Of `/run` the writer and the
-    /// reporter see an empty one of their own.
-    Update,
-    /// What keeps the vault's passphrase sealed to the TPM on the ESP -- its
-    /// directory made, the passphrase opened before `sysinit.target` and
-    /// sealed again in full (decision 0258): the passphrase and its sealed
-    /// copy are root's, as the keyring that opens the vault is;
-    /// `systemd-creds` works as root alone.
-    VaultPassphrase,
-    /// What puts every virtual console back on the screen of a desktop
-    /// machine, whose kernel line keeps them off it until the compositor
-    /// shows the session (decision 0269), where a failure would leave the
-    /// firmware's logo standing: emergency and rescue mode, and a session
-    /// failed for good. The framebuffer's device is root's until udev
-    /// gives it to the video group, and emergency mode runs where the boot
-    /// failed -- before udev did, it may be --, where no user of the moment
-    /// opens it. The one call it makes asks no capability, and it runs to
-    /// its end.
-    Consoles,
-    /// What sizes one of the kernel's tables by the machine's memory at
-    /// every start -- the ARC's most (decision 0054), the connection table
-    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
-    /// parameter is a file of root's, as are the files of the image's that
-    /// `systemd-sysctl` and the ruleset read, each written in place. None
-    /// asks a capability of root -- the parameter's file is the kernel's
-    /// grant, root's to write -- so the unit holds none, and may write those
-    /// files and nothing else.
-    Sizing,
-    /// What lays a site's cluster's authorities down where k3s finds them
-    /// (decision 0148): k3s, which is root, reads them beside the data it
-    /// keeps, and nobody else may -- made by a user of the moment they
-    /// would belong to a uid systemd hands the next service, which could
-    /// then sign a certificate the API server takes for any of its users.
-    ClusterAuthorities,
-    /// k3s, the container host of a member of a site's cluster (decision
-    /// 0148, Q-550): the one case of root that keeps running, reaches the
-    /// network and shares the machine's process numbers -- the kubelet and
-    /// containerd start every container's processes, and signal and wait
-    /// for them, by them -- held to [`Exception::ContainerHost`], and
-    /// refused without it.
-    ContainerHost,
-}
-
-impl Root {
-    /// Why it needs the machine's process numbers -- no PID namespace of its
-    /// own -- said in its unit as [`atomos_config::accounts::MACHINE_PIDS`],
-    /// which the build's audit reads; `None` for a case that runs each
-    /// process the first of a namespace of its own.
-    pub(super) fn shares_processes(self) -> Option<&'static str> {
-        match self {
-            Self::Vault => Some(
-                "it reads which unit asks it from /proc/<pid>, the process the kernel names by \
-                 its pidfd",
-            ),
-            Self::EarlyKey => Some(
-                "it reads which unit asks it for the early key from /proc/<pid>, the process \
-                 the kernel names by its pidfd",
-            ),
-            Self::PasswordAgent => Some(
-                "it asks whether the process behind a question is still there, by the number \
-                 the question gives",
-            ),
-            Self::ContainerHost => Some(
-                "it starts every container's processes, and signals and waits for them by their \
-                 numbers",
-            ),
-            Self::Storage
-            | Self::JournalRetention
-            | Self::HostKey
-            | Self::Update
-            | Self::VaultPassphrase
-            | Self::Consoles
-            | Self::Sizing
-            | Self::ClusterAuthorities => None,
-        }
-    }
-
-    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
-    /// that answers or asks over one, argued above. Never the network.
-    pub(super) fn local_sockets(self) -> bool {
-        match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
-            // The container host reaches the network by its exception, and
-            // by nothing of its case (Q-550).
-            Self::Storage
-            | Self::JournalRetention
-            | Self::HostKey
-            | Self::Update
-            | Self::VaultPassphrase
-            | Self::Consoles
-            | Self::Sizing
-            | Self::ClusterAuthorities
-            | Self::ContainerHost => false,
-        }
-    }
-
-    /// Why, in the unit, for whoever reads it there.
-    fn because(self) -> &'static str {
-        match self {
-            Self::Vault => {
-                "opens the machine's vault and holds its keys, which are root's, and answers \
-                 NetworkManager, which is root"
-            }
-            Self::EarlyKey => {
-                "opens the early key of the first pool's encrypted datasets, which is root's, \
-                 before the local filesystems are mounted"
-            }
-            Self::PasswordAgent => {
-                "answers a question for a passphrase of a unit of root's, on the socket the \
-                 question names"
-            }
-            Self::Update => {
-                "keeps the machine's versions: the slots' partitions, the ESP, the TPM and the \
-                 firmware's variables are root's"
-            }
-            Self::Storage => {
-                "makes pools and datasets, whose root directories ZFS gives to the user that \
-                 makes them: they are root's, never a user's of the moment, whose uid the next \
-                 service is given"
-            }
-            Self::JournalRetention => {
-                "removes the journal's files once the security evidence's period has passed, from journald's \
-                 directories, which are root's: never a user's of the moment, whose uid the next \
-                 service is given"
-            }
-            Self::HostKey => {
-                "keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its \
-                 sealed copy are root's, never a user's of the moment, whose uid the next service \
-                 is given"
-            }
-            Self::VaultPassphrase => {
-                "keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the \
-                 passphrase and its sealed copy are root's, as the keyring's, never a user's of \
-                 the moment, whose uid the next service is given"
-            }
-            Self::Consoles => {
-                "puts the consoles back on the screen where a failure would leave the \
-                 firmware's logo there: the framebuffer's device is root's until udev gives it \
-                 to its group, which a failed boot may not have reached"
-            }
-            Self::Sizing => {
-                "sizes what the kernel holds by the machine's memory: what it writes -- a \
-                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
-                 and none asks a capability"
-            }
-            Self::ClusterAuthorities => {
-                "lays the cluster's authorities down, which k3s reads and nobody else may: \
-                 root's, never a user's of the moment, whose uid the next service is given"
-            }
-            Self::ContainerHost => {
-                "is k3s, which starts every container of the machine's and is root to make \
-                 each one's namespaces, mounts and control groups (Q-550)"
-            }
-        }
-    }
-}
-
-/// A unit that cannot run under the baseline, named one by one.
-///
-/// [§12] says hardening is not switchable and [§5a] says a shared standard is
-/// not a parameter. Both are kept by this being a **closed list of cases**
-/// rather than a list of directives: a caller cannot ask for
-/// `ProtectKernelTunables` to be lifted, it can only be one of the things this
-/// project has decided cannot work without it. Adding a case is a diff in this
-/// file — one place, reviewed once, visible to everyone — which is exactly
-/// what §5a says an exception looks like.
-///
-/// The unit file says so too: what was lifted and why is written into it, so
-/// somebody reading the image finds the exception rather than wondering why
-/// one unit is shorter than the others.
-///
-/// [§12]: ../../../CONTRIBUTING.md
-/// [§5a]: ../../../CONTRIBUTING.md
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Exception {
-    /// A web browser (Q-109). It compiles the pages' scripts while it runs,
-    /// which `MemoryDenyWriteExecute` exists to stop, reads what processor and
-    /// memory the
-    /// machine has from `/proc`, and confines every page it shows in
-    /// namespaces of its own, behind a root of nothing: so
-    /// `MemoryDenyWriteExecute` and `ProcSubset` are lifted, `RestrictNamespaces`
-    /// is narrowed to the three its sandbox is made of rather than lifted, and
-    /// `chroot` is the one system call it makes beyond the baseline's set.
-    /// Each was measured: Chromium does not start without any of them, nor
-    /// with fewer namespaces.
-    Browser,
-    /// What loads a packet filter into the kernel and attaches it to the
-    /// machine's interfaces (decision 0086): `bpf` is the one call that does
-    /// both, and it is in systemd's `@privileged`, never in
-    /// `@system-service`. Nothing of the baseline is lifted.
-    PacketFilter,
-    /// What tells a loaded packet filter, through the one table of it the
-    /// file system hands its group, what it is to know -- the clients that
-    /// hold a lease (decision 0086): with no capability at all, by the same
-    /// `bpf` call, which opens a pinned table and writes it as the table's
-    /// file mode allows and nothing else. Nothing of the baseline is lifted.
-    PacketFilterTable,
-    /// The grant of realtime scheduling to another user's thread (decision
-    /// 0253): `RestrictRealtime=` refuses a realtime policy in every
-    /// `sched_setscheduler(2)` of the unit's, whoever's thread it names, and
-    /// setting one is the service's work; and the caller's
-    /// `/proc/<pid>/limits` and `/proc/<pid>/task`, which say that it
-    /// bounded its realtime time and that the thread is its own, are
-    /// hidden by `ProtectProc=invisible`, as every other user's process is.
-    /// Both are lifted, `ProcSubset=pid` kept; nothing else.
-    RealtimeGrant,
-    /// k3s, the container host of a member of a site's cluster (decision
-    /// 0148, Q-550). It makes every container's namespaces, mounts, control
-    /// groups, interfaces and rules, loads the kernel's modules for them
-    /// and sets what the kubelet asks of the kernel, and runs what each
-    /// container is: no directive of the baseline is one a container's
-    /// runtime lives under, so every one is lifted -- the confinement is the
-    /// containers' own, each in namespaces, a control group and a system
-    /// call filter of the runtime's, and held to Kubernetes's restricted
-    /// standard but where a namespace is labelled otherwise. `NoNewPrivileges`
-    /// too: every process the unit starts inherits it, and `KubeVirt`'s
-    /// components need what it takes away -- a privileged handler, a
-    /// launcher's file capabilities (decision 0148, granted under Q-550).
-    /// And systemd is told that the unit's control groups are
-    /// k3s's to divide (`Delegate=yes`), that what it started outlives a
-    /// restart of it (`KillMode=process`), that its start waits as long as
-    /// its cluster takes to answer (`TimeoutStartSec=infinity`), and how
-    /// much it may open and start. The case k3s's own unit is written for,
-    /// as k3s ships it.
-    ContainerHost,
-    /// What feeds a person's search service the changes of their home
-    /// (decision 0205 point 6): it marks the home's whole file system for
-    /// them, by `fanotify_init` and `fanotify_mark`, which systemd's
-    /// `@privileged` holds and `@system-service` leaves out; it opens
-    /// each mount point the mount table names beneath `/home`, so
-    /// `ProtectHome` is narrowed to `read-only` rather than lifted -- every
-    /// home there, and nothing of it writable; and it opens them with
-    /// `openat2(2)`, beneath a directory and following no link, which
-    /// `RestrictSUIDSGID=` answers `ENOSYS` as a whole -- its seccomp rule
-    /// cannot read the flags `openat2` holds in a struct (systemd.exec(5))
-    /// -- so that one is lifted. Harmless where the unit writes nowhere:
-    /// `ProtectSystem=strict`, no writable path and no directory of its
-    /// own, so no file it could make set-user-ID, and `NoNewPrivileges=`
-    /// keeps whatever it runs from gaining by one -- which its unit's test
-    /// holds.
-    ChangeFeed,
-}
-
-impl Exception {
-    /// Whether one baseline directive is lifted for this case.
-    fn lifts(self, directive: &str) -> bool {
-        match self {
-            // It compiles while it runs, and it reads what processor and how
-            // much memory the machine has, which /proc says beside the
-            // processes.
-            Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
-            // The realtime policies it sets, and the other users' processes
-            // it reads of.
-            Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
-            // The filter that answers openat2(2) ENOSYS whole.
-            Self::ChangeFeed => directive == "RestrictSUIDSGID",
-            Self::PacketFilter | Self::PacketFilterTable => false,
-            // Every one, `NoNewPrivileges` with them: each container is
-            // held to it by its own admission (`allowPrivilegeEscalation:
-            // false` under the restricted standard), not by its host.
-            Self::ContainerHost => true,
-        }
-    }
-
-    /// System calls beyond the baseline's set this case makes.
-    fn calls(self) -> &'static [&'static str] {
-        match self {
-            // Its sandbox shuts each page's process out of the file system by
-            // changing its root to an empty directory.
-            Self::Browser => &["chroot"],
-            Self::RealtimeGrant | Self::ContainerHost => &[],
-            // A program loaded, its maps made and written, and the program
-            // attached; or a pinned table opened, read and written: each is
-            // a command of the one call.
-            Self::PacketFilter | Self::PacketFilterTable => &["bpf"],
-            // A notification group made, and a home's file system marked in
-            // it whole.
-            Self::ChangeFeed => &["fanotify_init", "fanotify_mark"],
-        }
-    }
-
-    /// What a baseline directive says instead for this case, if it is
-    /// narrowed rather than kept or lifted.
-    fn narrows(self, directive: &str) -> Option<&'static str> {
-        match (self, directive) {
-            // A user namespace to drop its rights in, and a process and a
-            // network namespace of a page's own: what Chromium's sandbox is
-            // made of. The others stay closed.
-            (Self::Browser, "RestrictNamespaces") => Some("user pid net"),
-            // The homes' mount points there to be opened, none written.
-            (Self::ChangeFeed, "ProtectHome") => Some("read-only"),
-            _ => None,
-        }
-    }
-
-    /// What is lifted, in the unit, for whoever reads it there.
-    fn because(self) -> String {
-        match self {
-            Self::Browser => "runs a web browser and therefore has MemoryDenyWriteExecute \
-                              lifted, because it compiles the scripts of the pages it shows; \
-                              ProcSubset lifted, because it reads the processor and the memory \
-                              the machine has from /proc; RestrictNamespaces narrowed to user, \
-                              pid and net, which its sandbox confines each page in; and chroot \
-                              allowed, which it shuts each page out of the file system with"
-                .to_owned(),
-            Self::PacketFilter => "loads the XDP program that drops what the ruleset drops anyway \
-                                   before the network stack, and attaches it to the machine's \
-                                   interfaces (decision 0086), and therefore makes the bpf \
-                                   system call, which @system-service leaves out"
-                .to_owned(),
-            Self::PacketFilterTable => "tells the XDP program the clients that hold a lease, \
-                                        through the one table of it the file system hands its \
-                                        group (decision 0086), with no capability, and therefore \
-                                        makes the bpf system call, which @system-service leaves \
-                                        out"
-            .to_owned(),
-            Self::RealtimeGrant => "grants realtime scheduling to a thread of the compositor's or \
-                                    the sound server's of the person at the screen (decision \
-                                    0253), and therefore has RestrictRealtime lifted, because \
-                                    setting another user's thread's realtime policy is what it \
-                                    does; and ProtectProc lifted, because it reads the caller's \
-                                    /proc/<pid>/limits and /proc/<pid>/task, which another \
-                                    user's process hides; ProcSubset=pid stays"
-                .to_owned(),
-            Self::ContainerHost => "is k3s, the container host of a member of the site's \
-                                    cluster (decision 0148), under the exception granted under \
-                                    Q-550 (CONTRIBUTING §15.17), and therefore has every \
-                                    directive of the baseline lifted, `NoNewPrivileges` too: it \
-                                    makes each container's namespaces, mounts, control groups, \
-                                    interfaces and rules and runs what the container is, which \
-                                    is confined by its own namespaces, control group and system \
-                                    call filter and held to Kubernetes's restricted standard \
-                                    where its namespace is not labelled otherwise"
-                .to_owned(),
-            Self::ChangeFeed => "feeds a person's search service the changes of their home's \
-                                 file system (decision 0205), and therefore makes the \
-                                 fanotify_init and fanotify_mark system calls, which \
-                                 @system-service leaves out; has ProtectHome narrowed to \
-                                 read-only, as it opens each home's mount point where the mount \
-                                 table names it; and has RestrictSUIDSGID lifted, because its \
-                                 seccomp rule answers openat2(2), which it opens them with \
-                                 beneath a directory and following no link, ENOSYS as a whole; \
-                                 harmless, as it writes nowhere -- ProtectSystem=strict, no \
-                                 writable path -- and NoNewPrivileges=yes"
-                .to_owned(),
-        }
-    }
-}
-
-/// How a service is told to stop.
-///
-/// A closed list, as everything else here is: how a program wants to be
-/// stopped is the program's, and each way is decided once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stopped {
-    /// As systemd stops anything: `SIGTERM` to every process it has, and a
-    /// minute and a half before the rest.
-    AsAnything,
-    /// As OpenSSH's `ssh-agent` stops: `SIGTERM`, which it answers by taking
-    /// its socket away and exiting with status 2 -- the end of a stop that was
-    /// asked for, said as one (`SuccessExitStatus=2`), never a failure.
-    AsAnSshAgent,
-    /// At once, by `SIGKILL` (`KillSignal=SIGKILL`): for the first process
-    /// of a PID namespace of its own, which takes no signal it has no
-    /// handler for but that one -- what a stop cuts short, a power cut
-    /// could, and its next run tidies -- rather than after a minute and a
-    /// half.
-    AtOnce,
-    /// Within seconds: `SIGTERM`, and `SIGKILL` to what is left five seconds
-    /// after (`TimeoutStopSec=5s`), not a minute and a half. For a program
-    /// that is the first of a PID namespace of its own ([`Pids::Own`]) and
-    /// may handle `SIGTERM` -- which then reaches it, as nothing else but
-    /// `SIGKILL` does -- and whose stop stands between a screen and the next
-    /// start: a kiosk's program, stopped with its compositor.
-    WithinSeconds,
-}
-
-/// What happens when a service stops.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Restart {
-    /// Never. For something that is meant to run once.
-    Never,
-    /// Never, and never started a second time in a boot -- by its socket's
-    /// next connection no more than by a restart: one start a boot
-    /// (`StartLimitIntervalSec=infinity`, `StartLimitBurst=1`), which only
-    /// an administrator lifts, by hand (`systemctl reset-failed`). For a
-    /// service whose bounds live in its process and would be granted anew
-    /// by another start -- the time service's steerer, which grants one
-    /// step a boot, before the clock is set, and knows whether it did
-    /// (decision 0207).
-    OnceABoot,
-    /// Whenever it stops, however it stopped.
-    Always,
-    /// Only when it failed.
-    OnFailure,
-    /// Only when it ended saying "again, later" ([`Backoff::status`]), after a
-    /// wait that doubles from the first to the last: for a run that found
-    /// the world not ready yet -- a network that came up late. Never for a
-    /// failure of its own, which stays failed, and never past the run that
-    /// says it no longer asks for one: the program counts its retries,
-    /// systemd times them.
-    Backing(Backoff),
-    /// After every failure, for as long as it fails, after a wait that grows
-    /// from the first to the last ([`Recovery`]) -- and never given up: no
-    /// start limit (`StartLimitIntervalSec=0`). For a daemon a passing fault
-    /// -- a packet that crashed it, a socket not there yet -- must not leave
-    /// stopped for good, and whose every start is cheap: what the
-    /// resilience research's G3 asks of a service that serves.
-    Recovering(Recovery),
-    /// Whenever it stops, however it stopped, after a wait that grows from
-    /// the first to the last ([`Recovery`]) -- and never given up: no start
-    /// limit (`StartLimitIntervalSec=0`). For what is to be on the screen
-    /// whatever ended it -- a kiosk, which whoever walks past finds empty
-    /// otherwise -- and whose crash loop must not take the processor. systemd
-    /// counts the restarts for as long as the unit is not stopped, never
-    /// from its last stable run: once it has ended `steps` times, every
-    /// later end waits `last`, which is to be short.
-    Persisting(Recovery),
-}
-
-/// The waits before each start of a [`Restart::Recovering`] service, as
-/// [`Backoff`]'s grow (`RestartSec=`, `RestartSteps=`,
-/// `RestartMaxDelaySec=`, systemd 254).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Recovery {
-    /// The wait before the first.
-    pub first: &'static str,
-    /// In how many steps the wait grows to `last`.
-    pub steps: u32,
-    /// The longest wait.
-    pub last: &'static str,
-}
-
-/// How a service that asks to be started again is: the status it says so
-/// with, and the waits before each start (`RestartForceExitStatus=`,
-/// `RestartSec=`, `RestartSteps=`, `RestartMaxDelaySec=`, systemd 254).
-///
-/// The waits grow from `first` to `last` in `steps` equal factors, so that
-/// `1min`, 3 and `8min` wait one, two, four and eight minutes. Each start
-/// comes a minute or more after the one before, far inside systemd's start
-/// limit of five in ten seconds. Only a service that is up once its program
-/// was executed backs off ([`Kind::Exec`] and the like): its start job is
-/// done before the run ends, so a boot does not wait for the world to
-/// answer, and a try that ends asking for another is no failed start at
-/// the console. A oneshot's start is its run, which a backoff would hold
-/// for minutes or fail at every try; [`install`] refuses it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Backoff {
-    /// The exit status that asks for another start.
-    pub status: u8,
-    /// The wait before the first.
-    pub first: &'static str,
-    /// In how many steps the wait grows to `last`.
-    pub steps: u32,
-    /// The longest wait.
-    pub last: &'static str,
-}
-
-/// A capability a service was granted.
-///
-/// A closed list, because a capability nobody thought about is a capability
-/// nobody reviewed. Each is the smallest thing that does the job it is there
-/// for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Capability {
-    /// Bind a port below 1024 without being root.
-    BindPrivilegedPort,
-    /// Configure interfaces, addresses and routes.
-    ManageNetwork,
-    /// Open a raw socket, which is what a DHCP client needs.
-    RawSocket,
-    /// Change the owner of a file.
-    ChangeOwner,
-    /// Become another user and group: what a daemon that starts as root needs
-    /// to drop to its own account.
-    SwitchUser,
-    /// Set the clock: what keeping it is. Its unit is written without
-    /// `ProtectClock=`, which would take it away again, and with the calls
-    /// that set the clock (`@clock`), which `@system-service` leaves out;
-    /// the real-time clock's device stays closed to it.
-    SetClock,
-    /// Read and write files whatever their permissions say, as root does.
-    OverridePermissions,
-    /// Send a signal to a process it did not start: what stopping the helpers
-    /// it starts as somebody else needs.
-    SignalOthers,
-    /// Write to the audit log: what a daemon that logs a session in does.
-    WriteAudit,
-    /// Administer the system: what granting ZFS's powers, making a pool's
-    /// datasets and asking a solid-state disk for its health take (Q-218).
-    Administer,
-    /// Speak to a device's hardware in its own commands: what asking a disk
-    /// for its health through SCSI and ATA pass-through is (V5).
-    ReachHardware,
-    /// Read every file and search every directory, whatever their
-    /// permissions say, and write nothing more: what backing up is (M19.6).
-    ReadEverything,
-    /// Load a BPF program and make its maps: what a packet filter before the
-    /// network stack is loaded with (decision 0086), beside
-    /// [`Capability::ManageNetwork`], which attaches it.
-    LoadPrograms,
-    /// Set any thread's scheduling, a realtime policy among it, whoever's
-    /// it is: what the grant of realtime scheduling holds, and nothing else
-    /// (decision 0253).
-    RaisePriority,
-    /// Set a timer that wakes the machine from suspend
-    /// (`CLOCK_BOOTTIME_ALARM`): what the broker of a person's alarm holds,
-    /// and nothing else (decision 0138). Its unit is written without
-    /// `ProtectClock=`, which would take it away again; the clock stays
-    /// closed to it by the system calls and devices it is given.
-    WakeAlarm,
-}
-
-/// A device a service may reach.
-///
-/// A **positive grant**, like a capability, and for the same reason (§12): a
-/// service says what it needs, that appears in its unit, and a reviewer can
-/// see at a glance which services touch hardware at all. The alternative —
-/// taking every device away and handing some back — is a blanket the caller
-/// then fights, and the fight ends with somebody turning the blanket off.
-///
-/// A closed list, because a device nobody thought about is a device nobody
-/// reviewed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Device {
-    /// `/dev/net/tun`: what a VPN sends its packets through.
-    Tunnel,
-    /// `/dev/kvm`: what a virtual machine runs on.
-    Virtualisation,
-    /// `/dev/tpmrm0`: the resource manager in front of the TPM, which is what
-    /// a program should talk to rather than the chip itself.
-    Tpm,
-    /// `/dev/dri/renderD128`: a graphics card, for something that computes on
-    /// one rather than draws with it.
-    GraphicsCompute,
-    /// `/dev/zfs`: what ZFS's programs ask its module through (decision
-    /// 0054).
-    Zfs,
-    /// The machine's disks, to read and to write: SCSI and SATA disks,
-    /// virtio's, and `NVMe`'s with every partition past a disk's fifteenth
-    /// (`blkext`) -- what a pool is looked for on, and what ZFS opens to
-    /// write as it imports one, which the kernel holds to the device policy
-    /// of the process that asks.
-    Disks,
-    /// The PTP hardware clocks, to read: on a virtual machine whose
-    /// hypervisor is KVM, the host's clock, `/dev/ptp_kvm` -- granted by
-    /// its class, as udev names the device only once its driver loaded,
-    /// after systemd read a path it would have been granted by.
-    PtpClocks,
-    /// One update slot of the disk the machine started from, by the name
-    /// udev links it under ([`atomos_config::schema::update::SLOT_LINKS`]):
-    /// its root's partition and its verity's, and nothing else of the disk
-    /// -- not the other slot, nor the disk's table, which no update writes
-    /// (decision 0098).
-    Slot(&'static str),
-    /// `/dev/ttyS0`: the first serial line, which a passphrase is asked on
-    /// beside the console.
-    SerialLine,
-    /// `/dev/fb0`, to write: the first framebuffer, which the virtual
-    /// consoles are put back on (decision 0269) -- the one call asked of
-    /// it, `FBIOPUT_CON2FBMAP`, needs no more of it.
-    Framebuffer,
-}
-
-impl Device {
-    /// What the unit says, path and access: a line of `DeviceAllow=` each.
-    fn directives(self) -> Vec<String> {
-        let fixed: &[&str] = match self {
-            Self::Tunnel => &["/dev/net/tun rw"],
-            Self::Virtualisation => &["/dev/kvm rw"],
-            Self::Tpm => &["/dev/tpmrm0 rw"],
-            Self::GraphicsCompute => &["/dev/dri/renderD128 rw"],
-            Self::Zfs => &["/dev/zfs rw"],
-            Self::Disks => &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
-            Self::PtpClocks => &["char-ptp r"],
-            Self::SerialLine => &["/dev/ttyS0 rw"],
-            Self::Framebuffer => &["/dev/fb0 w"],
-            Self::Slot(slot) => {
-                let links = atomos_config::schema::update::SLOT_LINKS;
-                return vec![
-                    format!("{links}/{slot} rw"),
-                    format!("{links}/{slot}-verity rw"),
-                ];
-            }
-        };
-        fixed.iter().map(|line| (*line).to_owned()).collect()
-    }
-}
-
-/// A group of system calls a service is refused by name.
-///
-/// The baseline's `@system-service` is a list of what a service may make;
-/// refusing a group by name says so in the unit -- one beyond the list, as
-/// `@mount` is, beyond doubt, and one in it taken out -- a line a drop-in
-/// that grants it has to come after. A closed list, as devices are (§12).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum SystemCalls {
-    /// `@mount`: mounting a filesystem and taking it away again. Refused to
-    /// the backup's units that reach the network, though a receive takes
-    /// ZFS's delegated power to mount (Q-454).
-    Mount,
-    /// `@privileged`: what needs a capability -- changing users or groups,
-    /// the clock, the swap, loading a module, `bpf` -- refused to a service
-    /// that was granted none: the keyring's, a service of root's that holds
-    /// keys, and the reflector of multicast DNS and SSDP, which parses what
-    /// every client of a network sends (network-isolation research section
-    /// 5.2), so that no such call is even made.
-    Privileged,
-    /// `@resources`: changing what the kernel grants a process -- its
-    /// limits, its priority, its memory's placement -- refused likewise.
-    Resources,
-}
-
-impl SystemCalls {
-    /// The group, as systemd names it.
-    fn group(self) -> &'static str {
-        match self {
-            Self::Mount => "@mount",
-            Self::Privileged => "@privileged",
-            Self::Resources => "@resources",
-        }
-    }
-}
-
-/// Directories systemd creates and gives to the service.
-///
-/// The right way to give a service somewhere to write: systemd makes them with
-/// the right owner and mode, they survive what they should survive, and none
-/// of them needs `ProtectSystem` relaxed.
-///
-/// No logs directory: what a service of atomos's says is the journal's
-/// (§12d). And no cache directory: what a service keeps that it can make
-/// again is in its state directory, which the state model names as rebuilt
-/// (decision 0094), so that one list says what of a machine outlives a start.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Directories {
-    /// Under `/var/lib`, one the state model knows
-    /// (`atomos_config::state::class`, decision 0094): kept on the pool where
-    /// it is one of its places and the machine has one; on the writable
-    /// layer, which is memory, otherwise, and gone at every start.
-    pub state: Vec<String>,
-    /// Whether the state directory is a service's the operator declares
-    /// (`services:`), its own name: said in its unit as
-    /// `X-AtomosOperatorService=<name>`, which systemd reads past and the
-    /// build's audit reads -- a gap the state model names
-    /// ([`atomos_config::state::OPERATORS`], decision 0094).
-    pub operator_service: bool,
-    /// Under `/run`. Gone at reboot.
-    pub runtime: Vec<String>,
-    /// Whether what is under `/run` outlasts each run of the service
-    /// (`RuntimeDirectoryPreserve=yes`), until the machine stops: for a
-    /// oneshot whose last word another program reads after it ended -- the
-    /// firewall's sets' metrics. Never for a user of the moment, whose
-    /// files would be left to whoever is given its uid next (§12b).
-    pub runtime_preserved: bool,
-    /// Whether what is under `/run` is its own alone to enter
-    /// (`RuntimeDirectoryMode=0700`) rather than everybody's: where it
-    /// keeps what nobody else may list. Never beside a [`GroupAccess`] other
-    /// than none.
-    pub private_runtime: bool,
-    /// Under `/etc`, read-only to the service.
-    pub configuration: Vec<String>,
-    /// What the members of its group may do with what it keeps and leaves
-    /// ([`GroupAccess`]): nothing beyond the baseline, by default.
-    pub group_access: GroupAccess,
-}
-
-/// What the members of a service's group may do with its directories and
-/// files, beyond the baseline's nothing: a positive act, as a group is, and
-/// one of a closed list. Never for a user of the moment, whose group is its
-/// own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum GroupAccess {
-    /// Nothing: the baseline's `UMask=0077`, and systemd's own modes.
-    #[default]
-    None,
-    /// Read what it writes: its state and runtime directories its group's
-    /// to enter (`StateDirectoryMode=0750`, `RuntimeDirectoryMode=0750`)
-    /// and every file it makes its group's to read (`UMask=0027`, in place
-    /// of the baseline's `0077`). For a service whose files another reads
-    /// as a member of its group -- Kea's leases, which the names of the
-    /// leases and the clients the ingress program knows are read from.
-    Read,
-    /// Make and remove files under `/run` too
-    /// (`RuntimeDirectoryMode=0770`), and nobody else may look: where it
-    /// leaves requests that services of other accounts take away, each of
-    /// which is in its group ([`Watch`]).
-    RuntimeRequests,
-    /// Connect to a socket it serves under `/run`: its runtime directory its
-    /// group's to enter (`RuntimeDirectoryMode=0750`), every file it makes
-    /// still its own alone (`UMask=0077`), and the socket made its group's
-    /// to write -- which `connect(2)` asks -- by the program itself. For a
-    /// service whose clients run as other accounts, in its group: a kiosk's
-    /// compositor, and the program it shows; Unbound, and the names of the
-    /// leases and the threat feeds' loader, which drive it.
-    Connect,
-}
-
-/// How much of the machine a service may use.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Limits {
-    /// A hard ceiling on memory, as systemd writes it: `512M`, `2G`.
-    pub memory: Option<String>,
-    /// A ceiling on processes and threads.
-    pub tasks: Option<u32>,
-    /// A share of one core, as a percentage: `50%` is half a core.
-    pub cpu: Option<String>,
-    /// How long it may run, as systemd writes a span: `30s`, `6h` -- a
-    /// oneshot to its end (`TimeoutStartSec=`, its start being its run),
-    /// any other from its start (`RuntimeMaxSec=`). Past it the unit
-    /// fails, said as a timeout (decision 0051's rule, on the machine).
-    pub time: Option<String>,
-    /// A ceiling on open files, soft and hard alike (`LimitNOFILE=`), where
-    /// systemd's 1024 is too few: one for each client a daemon holds open.
-    pub files: Option<u32>,
-    /// Whether none of its memory may leave it -- neither for a swap device
-    /// nor the kernel's compressed cache of one (`MemorySwapMax=0`,
-    /// `MemoryZSwapMax=0`), nor as a core dump when it crashes
-    /// (`LimitCORE=0`): for a service whose memory holds a secret, which a
-    /// page swapped out or a dump written would leave on a device root
-    /// reads.
-    pub unswapped: bool,
-}
-
 impl Service {
-    /// A service with everything it is not asked about left alone.
-    ///
-    /// Starts nothing, reaches nothing, writes nothing, and is pulled in by
-    /// nothing. Every field a caller does not set stays at the closed end,
-    /// which is [§12]'s default rather than a convenience.
-    ///
-    /// [§12]: ../../../CONTRIBUTING.md
+    /// The unit of the program `program` describes (decision 0323): the
+    /// program as its manifest says it, and everything a unit alone says at
+    /// the closed end -- ordered by nothing, pulled in by nothing, started
+    /// by nothing but itself.
     #[must_use]
-    pub fn new(name: impl Into<String>, description: impl Into<String>) -> Self {
+    pub fn declared(program: ProgramManifest) -> Self {
         Self {
-            name: name.into(),
-            description: description.into(),
-            start: Vec::new(),
-            start_before: Vec::new(),
-            start_after: Vec::new(),
-            stop_after: Vec::new(),
-            reload: Vec::new(),
-            kind: Kind::Simple,
-            user: User::Dynamic,
-            leaves_nothing: None,
+            program: Declared(program),
             layer: Layer::Workload,
-            restart: Restart::OnFailure,
-            watchdog: None,
-            kept_descriptors: None,
-            stopped: Stopped::AsAnything,
-            working_directory: None,
-            environment: BTreeMap::new(),
-            environment_file: None,
-            credentials: Vec::new(),
-            optional_credentials: Vec::new(),
-            network: Network::None,
-            netlink: false,
-            capabilities: Vec::new(),
-            clock: ClockAccess::Closed,
-            groups: Vec::new(),
-            devices: Vec::new(),
-            refused_calls: Vec::new(),
-            private_devices: false,
-            directories: Directories::default(),
-            writable: Vec::new(),
-            readable: Vec::new(),
-            hidden: Vec::new(),
-            limits: Limits::default(),
+            run_if: Vec::new(),
+            conditions: Vec::new(),
             after: Vec::new(),
             before: Vec::new(),
             wants: Vec::new(),
@@ -1577,41 +267,14 @@ impl Service {
             reloaded_with: Vec::new(),
             on_failure: Vec::new(),
             mounts: Vec::new(),
-            conditions: Vec::new(),
-            standard_error: Output::Journal,
-            wanted_by: Vec::new(),
-            exception: None,
-            session: None,
-            person_bus: None,
             listening: None,
             accepting: None,
             serving: None,
-            commands: Vec::new(),
-            run_if: Vec::new(),
-            imported_credentials: Vec::new(),
-            boot_in: None,
-            own_run: None,
-            dev: DevSeen::AsItsDevicesAllow,
-            pids: Pids::Machine,
-            slice: Slice::Layer,
-            refused_status: None,
-            start_patience: None,
             starts: Starts::Limited,
             then_starts: None,
+            wanted_by: Vec::new(),
             early: false,
-            failing: Failing::Said,
-            succeeding: Succeeding::Said,
-            mounting: Mounting::Never,
-            oom_score_adjust: None,
-            persons_own: None,
         }
-    }
-
-    /// The program to run.
-    #[must_use]
-    pub fn running(mut self, argv: &[&str]) -> Self {
-        self.start = argv.iter().map(|part| (*part).to_owned()).collect();
-        self
     }
 
     /// The layer it stands in ([`Service::layer`]).
@@ -1621,144 +284,11 @@ impl Service {
         self
     }
 
-    /// What it may reach.
-    #[must_use]
-    pub fn reaching(mut self, network: Network) -> Self {
-        self.network = network;
-        self
-    }
-
     /// What pulls it in.
     #[must_use]
     pub fn wanted_by(mut self, target: &str) -> Self {
         self.wanted_by.push(target.to_owned());
         self
-    }
-
-    /// One of the cases this project has decided cannot run under the
-    /// baseline.
-    ///
-    /// Not a way to lift a directive: the argument is the *case*, and what it
-    /// lifts is decided here (§5a).
-    #[must_use]
-    pub fn excepted(mut self, exception: Exception) -> Self {
-        self.exception = Some(exception);
-        self
-    }
-}
-
-// --- what is decided ---------------------------------------------------
-
-/// The directives every service gets, whatever it asked for.
-///
-/// [§12]'s baseline, plus the ones that cost nothing and close something. Each
-/// is here because turning it off would need an argument, and there is nowhere
-/// to make one.
-///
-/// `MemoryDenyWriteExecute` is in it, and what cannot live under it is a
-/// **named exception** ([`Exception::Browser`], §15.6) rather than a field: a
-/// caller says what it is running, not which directive to drop.
-///
-/// One that is **deliberately absent** is worth saying out loud, because its
-/// absence looks like an oversight. `PrivateDevices` takes away
-/// `/dev/net/tun`, which is what a VPN needs, and the block devices an
-/// installer needs. Taking every device away and handing some back is a
-/// blanket the caller then fights; device access is a **positive grant**,
-/// like a capability ([`Device`]), and lives in the caller's description
-/// where a reviewer can see it (§12).
-///
-/// [§12]: ../../../CONTRIBUTING.md
-const BASELINE: &[(&str, &str)] = &[
-    // The one that makes the others hold: no child of this can gain rights
-    // the parent did not have.
-    ("NoNewPrivileges", "yes"),
-    // The filesystem is read-only except for what the service was given.
-    ("ProtectSystem", "strict"),
-    ("ProtectHome", "yes"),
-    // What it writes to its temporary directories is its own, in a file
-    // system in memory of its own -- a tenth of the memory, systemd's own
-    // bound for one -- and gone when it stops; and so is the memory it
-    // shares between its processes. Neither is the machine's, where one
-    // service could fill half the memory for everybody (Q-229).
-    ("PrivateTmp", "disconnected"),
-    ("TemporaryFileSystem", "/dev/shm:mode=1777"),
-    // A process table with nothing else in it.
-    ("ProtectProc", "invisible"),
-    ("ProcSubset", "pid"),
-    // The kernel is not the service's business.
-    ("ProtectKernelTunables", "yes"),
-    ("ProtectKernelModules", "yes"),
-    ("ProtectKernelLogs", "yes"),
-    ("ProtectControlGroups", "yes"),
-    ("ProtectClock", "yes"),
-    ("ProtectHostname", "yes"),
-    // No setuid binary it drops can be used to climb back out.
-    ("RestrictSUIDSGID", "yes"),
-    ("RemoveIPC", "yes"),
-    ("RestrictRealtime", "yes"),
-    ("RestrictNamespaces", "yes"),
-    ("LockPersonality", "yes"),
-    ("SystemCallArchitectures", "native"),
-    // The set a well-behaved service uses, and nothing beyond it.
-    ("SystemCallFilter", "@system-service"),
-    ("SystemCallErrorNumber", "EPERM"),
-    // No page is both writable and executable, so nothing this service was
-    // talked into downloading becomes something it runs. The runtimes that
-    // compile while they run are §15.6's named exception.
-    ("MemoryDenyWriteExecute", "yes"),
-    // What it creates is readable by nobody else.
-    ("UMask", "0077"),
-    // Devices are a positive grant (§12): the standard pseudo devices,
-    // `/dev/null` and `/dev/urandom` among them, and what the caller was
-    // granted -- where systemd's own default lets a unit that listed nothing
-    // reach every device there is.
-    ("DevicePolicy", "closed"),
-];
-
-impl Capability {
-    /// The name the kernel and systemd use.
-    fn directive(self) -> &'static str {
-        match self {
-            Self::BindPrivilegedPort => "CAP_NET_BIND_SERVICE",
-            Self::ManageNetwork => "CAP_NET_ADMIN",
-            Self::RawSocket => "CAP_NET_RAW",
-            Self::ChangeOwner => "CAP_CHOWN",
-            Self::SwitchUser => "CAP_SETUID CAP_SETGID",
-            Self::SetClock => "CAP_SYS_TIME",
-            Self::OverridePermissions => "CAP_DAC_OVERRIDE",
-            Self::SignalOthers => "CAP_KILL",
-            Self::WriteAudit => "CAP_AUDIT_WRITE",
-            Self::Administer => "CAP_SYS_ADMIN",
-            Self::ReachHardware => "CAP_SYS_RAWIO",
-            Self::ReadEverything => "CAP_DAC_READ_SEARCH",
-            Self::LoadPrograms => "CAP_BPF",
-            Self::WakeAlarm => "CAP_WAKE_ALARM",
-            Self::RaisePriority => "CAP_SYS_NICE",
-        }
-    }
-}
-
-impl Kind {
-    fn directive(self) -> &'static str {
-        match self {
-            Self::Simple => "simple",
-            Self::Exec => "exec",
-            Self::Oneshot | Self::Standing | Self::Held => "oneshot",
-            Self::Notify | Self::Holding => "notify",
-            Self::Forking => "forking",
-        }
-    }
-}
-
-impl Restart {
-    fn directive(self) -> &'static str {
-        match self {
-            // A backoff starts it again on its status alone, which
-            // `RestartForceExitStatus=` says beside `Restart=no`.
-            Self::Never | Self::OnceABoot | Self::Backing(_) => "no",
-            Self::Always | Self::Persisting(_) => "always",
-            Self::OnFailure | Self::Recovering(_) => "on-failure",
-        }
     }
 }
 
@@ -1793,12 +323,12 @@ fn what_it_is(out: &mut String, service: &Service) {
     let _ = writeln!(
         out,
         "Description={}",
-        service.description.replace('%', "%%")
+        service.program.description.replace('%', "%%")
     );
     if service.early {
         let _ = writeln!(out, "DefaultDependencies=no");
     }
-    match service.failing {
+    match service.program.failing {
         Failing::Said => {}
         Failing::Halts => {
             let _ = writeln!(out, "FailureAction=halt");
@@ -1807,21 +337,21 @@ fn what_it_is(out: &mut String, service: &Service) {
             let _ = writeln!(out, "OnFailure={}", atomos_config::schema::update::FALLBACK);
         }
     }
-    if service.succeeding == Succeeding::Restarts {
+    if service.program.succeeding == Succeeding::Restarts {
         let _ = writeln!(out, "SuccessAction=reboot");
     }
-    if matches!(service.kind, Kind::Held | Kind::Holding) {
+    if matches!(service.program.kind, Kind::Held | Kind::Holding) {
         let _ = writeln!(out, "StopWhenUnneeded=yes");
     }
     if service.starts == Starts::Unlimited
         || matches!(
-            service.restart,
+            service.program.restart,
             Restart::Recovering(_) | Restart::Persisting(_)
         )
     {
         let _ = writeln!(out, "StartLimitIntervalSec=0");
     }
-    if service.restart == Restart::OnceABoot {
+    if service.program.restart == Restart::OnceABoot {
         let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
     }
     if let Some(then) = &service.then_starts {
@@ -1855,10 +385,10 @@ fn what_it_is(out: &mut String, service: &Service) {
     }
     if service.listening.is_some() || service.serving.is_some() {
         // Its socket unit, which hands it its sockets.
-        let _ = writeln!(out, "Requires={}.socket", service.name);
-        let _ = writeln!(out, "After={}.socket", service.name);
+        let _ = writeln!(out, "Requires={}.socket", service.program.name);
+        let _ = writeln!(out, "After={}.socket", service.program.name);
     }
-    if let Some(session) = &service.session {
+    if let Some(session) = &service.program.session {
         // The console's getty makes way, and the session starts once logins
         // are allowed at all.
         let getty = format!("getty@tty{}.service", session.console);
@@ -1871,21 +401,24 @@ fn what_it_is(out: &mut String, service: &Service) {
 /// of a service the operator declares beside them.
 fn directories(out: &mut String, service: &Service) {
     for (directive, paths) in [
-        ("StateDirectory", &service.directories.state),
-        ("RuntimeDirectory", &service.directories.runtime),
-        ("ConfigurationDirectory", &service.directories.configuration),
+        ("StateDirectory", &service.program.directories.state),
+        ("RuntimeDirectory", &service.program.directories.runtime),
+        (
+            "ConfigurationDirectory",
+            &service.program.directories.configuration,
+        ),
     ] {
         if !paths.is_empty() {
             let _ = writeln!(out, "{directive}={}", listed(paths));
         }
     }
-    if service.directories.runtime_preserved {
+    if service.program.directories.runtime_preserved {
         let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
     }
-    if service.directories.private_runtime {
+    if service.program.directories.private_runtime {
         let _ = writeln!(out, "RuntimeDirectoryMode=0700");
     }
-    match service.directories.group_access {
+    match service.program.directories.group_access {
         GroupAccess::None => {}
         GroupAccess::Read => {
             let _ = writeln!(out, "StateDirectoryMode=0750\nRuntimeDirectoryMode=0750");
@@ -1897,12 +430,12 @@ fn directories(out: &mut String, service: &Service) {
             let _ = writeln!(out, "RuntimeDirectoryMode=0750");
         }
     }
-    if service.directories.operator_service {
+    if service.program.directories.operator_service {
         let _ = writeln!(
             out,
             "{}={}",
             atomos_config::state::OPERATOR_SERVICE,
-            service.name
+            service.program.name
         );
     }
 }
@@ -1912,8 +445,8 @@ fn directories(out: &mut String, service: &Service) {
 /// output would go where its input comes from, the socket; and its errors
 /// to the console as well where somebody at the machine has to read them.
 fn streams(out: &mut String, service: &Service) {
-    let to_console =
-        service.failing == Failing::Halts || service.standard_error == Output::JournalAndConsole;
+    let to_console = service.program.failing == Failing::Halts
+        || service.program.standard_error == Output::JournalAndConsole;
     if to_console {
         // The reason the machine stops, or a word that has to leave it,
         // where somebody at it reads it.
@@ -1936,32 +469,33 @@ fn streams(out: &mut String, service: &Service) {
 /// runs.
 fn commands(out: &mut String, service: &Service) {
     for condition in &service.run_if {
-        out.push_str(&condition.said("ExecCondition"));
+        out.push_str(&commands::said(condition, "ExecCondition"));
     }
-    for before in &service.start_before {
+    for before in &service.program.start_before {
         let _ = writeln!(out, "ExecStartPre={}", command_line(before));
     }
-    if !service.start.is_empty() {
-        let _ = writeln!(out, "ExecStart={}", command_line(&service.start));
+    let start = service.program.argv();
+    if !start.is_empty() {
+        let _ = writeln!(out, "ExecStart={}", command_line(&start));
     }
-    for step in &service.commands {
-        out.push_str(&step.said("ExecStart"));
+    for step in &service.program.commands {
+        out.push_str(&commands::said(step, "ExecStart"));
     }
-    for after in &service.start_after {
+    for after in &service.program.start_after {
         let _ = writeln!(out, "ExecStartPost={}", command_line(after));
     }
-    for after in &service.stop_after {
+    for after in &service.program.stop_after {
         let _ = writeln!(out, "ExecStopPost={}", command_line(after));
     }
-    if !service.reload.is_empty() {
-        let _ = writeln!(out, "ExecReload={}", command_line(&service.reload));
+    if !service.program.reload.is_empty() {
+        let _ = writeln!(out, "ExecReload={}", command_line(&service.program.reload));
     }
 }
 
 /// The slice `service` runs in ([`Slice`]): its layer's, the account's
 /// own beside the person's session, or the account's session slice.
 fn its_slice(out: &mut String, service: &Service) {
-    match service.slice {
+    match service.program.slice {
         Slice::Layer => {
             let _ = writeln!(out, "Slice={}", service.layer.slice());
         }
@@ -1974,17 +508,16 @@ fn its_slice(out: &mut String, service: &Service) {
     }
 }
 
-/// How the service is started again ([`Service::restart`]), and what a
-/// failure for good starts.
-fn restarts(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "Restart={}", service.restart.directive());
+/// When `service` is started again, and how long it waits each time.
+fn restarting(out: &mut String, service: &Service) {
+    let _ = writeln!(out, "Restart={}", service.program.restart.directive());
     // What fails for good alone starts [`Service::on_failure`]: a crash a
     // restart answers passes no failed state (`RestartMode=direct`), and
     // so starts none of them.
-    if !service.on_failure.is_empty() && !matches!(service.restart, Restart::Never) {
+    if !service.on_failure.is_empty() && !matches!(service.program.restart, Restart::Never) {
         let _ = writeln!(out, "RestartMode=direct");
     }
-    let waits = match service.restart {
+    let waits = match service.program.restart {
         Restart::Backing(backoff) => {
             let _ = writeln!(out, "RestartForceExitStatus={}", backoff.status);
             Some((backoff.first, backoff.steps, backoff.last))
@@ -2005,24 +538,24 @@ fn restarts(out: &mut String, service: &Service) {
 /// which protects the base or bounds it (decision 0152).
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
-    let _ = writeln!(out, "Type={}", service.kind.directive());
+    let _ = writeln!(out, "Type={}", service.program.kind.directive());
     its_slice(out, service);
     streams(out, service);
-    if matches!(service.kind, Kind::Standing | Kind::Held) {
+    if matches!(service.program.kind, Kind::Standing | Kind::Held) {
         let _ = writeln!(out, "RemainAfterExit=yes");
     }
     commands(out, service);
-    restarts(out, service);
-    if let Some(watchdog) = &service.watchdog {
+    restarting(out, service);
+    if let Some(watchdog) = &service.program.watchdog {
         let _ = writeln!(out, "WatchdogSec={watchdog}");
     }
-    if let Some(kept) = service.kept_descriptors {
+    if let Some(kept) = service.program.kept_descriptors {
         let _ = writeln!(out, "FileDescriptorStoreMax={kept}");
         // Written whatever the kind: the store is told by the main process
         // alone, said where it is kept, not left to a kind's default.
         let _ = writeln!(out, "NotifyAccess=main");
     }
-    let stopping: &[&str] = match service.stopped {
+    let stopping: &[&str] = match service.program.stopped {
         Stopped::AsAnything => &[],
         Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
         Stopped::AtOnce => &["KillSignal=SIGKILL"],
@@ -2031,10 +564,10 @@ fn what_it_does(out: &mut String, service: &Service) {
     for line in stopping {
         let _ = writeln!(out, "{line}");
     }
-    if let Some(status) = service.refused_status {
+    if let Some(status) = service.program.refused_status {
         let _ = writeln!(out, "SuccessExitStatus={status}");
     }
-    if let Some(patience) = service.start_patience {
+    if let Some(patience) = service.program.start_patience {
         let span = match patience {
             Patience::Span(span) => span,
             Patience::APerson | Patience::ItsReadiness => "infinity",
@@ -2043,48 +576,82 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
 
     who(out, service);
-    if let Some(weight) = service.oom_score_adjust {
+    if let Some(weight) = service.program.oom_score_adjust {
         let _ = writeln!(out, "OOMScoreAdjust={weight}");
     }
-    if matches!(service.slice, Slice::Account(_)) {
+    if matches!(service.program.slice, Slice::Account(_)) {
         let _ = writeln!(out, "OOMPolicy=kill");
     }
-    if !service.groups.is_empty() {
-        let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));
+    if !service.program.groups.is_empty() {
+        let _ = writeln!(
+            out,
+            "SupplementaryGroups={}",
+            service.program.groups.join(" ")
+        );
     }
-    if let Some(session) = &service.session {
-        session_on_its_console(out, session, service.directories.group_access);
+    if let Some(session) = &service.program.session {
+        session_on_its_console(out, session, service.program.directories.group_access);
     }
 
-    if let Some(directory) = &service.working_directory {
+    environment(out, service);
+
+    directories(out, service);
+    what_it_sees(out, service);
+    if !service.program.writable.is_empty() {
+        let _ = writeln!(out, "ReadWritePaths={}", listed(&service.program.writable));
+    }
+    if !service.program.readable.is_empty() {
+        let _ = writeln!(out, "ReadOnlyPaths={}", listed(&service.program.readable));
+    }
+    if !service.program.hidden.is_empty() {
+        // Each where it is: one not made yet -- another service's runtime
+        // before its start -- is nothing to hide, where systemd would
+        // otherwise refuse to start the unit at all.
+        let hidden: Vec<String> = service
+            .program
+            .hidden
+            .iter()
+            .map(|path| format!("-{path}"))
+            .collect();
+        let _ = writeln!(out, "InaccessiblePaths={}", listed(&hidden));
+    }
+
+    limited(out, &service.program.limits, service.program.kind);
+}
+
+/// What `service`'s processes start in and are told: the directory, the
+/// variables -- its own, a file's, the boot's identifier and the person's
+/// own it sees -- and the credentials its manager hands it.
+fn environment(out: &mut String, service: &Service) {
+    if let Some(directory) = &service.program.working_directory {
         // The rest of the line as it stands, quotes and backslashes included:
         // a specifier is the one thing systemd reads into it.
         let _ = writeln!(out, "WorkingDirectory={}", directory.replace('%', "%%"));
     }
-    for (name, value) in &service.environment {
+    for (name, value) in &service.program.environment {
         let _ = writeln!(
             out,
             "Environment={}",
             quoted(&format!("{name}={value}"), false)
         );
     }
-    if let Some(file) = &service.environment_file {
+    if let Some(file) = &service.program.environment_file {
         let _ = writeln!(out, "EnvironmentFile={}", file.replace('%', "%%"));
     }
-    for (name, source) in &service.credentials {
+    for (name, source) in &service.program.credentials {
         let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
     }
-    for name in &service.optional_credentials {
+    for name in &service.program.optional_credentials {
         let _ = writeln!(out, "SetCredential={name}:");
     }
-    for name in &service.imported_credentials {
+    for name in &service.program.imported_credentials {
         let _ = writeln!(out, "ImportCredential={name}");
     }
-    if let Some(name) = &service.boot_in {
+    if let Some(name) = &service.program.boot_in {
         // The boot's identifier, which systemd puts in as it loads the unit.
         let _ = writeln!(out, "Environment={name}=%b");
     }
-    if let (Some(own), Some(at)) = (&service.persons_own, own_runtime(service)) {
+    if let (Some(own), Some(at)) = (&service.program.persons_own, own_runtime(service)) {
         for (name, value) in own.environment(&at) {
             let _ = writeln!(
                 out,
@@ -2093,43 +660,21 @@ fn what_it_does(out: &mut String, service: &Service) {
             );
         }
     }
-
-    directories(out, service);
-    what_it_sees(out, service);
-    if !service.writable.is_empty() {
-        let _ = writeln!(out, "ReadWritePaths={}", listed(&service.writable));
-    }
-    if !service.readable.is_empty() {
-        let _ = writeln!(out, "ReadOnlyPaths={}", listed(&service.readable));
-    }
-    if !service.hidden.is_empty() {
-        // Each where it is: one not made yet -- another service's runtime
-        // before its start -- is nothing to hide, where systemd would
-        // otherwise refuse to start the unit at all.
-        let hidden: Vec<String> = service
-            .hidden
-            .iter()
-            .map(|path| format!("-{path}"))
-            .collect();
-        let _ = writeln!(out, "InaccessiblePaths={}", listed(&hidden));
-    }
-
-    limited(out, &service.limits, service.kind);
 }
 
 /// Who `service` runs as, as its unit says it.
 fn who(out: &mut String, service: &Service) {
-    match &service.user {
+    match &service.program.user {
         User::Dynamic => {
             let _ = writeln!(out, "DynamicUser=yes");
-            if let Some(why) = &service.leaves_nothing {
+            if let Some(why) = &service.program.leaves_nothing {
                 let _ = writeln!(out, "{LEAVES_NOTHING}={why}");
             }
         }
         User::Fixed(name) => {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
-            match service.pids {
+            match service.program.pids {
                 Pids::Machine => {}
                 Pids::Own => {
                     let _ = writeln!(out, "PrivatePIDs=yes");
@@ -2163,7 +708,7 @@ fn who(out: &mut String, service: &Service) {
 /// What of the machine's `/run` and `/dev` `service` sees, where it sees
 /// less than the baseline leaves it.
 fn what_it_sees(out: &mut String, service: &Service) {
-    if let Some(shown) = &service.own_run {
+    if let Some(shown) = &service.program.own_run {
         let _ = writeln!(out, "TemporaryFileSystem=/run");
         for path in shown {
             let _ = writeln!(
@@ -2174,10 +719,10 @@ fn what_it_sees(out: &mut String, service: &Service) {
             );
         }
     }
-    if service.dev == DevSeen::ReadOnly {
+    if service.program.dev == DevSeen::ReadOnly {
         let _ = writeln!(out, "BindReadOnlyPaths=/dev");
     }
-    if let (Some(own), Some(at)) = (&service.persons_own, own_runtime(service)) {
+    if let (Some(own), Some(at)) = (&service.program.persons_own, own_runtime(service)) {
         for bind in own.binds(&at) {
             let _ = writeln!(out, "{bind}");
         }
@@ -2186,9 +731,11 @@ fn what_it_sees(out: &mut String, service: &Service) {
 
 /// The unit's own runtime directory, `/run/<name>`, where it has one: what
 /// a program of a person's session sees the person's own below
-/// ([`PersonsOwn`]), whose unit `sayable` holds to exactly one.
+/// ([`atomos_program_manifest::PersonsOwn`]), whose unit `sayable` holds
+/// to exactly one.
 fn own_runtime(service: &Service) -> Option<String> {
     service
+        .program
         .directories
         .runtime
         .first()
@@ -2267,117 +814,30 @@ fn session_on_its_console(out: &mut String, session: &Session, group_access: Gro
     let _ = writeln!(out, "UnsetEnvironment={}", SESSION_UNSET.join(" "));
 }
 
-/// Why the baseline's `directive` is left out of `service`'s unit, if it
-/// is: `ProtectProc=` for one that reads the machine's processes by number,
-/// and `ProtectClock=` for one granted the clock ([`protect_clock_left_out`]).
-fn left_out(service: &Service, directive: &str) -> Option<&'static str> {
-    match directive {
-        // hidepid= hides from a process every one whose capabilities it does
-        // not hold (ptrace's access check, proc(5)); a root case with none
-        // that reads the machine's processes by number would be shown none
-        // of the units that ask it. Its /proc is still the processes alone
-        // (ProcSubset=pid).
-        "ProtectProc" if sees_the_machine_s_processes(service) => {
-            Some("it reads the machine's processes by number, which hidepid= would hide from it.")
-        }
-        "ProtectClock" => protect_clock_left_out(service),
-        _ => None,
-    }
+/// The address families a service may open a socket in, as its walls say
+/// them.
+fn families(service: &Service) -> Vec<AddressFamily> {
+    service.program.walls().families()
 }
 
 /// The part of `[Service]` this project decided, and the caller did not.
 fn what_was_decided(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
-    if service.exception == Some(Exception::ContainerHost) {
+    if service.program.exception == Some(Exception::ContainerHost) {
         container_host::container_host(out);
         excepted(out, Exception::ContainerHost);
         return;
     }
-    reaching::reach(out, service);
-    serving::what_it_may_be_sent(out, service);
-
-    // Sorted and deduplicated: a granted capability is reviewed, and the same
-    // set written two ways would read as two different grants.
-    let mut capabilities: Vec<Capability> = service.capabilities.clone();
-    capabilities.sort_unstable();
-    capabilities.dedup();
-    let granted: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
-    let _ = writeln!(out, "CapabilityBoundingSet={}", granted.join(" "));
-    if !granted.is_empty() {
-        let _ = writeln!(out, "AmbientCapabilities={}", granted.join(" "));
-    }
-
-    // The same, for devices, under the baseline's closed policy.
-    let mut devices: Vec<Device> = service.devices.clone();
-    devices.sort_unstable();
-    devices.dedup();
-    for directive in devices.into_iter().flat_map(Device::directives) {
-        let _ = writeln!(out, "DeviceAllow={directive}");
-    }
-    if service.private_devices {
-        let _ = writeln!(out, "PrivateDevices=yes");
-    }
-    session_and_bus_confined(out, service.session.as_ref(), service.person_bus.as_ref());
-
-    for (directive, value) in BASELINE {
-        // An excepted unit is missing exactly the directives its case cannot
-        // live with, and the unit says which and why a few lines down.
-        if service
-            .exception
-            .is_some_and(|exception| exception.lifts(directive))
-        {
-            continue;
-        }
-        if let Some(why) = left_out(service, directive) {
-            let _ = writeln!(out, "# {directive}= left out: {why}");
-            continue;
-        }
-        let value = service
-            .exception
-            .and_then(|exception| exception.narrows(directive))
-            .unwrap_or(value);
-        // What its group reads of it, said in its directories.
-        let value =
-            if *directive == "UMask" && service.directories.group_access == GroupAccess::Read {
-                "0027"
-            } else {
-                value
-            };
-        let _ = writeln!(out, "{directive}={value}");
-        if *directive == "SystemCallFilter"
-            && let Some(calls) = service
-                .exception
-                .map(Exception::calls)
-                .filter(|calls| !calls.is_empty())
-        {
-            let _ = writeln!(out, "SystemCallFilter={}", calls.join(" "));
-        }
-        if *directive == "SystemCallFilter"
-            && (service.clock == ClockAccess::Read
-                || service.capabilities.contains(&Capability::SetClock))
-        {
-            // The clock's calls, which @system-service leaves out.
-            let _ = writeln!(out, "SystemCallFilter=@clock");
-        }
-        if *directive == "SystemCallFilter" && service.mounting == Mounting::OwnNamespace {
-            let _ = writeln!(
-                out,
-                "SystemCallFilter={}\nPrivateMounts=yes",
-                SystemCalls::Mount.group()
-            );
-        }
-        if *directive == "SystemCallFilter" {
-            // Refused groups, sorted and deduplicated as capabilities are.
-            let mut groups: Vec<SystemCalls> = service.refused_calls.clone();
-            groups.sort_unstable();
-            groups.dedup();
-            for group in groups {
-                let _ = writeln!(out, "SystemCallFilter=~{}", group.group());
-            }
+    for line in service.program.walls().lines() {
+        let _ = writeln!(out, "{line}");
+        if line.starts_with("RestrictAddressFamilies=") {
+            // Where it answers on the network, the addresses its sockets
+            // take packets from.
+            serving::what_it_may_be_sent(out, service);
         }
     }
 
-    if let Some(exception) = service.exception {
+    if let Some(exception) = service.program.exception {
         excepted(out, exception);
     }
 }
@@ -2418,7 +878,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
             service
                 .socket_unit()
                 .map(|_| {
-                    let socket = format!("{}.socket", service.name);
+                    let socket = format!("{}.socket", service.program.name);
                     [
                         Place::path(format!("{DIRECTORY}/{socket}")),
                         Place::path(format!(
@@ -2438,9 +898,9 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
 /// one an instance of which serves each connection its socket accepts.
 fn file_of(service: &Service) -> String {
     if service.accepting.is_some() {
-        format!("{}@.service", service.name)
+        format!("{}@.service", service.program.name)
     } else {
-        format!("{}.service", service.name)
+        format!("{}.service", service.program.name)
     }
 }
 
@@ -2479,7 +939,16 @@ pub(crate) struct Builder(());
 /// Write `file` -- a unit, or a drop-in, rendered here -- with the header that
 /// says why: the one way any unit text reaches the image, and noted as the
 /// builder's ([`placed_by_the_builder`]).
+///
+/// Refused, before anything is written, where the text says a directive the
+/// shipped systemd does not know in its section ([`unknown_to_systemd`]).
 fn write_unit(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
+    if let Some(problem) = unknown_to_systemd(&file.contents) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("{}: {problem}", file.because),
+        });
+    }
     systemfile::install_unit(rootfs, file, Builder(()))?;
     record::note(rootfs, &file.path);
     Ok(())
@@ -2555,7 +1024,8 @@ fn enable_own(
 /// # Errors
 ///
 /// [`Error::Unsupported`] for what a unit file cannot say so that systemd
-/// reads it as it was given; for root with a socket; and for a user of the
+/// reads it as it was given -- a directive the shipped systemd does not know
+/// among it; for root with a socket; and for a user of the
 /// moment that would leave something behind it -- one that reaches ZFS or
 /// may write a path beside its own directories and does not say why it
 /// leaves nothing there, or runs a command that makes a pool or a dataset;
@@ -2572,17 +1042,19 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
     {
         return Err(Error::Unsupported {
             module: ID,
-            problem: format!("the {} service: {problem}", service.name),
+            problem: format!("the {} service: {problem}", service.program.name),
         });
     }
     let file = file_of(service);
+    let unit = render(service);
+    let socket_unit = service.socket_unit();
 
     write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{file}"),
-            contents: render(service),
-            because: format!("the {} service", service.name),
+            contents: unit,
+            because: format!("the {} service", service.program.name),
         },
     )?;
 
@@ -2597,14 +1069,14 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
             format!("enabling {file} for {target}"),
         )?;
     }
-    if let Some(contents) = service.socket_unit() {
-        let socket = format!("{}.socket", service.name);
+    if let Some(contents) = socket_unit {
+        let socket = format!("{}.socket", service.program.name);
         write_unit(
             rootfs,
             &SystemFile {
                 path: format!("{DIRECTORY}/{socket}"),
                 contents,
-                because: format!("the socket of the {} service", service.name),
+                because: format!("the socket of the {} service", service.program.name),
             },
         )?;
         let target = socket_target(service);
@@ -2621,17 +1093,6 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
     Ok(())
 }
 
-/// Whether `service` runs among the machine's processes and reads them by
-/// number: one of root's cases that does ([`Root::shares_processes`]), or a
-/// service account's that reads its callers ([`Pids::Callers`]).
-fn sees_the_machine_s_processes(service: &Service) -> bool {
-    match service.user {
-        User::Root(case) => case.shares_processes().is_some(),
-        User::Fixed(_) => matches!(service.pids, Pids::Callers(_)),
-        User::Dynamic => false,
-    }
-}
-
 /// The target a service's socket is enabled for: `sockets.target`, or
 /// `sysinit.target` for a service [`Service::early`], whose socket listens
 /// before anything with systemd's default dependencies starts.
@@ -2641,6 +1102,33 @@ pub(super) fn socket_target(service: &Service) -> &'static str {
     } else {
         "sockets.target"
     }
+}
+
+/// The first directive of `unit`, a unit file's text, that the shipped
+/// systemd does not know in its section, said, if any
+/// ([`facts::systemd_knows`]): systemd would read past it with a warning,
+/// and the wall it says would be missing with no error at all.
+fn unknown_to_systemd(unit: &str) -> Option<String> {
+    let mut section = "";
+    for line in unit.lines() {
+        if let Some(header) = line
+            .strip_prefix('[')
+            .and_then(|line| line.strip_suffix(']'))
+        {
+            section = header;
+        } else if let Some((directive, _)) = line.split_once('=')
+            && !line.starts_with('#')
+            && !facts::systemd_knows(section, directive)
+        {
+            return Some(format!(
+                "{directive}= in [{section}] is not a directive {} knows (its \
+                 `systemd --dump-configuration-items`): it would read past it, and the unit \
+                 would run without it",
+                facts::SYSTEMD
+            ));
+        }
+    }
+    None
 }
 
 /// The module, for the registry.
@@ -2692,7 +1180,7 @@ impl Module for SystemdUnit {
 
 #[cfg(test)]
 mod tests {
-    use super::BASELINE;
+    use atomos_program_manifest::BASELINE;
 
     /// Requirement: a generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:

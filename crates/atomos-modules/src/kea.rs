@@ -126,7 +126,7 @@ const SERVER: &str = "/usr/sbin/kea-dhcp4";
 
 /// How a network's Kea is started again after it failed: after a second,
 /// then waits that grow to a minute, for as long as it fails.
-const RECOVERY: systemd::Recovery = systemd::Recovery {
+const RECOVERY: atomos_program_manifest::Recovery = atomos_program_manifest::Recovery {
     first: "1s",
     steps: 6,
     last: "1min",
@@ -293,7 +293,7 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
         },
         |failover| vec![SHELL.to_owned(), "-c".to_owned(), started(failover)],
     );
-    systemd::Service {
+    let mut service = systemd::Service::declared(atomos_program_manifest::ProgramManifest {
         start,
         credentials: failover.map_or_else(Vec::new, |_| {
             FAILOVER_CREDENTIALS
@@ -309,37 +309,38 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
         optional_credentials: failover.map_or_else(Vec::new, |_| {
             FAILOVER_CREDENTIALS.map(str::to_owned).to_vec()
         }),
-        wants: keyring,
-        user: systemd::User::Fixed(ACCOUNT.to_owned()),
+        user: atomos_program_manifest::User::Fixed(ACCOUNT.to_owned()),
         capabilities: vec![
-            systemd::Capability::BindPrivilegedPort,
-            systemd::Capability::RawSocket,
+            atomos_program_manifest::Capability::BindPrivilegedPort,
+            atomos_program_manifest::Capability::RawSocket,
         ],
         netlink: true,
-        restart: systemd::Restart::Recovering(RECOVERY),
+        restart: atomos_program_manifest::Restart::Recovering(RECOVERY),
         environment: [
             ("KEA_PIDFILE_DIR".to_owned(), format!("/run/{runtime}")),
             ("KEA_LOCKFILE_DIR".to_owned(), "none".to_owned()),
         ]
         .into_iter()
         .collect(),
-        directories: systemd::Directories {
+        directories: atomos_program_manifest::Directories {
             state: vec!["kea".to_owned()],
             runtime: vec![runtime],
-            group_access: systemd::GroupAccess::Read,
-            ..systemd::Directories::default()
+            group_access: atomos_program_manifest::GroupAccess::Read,
+            ..atomos_program_manifest::Directories::default()
         },
         readable,
-        bound_to: vec![protected.clone()],
-        after,
-        wanted_by: vec![protected],
-        ..systemd::Service::new(
+        ..atomos_program_manifest::ProgramManifest::new(
             kea_unit(network).trim_end_matches(".service"),
             format!("Hand addresses out on {network}"),
         )
-        .in_layer(Layer::Network)
-        .reaching(systemd::Network::Link)
-    }
+        .reaching(atomos_program_manifest::Network::Link)
+    })
+    .in_layer(Layer::Network);
+    service.wants = keyring;
+    service.bound_to = vec![protected.clone()];
+    service.after = after;
+    service.wanted_by = vec![protected];
+    service
 }
 
 /// The service that tells the resolver the names of the leases: as a user
@@ -354,32 +355,33 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
 /// it, which makes it forget them too: told every name at once, and again
 /// within [`RETOLD`] seconds.
 fn naming() -> systemd::Service {
-    systemd::Service {
+    let mut service = systemd::Service::declared(atomos_program_manifest::ProgramManifest {
         start: vec![PROGRAM.to_owned()],
         reload: vec![PROGRAM.to_owned(), "again".to_owned()],
-        reloaded_with: vec![unbound::UNIT.to_owned()],
-        network: systemd::Network::Unix,
+        network: atomos_program_manifest::Network::Unix,
         netlink: true,
         groups: vec![GROUP.to_owned(), unbound::ACCOUNT.to_owned()],
-        directories: systemd::Directories {
+        directories: atomos_program_manifest::Directories {
             state: vec![NAMING.to_owned()],
             runtime: vec![NAMING.to_owned()],
-            ..systemd::Directories::default()
+            ..atomos_program_manifest::Directories::default()
         },
-        limits: systemd::Limits {
+        limits: atomos_program_manifest::Limits {
             memory: Some("64M".to_owned()),
             tasks: Some(16),
-            ..systemd::Limits::default()
+            ..atomos_program_manifest::Limits::default()
         },
-        after: vec![unbound::UNIT.to_owned()],
-        bound_to: vec![unbound::UNIT.to_owned()],
-        wanted_by: vec![unbound::UNIT.to_owned()],
-        ..systemd::Service::new(
+        ..atomos_program_manifest::ProgramManifest::new(
             NAMING,
             "Tell the resolver the names of the addresses DHCP hands out",
         )
-        .in_layer(Layer::Network)
-    }
+    })
+    .in_layer(Layer::Network);
+    service.reloaded_with = vec![unbound::UNIT.to_owned()];
+    service.after = vec![unbound::UNIT.to_owned()];
+    service.bound_to = vec![unbound::UNIT.to_owned()];
+    service.wanted_by = vec![unbound::UNIT.to_owned()];
+    service
 }
 
 /// Whether `name` is an interface's name Kea, a unit's condition and a

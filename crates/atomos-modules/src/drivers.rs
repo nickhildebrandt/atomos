@@ -93,6 +93,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{AddressFamily, Capability};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -135,11 +136,13 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
         "watches /dev/rfkill for the radio being switched off, and keeps its control",
         "sockets in its runtime directory.",
     ],
-    families: &["AF_UNIX", "AF_INET", "AF_NETLINK", "AF_PACKET"],
-    capabilities: &[
-        systemd::Capability::ManageNetwork,
-        systemd::Capability::RawSocket,
+    families: &[
+        AddressFamily::Unix,
+        AddressFamily::Inet,
+        AddressFamily::Netlink,
+        AddressFamily::Packet,
     ],
+    capabilities: &[Capability::ManageNetwork, Capability::RawSocket],
     writes: &[],
     runtime: Some("wpa_supplicant"),
     state: None,
@@ -275,11 +278,12 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
         "or a mouse's reports to the kernel through /dev/uhid, and a headset's buttons",
         "through /dev/uinput. What it pairs, it keeps in its state directory.",
     ],
-    families: &["AF_UNIX", "AF_BLUETOOTH", "AF_ALG"],
-    capabilities: &[
-        systemd::Capability::ManageNetwork,
-        systemd::Capability::BindPrivilegedPort,
+    families: &[
+        AddressFamily::Unix,
+        AddressFamily::Bluetooth,
+        AddressFamily::Alg,
     ],
+    capabilities: &[Capability::ManageNetwork, Capability::BindPrivilegedPort],
     writes: &[],
     runtime: None,
     state: Some("bluetooth"),

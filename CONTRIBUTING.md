@@ -1224,7 +1224,14 @@ firmware's event log read, replayed into the PCRs it yields and PCR 7
 predicted after a change of PK, KEK, db or dbx -- the first module of a
 crate of its own, `atomos-attestation`, which every sealer and verifier of
 atomos's asks in place of the four readers four blocks would otherwise
-each have written.
+each have written;
+and [decision 0323](docs/decisions/0323-one-description-per-program-on-systemd.md),
+which made what a program is -- who it runs as, how it starts and ends,
+what it writes and reads, its devices, network, capabilities and system
+calls, its resources and credentials -- one manifest per program, and
+the compiler of its walls a leaf, `atomos-program-manifest`, which the unit
+writer, the claims and the test oracles all read, so that a fact a unit and
+the claims about it share is said once.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1448,6 +1455,7 @@ can test.
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written |
 | `atomos-pipewire` | PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, and a synchronous client on one thread that reads the registry and reads and sets a client's permissions (decision 0332) |
 | `atomos-attestation` | What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks |
+| `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table, nothing of it on the machine |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2391,6 +2399,14 @@ inherited from the workspace, each by the crate it is:
   holds the file to (decision 0301) is handed to it by `atomos-engine`,
   never linked: `atomos-hardware` is a dev-dependency alone, which its
   tests hold the reader to.
+- `atomos-program-manifest` depends on nothing of this project: the one
+  manifest per program and the compiler of its walls ([decision
+  0323](docs/decisions/0323-one-description-per-program-on-systemd.md)),
+  which `atomos-modules`' unit writer writes a unit's walls with,
+  `atomos-config`'s claims read the same facts from, and
+  `atomos-testkit`'s oracles take the address families' numbers from -- a
+  leaf, so that all three may reach it and none reaches another through
+  it. Nothing of it runs on a machine: systemd applies what the unit says.
 - `atomos-toolchain-file` depends on `atomos-cargo-configuration` alone,
   whose reading of TOML's basic string and of an array of them it takes:
   the one reader of the toolchain's pin, an allow-list of what the
@@ -2924,16 +2940,17 @@ place, reviewed once, visible to everyone — not an argument each caller passes
 ### Worked shape
 
 ```rust
-// In the module that needs a unit. It says what the service is, and nothing
-// about how a unit is hardened -- there is no way for it to say that.
-let unit = systemd::Service {
-    description: "Tracks the public address",
-    executable: "/usr/lib/atomos/dyndns",
-    // The user is created by the unit module, with no shell and no home,
-    // because every service gets its own. Not an option.
-    user: systemd::ServiceUser::Own("atomos-dyndns"),
-    wants_network: true,
+// In the module that needs a unit. It says what the program is -- its
+// manifest (decision 0323) -- and nothing about how a unit is hardened:
+// there is no way for it to say that.
+let program = ProgramManifest {
+    start: vec!["/usr/lib/atomos/atomos-dyndns".to_owned()],
+    // A user of the moment unless it says otherwise, with no shell and no
+    // home: every service gets its own. Not an option.
+    network: Network::Internet,
+    ..ProgramManifest::new("atomos-dyndns", "Tracks the public address")
 };
+let unit = systemd::Service::declared(program).wanted_by("multi-user.target");
 systemd::install(rootfs, &unit)?;
 ```
 

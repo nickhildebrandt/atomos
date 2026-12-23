@@ -63,14 +63,15 @@ use atomos_config::schema::journal::{
     DIRECTORY, FILE_MOST, IN_MEMORY, RETENTION, VOLATILE_DIRECTORY, for_journald,
 };
 use atomos_config::schema::storage::JOURNAL_RESERVATION_MOST;
-use atomos_config::schema::time::{self, PROGRAM};
+use atomos_config::schema::time;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{ClockAccess, Kind, ProgramManifest, Restart, Root, User};
 
-use crate::systemd::{self, ClockAccess, First, Kind, Restart, Root, Service, Timer, User};
+use crate::systemd::{self, First, Service, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -326,29 +327,28 @@ fn retention(days: &str, keeper: &str, pooled: bool) -> Service {
     } else {
         VOLATILE_DIRECTORY.to_owned()
     };
-    let mut command = vec![PROGRAM, atomos_time::program::RETAIN_JOURNAL, days, keeper];
+    let mut arguments = vec![atomos_time::program::RETAIN_JOURNAL, days, keeper];
     if pooled {
-        command.push(DIRECTORY);
+        arguments.push(DIRECTORY);
     }
-    command.push(&memory);
-    let mut service = Service::new(
+    arguments.push(&memory);
+    let mut program = ProgramManifest::new(
         RETENTION,
         "Keep the journal for the security evidence's period by the clock the time service set",
     )
-    .in_layer(Layer::Agent)
-    .running(&command);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service.user = User::Root(Root::JournalRetention);
-    service.clock = ClockAccess::Read;
-    service.private_devices = true;
+    .program(&atomos_programs::TIME, &arguments);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::JournalRetention);
+    program.clock = ClockAccess::Read;
+    program.private_devices = true;
     // Either may be missing to systemd, which then starts the unit all the
     // same: the program says a directory the journal must be in and is not.
-    service.writable = if pooled {
+    program.writable = if pooled {
         vec![format!("-{DIRECTORY}"), format!("-{VOLATILE_DIRECTORY}")]
     } else {
         vec![format!("-{VOLATILE_DIRECTORY}")]
     };
-    service.limits.time = Some(RETAINED_WITHIN.to_owned());
-    service
+    program.limits.time = Some(RETAINED_WITHIN.to_owned());
+    Service::declared(program).in_layer(Layer::Agent)
 }

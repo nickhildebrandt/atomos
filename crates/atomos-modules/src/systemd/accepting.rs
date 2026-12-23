@@ -204,9 +204,10 @@ mod tests {
 
     use atomos_modulekit::effects::Place;
     use atomos_modulekit::rootfs::{Content, Rootfs};
+    use atomos_program_manifest::{Output, ProgramManifest};
 
     use super::{Accepting, Address, Answers};
-    use crate::systemd::{Framing, Listening, Output, Service, install, written_by};
+    use crate::systemd::{Framing, Listening, Service, install, written_by};
 
     /// A port of the machine's, four connections at once, two from one
     /// address.
@@ -250,7 +251,9 @@ mod tests {
     fn accepting(accepting: Accepting) -> Service {
         Service {
             accepting: Some(accepting),
-            ..Service::new("thing", "A thing at 100%").running(&["/usr/bin/thing"])
+            ..Service::declared(
+                ProgramManifest::new("thing", "A thing at 100%").running(&["/usr/bin/thing"]),
+            )
         }
     }
 
@@ -436,7 +439,9 @@ mod tests {
             );
         }
         // A service of none says its own unit alone.
-        let plain = Service::new("thing", "A thing").running(&["/usr/bin/thing"]);
+        let plain = Service::declared(
+            ProgramManifest::new("thing", "A thing").running(&["/usr/bin/thing"]),
+        );
         assert_eq!(
             written_by(&plain),
             [Place::path("/etc/systemd/system/thing.service")]
@@ -495,8 +500,11 @@ mod tests {
     #[test]
     fn an_instance_whose_errors_reach_the_console_keeps_them_there() {
         let service = Service {
-            standard_error: Output::JournalAndConsole,
-            ..accepting(at_a_port())
+            accepting: Some(at_a_port()),
+            ..Service::declared(ProgramManifest {
+                standard_error: Output::JournalAndConsole,
+                ..ProgramManifest::new("thing", "A thing at 100%").running(&["/usr/bin/thing"])
+            })
         };
         let mut rootfs = Rootfs::new();
         install(&mut rootfs, crate::systemd::ID, &service).expect("installed");

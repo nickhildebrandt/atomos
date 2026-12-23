@@ -11,8 +11,9 @@ use atomos_config::expectations::PCR_BARRIER;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{Device, ProgramManifest};
 
-use super::{DIRECTORY, Device, ID, Service};
+use super::{DIRECTORY, ID};
 use crate::systemfile::SystemFile;
 
 /// What systemd opens at run time to reach a TPM, which Debian's systemd
@@ -71,16 +72,16 @@ pub enum TpmRole {
 }
 
 impl TpmRole {
-    /// `service` given the TPM in this role: `/dev/tpmrm0`, and the group
+    /// `program` given the TPM in this role: `/dev/tpmrm0`, and the group
     /// it belongs to.
     #[must_use]
-    pub fn granted(self, mut service: Service) -> Service {
-        // Each once, whatever the service had.
-        service.devices.retain(|device| *device != Device::Tpm);
-        service.devices.push(Device::Tpm);
-        service.groups.retain(|group| group != TPM_GROUP);
-        service.groups.push(TPM_GROUP.to_owned());
-        service
+    pub fn granted(self, mut program: ProgramManifest) -> ProgramManifest {
+        // Each once, whatever the program had.
+        program.devices.retain(|device| *device != Device::Tpm);
+        program.devices.push(Device::Tpm);
+        program.groups.retain(|group| group != TPM_GROUP);
+        program.groups.push(TPM_GROUP.to_owned());
+        program
     }
 }
 

@@ -54,7 +54,7 @@
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMINISTRATORS, BRAKE, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVE_ACCOUNT, RECEIVER,
-    RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_LINKS, SLOT_RULES,
+    RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_RULES,
     TRIAL_GENERATOR, TRIAL_WINDOW,
 };
 use atomos_config::schema::vault::receiver_entry;
@@ -65,6 +65,7 @@ use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::facts::SLOT_LINKS;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};

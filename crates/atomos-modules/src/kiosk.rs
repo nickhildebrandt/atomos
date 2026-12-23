@@ -68,7 +68,7 @@
 //!   not used: it turns background networking back on.
 //! - **Confined as far as it goes**: the baseline every unit of atomos's
 //!   carries, and for a browser the one case it is
-//!   ([`systemd::Exception::Browser`]). It reaches the network, writes in a
+//!   ([`atomos_program_manifest::Exception::Browser`]). It reaches the network, writes in a
 //!   state directory of its own -- in memory of its own, rebuilt at every
 //!   start (decision 0094) -- opens the graphics card's render node when
 //!   `drivers` names one, and holds no other device: the screen and the input
@@ -96,13 +96,14 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    Device, Exception, GroupAccess, Kind, Network, Pids, ProgramManifest, Recovery, Restart,
+    SOFTWARE_RASTERISER, Screen, Session, Slice, Stopped, User,
+};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{
-    self, Device, Exception, GroupAccess, Kind, Network, Pids, Recovery, Restart,
-    SOFTWARE_RASTERISER, Screen, Service, Session, Slice, Stopped, User,
-};
+use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -618,31 +619,30 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
             words.first().copied().unwrap_or_default()
         ),
     };
-    let mut service = Service::new(name, description).reaching(Network::Internet);
+    let mut manifest = ProgramManifest::new(name, description).reaching(Network::Internet);
     if let What::Page(_) = shown.what {
-        service = service.excepted(Exception::Browser);
+        manifest = manifest.excepted(Exception::Browser);
     }
-    service.start = start;
-    service.kind = Kind::Simple;
-    service.user = User::Fixed(shown.user.to_owned());
-    service.restart = Restart::Persisting(RECOVERY);
-    service.directories.state.push(STATE.to_owned());
-    // Not on the layer underneath: the file system of its own it is bounded
-    // by is mounted first.
-    service.mounts.push(format!("/var/lib/{STATE}"));
+    manifest.start = start;
+    manifest.kind = Kind::Simple;
+    manifest.user = User::Fixed(shown.user.to_owned());
+    manifest.restart = Restart::Persisting(RECOVERY);
+    manifest.directories.state.push(STATE.to_owned());
     // The account has no home: what it keeps lives in the state directory.
     let mut environment = BTreeMap::from([("HOME".to_owned(), format!("/var/lib/{STATE}"))]);
+    // Its compositor's unit, which starts it once it serves, where it is
+    // a client of one.
+    let mut compositor = None;
     if shown.text {
         // The session on the console, which is the program's own: logind
         // moves its leader, the program, into the session's scope in its
         // account's slice, where it holds what a login does.
-        service = service.wanted_by("multi-user.target");
-        service.session = Some(Session {
+        manifest.session = Some(Session {
             pam: PAM.to_owned(),
             console: CONSOLE,
             screen: Screen::Text,
         });
-        service.directories.runtime.push(STATE.to_owned());
+        manifest.directories.runtime.push(STATE.to_owned());
         environment.extend([
             ("XDG_SESSION_CLASS".to_owned(), "user".to_owned()),
             ("XDG_SESSION_TYPE".to_owned(), "tty".to_owned()),
@@ -653,22 +653,20 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         // neither makes nor removes -- as a member of the compositor's
         // account's group, which alone reaches it. Started by the
         // compositor's unit once it serves, and stopped with it.
-        let compositor = format!("{UNIT}.service");
+        compositor = Some(format!("{UNIT}.service"));
         // In its account's slice, not among the services: what the seat
         // shows runs as logins do, counted and bounded with every
         // login's, and held to what every login together may hold (Q-229,
         // measurement 0193; D-20261223-0720-3).
-        service.slice = Slice::Account(shown.uid);
-        service.groups.push(SCREEN_ACCOUNT.to_owned());
+        manifest.slice = Slice::Account(shown.uid);
+        manifest.groups.push(SCREEN_ACCOUNT.to_owned());
         // In front of a person, who could lead it astray: it sees no process
         // but its own, and has no number to signal the compositor by. The
         // first of its namespace is given no SIGTERM it has no handler for,
         // so a program that has none is killed five seconds into its stop,
         // which stands between the screen and the next program.
-        service.pids = Pids::Own;
-        service.stopped = Stopped::WithinSeconds;
-        service.bound_to.push(compositor.clone());
-        service.after.push(compositor);
+        manifest.pids = Pids::Own;
+        manifest.stopped = Stopped::WithinSeconds;
         environment.extend([
             ("XDG_RUNTIME_DIR".to_owned(), format!("/run/{STATE}")),
             ("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned()),
@@ -688,10 +686,21 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         // unit's own control group, which the program never leaves, as no
         // session takes it to logind's scope.
         if shown.graphics {
-            service.devices.push(Device::GraphicsCompute);
+            manifest.devices.push(Device::GraphicsCompute);
         }
     }
-    service.environment = environment;
+    manifest.environment = environment;
+    let mut service = Service::declared(manifest);
+    // Not on the layer underneath: the file system of its own it is bounded
+    // by is mounted first.
+    service.mounts.push(format!("/var/lib/{STATE}"));
+    match compositor {
+        Some(compositor) => {
+            service.bound_to.push(compositor.clone());
+            service.after.push(compositor);
+        }
+        None => service = service.wanted_by("multi-user.target"),
+    }
     // What it shows may be on the network the machine joins, or served by a
     // service of its own.
     service.wants.push("network-online.target".to_owned());
@@ -715,36 +724,35 @@ fn compositor(shown: &Shown<'_>) -> Service {
         start.extend(["--blank-after".to_owned(), seconds.clone()]);
     }
     start.push("--kiosk".to_owned());
-    let mut service = Service::new(UNIT, "The kiosk's screen, in its own session")
+    let mut manifest = ProgramManifest::new(UNIT, "The kiosk's screen, in its own session")
         // No network: the program reaches it by its socket, and udev says
         // over netlink that a screen or a keyboard came or went -- which it
         // says in the machine's own network namespace alone.
-        .reaching(Network::Kernel)
-        .wanted_by("multi-user.target");
-    service.start = start;
+        .reaching(Network::Kernel);
+    manifest.start = start;
     // Up once it says it serves the screen and its socket; alive while its
     // loop says so.
-    service.kind = Kind::Notify;
-    service.watchdog = Some(WATCHDOG.to_owned());
+    manifest.kind = Kind::Notify;
+    manifest.watchdog = Some(WATCHDOG.to_owned());
     // An account of its own, never the program's: the session is its own,
     // which the program can neither end nor signal.
-    service.user = User::Fixed(SCREEN_ACCOUNT.to_owned());
-    service.restart = Restart::Persisting(RECOVERY);
-    service.session = Some(Session {
+    manifest.user = User::Fixed(SCREEN_ACCOUNT.to_owned());
+    manifest.restart = Restart::Persisting(RECOVERY);
+    manifest.session = Some(Session {
         pam: PAM.to_owned(),
         console: CONSOLE,
         screen: Screen::NodesFromLogind,
     });
-    service.directories.runtime.push(STATE.to_owned());
+    manifest.directories.runtime.push(STATE.to_owned());
     // Its group, the program's, enters the runtime directory to connect to
     // the socket, which the compositor makes the group's to write.
-    service.directories.group_access = GroupAccess::Connect;
+    manifest.directories.group_access = GroupAccess::Connect;
     // Its shader cache is the session's confinement's to say, as the
-    // desktop's is (`systemd::MESA_ENVIRONMENT`); the software rasteriser
-    // is its own, as a kiosk has no drawing unit: Mesa reads it only where
-    // it draws in software, and a card's own driver never does
-    // (measurement 0237).
-    service.environment = [
+    // desktop's is (`atomos_program_manifest::MESA_ENVIRONMENT`); the
+    // software rasteriser is its own, as a kiosk has no drawing unit: Mesa
+    // reads it only where it draws in software, and a card's own driver
+    // never does (measurement 0237).
+    manifest.environment = [
         // A session on the seat. logind starts the account's own service
         // manager beside one, as it does for every class that can hold the
         // screen, and nothing here runs in it.
@@ -755,6 +763,7 @@ fn compositor(shown: &Shown<'_>) -> Service {
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
     .collect();
+    let mut service = Service::declared(manifest).wanted_by("multi-user.target");
     service.wants.push(format!("{PROGRAM_UNIT}.service"));
     service
 }

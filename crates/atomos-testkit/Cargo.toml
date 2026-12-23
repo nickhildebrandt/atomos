@@ -63,6 +63,10 @@ atomos-netlink = { workspace = true }
 # A QEMU test's phases written by the one writer of a timeline, in the one
 # form `atomos` writes its own in (the evidence module, roadmap M15.49).
 atomos-output = { workspace = true }
+# The address families a unit names, by name and by the kernel's number:
+# the one list the oracle's seccomp filter and the unit writer read
+# (decision 0323).
+atomos-program-manifest = { workspace = true }
 # atomos's one table of programs: a program a test lays into a machine is
 # taken as the effect stage builds it, and one it builds for no test is
 # named (measured::program).

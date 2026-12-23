@@ -17,11 +17,11 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
-use atomos_modules::systemd::{
-    self, Backoff, Capability, Changed, Device, Directories, Exception, Kind, Limits, Mount,
-    Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, User,
+use atomos_modules::systemd::{self, Changed, Mount, Service};
+use atomos_program_manifest::{
+    Backoff, Capability, Device, Directories, Exception, Group, Kind, Limits, Network, Output,
+    Prefix, ProgramManifest, Recovery, Restart, Root, Stopped, SystemCalls, User,
 };
-use atomos_scand::found::{Group, Prefix};
 
 use common::units::{BUILDER, PACKAGED_KEYGEN, directives, monthly, plain, timed, unit_of};
 
@@ -41,7 +41,7 @@ const BACKOFF: Backoff = Backoff {
 };
 
 fn plain_service() -> Service {
-    plain()
+    Service::declared(plain())
 }
 
 // --- the baseline no caller can reach ----------------------------------
@@ -51,14 +51,14 @@ fn the_hardening_baseline_is_there_whatever_the_caller_asked_for() {
     // The reason the base module is worth having: a module that wrote its own
     // unit could forget one of these, and a module that calls this one cannot.
     for service in [
-        plain(),
-        plain().reaching(Network::Internet),
-        Service {
+        plain_service(),
+        Service::declared(plain().reaching(Network::Internet)),
+        Service::declared(ProgramManifest {
             capabilities: vec![Capability::BindPrivilegedPort],
             writable: vec!["/srv/data".to_owned()],
             user: User::Fixed("www-data".to_owned()),
             ..plain()
-        },
+        }),
     ] {
         let rendered = directives(&unit_of(&service));
         for (directive, value) in [
@@ -76,7 +76,7 @@ fn the_hardening_baseline_is_there_whatever_the_caller_asked_for() {
                 rendered.get(directive).map(String::as_str),
                 Some(value),
                 "{directive} for {}",
-                service.name
+                service.program.name
             );
         }
     }
@@ -87,13 +87,13 @@ fn nothing_a_caller_can_say_turns_a_baseline_directive_off() {
     // There is no argument for it, which is the claim. What a caller can do is
     // grant something positively -- a path to write, a capability -- and each
     // of those is visible in the unit rather than hidden in a switch.
-    let permissive = Service {
+    let permissive = Service::declared(ProgramManifest {
         writable: vec!["/var/lib/thing".to_owned()],
         capabilities: vec![Capability::ManageNetwork, Capability::RawSocket],
         network: Network::Internet,
         user: User::Fixed("thing".to_owned()),
         ..plain()
-    };
+    });
     let rendered = unit_of(&permissive);
     assert!(rendered.contains("ProtectSystem=strict"));
     assert!(rendered.contains("ReadWritePaths=/var/lib/thing"));
@@ -102,7 +102,7 @@ fn nothing_a_caller_can_say_turns_a_baseline_directive_off() {
 
 #[test]
 fn a_service_that_reaches_nothing_gets_a_network_of_its_own() {
-    let rendered = directives(&unit_of(&plain()));
+    let rendered = directives(&unit_of(&plain_service()));
     assert_eq!(
         rendered.get("PrivateNetwork").map(String::as_str),
         Some("yes")
@@ -143,7 +143,7 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
             false,
         ),
     ] {
-        let rendered = directives(&unit_of(&plain().reaching(network)));
+        let rendered = directives(&unit_of(&Service::declared(plain().reaching(network))));
         assert_eq!(
             rendered.get("RestrictAddressFamilies").map(String::as_str),
             Some(families)
@@ -176,10 +176,10 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
             false,
         ),
     ] {
-        let service = Service {
+        let service = Service::declared(ProgramManifest {
             netlink: true,
             ..plain().reaching(network)
-        };
+        });
         let rendered = directives(&unit_of(&service));
         assert_eq!(
             rendered.get("RestrictAddressFamilies").map(String::as_str),
@@ -191,7 +191,7 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
 
 #[test]
 fn a_capability_is_granted_positively_and_never_by_default() {
-    let none = directives(&unit_of(&plain()));
+    let none = directives(&unit_of(&plain_service()));
     assert_eq!(
         none.get("CapabilityBoundingSet").map(String::as_str),
         Some(""),
@@ -199,10 +199,10 @@ fn a_capability_is_granted_positively_and_never_by_default() {
     );
     assert!(!none.contains_key("AmbientCapabilities"));
 
-    let granted = Service {
+    let granted = Service::declared(ProgramManifest {
         capabilities: vec![Capability::BindPrivilegedPort],
         ..plain()
-    };
+    });
     let rendered = directives(&unit_of(&granted));
     assert_eq!(
         rendered.get("CapabilityBoundingSet").map(String::as_str),
@@ -216,18 +216,18 @@ fn a_capability_is_granted_positively_and_never_by_default() {
 
 #[test]
 fn the_same_capabilities_written_two_ways_are_one_grant() {
-    let one = unit_of(&Service {
+    let one = unit_of(&Service::declared(ProgramManifest {
         capabilities: vec![Capability::RawSocket, Capability::ManageNetwork],
         ..plain()
-    });
-    let other = unit_of(&Service {
+    }));
+    let other = unit_of(&Service::declared(ProgramManifest {
         capabilities: vec![
             Capability::ManageNetwork,
             Capability::RawSocket,
             Capability::ManageNetwork,
         ],
         ..plain()
-    });
+    }));
     assert_eq!(one, other);
 }
 
@@ -235,7 +235,7 @@ fn the_same_capabilities_written_two_ways_are_one_grant() {
 fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
     // The right way to give a service somewhere to write: systemd makes them
     // with the right owner, and none of them needs ProtectSystem relaxed.
-    let service = Service {
+    let service = Service::declared(ProgramManifest {
         directories: Directories {
             state: vec!["thing".to_owned()],
             operator_service: true,
@@ -243,10 +243,10 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
             runtime_preserved: false,
             private_runtime: false,
             configuration: vec!["thing".to_owned()],
-            group_access: atomos_modules::systemd::GroupAccess::None,
+            group_access: atomos_program_manifest::GroupAccess::None,
         },
         ..plain()
-    };
+    });
     let rendered = directives(&unit_of(&service));
     for directive in [
         "StateDirectory",
@@ -265,13 +265,13 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
             .map(String::as_str),
         Some(plain_name.as_str())
     );
-    let unmarked = Service {
+    let unmarked = Service::declared(ProgramManifest {
         directories: Directories {
             operator_service: false,
-            ..service.directories.clone()
+            ..service.program.directories.clone()
         },
         ..plain()
-    };
+    });
     assert!(!directives(&unit_of(&unmarked)).contains_key(atomos_config::state::OPERATOR_SERVICE));
 }
 
@@ -294,7 +294,7 @@ fn an_early_service_keeps_the_shutdown_s_default_dependencies_and_its_own_order(
         let unit = unit_of(&Service {
             early: true,
             before,
-            ..plain()
+            ..Service::declared(plain())
         });
         let directives = directives(&unit);
         assert_eq!(directives["DefaultDependencies"], "no", "{unit}");
@@ -309,29 +309,31 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     // different from one another. This is the shape of the most demanding
     // caller we can foresee.
     let service = Service {
-        kind: Kind::Notify,
-        restart: Restart::Always,
-        working_directory: Some("/srv/app".to_owned()),
-        environment: [("PORT".to_owned(), "8080".to_owned())].into(),
-        start_before: vec![vec!["/usr/bin/app".to_owned(), "migrate".to_owned()]],
-        start_after: vec![vec!["/usr/bin/app".to_owned(), "warm".to_owned()]],
-        stop_after: vec![vec!["/usr/bin/app".to_owned(), "release".to_owned()]],
-        limits: Limits {
-            memory: Some("512M".to_owned()),
-            tasks: Some(64),
-            cpu: Some("50%".to_owned()),
-            time: Some("90s".to_owned()),
-            files: Some(65_536),
-            unswapped: true,
-        },
         after: vec!["network-online.target".to_owned()],
         before: vec!["unbound.service".to_owned()],
         wants: vec!["network-online.target".to_owned()],
         requires: vec!["nginx.service".to_owned()],
         part_of: vec!["nginx.service".to_owned()],
         conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
-        credentials: vec![("secret".to_owned(), "/run/atomos-keyring/give".to_owned())],
-        ..plain()
+        ..Service::declared(ProgramManifest {
+            kind: Kind::Notify,
+            restart: Restart::Always,
+            working_directory: Some("/srv/app".to_owned()),
+            environment: [("PORT".to_owned(), "8080".to_owned())].into(),
+            start_before: vec![vec!["/usr/bin/app".to_owned(), "migrate".to_owned()]],
+            start_after: vec![vec!["/usr/bin/app".to_owned(), "warm".to_owned()]],
+            stop_after: vec![vec!["/usr/bin/app".to_owned(), "release".to_owned()]],
+            limits: Limits {
+                memory: Some("512M".to_owned()),
+                tasks: Some(64),
+                cpu: Some("50%".to_owned()),
+                time: Some("90s".to_owned()),
+                files: Some(65_536),
+                unswapped: true,
+            },
+            credentials: vec![("secret".to_owned(), "/run/atomos-keyring/give".to_owned())],
+            ..plain()
+        })
     }
     .wanted_by("multi-user.target");
 
@@ -353,8 +355,12 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert!(!rendered.contains_key("TimeoutStartSec"));
     for kind in [Kind::Oneshot, Kind::Standing, Kind::Held] {
         let once = directives(&unit_of(&Service {
-            kind,
-            restart: Restart::Never,
+            program: Service::declared(ProgramManifest {
+                kind,
+                restart: Restart::Never,
+                ..(*service.program).clone()
+            })
+            .program,
             ..service.clone()
         }));
         assert_eq!(once["TimeoutStartSec"], "90s", "{kind:?}");
@@ -379,13 +385,13 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
 fn what_runs_once_it_is_up_runs_in_order_after_its_program() {
     // Each `ExecStartPost=` after `ExecStart=`, in the order given: the
     // host key agent's key is added before its public half is written.
-    let unit = unit_of(&Service {
+    let unit = unit_of(&Service::declared(ProgramManifest {
         start_after: vec![
             vec!["/usr/bin/ssh-add".to_owned(), "-q".to_owned()],
             vec!["/usr/bin/true".to_owned(), "written".to_owned()],
         ],
         ..plain()
-    });
+    }));
     let at = |line: &str| {
         unit.find(line)
             .unwrap_or_else(|| panic!("{line:?} is not in:\n{unit}"))
@@ -401,10 +407,10 @@ fn what_runs_once_it_is_up_runs_in_order_after_its_program() {
     let refused = systemd::install(
         &mut Rootfs::new(),
         BUILDER,
-        &Service {
+        &Service::declared(ProgramManifest {
             start_after: vec![vec!["/usr/bin/true".to_owned(), "\0".to_owned()]],
             ..plain()
-        },
+        }),
     )
     .expect_err("a NUL byte")
     .to_string();
@@ -418,7 +424,10 @@ fn each_way_of_stopping_says_what_its_program_needs_and_nothing_else() {
         // ssh-agent ends a stop with status 2, which is no failure.
         (Stopped::AsAnSshAgent, &[("SuccessExitStatus", "2")][..]),
     ] {
-        let rendered = directives(&unit_of(&Service { stopped, ..plain() }));
+        let rendered = directives(&unit_of(&Service::declared(ProgramManifest {
+            stopped,
+            ..plain()
+        })));
         for directive in ["KillMode", "KillSignal", "TimeoutSec", "SuccessExitStatus"] {
             assert_eq!(
                 rendered.get(directive).map(String::as_str),
@@ -436,8 +445,8 @@ fn each_way_of_stopping_says_what_its_program_needs_and_nothing_else() {
 fn a_unit_nothing_pulls_in_has_no_install_section() {
     // Right for a service a timer or a socket activates: an [Install] section
     // would make it start on its own as well.
-    assert!(!unit_of(&plain()).contains("[Install]"));
-    assert!(unit_of(&plain().wanted_by("multi-user.target")).contains("[Install]"));
+    assert!(!unit_of(&plain_service()).contains("[Install]"));
+    assert!(unit_of(&plain_service().wanted_by("multi-user.target")).contains("[Install]"));
 }
 
 #[test]
@@ -445,7 +454,7 @@ fn the_same_description_renders_the_same_bytes() {
     // §13 reaches into the unit file: a build that differed only in the order
     // of its directives would still be a build that differed.
     let build = || {
-        unit_of(&Service {
+        unit_of(&Service::declared(ProgramManifest {
             environment: [
                 ("B".to_owned(), "2".to_owned()),
                 ("A".to_owned(), "1".to_owned()),
@@ -453,7 +462,7 @@ fn the_same_description_renders_the_same_bytes() {
             .into(),
             capabilities: vec![Capability::RawSocket, Capability::BindPrivilegedPort],
             ..plain()
-        })
+        }))
     };
     assert_eq!(build(), build());
 }
@@ -469,7 +478,7 @@ fn a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link() {
     systemd::install(
         &mut rootfs,
         BUILDER,
-        &plain().wanted_by("multi-user.target"),
+        &plain_service().wanted_by("multi-user.target"),
     )
     .expect("a writable tree");
 
@@ -497,7 +506,7 @@ fn installing_twice_ends_in_the_same_state() {
     // and the enabling link is a symlink, which is exactly what a strict
     // resolve would refuse.
     let mut rootfs = Rootfs::new();
-    let service = plain().wanted_by("multi-user.target");
+    let service = plain_service().wanted_by("multi-user.target");
     systemd::install(&mut rootfs, BUILDER, &service).expect("first");
     systemd::install(&mut rootfs, BUILDER, &service).expect("second");
 
@@ -522,7 +531,10 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Kind::Notify, "notify"),
         (Kind::Forking, "forking"),
     ] {
-        let rendered = directives(&unit_of(&Service { kind, ..plain() }));
+        let rendered = directives(&unit_of(&Service::declared(ProgramManifest {
+            kind,
+            ..plain()
+        })));
         assert_eq!(rendered["Type"], expected);
         // Active once it has exited, for the two kinds that stand.
         assert_eq!(
@@ -537,7 +549,10 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Restart::Always, "always"),
         (Restart::OnFailure, "on-failure"),
     ] {
-        let rendered = directives(&unit_of(&Service { restart, ..plain() }));
+        let rendered = directives(&unit_of(&Service::declared(ProgramManifest {
+            restart,
+            ..plain()
+        })));
         assert_eq!(rendered["Restart"], expected);
         assert!(!rendered.contains_key("RestartForceExitStatus"));
         assert!(!rendered.contains_key("RestartSec"), "{restart:?}");
@@ -555,10 +570,10 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::WakeAlarm, "CAP_WAKE_ALARM"),
         (Capability::RaisePriority, "CAP_SYS_NICE"),
     ] {
-        let rendered = directives(&unit_of(&Service {
+        let rendered = directives(&unit_of(&Service::declared(ProgramManifest {
             capabilities: vec![capability],
             ..plain()
-        }));
+        })));
         assert_eq!(rendered["CapabilityBoundingSet"], expected);
     }
 }
@@ -573,8 +588,8 @@ fn a_unit_that_cannot_be_written_says_which_unit() {
         .link("/etc/systemd", "../run/systemd")
         .expect("a link");
 
-    let error =
-        systemd::install(&mut blocked, BUILDER, &plain()).expect_err("nothing can be written");
+    let error = systemd::install(&mut blocked, BUILDER, &plain_service())
+        .expect_err("nothing can be written");
     assert!(
         error.to_string().contains("thing.service"),
         "{}",
@@ -584,9 +599,12 @@ fn a_unit_that_cannot_be_written_says_which_unit() {
 
 #[test]
 fn a_service_that_starts_nothing_is_given_no_start_line() {
-    // `Service::new` starts nothing, and says so by saying nothing: an
-    // `ExecStart=` with no command would be one systemd reads as a reset.
-    let unit = unit_of(&Service::new("thing", "A thing that runs"));
+    // `ProgramManifest::new` starts nothing, and says so by saying nothing:
+    // an `ExecStart=` with no command would be one systemd reads as a reset.
+    let unit = unit_of(&Service::declared(ProgramManifest::new(
+        "thing",
+        "A thing that runs",
+    )));
     assert!(!unit.contains("ExecStart"), "{unit}");
 }
 
@@ -613,7 +631,7 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
         BUILDER,
         &Service {
             wanted_by: vec!["multi-user.target".to_owned()],
-            ..plain()
+            ..Service::declared(plain())
         },
     )
     .expect_err("not enabled");
@@ -690,7 +708,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 fn nothing_may_make_a_page_writable_and_then_executable() {
     // The directive that stops a service running what it was talked into
     // downloading. It is in the baseline, so every unit has it.
-    let rendered = directives(&unit_of(&plain()));
+    let rendered = directives(&unit_of(&plain_service()));
     assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
 }
 
@@ -698,7 +716,7 @@ fn nothing_may_make_a_page_writable_and_then_executable() {
 fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     // The other half of Q-030's answer: not a blanket the caller fights, but a
     // positive grant that is visible in the unit.
-    let plain = unit_of(&plain());
+    let plain = unit_of(&plain_service());
     assert!(
         !plain.contains("DeviceAllow"),
         "a service that asked for no device is granted none: {plain}"
@@ -707,10 +725,10 @@ fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     // would let it reach every device there is.
     assert!(plain.contains("\nDevicePolicy=closed\n"), "{plain}");
 
-    let vpn = unit_of(&Service {
+    let vpn = unit_of(&Service::declared(ProgramManifest {
         devices: vec![Device::Tunnel],
-        ..plain_service()
-    });
+        ..common::units::plain()
+    }));
     assert!(vpn.contains("DeviceAllow=/dev/net/tun rw"), "{vpn}");
     assert!(vpn.contains("\nDevicePolicy=closed\n"), "{vpn}");
     assert!(
@@ -736,12 +754,12 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
         ),
         (Device::PtpClocks, "char-ptp r"),
     ] {
-        let unit = unit_of(&Service {
+        let unit = unit_of(&Service::declared(ProgramManifest {
             devices: vec![device],
             // What a user of the moment that reaches ZFS says.
             leaves_nothing: Some("it makes nothing".to_owned()),
-            ..plain_service()
-        });
+            ..plain()
+        }));
         assert!(
             unit.contains(&format!("DeviceAllow={expected}")),
             "{device:?} should be {expected}:\n{unit}"
@@ -753,12 +771,12 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
 fn a_group_of_system_calls_is_refused_by_name_after_the_baseline_s_and_never_by_default() {
     // The baseline's set stays, and the group refused is a line of its own
     // after it -- which systemd takes away from what the set allows.
-    let plain = unit_of(&plain());
+    let plain = unit_of(&plain_service());
     assert_eq!(plain.matches("SystemCallFilter=").count(), 1, "{plain}");
-    let reading = unit_of(&Service {
+    let reading = unit_of(&Service::declared(ProgramManifest {
         refused_calls: vec![SystemCalls::Mount, SystemCalls::Mount],
-        ..plain_service()
-    });
+        ..common::units::plain()
+    }));
     assert!(
         reading.contains("\nSystemCallFilter=@system-service\nSystemCallFilter=~@mount\n"),
         "{reading}"
@@ -768,12 +786,12 @@ fn a_group_of_system_calls_is_refused_by_name_after_the_baseline_s_and_never_by_
 
 #[test]
 fn a_service_held_for_another_is_stopped_once_nothing_needs_it_and_never_by_default() {
-    let plain = unit_of(&plain());
+    let plain = unit_of(&plain_service());
     assert!(!plain.contains("StopWhenUnneeded"), "{plain}");
-    let held = unit_of(&Service {
+    let held = unit_of(&Service::declared(ProgramManifest {
         kind: Kind::Held,
-        ..plain_service()
-    });
+        ..common::units::plain()
+    }));
     let (unit_section, _) = held.split_once("[Service]").expect("two sections");
     assert!(unit_section.contains("\nStopWhenUnneeded=yes\n"), "{held}");
 }
@@ -782,14 +800,14 @@ fn a_service_held_for_another_is_stopped_once_nothing_needs_it_and_never_by_defa
 fn the_same_devices_asked_for_twice_are_one_grant() {
     // A granted device is reviewed, and one set written two ways would read as
     // two different grants.
-    let once = unit_of(&Service {
+    let once = unit_of(&Service::declared(ProgramManifest {
         devices: vec![Device::Tunnel, Device::Tpm],
-        ..plain_service()
-    });
-    let twice = unit_of(&Service {
+        ..plain()
+    }));
+    let twice = unit_of(&Service::declared(ProgramManifest {
         devices: vec![Device::Tpm, Device::Tunnel, Device::Tpm],
-        ..plain_service()
-    });
+        ..plain()
+    }));
     assert_eq!(once, twice);
 }
 
@@ -832,22 +850,24 @@ fn every_awkward_word_is_written_so_that_systemd_cannot_misread_it() {
     // What the oracle below confirmed, written down where it runs on every
     // machine: the escaping is the one systemd undoes, and a word that needs
     // none is left alone.
-    let unit = unit_of(&plain().running(AWKWARD[0]));
+    let unit = unit_of(&Service::declared(plain().running(AWKWARD[0])));
     assert!(unit.contains("ExecStart=/usr/bin/env SHARE=50%% HOME=%%h 100%%%%\n"));
-    let unit = unit_of(&plain().running(AWKWARD[1]));
+    let unit = unit_of(&Service::declared(plain().running(AWKWARD[1])));
     assert!(unit.contains("ExecStart=/usr/bin/env PRICE=$$5 $$HOME $${HOME} $$$$\n"));
-    let unit = unit_of(&plain().running(AWKWARD[2]));
+    let unit = unit_of(&Service::declared(plain().running(AWKWARD[2])));
     assert!(unit.contains(r#"ExecStart=/usr/bin/printf "two words" "" " ""#));
-    let unit = unit_of(&plain().running(AWKWARD[3]));
+    let unit = unit_of(&Service::declared(plain().running(AWKWARD[3])));
     assert!(unit.contains(r#"ExecStart=/usr/bin/printf \"quoted\" it\'s back\\slash end\\"#));
-    let unit = unit_of(&plain().running(AWKWARD[4]));
+    let unit = unit_of(&Service::declared(plain().running(AWKWARD[4])));
     assert!(unit.contains(r"ExecStart=/usr/bin/printf \; a;b \\;"));
-    let unit = unit_of(&plain().running(AWKWARD[5]));
+    let unit = unit_of(&Service::declared(plain().running(AWKWARD[5])));
     assert!(unit.contains(r"ExecStart=/usr/bin/printf tab\x09here line\x0abreak \x01 \x7f \u0085"));
-    let unit = unit_of(&plain().running(AWKWARD[6]));
+    let unit = unit_of(&Service::declared(plain().running(AWKWARD[6])));
     assert!(unit.contains("ExecStart=/usr/bin/printf plain --flag=value /a/path caf\u{e9}\n"));
 
-    let unit = unit_of(&Service::new("thing", "Done 100%").running(&["/usr/bin/thing"]));
+    let unit = unit_of(&Service::declared(
+        ProgramManifest::new("thing", "Done 100%").running(&["/usr/bin/thing"]),
+    ));
     assert!(unit.contains("Description=Done 100%%\n"), "{unit}");
 }
 
@@ -855,42 +875,43 @@ fn every_awkward_word_is_written_so_that_systemd_cannot_misread_it() {
 /// they are, one service each: a working directory, an environment variable,
 /// two paths it may write and two directories of its own.
 fn awkward_fields() -> Vec<Service> {
-    let named = |n: usize| Service::new(format!("field{n}"), "Awkward").running(&["/usr/bin/true"]);
+    let named =
+        |n: usize| ProgramManifest::new(format!("field{n}"), "Awkward").running(&["/usr/bin/true"]);
     let state = |name: &str| Directories {
         state: vec![name.to_owned()],
         ..Directories::default()
     };
     vec![
-        Service {
+        Service::declared(ProgramManifest {
             working_directory: Some(r#"/srv/100% sure/it's "q"\x"#.to_owned()),
             ..named(0)
-        },
-        Service {
+        }),
+        Service::declared(ProgramManifest {
             environment: [(
                 "OPTS".to_owned(),
                 "-Xmx512m -Dprice=$5 100% \"q\" it's \\ tab\there\nline".to_owned(),
             )]
             .into(),
             ..named(1)
-        },
-        Service {
+        }),
+        Service::declared(ProgramManifest {
             writable: vec!["/srv/a b".to_owned()],
             user: User::Fixed("field".to_owned()),
             ..named(2)
-        },
-        Service {
+        }),
+        Service::declared(ProgramManifest {
             writable: vec![r#"/srv/c:d"e'f\g%"#.to_owned()],
             user: User::Fixed("field".to_owned()),
             ..named(3)
-        },
-        Service {
+        }),
+        Service::declared(ProgramManifest {
             directories: state("a b"),
             ..named(4)
-        },
-        Service {
+        }),
+        Service::declared(ProgramManifest {
             directories: state(r"c:d'e\f%"),
             ..named(5)
-        },
+        }),
     ]
 }
 
@@ -918,11 +939,11 @@ fn every_awkward_field_is_written_so_that_systemd_cannot_misread_it() {
     }
 
     // More than one, each its own word.
-    let unit = unit_of(&Service {
+    let unit = unit_of(&Service::declared(ProgramManifest {
         writable: vec!["/srv/a".to_owned(), "/srv/b c".to_owned()],
         user: User::Fixed("thing".to_owned()),
         ..plain()
-    });
+    }));
     assert!(
         unit.contains("\nReadWritePaths=/srv/a \"/srv/b c\"\n"),
         "{unit}"
@@ -931,27 +952,29 @@ fn every_awkward_field_is_written_so_that_systemd_cannot_misread_it() {
 
 #[test]
 fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
+    // Where the keyring gives a credential.
+    const GIVE: &str = "/run/atomos-keyring/give";
     // Each of these would be a unit that loads and does something else: a
     // line systemd drops with a warning at boot, or a value cut short.
-    let environment = |name: &str, value: &str| Service {
+    let environment = |name: &str, value: &str| ProgramManifest {
         environment: [(name.to_owned(), value.to_owned())].into(),
         ..plain()
     };
-    let credential = |name: &str, source: &str| Service {
+    let credential = |name: &str, source: &str| ProgramManifest {
         credentials: vec![(name.to_owned(), source.to_owned())],
         ..plain()
     };
-    let time = |time: &str| Service {
+    let time = |time: &str| ProgramManifest {
         limits: Limits {
             time: Some(time.to_owned()),
             ..Limits::default()
         },
         ..plain()
     };
-    for (service, named) in vec![
+    for (program, named) in vec![
         (plain().running(&["/usr/bin/printf", "a\0b"]), "NUL"),
         (
-            Service {
+            ProgramManifest {
                 start_before: vec![vec!["/usr/bin/true".to_owned(), "\0".to_owned()]],
                 ..plain()
             },
@@ -962,35 +985,35 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         (environment("", "x"), "variable \"\""),
         (environment("A", "x\0"), "value of A"),
         (
-            Service {
+            ProgramManifest {
                 working_directory: Some("/srv/x ".to_owned()),
                 ..plain()
             },
             "working directory",
         ),
         (
-            Service {
+            ProgramManifest {
                 working_directory: Some("/srv/x\ny".to_owned()),
                 ..plain()
             },
             "working directory",
         ),
         (
-            Service {
+            ProgramManifest {
                 writable: vec!["/srv/x\ny".to_owned()],
                 ..plain()
             },
             "the path",
         ),
         (
-            Service {
+            ProgramManifest {
                 readable: vec!["/srv/x\ny".to_owned()],
                 ..plain()
             },
             "the path",
         ),
         (
-            Service {
+            ProgramManifest {
                 private_devices: true,
                 devices: vec![Device::Tunnel],
                 ..plain()
@@ -998,7 +1021,7 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
             "a /dev of its own",
         ),
         (
-            Service {
+            ProgramManifest {
                 directories: Directories {
                     state: vec!["a\"b".to_owned()],
                     ..Directories::default()
@@ -1007,18 +1030,9 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
             },
             "the directory",
         ),
-        (
-            credential("a/b", "/run/atomos-keyring/give"),
-            "credential \"a/b\"",
-        ),
-        (
-            credential("a:b", "/run/atomos-keyring/give"),
-            "credential \"a:b\"",
-        ),
-        (
-            credential("..", "/run/atomos-keyring/give"),
-            "credential \"..\"",
-        ),
+        (credential("a/b", GIVE), "credential \"a/b\""),
+        (credential("a:b", GIVE), "credential \"a:b\""),
+        (credential("..", GIVE), "credential \"..\""),
         (credential("secret", "run/give"), "\"run/give\""),
         (credential("secret", "/run/a give"), "\"/run/a give\""),
         // A time limit systemd would read as another, or as none.
@@ -1028,7 +1042,7 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         (time("1w"), "\"1w\" is not a span"),
         (time("1 min"), "\"1 min\" is not a span"),
     ] {
-        refused_as_unsayable(&service, named);
+        refused_as_unsayable(&Service::declared(program), named);
     }
 }
 
@@ -1048,13 +1062,13 @@ fn a_ceiling_on_open_files_that_raises_nothing_is_refused() {
     // At or below systemd's own, it would raise nothing -- or leave the
     // service none at all.
     for files in [0, 1024] {
-        let service = Service {
+        let service = Service::declared(ProgramManifest {
             limits: Limits {
                 files: Some(files),
                 ..Limits::default()
             },
             ..plain()
-        };
+        });
         let mut rootfs = Rootfs::new();
         let said = systemd::install(&mut rootfs, BUILDER, &service)
             .expect_err("it raises nothing")
@@ -1068,13 +1082,13 @@ fn a_ceiling_on_open_files_that_raises_nothing_is_refused() {
     }
     // Just above it, it is written.
     let mut rootfs = Rootfs::new();
-    let service = Service {
+    let service = Service::declared(ProgramManifest {
         limits: Limits {
             files: Some(1025),
             ..Limits::default()
         },
         ..plain()
-    };
+    });
     systemd::install(&mut rootfs, BUILDER, &service).expect("it raises the ceiling");
     assert!(unit_of(&service).contains("\nLimitNOFILE=1025\n"));
 }
@@ -1095,11 +1109,11 @@ fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
     let mut wanted = Vec::new();
     for service in services {
         std::fs::write(
-            directory.join(format!("{}.service", service.name)),
+            directory.join(format!("{}.service", service.program.name)),
             unit_of(service),
         )
         .expect("the unit is written");
-        wanted.push(format!("{}.service", service.name));
+        wanted.push(format!("{}.service", service.program.name));
     }
     // One target that wants them all, so that one run loads every unit.
     std::fs::write(
@@ -1184,7 +1198,11 @@ fn systemd_reads_every_word_the_way_it_was_written() {
     let services: Vec<Service> = AWKWARD
         .iter()
         .enumerate()
-        .map(|(n, argv)| Service::new(format!("awkward{n}"), "Done 100% $HOME").running(argv))
+        .map(|(n, argv)| {
+            Service::declared(
+                ProgramManifest::new(format!("awkward{n}"), "Done 100% $HOME").running(argv),
+            )
+        })
         .collect();
     let (printed, complaints) = systemd_reads("words", &services);
     assert!(
@@ -1230,35 +1248,35 @@ fn systemd_reads_every_field_the_way_it_was_written() {
 
     for service in &services {
         let unit = printed
-            .split(&format!("→ Unit {}.service:", service.name))
+            .split(&format!("→ Unit {}.service:", service.program.name))
             .nth(1)
             .and_then(|rest| rest.split("\t→ Unit ").next())
-            .unwrap_or_else(|| panic!("systemd did not load {}:\n{printed}", service.name));
+            .unwrap_or_else(|| panic!("systemd did not load {}:\n{printed}", service.program.name));
         // systemd prints each value as it holds it, one per line.
         let mut read = Vec::new();
-        if let Some(directory) = &service.working_directory {
+        if let Some(directory) = &service.program.working_directory {
             read.push(format!("WorkingDirectory: {directory}"));
         }
-        for (name, value) in &service.environment {
+        for (name, value) in &service.program.environment {
             read.push(format!("Environment: {name}={value}"));
         }
-        for path in &service.writable {
+        for path in &service.program.writable {
             read.push(format!("ReadWritePaths: {path}"));
         }
-        for name in &service.directories.state {
+        for name in &service.program.directories.state {
             read.push(format!("StateDirectory: {name}"));
         }
         for line in read {
             assert!(
                 unit.contains(&format!("\t\t{line}\n")),
                 "{}: systemd did not read {line:?}:\n{unit}",
-                service.name
+                service.program.name
             );
         }
         assert!(
             !unit.contains("StateDirectorySymlink"),
             "{}: a colon was read as a link",
-            service.name
+            service.program.name
         );
     }
 }
@@ -1271,13 +1289,16 @@ fn root_shapes() -> Vec<Service> {
         .into_iter()
         .enumerate()
         .map(|(n, case)| Service {
-            user: User::Root(case),
-            capabilities: vec![Capability::Administer],
-            devices: vec![Device::Zfs, Device::Disks],
-            writable: vec!["-/efi/EFI/atomos".to_owned()],
             early: true,
-            kind: Kind::Standing,
-            ..Service::new(format!("root{n}"), "One shape").running(&["/usr/bin/true", "-x"])
+            ..Service::declared(ProgramManifest {
+                user: User::Root(case),
+                capabilities: vec![Capability::Administer],
+                devices: vec![Device::Zfs, Device::Disks],
+                writable: vec!["-/efi/EFI/atomos".to_owned()],
+                kind: Kind::Standing,
+                ..ProgramManifest::new(format!("root{n}"), "One shape")
+                    .running(&["/usr/bin/true", "-x"])
+            })
         })
         .collect()
 }
@@ -1294,9 +1315,12 @@ fn restart_shapes() -> Vec<Service> {
     ]
     .into_iter()
     .enumerate()
-    .map(|(n, restart)| Service {
-        restart,
-        ..Service::new(format!("restart{n}"), "One shape").running(&["/usr/bin/true", "-x"])
+    .map(|(n, restart)| {
+        Service::declared(ProgramManifest {
+            restart,
+            ..ProgramManifest::new(format!("restart{n}"), "One shape")
+                .running(&["/usr/bin/true", "-x"])
+        })
     })
     .collect()
 }
@@ -1305,15 +1329,16 @@ fn restart_shapes() -> Vec<Service> {
 /// a packet filter, which reaches the machine's interfaces with no socket
 /// and holds the two capabilities that load and attach it.
 fn excepted_shapes() -> Vec<Service> {
-    let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
+    let program =
+        |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
     vec![
-        program("browser").excepted(Exception::Browser),
-        Service {
+        Service::declared(program("browser").excepted(Exception::Browser)),
+        Service::declared(ProgramManifest {
             capabilities: vec![Capability::LoadPrograms, Capability::ManageNetwork],
             ..program("filter")
                 .excepted(Exception::PacketFilter)
                 .reaching(Network::Interfaces)
-        },
+        }),
     ]
 }
 
@@ -1323,90 +1348,91 @@ fn excepted_shapes() -> Vec<Service> {
 /// richest caller. A program that exists, because `systemd-analyze verify`
 /// asks whether it does.
 fn every_shape() -> Vec<Service> {
-    let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
+    let program =
+        |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
     let mut shapes = vec![
         Service {
-            kind: Kind::Notify,
-            restart: Restart::Always,
-            user: User::Fixed("app".to_owned()),
-            working_directory: Some("/srv/app".to_owned()),
-            environment: [("PORT".to_owned(), "8080".to_owned())].into(),
-            start_before: vec![vec!["/usr/bin/true".to_owned(), "migrate".to_owned()]],
-            stop_after: vec![vec!["/usr/bin/true".to_owned(), "release".to_owned()]],
-            refused_calls: vec![SystemCalls::Mount],
-            directories: Directories {
-                state: vec!["app".to_owned()],
-                operator_service: false,
-                runtime: vec!["app".to_owned()],
-                runtime_preserved: false,
-                private_runtime: false,
-                configuration: vec!["app".to_owned()],
-                group_access: systemd::GroupAccess::Read,
-            },
-            watchdog: Some("30s".to_owned()),
-            hidden: vec!["/etc/kea".to_owned(), "/run/kea".to_owned()],
-            writable: vec!["/srv/app".to_owned()],
-            limits: Limits {
-                memory: Some("512M".to_owned()),
-                tasks: Some(64),
-                cpu: Some("50%".to_owned()),
-                time: Some("90s".to_owned()),
-                files: Some(65_536),
-                unswapped: true,
-            },
             after: vec!["network-online.target".to_owned()],
             wants: vec!["network-online.target".to_owned()],
             requires: vec!["dbus.socket".to_owned()],
-            capabilities: vec![
-                Capability::BindPrivilegedPort,
-                Capability::ManageNetwork,
-                Capability::RawSocket,
-                Capability::ChangeOwner,
-            ],
-            devices: vec![
-                Device::Tunnel,
-                Device::Virtualisation,
-                Device::Tpm,
-                Device::GraphicsCompute,
-                Device::Zfs,
-                Device::Disks,
-            ],
-            network: Network::Internet,
-            ..program("rich")
+            ..Service::declared(ProgramManifest {
+                kind: Kind::Notify,
+                restart: Restart::Always,
+                user: User::Fixed("app".to_owned()),
+                working_directory: Some("/srv/app".to_owned()),
+                environment: [("PORT".to_owned(), "8080".to_owned())].into(),
+                start_before: vec![vec!["/usr/bin/true".to_owned(), "migrate".to_owned()]],
+                stop_after: vec![vec!["/usr/bin/true".to_owned(), "release".to_owned()]],
+                refused_calls: vec![SystemCalls::Mount],
+                directories: Directories {
+                    state: vec!["app".to_owned()],
+                    operator_service: false,
+                    runtime: vec!["app".to_owned()],
+                    runtime_preserved: false,
+                    private_runtime: false,
+                    configuration: vec!["app".to_owned()],
+                    group_access: atomos_program_manifest::GroupAccess::Read,
+                },
+                watchdog: Some("30s".to_owned()),
+                hidden: vec!["/etc/kea".to_owned(), "/run/kea".to_owned()],
+                writable: vec!["/srv/app".to_owned()],
+                limits: Limits {
+                    memory: Some("512M".to_owned()),
+                    tasks: Some(64),
+                    cpu: Some("50%".to_owned()),
+                    time: Some("90s".to_owned()),
+                    files: Some(65_536),
+                    unswapped: true,
+                },
+                capabilities: vec![
+                    Capability::BindPrivilegedPort,
+                    Capability::ManageNetwork,
+                    Capability::RawSocket,
+                    Capability::ChangeOwner,
+                ],
+                devices: vec![
+                    Device::Tunnel,
+                    Device::Virtualisation,
+                    Device::Tpm,
+                    Device::GraphicsCompute,
+                    Device::Zfs,
+                    Device::Disks,
+                ],
+                network: Network::Internet,
+                ..program("rich")
+            })
         }
         .wanted_by("multi-user.target"),
-        program("unix").reaching(Network::Unix),
+        Service::declared(program("unix").reaching(Network::Unix)),
         // A DHCP server: frames on the machine's interfaces, over IPv4.
-        program("link").reaching(Network::Link),
+        Service::declared(program("link").reaching(Network::Link)),
         // A resolver: IPv4 and the local sockets, nothing of IPv6's.
-        program("ipv4").reaching(Network::Ipv4),
+        Service::declared(program("ipv4").reaching(Network::Ipv4)),
         // A user of the moment that reaches ZFS, and says why it leaves
         // nothing behind, in a key systemd reads past.
-        Service {
+        Service::declared(ProgramManifest {
             devices: vec![Device::Zfs],
             leaves_nothing: Some("it takes snapshots, which own no directory".to_owned()),
             ..program("leaves")
-        },
+        }),
         // An operator's service (M3.22): a `/dev` of its own, as it is
         // granted no device, and a path it reads.
-        Service {
+        Service::declared(ProgramManifest {
             private_devices: true,
             readable: vec!["/srv/pages".to_owned()],
-            ..program("served")
-        }
-        .reaching(Network::Internet),
+            ..program("served").reaching(Network::Internet)
+        }),
         // A credential the keyring gives, read from a socket; one with
         // a `%`, which systemd would otherwise read as a specifier; and the
         // kernel asked over netlink.
-        Service {
+        Service::declared(ProgramManifest {
             credentials: vec![
                 ("secret".to_owned(), "/run/atomos-keyring/give".to_owned()),
                 ("other".to_owned(), "/etc/credstore/100%".to_owned()),
             ],
             netlink: true,
-            ..program("given")
-        }
-        .reaching(Network::Internet),
+            ..program("given").reaching(Network::Internet)
+        }),
     ];
     for (n, kind) in [
         Kind::Simple,
@@ -1418,10 +1444,10 @@ fn every_shape() -> Vec<Service> {
     .into_iter()
     .enumerate()
     {
-        shapes.push(Service {
+        shapes.push(Service::declared(ProgramManifest {
             kind,
             ..program(&format!("kind{n}"))
-        });
+        }));
     }
     shapes.extend(restart_shapes());
     shapes.extend(excepted_shapes());
@@ -1434,20 +1460,23 @@ fn every_shape() -> Vec<Service> {
 /// before another; and a path, whose standard error goes to the console as
 /// well.
 fn conditioned_shapes() -> Vec<Service> {
-    let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
+    let program =
+        |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
     vec![
         Service {
             conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
             before: vec!["unbound.service".to_owned()],
-            ..program("conditioned")
+            ..Service::declared(program("conditioned"))
         },
         Service {
             conditions: vec![(
                 "ConditionPathExists".to_owned(),
                 "!/var/lib/atomos-shape/x".to_owned(),
             )],
-            standard_error: Output::JournalAndConsole,
-            ..program("machined")
+            ..Service::declared(ProgramManifest {
+                standard_error: Output::JournalAndConsole,
+                ..program("machined")
+            })
         },
     ]
 }
@@ -1467,9 +1496,9 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
     );
     for shape in &shapes {
         assert!(
-            printed.contains(&format!("→ Unit {}.service:", shape.name)),
+            printed.contains(&format!("→ Unit {}.service:", shape.program.name)),
             "systemd did not load {}",
-            shape.name
+            shape.program.name
         );
     }
 
@@ -1483,7 +1512,7 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
     let files: Vec<std::path::PathBuf> = shapes
         .iter()
         .map(|shape| {
-            let file = directory.join(format!("{}.service", shape.name));
+            let file = directory.join(format!("{}.service", shape.program.name));
             std::fs::write(&file, unit_of(shape)).expect("the unit is written");
             file
         })
@@ -2660,10 +2689,11 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     // The early key's (Q-399): a key that does not load is never worked
     // around, as a vault that does not open is not.
     let mut rootfs = Rootfs::new();
-    let mut halting =
-        Service::new("atomos-early-key", "Load the early key").running(&["/usr/bin/true"]);
-    halting.kind = systemd::Kind::Oneshot;
-    halting.failing = systemd::Failing::Halts;
+    let halting = Service::declared(ProgramManifest {
+        kind: atomos_program_manifest::Kind::Oneshot,
+        failing: atomos_program_manifest::Failing::Halts,
+        ..ProgramManifest::new("atomos-early-key", "Load the early key").running(&["/usr/bin/true"])
+    });
     systemd::install(&mut rootfs, BUILDER, &halting)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unit = String::from_utf8(
@@ -2681,7 +2711,9 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     );
     // And one that does not, neither.
     let mut plain = Rootfs::new();
-    let quiet = Service::new("atomos-quiet", "Do nothing").running(&["/usr/bin/true"]);
+    let quiet = Service::declared(
+        ProgramManifest::new("atomos-quiet", "Do nothing").running(&["/usr/bin/true"]),
+    );
     systemd::install(&mut plain, BUILDER, &quiet)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unit = String::from_utf8(
