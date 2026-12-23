@@ -242,7 +242,8 @@ pub(crate) fn anchor(text: &str) -> String {
 /// `systemd::harden`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Module {
-    /// Its `pub const ID: &str`, and the line it is declared on.
+    /// Its `pub const ID: ModuleId = ModuleId::new("...")`, and the line it
+    /// is declared on.
     pub(crate) id: Option<(String, usize)>,
     /// Whether it calls `systemd::harden`, anywhere -- inside a macro's
     /// tokens too.
@@ -257,11 +258,28 @@ pub(crate) fn module(path: &str, bytes: &[u8], rule: &'static str) -> Result<Mod
         syn::Item::Const(constant)
             if constant.ident == "ID" && matches!(constant.vis, syn::Visibility::Public(_)) =>
         {
-            match constant.expr.as_ref() {
-                syn::Expr::Lit(syn::ExprLit {
+            // `ModuleId::new("ssh")`: the one way a module's identity is
+            // written (atomos-modulekit's `ModuleId`).
+            let syn::Expr::Call(call) = constant.expr.as_ref() else {
+                return None;
+            };
+            let syn::Expr::Path(called) = call.func.as_ref() else {
+                return None;
+            };
+            let named: Vec<String> = called
+                .path
+                .segments
+                .iter()
+                .map(|segment| segment.ident.to_string())
+                .collect();
+            if !named.ends_with(&["ModuleId".to_owned(), "new".to_owned()]) {
+                return None;
+            }
+            match call.args.first() {
+                Some(syn::Expr::Lit(syn::ExprLit {
                     lit: syn::Lit::Str(text),
                     ..
-                }) => Some((text.value(), syntax::place(constant.ident.span()).0)),
+                })) => Some((text.value(), syntax::place(constant.ident.span()).0)),
                 _ => None,
             }
         }
@@ -412,22 +430,24 @@ mod tests {
         let read =
             |text: &str| module("crates/atomos-modules/src/a.rs", text.as_bytes(), "\u{a7}0");
         let hardened = read(
-            "\u{feff}//! systemd::harden(x)\npub const ID: &str = \"ssh\";\n\
+            "\u{feff}//! systemd::harden(x)\npub const ID: ModuleId = ModuleId::new(\"ssh\");\n\
              fn f() { m!(crate::systemd::harden(image, &X)); }\n",
         )
         .expect("Rust");
         assert_eq!(hardened.id, Some(("ssh".to_owned(), 2)));
         assert!(hardened.hardens);
         let plain = read(
-            "const ID: &str = \"no\";\npub const ID: u8 = 1;\npub const ID: &str = \"time\";\n\
+            "const ID: &str = \"no\";\npub const ID: u8 = 1;\npub const ID: ModuleId = ModuleId::new(NAME);\n\
+             pub const ID: ModuleId = other(\"no\"); pub const ID: ModuleId = (make)(\"no\");\n\
+             pub const ID: ModuleId = ModuleId::new(\"time\");\n\
              fn f() { systemd::harden; systemd::harden[0]; systemd::hardened(x); systemd::h; }\n\
              fn g() { systemd }\n",
         )
         .expect("Rust");
         assert_eq!(
             plain.id,
-            Some(("time".to_owned(), 3)),
-            "the first public one"
+            Some(("time".to_owned(), 5)),
+            "the first public one written as a module's identity is"
         );
         assert!(!plain.hardens);
         assert_eq!(read("fn f() {}").expect("Rust").id, None);

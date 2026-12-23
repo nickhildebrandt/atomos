@@ -166,6 +166,13 @@ atomos lock update
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
 
+atomos module
+
+atomos module list
+
+atomos module show
+    <NAME>
+
 atomos publish
     [CONFIG]
     --at <AT>  required

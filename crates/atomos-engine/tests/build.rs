@@ -35,8 +35,8 @@ const MAGIC: [u8; 4] = [0x68, 0x73, 0x71, 0x73];
 struct Sentinel;
 
 impl Module for Sentinel {
-    fn id(&self) -> &'static str {
-        "sentinel"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("sentinel")
     }
 
     fn cache_epoch(&self) -> u64 {
@@ -49,7 +49,7 @@ impl Module for Sentinel {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new(
-                "sentinel",
+                atomos_modulekit::module::ModuleId::new("sentinel"),
                 format!("mark the image {}", config.name.value),
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -66,7 +66,13 @@ impl Module for Sentinel {
         build
             .image
             .write("/etc/atomos-built-by", name.as_bytes(), 0o644)
-            .map_err(|source| ModuleError::tree("sentinel", "writing the mark", source))
+            .map_err(|source| {
+                ModuleError::tree(
+                    atomos_modulekit::module::ModuleId::new("sentinel"),
+                    "writing the mark",
+                    source,
+                )
+            })
     }
 }
 

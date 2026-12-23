@@ -44,7 +44,7 @@ use std::fmt::Write as _;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -52,7 +52,7 @@ use crate::systemd;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "unbound";
+pub const ID: ModuleId = ModuleId::new("unbound");
 
 /// The configuration Unbound reads: this module's, whole. Debian's names a
 /// directory whose files track the root's keys by RFC 5011, which a fragment
@@ -952,7 +952,7 @@ pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error
 pub struct Unbound;
 
 impl Module for Unbound {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -964,7 +964,7 @@ impl Module for Unbound {
         crate::epochs::installs(ID)
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 

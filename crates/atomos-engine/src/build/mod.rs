@@ -26,6 +26,7 @@ use atomos_config::schema::{Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::download::Pin;
+use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{self, Rootfs};
 use atomos_modulekit::sandbox::Sandbox;
@@ -89,7 +90,7 @@ pub struct Prebuilt {
     /// The steps that build from source whose whole result was in the cache,
     /// as their module and summary: their recipes were asked for by the
     /// build that kept it, not by this one.
-    pub kept: Vec<(String, String)>,
+    pub kept: Vec<(ModuleId, String)>,
 }
 
 /// What a build did.
@@ -981,7 +982,7 @@ fn the_record(
             .iter()
             .zip(&assembled.report.from_cache)
             .map(|(planned, from_cache)| manifest::Step {
-                module: planned.module,
+                module: planned.module.word(),
                 summary: planned.step.summary.clone(),
                 key: planned.key.to_string(),
                 from_cache: *from_cache,
@@ -1374,7 +1375,7 @@ pub fn recipes(
     let kept = (assembled.plan.steps.iter())
         .zip(&assembled.report.from_cache)
         .filter(|(planned, from_cache)| **from_cache && from_source(planned))
-        .map(|(planned, _)| (planned.module.to_owned(), planned.step.summary.clone()))
+        .map(|(planned, _)| (planned.module, planned.step.summary.clone()))
         .collect();
     Ok(Prebuilt {
         steps: last + 1,
@@ -1794,6 +1795,7 @@ mod tests {
         use std::time::Duration;
 
         use atomos_modulekit::limit::Limit;
+        use atomos_modulekit::module::ModuleId;
         use atomos_modulekit::step::Step;
 
         use crate::index::Catalogue;
@@ -1816,9 +1818,10 @@ mod tests {
 
         /// A step of `module`, which installs `names`, and whose module can.
         fn planned(module: &'static str, installs: bool, names: &[&str]) -> Planned {
+            let id = ModuleId::new(module);
             Planned {
-                step: Step::new(module, module, Limit::minutes(2)).installs(names.to_vec()),
-                module,
+                step: Step::new(id, module, Limit::minutes(2)).installs(names.to_vec()),
+                module: id,
                 key: Key::root(),
                 installs,
             }
@@ -1889,8 +1892,8 @@ mod tests {
         struct Pooling;
 
         impl Module for Pooling {
-            fn id(&self) -> &'static str {
-                "pooling"
+            fn id(&self) -> atomos_modulekit::module::ModuleId {
+                atomos_modulekit::module::ModuleId::new("pooling")
             }
 
             fn cache_epoch(&self) -> u64 {
@@ -2070,6 +2073,7 @@ mod tests {
     mod unchecked {
         //! What a build says when a package step came from the cache unchecked.
 
+        use atomos_modulekit::module::ModuleId;
         use atomos_modulekit::step::Step;
 
         use crate::build::unchecked;
@@ -2083,8 +2087,12 @@ mod tests {
                 steps: installs
                     .iter()
                     .map(|installs| Planned {
-                        step: Step::new("m", "a step", atomos_modulekit::limit::Limit::minutes(1)),
-                        module: "m",
+                        step: Step::new(
+                            ModuleId::new("m"),
+                            "a step",
+                            atomos_modulekit::limit::Limit::minutes(1),
+                        ),
+                        module: ModuleId::new("m"),
                         key: Key::root(),
                         installs: *installs,
                     })
