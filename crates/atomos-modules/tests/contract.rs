@@ -480,8 +480,7 @@ const ROWS: &[Row] = &[
         // Its power lost with the pool mounted -- the reset button -- and
         // every claim of the pool's asked again; a reboot asked while the
         // pool is created, the start after importing it; and a mirror
-        // started with a member absent, then with it back, and filled
-        // until its room watch warns.
+        // started with a member absent, then with it back, and filled.
         faults: Tests(&[
             "atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s",
             "a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start",

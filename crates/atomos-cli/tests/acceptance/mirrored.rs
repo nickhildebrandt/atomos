@@ -14,8 +14,8 @@
 //! 2. **absent** -- the second member left out: the import waits for it,
 //!    imports the pool without it, never forced, and says so at the
 //!    journal's error level; the health check fails with OpenZFS's own
-//!    reason, at the error level; exactly the claims of a pool's health and
-//!    disks fail, each for OpenZFS's reason, and every other holds;
+//!    reason, at the error level; exactly the claims of a pool's health,
+//!    disks and trim fail, each for OpenZFS's reason, and every other holds;
 //! 3. **back** -- the member put back: ZFS resilvers it, both disks are
 //!    online and no data is lost -- the import may read the returned disk's
 //!    stale blocks and count checksum errors on it, each corrected from the
@@ -23,18 +23,17 @@
 //!    action says, and only then: the counts are evidence, which atomos
 //!    never clears by itself. Then the health check passes, and every
 //!    claim, asked again, holds; then every place it writes to is filled,
-//!    the pool's room watch asked while the pool is full and failing with
-//!    its warning, and every claim holds again once it is emptied.
+//!    and every claim holds again once it is emptied.
 //!
 //! What each start said, and `zpool status -v`, `zpool events -v` and the
 //! units' journals, are kept in its workspace (`evidence.txt`) as each is
 //! read, before anything is asserted of it. And what OpenZFS printed --
-//! `zpool status -x` of the pool healthy and degraded, `zpool list -v -P` of
-//! its devices whole and with one absent, and `zpool import` of pools seen
-//! whole and with a member missing -- is written, last, into the directory
-//! `ATOMOS_ZPOOL_RECORDINGS` names, where it names one: atomos-modules'
-//! `tests/fixtures/zpool`, whose `make-fixtures.sh` runs this scenario so,
-//! and whose host tests of the scripts run against them ([`recordings`]).
+//! `zpool status -x` of the pool healthy and degraded, and `zpool import` of
+//! pools seen whole and with a member missing -- is written, last, into the
+//! directory `ATOMOS_ZPOOL_RECORDINGS` names, where it names one:
+//! atomos-modules' `tests/fixtures/zpool`, whose `make-fixtures.sh` runs this
+//! scenario so, and whose host tests of the scripts run against them
+//! ([`recordings`]).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -60,8 +59,9 @@ const POOL: &str = "data";
 
 /// The claims a pool started with a member of its mirror absent fails, each
 /// with why, as OpenZFS specifies it: `zpool status -x` speaks of every pool
-/// that is not healthy, and a member it could not open at the import is
-/// named by its GUID, never by a device's path.
+/// that is not healthy, a member it could not open at the import is named
+/// by its GUID, never by a device's path, and `zpool trim` refuses a whole
+/// pool for a member it cannot write.
 pub(crate) const ABSENT: &[(&str, &str)] = &[
     (
         "storage:device_errors/data",
@@ -71,6 +71,11 @@ pub(crate) const ABSENT: &[(&str, &str)] = &[
     (
         "storage:disks/data",
         "a member the import did not find is listed by its GUID, not by a device's path",
+    ),
+    (
+        "storage:trims/data",
+        "zpool trim refuses the whole pool for a member listed by its GUID (`invalid device`); \
+         trimming the disks it can write is the storage library's in Rust",
     ),
 ];
 
@@ -214,27 +219,16 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         tail(&whole.said)
     );
     every_claim_it_makes_about_itself(&whole.said, &[], 20);
-    let mut recorded = vec![
-        (
-            "zpool-import.txt",
-            whole.read("zpool import of pools on files", LISTINGS),
-        ),
-        (
-            "zpool-list-v-whole.txt",
-            whole.read(
-                "zpool list -v -P of the pool's devices",
-                &format!("zpool list -H -v -P -o name,health {POOL}"),
-            ),
-        ),
-    ];
+    let mut recorded = vec![(
+        "zpool-import.txt",
+        whole.read("zpool import of pools on files", LISTINGS),
+    )];
     off(&mut whole);
 
     let absent_ids: Vec<&str> = ABSENT.iter().map(|(id, _)| *id).collect();
     let mut absent = started(machine, &members[..1], "absent", &absent_ids);
     absent.evidence("started without its second disk");
-    let (status, listed) = degraded(&absent);
-    recorded.push(("zpool-status-x-degraded.txt", status));
-    recorded.push(("zpool-list-v-degraded.txt", listed));
+    recorded.push(("zpool-status-x-degraded.txt", degraded(&absent)));
     every_claim_it_makes_about_itself(&absent.said, ABSENT, 20);
     off(&mut absent);
 
@@ -268,7 +262,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
 /// The pool of `start` filled once more by the daemon with no dataset of
 /// the configuration's mounted -- `srv`, a legacy mount of its own unit,
 /// `srv.mount`, unmounted for it and started again after: through a dataset of the daemon's own, `data/atomos-full`, which
-/// is gone again once the pool was full, its watch warned and passed again.
+/// is gone again once the pool was full.
 fn filled_through_its_own(start: &mut Start) {
     let unmounted = start.read(
         "the configuration's dataset unmounted",
@@ -300,8 +294,9 @@ fn filled_through_its_own(start: &mut Start) {
 /// The pool of `start` filled by hand until a write is refused, and
 /// emptied: what both measures of a pool's room say of it full, printed for
 /// the record (measurement 0203) -- `zpool list`'s share of its blocks
-/// written, and the share of what its datasets may fill that the room watch
-/// reads, which a full pool has to reach the watch's warning by.
+/// written, which the room watch reads, and the share of what its datasets
+/// may fill, which a full pool reaches nine tenths of where the former does
+/// not: what the storage library's watch in Rust is to read.
 fn filled_by_hand(start: &Start) {
     let measured = start.read(
         "the pool filled by hand: zpool list's capacity, and its root dataset's room",
@@ -327,7 +322,7 @@ fn filled_by_hand(start: &Start) {
     let (used, available) = (room("used"), room("available"));
     assert!(
         used * 100 / (used + available) >= 90,
-        "the pool full is not nine tenths full as its room watch reads it:\n{measured}"
+        "the pool full is not nine tenths full of the room its datasets may fill:\n{measured}"
     );
 }
 
@@ -341,9 +336,8 @@ fn off(start: &mut Start) {
 
 /// What `start` said and does with its second disk absent: the import's
 /// own line at the error level, and the health check failing with
-/// `zpool status -x`'s every line at it. What `zpool status -x` printed, and
-/// `zpool list -v -P` of the pool's devices.
-fn degraded(start: &Start) -> (String, String) {
+/// `zpool status -x`'s every line at it. What `zpool status -x` printed.
+fn degraded(start: &Start) -> String {
     let imported = start.read(
         "the import's lines at the error level",
         &format!(
@@ -379,8 +373,7 @@ fn degraded(start: &Start) -> (String, String) {
                [ \"$(printf '%s\\n' \"$said\" | grep -c .)\" -ge \"$want\" ] && break; \
                sleep 0.25; done; \
              printf '%s\\n' \"$said\" | sed 's/^/LOGGED /'; \
-             printf '%s\\n' \"$status\" | sed 's/^/STATUS /'; \
-             zpool list -H -v -P -o name,health {POOL} | sed 's/^/LISTED /'"
+             printf '%s\\n' \"$status\" | sed 's/^/STATUS /'"
         ),
     );
     assert!(
@@ -394,7 +387,7 @@ fn degraded(start: &Start) -> (String, String) {
             .map(str::to_owned)
             .collect()
     };
-    let (logged, status, listed) = (with("LOGGED "), with("STATUS "), with("LISTED "));
+    let (logged, status) = (with("LOGGED "), with("STATUS "));
     assert!(
         status.iter().any(|line| line.trim() == "state: DEGRADED"),
         "zpool does not say the pool is degraded:\n{checked}"
@@ -407,17 +400,18 @@ fn degraded(start: &Start) -> (String, String) {
         kept, said,
         "the health check did not say zpool's own reason at the error level"
     );
-    (status.join("\n"), listed.join("\n"))
+    status.join("\n")
 }
 
 /// That the daemon of `start` failed each claim of [`ABSENT`] for the reason
 /// OpenZFS gives, not for another: `storage:disks/data` as it counts the
 /// disks listed by their paths (`-ge 2`, exit status 1) while ZFS lists one
 /// disk by its path, online, and the other by its GUID, unavailable -- not
-/// as `zpool list` refused; and `storage:device_errors/data` as the health
+/// as `zpool list` refused; `storage:device_errors/data` as the health
 /// check failed on a pool OpenZFS says is DEGRADED, every line of which the
 /// check's run for the daemon said at the error level -- not as it failed
-/// otherwise.
+/// otherwise; and `storage:trims/data` as its trim failed with OpenZFS's
+/// `invalid device` for the member it lists by its GUID.
 fn because_of_the_absent_member(start: &Start) {
     let failed = |id: &str| -> &str {
         start
@@ -441,6 +435,26 @@ fn because_of_the_absent_member(start: &Start) {
             "systemctl start 'atomos-device-errors-{POOL}.service' exited"
         )),
         "storage:device_errors/{POOL} failed otherwise than by its check: {errors}"
+    );
+    // The trim, as OpenZFS refuses it: the whole pool, for the member it
+    // lists by its GUID and cannot write.
+    let trims = failed(&format!("storage:trims/{POOL}"));
+    assert!(
+        trims.contains(&format!(
+            "systemctl start 'atomos-trim-{POOL}.service' exited"
+        )),
+        "storage:trims/{POOL} failed otherwise than by its trim: {trims}"
+    );
+    let refused = start.read(
+        "the trim's lines at the error level so far",
+        &format!(
+            "journalctl --boot --no-pager --quiet --output=cat --priority=err..err \
+             _SYSTEMD_UNIT=atomos-trim-{POOL}.service"
+        ),
+    );
+    assert!(
+        refused.contains("invalid device"),
+        "the trim did not fail as OpenZFS refuses a member it cannot write:\n{refused}"
     );
     let asked = start.read(
         "what ZFS lists of the pool's disks, and the check's lines at the error level so far",

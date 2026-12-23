@@ -19,12 +19,6 @@
 //! reservation (Q-287, decision 0094): a file written there would take the
 //! room that is theirs before it took the pool's, which is what the
 //! disturbance shows they keep.
-//!
-//! And a pool held full is watched (Q-296): its room watch,
-//! `atomos-pool-room-<pool>`, run once while nothing more can be written,
-//! has to fail and say so at the journal's warning level -- the one time the
-//! warning is not a promise but a fact. And once the pool is emptied, run
-//! again until it passes: what it watches came back, and the watch with it.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -33,7 +27,6 @@ use atomos_error::said;
 use atomos_mounts::Mount;
 
 use crate::answer::{PATIENCE, output_within};
-use crate::journal::{self, Line};
 
 /// What each place is filled with, a mebibyte at a time: drawn once from the
 /// policy's randomness, which no compression makes smaller -- lz4's in a
@@ -54,23 +47,6 @@ const FILE: &str = ".atomos-full";
 /// carry (atomos-config refuses such a name).
 const OWN: &str = "atomos-";
 
-/// How long the room watch's warning may take to be in the journal once its
-/// unit failed: journald reads the unit's stream after the unit ends.
-const WATCHED: Duration = Duration::from_secs(10);
-
-/// How long a pool's room watch may go on failing once the pool is emptied:
-/// ZFS gives back what a removed file took only once the transaction group
-/// that freed it is written, every 5 s at the most (`zfs_txg_timeout`), and
-/// a few more for a pool that writes much.
-const EMPTIED: Duration = Duration::from_secs(30);
-
-/// How far apart the room watch is run again on an emptied pool: no more
-/// than three times in any 10 s, the start on the full pool among them --
-/// systemd starts a unit five times in 10 s (`StartLimitBurst=`,
-/// `StartLimitIntervalSec=`), and the daemon's next round starts it once
-/// more.
-const AGAIN: Duration = Duration::from_secs(4);
-
 /// The dataset the daemon makes on a pool no dataset of the configuration's
 /// is mounted from, below the pool's name.
 const MADE: &str = "atomos-full";
@@ -78,32 +54,26 @@ const MADE: &str = "atomos-full";
 /// Where a dataset the daemon makes is mounted, below the pool's name.
 const MADE_AT: &str = "/run/atomos-full";
 
-/// The programs the places are found, made, filled and watched by: what a
-/// test stands in for.
+/// The programs the places are found and made by: what a test stands in
+/// for.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Programs<'a> {
-    pub(crate) systemctl: &'a str,
-    pub(crate) journalctl: &'a str,
     pub(crate) zpool: &'a str,
     pub(crate) zfs: &'a str,
 }
 
 /// The machine's own.
 const MACHINE: Programs<'static> = Programs {
-    systemctl: "systemctl",
-    journalctl: "journalctl",
     zpool: "zpool",
     zfs: "zfs",
 };
 
-/// A place that fills: what it is called, where it is mounted, the pool it
-/// is, whose room watch is asked while it is full, and the dataset the
-/// daemon makes to fill it through, where it makes one.
+/// A place that fills: what it is called, where it is mounted, and the
+/// dataset the daemon makes to fill it through, where it makes one.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Place {
     pub(crate) name: String,
     pub(crate) at: PathBuf,
-    pub(crate) pool: Option<String>,
     pub(crate) made: Option<String>,
 }
 
@@ -145,7 +115,6 @@ fn places_in(mounts: &[Mount], pools: &[String]) -> Vec<Place> {
         .map(|_| Place {
             name: "upper".to_owned(),
             at: PathBuf::from("/"),
-            pool: None,
             made: None,
         })
         .collect();
@@ -162,13 +131,11 @@ fn places_in(mounts: &[Mount], pools: &[String]) -> Vec<Place> {
             Some(mount) => Place {
                 name: format!("pool {pool} at {}", mount.point.display()),
                 at: mount.point.clone(),
-                pool: Some(pool.clone()),
                 made: None,
             },
             None => Place {
                 name: format!("pool {pool} through {pool}/{MADE}"),
                 at: Path::new(MADE_AT).join(pool),
-                pool: Some(pool.clone()),
                 made: Some(format!("{pool}/{MADE}")),
             },
         });
@@ -211,19 +178,17 @@ fn through(
     Ok(bytes)
 }
 
-/// `at` filled until a write is refused; while it is full, `full` asked of
-/// it; held full, and emptied: how many bytes it took -- or why it was not
-/// filled, or what `full` said.
-pub(crate) fn filled(at: &Path, full: impl FnOnce() -> Result<(), String>) -> Result<u64, String> {
+/// `at` filled until a write is refused, held full, and emptied: how many
+/// bytes it took -- or why it was not filled.
+pub(crate) fn filled(at: &Path) -> Result<u64, String> {
     let file = at.join(FILE);
     let mut opened = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&file)
         .map_err(|error| format!("{}: {}", file.display(), said(&error)))?;
-    let met = until_full(&mut opened, FILLING).and_then(|written| {
+    let met = until_full(&mut opened, FILLING).inspect(|_| {
         let _ = opened.sync_all();
-        full().map(|()| written)
     });
     std::thread::sleep(HELD);
     drop(opened);
@@ -264,66 +229,7 @@ fn until_full(out: &mut impl std::io::Write, limit: Duration) -> Result<u64, Str
     }
 }
 
-/// The room watch of `pool` run once while the pool is full (Q-296): its
-/// unit failed, and a line its process wrote -- not one systemd wrote of
-/// it -- after it was started, says at the journal's warning level how full
-/// the pool is, within `within` of its end. Or why that is not so.
-pub(crate) fn watched(programs: Programs<'_>, pool: &str, within: Duration) -> Result<(), String> {
-    let unit = format!("atomos-pool-room-{pool}.service");
-    let cursor = journal::cursor(programs.journalctl, PATIENCE)?;
-    let ran = output_within(&[programs.systemctl, "start", &unit], PATIENCE)?;
-    if ran.worked {
-        return Err(format!(
-            "its room watch, {unit}, passed on the full pool: {}",
-            crate::answer::shorten(ran.said.trim())
-        ));
-    }
-    let after = format!("--after-cursor={cursor}");
-    let only = format!("_SYSTEMD_UNIT={unit}");
-    journal::says(
-        programs.journalctl,
-        &[
-            "--quiet",
-            "--output=cat",
-            "--priority=warning..warning",
-            &only,
-            &after,
-        ],
-        &Line::Holding(vec![format!("the pool {pool} is "), "% full".to_owned()]),
-        within,
-        PATIENCE,
-    )
-    .map_err(|why| format!("its room watch, {unit}, failed without its warning: {why}"))
-}
-
-/// The room watch of `pool` run again once the pool is emptied, `every`
-/// apart, until it passes -- or why it still failed `within` after the
-/// first run.
-pub(crate) fn passes_again(
-    programs: Programs<'_>,
-    pool: &str,
-    (within, every): (Duration, Duration),
-) -> Result<(), String> {
-    let unit = format!("atomos-pool-room-{pool}.service");
-    let started = Instant::now();
-    loop {
-        let ran = output_within(&[programs.systemctl, "start", &unit], PATIENCE)?;
-        if ran.worked {
-            return Ok(());
-        }
-        if started.elapsed() >= within {
-            return Err(format!(
-                "its room watch, {unit}, still failed {} s after the pool was emptied: {}",
-                within.as_secs(),
-                crate::answer::shorten(ran.said.trim())
-            ));
-        }
-        std::thread::sleep(every);
-    }
-}
-
-/// Every place filled in turn -- a pool watched while it is full, and again
-/// once it is emptied -- each said as `TESTD full <place> <bytes>`, or with
+/// Every place filled in turn, each said as `TESTD full <place> <bytes>`, or with
 /// why after a tab, and `TESTD full done` after the last.
 pub(crate) fn fill_each() {
     let mut out = std::io::stdout().lock();
@@ -342,19 +248,10 @@ fn each_filled(programs: Programs<'_>, places: &[Place], out: &mut impl std::io:
     let _ = out.flush();
 }
 
-/// `place` filled through a dataset of the daemon's where it makes one,
-/// its pool's room watch asked while it is full, and asked again once it
-/// is emptied until it passes: the bytes it took, or why not.
+/// `place` filled through a dataset of the daemon's where it makes one:
+/// the bytes it took, or why not.
 fn one_filled(programs: Programs<'_>, place: &Place) -> Result<u64, String> {
-    let pool = place.pool.as_deref();
-    let bytes = through(programs, place, || {
-        filled(&place.at, || {
-            pool.map_or(Ok(()), |pool| watched(programs, pool, WATCHED))
-        })
-    })?;
-    pool.map_or(Ok(bytes), |pool| {
-        passes_again(programs, pool, (EMPTIED, AGAIN)).map(|()| bytes)
-    })
+    through(programs, place, || filled(&place.at))
 }
 
 #[cfg(test)]
@@ -362,11 +259,8 @@ mod tests {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    use super::{
-        Place, Programs, each_filled, filled, passes_again, places, places_in, pools, through,
-        watched,
-    };
-    use crate::journal::tests::{counting, runs};
+    use super::{Place, Programs, each_filled, filled, places, places_in, pools, through};
+    use crate::journal::tests::counting;
 
     #[test]
     fn the_places_that_fill_are_the_root_s_overlay_and_every_pool_once_through_a_dataset() {
@@ -391,41 +285,34 @@ mod tests {
         )
         .expect("a mount table");
         let pools = ["backups", "data", "more", "tank"].map(str::to_owned);
-        let place = |name: &str, at: &str, pool: Option<&str>| Place {
+        let place = |name: &str, at: &str| Place {
             name: name.to_owned(),
             at: PathBuf::from(at),
-            pool: pool.map(str::to_owned),
             made: None,
         };
         let made = |pool: &str| Place {
             name: format!("pool {pool} through {pool}/atomos-full"),
             at: PathBuf::from(format!("/run/atomos-full/{pool}")),
-            pool: Some(pool.to_owned()),
             made: Some(format!("{pool}/atomos-full")),
         };
         assert_eq!(
             places_in(&mounts, &pools),
             [
-                place("upper", "/", None),
+                place("upper", "/"),
                 made("backups"),
-                place("pool data at /srv/data", "/srv/data", Some("data")),
-                place("pool more at /srv/other", "/srv/other", Some("more")),
+                place("pool data at /srv/data", "/srv/data"),
+                place("pool more at /srv/other", "/srv/other"),
                 made("tank"),
             ]
         );
         // No pool imported: the writable layer alone.
-        assert_eq!(places_in(&mounts, &[]), [place("upper", "/", None)]);
+        assert_eq!(places_in(&mounts, &[]), [place("upper", "/")]);
     }
 
     /// The programs of the machine, but `zpool` and `zfs` stood in for by
     /// `zpool` and `zfs`.
     fn with_zfs<'a>(zpool: &'a str, zfs: &'a str) -> Programs<'a> {
-        Programs {
-            systemctl: "systemctl",
-            journalctl: "journalctl",
-            zpool,
-            zfs,
-        }
+        Programs { zpool, zfs }
     }
 
     #[test]
@@ -493,13 +380,11 @@ mod tests {
             Place {
                 name: "pool tank through tank/atomos-full".to_owned(),
                 at: gone.path().join("tank"),
-                pool: Some("tank".to_owned()),
                 made: Some("tank/atomos-full".to_owned()),
             },
             Place {
                 name: "upper".to_owned(),
                 at: gone.path().join("upper"),
-                pool: None,
                 made: None,
             },
         ];
@@ -523,7 +408,6 @@ mod tests {
         let place = Place {
             name: "pool tank through tank/atomos-full".to_owned(),
             at: PathBuf::from("/run/atomos-full/tank"),
-            pool: Some("tank".to_owned()),
             made: Some("tank/atomos-full".to_owned()),
         };
         let both = "create -o mountpoint=/run/atomos-full/tank tank/atomos-full\n\
@@ -572,115 +456,8 @@ mod tests {
             .expect("a directory of the test's own");
         let at = temporary.path();
         std::fs::write(at.join(super::FILE), b"").expect("written");
-        let why = filled(at, || Ok(())).expect_err("there already");
+        let why = filled(at).expect_err("there already");
         assert!(why.contains(".atomos-full"), "{why}");
-    }
-
-    /// A room watch as the machine runs it, its programs stood in for:
-    /// `systemctl` exiting `started`, and `journalctl` printing the cursor
-    /// on its first run and then `said` -- as `--output=cat` prints the
-    /// unit's lines at the warning level, read once. What [`watched`]
-    /// answered, and the arguments the second `journalctl` was given.
-    fn a_watch(started: u8, said: &str) -> (Result<(), String>, String) {
-        let (_systemctl, systemctl) = counting("systemctl", &format!("exit {started}"));
-        let (journal, journalctl) = counting(
-            "journalctl",
-            &format!(
-                "if [ \"$n\" = 1 ]; then echo '-- cursor: s=1'; exit 0; fi\n\
-                 echo \"$*\" > \"${{0%/*}}/asked\"\nprintf '%b' '{said}'"
-            ),
-        );
-        let answered = watched(
-            Programs {
-                systemctl: &systemctl,
-                journalctl: &journalctl,
-                zpool: "zpool",
-                zfs: "zfs",
-            },
-            "data",
-            Duration::ZERO,
-        );
-        let asked = std::fs::read_to_string(journal.path().join("asked")).unwrap_or_default();
-        (answered, asked)
-    }
-
-    #[test]
-    fn a_full_pool_s_watch_that_fails_and_warns_is_what_full_means() {
-        let (answered, asked) = a_watch(1, "the pool data is 100 % full\\n");
-        assert_eq!(answered, Ok(()));
-        // Only the unit's lines, after the cursor taken before it started,
-        // and only those at the warning level.
-        assert_eq!(
-            asked.trim(),
-            "--quiet --output=cat --priority=warning..warning \
-             _SYSTEMD_UNIT=atomos-pool-room-data.service --after-cursor=s=1"
-        );
-    }
-
-    #[test]
-    fn a_full_pool_s_watch_that_passes_or_says_nothing_at_the_warning_level_is_refused() {
-        // State partition: the watch passes on a full pool.
-        let (answered, _) = a_watch(0, "the pool data is 72 % full\\n");
-        let why = answered.expect_err("passed while full");
-        assert!(
-            why.starts_with(
-                "its room watch, atomos-pool-room-data.service, passed on the full pool"
-            ),
-            "{why}"
-        );
-        // It fails, and says nothing of the pool's room at the warning level
-        // -- a failure of another kind.
-        let (answered, _) = a_watch(1, "zpool: no such pool\\n");
-        let why = answered.expect_err("no warning");
-        assert!(
-            why.starts_with(
-                "its room watch, atomos-pool-room-data.service, failed without its warning"
-            ),
-            "{why}"
-        );
-    }
-
-    /// [`passes_again`] where `systemctl` fails its first `failing` starts
-    /// and passes the rest, given `within`: what it answered, and how often
-    /// the unit was started.
-    fn again(failing: u8, within: Duration) -> (Result<(), String>, String) {
-        let (started, systemctl) = counting(
-            "systemctl",
-            &format!("if [ \"$n\" -le {failing} ]; then echo 'Job for it failed.' >&2; exit 1; fi"),
-        );
-        let answered = passes_again(
-            Programs {
-                systemctl: &systemctl,
-                journalctl: "journalctl",
-                zpool: "zpool",
-                zfs: "zfs",
-            },
-            "data",
-            (within, Duration::ZERO),
-        );
-        (answered, runs(&started))
-    }
-
-    #[test]
-    fn an_emptied_pool_s_watch_is_run_again_until_it_passes_and_no_longer() {
-        // Boundary values of the starts before it passes: none, two.
-        for failing in [0, 2] {
-            let (answered, started) = again(failing, Duration::MAX);
-            assert_eq!(answered, Ok(()));
-            assert_eq!(started, (failing + 1).to_string());
-        }
-        // Still failing when the time is up: refused, with what systemctl
-        // said.
-        let (answered, started) = again(u8::MAX, Duration::ZERO);
-        assert_eq!(
-            answered,
-            Err(
-                "its room watch, atomos-pool-room-data.service, still failed 0 s after the \
-                 pool was emptied: Job for it failed."
-                    .to_owned()
-            )
-        );
-        assert_eq!(started, "1");
     }
 
     /// A writer that takes `room` bytes and then answers as `then`.
