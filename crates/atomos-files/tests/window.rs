@@ -28,6 +28,7 @@ use atomos_files::item::Item;
 use atomos_files::settings;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
+use atomos_files_model::trash::Trash;
 use atomos_testkit::timeout::Timeout;
 
 #[path = "window/application.rs"]
@@ -452,6 +453,29 @@ fn went(window: &Window, place: Location) {
     window.browser().go(place);
     settled();
     loaded(window);
+}
+
+/// Breaks the person's trash so that it cannot be listed: its information
+/// folder an empty file, beside a folder of files (made where there is
+/// none, so that the trash is there to be read). [`mended_trash`] puts the
+/// folder back.
+fn broken_trash() {
+    let trash = Trash::home(&glib::user_data_dir());
+    std::fs::create_dir_all(trash.files()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    if let Err(error) = std::fs::remove_dir_all(trash.info())
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        panic!("{}", said(&error));
+    }
+    std::fs::write(trash.info(), "").unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// Mends the trash [`broken_trash`] broke: its information folder an empty
+/// folder again.
+fn mended_trash() {
+    let info = Trash::home(&glib::user_data_dir()).info();
+    std::fs::remove_file(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::create_dir(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// The window drawn and its tree, compared with the goldens of `topic`,

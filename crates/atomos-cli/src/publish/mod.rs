@@ -561,6 +561,7 @@ mod tests {
 
     use anyhow::Result;
     use atomos_output::Output;
+    use atomos_testkit::timeout::Timeout;
     use atomos_update::manifest::Part;
     use atomos_update::push::{Files, Verdict};
     use atomos_update::report::{Boot, Report};
@@ -919,13 +920,25 @@ mod tests {
             built
         }
 
-        /// `atomos publish` of the build at `image` to `machine`.
+        /// `atomos publish` of the build at `image` to `machine`, which is
+        /// waited for until it settles within [`Timeout::Answer`].
         fn published(&self, image: &Path, machine: &Machine) -> Result<String> {
-            self.publishing(image, machine, false)
+            self.publishing(image, machine, false, Timeout::Answer.duration())
         }
 
-        /// [`Project::published`], held back as a plan where `planned`.
-        fn publishing(&self, image: &Path, machine: &Machine, planned: bool) -> Result<String> {
+        /// [`Project::published`], held back as a plan where `planned`, the
+        /// machine waited for to settle within `settling`. The patience is
+        /// the product's, on the clock by design: a publication that is to
+        /// settle is given a category, which a loaded machine's run queue
+        /// does not outlast (§5d rule 35); one that is never to settle a
+        /// short patience, which load only ends sooner.
+        fn publishing(
+            &self,
+            image: &Path,
+            machine: &Machine,
+            planned: bool,
+            settling: Duration,
+        ) -> Result<String> {
             let place = self.place();
             let keys = self.keys();
             published(
@@ -935,7 +948,7 @@ mod tests {
                     keys: &keys,
                     key: &self.key,
                     patience: Patience {
-                        settling: Duration::from_millis(500),
+                        settling,
                         every: Duration::from_millis(1),
                     },
                     planned,
@@ -1269,7 +1282,9 @@ mod tests {
         }
         let unsettled = format!(
             "{:#}",
-            project.published(&image, &trying).expect_err("unsettled")
+            project
+                .publishing(&image, &trying, false, Duration::from_millis(50))
+                .expect_err("unsettled")
         );
         assert!(
             unsettled.contains("did not run 20230101T0000Z, proven and marked good")
@@ -1700,7 +1715,7 @@ mod tests {
         let waiting = format!(
             "{:#}",
             project
-                .publishing(&image, &machine, true)
+                .publishing(&image, &machine, true, Timeout::Answer.duration())
                 .expect_err("planned")
         );
         assert!(
