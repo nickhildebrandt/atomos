@@ -2,7 +2,8 @@
 # Written by atomos: this machine carries other machines' connections, and how much memory it has only the machine knows.
 # Changes here are replaced on the next build; change the configuration instead.
 # The share of the memory, in per cent, the connection table may take,
-# which atomos-init sizes it by at every start (measurement 0097).
+# which atomos-connection-table sizes it by at every start (measurement
+# 0097).
 6
 == /etc/modules-load.d/atomos-conntrack.conf  file, 0644, 0:0
 # Written by atomos: the connection table is the image's to size, before anything is connected.
@@ -670,6 +671,13 @@ table inet atomos {
 		oifname "external" masquerade
 	}
 }
+== /etc/sysctl.d/81-atomos-connection-table.conf  file, 0644, 0:0
+# Written by atomos: the connection table's least size, which this machine sizes again for its memory.
+# Changes here are replaced on the next build; change the configuration instead.
+# The connection table's least size, which atomos-connection-table writes
+# again at every start for the table it sizes (measurement 0097).
+net.netfilter.nf_conntrack_max = 131072
+net.netfilter.nf_conntrack_buckets = 131072
 == /etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -678,6 +686,59 @@ table inet atomos {
 [Unit]
 Requires=nftables.service
 After=nftables.service
+== /etc/systemd/system/atomos-connection-table.service  file, 0644, 0:0
+# Written by atomos: the atomos-connection-table service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Size the connection table for the machine's memory
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=systemd-sysctl.service nftables.service shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-connection-table
+Restart=no
+# As root (§12b): this unit sizes what the kernel holds by the machine's memory: what it writes -- a module's parameter, or files systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/etc/sysctl.d/81-atomos-connection-table.conf -/etc/atomos/handshakes.nft
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=sysinit.target
 == /etc/systemd/system/boot-complete.target.requires/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
 == /etc/systemd/system/nftables.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
@@ -692,3 +753,4 @@ StartLimitBurst=3
 Restart=on-failure
 RestartSec=5s
 RestartMode=direct
+== /etc/systemd/system/sysinit.target.wants/atomos-connection-table.service  link to ../atomos-connection-table.service, 0777, 0:0

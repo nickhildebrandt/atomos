@@ -32,11 +32,7 @@ finds this, and runs it. What it does is short and in one order:
    ([below](#the-machines-id)) — and, on a class's device, the host name
    made of it ([below](#a-classs-devices-name)); and its host ID,
    `/etc/hostid`, of the machine ID, before any pool is imported
-   ([below](#the-machines-host-id)); where the image carries the ZFS ARC's
-   share of the memory, `/etc/atomos/zfs-arc-share`, the most the ARC holds
-   in bytes, of `/proc/meminfo`'s `MemTotal`, written to
-   `/etc/modprobe.d/atomos-zfs.conf` as a plain `options` line before
-   anything loads ZFS ([storage](../modules/storage.md)); and its ESP mounted at
+   ([below](#the-machines-host-id)); and its ESP mounted at
    `/efi`, and the version and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)), and the image's
    signed PCR policy handed to systemd ([below](#the-signed-pcr-policy)).
@@ -57,6 +53,47 @@ finds this, and runs it. What it does is short and in one order:
    kernel refuses a user namespace to a chrooted process: every rootless
    sandbox, a browser's among them, and systemd's `PrivateUsers=`. The boot test
    asks for one after the handover.
+
+## What PID 1 does
+
+PID 1 does only what must come before the real init: the verified root and
+its overlay, the machine's ID from the ESP (Q-130), the image's PCR policy
+for systemd, the rescue path, and the hand-over. What a unit or a generator
+can do runs there. The repair of the ESP's names after a power cut is here
+for the meantime only: it is listed below with the work that ends it.
+
+So three jobs left it on 2026-12-23, each for the place its kind of work
+belongs:
+
+- **The ARC's most** (decision 0054): `atomos-zfs-arc.service` runs
+  `atomos-pools arc` once ZFS is loaded and before any pool is created or
+  imported, and writes OpenZFS's parameter at run time
+  ([storage](../modules/storage.md#the-arc)). It came here only because
+  kmod drops a backslash in a `modprobe.d` `install` line; a number written
+  to the module's parameter needs neither kmod nor PID 1.
+- **The connection table's size and the SYN proxy's thresholds**
+  (measurement 0097): `atomos-connection-table.service` writes both for the
+  machine's memory before `systemd-sysctl` applies the one and the ruleset
+  loads the other ([firewall](../modules/firewall.md)).
+- **The drop-ins of a version on trial** (decision 0067):
+  `atomos-trial-generator`, a systemd generator, lays them on a counted
+  boot, as `systemd-bless-boot-generator` adds its unit for the same count
+  (the section on a failed start, below).
+
+What is still here that the paragraph above does not cover, each with the
+work that moves it:
+
+| What | Where it goes |
+| --- | --- |
+| The kernel's command line held to the image's own, the copy in the initramfs | `28-pid1cmdline` |
+| Setup's try given back (`setup_try.rs`) | `06-setupentry` |
+| The sealed secrets checked and handed (`sealed_key.rs`) | `06-setupseals`, and `04-hostkeytpm1` item 4 |
+| The repair of the ESP's names after a power cut, in place before it is mounted | for the meantime: until `60-espcommit`'s transactional writer leaves no half-written state to repair and `64-bootheal`'s one way of healing takes what damage remains |
+| `/etc/hostid` and the ESP mounted again at `/efi` (B4-07, B4-09) | `28-pid1hostesp` |
+| `IMAGE_VERSION` in `os-release` (B4-10) | `00-versioninimage` |
+| The wait for the boot disk, by polling sysfs (B4-12) | stays in PID 1, until a uevent wait has a carrier |
+| The host name's `?` filled | `debianexit` (systemd 258 fills it itself) |
+| The cryptographic modules loaded before dm-verity | `verityhash`, and `debianexit`'s own kernel configuration |
 
 ## The image's own command line
 
@@ -567,16 +604,32 @@ systemd-boot started counts its tries (`LoaderBootCountPath`) -- a version
 an update wrote, not yet marked good -- the message ends with that, and a
 minute later the machine starts again, a try counted off, until
 systemd-boot starts the version before. A machine that takes updates falls
-back with no person at it. On such a boot the init also lays the image's
+back with no person at it. On such a boot `atomos-trial-generator`, a
+systemd generator of atomos's own, lays the image's
 `/usr/lib/atomos/on-trial.conf` (`FailureAction=reboot`) over every unit
 under `/etc/systemd/system` that would halt or power off the machine where
-it fails -- the vault's, the early key's -- as a drop-in under `/run`,
-before systemd reads the units: they start the machine again instead, and
-the init says which. It lays one more over `emergency.service` and
-`rescue.service`: where systemd sends the boot to emergency or rescue
-mode, the machine starts again when the shell there ends, and fifteen minutes
-after where it does not. A test image's `atomos.rescue` is not followed
-on trial: the machine falls back without a person, as any does.
+it fails -- the vault's, the early key's -- as a drop-in in
+`/run/systemd/generator`, which systemd reads with the units: they start
+the machine again instead, and the generator says which in the kernel's
+log. It lays one more over `emergency.service` and `rescue.service`: where
+systemd sends the boot to emergency or rescue mode, the machine starts
+again when the shell there ends, and fifteen minutes after where it does
+not. It lays nothing on Setup's start, nor once `systemd-bless-boot` has
+marked the boot good -- or bad, or an update renamed its file -- and a
+reload runs it again, nor where no version on the ESP has a try left, as
+the init does not start the machine again then. PID 1, the generator and
+the updater read the boot's state on trial by one type and one reader,
+`atomos_init::esp::trial::Trial::of`, over the names each lists in
+`EFI/Linux` -- PID 1 by its own FAT reader before the ESP is mounted, the
+others through the mount -- so that one listing gives one answer. A
+counted boot whose state is not known is on trial for PID 1 and the
+generator where it may be: an ESP that does not read is taken to have a
+try left, and a file counted in that the reader refuses -- no version's UKI
+under a count -- is counted all the same, on trial where a version's UKI
+keeps a try. `atomos-update trial` decides nothing on either and fails,
+said, so that its unit holds the machine where it is. A test
+image's `atomos.rescue` is not followed on trial: the machine falls back
+without a person, as any does.
 
 **atomos Setup's start is no try of the version** ([decision
 0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md),

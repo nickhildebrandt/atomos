@@ -673,6 +673,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/window_waits.rs | critical | CONTRIBUTING §5d | the rule that a window test makes no deadline on the clock; a false pass lets a wait the run queue spends through |
 | crates/atomos-conformance/src/workspace.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the workspace as the index holds it, for the rules that read it; a misread member escapes them |
 | crates/atomos-conformance/src/yaml_corpus.rs | critical | REQ-CI-31 | the rule that every YAML file lies beneath the differential's places; a file missed is YAML no reader is tested on |
+| crates/atomos-connection-table/ | major | Q-229; [0097](../measurements/0097-floods-forgeries-and-the-connection-table.md); REQ-FIREWALL-55; REQ-FIREWALL-87 | the connection table's size and the SYN proxy's thresholds, worked out of the memory at every start before the ruleset loads; a wrong size drops connections, visibly |
 | crates/atomos-console-host/ | major | Q-575; Q-576 | the Console's host-spawn service in the person's session |
 | crates/atomos-console-host/src/caller.rs | critical | Q-576; [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | identifies the caller's process by a descriptor and its unit; a wrong identity lets any sandboxed app start an unconfined shell |
 | crates/atomos-console-host/src/inspect.rs | major | Q-576 | reads the processes of a shell's unit for the status shown; a fault is a wrong status |
@@ -1006,6 +1007,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |
 | crates/atomos-hardware/src/lib.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md) | the crate's surface |
+| crates/atomos-hardware/src/memory.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); [0099](../decisions/0099-hardware-requirements-per-image.md) | a share of the machine's memory, as the ARC and the connection table are sized; a wrong share starves services, visibly |
 | crates/atomos-hardware/src/parts/ | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md); M17.3 | the parts a machine is made of, read from its kernel and firmware -- input from outside the trust boundary -- and its bill of materials |
 | crates/atomos-hardware/src/requirements.rs | major | Q-289; Q-343 | what an image needs at its minimum and recommended level |
 | crates/atomos-hardware/src/signatures.rs | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | the Secure Boot signature databases as the firmware keeps them, read from outside the trust boundary; a misread is said |
@@ -1093,9 +1095,7 @@ at the rates that measurement assumes.
 | crates/atomos-ingress/src/xdp/ports.rs | major | REQ-FIREWALL-135 | which port and which cards a network is judged on |
 | crates/atomos-ingress/src/xdp/runs.rs | critical | REQ-FIREWALL-137; REQ-FIREWALL-169 | a run of the program by the kernel, as the claims' verdicts take it |
 | crates/atomos-init/ | major | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); [0102](../decisions/0102-the-image-s-own-command-line.md) | PID 1 inside the built image and the ESP read and written in place |
-| crates/atomos-init/src/arc.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); M19.21 | the ARC's share of memory set before systemd; a wrong share starves services, visibly |
 | crates/atomos-init/src/boot.rs | critical | [0102](../decisions/0102-the-image-s-own-command-line.md); [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-31, x31, x32, x33, x34, x35, x62, x89, x151 | every decision of PID 1 as a pure function of the command line held to the image's own; a wrong decision boots an unverified root or none |
-| crates/atomos-init/src/connections.rs | major | Q-229; [0097](../measurements/0097-floods-forgeries-and-the-connection-table.md); REQ-FIREWALL-55; REQ-FIREWALL-87 | the connection table's size before systemd; a wrong size drops connections, visibly |
 | crates/atomos-init/src/esp/ | critical | Q-130; [0067](../decisions/0067-atomos-writes-its-own-updates.md); M8.24 | the machine's ID, boot counting and long names on the ESP read and written in place; a fault corrupts the ESP or loses the boot count's verdict |
 | crates/atomos-init/src/esp/boot_count.rs | critical | REQ-BOOT-106, x111, x112 | the one state machine every reader of a boot count uses; a fault spends or invents tries |
 | crates/atomos-init/src/esp/long_names.rs | critical | REQ-BOOT-88 | version UKIs are long names systemd-boot must find |
@@ -1436,6 +1436,7 @@ at the rates that measurement assumes.
 | crates/atomos-pooler/src/fence.rs | critical | [0158](../decisions/0158-the-postgresql-pooler.md) | resolves whether a commit in flight at a failover committed, so an error reports a lost transaction committed or replays a committed one |
 | crates/atomos-pooler/src/lib.rs | major | [0158](../decisions/0158-the-postgresql-pooler.md) | declares the modules |
 | crates/atomos-pools/ | major | Q-370 | the check before a pool is created at the first start; every module of it is critical and named below |
+| crates/atomos-pools/src/arc.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); M19.21 | the ARC's most, its share of the memory, written at every start; a wrong share starves services, visibly |
 | crates/atomos-pools/src/configuration.rs | critical | Q-370 | reads whose pool a label is of, so an error takes another machine's pool for empty |
 | crates/atomos-pools/src/labels.rs | critical | Q-370 | reads ZFS's four labels on a member, so an error overwrites a pool that holds data |
 | crates/atomos-pools/src/lib.rs | critical | Q-370 | decides whether a pool is created on its members and what zpool create is given, so an error destroys the data on a disk |
@@ -1808,6 +1809,8 @@ at the rates that measurement assumes.
 | crates/atomos-time/src/waiting.rs | major | [0207](../decisions/0207-the-time-service.md) | whether the clock is synchronised as the kernel says it; a fault holds or releases time-sync.target wrongly |
 | crates/atomos-toolchain-file/ | major | CONTRIBUTING §2; REQ-DEP-10 | the one reader of rustup's toolchain file, for the deps stage and the image programs' build |
 | crates/atomos-toolchain-file/src/lib.rs | critical | REQ-DEP-10 | refuses every pin but a whole release and what rustup installs from it; a pin read wrongly runs the build under a toolchain the repository never chose |
+| crates/atomos-trial-generator/ | major | [0067](../decisions/0067-atomos-writes-its-own-updates.md); M4.145 | the drop-ins that hold a version on trial to its fallback; a fault leaves a failing version where it stands |
+| crates/atomos-trial-generator/src/main.rs | critical | [0067](../decisions/0067-atomos-writes-its-own-updates.md); M4.145 | the generator's one file: the trial read by PID 1's reader and the drop-ins laid over the units that stop the machine |
 | crates/atomos-tui/ | major | CONTRIBUTING §6b | everything a tool asks a person |
 | crates/atomos-tui/src/lib.rs | critical | CONTRIBUTING §6b | reads a passphrase with the echo off into a wiped buffer and asks before a disk is overwritten, so an error leaks the passphrase or overwrites a disk unasked |
 | crates/atomos-unbound-control/ | major | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); REQ-UNBOUND-2; REQ-UNBOUND-3 | atomos's own client of Unbound's remote control |

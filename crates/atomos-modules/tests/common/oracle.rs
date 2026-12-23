@@ -115,6 +115,42 @@ fn contained_as(mapped: &[&str], layers: &[&std::path::Path], script: &str) -> (
     )
 }
 
+/// What `systemd-analyze security --offline` says of `unit`, one of
+/// atomos's own the build wrote into `image`, with `programs` -- what its
+/// `ExecStart=` runs -- stood in for by empty files: whether it is under
+/// `ceiling`, in tenths, the line with its score, and all it said.
+pub(crate) fn exposure(
+    image: &Rootfs,
+    unit: &str,
+    programs: &[&str],
+    ceiling: u32,
+) -> (bool, String, String) {
+    let temporary = scratch("atomos-exposure-");
+    let root = temporary.path();
+    laid_out(image, &["etc/systemd/system/"], root);
+    for program in programs {
+        let at = root.join(program.trim_start_matches('/'));
+        std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+        std::fs::write(&at, b"").expect("the program");
+    }
+    let out = atomos_testkit::run::command("systemd-analyze")
+        .arg("security")
+        .arg("--offline=true")
+        .arg(format!("--root={}", root.display()))
+        .arg(format!("--threshold={ceiling}"))
+        .arg(unit)
+        .env("LANG", "C")
+        .output()
+        .expect("systemd-analyze runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let score = said
+        .lines()
+        .find(|line| line.contains("Overall exposure level"))
+        .unwrap_or_else(|| panic!("no overall level in:\n{said}"))
+        .to_owned();
+    (out.status.success(), score, said)
+}
+
 /// A test's own directory, in the target directory.
 pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
