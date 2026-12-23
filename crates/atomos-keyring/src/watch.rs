@@ -36,7 +36,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::SYSTEM_BUS;
-use atomos_dbus::connection::{Connection, Error};
+use atomos_dbus::connection::{Connection, Error, REPLY_TIMEOUT};
 use atomos_dbus::message::Message;
 use atomos_journal::Priority;
 use atomos_vault::Vault;
@@ -69,8 +69,9 @@ const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
 const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 
 /// How long systemd is waited on to take a restart: it answers with the job
-/// at once, before the unit has restarted.
-const PATIENCE: Duration = Duration::from_secs(25);
+/// at once, before the unit has restarted. Every D-Bus library's patience
+/// by default, [`REPLY_TIMEOUT`].
+const PATIENCE: Duration = REPLY_TIMEOUT;
 
 /// What the watch looks at, and the units it has yet to see restarted.
 #[derive(Debug)]

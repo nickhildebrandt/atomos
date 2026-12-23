@@ -300,6 +300,16 @@ pub const ZED_EXPOSURE: u32 = 25;
 /// module's conditions (`10-atomos`), so that it is read last.
 pub const HARDENING_DROP_IN: &str = "90-atomos-hardening.conf";
 
+/// Where the image's own units of every person's service manager are, and
+/// its drop-ins over a package's: under `/usr`, the image's own tree. What
+/// an image ships is the vendor's; `/etc` is for what a machine says of
+/// itself (decision 0219, amended 2026-12-22; decision 0239 point 5 for
+/// the apps' units). A privileged caller's unit
+/// is judged installed only from under `/usr` (decision 0219 point 3): a
+/// unit of the person's own manager read from anywhere else -- the home,
+/// the runtime directory, `/etc` -- is refused.
+pub const PERSON_UNITS: &str = "/usr/lib/systemd/user";
+
 /// The services that run as their packages ship them, each with why (Q-091).
 ///
 /// Every other service running on a machine is confined: by the baseline, when

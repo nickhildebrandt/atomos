@@ -69,6 +69,12 @@ pub const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 /// The error the bus answers `GetNameOwner` with for a name nobody holds.
 pub const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
 
+/// How long a caller waits for a method's reply where it names no wait of
+/// its own: 25 s, libdbus's (`DBUS_TIMEOUT_USE_DEFAULT`), GDBus's and
+/// sd-bus's (`BUS_DEFAULT_TIMEOUT`, `busctl`'s too). What a service may
+/// count on such a caller waiting, and no longer.
+pub const REPLY_TIMEOUT: Duration = Duration::from_secs(25);
+
 /// How much is read from the socket at once.
 const CHUNK: usize = 64 * 1024;
 

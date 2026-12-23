@@ -17,7 +17,7 @@
 
 use std::time::Duration;
 
-use atomos_dbus::connection::{Connection, Error};
+use atomos_dbus::connection::{Connection, Error, REPLY_TIMEOUT};
 use atomos_dbus::message::Message;
 
 use crate::caller::session_unit;
@@ -32,8 +32,9 @@ const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
 const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 
 /// How long systemd is waited on: it answers with the job at once, before
-/// the unit has started.
-const PATIENCE: Duration = Duration::from_secs(25);
+/// the unit has started. Every D-Bus library's patience by default,
+/// [`REPLY_TIMEOUT`].
+const PATIENCE: Duration = REPLY_TIMEOUT;
 
 /// What starts a person's session.
 pub trait Sessions {

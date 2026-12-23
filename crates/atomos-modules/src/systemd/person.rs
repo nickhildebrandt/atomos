@@ -43,7 +43,7 @@ use crate::systemfile::SystemFile;
 
 /// Where the image's units of every person's service manager are:
 /// systemd's directory for a distribution's user units.
-pub const DIRECTORY: &str = "/usr/lib/systemd/user";
+pub const DIRECTORY: &str = atomos_config::expectations::PERSON_UNITS;
 
 /// The target a person's service manager starts with.
 const DEFAULT: &str = "default.target";

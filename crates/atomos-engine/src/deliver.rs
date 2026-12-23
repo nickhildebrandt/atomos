@@ -1479,7 +1479,12 @@ fn measurement(
 /// [`crate::measured`]), each by its path
 /// in the root, its mode and its content: the share's mount unit and its
 /// place among the local file systems, and the drop-in of every atomos
-/// unit, system and user.
+/// unit, system and user. Each where the image's own units are, under
+/// `/usr/lib/systemd`, not the administrator's `/etc`: a measured image is
+/// the image built to count, and a judgment that trusts the image's tree
+/// alone -- the compositor's of the portal's unit, its fragment and every
+/// drop-in under `/usr` (decision 0219 point 3) -- judges its units as it
+/// judges a shipped image's.
 fn measurement_laid_over() -> Vec<(String, u32, Content)> {
     let (in_the_system, mount_unit) = (crate::measured::IN_THE_SYSTEM, crate::measured::MOUNT_UNIT);
     let mount = format!(
@@ -1511,16 +1516,16 @@ fn measurement_laid_over() -> Vec<(String, u32, Content)> {
              {sandboxed}"
         )
     };
-    let unit = format!("/etc/systemd/system/{mount_unit}");
+    let unit = format!("{MEASURED_SYSTEM_UNITS}/{mount_unit}");
     vec![
         (unit.clone(), 0o644, Content::File(mount.into_bytes())),
         (
-            format!("/etc/systemd/system/local-fs.target.wants/{mount_unit}"),
+            format!("{MEASURED_SYSTEM_UNITS}/local-fs.target.wants/{mount_unit}"),
             0o777,
             Content::Symlink(unit),
         ),
         (
-            "/etc/systemd/system/atomos-.service.d/atomos-measurement.conf".to_owned(),
+            format!("{MEASURED_SYSTEM_UNITS}/atomos-.service.d/atomos-measurement.conf"),
             0o644,
             Content::File(told(&format!("ReadWritePaths=-{in_the_system}\n")).into_bytes()),
         ),
@@ -1529,12 +1534,19 @@ fn measurement_laid_over() -> Vec<(String, u32, Content)> {
         // that has none may not get, and the share is open to every user
         // (mode 1777).
         (
-            "/etc/systemd/user/atomos-.service.d/atomos-measurement.conf".to_owned(),
+            format!("{MEASURED_USER_UNITS}/atomos-.service.d/atomos-measurement.conf"),
             0o644,
             Content::File(told("").into_bytes()),
         ),
     ]
 }
+
+/// Where a measured image's system units are: the image's own.
+const MEASURED_SYSTEM_UNITS: &str = "/usr/lib/systemd/system";
+
+/// Where a measured image's units of every person's service manager are:
+/// the image's own, where every unit of a person's it lays is.
+const MEASURED_USER_UNITS: &str = atomos_config::expectations::PERSON_UNITS;
 
 /// Where the assertion daemon goes in a test image: where a claim's script
 /// runs it.
@@ -2362,7 +2374,7 @@ mod tests {
             }
             other => panic!("{path} laid as a file: {other:?}"),
         };
-        let mount = text("/etc/systemd/system/run-atomos\\x2dmeasurement.mount");
+        let mount = text("/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount");
         assert!(mount.contains("Where=/run/atomos-measurement\n"), "{mount}");
         assert!(
             mount.contains("ConditionPathExists=/dev/pmem0\n"),
@@ -2370,12 +2382,12 @@ mod tests {
         );
         assert!(mount.contains("Before=local-fs.target\n"), "{mount}");
         assert!(laid.iter().any(|(path, mode, content)| {
-            path == "/etc/systemd/system/local-fs.target.wants/run-atomos\\x2dmeasurement.mount"
+            path == "/usr/lib/systemd/system/local-fs.target.wants/run-atomos\\x2dmeasurement.mount"
                 && *mode == 0o777
                 && matches!(content, atomos_image::initramfs::Content::Symlink(to)
-                    if to == "/etc/systemd/system/run-atomos\\x2dmeasurement.mount")
+                    if to == "/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount")
         }));
-        let system = text("/etc/systemd/system/atomos-.service.d/atomos-measurement.conf");
+        let system = text("/usr/lib/systemd/system/atomos-.service.d/atomos-measurement.conf");
         assert!(
             system.contains(
                 "Environment=LLVM_PROFILE_FILE=/run/atomos-measurement/%%p-%%m%%c.profraw\n"
@@ -2390,7 +2402,7 @@ mod tests {
             system.contains("After=run-atomos\\x2dmeasurement.mount\n"),
             "{system}"
         );
-        let user = text("/etc/systemd/user/atomos-.service.d/atomos-measurement.conf");
+        let user = text("/usr/lib/systemd/user/atomos-.service.d/atomos-measurement.conf");
         assert!(user.contains("Environment=LLVM_PROFILE_FILE="), "{user}");
         assert!(!user.contains("ReadWritePaths"), "{user}");
     }

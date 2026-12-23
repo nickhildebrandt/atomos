@@ -193,6 +193,34 @@ fn the_unit_the_broker_answers_is_the_one_the_desktop_writes() {
 }
 
 #[test]
+fn every_unit_a_desktop_image_lays_for_a_person_s_manager_is_the_image_s_own() {
+    use atomos_config::expectations::PERSON_UNITS;
+
+    // A privileged caller's unit is judged installed only when its file and
+    // every drop-in over it are read from under /usr (decision 0219 point 3):
+    // what an image ships is the vendor's, /etc is what a machine says of
+    // itself. So every unit and drop-in the image lays for a person's
+    // service manager -- the session's, the apps', the secret service's,
+    // and the portal's once it is laid -- is in the image's own tree.
+    let image = build(&desktop(""), &Recording::default());
+    // The image's keys are its paths without the leading slash.
+    let laid: Vec<String> = image
+        .entries()
+        .keys()
+        .filter(|key| key.contains("/systemd/user/"))
+        .map(|key| format!("/{key}"))
+        .collect();
+    assert!(
+        laid.iter()
+            .any(|path| path.ends_with("/atomos-desktop.target")),
+        "{laid:?}"
+    );
+    let own = format!("{PERSON_UNITS}/");
+    assert!(laid.iter().all(|path| path.starts_with(&own)), "{laid:?}");
+    assert_eq!(PERSON_UNITS, atomos_modules::systemd::person::DIRECTORY);
+}
+
+#[test]
 fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_baseline() {
     use atomos_config::schema::desktop::COMPOSITOR;
 

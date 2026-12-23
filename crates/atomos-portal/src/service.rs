@@ -39,7 +39,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Flags, Kind, Message};
 use atomos_dbus::signature::Type;
@@ -76,8 +76,15 @@ pub const DCONF_WRITER: &str = "ca.desrt.dconf.Writer";
 pub const DCONF: &str = "ca.desrt.dconf";
 
 /// How long the bus is given to answer a question of the portal's, and to
-/// take a message: it answers its own questions at once.
-pub const PATIENCE: Duration = Duration::from_secs(25);
+/// take a message: it answers its own questions at once. Every D-Bus
+/// library's patience by default ([`REPLY_TIMEOUT`]).
+///
+/// The portal makes no call to the compositor's privileged interfaces yet:
+/// today their one caller is `busctl`, with the same default of its own.
+/// Once the portal makes one (roadmap M22.42), that call waits this, of
+/// which the compositor gives the judgment half
+/// (`atomos_compositor::interfaces::JUDGED_WITHIN`, decision 0219).
+pub const PATIENCE: Duration = REPLY_TIMEOUT;
 
 /// How long one wait for a message lasts before the next.
 const IDLE: Duration = Duration::from_secs(3600);

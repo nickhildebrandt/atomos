@@ -30,14 +30,16 @@
 //!
 //! **Bounded.** At most [`JUDGING`] calls wait for their judgment, and a
 //! sender has one at a time; past either, a call is answered
-//! `LimitsExceeded` at once. A judgment not done within [`JUDGED_WITHIN_US`]
+//! `LimitsExceeded` at once. A judgment not done within [`JUDGED_WITHIN`]
 //! -- a manager that does not answer -- is refused at the next turn, so
-//! that none holds its place for good. Captures are spaced by their flash
-//! ([`crate::capture`]).
+//! that none holds its place for good: a bound of liveness, set by how long
+//! the caller waits, not by how fast a machine answers. Captures are spaced
+//! by their flash ([`crate::capture`]).
 //!
 //! **Said.** Every picture taken and every call refused is a line of the
 //! journal, naming the sender, so that what was captured, and for whom, can
-//! be read afterwards.
+//! be read afterwards, with how long its judgment took; a judgment refused
+//! for its time says which answer it waited for.
 //!
 //! What the interfaces answer anybody: `Introspect` and `Ping`, as every
 //! D-Bus object does, which say nothing of the screen.
@@ -55,7 +57,7 @@ use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{self, BUS, Connection};
+use atomos_dbus::connection::{self, BUS, Connection, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
 use atomos_journal::Priority;
@@ -77,9 +79,17 @@ pub const INTROSPECTION: &str = include_str!("../../data/de.ts13.atomos.Composit
 /// The most calls waiting for their judgment at once.
 pub const JUDGING: usize = 16;
 
-/// The longest a call waits for its judgment, in microseconds: three
-/// questions on the session's bus, each answered within milliseconds.
-pub const JUDGED_WITHIN_US: i64 = 1_000_000;
+/// The longest a call waits for its judgment: half of what its caller waits
+/// for the call's answer -- the portal, as every D-Bus library by default
+/// ([`REPLY_TIMEOUT`]) -- the other half left to the capture and its
+/// answer. A bound of liveness alone (decision 0219 point 4, amended
+/// 2026-12-22): a call is judged by its answers, never by how soon they
+/// come, and past the bound a manager that does not answer holds no place
+/// for good. Three questions on the session's bus, the last to the
+/// person's own manager, which a starved session, just after the manager
+/// reloaded its units, answers in seconds rather than milliseconds
+/// (measurement 0209).
+pub const JUDGED_WITHIN: Duration = Duration::from_secs(REPLY_TIMEOUT.as_secs() / 2);
 
 /// The most messages one turn of the loop reads: a peer that floods the
 /// object with calls that need no judgment holds no frame back.
@@ -178,17 +188,20 @@ impl Unanswered {
     }
 }
 
-/// A call judged and ready to run: the call, and what it asks.
+/// A call judged and ready to run: the call, what it asks, and how long
+/// its judgment took.
 #[derive(Debug)]
 pub struct Served {
     /// The call, to be answered.
     pub call: Message,
     /// What it asks for.
     pub asked: Asked,
+    /// From the call read to its last answer read.
+    pub judged_in: Duration,
 }
 
 /// A call waiting for its judgment: what it asks, since when, and the
-/// question it waits on.
+/// question it waits on, since when.
 #[derive(Debug)]
 struct Judging {
     call: Message,
@@ -196,6 +209,7 @@ struct Judging {
     asked: Asked,
     since_us: i64,
     question: Question,
+    asked_us: i64,
 }
 
 /// The question a call's judgment waits on, and who alone answers it.
@@ -216,6 +230,15 @@ enum Question {
 }
 
 impl Question {
+    /// The answer it waits for, as a refusal for its time says it.
+    const fn said(&self) -> &'static str {
+        match self {
+            Self::Credentials => "the bus's answer of who the sender is",
+            Self::Manager(_) => "the bus's answer of who the person's manager is",
+            Self::Unit { .. } => "the manager's answer of what the sender's unit is",
+        }
+    }
+
     /// Whether `answer` is of the connection asked: the bus's own, or the
     /// manager's -- or the bus's error for it, where the manager is gone.
     fn answered_by(&self, answer: &Message) -> bool {
@@ -288,7 +311,7 @@ impl Interfaces {
 
     /// Reads what the bus sent at `now_us`, at most [`BATCH`] messages;
     /// answers what needs no judgment or fails it, refuses what waited for
-    /// its judgment past [`JUDGED_WITHIN_US`], and hands back the calls
+    /// its judgment past [`JUDGED_WITHIN`], and hands back the calls
     /// judged and ready to run.
     ///
     /// # Errors
@@ -314,7 +337,9 @@ impl Interfaces {
                                 .is_some_and(|judging| judging.question.answered_by(&message))
                         })
                         .and_then(|serial| self.judging.remove(&serial));
-                    if let Some(ready) = judging.map(|judging| self.judged(judging, message)) {
+                    if let Some(ready) =
+                        judging.map(|judging| self.judged(judging, message, now_us))
+                    {
                         served.extend(ready?);
                     }
                 }
@@ -324,7 +349,8 @@ impl Interfaces {
         Ok(served)
     }
 
-    /// Answers `call` with what was taken, or why nothing was.
+    /// Answers `call`, judged in `judged_in`, with what was taken, or why
+    /// nothing was.
     ///
     /// # Errors
     ///
@@ -332,6 +358,7 @@ impl Interfaces {
     pub fn answer(
         &mut self,
         call: &Message,
+        judged_in: Duration,
         taken: Result<Picture, capture::Error>,
     ) -> Result<(), Error> {
         let sender = sender_of(call);
@@ -344,7 +371,10 @@ impl Interfaces {
             Ok((answer, width, height)) => {
                 self.said.push((
                     Priority::Info,
-                    format!("took a picture of {width}x{height} for {sender}"),
+                    format!(
+                        "took a picture of {width}x{height} for {sender}, judged in {}",
+                        milliseconds(judged_in)
+                    ),
                 ));
                 answer
             }
@@ -352,7 +382,10 @@ impl Interfaces {
                 let why = atomos_error::said(&unanswered);
                 self.said.push((
                     Priority::Notice,
-                    format!("took no picture for {sender}: {why}"),
+                    format!(
+                        "took no picture for {sender}, judged in {}: {why}",
+                        milliseconds(judged_in)
+                    ),
                 ));
                 Message::error(call, unanswered.error_name(), &why)?
             }
@@ -367,9 +400,14 @@ impl Interfaces {
     ///
     /// [`Error`] where the bus failed.
     pub fn serve<S: Screen>(&mut self, session: &mut Session<S>, now_us: i64) -> Result<(), Error> {
-        for Served { call, asked } in self.read(now_us)? {
+        for Served {
+            call,
+            asked,
+            judged_in,
+        } in self.read(now_us)?
+        {
             let taken = session.capture(asked, now_us);
-            self.answer(&call, taken)?;
+            self.answer(&call, judged_in, taken)?;
         }
         Ok(())
     }
@@ -439,6 +477,7 @@ impl Interfaces {
                 asked,
                 since_us: now_us,
                 question: Question::Credentials,
+                asked_us: now_us,
             },
         )
     }
@@ -450,16 +489,22 @@ impl Interfaces {
         Ok(())
     }
 
-    /// The call `judging` judged by `answer` to its question: asked on,
-    /// served where the last judgment lets it run, refused and answered
-    /// where one does not.
-    fn judged(&mut self, judging: Judging, answer: Message) -> Result<Option<Served>, Error> {
+    /// The call `judging` judged by `answer` to its question, read at
+    /// `now_us`: asked on, served where the last judgment lets it run,
+    /// refused and answered where one does not.
+    fn judged(
+        &mut self,
+        judging: Judging,
+        answer: Message,
+        now_us: i64,
+    ) -> Result<Option<Served>, Error> {
         let Judging {
             call,
             sender,
             asked,
             since_us,
             question,
+            ..
         } = judging;
         let next = match question {
             Question::Credentials => self
@@ -492,39 +537,59 @@ impl Interfaces {
                         asked,
                         since_us,
                         question: asking,
+                        asked_us: now_us,
                     },
                 )?;
                 Ok(None)
             }
-            Ok(None) => Ok(Some(Served { call, asked })),
+            Ok(None) => Ok(Some(Served {
+                call,
+                asked,
+                judged_in: between(since_us, now_us),
+            })),
             Err(error) => {
-                self.refuse(&call, &atomos_error::said(&error))?;
+                let judged_in = between(since_us, now_us);
+                self.refuse(&call, &atomos_error::said(&error), judged_in)?;
                 Ok(None)
             }
         }
     }
 
     /// Refuses every call that waited for its judgment past
-    /// [`JUDGED_WITHIN_US`] at `now_us`.
+    /// [`JUDGED_WITHIN`] at `now_us`, each saying which answer it waited
+    /// for, and since when.
     fn expire(&mut self, now_us: i64) -> Result<(), Error> {
         let (late, waiting): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut self.judging)
             .into_iter()
-            .partition(|(_, judging)| now_us.saturating_sub(judging.since_us) > JUDGED_WITHIN_US);
+            .partition(|(_, judging)| between(judging.since_us, now_us) > JUDGED_WITHIN);
         self.judging = waiting;
         for judging in late.into_values() {
+            // What is said is what was read: an answer that came, but waits
+            // unread for a turn of the loop come late, is not read either.
             let why = format!(
-                "the judgment of {}'s call took longer than {JUDGED_WITHIN_US} microseconds",
-                judging.sender
+                "the judgment of {}'s call took longer than {}: {} was not read {} after it \
+                 was asked, {} into the judgment",
+                judging.sender,
+                milliseconds(JUDGED_WITHIN),
+                judging.question.said(),
+                milliseconds(between(judging.asked_us, now_us)),
+                milliseconds(between(judging.since_us, judging.asked_us)),
             );
-            self.refuse(&judging.call, &why)?;
+            self.refuse(&judging.call, &why, between(judging.since_us, now_us))?;
         }
         Ok(())
     }
 
-    /// Answers `call` `AccessDenied` for `why`, and says so.
-    fn refuse(&mut self, call: &Message, why: &str) -> Result<(), Error> {
-        self.said
-            .push((Priority::Notice, format!("refused a call: {why}")));
+    /// Answers `call`, judged in `judged_in`, `AccessDenied` for `why`, and
+    /// says so with the judgment's time.
+    fn refuse(&mut self, call: &Message, why: &str, judged_in: Duration) -> Result<(), Error> {
+        self.said.push((
+            Priority::Notice,
+            format!(
+                "refused a call judged in {}: {why}",
+                milliseconds(judged_in)
+            ),
+        ));
         let refused = Message::error(call, ACCESS_DENIED, why)?;
         self.send(&refused)
     }
@@ -697,6 +762,18 @@ impl<F: FnMut(Priority, &str)> Turn<F> {
     }
 }
 
+/// `time` as the journal says it: milliseconds, to the microsecond.
+fn milliseconds(time: Duration) -> String {
+    let micros = time.as_micros();
+    format!("{}.{:03} ms", micros / 1000, micros % 1000)
+}
+
+/// The time from `from_us` to `to_us`, microseconds of one clock; none
+/// where it went back.
+fn between(from_us: i64, to_us: i64) -> Duration {
+    u64::try_from(to_us.saturating_sub(from_us)).map_or(Duration::ZERO, Duration::from_micros)
+}
+
 /// Whether `message` is the bus's own: the driver's answer, and no other
 /// connection's that took the serial of a question to it.
 fn from_the_bus(message: &Message) -> bool {
@@ -744,13 +821,15 @@ fn unknown_object(call: &Message, path: &str) -> Result<Message, message::Error>
 mod tests {
     use std::collections::BTreeMap;
     use std::num::NonZeroU32;
+    use std::time::Duration;
 
+    use atomos_dbus::connection::REPLY_TIMEOUT;
     use atomos_dbus::message::Message;
     use atomos_error::said;
 
     use super::{
-        FAILED, INVALID_ARGS, JUDGING, Judged, Judging, LIMITS_EXCEEDED, Question, Unanswered,
-        busy, from_the_bus, introspected,
+        FAILED, INVALID_ARGS, JUDGED_WITHIN, JUDGING, Judged, Judging, LIMITS_EXCEEDED, Question,
+        Unanswered, between, busy, from_the_bus, introspected, milliseconds,
     };
     use crate::capture::{self, Asked};
     use crate::interfaces::screenshot::Unanswerable;
@@ -789,6 +868,7 @@ mod tests {
             },
             since_us: 0,
             question: Question::Credentials,
+            asked_us: 0,
         }
     }
 
@@ -815,6 +895,53 @@ mod tests {
         assert!(!Question::Credentials.answered_by(&call_of(":1.2")));
         assert!(!Question::Manager(judged()).answered_by(&call_of(":1.2")));
         assert!(Question::Manager(judged()).answered_by(&call_of("org.freedesktop.DBus")));
+    }
+
+    #[test]
+    fn a_judgment_has_half_its_caller_s_patience_and_the_capture_the_rest() {
+        assert_eq!(JUDGED_WITHIN.as_secs(), 12);
+        assert_eq!(REPLY_TIMEOUT.as_secs(), 25);
+        assert!(JUDGED_WITHIN.saturating_mul(2) <= REPLY_TIMEOUT);
+    }
+
+    #[test]
+    fn a_time_is_said_in_milliseconds_to_the_microsecond() {
+        assert_eq!(milliseconds(JUDGED_WITHIN), "12000.000 ms");
+        assert_eq!(milliseconds(between(0, 2_554)), "2.554 ms");
+        assert_eq!(milliseconds(between(0, 1_500_486)), "1500.486 ms");
+        assert_eq!(milliseconds(between(5, 5)), "0.000 ms");
+    }
+
+    #[test]
+    fn the_time_between_two_moments_of_one_clock_is_never_negative() {
+        assert_eq!(between(1_000, 1_251_000).as_micros(), 1_250_000);
+        assert_eq!(between(7, 7), Duration::ZERO);
+        // A clock read in the other order, or a bound past either end.
+        assert_eq!(between(2, 1), Duration::ZERO);
+        assert_eq!(
+            between(i64::MIN, i64::MAX).as_micros(),
+            u128::from(i64::MAX.unsigned_abs())
+        );
+    }
+
+    #[test]
+    fn each_question_names_the_answer_it_waits_for() {
+        assert_eq!(
+            Question::Credentials.said(),
+            "the bus's answer of who the sender is"
+        );
+        assert_eq!(
+            Question::Manager(judged()).said(),
+            "the bus's answer of who the person's manager is"
+        );
+        assert_eq!(
+            Question::Unit {
+                judged: judged(),
+                manager: ":1.2".to_owned(),
+            }
+            .said(),
+            "the manager's answer of what the sender's unit is"
+        );
     }
 
     #[test]
