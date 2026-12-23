@@ -20,9 +20,10 @@ const CARGO: &str = env!("CARGO");
 /// The driver's program, as cargo built it for these tests.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 
-/// The test's cargo: the graph asked of the real one, every tool passing.
+/// The test's cargo: the graph and the resolved features asked of the real
+/// one, every tool passing.
 const PASSING: &str =
-    "#!/bin/bash\n[ \"$1\" = metadata ] && exec @CARGO@ \"$@\"\necho \"$1: ok\"\n";
+    "#!/bin/bash\ncase \"$1\" in metadata | tree) exec @CARGO@ \"$@\" ;; esac\necho \"$1: ok\"\n";
 
 /// A member's manifest: `name`, described by `sentence`, with `more`.
 fn member(name: &str, sentence: &str, more: &str) -> String {

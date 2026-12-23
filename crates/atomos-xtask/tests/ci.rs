@@ -202,6 +202,16 @@ const CONFORMANT: &[(&str, &str)] = &[
         "docs/modules/README.md",
         "| [ssh](ssh.md#summary) | the shell |\n",
     ),
+    // The brain's entry, every page above linked from it (C-DOCS-1).
+    (
+        "docs/README.md",
+        "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
+         [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
+         [the modules](modules/README.md), [the warnings](warnings/README.md), \
+         [a warning](warnings/a.md), [the API standard](api/standard.md), \
+         [the database's design](database/design.md), [its access](database/access.md), \
+         [its review](database/review.md)\n",
+    ),
     (
         "docs/modules/ssh.md",
         "# ssh\n\n## Summary\n\n## Parameters\n\n## Prerequisites\n\n## Declared ports\n\n\
