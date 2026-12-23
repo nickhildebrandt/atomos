@@ -2944,9 +2944,13 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     workspace (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
-    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A reference
-    picture that a drawing does not match keeps the drawing, its reference
-    and where they differ in the CI driver's run (`atomos-pictures/` of
+    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`, and only from
+    what the code settles in: a picture that differs as the machine is
+    quick or slow is a fault to find before any blessing (the Document
+    Scanner's turned page was blessed in the cell of the page upright, as
+    its view was never told of the turn; 2026-12-23). A reference picture
+    that a drawing does not match keeps the drawing, its reference and
+    where they differ in the CI driver's run (`atomos-pictures/` of
     `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), which a gate
     brings home with its evidence: a picture that differs only under a
     gate's load is read from them, never guessed at. A fixture's
@@ -3010,7 +3014,23 @@ again to write it (`atomos_syscall_process::fs::openat2`,
 34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
     through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
     256); a test sets its own only with `ProptestConfig::with_cases` and a
-    comment on the line above saying why.
+    comment on the line above saying why. A float is drawn from a range by
+    `atomos_testkit::floats::within`, an integer scaled onto the range,
+    never by the range itself: proptest 1.12.0's sampler of a range of
+    floats fails its own debug assertion now and then, before the test's
+    body runs (the Image Viewer's model, 2026-12-23).
+
+    **Enforcement:** the lint stage's repository rule (`atomos-conformance`,
+    decision 0200), §5d rule 34. It reads every Rust file of the crates and
+    the fuzz targets but the tests' fixtures and goldens, and fails a range
+    with a float bound -- a float literal, a path through `f32` or `f64`, a
+    cast to either, a float constant of the file -- where proptest takes it
+    for a strategy: a binding of `proptest!` or `prop_compose!`, an argument
+    of `prop_oneof!` or of a call of proptest's, a strategy method's receiver
+    or flat-mapped closure, what a function that returns a strategy returns.
+    Beyond the reading, and held by review: a bound whose type only the
+    compiler knows, and a range handed to a function of the test's own that
+    makes a strategy of it.
 35. **A timeout is a category**, one of the testkit's named durations, never
     a literal; a test without one gets the strictest (§7). A category's value
     is never shorter than a bound a test of it had: a test that passes is
@@ -3305,9 +3325,34 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     itself, made so that the terminal's echo of the typed line cannot show
     them (the shell's own arithmetic, `end-$((N))`), never by where a prompt
     falls: a prompt comes before or after a line's echo as the shell is
-    quick or slow (measurement 0170). The `flakes` stage of stage 3 runs the
-    tests under varied threads, zones, umasks and networks, beside each
-    other (§10; the flake hunt,
+    quick or slow (measurement 0170). A window test waits by
+    `atomos_desktop_testkit::main_loop` -- `until`, `until_within`,
+    `until_unsettled`, and `until_telling`, whose failure says how the
+    window stood -- the main loop blocked until the dispatch that tells of
+    the event, never by a copy of its own that sleeps between looks on the
+    clock: fourteen apps' copies ended there while the app was kept from a
+    processor (2026-12-23). These waits run on, once the event has come,
+    until nothing is pending; a window whose loop never idles while it
+    works -- a spinner turning, a clock ticking -- is waited for by
+    `until_unsettled`, which stops at the event: running on there runs the
+    work to its end (the Weather's window closed while its forecast is
+    fetched, whose fetch ran on to its own deadline). A window that never
+    stands still -- a viewfinder drawing each frame of its camera -- is
+    waited for by the event the test needs, a dialog opened, a frame
+    recorded, never by two equal frames. Time a test lets pass as its
+    subject -- a pause the app keeps, a recording run on -- passes by
+    `main_loop::ran_for`, a window on the main loop's own timer; a wait off
+    the main loop waits on its event where the kernel gives one -- a
+    process's end on its pidfd, a file moved in -- and is otherwise bounded
+    on the process's own time, the clock less what any of its threads
+    waited for a processor (`atomos_testkit::own_time::Within`). The
+    compositor's tests drive the clock the session judges by
+    (`Screen::now_us`), stepped by the test, so that a frame's lateness is
+    the code's and never the machine's. A window test binary records each
+    test's start and end beside its run, so that a crash names the test it
+    ended and the run prints `FAILED:` with its name. The
+    `flakes` stage of stage 3 runs the tests under varied threads, zones,
+    umasks and networks, beside each other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
     **A pause is refused by construction** (C-TEST-44, roadmap M0.170):
     clippy's `disallowed-methods` (`clippy.toml`) refuses
@@ -3338,6 +3383,17 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     list and its marks to each other, both ways, and a debt's row is its
     file's grant in the owner table, which names both lists as ledgers
     (§7a rule 17): the grant ends with the row.
+
+    **Enforcement** of a window test's waits: the lint stage's repository
+    rule (`atomos-conformance`, decision 0200), §5d rule 44 deadlines. It
+    reads every Rust file of a test target the desktop's harness runs -- a
+    crate's `tests/<target>.rs` that names `atomos_desktop_testkit::harness`,
+    what lies beneath its `tests/<target>/`, and the crate's `tests/common/`
+    -- and fails a deadline made on the clock: `Instant::now()`, by any path
+    that ends in it, added to or given to `checked_add`, in code or in a
+    macro's arguments where they are expressions. A measurement on the clock
+    (`elapsed()` read) is no deadline. Beyond the reading, and held by
+    review: a deadline made from an `Instant` kept first.
 45. **A performance budget in a gate is counted in what the code
     controls, never on the wall clock alone.** A gate shares its machine
     with other gates, and the wall clock counts every wait in their run
@@ -5885,7 +5941,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (§7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (§3 starters), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (§7a.1, §7a.2, §7a.10) --, no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (§1), the processor level (§5), the data's places (§5d rules 7 and 32), the licence notices (§11), the apps' conformance call and the manual's directory (the desktop's rulebook, §23), the languages an app ships (R9.5) and the module contract's test (Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (§6); an error's form: no binding `e` or `err` and its name (§5d rule 16), its derive (§5d rule 22 impls), a library's error typed (§5d rule 22 strings), its cause said once (§6 causes), said whole where reported (§5d rule 39) and no error a secret passes through holding a cause that could echo it (§6 secret causes); how a test is written: its name a sentence (§5d rule 21), its one module (§5d rules 20 and 29), a helper written once (§5d rule 30), an ignored test an oracle a group runs or a measurement (§5d rule 33); the names of §5d rules 14 to 19, a suppression's reason (§5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (§5d rule 26), every source file's `//!` and every item's doc beyond its module (§5d rules 5 and 13), one public path an item (§5d rule 11), no file over 3,000 lines but those listed (§5d rule 10) and no path of the test build's directory in a source but those listed (§10 own binaries), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (§5d rule 46 macros) and generated code in the protocols' crate alone (M22.74), a helper two places need written once (§5d rules 8, 27, 28 and 32, §7 unit verifier), a name made by the one framed digest (§13 digests) and the hardening of the units atomos writes (§12); and the tests' inventory: every module's golden cases (Q-230), every module named by a test (§7 test levels), the core paths (§7 core), and the test kinds' table (§7 test kinds); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (§7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (§3 starters), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (§7a.1, §7a.2, §7a.10) --, no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (§1), the processor level (§5), the data's places (§5d rules 7 and 32), the licence notices (§11), the apps' conformance call and the manual's directory (the desktop's rulebook, §23), the languages an app ships (R9.5) and the module contract's test (Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (§6); an error's form: no binding `e` or `err` and its name (§5d rule 16), its derive (§5d rule 22 impls), a library's error typed (§5d rule 22 strings), its cause said once (§6 causes), said whole where reported (§5d rule 39) and no error a secret passes through holding a cause that could echo it (§6 secret causes); how a test is written: its name a sentence (§5d rule 21), its one module (§5d rules 20 and 29), a helper written once (§5d rule 30), an ignored test an oracle a group runs or a measurement (§5d rule 33); the names of §5d rules 14 to 19, a suppression's reason (§5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (§5d rule 26), every source file's `//!` and every item's doc beyond its module (§5d rules 5 and 13), one public path an item (§5d rule 11), no file over 3,000 lines but those listed (§5d rule 10) and no path of the test build's directory in a source but those listed (§10 own binaries), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (§5d rule 46 macros) and generated code in the protocols' crate alone (M22.74), a helper two places need written once (§5d rules 8, 27, 28 and 32, §7 unit verifier), a name made by the one framed digest (§13 digests) and the hardening of the units atomos writes (§12); and the tests' inventory: every module's golden cases (Q-230), every module named by a test (§7 test levels), the core paths (§7 core), and the test kinds' table (§7 test kinds); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (§5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (§5d rule 34): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence, and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (§5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |

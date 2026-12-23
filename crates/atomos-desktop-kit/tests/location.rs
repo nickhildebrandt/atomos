@@ -12,6 +12,8 @@
 //! `ATOMOS_BLESS=1` writes them anew.
 
 mod common;
+#[path = "common/language.rs"]
+mod language;
 #[path = "common/pictures.rs"]
 mod pictures;
 
@@ -127,6 +129,7 @@ fn main() -> ExitCode {
         Test::new("the_header_is_drawn_in_high_contrast", high_contrast_drawn),
     ];
     Harness::new(tests)
+        .language(|directory| language::bound(PROGRAM.domain, directory))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }

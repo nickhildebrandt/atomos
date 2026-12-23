@@ -13,6 +13,8 @@
 //! fakes on the display's own session bus (`session::Services`).
 
 mod common;
+#[path = "common/language.rs"]
+mod language;
 #[path = "common/pictures.rs"]
 mod pictures;
 #[path = "common/waiting.rs"]
@@ -156,6 +158,7 @@ fn main() -> ExitCode {
         Test::new("the_question_is_drawn", question_drawn),
     ];
     Harness::new(tests)
+        .language(|directory| language::bound(PROGRAM.domain, directory))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }

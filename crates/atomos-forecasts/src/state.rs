@@ -289,6 +289,7 @@ pub fn read(input: &[u8]) -> Result<State, Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::floats;
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
@@ -502,8 +503,8 @@ mod tests {
         #[test]
         fn any_state_written_reads_back_as_itself(
             backoff in proptest::option::of((prop_oneof![Just(403_u16), Just(429_u16)], 0_i64..4_000_000_000)),
-            fetched in proptest::collection::vec((-90.0_f64..=90.0, -180.0_f64..=180.0, any::<u32>(), 0_i64..4_000_000_000), 0..60),
-            waits in proptest::collection::vec((-90.0_f64..=90.0, -180.0_f64..=180.0, any::<u32>(), 0_i64..4_000_000_000, any::<u32>(), any::<bool>()), 0..60),
+            fetched in proptest::collection::vec((floats::within(-90.0_f64..=90.0), floats::within(-180.0_f64..=180.0), any::<u32>(), 0_i64..4_000_000_000), 0..60),
+            waits in proptest::collection::vec((floats::within(-90.0_f64..=90.0), floats::within(-180.0_f64..=180.0), any::<u32>(), 0_i64..4_000_000_000, any::<u32>(), any::<bool>()), 0..60),
             said in proptest::option::of(0_i64..4_000_000_000),
             closed in proptest::option::of(0_i64..4_000_000_000),
         ) {

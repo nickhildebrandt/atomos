@@ -185,6 +185,7 @@ mod digests;
 mod direction;
 pub mod documents;
 mod errors;
+mod float_ranges;
 mod form;
 pub mod generated;
 mod generated_code;
@@ -224,6 +225,7 @@ pub mod target_gates;
 mod test_code;
 mod testing;
 mod unsafety;
+mod window_waits;
 mod workspace;
 mod yaml_corpus;
 
@@ -449,7 +451,8 @@ pub enum Set {
     /// the modules' and items' docs, the names of §5d rules 14 to 19, the
     /// helpers written once, the hardening of the units atomos writes, and
     /// the rules of the licence headers, the processor level, the language,
-    /// the data's places and the desktop's apps.
+    /// the data's places and the desktop's apps, a float drawn in a property
+    /// test the one way, and a window test's waits through the kit.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -475,6 +478,8 @@ pub const RULES: &[Rule] = &[
     specification::pages::RULE,
     specification::sources::RULE,
     specification::levels::RULE,
+    float_ranges::RULE,
+    window_waits::RULE,
     markers::RULE,
     records::RULE,
     catalogue::RULE,
@@ -658,6 +663,8 @@ mod tests {
                 "\u{a7}7a.1",
                 "\u{a7}7a.2",
                 "\u{a7}7a.10",
+                "\u{a7}5d rule 34",
+                "\u{a7}5d rule 44 deadlines",
                 "\u{a7}9",
                 "\u{a7}8 records",
                 "\u{a7}13",

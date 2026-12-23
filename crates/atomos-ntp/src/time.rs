@@ -467,6 +467,7 @@ impl Default for PollInterval {
 pub(crate) mod tests {
     use std::time::Duration;
 
+    use atomos_testkit::floats;
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{NtpDuration, NtpInstant, NtpTimestamp, PollInterval, PollIntervalLimits};
@@ -605,7 +606,7 @@ pub(crate) mod tests {
 
     proptest! {
         #[test]
-        fn seconds_survive_the_fixed_point_within_its_resolution(seconds in -1.0e9..1.0e9f64) {
+        fn seconds_survive_the_fixed_point_within_its_resolution(seconds in floats::within(-1.0e9..1.0e9f64)) {
             let back = NtpDuration::from_seconds(seconds).to_seconds();
             prop_assert!((back - seconds).abs() < 1e-9 * seconds.abs().max(1.0));
         }

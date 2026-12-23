@@ -12,7 +12,7 @@
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_clocks::clock::Clock;
@@ -36,6 +36,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::picture;
 use atomos_label_colour::Colour;
+use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
 
@@ -210,9 +211,9 @@ fn some_frames(window: &Window) {
 
 /// Runs frames until `until` holds, within `bound`; whether it does.
 fn frames_within(window: &Window, bound: Duration, until: impl Fn() -> bool) -> bool {
-    let deadline = Instant::now() + bound;
+    let within = Within::new(bound);
     let context = glib::MainContext::default();
-    while !until() && Instant::now() < deadline {
+    while !until() && !within.passed() {
         window.queue_draw();
         glib::timeout_add_local_once(TENTH / 10, || {});
         context.iteration(true);
@@ -1235,9 +1236,11 @@ fn names_kept(path: &Path) -> Vec<String> {
 fn write_begun_on(held: &glib::MainContext) {
     held.with_thread_default(|| {
         let context = glib::MainContext::default();
-        let deadline = Instant::now() + Timeout::Answer.duration();
+        // The kit's wait would add its tick to `held`, the thread's own
+        // context now, and find it pending at once: the look is by hand.
+        let within = Within::new(Timeout::Answer.duration());
         while !held.pending() {
-            assert!(Instant::now() < deadline, "the write did not begin in time");
+            assert!(!within.passed(), "the write did not begin in time");
             context.iteration(false);
             #[expect(
                 clippy::disallowed_methods,
@@ -1280,16 +1283,13 @@ fn written_in_turn() {
     );
     // The write's steps go to `held`, which the test runs itself: a wait on
     // the default context is not woken by them.
-    let deadline = Instant::now() + Timeout::Answer.duration();
+    let within = Within::new(Timeout::Answer.duration());
     loop {
         ran_dry(&held);
         if face.is_written() {
             break;
         }
-        assert!(
-            Instant::now() < deadline,
-            "the stopwatches were not written in time"
-        );
+        assert!(!within.passed(), "the stopwatches were not written in time");
         glib::MainContext::default().iteration(false);
         #[expect(
             clippy::disallowed_methods,

@@ -626,20 +626,37 @@ pub fn rename(window: &Window) {
             }
         ),
     );
-    // The entry focused with its stem selected, as upstream, once the
-    // dialog is shown and has focused what it focuses itself.
+    // The entry is the dialog's focus, with its stem selected, as upstream.
+    // GTK selects an entry's whole text each time its focus is taken, and
+    // the dialog takes it as it is shown, a frame after it is mapped: so the
+    // stem is selected once the focus has come, after GTK's selection --
+    // never at a moment of the window's own, which the whole name's
+    // selection followed on a quick machine and preceded on a loaded one
+    // (2026-12-23: the rename picture, 42 of 300 runs at twice the
+    // processors).
     let name = item.name();
     let stem = i32::try_from(selected_part(&name, folder).chars().count()).unwrap_or(-1);
-    dialog.connect_map(glib::clone!(
+    // Once: the focus that comes back to the window later finds what the
+    // person typed, never the stem of the name as it was.
+    let focus = gtk::EventControllerFocus::new();
+    focus.connect_enter(glib::clone!(
         #[weak]
         entry,
-        move |_| {
-            glib::idle_add_local_once(move || {
-                entry.grab_focus();
-                entry.select_region(0, stem);
-            });
+        move |focus| {
+            glib::idle_add_local_once(glib::clone!(
+                #[weak]
+                entry,
+                #[weak]
+                focus,
+                move || {
+                    entry.select_region(0, stem);
+                    entry.remove_controller(&focus);
+                }
+            ));
         }
     ));
+    entry.add_controller(focus);
+    AdwDialogExt::set_focus(&dialog, Some(&entry));
     dialog.present(Some(window));
 }
 

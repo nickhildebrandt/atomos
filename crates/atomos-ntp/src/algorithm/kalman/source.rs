@@ -766,6 +766,7 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone
 mod tests {
     use std::time::Duration;
 
+    use atomos_testkit::floats;
     use proptest::prelude::{prop_assert, proptest};
 
     use super::KalmanSourceController;
@@ -1045,12 +1046,12 @@ mod tests {
     proptest! {
         #[test]
         fn uncertainty_is_never_negative_and_grows_without_measurements(
-            variance in 0.0..1.0f64,
-            frequency_variance in 0.0..1e-6f64,
-            wander in 0.0..1e-6f64,
+            variance in floats::within(0.0..1.0f64),
+            frequency_variance in floats::within(0.0..1e-6f64),
+            wander in floats::within(0.0..1e-6f64),
             elapsed in 0u32..100_000,
-            measured in -1.0..1.0f64,
-            noise in 1e-12..1.0f64,
+            measured in floats::within(-1.0..1.0f64),
+            noise in floats::within(1e-12..1.0f64),
         ) {
             let state = KalmanState {
                 state: Vector::new_vector([0.0, 0.0]),

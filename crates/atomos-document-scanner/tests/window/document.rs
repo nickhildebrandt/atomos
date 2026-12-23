@@ -6,6 +6,7 @@
 //! changes; the session's end held off while it has; and its draft kept,
 //! read back as the window opens again, and removed once it is saved.
 
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
 
 use adw::prelude::*;
@@ -204,7 +205,9 @@ fn changed_while_saving() {
     window.present();
     idle(&window);
     scanned(&window, "single");
-    until("the draft holds the page", || draft_pages(&directory) == 1);
+    drafted_until("the draft holds the page", &directory, || {
+        draft_pages(&directory) == 1
+    });
     let saved = scratch("saving-");
     let path = saved.path().join("letter.pdf");
     window.save_to(&path);
@@ -620,6 +623,25 @@ fn inhibited() {
     window.destroy();
 }
 
+/// Runs the main loop until `done`, woken by what the draft's worker
+/// writes into `directory`. The worker is a thread of its own and
+/// dispatches nothing on the main context, so a monitor of the directory
+/// tells the wait (the test kit's `main_loop`); the directory is made
+/// first where the worker has not made it yet, as the worker makes it.
+fn drafted_until(what: &str, directory: &Path, done: impl Fn() -> bool) {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let monitor = gio::File::for_path(directory)
+        .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    monitor.connect_changed(|_, _, _, _| ());
+    until(what, done);
+    monitor.cancel();
+}
+
 /// The pages of the draft in `directory`, as the draft reads them back.
 fn draft_pages(directory: &Path) -> usize {
     drafting::restored(directory).map_or(0, |pages| pages.len())
@@ -641,7 +663,7 @@ fn drafted() {
     scanned(&window, "single");
     super::select(&window, 0);
     act(&window, "win.rotate-right", None);
-    until("the draft holds both pages turned", || {
+    drafted_until("the draft holds both pages turned", &directory, || {
         drafting::restored(&directory).is_ok_and(|pages| {
             pages.len() == 2
                 && pages
@@ -660,7 +682,7 @@ fn drafted() {
     assert!(window.changed());
     assert_eq!(window.stack_page(), "document");
     scanned(&window, "single");
-    until("the draft holds the third page", || {
+    drafted_until("the draft holds the third page", &directory, || {
         draft_pages(&directory) == 3
     });
     let saved = scratch("draft-saved-");
@@ -728,7 +750,9 @@ fn changed_while_restoring() {
     window.present();
     idle(&window);
     scanned(&window, "single");
-    until("the draft holds the page", || draft_pages(&directory) == 1);
+    drafted_until("the draft holds the page", &directory, || {
+        draft_pages(&directory) == 1
+    });
     window.destroy();
     first.finish();
     let again = Scanning::at(service.socket()).drafting_in(directory.clone());

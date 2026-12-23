@@ -25,6 +25,17 @@
 //! they are written last, and so replace any of the above of the same
 //! name, the display's session bus or the settings schemas among them.
 //!
+//! The child says each test as it begins and as it ends in a record the
+//! parent hands it, one line a write: a child that ends by a signal or
+//! past its time is said with the test it was running -- a crash between
+//! two tests, or before the first, as that -- and every test that failed
+//! is said again in the run's error, a line `FAILED: <name>` each, the
+//! line the gate's summary names a test of a target without libtest's
+//! harness by (the app's `main` panics with it, and so ends 101). A
+//! crash leaves no line of libtest's to say which test it ended, and the
+//! summary missed a window target's failures (2026-12-23: Files' window
+//! tests ended by SIGSEGV with status 101 and no test named).
+//!
 //! The display gives no system bus: its address is the testkit's closed
 //! one. A target whose app is a system service's client, or whose fakes
 //! play one -- polkitd, localed, timedated, accountsservice -- asks for a
@@ -32,14 +43,18 @@
 //! the machine's is: only the names it lists may be owned on it.
 
 use std::ffi::OsString;
-use std::io;
+use std::fmt;
+use std::fs::File;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitCode, ExitStatus};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
+use gtk::gio;
 use gtk::prelude::*;
 use libtest_mimic::{Arguments, Trial};
 
@@ -49,12 +64,22 @@ use crate::warnings;
 /// The variable that tells the child it is one.
 const CHILD: &str = "ATOMOS_DESKTOP_TEST_CHILD";
 
+/// The variable that names the file the child records its tests in.
+const RECORD: &str = "ATOMOS_DESKTOP_TEST_RECORD";
+
 /// The variables of the parent's environment the child is given: those a
 /// run of tests is configured by, and none of a desktop session's -- the
 /// zone among them, which the flakes stage varies to find a test that
 /// depends on the machine's (CONTRIBUTING §5d rule 44): left out, every
-/// window test read the machine's zone, whatever the run was given.
-const KEPT: [&str; 6] = [
+/// window test read the machine's zone, whatever the run was given. And
+/// GStreamer's debug log, asked of a run to capture what a pipeline did
+/// (the Camera's stalled stream, 2026-12-23, whose capture had none), but
+/// none of GStreamer's other variables: its plugin path and registry are
+/// the machine's, never a run's.
+const KEPT: [&str; 9] = [
+    "GST_DEBUG",
+    "GST_DEBUG_FILE",
+    "GST_DEBUG_NO_COLOR",
     "LLVM_PROFILE_FILE",
     "RUST_BACKTRACE",
     "RUST_LIB_BACKTRACE",
@@ -121,17 +146,38 @@ pub enum Error {
     #[error("whether the tests' process has ended could not be asked")]
     Wait(#[source] io::Error),
     /// The child did not end in time, and was killed.
-    #[error("the tests did not end within {waited:?}, and were stopped")]
+    #[error("the tests did not end within {waited:?}, and were stopped {moment}")]
     Late {
         /// How long they ran.
         waited: Duration,
+        /// Which test was running.
+        moment: Moment,
     },
     /// The child ended by a signal.
-    #[error("the tests' process ended by {status}")]
+    #[error("the tests' process ended by {status} {moment}")]
     Signalled {
         /// How it ended.
         status: ExitStatus,
+        /// Which test was running.
+        moment: Moment,
     },
+    /// Tests failed, each said on a line of its own as `FAILED: <name>`:
+    /// the line the gate's summary names a test of a target without
+    /// libtest's harness by, said as the run's error, since the harness
+    /// prints nothing of its own (§6b).
+    /// How the run ended, where it did not end by itself, comes first, a
+    /// line each: a cause after the last name would be read as part of it.
+    #[error("{}", failed_lines(failed, ended))]
+    Failed {
+        /// The tests that failed, the one the process ended in among them.
+        failed: Vec<String>,
+        /// How the run ended, where it did not end by itself: the tests'
+        /// process late or ended by a signal, and the display not ended.
+        ended: Vec<Error>,
+    },
+    /// The record of the tests could not be made or read.
+    #[error("the record of the tests could not be made or read")]
+    Record(#[source] io::Error),
     /// GTK could not be started in the child.
     #[error("GTK could not be started on the headless display")]
     Gtk(#[source] gtk::glib::BoolError),
@@ -145,6 +191,7 @@ pub struct Harness {
     data: Vec<PathBuf>,
     environment: Vec<(OsString, OsString)>,
     system: Option<Configuration>,
+    language: Option<fn(&Path)>,
 }
 
 impl Harness {
@@ -157,7 +204,19 @@ impl Harness {
             data: Vec::new(),
             environment: Vec::new(),
             system: None,
+            language: None,
         }
+    }
+
+    /// How the app binds the language its messages are said in, from a
+    /// directory of compiled catalogues: after a test that failed, the
+    /// harness binds the installed ones again, so that a test that showed
+    /// the app in another language and failed before it put the installed
+    /// one back leaves the tests after it in English.
+    #[must_use]
+    pub fn language(mut self, translate: fn(&Path)) -> Self {
+        self.language = Some(translate);
+        self
     }
 
     /// A system bus of the run's own, as `configuration` says, in place of
@@ -208,8 +267,9 @@ impl Harness {
     /// # Errors
     ///
     /// When the display or the child cannot be started, the child does not
-    /// end in time or ends by a signal, or the display cannot be ended whole
-    /// -- not when a test fails, which the exit code says.
+    /// end in time or ends by a signal, the display cannot be ended whole,
+    /// or a test failed: [`Error::Failed`] names each failed test, and how
+    /// the run ended where it did not end by itself.
     pub fn run(self) -> Result<ExitCode, Error> {
         let mut arguments = Arguments::from_args();
         let child = std::env::var_os(CHILD).is_some();
@@ -228,7 +288,15 @@ impl Harness {
         }
         // A list of the tests needs no display.
         if child || arguments.list {
-            let conclusion = libtest_mimic::run(&arguments, trials(&self.tests));
+            let record = std::env::var_os(RECORD)
+                .map(|path| File::options().append(true).open(path))
+                .transpose()
+                .map_err(Error::Record)?;
+            let record = record.map(Arc::new);
+            let conclusion = libtest_mimic::run(
+                &arguments,
+                trials(&self.tests, record.as_ref(), self.language),
+            );
             // The session's fakes, where a test started them, end with the
             // tests.
             crate::session::ended();
@@ -242,17 +310,32 @@ impl Harness {
         // The display ends however the tests did -- passed, failed, late or
         // never started -- and what it could not take away is said; where
         // the tests' run went wrong as well, that is said first.
-        let code = self.ran(&display, system.as_ref()).and_then(exit_code);
+        let code = tempfile::NamedTempFile::new()
+            .map_err(Error::Record)
+            .and_then(|record| {
+                let ended = self.ran(&display, system.as_ref(), record.path())?;
+                let read = std::fs::read_to_string(record.path()).map_err(Error::Record)?;
+                let record = Record::of(&read);
+                let failed: Vec<String> = record.failed().into_iter().map(str::to_owned).collect();
+                let failing = ended.failing();
+                let ended = ended.code(record.moment());
+                if failed.is_empty() || !failing {
+                    ended
+                } else {
+                    Err(Error::Failed {
+                        failed,
+                        ended: ended.err().into_iter().collect(),
+                    })
+                }
+            });
         drop(system);
-        let ended = display.end().map_err(Error::End);
-        let code = code?;
-        ended?;
-        Ok(code)
+        concluded(code, display.end().map_err(Error::End))
     }
 
     /// Starts the test binary again on `display`, with `system` as its
-    /// system bus where the target asked for one, and waits for it to end.
-    fn ran(&self, display: &Display, system: Option<&Bus>) -> Result<ExitStatus, Error> {
+    /// system bus where the target asked for one and `record` as the file
+    /// it records its tests in, and waits for it to end.
+    fn ran(&self, display: &Display, system: Option<&Bus>, record: &Path) -> Result<Ended, Error> {
         let binary = std::env::current_exe().map_err(Error::Binary)?;
         // Under setpriv too: a harness killed past its deadline takes the
         // test process with it, as it takes the display.
@@ -263,7 +346,8 @@ impl Harness {
             .envs(kept(std::env::vars_os()))
             .envs(display.environment())
             .envs(system.map(|bus| (bus::SYSTEM_BUS, bus.address())))
-            .env(CHILD, "1");
+            .env(CHILD, "1")
+            .env(RECORD, record);
         if let Some(schemas) = &self.schemas {
             command.env("GSETTINGS_SCHEMA_DIR", schemas);
         }
@@ -290,9 +374,45 @@ fn data_directories(named: &[PathBuf], system: &Path) -> OsString {
     joined
 }
 
-/// How a child ended, once it has, or the error that it did not within
-/// `bound` -- having killed it.
-fn waited(child: &mut Child, bound: Duration) -> Result<ExitStatus, Error> {
+/// How the tests' process ended.
+#[derive(Debug)]
+enum Ended {
+    /// By itself, so.
+    Exited(ExitStatus),
+    /// Killed once it had run this long.
+    Late(Duration),
+}
+
+impl Ended {
+    /// Whether the run failed as libtest says a failure, or ended without
+    /// a code of its own: a child that exited with another code -- a test
+    /// that ends the process on purpose -- passes it on, and is no failure
+    /// to name.
+    fn failing(&self) -> bool {
+        match self {
+            Self::Exited(status) => status.code().is_none_or(|code| code == LIBTEST_FAILED),
+            Self::Late(_) => true,
+        }
+    }
+
+    /// The exit code of a run whose child ended so, or the error that
+    /// says how it did not end by itself with a code, at `moment` of its
+    /// tests.
+    fn code(self, moment: Moment) -> Result<ExitCode, Error> {
+        match self {
+            Self::Exited(status) => status
+                .code()
+                .and_then(|code| u8::try_from(code).ok())
+                .map(ExitCode::from)
+                .ok_or(Error::Signalled { status, moment }),
+            Self::Late(waited) => Err(Error::Late { waited, moment }),
+        }
+    }
+}
+
+/// How a child ended, once it has, or within `bound`, having been killed
+/// at it.
+fn waited(child: &mut Child, bound: Duration) -> Result<Ended, Error> {
     let began = Instant::now();
     let ended = atomos_testkit::processes::ended_within(child.id(), bound);
     settled(child, ended.map_err(io::Error::from), began)
@@ -306,43 +426,136 @@ fn settled(
     child: &mut Child,
     ended: Result<bool, io::Error>,
     began: Instant,
-) -> Result<ExitStatus, Error> {
+) -> Result<Ended, Error> {
     if matches!(ended, Ok(true)) {
-        return child.wait().map_err(Error::Wait);
+        return child.wait().map(Ended::Exited).map_err(Error::Wait);
     }
     let _ = child.kill();
     let _ = child.wait();
     match ended {
         Err(error) => Err(Error::Wait(error)),
-        Ok(_) => Err(Error::Late {
-            waited: began.elapsed(),
-        }),
+        Ok(_) => Ok(Ended::Late(began.elapsed())),
     }
 }
 
-/// The exit code of a run whose child ended so.
-fn exit_code(status: ExitStatus) -> Result<ExitCode, Error> {
-    status
-        .code()
-        .and_then(|code| u8::try_from(code).ok())
-        .map(ExitCode::from)
-        .ok_or(Error::Signalled { status })
+/// Where in its tests the child was when it ended, as its record says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Moment {
+    /// No test had begun.
+    BeforeAny,
+    /// The test named had begun and not ended.
+    During(String),
+    /// The test named was the last to end, and no other had begun.
+    After(String),
+}
+
+impl fmt::Display for Moment {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BeforeAny => formatter.write_str("before its first test began"),
+            Self::During(name) => write!(formatter, "while {name} ran"),
+            Self::After(name) => write!(
+                formatter,
+                "after {name} ended, between two tests or at the process's end"
+            ),
+        }
+    }
+}
+
+/// What the child recorded of its tests: one line a test's beginning and
+/// one its end, `began <name>`, `passed <name>` or `failed <name>`.
+#[derive(Debug, PartialEq, Eq, Default)]
+struct Record {
+    /// Each line's word and test, in order.
+    lines: Vec<(String, String)>,
+}
+
+impl Record {
+    /// The record written so; a line of no word and name, which a write
+    /// cut short leaves, is passed over.
+    fn of(written: &str) -> Self {
+        Self {
+            lines: written
+                .lines()
+                .filter_map(|line| line.split_once(' '))
+                .map(|(word, name)| (word.to_owned(), name.to_owned()))
+                .collect(),
+        }
+    }
+
+    /// Where the child was in its tests when it ended.
+    fn moment(&self) -> Moment {
+        match self.lines.last() {
+            None => Moment::BeforeAny,
+            Some((word, name)) if word == BEGAN => Moment::During(name.clone()),
+            Some((_, name)) => Moment::After(name.clone()),
+        }
+    }
+
+    /// The tests that failed, and the one a crash ended, in order.
+    fn failed(&self) -> Vec<&str> {
+        let ended_while_running = matches!(self.moment(), Moment::During(_));
+        let last = self.lines.len().saturating_sub(1);
+        self.lines
+            .iter()
+            .enumerate()
+            .filter(|(index, (word, _))| word == FAILED || (ended_while_running && *index == last))
+            .map(|(_, (_, name))| name.as_str())
+            .collect()
+    }
+}
+
+/// `failed`, one `FAILED: <name>` line each, under how the run `ended`
+/// where it did not end by itself.
+fn failed_lines(failed: &[String], ended: &[Error]) -> String {
+    ended
+        .iter()
+        .map(|ended| atomos_error::said(ended))
+        .chain(failed.iter().map(|name| format!("FAILED: {name}")))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The exit code libtest's harness ends with where a test failed.
+const LIBTEST_FAILED: i32 = 101;
+
+/// The record's word for a test begun.
+const BEGAN: &str = "began";
+/// The record's word for a test that passed.
+const PASSED: &str = "passed";
+/// The record's word for a test that failed.
+const FAILED: &str = "failed";
+
+/// `word` and `name` written to `record` as one line, in one write, so
+/// that a crash leaves whole lines; a write that fails loses the line
+/// alone, and the parent then says less, never something false.
+fn recorded(record: Option<&File>, word: &str, name: &str) {
+    if let Some(mut record) = record {
+        let _ = record.write_all(format!("{word} {name}\n").as_bytes());
+    }
 }
 
 /// The tests as libtest's runner takes them: the windows a test opened
 /// and did not close as it failed are destroyed before the next test runs
 /// -- the tests share a process, and a window left by one failure failed
 /// the next test that counts the windows (the Sound Recorder's,
-/// measurement 0163). What else the failed test left on the main
+/// measurement 0163) -- and what of the process it may have changed is put
+/// back ([`restored`]). What else the failed test left on the main
 /// context, a future or a timeout, stays.
-fn trials(tests: &[Test]) -> Vec<Trial> {
+fn trials(tests: &[Test], record: Option<&Arc<File>>, language: Option<fn(&Path)>) -> Vec<Trial> {
     tests
         .iter()
         .map(|test| {
-            let body = test.body;
+            let (body, name) = (test.body, test.name);
+            let record = record.cloned();
             Trial::test(test.name, move || {
                 let before = gtk::Window::list_toplevels();
-                if let Err(failure) = std::panic::catch_unwind(body) {
+                let began = Began::now();
+                recorded(record.as_deref(), BEGAN, name);
+                let outcome = std::panic::catch_unwind(body);
+                let word = if outcome.is_ok() { PASSED } else { FAILED };
+                recorded(record.as_deref(), word, name);
+                if let Err(failure) = outcome {
                     // Every toplevel of GTK 4 is a window.
                     for window in opened_since(&before, gtk::Window::list_toplevels())
                         .into_iter()
@@ -350,6 +563,7 @@ fn trials(tests: &[Test]) -> Vec<Trial> {
                     {
                         window.destroy();
                     }
+                    restored(&began, language);
                     std::panic::resume_unwind(failure);
                 }
                 Ok(())
@@ -357,6 +571,69 @@ fn trials(tests: &[Test]) -> Vec<Trial> {
             .with_ignored_flag(test.reason.is_some())
         })
         .collect()
+}
+
+/// What of the process a test began with that the harness puts back
+/// after it failed: an app may begin in a scheme of its own -- the shell
+/// forces the dark one -- and a test turns to another one or to the
+/// right-to-left direction (2026-12-23: the shell's pictures after a
+/// failed test, put back to the default scheme, all failed).
+struct Began {
+    /// The colour scheme asked for.
+    scheme: adw::ColorScheme,
+    /// The default text direction.
+    direction: gtk::TextDirection,
+}
+
+impl Began {
+    /// What the process has now.
+    fn now() -> Self {
+        Self {
+            scheme: adw::StyleManager::default().color_scheme(),
+            direction: gtk::Widget::default_direction(),
+        }
+    }
+}
+
+/// The schema of the desktop's accessibility settings, whose high
+/// contrast a test of a window's style sets.
+const ACCESSIBILITY: &str = "org.gnome.desktop.a11y.interface";
+
+/// What a test changes of the whole process to draw a window as a person
+/// may have it, put back after the test failed before it could: the
+/// colour scheme and the text direction to what it `began` with, the high
+/// contrast to its default -- the child's settings are its own and fresh
+/// -- and the language the app's `translate` binds its messages in to the
+/// installed one, where the target names it ([`Harness::language`]).
+/// Without it, one failed picture of the German
+/// dialogs left the Archive Manager speaking German, and 22 tests after it
+/// failed on their words (2026-12-23).
+fn restored(began: &Began, language: Option<fn(&Path)>) {
+    adw::StyleManager::default().set_color_scheme(began.scheme);
+    gtk::Widget::set_default_direction(began.direction);
+    let known = gio::SettingsSchemaSource::default()
+        .and_then(|source| source.lookup(ACCESSIBILITY, true))
+        .is_some();
+    if known {
+        gio::Settings::new(ACCESSIBILITY).reset("high-contrast");
+    }
+    if let Some(translate) = language {
+        translate(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+    }
+}
+
+/// What a run of the tests comes to: their `code`, unless they failed or
+/// the display could not be `ended`; failed tests and a display that could
+/// not be ended both said. Where the tests' run went wrong otherwise -- its
+/// record unread, its child not started -- that is what is said.
+fn concluded(code: Result<ExitCode, Error>, ended: Result<(), Error>) -> Result<ExitCode, Error> {
+    match (code, ended) {
+        (Err(Error::Failed { failed, mut ended }), Err(end)) => {
+            ended.push(end);
+            Err(Error::Failed { failed, ended })
+        }
+        (code, ended) => code.and_then(|code| ended.map(|()| code)),
+    }
 }
 
 /// What of `now` was not in `before`: the windows a test opened.
@@ -373,6 +650,7 @@ fn kept(
     environment.filter(|(name, _)| {
         name.to_str().is_some_and(|name| {
             name != CHILD
+                && name != RECORD
                 && (KEPT.contains(&name)
                     || KEPT_PREFIXES.iter().any(|prefix| name.starts_with(prefix)))
         })
@@ -386,10 +664,96 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        CHILD, Error, Test, data_directories, exit_code, kept, opened_since, settled, trials,
-        waited,
+        CHILD, Ended, Error, Moment, RECORD, Record, Test, concluded, data_directories,
+        failed_lines, kept, opened_since, recorded, settled, trials, waited,
     };
     use crate::display;
+
+    #[test]
+    fn a_run_fails_by_libtest_s_code_a_signal_or_its_time_and_by_no_other_code() {
+        use std::os::unix::process::ExitStatusExt as _;
+        let exited = |status: i32| Ended::Exited(std::process::ExitStatus::from_raw(status));
+        // A wait status holds an exit code in its second byte, a signal in
+        // its first.
+        assert!(exited(101 << 8).failing());
+        assert!(exited(11).failing());
+        assert!(Ended::Late(atomos_testkit::timeout::Timeout::Answer.duration()).failing());
+        assert!(!exited(3 << 8).failing());
+        assert!(!exited(0).failing());
+    }
+
+    #[test]
+    fn failed_tests_are_said_a_line_each() {
+        let failed = ["one".to_owned(), "two".to_owned()];
+        assert_eq!(failed_lines(&failed, &[]), "FAILED: one\nFAILED: two");
+        let late = Error::Late {
+            waited: atomos_testkit::timeout::Timeout::Answer.duration(),
+            moment: Moment::During("two".to_owned()),
+        };
+        assert_eq!(
+            failed_lines(&failed, &[late]),
+            format!(
+                "{}\nFAILED: one\nFAILED: two",
+                atomos_error::said(&Error::Late {
+                    waited: atomos_testkit::timeout::Timeout::Answer.duration(),
+                    moment: Moment::During("two".to_owned()),
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn a_run_concludes_in_its_code_its_failed_tests_and_its_display_left_behind() {
+        let left = || {
+            Error::End(display::Error::Removal {
+                directory: "/tmp/atomos-display-left".into(),
+                source: std::io::Error::from(std::io::ErrorKind::ResourceBusy),
+            })
+        };
+        let failed = |ended: Vec<Error>| Error::Failed {
+            failed: vec!["one".to_owned()],
+            ended,
+        };
+        let late = || Error::Late {
+            waited: atomos_testkit::timeout::Timeout::Answer.duration(),
+            moment: Moment::During("one".to_owned()),
+        };
+        let said = |concluded: Result<ExitCode, Error>| {
+            concluded.map_or_else(
+                |error| atomos_error::said(&error),
+                |code| format!("{code:?}"),
+            )
+        };
+        assert_eq!(
+            said(concluded(Ok(ExitCode::SUCCESS), Ok(()))),
+            format!("{:?}", ExitCode::SUCCESS)
+        );
+        assert_eq!(
+            said(concluded(Ok(ExitCode::SUCCESS), Err(left()))),
+            atomos_error::said(&left())
+        );
+        assert_eq!(said(concluded(Err(failed(vec![])), Ok(()))), "FAILED: one");
+        // Both said: the display's end first, then the tests that failed.
+        assert_eq!(
+            said(concluded(Err(failed(vec![])), Err(left()))),
+            format!("{}\nFAILED: one", atomos_error::said(&left()))
+        );
+        // A run late as well: each said, the run's end before the display's.
+        assert_eq!(
+            said(concluded(Err(failed(vec![late()])), Err(left()))),
+            format!(
+                "{}\n{}\nFAILED: one",
+                atomos_error::said(&late()),
+                atomos_error::said(&left())
+            )
+        );
+        // A run that went wrong otherwise is said before the display.
+        let unread = || Error::Record(std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert_eq!(
+            said(concluded(Err(unread()), Err(left()))),
+            atomos_error::said(&unread())
+        );
+    }
 
     #[test]
     fn a_display_left_behind_fails_the_run_with_its_cause() {
@@ -418,6 +782,7 @@ mod tests {
             ("LANGUAGE", "de"),
             ("HOME", "/home/someone"),
             (CHILD, "1"),
+            (RECORD, "/tmp/record"),
         ]
         .map(|(name, value)| (OsString::from(name), OsString::from(value)));
         let names: Vec<OsString> = kept(environment.into_iter())
@@ -472,6 +837,32 @@ mod tests {
     }
 
     #[test]
+    fn gstreamer_s_debug_log_is_the_child_s_and_its_plugins_are_not() {
+        let environment = [
+            ("GST_DEBUG", "pipewire*:6,basesrc:5"),
+            ("GST_DEBUG_FILE", "/tmp/gst.log"),
+            ("GST_DEBUG_NO_COLOR", "1"),
+            ("GST_PLUGIN_PATH", "/home/someone/plugins"),
+            ("GST_REGISTRY", "/home/someone/registry.bin"),
+        ]
+        .map(|(name, value)| (OsString::from(name), OsString::from(value)));
+        assert_eq!(
+            kept(environment.into_iter()).collect::<Vec<_>>(),
+            [
+                (
+                    OsString::from("GST_DEBUG"),
+                    OsString::from("pipewire*:6,basesrc:5")
+                ),
+                (
+                    OsString::from("GST_DEBUG_FILE"),
+                    OsString::from("/tmp/gst.log")
+                ),
+                (OsString::from("GST_DEBUG_NO_COLOR"), OsString::from("1")),
+            ]
+        );
+    }
+
+    #[test]
     fn a_name_that_is_no_text_is_not_kept() {
         use std::os::unix::ffi::OsStringExt as _;
         let environment = [(OsString::from_vec(vec![0xff]), OsString::from("x"))];
@@ -481,14 +872,18 @@ mod tests {
     #[test]
     fn each_test_is_a_trial_ignored_as_it_says() {
         fn nothing() {}
-        let made = trials(&[
-            Test::new("drawn", nothing),
-            Test::ignored(
-                "asked",
-                "an oracle: needs nothing, and the mechanism stage runs it",
-                nothing,
-            ),
-        ]);
+        let made = trials(
+            &[
+                Test::new("drawn", nothing),
+                Test::ignored(
+                    "asked",
+                    "an oracle: needs nothing, and the mechanism stage runs it",
+                    nothing,
+                ),
+            ],
+            None,
+            None,
+        );
         let named: Vec<(&str, bool)> = made
             .iter()
             .map(|trial| (trial.name(), trial.has_ignored_flag()))
@@ -502,13 +897,14 @@ mod tests {
             .args(["-c", "exit 3"])
             .spawn()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let status = waited(
+        let ended = waited(
             &mut child,
             atomos_testkit::timeout::Timeout::Start.duration(),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let code =
-            exit_code(status).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let code = ended
+            .code(Moment::After(String::from("drawn")))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(format!("{code:?}"), format!("{:?}", ExitCode::from(3)));
     }
 
@@ -518,14 +914,22 @@ mod tests {
             .arg("600")
             .spawn()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let late = waited(&mut child, Duration::ZERO)
+        let ended = waited(&mut child, Duration::ZERO)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let late = ended
+            .code(Moment::During(String::from("drawn")))
             .map(|_| ())
             .expect_err("no time to end in");
         assert!(matches!(late, Error::Late { .. }), "{late:?}");
+        assert!(
+            atomos_error::said(&late).ends_with("and were stopped while drawn ran"),
+            "{late:?}"
+        );
         let status = child
             .wait()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let signalled = exit_code(status)
+        let signalled = Ended::Exited(status)
+            .code(Moment::During(String::from("drawn")))
             .map(|_| ())
             .expect_err("ended by a signal");
         assert!(
@@ -534,7 +938,7 @@ mod tests {
         );
         assert_eq!(
             atomos_error::said(&signalled),
-            "the tests' process ended by signal: 9 (SIGKILL)"
+            "the tests' process ended by signal: 9 (SIGKILL) while drawn ran"
         );
     }
 
@@ -558,8 +962,58 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .unwrap_or_else(|| panic!("the child is still running"));
         assert_eq!(
-            atomos_error::said(&exit_code(status).map(|_| ()).expect_err("killed")),
-            "the tests' process ended by signal: 9 (SIGKILL)"
+            atomos_error::said(
+                &Ended::Exited(status)
+                    .code(Moment::BeforeAny)
+                    .map(|_| ())
+                    .expect_err("killed")
+            ),
+            "the tests' process ended by signal: 9 (SIGKILL) before its first test began"
         );
+    }
+
+    #[test]
+    fn a_record_says_where_the_tests_were_and_which_failed() {
+        let record = Record::of("began drawn\npassed drawn\nbegan named\nfailed named\n");
+        assert_eq!(record.moment(), Moment::After(String::from("named")));
+        assert_eq!(record.failed(), ["named"]);
+        let crashed = Record::of("began drawn\nfailed drawn\nbegan named\n");
+        assert_eq!(crashed.moment(), Moment::During(String::from("named")));
+        assert_eq!(crashed.failed(), ["drawn", "named"]);
+        let none = Record::of("");
+        assert_eq!(none.moment(), Moment::BeforeAny);
+        assert_eq!(none.failed(), Vec::<&str>::new());
+        // A line a crash cut short before its name is passed over.
+        let cut = Record::of("began drawn\npassed drawn\nbeg");
+        assert_eq!(cut.moment(), Moment::After(String::from("drawn")));
+    }
+
+    #[test]
+    fn each_moment_is_said_as_a_person_reads_it() {
+        assert_eq!(Moment::BeforeAny.to_string(), "before its first test began");
+        assert_eq!(
+            Moment::During(String::from("drawn")).to_string(),
+            "while drawn ran"
+        );
+        assert_eq!(
+            Moment::After(String::from("drawn")).to_string(),
+            "after drawn ended, between two tests or at the process's end"
+        );
+    }
+
+    #[test]
+    fn a_test_s_beginning_and_end_are_recorded_one_line_each() {
+        let file = tempfile::NamedTempFile::new()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let record = file
+            .reopen()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        recorded(Some(&record), "began", "drawn");
+        recorded(Some(&record), "failed", "drawn");
+        recorded(None, "began", "unrecorded");
+        let written = std::fs::read_to_string(file.path())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(written, "began drawn\nfailed drawn\n");
+        assert_eq!(Record::of(&written).failed(), ["drawn"]);
     }
 }

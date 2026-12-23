@@ -15,7 +15,7 @@ use std::time::Duration;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::{Seat, Session, watch_seat};
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Monotonic, now_us};
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
@@ -162,7 +162,7 @@ fn a_session_with_the_german_layout_tells_its_keymap() {
             height: 240,
         },
         60_000,
-        now_us().expect("the clock"),
+        Monotonic,
     )
     .expect("a headless screen");
     let session = Session::new(screen, de(), None).expect("a session");

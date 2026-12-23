@@ -106,6 +106,16 @@ fn items_follow(window: &Window) -> bool {
 fn turned() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue, Shade::Green], false);
+    // Laid out upright first, so that the turn has a measure to undo: a
+    // turn its view was never told of left the page in its upright cell.
+    let shape = || {
+        page_views(&window).first().map_or_else(
+            || panic!("no page shown"),
+            |view| (view.width(), view.height()),
+        )
+    };
+    let upright = shape();
+    assert!(upright.0 < upright.1, "{upright:?}");
     select(&window, 0);
     act(&window, "win.rotate-right", None);
     assert_eq!(page_at(&window, 0).rotation(), Rotation::Right);

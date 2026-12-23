@@ -67,6 +67,7 @@ impl Refresh {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::floats;
     use proptest::collection::vec;
     use proptest::prelude::{prop_assert, proptest};
 
@@ -105,7 +106,7 @@ mod tests {
         #[test]
         fn the_period_stays_between_the_chosen_and_twice_it(
             configured in 1_000_u32..=50_000,
-            shares in vec(0.0_f64..100.0, 0..40),
+            shares in vec(floats::within(0.0_f64..100.0), 0..40),
         ) {
             let mut refresh = Refresh::new(configured);
             for share in shares {

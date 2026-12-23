@@ -515,6 +515,7 @@ pub fn read(input: &[u8]) -> Result<Forecast, Error> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use atomos_testkit::floats;
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
@@ -735,7 +736,7 @@ pub(crate) mod tests {
 
     /// Any number a forecast may hold, or none.
     fn maybe() -> impl Strategy<Value = Option<f64>> {
-        proptest::option::of(-1.0e6_f64..1.0e6)
+        proptest::option::of(floats::within(-1.0e6_f64..1.0e6))
     }
 
     /// Any period of `hours`.
@@ -763,7 +764,7 @@ pub(crate) mod tests {
     /// Any step at `time`.
     fn step(time: i64) -> impl Strategy<Value = Step> {
         (
-            -100.0_f64..100.0,
+            floats::within(-100.0_f64..100.0),
             proptest::array::uniform12(maybe()),
             proptest::option::of(period(1)),
             proptest::option::of(period(6)),
@@ -783,8 +784,8 @@ pub(crate) mod tests {
     proptest! {
         #[test]
         fn every_forecast_written_reads_back_as_itself(
-            latitude in -90.0_f64..=90.0,
-            longitude in -180.0_f64..=180.0,
+            latitude in floats::within(-90.0_f64..=90.0),
+            longitude in floats::within(-180.0_f64..=180.0),
             altitude in maybe(),
             moments in proptest::array::uniform3(0_i64..4_000_000_000),
             steps in proptest::collection::vec(step(0), 1..12),

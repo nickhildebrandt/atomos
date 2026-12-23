@@ -10,6 +10,7 @@
 mod common;
 
 use atomos_places::{Coordinates, Kind, Place};
+use atomos_testkit::floats;
 use proptest::prelude::*;
 
 use common::embedded::table;
@@ -102,8 +103,8 @@ fn every_zone_named_for_a_city_of_the_table_finds_that_city() {
 proptest! {
     #[test]
     fn no_city_is_nearer_than_the_one_found(
-        latitude in -90.0_f64..=90.0,
-        longitude in -180.0_f64..=180.0,
+        latitude in floats::within(-90.0_f64..=90.0),
+        longitude in floats::within(-180.0_f64..=180.0),
     ) {
         let here = position(latitude, longitude);
         let found = table().nearest(here);
