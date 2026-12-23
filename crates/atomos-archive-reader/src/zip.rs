@@ -27,7 +27,7 @@ use crate::serve::{Read, Source, Step};
 /// damaged archive.
 fn failed(error: format::Error) -> Step {
     match error {
-        format::Error::Read(source) => Step::of_io(&source),
+        format::Error::Read(source) => Step::of_io(source),
         format::Error::Entries { limit } => Step::Failed(Failure::TooManyEntries {
             limit: u64::try_from(limit).unwrap_or(u64::MAX),
         }),
@@ -112,7 +112,7 @@ fn link_target(
     data(source, file)?
         .take(bound)
         .read_to_end(&mut target)
-        .map_err(|error| Step::of_io(&error))?;
+        .map_err(Step::of_io)?;
     Ok((MemberKind::SymbolicLink, Named::of(&target)))
 }
 
