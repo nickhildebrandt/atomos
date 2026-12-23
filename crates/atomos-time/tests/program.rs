@@ -19,11 +19,8 @@ use atomos_time::program::{self, Context};
 use atomos_time::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request, Steerer};
 use atomos_time_record::{Source, State, Status};
 
+use common::directory::workspace;
 use common::steering::{Model, NANOSECONDS, connected, listening};
-
-fn workspace() -> tempfile::TempDir {
-    tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
-}
 
 fn context(directory: &std::path::Path) -> Context {
     Context {
