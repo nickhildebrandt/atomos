@@ -27,6 +27,9 @@ thiserror = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+# Whether the run compares with its golden files or blesses them: the one
+# reading of `ATOMOS_BLESS` (§5d rule 32).
+atomos-testkit = { workspace = true }
 # The digests the list's record holds, written as hex in the one way
 # (decision 0053).
 hex = { workspace = true }

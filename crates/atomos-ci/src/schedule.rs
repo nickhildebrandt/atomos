@@ -957,7 +957,7 @@ mod tests {
         let start = text.find(begin).expect("the table's first marker") + begin.len();
         let stop = start + text[start..].find(end).expect("the table's last marker");
         let wanted = table();
-        if std::env::var_os("ATOMOS_BLESS").is_some() {
+        if atomos_testkit::golden::Mode::asked().blesses() {
             let blessed = format!("{}{wanted}{}", &text[..start], &text[stop..]);
             std::fs::write(&page, blessed).expect("blessed");
             return;

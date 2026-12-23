@@ -61,7 +61,7 @@ pub enum Error {
 ///
 /// When the golden cannot be read or written, or the tree differs from it.
 pub fn compare(tree: &str, golden: &Path) -> Result<(), Error> {
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         let unwritten = |source| Error::Unwritten {
             path: golden.to_owned(),
             source,
