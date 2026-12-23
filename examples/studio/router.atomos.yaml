@@ -40,10 +40,10 @@ pools:
     disks: 2
     encrypted: true
 
-# Who reaches whom through the router. A server says which of its ports
+# Who reaches whom through the router. A machine says which of its ports
 # answer on `servers`; this says who outside it may reach them: the desks
 # and the laptops the files and the intranet. The intranet pulls the
-# servers' backups on `servers`, which no route crosses
+# backups of the machines on `servers`, which no route crosses
 # (intranet.atomos.yaml).
 firewall:
   routes:

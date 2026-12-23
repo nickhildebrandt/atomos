@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The compositor's privileged interfaces on a desktop machine, as the
-//! portal and everybody else finds them on the person's bus (decision
-//! 0219): served and said; a call from a login refused, and the portal's
-//! name from a unit file in the home; and the portal's installed unit given
-//! its picture, which flashes on the screen and is gone.
+//! The compositor's privileged interfaces on a machine with a desktop session,
+//! as the portal and everybody else finds them on the person's bus (decision
+//! 0219): served and said; a call from a login refused, and the portal's name
+//! from a unit file in the home; and the portal's installed unit given its
+//! picture, which flashes on the screen and is gone.
 
 #![expect(
     clippy::print_stdout,

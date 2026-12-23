@@ -399,7 +399,7 @@ fn a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost
 #[test]
 fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // Q-229 on a machine with a desktop session (measurement 0193): the
-    // person's session is the machine's work, so every login together may
+    // session runs as logins do, so every login together may
     // hold all but the services' floor -- three fifths in memory and three
     // twentieths more in compressed swap -- where a quarter starved it, and
     // the services are guaranteed their share of the floor. With the
@@ -454,11 +454,11 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
 /// Verifies: REQ-COMPOSITOR-2. Technique: scenario. Oracle: observation.
 #[test]
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
-    // A desktop machine as its person finds it (M12.1): under Secure Boot,
-    // straight into ada's session -- the session's unit logs her in on the
-    // first console and runs the compositor, which serves on the screen, the
-    // time it took said and measured apart (measurement 0208) -- and every
-    // app of the kit draws its window there, each held alone on the screen
+    // A machine with a desktop session, as its person finds it (M12.1): under
+    // Secure Boot, straight into ada's session -- the session's unit logs her
+    // in on the first console and runs the compositor, which serves on the
+    // screen, the time it took said and measured apart (measurement 0208) --
+    // and every app of the kit draws its window there, each held alone on the screen
     // to its reference picture, with ada's settings that make each draw one
     // picture at any moment set first. And what F1 opens (M12.16): the
     // atomos Manual's HTML at /usr/share/doc/atomos/html, claimed whole by

@@ -6,11 +6,12 @@
 //! In this order, the first that answers deciding:
 //!
 //! 1. **The project's grant**, told by identity: granted, with no prompt.
-//!    On a machine with persons it is a service's alone, and never a
-//!    sensor: the person at the machine alone allows an app anything and
-//!    anybody a sensor (the owner, 2026-12-22, ~22:29), which the project's
-//!    table cannot hold ([`crate::table::Machine`]). On a machine without a
-//!    person it is what the project declares of its apps and services. The
+//!    On a machine with a declared person it is a service's alone, and
+//!    never a sensor: the person at the machine alone allows an app
+//!    anything and anybody a sensor (the owner, 2026-12-22, ~22:29), which
+//!    the project's table cannot hold ([`crate::table::Machine`]). On a
+//!    machine without a declared person it is what the project declares of
+//!    its apps and services. The
 //!    person's word does not undo it; the privacy page shows it as the
 //!    project's.
 //! 2. **A service of the image** the project did not grant: denied. A
@@ -357,12 +358,13 @@ mod tests {
         Narrowing::Approximate(Coarsenable::new(key.clone()).unwrap())
     }
 
-    /// A machine with persons: the project grants a service what is no
-    /// sensor, and nothing else.
+    /// A machine with a declared person: the project grants a service what
+    /// is no sensor, and nothing else.
     const ATTENDED: &str = "service:atomos-alarms.service notifications allowed\n";
 
-    /// A machine without a person -- a doorbell, a kiosk with no login: the
-    /// project declares what its programs reach.
+    /// A machine without a declared person -- its accounts service accounts
+    /// alone, a kiosk's among them: the project declares what its programs
+    /// reach.
     const UNATTENDED: &str = "app:org.example.Kiosk location approximate\n\
                               service:doorbell.service location precise\n\
                               service:doorbell.service camera allowed\n";

@@ -84,7 +84,7 @@ impl Member {
 
     /// Its name in the pair called `pair`.
     #[must_use]
-    pub fn of(self, pair: &str) -> String {
+    pub fn of(self, pair: impl std::fmt::Display) -> String {
         format!("{pair}-{}", self.word())
     }
 }
@@ -162,7 +162,7 @@ pub(super) fn expanded(
 ) -> Result<Vec<Entry>, Error> {
     let names: Vec<String> = machines
         .iter()
-        .map(|entry| entry.name.value.clone())
+        .map(|entry| entry.name.value.to_string())
         .chain(networks.iter().cloned())
         .collect();
     let mut out = Vec::with_capacity(machines.len());
@@ -191,7 +191,7 @@ pub(super) fn expanded(
                 ));
             }
             out.push(Entry {
-                name: Spanned::new(name, entry.name.defined),
+                name: Spanned::new(crate::name::MachineName::new(name), entry.name.defined),
                 file: Some(Spanned::new(
                     entry.file(),
                     entry
@@ -203,7 +203,7 @@ pub(super) fn expanded(
                 room: entry.room.clone(),
                 instances: entry.instances.clone(),
                 pair: Some(Membership {
-                    pair: entry.name.clone(),
+                    pair: entry.name.clone().map(|name| name.to_string()),
                     member,
                 }),
             });
@@ -517,7 +517,7 @@ pub(super) fn partnered(machines: &mut [(&Entry, String, Config)]) {
         .filter_map(|(_, _, config)| {
             let pair = config.pair.as_ref()?;
             Some((
-                config.name.value.clone(),
+                config.name.value.to_string(),
                 pair.networks
                     .iter()
                     .map(|shared| (shared.network.clone(), shared.own.clone()))

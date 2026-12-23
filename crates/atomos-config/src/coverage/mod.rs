@@ -389,7 +389,7 @@ pub fn covered(config: &Config, claims: &[Expectation]) -> Coverage {
         })
         .collect();
     Coverage {
-        machine: config.name.value.clone(),
+        machine: config.name.value.to_string(),
         host: config.host_name().to_owned(),
         tests: tests.iter().map(|test| test.id.clone()).collect(),
         items,

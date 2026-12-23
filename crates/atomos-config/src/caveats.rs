@@ -337,8 +337,8 @@ fn unproved(config: &Config) -> Vec<Warning> {
 /// what a second good copy would have mended is lost, and a failed disk
 /// takes the machine down. Raised where the risk analysis requires the
 /// machine's pools to be redundant (Q-337, decision 0154) -- a machine
-/// others depend on -- and nowhere else: a single office machine needs no
-/// mirror, and a laptop with one disk could not have one.
+/// others depend on -- and nowhere else: a machine nobody depends on needs no
+/// mirror, and a pool of one disk could not have one.
 fn pools_without_integrity(config: &Config) -> Vec<Warning> {
     let why = crate::risk::redundancy(config);
     if why.is_empty() {

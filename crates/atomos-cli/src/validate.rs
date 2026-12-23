@@ -241,7 +241,8 @@ pub(crate) fn validate(
     let claims = expectations::derive(config);
     let mut summary = Summary::new("Configuration valid");
     summary.row(["File", display.as_str()]);
-    summary.row(["Name", config.name.value.as_str()]);
+    let name = config.name.value.to_string();
+    summary.row(["Name", name.as_str()]);
     if let Some(description) = &config.description {
         summary.row(["Description", description.value.as_str()]);
     }
@@ -308,7 +309,7 @@ pub(crate) fn validate(
         exposure: atomos_config::decisions::derive(config)
             .into_iter()
             .find(|decision| decision.about == "exposure")
-            .map(|decision| (config.name.value.clone(), decision.decided)),
+            .map(|decision| (config.name.value.to_string(), decision.decided)),
         answered,
     })
 }

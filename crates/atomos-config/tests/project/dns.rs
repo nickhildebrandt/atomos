@@ -81,7 +81,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         .iter()
         .map(|machine| {
             (
-                machine.name.value.as_str(),
+                machine.name.value.host_name(),
                 atomos_config::expectations::derive(machine)
                     .into_iter()
                     .filter(|claim| claim.id.starts_with("networks:named/"))

@@ -74,7 +74,7 @@
 //! Not here yet (roadmap M22.9): a KMS
 //! thread, overlay planes, direct scanout and the secondary-GPU copy. The
 //! module runs whole only on a machine with a display, which no build
-//! machine has: the release tier measures it in the desktop machine's, on
+//! machine has: the release tier measures it in the desktop test's machine, on
 //! QEMU's standard VGA and on a virtio GPU (`ci/coverage-machines.tsv`,
 //! roadmap M0.101), and it holds the device's requests alone -- every
 //! decision it acts on, which head is kept, which given up, which flip is

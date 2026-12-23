@@ -632,6 +632,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/makeshift.rs | critical | CONTRIBUTING §3; M4.148 | the closed list of what an image still ships against the owner's hard rule, which only shrinks; a member missed lets a makeshift ship unlisted |
 | crates/atomos-config/src/media.rs | major | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | where a machine plays and records media |
 | crates/atomos-config/src/memory.rs | major | Q-229 | what logins may hold of memory beside the services' reserve; a fault is a visible overload |
+| crates/atomos-config/src/name.rs | major | Q-465 | a machine's name as its identity alone, with no view of its text a rule could branch on; a fault lets a rule read a kind of machine from its name |
 | crates/atomos-config/src/near.rs | minor | CONTRIBUTING §6 | suggests the name a typo probably meant in an error, cosmetic |
 | crates/atomos-config/src/openings.rs | critical | CONTRIBUTING §11c; [0086](../decisions/0086-xdp-and-the-dhcp-limit.md); REQ-FIREWALL-15; REQ-FIREWALL-31; REQ-FIREWALL-32; REQ-FIREWALL-33; REQ-FIREWALL-34; REQ-FIREWALL-35; REQ-FIREWALL-36; REQ-FIREWALL-37; REQ-FIREWALL-38; REQ-FIREWALL-39; REQ-FIREWALL-40 | every port the ruleset opens on each network, decided once; a port opened by mistake exposes a service |
 | crates/atomos-config/src/os_release.rs | major | M24.56; [0068](../decisions/0068-every-program-names-its-commit.md) | the system's name and release as `os-release` says them; a wrong name shows in every program that reads it |

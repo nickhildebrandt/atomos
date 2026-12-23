@@ -31,8 +31,8 @@ to whoever stands at the machine:
 Encryption closes what is read and what is written, and leaves the disk as
 easy to take: what the pool kept goes with it.
 
-A machine fixed in a locked room, whose pool is on a stick because it has no
-other disk, is the common case.
+The common case is a machine whose only disk is a stick or a card. Whether
+nobody can take that disk out of it is for the acknowledgement to say.
 
 ## What to do
 

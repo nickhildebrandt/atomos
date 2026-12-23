@@ -177,7 +177,7 @@ impl Module for K3s {
         let Some(cluster) = &config.cluster else {
             return Ok(Vec::new());
         };
-        let name = config.name.value.as_str();
+        let name = config.name.value.host_name();
         let others: Vec<&str> = cluster
             .others(name)
             .map(|member| member.address.as_str())

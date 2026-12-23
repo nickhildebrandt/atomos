@@ -196,14 +196,14 @@ impl<'a> Context<'a> {
                         && machine.networks.iter().any(Attachment::provides)
                 })
             })
-            .map(|entry| entry.name.value.as_str())
+            .map(|entry| entry.name.value.as_reference())
             .collect();
         Self {
             domain: project.domain.as_ref().map(|domain| domain.value.as_str()),
             machines: project
                 .machines
                 .iter()
-                .map(|entry| entry.name.value.as_str())
+                .map(|entry| entry.name.value.as_reference())
                 .collect(),
             holders: project
                 .machines
@@ -211,10 +211,10 @@ impl<'a> Context<'a> {
                 .filter(|entry| {
                     entry.instances.value == Instances::One
                         && entry.pair.is_none()
-                        && !providers.contains(&entry.name.value.as_str())
+                        && !providers.contains(&entry.name.value.as_reference())
                 })
                 .map(|entry| Machine {
-                    name: entry.name.value.as_str(),
+                    name: entry.name.value.as_reference(),
                     at: at(&entry.name),
                 })
                 .collect(),

@@ -7,6 +7,9 @@ on the review of block `pstore` (roadmap M7.49), with the hardware path
 [decision 0094](0094-one-state-model.md) (systemd-pstore's directory is no
 named gap any more) · **Paragraphs:** §7, §11b, §12b
 
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): ERST
+follows the hardware that has it, glossed no longer as "servers".
+
 ## Context
 
 The test laptop panicked on 2026-12-17 at 06:39:28Z, during a release run's
@@ -37,12 +40,12 @@ room", and to say how the choice is made per machine.
    UKI), so every machine has a variable store; the kernel command line of
    every image names it as the one backend pstore takes,
    `pstore.backend=efi_pstore` (`atomos_config::expectations::CRASH_STORE`,
-   written by `atomos_engine::deliver`), so that a server's `erst`, built
-   in, does not register first. One store everywhere is one claim, one
+   written by `atomos_engine::deliver`), so that `erst`, built in, does
+   not register first on a platform that has it. One store everywhere is one claim, one
    breaker, and the store a virtual machine under QEMU tests is the store
    the laptop writes to. The hardware path stays open: the per-hardware
    tuning (Q-340) may choose `erst` where a hardware profile names a
-   platform with ERST -- servers. The engine sets `pstore.backend` per
+   platform with ERST. The engine sets `pstore.backend` per
    image; the profile then sets it per hardware, and the room claim
    follows the backend chosen (roadmap M7.52).
 2. **`systemd-pstore` writes each record into the journal and keeps no
@@ -95,7 +98,7 @@ back only when it collects its garbage -- shows as the same failed claim.
 - **`erst` wherever the platform has it, `efi_pstore` elsewhere** -- the
   kernel's own order, taken by whichever registers first. Two stores
   chosen by chance rather than by the image, a breaker that cannot unload
-  a built-in backend, and a server's path that QEMU does not test. `erst`
+  a built-in backend, and a path of hardware with ERST that QEMU does not test. `erst`
   is instead chosen by name, by a hardware profile, where one names a
   platform with ERST (decision 1, roadmap M7.52), which also revisits the
   store of the cloud images.

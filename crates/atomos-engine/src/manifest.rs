@@ -399,7 +399,7 @@ impl Manifest {
         Self {
             atomos: env!("CARGO_PKG_VERSION"),
             commit: None,
-            configuration: config.name.value.clone(),
+            configuration: config.name.value.to_string(),
             built: crate::moment::recorded(moment),
             version: version.to_owned(),
             image,

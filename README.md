@@ -4,8 +4,9 @@
 declarative YAML project, and tests each image in a virtual machine against
 the behaviour its configuration implies.**
 
-A project describes a set of machines -- gateways, servers, kiosks,
-workstations -- with their networks, services, storage and secrets. atomos
+A project describes a set of machines -- the networks they run or join,
+the services they offer, what they show on a screen, their storage and
+their secrets. atomos
 checks the description as a whole and states every decision it derives from
 it. It then builds each machine's image from Debian's own packages in an
 unprivileged sandbox and signs it for Secure Boot. Finally it boots the image
@@ -73,10 +74,10 @@ prove itself.
 | Image tests in QEMU: every claim checked by a prober on each network, and breakers (`atomos test`) | In progress <!-- roadmap: M3.24 M3.16 --> |
 | Updates pushed to a machine over mutual TLS, with boot counting and rollback (`atomos publish`) | In progress <!-- roadmap: M9.1 M9.19 M9.5 --> |
 | Vulnerability scan of an image's bill of materials (`atomos scan`) | In progress <!-- roadmap: M4.3 --> |
-| Gateways: DHCP and DNS with Kea and Unbound, bonding, several uplinks, DNS threat feeds, IP reputation, flood limits | In progress <!-- roadmap: M5.4 M5.6 M5.53 M5.55 M4.55 --> |
+| Networks a machine runs: DHCP and DNS with Kea and Unbound, bonding, several uplinks, DNS threat feeds, IP reputation, flood limits | In progress <!-- roadmap: M5.4 M5.6 M5.53 M5.55 M4.55 --> |
 | Storage on ZFS, and backup from its snapshots | In progress <!-- roadmap: M19.4 M19.5 M19.6 M10.24 --> |
 | Installation on physical machines (`atomos install`, `atomos installer write`) | In progress <!-- roadmap: M8.24 M8.6 M8.15 --> |
-| Kiosk and desktop images | In progress <!-- roadmap: M20.6 M12.1 --> |
+| A kiosk, and a desktop session on the machine's screen | In progress <!-- roadmap: M20.6 M12.1 --> |
 | The atomos Desktop: GNOME's shell and apps ported to Rust, every app confined in its own service | In progress <!-- roadmap: M22.5 M22.3 M12.12 M12.13 --> |
 | The atomos Network Manager: one reconciler for links, addresses and routes, and `atomos-firewall` for the packet filter, in place of NetworkManager, pppd and keepalived | In progress <!-- roadmap: M21.1 M21.27 --> |
 | Signed releases: a Debian package for Debian 13, with its bill of materials and provenance | In progress <!-- roadmap: M2.4 M2.9 --> |

@@ -148,7 +148,7 @@ pub fn triggers(project: &Project, files: &[(&Entry, &str, &MachineFile)]) -> Ve
         }
     };
     for (entry, _, file) in files {
-        let machine = || entry.known_as().to_owned();
+        let machine = || entry.known_as();
         for attachment in file
             .networks
             .iter()
@@ -396,7 +396,7 @@ impl Facts {
 pub fn best(project: &Project, files: &[(&Entry, &str, &MachineFile)]) -> Option<String> {
     candidates(project, files)
         .min_by_key(|(_, facts)| facts.rank())
-        .map(|(entry, _)| entry.name.value.clone())
+        .map(|(entry, _)| entry.name.value.to_string())
 }
 
 /// Why the placement model recommends the machine `name` of `files`.

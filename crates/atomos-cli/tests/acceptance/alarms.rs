@@ -33,7 +33,7 @@ use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{built_with_its_desktop, enrolled_firmware, started_from};
 use super::desktop::its_hardware;
 use super::kept::with_ssh_forwarded;
-use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in_as, ssh_as, written_as};
+use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in_as, ssh_as, written_as};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 
@@ -226,7 +226,7 @@ pub(crate) fn a_desktop_with(
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
-            "{}\ndesktop:\n  users: [ada]\n",
+            "{}\ndesktop:\n  users: [ada]\n{SLEEPS}",
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });

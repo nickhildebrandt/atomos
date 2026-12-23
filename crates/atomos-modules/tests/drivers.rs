@@ -6,9 +6,9 @@
 //! categories add packages; a wireless card is told the country the
 //! configuration implies; no graphics category brings a display server; and a
 //! configuration that names **no** category gets none of it — which is the whole
-//! of §12c and the reason a server image is a server image. Nothing is written
-//! about which kernel modules to load: the kernel's own device matching does
-//! that, and module loading is open (§12).
+//! of §12c and the reason an image that asks for nothing gets nothing. Nothing
+//! is written about which kernel modules to load: the kernel's own device
+//! matching does that, and module loading is open (§12).
 
 mod common;
 
@@ -59,7 +59,7 @@ const TAKEN: atomos_config::proprietary::Parts = atomos_config::proprietary::Par
 #[test]
 fn a_configuration_that_names_no_hardware_gets_none_of_this() {
     // §12c from the other end: the minimal standard is what an image is when
-    // nobody asked for anything. A server that carries a Mesa stack because
+    // nobody asked for anything. An image that carries a Mesa stack because
     // somewhere a default said graphics is the failure this block exists to
     // avoid.
     let (image, asked) = build_asking("");

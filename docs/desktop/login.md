@@ -387,8 +387,8 @@ judges a real kiosk session with the caller check's matcher.
 
 Waiting, each its own block:
 
-1. **The wiring** into the desktop module, once the desktop machine's
-   session unit is on develop: the template `atomos-desktop@.service`, the
+1. **The wiring** into the desktop module, once the desktop session's
+   unit is on develop: the template `atomos-desktop@.service`, the
    greeter's unit and account, the daemon's unit and its account, the PAM services, the polkit rule and polkit itself with its
    hardening drop-in, `desktop:` for more than one person, and the QEMU
    cases (a wrong password, the wait, the session starting as the right

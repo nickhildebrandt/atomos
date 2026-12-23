@@ -78,7 +78,7 @@ pub(crate) fn of(
     })?;
     Ok(Some(Proving {
         key,
-        whose: (published.project.clone(), config.name.value.clone()),
+        whose: (published.project.clone(), config.name.value.to_string()),
         declared: declared(published),
         today,
     }))

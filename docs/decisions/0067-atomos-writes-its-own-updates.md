@@ -17,7 +17,7 @@ starts the fallback rather than stopping the machine)
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
 > set of up to three disks, 0003 and 0061 as amended). **On a machine
-> whose place needs the PIN** (`physical_access: open`, [decision
+> whose declared protection needs the PIN** (`physical_access: open`, [decision
 > 0080](0080-physical-access-and-the-pin.md) as amended) an update is
 > staged and takes effect at the next restart a person makes; it never
 > restarts the machine unattended into a PIN prompt (the coordinator's
@@ -27,6 +27,9 @@ starts the fallback rather than stopping the machine)
 > For atomos Setup the accepted `loader.conf` patterns and the refusal
 > while `LoaderEntryOneShot` is set are extended (research
 > `storage-design.md` §14).
+>
+> **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "whose place needs the PIN" became "whose declared protection needs
+> the PIN".
 >
 > **Amended 2026-12-22** ([decision 0283](0283-atomos-setup-gives-back-its-boot-counting-try.md)):
 > a version's count is read and written through one state machine,

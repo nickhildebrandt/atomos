@@ -32,13 +32,19 @@
 //! **Who may be granted what, and by whom** ([`Origin`]). The project
 //! grants by identity and denies nothing -- it never sets, or presupposes,
 //! a person's privacy (the owner, 2026-12-22, ~22:31) --, and what it may
-//! grant depends on the machine ([`Machine`]). On a machine with persons
-//! the person at it alone allows an app anything and anybody a sensor
-//! ([`Resource::senses`]), so the project grants the image's services what
-//! is no sensor and nothing else ([`Refused::Privacy`]): the build refuses
-//! the rest. On a machine without a person -- a camera appliance, a kiosk
-//! with no login -- the project declares what its apps and services reach,
-//! as of any other device. A person grants and denies apps, the person's own
+//! grant depends on whether the configuration declares a person on the
+//! machine ([`Machine`]): an account of the configuration's users that
+//! logs in at the machine itself -- in a desktop session or at the
+//! console --, not a service account. A remote shell is no person in front
+//! of the sensor: an administrator's SSH login makes no machine one with a
+//! person.
+//! On a machine with a declared person the person at it alone allows an
+//! app anything and anybody a sensor ([`Resource::senses`]), so the project
+//! grants the image's services what is no sensor and nothing else
+//! ([`Refused::Privacy`]): the build refuses the rest. On a machine without
+//! one -- its accounts service accounts alone, a kiosk's among them -- the
+//! project declares what its apps and services reach, as of any other
+//! device. A person grants and denies apps, the person's own
 //! units and programs, and never a service, which the person's word does
 //! not reach, nor a subject nothing names again -- a unit whose name
 //! systemd made up, an unlinked program, an app told by a unit the image
@@ -61,14 +67,19 @@ pub const SIZE: usize = 4 << 20;
 /// Bytes of an object's name at most.
 pub const OBJECT: usize = 255;
 
-/// Whether persons use a machine: what the project may grant on it.
+/// Whether the configuration declares a person on a machine: what the
+/// project may grant on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Machine {
-    /// A person sits at it: a desktop, a laptop. The person at it alone
-    /// allows an app anything and anybody a sensor.
+    /// The configuration declares an account of its users that logs in at
+    /// the machine itself -- in a desktop session or at the console --, one
+    /// that is no service account. The person at it alone allows an app
+    /// anything and anybody a sensor.
     WithPersons,
-    /// No person uses it: a server, a camera appliance, a kiosk with no
-    /// login. The project declares what its programs reach.
+    /// The configuration declares no such account: the machine's accounts
+    /// are service accounts alone, a kiosk's among them, and whoever logs in
+    /// over SSH -- an administrator's remote shell is no person in front of
+    /// the sensor. The project declares what its programs reach.
     WithoutPerson,
 }
 
@@ -76,8 +87,8 @@ pub enum Machine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     /// The project's, written by the build into the signed image for a
-    /// machine of this kind: grants alone, for apps and services, as the
-    /// machine allows ([`Machine`]).
+    /// machine with or without a declared person: grants alone, for apps
+    /// and services, as the machine allows ([`Machine`]).
     Project(Machine),
     /// A person's, written by the permission service on the person's
     /// answer: grants and denials, for apps, units and programs.
@@ -902,9 +913,12 @@ mod tests {
 
     /// Requirement: on a machine without a person the project declares what
     /// its apps and services reach, and denies nothing (decision 0274; the
-    /// owner, 2026-12-22, ~22:29 and ~22:31). Technique: one grant of each
-    /// subject kind the project may name, and each it may not. Oracle: the
-    /// decision's text.
+    /// owner, 2026-12-22, ~22:29 and ~22:31) -- a doorbell, whose
+    /// administrators reach it by SSH alone, a machine without a person
+    /// (the coordinator, 2026-12-23: a remote shell is no person in front
+    /// of the sensor), its service granted the camera. Technique: one grant
+    /// of each subject kind the project may name, and each it may not.
+    /// Oracle: the decision's text.
     #[test]
     fn the_project_declares_apps_and_services_of_a_machine_without_a_person() {
         let unattended = Origin::Project(Machine::WithoutPerson);

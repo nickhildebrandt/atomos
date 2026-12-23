@@ -1,6 +1,6 @@
-# The weather forecasts of a desktop machine (decision 0206): MET Norway's,
-# fetched by this one process for a cell of about 2 km, held in its cache
-# directory, and served on the socket systemd hands it. It ends after a
+# The weather forecasts of the atomos Desktop's Weather app (decision 0206):
+# MET Norway's, fetched by this one process for a cell of about 2 km, held in
+# its cache directory, and served on the socket systemd hands it. It ends after a
 # minute with no connection, so that an idle machine runs nothing.
 [Unit]
 Description=The weather forecasts of the desktop, MET Norway's

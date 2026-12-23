@@ -417,7 +417,7 @@ pub(super) fn addresses_from_names(
         let Some(provider) = machines.iter().find_map(|(entry, _, machine)| {
             attachment_on(machine, on)
                 .filter(|(_, attachment)| attachment.provides())
-                .map(|_| entry.name.value.as_str())
+                .map(|_| entry.name.value.host_name())
         }) else {
             continue;
         };
@@ -448,7 +448,7 @@ pub(super) fn addresses_from_names(
             .collect();
         named.sort_by(|(.., one), (.., other)| one.name.value.cmp(&other.name.value));
         for (index, there, entry) in named {
-            let name = entry.name.value.as_str();
+            let name = entry.name.value.host_name();
             let Some((led, host)) = hosts.for_name(name, &taken) else {
                 return Err(super::refused(
                     project_path,
@@ -515,7 +515,7 @@ pub(super) fn handed_where_handed_out(
         let Some(provider) = machines.iter().find_map(|(entry, _, machine)| {
             attachment_on(machine, on)
                 .filter(|(_, attachment)| attachment.provides())
-                .map(|_| entry.name.value.as_str())
+                .map(|_| entry.name.value.host_name())
         }) else {
             continue;
         };
@@ -724,7 +724,7 @@ fn held<'a>(project_path: &'a str, machines: &'a [(&Entry, String, Config)]) -> 
         })
         .collect();
     for (_, path, config) in machines {
-        let name = config.name.value.as_str();
+        let name = config.name.value.host_name();
         for network in &config.networks {
             let Some((octets, _)) = network.address.value.fixed().map(Fixed::cidr) else {
                 continue;
@@ -884,7 +884,7 @@ pub(super) fn vlans_apart_on_each_site(
         let site = project
             .site_of(project_path, entry)?
             .map_or("", |site| site.name.value.as_str());
-        let machine = config.name.value.as_str();
+        let machine = config.name.value.host_name();
         for network in &config.networks {
             let Some(vlan) = &network.vlan else {
                 continue;

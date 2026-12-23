@@ -94,8 +94,8 @@ roots themselves.
 ## Where the key comes from
 
 The hardest part of encryption at rest is not the cipher but the moment of
-starting. A key typed in at every start protects best and suits no server
-that must come back alone after a power cut. The usual answers:
+starting. A key typed in at every start protects best and suits no machine
+that must start again by itself after a power cut. The usual answers:
 
 - **A passphrase**, typed by a person, stretched by a slow key derivation so
   that guessing is expensive. [Passphrases and key stretching](../cryptography/passphrases.md)

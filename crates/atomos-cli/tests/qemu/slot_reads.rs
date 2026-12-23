@@ -47,7 +47,7 @@ use crate::acceptance::building::{
     Starting, a_virtual_machine, around, atomos_build, enrolled_firmware, flagship_in,
     installer_written, listed_on, output, shipped, signed_as_built,
 };
-use crate::acceptance::login::BOUNDED_CONFIGURATION;
+use crate::acceptance::login::{BOUNDED_CONFIGURATION, SLEEPS};
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::{changed_in_its_project, looked_up_by_nobody};
 
@@ -190,7 +190,7 @@ impl Reference {
             }
             Self::Desktop => {
                 let file = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
-                    format!("{fixture}\ndesktop:\n  users: [ada]\n{operator_test}")
+                    format!("{fixture}\ndesktop:\n  users: [ada]\n{SLEEPS}{operator_test}")
                 });
                 looked_up_by_nobody(at);
                 file
