@@ -2,7 +2,7 @@
 
 //! The layers a helper confines itself by, before its work (decision 0139).
 //!
-//! [`confine`] lays all four, in the order each needs of the one before,
+//! [`confine`] lays all five, in the order each needs of the one before,
 //! and ends the helper where one cannot be laid: a helper never goes on to
 //! its work unconfined, whatever its caller does with an error.
 //!
@@ -12,17 +12,25 @@
 //!    started the helper -- so that an orphan, its parent gone, neither
 //!    waits nor computes for ever; the limits are set while the calls that
 //!    set them may still be made.
-//! 2. [`forbid_privileges`]: `no_new_privs`, which Landlock and an
+//! 2. [`drop_capabilities`]: every capability the helper was started with
+//!    taken out of its effective, permitted and inheritable sets -- the
+//!    ambient set with them -- and, where it may (`CAP_SETPCAP`), out of
+//!    its bounding set: a helper started by a privileged process, or as the
+//!    root of a user namespace, holds none. One started without any holds
+//!    none already, and its bounding set stays as the kernel leaves it to
+//!    a process without `CAP_SETPCAP`; past `no_new_privs` and its list of
+//!    system calls it runs no program that could regain one.
+//! 3. [`forbid_privileges`]: `no_new_privs`, which Landlock and an
 //!    unprivileged seccomp filter require, and the process made
 //!    undumpable, so that no other process of its user can trace it or read
 //!    its memory -- what it decoded, a password it was handed.
-//! 3. [`restrict_access`]: a Landlock domain that handles every right of
+//! 4. [`restrict_access`]: a Landlock domain that handles every right of
 //!    ABI 6 and grants none -- no file opened or made, no TCP port -- and
 //!    scopes abstract Unix sockets and signals to the domain. A kernel
 //!    below ABI 6 is refused, never confined by less. UDP, a Unix socket
 //!    by its path and a file's metadata are not Landlock's in ABI 6; the
 //!    seccomp list stops them.
-//! 4. [`restrict_system_calls`]: the helper's seccomp filter, last, so that
+//! 5. [`restrict_system_calls`]: the helper's seccomp filter, last, so that
 //!    the calls the layers before it make need not be on its list.
 //!
 //! Each layer is a function of its own, so that a breaker can lay all of
@@ -42,6 +50,7 @@ use atomos_journal::Priority;
 use atomos_syscall::landlock::{self, AccessFs, AccessNet, Handled, Scope};
 use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall::seccomp;
+use atomos_syscall::thread::{self, CapabilitySet, CapabilitySets};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
 
@@ -76,6 +85,9 @@ pub enum Error {
         #[source]
         source: Errno,
     },
+    /// A capability could not be dropped.
+    #[error("the helper's capabilities could not be dropped")]
+    Capabilities(#[source] Errno),
     /// `no_new_privs` could not be set.
     #[error("no_new_privs could not be set")]
     NoNewPrivileges(#[source] Errno),
@@ -222,7 +234,39 @@ fn bounded(resource: &'static str, bytes: u64) -> Result<(), Error> {
     }
 }
 
-/// The second layer: `no_new_privs` set for the thread, and the process
+/// The second layer: every capability dropped -- out of the bounding set
+/// where the helper holds `CAP_SETPCAP`, and out of its own three sets,
+/// the ambient set with them.
+///
+/// # Errors
+///
+/// [`Error::Capabilities`], with what the kernel answered.
+pub fn drop_capabilities() -> Result<(), Error> {
+    let held = thread::capabilities().map_err(Error::Capabilities)?;
+    if held.effective.contains(CapabilitySet::SETPCAP) {
+        (0..u64::BITS)
+            .try_for_each(out_of_bounds)
+            .map_err(Error::Capabilities)?;
+    }
+    let none = CapabilitySet::empty();
+    thread::set_capabilities(CapabilitySets {
+        effective: none,
+        permitted: none,
+        inheritable: none,
+    })
+    .map_err(Error::Capabilities)
+}
+
+/// Capability number `bit` taken out of the bounding set: past the last
+/// capability the kernel knows (`EINVAL`), there is none to take out.
+fn out_of_bounds(bit: u32) -> Result<(), Errno> {
+    match thread::remove_capability_from_bounding_set(CapabilitySet::from_bits_retain(1 << bit)) {
+        Err(Errno::INVAL) => Ok(()),
+        dropped => dropped,
+    }
+}
+
+/// The third layer: `no_new_privs` set for the thread, and the process
 /// made undumpable.
 ///
 /// # Errors
@@ -234,7 +278,7 @@ pub fn forbid_privileges() -> Result<(), Error> {
     process::set_dumpable(false).map_err(Error::Dumpable)
 }
 
-/// The third layer: a Landlock domain that handles every right of ABI 6
+/// The fourth layer: a Landlock domain that handles every right of ABI 6
 /// and grants none. Needs `no_new_privs`.
 ///
 /// # Errors
@@ -262,7 +306,7 @@ fn supported(abi: u32) -> Result<(), Error> {
     }
 }
 
-/// The fourth layer: the seccomp filter of `list`. Needs `no_new_privs`;
+/// The fifth layer: the seccomp filter of `list`. Needs `no_new_privs`;
 /// once it is installed, a call not on the list ends the process. A list
 /// that holds a call no helper may make is refused before anything is
 /// installed, however it was made: the project-wide rule holds where the
@@ -294,6 +338,7 @@ pub fn confine(confinement: &Confinement<'_>) {
 fn laid(confinement: &Confinement<'_>) -> Result<(), Error> {
     single_threaded()?;
     limit_resources(&confinement.limits)?;
+    drop_capabilities()?;
     forbid_privileges()?;
     restrict_access()?;
     restrict_system_calls(confinement.system_calls)
