@@ -49,8 +49,8 @@ struct Declares {
 }
 
 impl Module for Declares {
-    fn id(&self) -> &'static str {
-        "declares"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("declares")
     }
     fn cache_epoch(&self) -> u64 {
         1
@@ -64,7 +64,7 @@ impl Module for Declares {
         _: &atomos_modulekit::material::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         let step = Step::new(
-            "declares",
+            atomos_modulekit::module::ModuleId::new("declares"),
             "do what it says",
             atomos_modulekit::limit::Limit::minutes(1),
         );
@@ -76,7 +76,13 @@ impl Module for Declares {
         }])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
-        let tree = |source| atomos_modulekit::module::Error::tree("declares", "writing", source);
+        let tree = |source| {
+            atomos_modulekit::module::Error::tree(
+                atomos_modulekit::module::ModuleId::new("declares"),
+                "writing",
+                source,
+            )
+        };
         if matches!(self.does, Does::ReadsBeforeWriting) {
             let _ = build.image.read("/etc/deep/declared");
         }

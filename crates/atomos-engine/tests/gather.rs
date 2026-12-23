@@ -265,8 +265,8 @@ fn where_a_link_in_a_tree_points_is_part_of_what_the_tree_is() {
 struct AlsoReads(Need);
 
 impl Module for AlsoReads {
-    fn id(&self) -> &'static str {
-        "also-reads"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("also-reads")
     }
     fn cache_epoch(&self) -> u64 {
         1
@@ -277,7 +277,7 @@ impl Module for AlsoReads {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new(
-                "also-reads",
+                atomos_modulekit::module::ModuleId::new("also-reads"),
                 "place it again, differently",
                 atomos_modulekit::limit::Limit::minutes(1),
             )

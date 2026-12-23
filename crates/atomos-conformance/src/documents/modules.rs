@@ -5,9 +5,10 @@
 //! links to it.
 //!
 //! A module is a source of `crates/atomos-modules/src/` that declares its
-//! identifier, `pub const ID: &str = "<id>"`, read as the compiler reads it;
-//! a section is a heading of level two that says its name, read as
-//! `CommonMark` reads the page -- a line `## Summary` in a code fence is none.
+//! identifier, `pub const ID: ModuleId = ModuleId::new("<id>")`, read as the
+//! compiler reads it; a section is a heading of level two that says its
+//! name, read as `CommonMark` reads the page -- a line `## Summary` in a code
+//! fence is none.
 //! Every YAML block of those pages goes through the check step in the test
 //! suite (`crates/atomos-config/tests/documented.rs`), so an example cannot
 //! go stale; that is the tests', not this rule's.
@@ -61,7 +62,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/ssh.rs",
-                    "pub const ID: &str = \"ssh\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"ssh\");\n",
                 ),
                 (INDEX, "# Modules\n"),
             ],
@@ -72,7 +73,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/ssh.rs",
-                    "pub const ID: &str = \"ssh\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"ssh\");\n",
                 ),
                 (INDEX, "[ssh](ssh.rs)\n"),
                 ("docs/modules/ssh.md", PAGE),
@@ -84,11 +85,11 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/ssh.rs",
-                    "pub const ID: &str = \"ssh\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"ssh\");\n",
                 ),
                 (
                     "crates/atomos-modules/src/time.rs",
-                    "pub const ID: &str = \"time\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
                 ),
                 (INDEX, "[ssh](ssh.md) [time](time.md)\n"),
                 (
@@ -114,7 +115,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/ssh.rs",
-                    "pub const ID: &str = \"ssh\"",
+                    "pub const ID: ModuleId = ModuleId::new(\"ssh\")",
                 ),
                 (INDEX, ""),
             ],
@@ -126,7 +127,7 @@ pub(crate) const RULE: Rule = Rule {
         files: &[
             (
                 "crates/atomos-modules/src/ssh.rs",
-                "//! The module.\n\npub const ID: &str = \"ssh\";\n",
+                "//! The module.\n\npub const ID: ModuleId = ModuleId::new(\"ssh\");\n",
             ),
             ("crates/atomos-modules/src/lib.rs", "pub mod ssh;\n"),
             ("crates/atomos-modules/src/README.txt", "not Rust\n"),

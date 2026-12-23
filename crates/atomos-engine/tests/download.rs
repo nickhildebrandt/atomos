@@ -41,8 +41,8 @@ struct Geography {
 }
 
 impl Module for Geography {
-    fn id(&self) -> &'static str {
-        "geography"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("geography")
     }
 
     fn cache_epoch(&self) -> u64 {
@@ -59,21 +59,32 @@ impl Module for Geography {
         _: &atomos_modulekit::material::Generated,
     ) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
-            Step::new("geography", "Place the countries", Limit::minutes(1))
-                .reads_nothing()
-                .writes(Place::path(PLACED))
-                .downloading(self.wanted),
+            Step::new(
+                atomos_modulekit::module::ModuleId::new("geography"),
+                "Place the countries",
+                Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(Place::path(PLACED))
+            .downloading(self.wanted),
         ])
     }
 
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
-        let bytes = build
-            .downloaded(self.asks)
-            .map_err(|refusal| ModuleError::download("geography", self.asks, refusal))?;
-        build
-            .image
-            .write(PLACED, &bytes, 0o644)
-            .map_err(|source| ModuleError::tree("geography", "placing the countries", source))
+        let bytes = build.downloaded(self.asks).map_err(|refusal| {
+            ModuleError::download(
+                atomos_modulekit::module::ModuleId::new("geography"),
+                self.asks,
+                refusal,
+            )
+        })?;
+        build.image.write(PLACED, &bytes, 0o644).map_err(|source| {
+            ModuleError::tree(
+                atomos_modulekit::module::ModuleId::new("geography"),
+                "placing the countries",
+                source,
+            )
+        })
     }
 }
 
@@ -642,7 +653,7 @@ fn a_pinned_download_keys_its_step_and_a_plan_that_fetches_nothing_keys_it_unres
     assert_eq!(
         plan.downloads()
             .into_iter()
-            .map(|(wanted, planned)| (wanted.name, planned.module))
+            .map(|(wanted, planned)| (wanted.name, planned.module.word()))
             .collect::<Vec<_>>(),
         [("dbip-country-lite", "geography")]
     );
@@ -965,8 +976,8 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
 struct Wanting(Vec<Wanted>);
 
 impl Module for Wanting {
-    fn id(&self) -> &'static str {
-        "geography"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("geography")
     }
 
     fn cache_epoch(&self) -> u64 {
@@ -987,11 +998,15 @@ impl Module for Wanting {
             .iter()
             .zip(["Place the countries", "Place them again"])
             .map(|(wanted, summary)| {
-                Step::new("geography", summary, Limit::minutes(1))
-                    .reads_nothing()
-                    .writes(Place::path(PLACED))
-                    .with("summary", summary)
-                    .downloading(*wanted)
+                Step::new(
+                    atomos_modulekit::module::ModuleId::new("geography"),
+                    summary,
+                    Limit::minutes(1),
+                )
+                .reads_nothing()
+                .writes(Place::path(PLACED))
+                .with("summary", summary)
+                .downloading(*wanted)
             })
             .collect())
     }

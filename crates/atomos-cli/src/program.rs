@@ -16,12 +16,13 @@ use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
 use crate::command_line::arguments::{
-    Administrators, Cli, Command, InitArguments, Machine, Refusals, Secrets, ShellName, SshHosts,
-    TestArguments,
+    Administrators, Cli, Command, InitArguments, Machine, Modules, Refusals, Secrets, ShellName,
+    SshHosts, TestArguments,
 };
 use crate::{
     admin, approve, brake, build, cache, derived, dns, doctor, init, install, installer, journal,
-    lock, machine, publish, reading, recipes, restore, scan, ssh_hosts, testing, validate, vault,
+    lock, machine, module, publish, reading, recipes, restore, scan, ssh_hosts, testing, validate,
+    vault,
 };
 
 /// The command `cli` names, run, every word said through `output`: the
@@ -143,6 +144,10 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         },
         Command::Dns { what } => match what {
             Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
+        },
+        Command::Module { what } => match what {
+            Modules::List => module::list(output),
+            Modules::Show { name } => module::show(name, output),
         },
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")

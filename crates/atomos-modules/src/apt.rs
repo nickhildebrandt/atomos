@@ -84,7 +84,7 @@ use atomos_debian::status;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::packages::{Built, Chosen, Packages};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::{Dpkg, Refusal};
@@ -95,7 +95,7 @@ use crate::deb;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "apt";
+pub const ID: ModuleId = ModuleId::new("apt");
 
 /// Every component Debian has: the indexes of all four are read, so a
 /// package of any of them can be installed where the project consents to
@@ -1238,7 +1238,7 @@ const LAYING: &str = "root";
 pub struct Apt;
 
 impl Module for Apt {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 

@@ -157,7 +157,7 @@ mod tests {
                     .migrations()
                     .components()
                     .iter()
-                    .map(|component| (module.id(), component.name().to_string()))
+                    .map(|component| (module.id().word(), component.name().to_string()))
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -221,7 +221,8 @@ mod tests {
         // (Q-398): a unit two modules claimed would name either, and one a
         // module claimed by a name no unit has would name nothing.
         let registry = super::registry().expect("the modules");
-        let mut decided: std::collections::BTreeMap<&str, &str> = std::collections::BTreeMap::new();
+        let mut decided: std::collections::BTreeMap<&str, atomos_modulekit::module::ModuleId> =
+            std::collections::BTreeMap::new();
         for module in registry.ordered() {
             for unit in module.package_units() {
                 assert!(
@@ -243,7 +244,11 @@ mod tests {
             ("wpa_supplicant.service", "drivers"),
             ("zfs-zed.service", "storage"),
         ] {
-            assert_eq!(decided.get(unit), Some(&module), "{unit}");
+            assert_eq!(
+                decided.get(unit).map(|id| id.word()),
+                Some(module),
+                "{unit}"
+            );
         }
     }
 }

@@ -138,7 +138,7 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
     atomos_modules::identity::Identity
         .run(
             &Step::new(
-                "identity",
+                atomos_modules::identity::ID,
                 "say what this is",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -299,7 +299,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     let mut image = common::image();
     let Err(error) = atomos_modules::identity::Identity.run(
         &Step::new(
-            "identity",
+            atomos_modules::identity::ID,
             "say what this is",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
@@ -356,7 +356,7 @@ fn changing_how_it_reaches_its_machine_is_a_different_step() {
         let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, "identity")
+        plan::steps_of(&plan, atomos_modules::identity::ID)
             .first()
             .expect("the step")
             .key

@@ -84,7 +84,7 @@ use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use self::programs::{
@@ -101,7 +101,7 @@ use crate::systemd::{
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "backup";
+pub const ID: ModuleId = ModuleId::new("backup");
 
 /// What the endpoint answers with, what reaches another's, and what signs a
 /// snapshot and verifies a signature (`ssh-keygen -Y`).
@@ -143,7 +143,7 @@ fn pulled_at(days: u64) -> String {
 pub struct Backup;
 
 impl Module for Backup {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -155,7 +155,7 @@ impl Module for Backup {
         crate::epochs::installs(ID)
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID, account::ID]
     }
 
@@ -1132,7 +1132,7 @@ mod tests {
     /// said as `source`, and its interval as `every`.
     fn a_hub_s_step(every: &str, source: &str) -> Step {
         Step::new(
-            "backup",
+            super::ID,
             "pull the site's backups",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -1171,7 +1171,7 @@ mod tests {
     /// order said as `order`.
     fn a_machine_s_step(order: Option<(&str, &str)>) -> Step {
         let step = Step::new(
-            "backup",
+            super::ID,
             "snapshot the pools",
             atomos_modulekit::limit::Limit::minutes(1),
         )

@@ -303,8 +303,8 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     struct Impatient;
 
     impl Module for Impatient {
-        fn id(&self) -> &'static str {
-            "impatient"
+        fn id(&self) -> atomos_modulekit::module::ModuleId {
+            atomos_modulekit::module::ModuleId::new("impatient")
         }
         fn cache_epoch(&self) -> u64 {
             1
@@ -319,7 +319,7 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
         ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
             Ok(vec![
                 Step::new(
-                    "impatient",
+                    atomos_modulekit::module::ModuleId::new("impatient"),
                     "fix somebody else's unit",
                     atomos_modulekit::limit::Limit::minutes(1),
                 )
@@ -342,7 +342,11 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
                     0o644,
                 )
                 .map_err(|source| {
-                    atomos_modulekit::module::Error::tree("impatient", "editing a unit", source)
+                    atomos_modulekit::module::Error::tree(
+                        atomos_modulekit::module::ModuleId::new("impatient"),
+                        "editing a unit",
+                        source,
+                    )
                 })
         }
     }
