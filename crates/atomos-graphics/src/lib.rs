@@ -42,6 +42,7 @@
 #![warn(missing_docs)]
 
 mod age;
+mod cursor;
 mod display;
 mod dmabuf;
 mod error;
@@ -55,6 +56,7 @@ mod revision;
 mod shader;
 mod upload;
 
+pub use cursor::CursorBuffer;
 pub use display::Display;
 pub use dmabuf::{Dmabuf, DmabufPlane, Importer, MOST_PLANES};
 pub use error::{Error, Operation};

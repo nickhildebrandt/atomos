@@ -384,6 +384,26 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     );
 }
 
+#[test]
+fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
+    // Decision 0289, on a virtio GPU (`virtio-vga`), whose cursor plane the
+    // image's own kernel drives: the pointer moved over the bare background
+    // changes no picture of the screen -- the plane is on none, a frame
+    // would be -- and moved across a window, which gives it images of its
+    // own; the compositor, stopped and waited for until it ended, counts
+    // the moves it showed on the plane and never gave the plane up. The
+    // laptop's i915 is stage 3's (measurement 0200).
+    use acceptance::desktop::a_desktop_machine_showing;
+    use acceptance::pointer::the_pointer_moves_on_its_plane;
+
+    let at = workspace();
+    let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
+    the_pointer_moves_on_its_plane(&machine, port, &key);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
 // --- a kiosk ------------------------------------------------------------------
 
 #[test]

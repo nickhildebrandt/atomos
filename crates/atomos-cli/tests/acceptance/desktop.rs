@@ -49,6 +49,14 @@ pub(crate) const SLACK: u8 = 8;
 /// Answers the machine, booted, the port its SSH is forwarded to, and the
 /// key.
 pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
+    a_desktop_machine_showing(at, machine::Display::Vga)
+}
+
+/// [`a_desktop_machine`], its screen on `display`.
+pub(crate) fn a_desktop_machine_showing(
+    at: &Path,
+    display: machine::Display,
+) -> (Machine, u16, PathBuf) {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -75,6 +83,7 @@ pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
             &machine::Machine {
                 disks: vec![booted_from(&started_from(at))],
                 ports: vec![asked(at)],
+                display,
                 ..its_hardware(at, network)
             },
         )
@@ -766,11 +775,10 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
     }
 }
 
-/// Every app of the kit, started alone in the session by `ada`'s service
-/// manager, draws its window: the screen, once still, is held to the app's
-/// reference picture. The apps the session started are stopped first, so
-/// that each is alone on the screen.
-pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
+/// The apps the session started, each come up and then stopped by `ada`'s
+/// service manager: the screen, once still, is the compositor's background
+/// alone. Answers their units, in the order of the kit's apps.
+pub(crate) fn the_session_s_apps_stopped(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
     let units = the_session_s_apps_run(machine, port, key);
     as_ada(
         port,
@@ -784,6 +792,15 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
         "the screen is not the compositor's background alone: mostly {:?}",
         empty.commonest()
     );
+    units
+}
+
+/// Every app of the kit, started alone in the session by `ada`'s service
+/// manager, draws its window: the screen, once still, is held to the app's
+/// reference picture. The apps the session started are stopped first, so
+/// that each is alone on the screen.
+pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
+    let units = the_session_s_apps_stopped(machine, port, key);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
     for (app, unit) in atomos_config::schema::desktop::APPS.iter().zip(&units) {
         let started = Instant::now();
@@ -1175,7 +1192,7 @@ fn unmeasured(mut shown: Picture, name: &str) -> Picture {
 }
 
 /// The screen's size, as the compositor serves it ([`SERVING`]).
-const SCREEN: (u32, u32) = (1280, 800);
+pub(crate) const SCREEN: (u32, u32) = (1280, 800);
 
 /// An app as [`two_apps_arranged`] places it: started, then dragged by its
 /// header bar from `from` to `to` on the screen.

@@ -61,6 +61,10 @@ pub(crate) const fn write(number: libc::Ioctl, size: usize) -> libc::Ioctl {
 pub(crate) const GEM_CLOSE: libc::Ioctl = write(0x09, size_of::<GemClose>());
 /// `DRM_IOCTL_PRIME_FD_TO_HANDLE`.
 pub(crate) const PRIME_FD_TO_HANDLE: libc::Ioctl = read_write(0x2E, size_of::<PrimeHandle>());
+/// `DRM_IOCTL_GET_CAP`.
+pub(crate) const GET_CAP: libc::Ioctl = read_write(0x0C, size_of::<GetCap>());
+/// `DRM_IOCTL_CRTC_GET_SEQUENCE`.
+pub(crate) const CRTC_GET_SEQUENCE: libc::Ioctl = read_write(0x3B, size_of::<CrtcGetSequence>());
 /// `DRM_IOCTL_SET_CLIENT_CAP`.
 pub(crate) const SET_CLIENT_CAP: libc::Ioctl = write(0x0D, size_of::<SetClientCap>());
 /// `DRM_IOCTL_MODE_GETRESOURCES`.
@@ -327,6 +331,26 @@ pub(crate) struct PrimeHandle {
     pub(crate) handle: u32,
     pub(crate) flags: u32,
     pub(crate) fd: i32,
+}
+
+/// `struct drm_get_cap`: a capability of the device asked, and its value,
+/// which the kernel writes.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct GetCap {
+    pub(crate) capability: u64,
+    pub(crate) value: u64,
+}
+
+/// `struct drm_crtc_get_sequence`: a CRTC asked for its most recent
+/// vertical blank, whose number and time the kernel writes.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct CrtcGetSequence {
+    pub(crate) crtc_id: u32,
+    pub(crate) active: u32,
+    pub(crate) sequence: u64,
+    pub(crate) sequence_ns: i64,
 }
 
 /// A slice's length as the `__u32` count the kernel is told, or
@@ -811,6 +835,36 @@ pub(crate) fn prime_fd_to_handle(
         libc::ioctl(
             card.as_raw_fd(),
             PRIME_FD_TO_HANDLE,
+            std::ptr::from_mut(request),
+        )
+    })
+    .map(drop)
+}
+
+/// `ioctl(DRM_IOCTL_GET_CAP)`: the value of the capability `request`
+/// names, which the kernel writes into it.
+pub(crate) fn get_cap(card: BorrowedFd<'_>, request: &mut GetCap) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-4 -- a `struct drm_get_cap` of two integers,
+    // borrowed for the call and read after it; SC-7, the request it is
+    // defined with. Its descriptor is the caller's, borrowed for the call.
+    checked(unsafe { libc::ioctl(card.as_raw_fd(), GET_CAP, std::ptr::from_mut(request)) })
+        .map(drop)
+}
+
+/// `ioctl(DRM_IOCTL_CRTC_GET_SEQUENCE)`: the most recent vertical blank of
+/// the CRTC `request` names, its number and time, which the kernel writes
+/// into it.
+pub(crate) fn crtc_get_sequence(
+    card: BorrowedFd<'_>,
+    request: &mut CrtcGetSequence,
+) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-4 -- a `struct drm_crtc_get_sequence` of integers,
+    // borrowed for the call and read after it; SC-7, the request it is
+    // defined with. Its descriptor is the caller's, borrowed for the call.
+    checked(unsafe {
+        libc::ioctl(
+            card.as_raw_fd(),
+            CRTC_GET_SEQUENCE,
             std::ptr::from_mut(request),
         )
     })

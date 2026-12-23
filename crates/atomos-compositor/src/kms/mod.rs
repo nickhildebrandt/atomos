@@ -40,21 +40,28 @@
 //! node of the descriptor it is given, which libdrm looks for in
 //! `/dev/dri` (measured, the inputlag block's report): the render node is
 //! there, bound into the compositor's `/dev`; the card is not, and never
-//! needs to be. A GPU with no render node, or none the compositor can
-//! open, draws on the card's own open -- with the GPU's driver where Mesa
-//! has one for the card, in software otherwise --, and says which.
+//! needs to be. A GPU with no render node, none the compositor can open,
+//! or one Mesa draws on only in software -- a virtio GPU without virgl --
+//! draws on the card's own open -- with the GPU's driver where Mesa has
+//! one for the card, in software otherwise --, and says which.
 //!
-//! Not here yet (roadmap M22.9): the pointer on the cursor plane -- the
-//! plane is found and turned off, the pointer drawn in the scene -- the
-//! scale applied to the scene, a KMS thread, overlay planes, direct
-//! scanout and the secondary-GPU copy. The module only runs on a machine
-//! with a display, which no build machine has: the release tier measures
-//! it in the desktop machine's (`ci/coverage-machines.tsv`, roadmap
-//! M0.101), and it holds the device's requests alone -- every decision it
+//! The pointer is on each head's cursor plane where every head has one
+//! ([`cursor`]), and no frame draws it: each move is carried by the
+//! head's next frame where one is dispatched before the blank that
+//! latches it, and is a commit of that plane alone otherwise, at the
+//! latest point before that blank.
+//!
+//! Not here yet (roadmap M22.9): the scale applied to the scene, a KMS
+//! thread, overlay planes, direct scanout and the secondary-GPU copy. The
+//! module only runs on a machine with a display, which no build machine
+//! has: the release tier measures
+//! it in the desktop machine's, on QEMU's standard VGA and on a virtio GPU
+//! (`ci/coverage-machines.tsv`, roadmap M0.101), and it holds the device's requests alone -- every decision it
 //! acts on, which head is kept, which given up, which flip is whose, what
 //! a value of a commit is, what a head is called, is [`plan`]'s,
 //! [`udev`]'s and [`crate::monitor`]'s, tested there.
 
+pub mod cursor;
 pub mod plan;
 pub mod udev;
 
@@ -180,11 +187,33 @@ struct Running {
     /// which its event carries back.
     flipping: Option<(u64, Scanout)>,
     target: GbmTarget,
+    /// Its cursor plane, where it has one that scans ARGB8888.
+    cursor: Option<cursor::Plane>,
     /// What its frames draw: only what changed since its back buffer's.
     composer: Composer,
     plan: plan::Head,
     mode: Mode,
     head: Head,
+}
+
+impl Running {
+    /// A head new on the device, nothing shown yet: drawn on `target`, its
+    /// frames checked where `checking`; its cursor plane is made when its
+    /// mode is set ([`Kms::prepare_cursors`]).
+    fn new(target: GbmTarget, plan: plan::Head, mode: Mode, head: Head, checking: bool) -> Self {
+        let mut composer = Composer::new(target.size());
+        composer.set_checking(checking);
+        Self {
+            shown: None,
+            flipping: None,
+            target,
+            cursor: None,
+            composer,
+            plan,
+            mode,
+            head,
+        }
+    }
 }
 
 /// The device's objects, by the places the plan names them by, and their
@@ -195,6 +224,8 @@ struct Objects {
     connectors: Vec<ConnectorId>,
     planes: Vec<PlaneId>,
     modes: Vec<Vec<Mode>>,
+    /// Whether each plane scans ARGB8888, which a cursor plane blends.
+    argb: Vec<bool>,
     properties: HashMap<Object, HashMap<String, PropertyId>>,
 }
 
@@ -345,6 +376,9 @@ impl Reader<'_> {
             current: found.crtc().and_then(|crtc| self.place_of(crtc)),
         });
         self.objects.planes.push(plane);
+        self.objects
+            .argb
+            .push(found.formats().contains(&cursor::ARGB8888));
         self.keep(Object::Plane(index), properties);
         Ok(())
     }
@@ -390,6 +424,8 @@ pub struct Kms {
     /// says it was kept.
     numbered: u64,
     said: Vec<(Priority, String)>,
+    /// The pointer's image for the cursor planes, and its moves measured.
+    pointer: cursor::Pointer,
     number: DeviceNumber,
     uevents: OwnedFd,
     card: File,
@@ -410,10 +446,14 @@ impl Kms {
             .map_err(refused("list every plane"))?;
         drm::set_client_capability(&card, ClientCapability::Atomic)
             .map_err(refused("speak atomic mode setting"))?;
+        // A virtual GPU lists its cursor plane to a client that sets the
+        // plane's hotspot ([`cursor`]); every other driver refuses this,
+        // and lists its cursor planes without it.
+        let _virtual = drm::set_client_capability(&card, ClientCapability::CursorPlaneHotspot);
         let uevents = udev::open(udev::DRM).map_err(refused("be watched for hot plugs"))?;
         let mut said = Vec::new();
         let renderer = match render_node(path) {
-            Some((path, node)) => match renderer_on(node) {
+            Some((path, node)) => match on_the_render_node(node) {
                 Ok(renderer) => {
                     said.push((
                         Priority::Info,
@@ -444,6 +484,7 @@ impl Kms {
                 ),
             ));
         }
+        let (cursor_width, cursor_height) = cursor::plane_size(&card);
         let mut kms = Self {
             heads: Vec::new(),
             retired: Vec::new(),
@@ -455,6 +496,7 @@ impl Kms {
             heads_changed: false,
             numbered: 0,
             said,
+            pointer: cursor::Pointer::new(cursor_width, cursor_height),
             number,
             uevents,
             card,
@@ -547,17 +589,7 @@ impl Kms {
                         Priority::Info,
                         plan::introduction(&head, connector.built_in),
                     ));
-                    let mut composer = Composer::new(target.size());
-                    composer.set_checking(self.checking);
-                    running.push(Running {
-                        shown: None,
-                        flipping: None,
-                        target,
-                        composer,
-                        plan: planned,
-                        mode,
-                        head,
-                    });
+                    running.push(Running::new(target, planned, mode, head, self.checking));
                 }
                 (Carried::New(_), None) => {}
             }
@@ -703,6 +735,7 @@ impl Kms {
             self.heads_changed = true;
         }
         self.standing = Standing::Set;
+        self.prepare_cursors();
         for retired in std::mem::take(&mut self.retired) {
             self.drop_head(retired);
         }
@@ -756,6 +789,17 @@ impl Kms {
         for scanout in [running.shown, flipping].into_iter().flatten() {
             let _freed = drm::remove_framebuffer(&self.card, scanout.framebuffer);
         }
+    }
+
+    /// Commits `set` for the next vertical blank, as the commit numbered
+    /// `number`, whose event says when it was shown.
+    fn commit_frame(&self, set: &[plan::Assignment], number: u64) -> Result<(), session::Error> {
+        self.request(set, &[])
+            .map_err(session::Error::from)
+            .and_then(|request| {
+                drm::atomic_commit(&self.card, &request, Commit::Flip(number))
+                    .map_err(|source| refusal("flip a page", source))
+            })
     }
 
     /// `scanout` is on the head at `index` now: the one before it is freed.
@@ -833,13 +877,9 @@ impl Screen for Kms {
             },
         ));
         let primary = self.heads[head].plan.primary;
-        let committed = self
-            .request(&plan::flip(head, primary), &[])
-            .map_err(session::Error::from)
-            .and_then(|request| {
-                drm::atomic_commit(&self.card, &request, Commit::Flip(number))
-                    .map_err(|source| refusal("flip a page", source))
-            });
+        // The pointer's plane goes with the frame where it changed: one
+        // commit for both.
+        let committed = self.commit_with_cursor(head, number, &plan::flip(head, primary));
         if let Err(error) = committed {
             if let Some((_, dropped)) = self.heads[head].flipping.take() {
                 let _freed = drm::remove_framebuffer(&self.card, dropped.framebuffer);
@@ -876,12 +916,17 @@ impl Screen for Kms {
             .map_or(Check::Off, |running| running.composer.check())
     }
 
+    /// A head waits for a flip of its frame or of its cursor plane alone:
+    /// the CRTC takes one commit at a vertical blank.
     fn is_busy(&self, head: usize) -> bool {
         self.standing == Standing::Away
-            || self
-                .heads
-                .get(head)
-                .is_none_or(|running| running.flipping.is_some())
+            || self.heads.get(head).is_none_or(|running| {
+                running.flipping.is_some()
+                    || running
+                        .cursor
+                        .as_ref()
+                        .is_some_and(cursor::Plane::is_flipping)
+            })
     }
 
     /// The session left the front, or came back to it: while it is away
@@ -914,6 +959,8 @@ impl Screen for Kms {
                 .map(|running| running.flipping.as_ref().map(|&(number, _)| number))
                 .collect();
             let Some(index) = plan::flipped(&waiting, flip.number()) else {
+                // A commit of a cursor plane alone, which shows no frame.
+                let _moved = self.cursor_flip(flip.number(), flip.time_us());
                 continue;
             };
             flips.push((
@@ -928,6 +975,7 @@ impl Screen for Kms {
                 .take()
                 .map(|(_, scanout)| scanout);
             self.retire(index, done);
+            self.cursor_latched(index, flip.number(), flip.time_us());
         }
         Ok(flips)
     }
@@ -940,6 +988,31 @@ impl Screen for Kms {
 
     fn take_said(&mut self) -> Vec<(Priority, String)> {
         std::mem::take(&mut self.said)
+    }
+
+    fn place_cursor(
+        &mut self,
+        desktop: &mut Desktop,
+        areas: &[Rectangle<Logical>],
+        input_us: Option<i64>,
+    ) -> bool {
+        Self::place_cursor(self, desktop, areas, input_us)
+    }
+
+    fn cursor_deadline(&self) -> Option<i64> {
+        Self::cursor_deadline(self)
+    }
+
+    fn commit_cursors(
+        &mut self,
+        now_us: i64,
+        frames: &[Option<i64>],
+    ) -> Result<bool, session::Error> {
+        Self::commit_cursors(self, now_us, frames)
+    }
+
+    fn take_cursor_measures(&mut self) -> Vec<(i64, i64)> {
+        Self::take_cursor_measures(self)
     }
 
     fn take_heads_changed(&mut self) -> bool {
@@ -1024,12 +1097,31 @@ fn framebuffer_of(
     } else {
         None
     };
+    framebuffer_of_imported(
+        card,
+        imported,
+        Buffer {
+            handle: buffer.handle(),
+            width: buffer.width(),
+            height: buffer.height(),
+            format: buffer.format() as u32,
+            pitch: buffer.stride(),
+        },
+    )
+}
+
+/// A KMS framebuffer of `buffer`: of the handle `imported` the card's open
+/// has for it where it was shared with that open, of its own handle
+/// otherwise ([`framebuffer_of`]); an imported handle is given back once
+/// the framebuffer holds the buffer.
+fn framebuffer_of_imported(
+    card: &File,
+    imported: Option<u32>,
+    buffer: Buffer,
+) -> Result<FramebufferId, Error> {
     let scanned = Buffer {
-        handle: imported.unwrap_or_else(|| buffer.handle()),
-        width: buffer.width(),
-        height: buffer.height(),
-        format: buffer.format() as u32,
-        pitch: buffer.stride(),
+        handle: imported.unwrap_or(buffer.handle),
+        ..buffer
     };
     let made = drm::add_framebuffer(card, &scanned).map_err(refused("make a framebuffer"));
     if let Some(handle) = imported {
@@ -1075,6 +1167,18 @@ fn render_name(names: impl Iterator<Item = String>) -> Option<String> {
 fn renderer_on(node: OwnedFd) -> Result<Renderer, Error> {
     let display = Display::gbm(node)?;
     Ok(Renderer::new(&display)?)
+}
+
+/// A renderer on a GPU's render node, `node`, where Mesa draws there with
+/// the GPU: its software rasteriser draws only into a card's dumb buffers
+/// ([`atomos_graphics::Error::SoftwareOnRenderNode`]) -- a virtio GPU
+/// without virgl has a render node and nothing to draw with on it.
+fn on_the_render_node(node: OwnedFd) -> Result<Renderer, Error> {
+    let renderer = renderer_on(node)?;
+    if renderer.is_software() {
+        return Err(atomos_graphics::Error::SoftwareOnRenderNode.into());
+    }
+    Ok(renderer)
 }
 
 /// A renderer on the card's own open: for a GPU with no render node the

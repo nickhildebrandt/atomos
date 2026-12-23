@@ -3,10 +3,11 @@
 //! One frame of the desktop as the scene's elements: every window's
 //! surfaces bottom to top, the popups, the overview's colours, the place a
 //! dragged window would go and a capture's flash, and the pointer's image
-//! last -- what Mutter's stage paints, with its cursor drawn by the GPU --
-//! over the background. What of them a frame draws is the scene's to find
-//! ([`crate::scene`]): only what changed since the frame its buffer holds,
-//! and nothing hidden under an opaque window. A capture draws the same
+//! last -- what Mutter's stage paints, with its cursor drawn by the GPU
+//! where no cursor plane shows it -- over the background. What of them a
+//! frame draws is the scene's to find ([`crate::scene`]): only what
+//! changed since the frame its buffer holds, and nothing hidden under an
+//! opaque window. A capture draws the same
 //! elements but the flash, whole ([`crate::capture`]). Effects and shadows
 //! come with the shell (`docs/desktop/ports/compositor.md`).
 
@@ -27,7 +28,8 @@ pub const BACKGROUND: Colour = Colour {
 
 /// The elements of `area` of `desktop`'s logical space on an output of
 /// `size` -- whose top left corner `area`'s is -- bottom to top: its
-/// windows, a capture's flash over them where one shows, and the pointer.
+/// windows, a capture's flash over them where one shows, and the pointer,
+/// where the screen's cursor planes do not show it.
 #[must_use]
 pub fn elements(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<Element<'_>> {
     let mut elements = windows(desktop, size, area);
@@ -38,7 +40,9 @@ pub fn elements(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<
             Rect::of(size),
         ));
     }
-    elements.extend(cursor(desktop, size, area));
+    if !desktop.is_cursor_on_planes() {
+        elements.extend(cursor(desktop, size, area));
+    }
     elements
 }
 

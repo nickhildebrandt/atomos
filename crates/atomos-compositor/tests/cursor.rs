@@ -1,0 +1,473 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A session on a screen whose cursor planes show the pointer
+//! (desktop-quality FL-8, roadmap M22.9): a move is put on the planes with
+//! its input's time and draws no frame, nor is the pointer drawn into
+//! one; a screen without planes, or one that gives them up, has the
+//! pointer drawn into the frames, as does a commit that finds them given
+//! up; the session tells the planes each head's next frame, wakes for a
+//! plane's commit, counts and says the moves the planes showed, leaves the
+//! front where the device is another session's, says a move that failed,
+//! and places the pointer anew on heads laid out anew. The planes' own
+//! commits are the KMS screen's (`kms::cursor`, its
+//! decisions tested in `kms::cursor::plan`), on the hardware.
+
+mod common;
+
+use atomos_compositor::desktop::Desktop;
+use atomos_compositor::headless::Headless;
+use atomos_compositor::input::Event;
+use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
+use atomos_compositor::time::now_us;
+use atomos_wayland::geometry::{Logical, Rectangle};
+
+use common::keyboard::us;
+use common::world::{HEIGHT, WIDTH, World, pixel, whole};
+
+/// The windows' colours, ARGB, and as the screen reads them back, RGBA.
+const RED: u32 = 0xffff_0000;
+const GREEN: u32 = 0xff00_ff00;
+const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
+const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
+
+/// What a commit of the planes does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Committing {
+    /// It is made.
+    Made,
+    /// The device refuses it for want of DRM's master.
+    Away,
+    /// The device fails.
+    Failing,
+}
+
+/// A headless screen with cursor planes that take the pointer where
+/// `takes`, and say they were given up where `given_up`; it records what
+/// the session asks of them, and hands it `due` and `measures`.
+#[derive(Debug)]
+struct Planes {
+    inner: Headless,
+    takes: bool,
+    given_up: bool,
+    committing: Committing,
+    /// Each placing asked: the heads' areas, and the moving input's time.
+    placed: Vec<(Vec<Rectangle<Logical>>, Option<i64>)>,
+    /// Each image read for the planes, as the KMS screen reads one where
+    /// the desktop says it changed: its size, or none.
+    images: Vec<Option<(i32, i32)>>,
+    /// Each time the planes were asked to commit: when each head's next
+    /// frame is dispatched.
+    frames: Vec<Vec<Option<i64>>>,
+    due: Option<i64>,
+    measures: Vec<(i64, i64)>,
+    /// The frames drawn.
+    drawn: usize,
+    /// What the session said of its being in front.
+    active: Vec<bool>,
+    /// Whether the next rescan says the heads changed.
+    replugged: bool,
+}
+
+impl Planes {
+    fn new(takes: bool) -> Self {
+        Self {
+            inner: Headless::new(
+                atomos_graphics::Size {
+                    width: WIDTH,
+                    height: HEIGHT,
+                },
+                60_000,
+                now_us().expect("the clock"),
+            )
+            .expect("a headless screen"),
+            takes,
+            given_up: false,
+            committing: Committing::Made,
+            placed: Vec::new(),
+            images: Vec::new(),
+            frames: Vec::new(),
+            due: None,
+            measures: Vec::new(),
+            drawn: 0,
+            active: Vec::new(),
+            replugged: false,
+        }
+    }
+}
+
+impl Screen for Planes {
+    fn heads(&self) -> Vec<Head> {
+        self.inner.heads()
+    }
+
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.inner.renderer()
+    }
+
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+        interval_us: i64,
+    ) -> Result<Rendered, Error> {
+        self.drawn += 1;
+        self.inner.render(head, desktop, area, interval_us)
+    }
+
+    fn set_active(&mut self, active: bool) {
+        self.active.push(active);
+    }
+
+    fn rescan(&mut self) -> Result<bool, Error> {
+        Ok(std::mem::take(&mut self.replugged))
+    }
+
+    fn place_cursor(
+        &mut self,
+        desktop: &mut Desktop,
+        areas: &[Rectangle<Logical>],
+        input_us: Option<i64>,
+    ) -> bool {
+        self.placed.push((areas.to_vec(), input_us));
+        if self.takes && !self.given_up && desktop.take_cursor_image_changed() {
+            desktop.upload_cursor(self.inner.renderer());
+            self.images.push(
+                desktop
+                    .cursor_image()
+                    .map(|(_, size, _)| (size.width, size.height)),
+            );
+        }
+        self.takes && !self.given_up
+    }
+
+    fn cursor_deadline(&self) -> Option<i64> {
+        self.due
+    }
+
+    fn commit_cursors(&mut self, _now_us: i64, frames: &[Option<i64>]) -> Result<bool, Error> {
+        self.frames.push(frames.to_vec());
+        match self.committing {
+            Committing::Made => Ok(self.takes && !self.given_up),
+            Committing::Away => Err(Error::Away),
+            Committing::Failing => Err(Error::Io(std::io::Error::other("the card is gone"))),
+        }
+    }
+
+    fn take_cursor_measures(&mut self) -> Vec<(i64, i64)> {
+        std::mem::take(&mut self.measures)
+    }
+}
+
+/// A world on a screen of planes that take the pointer where `takes`,
+/// every frame the start asked for drawn.
+fn planes(takes: bool) -> World<Planes> {
+    let mut world =
+        World::serving(Session::new(Planes::new(takes), us(), None).expect("a session"));
+    settle(&mut world);
+    world
+}
+
+/// Pumps until the session has nothing to do but what is ahead.
+fn settle(world: &mut World<Planes>) {
+    for _ in 0..50 {
+        world.pump();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+/// A move of the pointer by `dx`, `dy`, its input at `time_us`.
+fn moved(world: &mut World<Planes>, time_us: i64, dx: f64, dy: f64) {
+    world.input(Event::Motion { time_us, dx, dy });
+    settle(world);
+}
+
+#[test]
+fn a_move_the_planes_show_is_placed_with_its_input_s_time_and_draws_no_frame() {
+    let mut world = planes(true);
+    assert!(world.session.desktop().is_cursor_on_planes());
+    let drawn = world.session.screen().drawn;
+    moved(&mut world, 4_321, 10.0, 5.0);
+    let screen = world.session.screen();
+    assert_eq!(
+        screen.placed.last(),
+        Some(&(vec![whole()], Some(4_321))),
+        "placed on the head's area, with the input's time"
+    );
+    assert_eq!(screen.drawn, drawn, "no frame drawn for a move");
+    assert_eq!(
+        screen.frames.last().map(Vec::len),
+        Some(1),
+        "the planes asked to commit, told the one head's next frame"
+    );
+    assert!(!world.session.desktop().is_damaged());
+    // A placing that is no input's: an absolute pointer's is its time too.
+    world.input(Event::Position {
+        time_us: 9_876,
+        x: 30.0,
+        y: 40.0,
+    });
+    assert_eq!(
+        world.session.screen().placed.last().map(|placed| placed.1),
+        Some(Some(9_876))
+    );
+    // A key moves nothing: nothing placed.
+    let placings = world.session.screen().placed.len();
+    world.key(30, true);
+    world.key(30, false);
+    assert_eq!(world.session.screen().placed.len(), placings);
+}
+
+#[test]
+fn without_planes_a_move_is_drawn_into_a_frame() {
+    let mut world = planes(false);
+    assert!(!world.session.desktop().is_cursor_on_planes());
+    let drawn = world.session.screen().drawn;
+    moved(&mut world, 1, 10.0, 5.0);
+    assert!(
+        world.session.screen().drawn > drawn,
+        "the move drawn into a frame"
+    );
+}
+
+#[test]
+fn the_pointer_the_planes_show_is_drawn_into_no_frame() {
+    // A client's green cursor over its red window: drawn into the frames
+    // without planes, and not with them.
+    for (takes, expected) in [(false, GREEN_READ), (true, RED_READ)] {
+        let mut world = planes(takes);
+        let (_seat, _keyboard, pointer) = world.seat();
+        let _window = world.shown(200, 160, RED);
+        world.input(Event::Position {
+            time_us: 1,
+            x: 100.0,
+            y: 100.0,
+        });
+        settle(&mut world);
+        let serial = world.told.entered.expect("the pointer entered");
+        let cursor = world.bare();
+        pointer.set_cursor(serial, Some(&cursor), 0, 0);
+        world.show(&cursor, 4, 4, GREEN);
+        world.input(Event::Motion {
+            time_us: 2,
+            dx: 1.0,
+            dy: 1.0,
+        });
+        settle(&mut world);
+        // Something else drawn, so that a frame is drawn whole enough.
+        world.session.desktop_mut().redraw();
+        settle(&mut world);
+        let read = world
+            .session
+            .screen()
+            .inner
+            .read()
+            .expect("the screen read back");
+        assert_eq!(pixel(&read, WIDTH, 102, 102), expected, "planes: {takes}");
+    }
+}
+
+#[test]
+fn the_pointer_goes_back_into_the_frames_where_the_screen_gives_its_planes_up() {
+    let mut world = planes(true);
+    world.session.screen().given_up = true;
+    let drawn = world.session.screen().drawn;
+    moved(&mut world, 7, 3.0, 0.0);
+    assert!(!world.session.desktop().is_cursor_on_planes());
+    assert!(
+        world.session.screen().drawn > drawn,
+        "the frames draw the pointer again"
+    );
+}
+
+#[test]
+fn a_cursor_plane_s_commit_ahead_wakes_the_session() {
+    let mut world = planes(true);
+    let due = now_us().expect("the clock") + 5_000_000;
+    world.session.screen().due = Some(due);
+    assert_eq!(world.session.deadline(), Some(due));
+    world.session.screen().due = None;
+    assert_eq!(world.session.deadline(), None, "nothing ahead");
+}
+
+#[test]
+fn the_moves_the_planes_showed_are_counted_and_said() {
+    let mut world = planes(true);
+    world.session.screen().measures = vec![(150, 9_000), (200, 16_000)];
+    settle(&mut world);
+    assert_eq!(world.session.statistics().pointer_moves(), 2);
+    assert!(
+        world
+            .session
+            .statistics()
+            .said()
+            .contains("the pointer on its plane: 2 moves shown"),
+        "{}",
+        world.session.statistics().said()
+    );
+}
+
+#[test]
+fn a_move_refused_for_want_of_drm_s_master_leaves_the_front() {
+    let mut world = planes(true);
+    world.session.screen().committing = Committing::Away;
+    settle(&mut world);
+    assert_eq!(world.session.screen().active.last(), Some(&false));
+}
+
+#[test]
+fn a_move_the_device_fails_is_said_and_the_session_goes_on() {
+    let mut world = planes(true);
+    let _said = world.session.take_said();
+    world.session.screen().committing = Committing::Failing;
+    settle(&mut world);
+    let said = world.session.take_said();
+    assert!(
+        said.iter()
+            .any(|(_, line)| line == "the pointer could not be moved: the display's file descriptor failed: the card is gone"),
+        "{said:?}"
+    );
+    assert!(world.session.screen().active.is_empty(), "still in front");
+}
+
+#[test]
+fn heads_laid_out_anew_have_the_pointer_placed_on_them() {
+    let mut world = planes(true);
+    let placings = world.session.screen().placed.len();
+    world.session.screen().replugged = true;
+    world
+        .session
+        .hotplugged(now_us().expect("the clock"))
+        .expect("read again");
+    let screen = world.session.screen();
+    assert_eq!(screen.placed.len(), placings + 1);
+    assert_eq!(screen.placed.last(), Some(&(vec![whole()], None)));
+}
+
+#[test]
+fn the_pointer_s_image_is_had_before_a_pointer_is_used_and_none_while_hidden() {
+    // A headless screen, which has no planes: the image a plane would draw
+    // ahead of the first move.
+    let mut world = World::new(60_000);
+    world.pump();
+    let desktop = world.session.desktop();
+    assert!(desktop.cursor().is_none(), "no pointer used yet");
+    let (_, size, hotspot) = desktop.cursor_image().expect("the theme's image");
+    assert!(size.width > 0 && size.height > 0);
+    let (_seat, _keyboard, pointer) = world.seat();
+    let _window = world.shown(200, 160, RED);
+    world.point(100.0, 100.0);
+    let (_, place) = world.session.desktop().cursor().expect("shown once used");
+    assert_eq!(place.size, size, "the same image, placed");
+    assert_eq!(
+        (place.location.x + hotspot.x, place.location.y + hotspot.y),
+        (100, 100),
+        "its hotspot where the pointer points"
+    );
+    let serial = world.told.entered.expect("the pointer entered");
+    // A client's own cursor surface: its image, at its size.
+    let cursor = world.bare();
+    pointer.set_cursor(serial, Some(&cursor), 1, 2);
+    world.show(&cursor, 4, 6, GREEN);
+    world.pump();
+    let (_, size, hotspot) = world
+        .session
+        .desktop()
+        .cursor_image()
+        .expect("the client's image");
+    assert_eq!((size.width, size.height), (4, 6));
+    assert_eq!((hotspot.x, hotspot.y), (1, 2), "the hotspot the client set");
+    pointer.set_cursor(serial, None, 0, 0);
+    world.pump();
+    assert!(world.session.desktop().cursor_image().is_none(), "hidden");
+}
+
+#[test]
+fn a_screen_that_gives_its_planes_up_at_a_commit_has_the_pointer_drawn_again() {
+    let mut world = planes(true);
+    assert!(world.session.desktop().is_cursor_on_planes());
+    let drawn = world.session.screen().drawn;
+    // No move: the commit itself finds the planes given up.
+    world.session.screen().given_up = true;
+    settle(&mut world);
+    assert!(!world.session.desktop().is_cursor_on_planes());
+    assert!(
+        world.session.screen().drawn > drawn,
+        "a frame draws the pointer"
+    );
+}
+
+/// Hands the session what the client sent and reads what it answered,
+/// drawing no frame: what happens between frames.
+fn between_frames(world: &mut World<Planes>) {
+    world.connection.flush().expect("the requests sent");
+    world
+        .session
+        .dispatch_clients(now_us().expect("the clock"))
+        .expect("the clients read");
+    for _ in 0..50 {
+        if let Some(guard) = world.connection.prepare_read() {
+            // Nothing to read is not an error here.
+            let _read = guard.read();
+        }
+        world
+            .queue
+            .dispatch_pending(&mut world.told)
+            .expect("the events read");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+#[test]
+fn a_move_reads_no_image_and_a_new_image_is_read_alone_between_frames() {
+    let mut world = planes(true);
+    let (_seat, _keyboard, pointer) = world.seat();
+    let window = world.shown(200, 160, RED);
+    world.input(Event::Position {
+        time_us: 1,
+        x: 100.0,
+        y: 100.0,
+    });
+    settle(&mut world);
+    let serial = world.told.entered.expect("the pointer entered");
+    let cursor = world.bare();
+    pointer.set_cursor(serial, Some(&cursor), 0, 0);
+    settle(&mut world);
+    // A move: the image is the one read.
+    let reads = world.session.screen().images.len();
+    moved(&mut world, 9, 3.0, 2.0);
+    assert_eq!(
+        world.session.screen().images.len(),
+        reads,
+        "a move reads none"
+    );
+    // The window draws anew and the cursor surface commits its image,
+    // before any frame: the image is read at once, the window's buffer
+    // alone left to the frame.
+    let released = world.told.released;
+    let drawn = world.buffer(200, 160, GREEN);
+    window.surface.attach(Some(&drawn), 0, 0);
+    window.surface.damage_buffer(0, 0, 200, 160);
+    window.surface.commit();
+    let image = world.buffer(4, 6, GREEN);
+    cursor.attach(Some(&image), 0, 0);
+    cursor.damage_buffer(0, 0, 4, 6);
+    cursor.commit();
+    between_frames(&mut world);
+    assert_eq!(
+        world.session.screen().images.last(),
+        Some(&Some((4, 6))),
+        "the new image read"
+    );
+    assert_eq!(
+        world.told.released,
+        released + 1,
+        "the cursor's buffer alone"
+    );
+    settle(&mut world);
+    assert_eq!(
+        world.told.released,
+        released + 2,
+        "the window's buffer at its frame"
+    );
+}

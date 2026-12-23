@@ -285,6 +285,9 @@ pub struct Desktop {
     callbacks: Vec<WlCallback>,
     held: HashMap<Option<ClientId>, usize>,
     damaged: bool,
+    /// Where the pointer's image shows, and whether it moved since the
+    /// session last put it there.
+    placing: pointer::Placing,
     rows: Vec<u8>,
     said: Vec<(Priority, String)>,
     /// The windows by their surfaces, most recently focused first: Mutter's
@@ -465,6 +468,7 @@ impl Desktop {
             callbacks: Vec::new(),
             held: HashMap::new(),
             damaged: true,
+            placing: pointer::Placing::default(),
             rows: Vec::new(),
             said,
             recent: Vec::new(),
@@ -556,6 +560,58 @@ impl Desktop {
         self.damaged = true;
     }
 
+    /// Whether the screen's cursor planes show the pointer: a frame then
+    /// draws none ([`crate::paint::elements`]).
+    #[must_use]
+    pub const fn is_cursor_on_planes(&self) -> bool {
+        self.placing.on_planes
+    }
+
+    /// The pointer shown on the screen's cursor planes, or drawn into the
+    /// frames: a change between the two redraws where the pointer was and
+    /// is.
+    pub fn set_cursor_on_planes(&mut self, on: bool) {
+        if self.placing.on_planes != on {
+            self.placing.on_planes = on;
+            self.damaged = true;
+        }
+    }
+
+    /// Whether the pointer moved, or its image changed, since the last
+    /// call: the session puts it where it shows then.
+    pub fn take_cursor_changed(&mut self) -> bool {
+        mem::take(&mut self.placing.changed)
+    }
+
+    /// The pointer to be put where it shows again, as when the outputs
+    /// were laid out anew.
+    pub fn mark_cursor_changed(&mut self) {
+        self.placing.changed = true;
+    }
+
+    /// The pointer moved or its image changed: put where it shows by the
+    /// session, and where the frames draw it, the screen damaged.
+    pub(super) fn cursor_moved(&mut self) {
+        self.placing.changed = true;
+        if !self.placing.on_planes {
+            self.damaged = true;
+        }
+    }
+
+    /// The pointer's image changed -- another shown, or its surface
+    /// committed --: read again by a screen that shows it on its planes
+    /// ([`Desktop::upload_cursor`]), and put where it shows.
+    pub(super) fn cursor_image_changed(&mut self) {
+        self.placing.image_changed = true;
+        self.cursor_moved();
+    }
+
+    /// Whether the pointer's image changed since the last call: a move
+    /// alone changes none.
+    pub fn take_cursor_image_changed(&mut self) -> bool {
+        mem::take(&mut self.placing.image_changed)
+    }
+
     /// A capture's flash over the scene, its area and its colour: what the
     /// frame draws over the windows and under the pointer.
     #[must_use]
@@ -641,10 +697,33 @@ impl Desktop {
     /// holds. A buffer that cannot be read leaves the surface's old
     /// pixels, and is said.
     pub fn upload(&mut self, renderer: &mut Renderer) {
-        let mut rows = mem::take(&mut self.rows);
         // Only what a frame shows is read: a surface of no window, or of a
         // window not placed, keeps its buffer until it is.
         let shown = self.shown_surfaces();
+        self.upload_surfaces(renderer, shown);
+        // While the overview opens or leaves, every frame is a new one.
+        self.damaged = self.overview_moving();
+    }
+
+    /// Reads the pointer's image alone, as [`Desktop::upload`] reads it --
+    /// the theme's, or its surface's buffer committed since -- for a screen
+    /// that shows it on its cursor planes between frames: every window's
+    /// buffer waits for the next frame.
+    pub fn upload_cursor(&mut self, renderer: &mut Renderer) {
+        let shown: Vec<ObjectId> = self
+            .pointer
+            .cursor_surface()
+            .into_iter()
+            .flat_map(|surface| surface_tree(&surface))
+            .map(|(surface, _)| surface.id())
+            .collect();
+        self.upload_surfaces(renderer, shown);
+    }
+
+    /// Reads the buffers the surfaces `shown` committed since they were
+    /// last read, and the pointer's theme image.
+    fn upload_surfaces(&mut self, renderer: &mut Renderer, shown: Vec<ObjectId>) {
+        let mut rows = mem::take(&mut self.rows);
         self.pointer.upload_image(renderer, &mut self.said);
         let mut held: HashMap<Option<ClientId>, u64> = HashMap::new();
         for content in self.contents.values() {
@@ -699,8 +778,6 @@ impl Desktop {
         rows.clear();
         rows.shrink_to(KEPT_ROWS);
         self.rows = rows;
-        // While the overview opens or leaves, every frame is a new one.
-        self.damaged = self.overview_moving();
     }
 
     /// Everything a frame shows, bottom to top: while the session is
@@ -998,6 +1075,15 @@ impl Desktop {
     #[must_use]
     pub fn cursor(&self) -> Option<(&Texture, Rectangle<Logical>)> {
         self.pointer.drawn(|surface| self.drawn(surface))
+    }
+
+    /// The pointer's image, its size and its hotspot -- the point of it
+    /// the pointer points with --, where it has one, whether or not a
+    /// pointer was used yet: what a cursor plane draws ahead of the first
+    /// move.
+    #[must_use]
+    pub fn cursor_image(&self) -> Option<(&Texture, Size<Logical>, Point<Logical>)> {
+        self.pointer.image(|surface| self.drawn(surface))
     }
 
     /// The texture `surface` shows and its size in logical pixels: the

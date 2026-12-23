@@ -32,7 +32,7 @@ use super::desktop::{as_ada, served};
 pub(crate) const MEASURED: &str = "MEASURED 0155";
 
 /// The compositor's process name, as the kernel cuts it to 15 bytes.
-const COMMAND: &str = "atomos-composit";
+pub(crate) const COMMAND: &str = "atomos-composit";
 
 /// The compositor's signal that switches its check on
 /// (`atomos_compositor::session::CHECK_SIGNAL`, written again here: this
@@ -49,7 +49,11 @@ const KEY_GAP: Duration = Duration::from_millis(120);
 
 /// The first line of `machine`'s console that `matches`, waited for within
 /// `patience`.
-fn said(machine: &Machine, matches: impl Fn(&str) -> bool, patience: Duration) -> String {
+pub(crate) fn said(
+    machine: &Machine,
+    matches: impl Fn(&str) -> bool,
+    patience: Duration,
+) -> String {
     let until = Instant::now() + patience;
     loop {
         let said = plain(&machine.said());
@@ -67,7 +71,7 @@ fn said(machine: &Machine, matches: impl Fn(&str) -> bool, patience: Duration) -
 
 /// `signal` sent to the compositor by `ada`, whose session it is, logged in
 /// over SSH at `port` with `key`.
-fn signalled(port: u16, key: &Path, signal: &str) {
+pub(crate) fn signalled(port: u16, key: &Path, signal: &str) {
     as_ada(
         port,
         key,

@@ -2,7 +2,9 @@
 
 //! A display on a GBM device and the window surfaces made on it, whose
 //! buffers the compositor's KMS backend scans out: everything of this crate
-//! that needs a DRM node, which no build machine has, kept in this one file.
+//! that needs a DRM node, which no build machine has, kept in this one file
+//! but the pointer's buffers ([`crate::CursorBuffer`]), which its cursor
+//! plane scans out.
 //!
 //! A frame is drawn into the surface's back buffer through GL's own
 //! framebuffer, upright, and [`GbmTarget::present`] swaps it to the front
@@ -63,7 +65,7 @@ fn device_number(node: &OwnedFd) -> Option<u64> {
 /// Whether the node of device number `number` is a DRM render node; a node
 /// that could not be asked counts as one, so the software rasteriser is
 /// never paired with it.
-fn is_render_node(number: Option<u64>) -> bool {
+pub(crate) fn is_render_node(number: Option<u64>) -> bool {
     number.is_none_or(is_render_number)
 }
 
@@ -93,7 +95,7 @@ pub(crate) fn is_software(name: &str) -> bool {
 #[derive(Debug)]
 pub(crate) struct Device {
     display: raw::DisplayHandle,
-    gbm: gbm::Device<OwnedFd>,
+    pub(crate) gbm: gbm::Device<OwnedFd>,
     /// The node's device number, where it could be asked.
     pub(crate) number: Option<u64>,
     /// Whether the display says how old a surface's back buffer is
