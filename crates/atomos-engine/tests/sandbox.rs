@@ -1651,7 +1651,8 @@ fn handed_over_from_the_pool(work: &Path) {
             .fetch(std::slice::from_ref(&wanted))
             .expect("handed over");
         let mut tree = with_a_shell();
-        given
+        let facility: &dyn atomos_modulekit::facility::Facility = &given;
+        facility
             .run(
                 &mut tree,
                 &shell(
@@ -1714,10 +1715,15 @@ impl Ran for Sandbox {
 }
 
 /// What a module's step holds is the sandbox behind the trait, which runs
-/// it as the sandbox itself does and says a failure as a module's refusal.
+/// it as the sandbox itself does -- what the facility's door runs, under its
+/// grant -- and says a failure as a module's refusal.
 fn as_a_module_runs_it(work: &Path) {
     let sandbox = sandbox_in(work);
-    let asked: &dyn atomos_modulekit::sandbox::Sandbox = &sandbox;
+    let given = atomos_engine::run::Supplied {
+        sandbox: &sandbox,
+        supplies: None,
+    };
+    let asked: &dyn atomos_modulekit::facility::Facility = &given;
     let mut tree = with_a_shell();
     asked
         .run(&mut tree, &shell("echo made > /made"), &path_only())
