@@ -242,6 +242,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-graph",
+ "atomos-kernel-modules",
  "hex",
  "thiserror",
 ]
@@ -285,6 +286,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-journal",
  "atomos-jsonpath",
+ "atomos-kernel-modules",
  "atomos-kiosk-options",
  "atomos-password-policy",
  "atomos-secret",
@@ -450,6 +452,7 @@ dependencies = [
  "atomos-image",
  "atomos-ingress",
  "atomos-init",
+ "atomos-kernel-modules",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-secret",
@@ -631,6 +634,7 @@ dependencies = [
  "atomos-jinja",
  "atomos-journal",
  "atomos-jsonpath",
+ "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-kiosk-options",
  "atomos-ledger",
@@ -639,7 +643,6 @@ dependencies = [
  "atomos-matching",
  "atomos-mdns",
  "atomos-modulekit",
- "atomos-modules",
  "atomos-mounts",
  "atomos-multiprecision",
  "atomos-network-manager",
@@ -825,6 +828,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-journal",
+ "atomos-kernel-modules",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -850,6 +854,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-matching",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-kernel-modules"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -952,36 +963,6 @@ dependencies = [
  "atomos-accounts",
  "atomos-config",
  "atomos-graph",
- "thiserror",
- "tracing",
-]
-
-[[package]]
-name = "atomos-modules"
-version = "0.1.0"
-dependencies = [
- "atomos-accounts",
- "atomos-archive",
- "atomos-brake",
- "atomos-config",
- "atomos-cryptography",
- "atomos-debian",
- "atomos-epoch",
- "atomos-error",
- "atomos-feeds",
- "atomos-hardware",
- "atomos-image",
- "atomos-ingress",
- "atomos-modulekit",
- "atomos-node",
- "atomos-realtime",
- "atomos-reflect",
- "atomos-template",
- "atomos-vault",
- "atomos-wake",
- "atomos-yaml",
- "hex",
- "liblzma",
  "thiserror",
  "tracing",
 ]
