@@ -12,10 +12,16 @@
 //! `GetSecrets`, as it does -- through atomos-dbus, on the test's own
 //! thread, which waits on the bus for the keyring to register before it
 //! asks.
+//!
+//! And the agent's end: the bus gone under it, said once and shown as the
+//! unit's status, while the keyring's own socket goes on giving from the
+//! same vault.
 
 mod common;
 
-use std::sync::{Arc, mpsc};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -25,7 +31,13 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::Priority;
+use atomos_journal::notify::Supervisor;
+use atomos_keyring::credentials;
+use atomos_keyring::give::{self, Giver};
+use atomos_keyring::issue::Issued;
 use atomos_keyring::networkmanager::{self, IDENTIFIER};
+use atomos_keyring::runtime::{Kept, Place};
 use atomos_keyring::secrets::{self, Table};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_secret::SecretBox;
@@ -235,10 +247,14 @@ impl Watching {
 fn agent(bus: &Bus, known: mpsc::Sender<()>) -> JoinHandle<Error> {
     let address = bus.address().to_owned();
     std::thread::spawn(move || {
-        let Err(ended) =
-            networkmanager::answer(Some(&address), vault_of_secrets(), secrets_table(), &|| {
+        let Err(ended) = networkmanager::answer(
+            Some(&address),
+            vault_of_secrets(),
+            secrets_table(),
+            &mut || {
                 let _ = known.send(());
-            });
+            },
+        );
         ended
     })
 }
@@ -683,4 +699,165 @@ fn the_bus_going_while_network_manager_is_asked_ends_the_answering() {
         "{}",
         atomos_error::said(&ended)
     );
+}
+
+/// systemd, as a test stands for it: every state the keyring tells it, sent
+/// on as it is told.
+struct Told(mpsc::Sender<String>);
+
+impl Supervisor for Told {
+    fn tell(&mut self, state: &str) {
+        let _ = self.0.send(state.to_owned());
+    }
+
+    fn watchdog(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// The unit the keyring's other socket gives a credential to, and the
+/// credential, in the test's table.
+const GIVEN_UNIT: &str = "given.service";
+const GIVEN_CREDENTIAL: &str = "password";
+
+/// The keyring's socket systemd asks for a unit's credential, in `at`,
+/// answered from `vault` on a thread of its own, as the program answers it
+/// beside the agent: [`GIVEN_UNIT`] given the PPPoE password as
+/// [`GIVEN_CREDENTIAL`], and this process the unit the kernel says asks.
+fn giving(at: &Path, vault: &Arc<Vault>) -> PathBuf {
+    let socket = at.join("give");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let processes = at.join("proc");
+    atomos_testkit::peers::placed(
+        &processes,
+        std::process::id(),
+        &format!("/system.slice/{GIVEN_UNIT}"),
+    );
+    let mut table = credentials::Table::default();
+    table
+        .read(
+            "test",
+            &format!("give\t{GIVEN_UNIT}\t{GIVEN_CREDENTIAL}\tisp\n"),
+        )
+        .expect("a table");
+    let kept = Kept::open(
+        Place::Memory,
+        vault.runtime_key().expect("a key"),
+        vault,
+        None,
+    )
+    .expect("a runtime vault");
+    let giver = Giver {
+        table,
+        vault: Arc::clone(vault),
+        kept: Arc::new(Mutex::new(kept)),
+        issued: Arc::new(RwLock::new(Issued::default())),
+        user: atomos_syscall::process::getuid().as_raw(),
+        processes,
+    };
+    std::thread::spawn(move || give::serve(&listener, &giver));
+    socket
+}
+
+/// What the keyring at `socket` gives over a connection whose end is named
+/// as systemd names it for [`GIVEN_UNIT`]'s [`GIVEN_CREDENTIAL`].
+fn credential_given(socket: &Path) -> Vec<u8> {
+    use std::io::Read as _;
+    let end = atomos_syscall::net::socket(
+        atomos_syscall::net::AddressFamily::UNIX,
+        atomos_syscall::net::SocketType::STREAM,
+        None,
+    )
+    .expect("a socket");
+    // The part systemd makes at random: this process's number, so that no
+    // other run of the test shares the abstract name.
+    let name = format!(
+        "{:016x}/unit/{GIVEN_UNIT}/{GIVEN_CREDENTIAL}",
+        std::process::id()
+    );
+    atomos_syscall::net::bind(
+        &end,
+        &atomos_syscall::net::SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("a name"),
+    )
+    .expect("bound");
+    atomos_syscall::net::connect(
+        &end,
+        &atomos_syscall::net::SocketAddrUnix::new(socket).expect("a path"),
+    )
+    .expect("connected");
+    let mut given = Vec::new();
+    UnixStream::from(end).read_to_end(&mut given).expect("read");
+    given
+}
+
+/// Requirement: the owner, 2026-12-23 07:20 (no makeshift: the keyring's
+/// agent asks the system bus once, never again every second) and decision
+/// 0031 (the keyring holds the vault for as long as the machine runs) -- an
+/// agent whose connection to the bus ended has ended: it says why once, at
+/// error, with what answers NetworkManager again, shows it as the unit's
+/// status too, and the vault goes on answering its other callers.
+/// Technique: state transition -- registered and answering, then the bus
+/// ended under it. Oracle: systemd.service(5) -- the keyring's `Restart=no`,
+/// and Debian's `dbus.service`, which names no `Restart=` -- and the owner's
+/// rule of 2026-12-23 that a fault is detected and warned of, never mended
+/// by itself: the end is final, and said as such.
+#[test]
+fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socket() {
+    let bus = network_manager_s_bus("ended");
+    let at = atomos_testkit::shallow::directory("keyring-agent").expect("a directory");
+    let vault = vault_of_secrets();
+    let socket = giving(at.path(), &vault);
+    let (told, heard) = mpsc::channel();
+    let address = bus.address().to_owned();
+    // The keyring there before NetworkManager, as at boot: it asked who holds
+    // the name before NetworkManager takes it, so that it registers once.
+    let mut watching = Watching::who_holds(&bus);
+    let agent = {
+        let vault = Arc::clone(&vault);
+        std::thread::spawn(move || {
+            let mut said = Vec::new();
+            networkmanager::agent(
+                Some(&address),
+                vault,
+                secrets_table(),
+                "The vault is open, 3 entries",
+                &mut Told(told),
+                &mut |priority, line| said.push((priority, line.to_owned())),
+            );
+            said
+        })
+    };
+    watching.asked(NETWORK_MANAGER);
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
+    assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
+
+    drop(bus);
+    // Ended by the bus's end, and said once, at error, with its cause and
+    // what answers NetworkManager again.
+    let ended = "NetworkManager is no longer answered: the bus closed the connection";
+    assert_eq!(
+        agent.join().expect("the agent's thread"),
+        [(
+            Priority::Error,
+            format!(
+                "{ended}; the keyring does not ask the bus again, and a restart of the machine \
+                 (`systemctl reboot`) answers NetworkManager again"
+            )
+        )]
+    );
+    // The unit's status: taken by NetworkManager, then the end, once each.
+    assert_eq!(
+        heard.iter().collect::<Vec<_>>(),
+        [
+            "STATUS=The vault is open, 3 entries; NetworkManager asks it for its networks' \
+             secrets"
+                .to_owned(),
+            format!("STATUS=The vault is open, 3 entries; {ended}"),
+        ]
+    );
+    // The vault the agent answered from still gives on the keyring's own
+    // socket.
+    assert_eq!(credential_given(&socket), b"the ISP's password");
 }
